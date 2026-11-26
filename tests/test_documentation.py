@@ -12632,8 +12632,8 @@ class TestWhatAPluginHandsBackIsStated:
             "a module-level ``__getattr__`` that raises",
             "is ``plugin-not-found``, as a path to nothing is",
             "a name ending in a newline is refused",
-            "An ``Exception`` that nothing of this names ends ``ddd`` at exit code ``2`` with one "
-            "line, ``ddd: unexpected`` and the type, rather than at ``1``",
+            "An ``Exception`` that no command reports in words ends ``ddd`` at exit code ``2`` "
+            "with one line, ``ddd: unexpected`` and the type, rather than at ``1``",
             "The ``name`` and the ``generate`` of the backend a ``backend`` hook returns are read "
             "once",
         ),

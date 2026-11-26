@@ -725,12 +725,15 @@ class DiagnosticBag:
         the floor's ``ignore`` is the policy's only word on it (:attr:`SeverityPolicy.floored`).
 
         A finding is held to its shape here: a ``TypeError`` for a ``check`` or a ``message``
-        that is no ``str``, a ``location`` that is no :class:`Location` or ``None``, a ``severity``
-        that is no :class:`Severity` or ``None`` (``"warning"`` is not one), and a note that is
-        no pair of a ``str`` and such a location. Python checks none of it, and a finding that
-        is none was kept until the report, where it ended the run in a traceback with every
-        other finding lost; raised here it is the failure of the hook that filed it, which a
-        plugin's hook is reported as (:class:`~ddd.plugins.PluginError`).
+        that is no ``str``, a ``location`` that is no :class:`Location` or ``None`` or that is
+        one whose fields hold what they do not declare - a ``path`` that is no ``Path``
+        (``Location("file.json")``), a ``pointer`` that is no ``str``, a ``line`` or a ``column``
+        that is no ``int`` or ``None`` - a ``severity`` that is no :class:`Severity` or ``None``
+        (``"warning"`` is not one), and a note that is no pair of a ``str`` and such a location.
+        Python checks none of it, and a finding that is none was kept until the report, where
+        it ended the run in a traceback with every other finding lost; raised here it is the
+        failure of the hook that filed it, which a plugin's hook is reported as
+        (:class:`~ddd.plugins.PluginError`).
         """
         if not isinstance(check, str):
             raise TypeError(_refused("check", "a str", check))

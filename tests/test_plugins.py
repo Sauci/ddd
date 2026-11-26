@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sys
+import threading
 import types
 from pathlib import Path
 
@@ -5012,3 +5013,84 @@ class TestATracebackUnderDddTraceback:
         ):
             load_plugin("broken.py", tree)
         assert len(failures) == kept
+
+
+SLOW_PLUGIN = """
+import time
+
+from ddd.plugins import Plugin
+
+time.sleep(0.2)
+
+PLUGIN = Plugin(name="slow")
+"""
+"""A plugin whose body takes 200 ms: long enough for a second thread to meet it half run."""
+
+
+class TestTwoThreadsMeetingAPluginFirst:
+    """A plugin file two threads meet for the first time at once - ``ddd gui`` answering a request
+    while it analyses - is imported once, by one of them: the other waits for that import and is
+    handed the whole module, where it was handed the module the first had registered and not yet
+    run, which exposes no ``PLUGIN`` (19:M7)."""
+
+    @staticmethod
+    def _both(spelling: str, base: Path) -> list[object]:
+        """What each of two threads released by one barrier gets of loading ``spelling``."""
+        barrier = threading.Barrier(2)
+        got: list[object] = [None, None]
+
+        def load(index: int) -> None:
+            barrier.wait()
+            try:
+                got[index] = load_plugin(spelling, base)
+            except PluginInvalidError as error:
+                got[index] = error
+
+        threads = [threading.Thread(target=load, args=(index,)) for index in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        return got
+
+    def test_the_second_is_handed_the_whole_module(self, tmp_path: Path) -> None:
+        write_plugin(tmp_path, "slow.py", SLOW_PLUGIN)
+        first, second = self._both("slow.py", tmp_path)
+        assert isinstance(first, Plugin), first
+        assert second is first
+
+    def test_a_load_that_fails_hands_the_other_no_half_module(self, tmp_path: Path) -> None:
+        """The first's failure takes its module out of ``sys.modules`` before the other is let
+        in, which then runs the body itself and reports the same failure, as a second load in one
+        thread does."""
+        source = "import time\n\ntime.sleep(0.2)\nraise RuntimeError('slowly broken')\n"
+        write_plugin(tmp_path, "slow_broken.py", source)
+        got = self._both("slow_broken.py", tmp_path)
+        assert [type(error) for error in got] == [PluginInvalidError, PluginInvalidError], got
+        assert all("RuntimeError: slowly broken" in str(error) for error in got), got
+
+    def test_a_load_in_the_same_thread_meets_the_module_half_run(self, tmp_path: Path) -> None:
+        """A body that loads its own file again, in the thread running it, meets its module as
+        far as it has run - as python's own import does a module that imports itself - rather
+        than waiting for its own import to end, which it would for ever."""
+        marker = tmp_path / "met.txt"
+        source = (
+            "from pathlib import Path\n\n"
+            "from ddd.plugins import Plugin, PluginInvalidError, load_plugin\n\n"
+            "try:\n"
+            "    load_plugin(Path(__file__).name, Path(__file__).parent)\n"
+            "except PluginInvalidError as error:\n"
+            f"    Path({marker.as_posix()!r}).write_text(str(error), encoding='utf-8')\n\n"
+            "PLUGIN = Plugin(name='reentrant')\n"
+        )
+        write_plugin(tmp_path, "reentrant.py", source)
+        got: list[Plugin] = []
+        thread = threading.Thread(
+            target=lambda: got.append(load_plugin("reentrant.py", tmp_path)), daemon=True
+        )
+        thread.start()
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "the load waited on itself"
+        assert [plugin.name for plugin in got] == ["reentrant"]
+        said = marker.read_text(encoding="utf-8")
+        assert said == "plugin 'reentrant.py' exposes no PLUGIN that is a ddd.plugins.Plugin"

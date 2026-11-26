@@ -12752,3 +12752,21 @@ class TestDddTracebackIsStated:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
+    """A plugin file two threads meet at once is imported once, the second waiting for the
+    first's import (19:M7): the specification and the plugin page say so beside the import once
+    per process."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "A thread meeting a module while another imports it waits for that import to "
+        "end, so that it is handed the whole module, never one half run",
+        "docs/plugins.rst": "it is imported once per process, the threads that meet it meanwhile "
+        "waiting for that import and handed the whole module, and reused across every project",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_the_threads_share_one_import(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"

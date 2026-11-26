@@ -28,6 +28,7 @@ import importlib.util
 import inspect
 import re
 import sys
+import threading
 import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -390,6 +391,23 @@ def _stdout_on_stderr() -> Iterator[None]:
         yield
 
 
+_LOADING: Final = threading.RLock()
+"""Held by :func:`_load_from_path` from its look into ``sys.modules`` to the end of the run of
+the module it registers there, so that a second thread meeting the same plugin file meanwhile -
+``ddd gui`` answering a request while it analyses - waits, and is handed the whole module, or a
+module of a body that failed taken out again, which it then runs itself. Without it, the second
+was handed the module registered and not yet run, which exposes no ``PLUGIN``.
+
+A load in the same thread while it is held - a plugin whose body loads a plugin file - takes it
+again: a file not loaded yet is loaded then and there, and a file whose body is the one running
+is handed its module as far as it has run, as python's own import hands a module that imports
+itself, rather than waiting for an import that can only end once it has returned. Re-entrant for
+that, and one for every file rather than one each: two threads each running a body that loads
+the other's file would each hold one of two locks and wait for the other's for ever, where with
+one the second waits for the first to finish. A load is short and rare, and loads of two files
+wait on each other only while one of them runs a body."""
+
+
 def _load_from_path(spelling: str, base: Path) -> tuple[Any, str]:
     """The module of the plugin file a path spelling names, and the name ``sys.modules`` holds it
     under."""
@@ -403,44 +421,48 @@ def _load_from_path(spelling: str, base: Path) -> tuple[Any, str]:
     # Keyed on a digest of the path rather than on a sanitised spelling of it, which folded
     # 'my-plugin.py' and 'my_plugin.py' into one name and handed the second the first's module.
     name = _module_name(path)
-    cached = sys.modules.get(name)
-    if cached is not None:
-        return cached, name
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    # Registered before it runs, as importlib's own recipe does: a module body that needs
-    # itself in sys.modules already - a dataclass under `from __future__ import annotations`
-    # resolving its own forward references, for one - would otherwise find nothing there.
-    sys.modules[name] = module
-    try:
-        # Read before the module runs, for the bytes it is kept as run from (`_RUN_FROM`): a
-        # save landing between this read and the loader's own is then told a change the module
-        # does not hold - a restart asked for in vain - and never a change it holds told as none.
-        # Inside the guard, so that a file that cannot be read fails to import as it always has.
-        source = path.read_bytes()
-        with _stdout_on_stderr():
-            spec.loader.exec_module(module)
-    except KeyboardInterrupt:
-        # Not this plugin's error to own, and still has to interrupt. Only the cache is this
-        # function's business: left registered, a second load in the same process (the language
-        # server re-analysing after every keystroke) would find a module that never finished
-        # running and skip re-running its body at all, rather than trying again.
-        sys.modules.pop(name, None)
-        raise
-    except BaseException as error:
-        # Not left cached half-run: a second load must retry it and report again, rather than
-        # hand out a module whose body never finished. Everything else a body can raise, more
-        # than `Exception`, is the plugin's failure and is reported as one: `SystemExit`, from a
-        # body that calls sys.exit(...) - deliberately, or by copying a script's own __main__
-        # guard - naming the code it exited with rather than the empty or misleading text
-        # str(SystemExit(...)) would give, and a `BaseException` of any other kind, an
-        # `asyncio.CancelledError` or one the plugin declared itself, which ended `ddd check` in
-        # a traceback under the findings exit code.
-        sys.modules.pop(name, None)
-        raise PluginInvalidError(_import_failure(spelling, error, name)) from error
-    _RUN_FROM[name] = hashlib.sha256(source).hexdigest()
-    return module, name
+    # The look into sys.modules, the registration, the read of the bytes, the run and what
+    # follows it are one step to every other thread (`_LOADING`).
+    with _LOADING:
+        cached = sys.modules.get(name)
+        if cached is not None:
+            return cached, name
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        # Registered before it runs, as importlib's own recipe does: a module body that needs
+        # itself in sys.modules already - a dataclass under `from __future__ import annotations`
+        # resolving its own forward references, for one - would otherwise find nothing there.
+        sys.modules[name] = module
+        try:
+            # Read before the module runs, for the bytes it is kept as run from (`_RUN_FROM`): a
+            # save landing between this read and the loader's own is then told a change the
+            # module does not hold - a restart asked for in vain - and never a change it holds
+            # told as none. Inside the guard, so that a file that cannot be read fails to import
+            # as it always has.
+            source = path.read_bytes()
+            with _stdout_on_stderr():
+                spec.loader.exec_module(module)
+        except KeyboardInterrupt:
+            # Not this plugin's error to own, and still has to interrupt. Only the cache is this
+            # function's business: left registered, a second load in the same process (the
+            # language server re-analysing after every keystroke) would find a module that never
+            # finished running and skip re-running its body at all, rather than trying again.
+            sys.modules.pop(name, None)
+            raise
+        except BaseException as error:
+            # Not left cached half-run: a second load must retry it and report again, rather
+            # than hand out a module whose body never finished. Everything else a body can
+            # raise, more than `Exception`, is the plugin's failure and is reported as one:
+            # `SystemExit`, from a body that calls sys.exit(...) - deliberately, or by copying a
+            # script's own __main__ guard - naming the code it exited with rather than the empty
+            # or misleading text str(SystemExit(...)) would give, and a `BaseException` of any
+            # other kind, an `asyncio.CancelledError` or one the plugin declared itself, which
+            # ended `ddd check` in a traceback under the findings exit code.
+            sys.modules.pop(name, None)
+            raise PluginInvalidError(_import_failure(spelling, error, name)) from error
+        _RUN_FROM[name] = hashlib.sha256(source).hexdigest()
+        return module, name
 
 
 def _import(spelling: str) -> Any:

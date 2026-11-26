@@ -1211,7 +1211,9 @@ one on the project, and contributing checks, comparison rules and an artefact of
   takes effect in the next run, and in the editor and in `ddd gui` after the server is
   restarted, which `ddd gui` says meanwhile with `plugin-changed` on the file of a plugin
   named by its path. A module a plugin imports is not watched, and a plugin named as a
-  module is not compared, so an edit of either takes the restart unsaid. A module
+  module is not compared, so an edit of either takes the restart unsaid. A thread meeting a
+  module while another imports it waits for that import to end, so that it is handed the
+  whole module, never one half run. A module
   that cannot be found is `plugin-not-found`, and so is a `.py` path the system refuses to
   resolve, one holding a NUL for instance; one that raises, or exits the interpreter, during
   import, whatever it raises but the user's own interrupt, or whose `PLUGIN` cannot be read

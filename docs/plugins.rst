@@ -312,7 +312,8 @@ Writing a well-behaved plugin
 
 Every identifier a hook reports belongs in ``checks``: an undeclared one resolves to a fixed
 ``unknown check`` error and cannot be overridden, the same as a typo in a built-in check's
-name. Keep the module itself stateless - it is imported once per process and reused across
+name. Keep the module itself stateless - it is imported once per process, the threads that
+meet it meanwhile waiting for that import and handed the whole module, and reused across
 every project and every run of the language server, so anything it accumulates in a global
 leaks between projects that have nothing to do with each other; editing the plugin file only
 takes effect the next time a process starts. ``ddd gui`` says so, with ``plugin-changed`` on

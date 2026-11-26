@@ -7073,3 +7073,73 @@ class TestTheLastResort:
         with pytest.raises(SystemExit) as raised:
             main(["schema", "component"])
         assert raised.value.code == 7
+
+
+class TestAPrintThatFailsKeepsTheFindings:
+    """What ``list``, ``dump``, ``sources`` and ``artefacts`` print to stdout after their analysis
+    can fail: a stream that refuses the write, as a full disk does under a redirect, or text it
+    cannot encode, as a lone surrogate in a description is. The findings of the run went with
+    it, though a failed run is the one whose findings its reader needs; each print now reports
+    them first (19:M16). A reader gone is no such failure: the run ends at its verdict and says
+    nothing, as a closed pipe does elsewhere."""
+
+    COMMANDS: ClassVar[dict[str, tuple[list[str], str, int]]] = {
+        "list": (["list", "{inconsistent}"], "error[", EXIT_FINDINGS),
+        "dump": (["dump", "{inconsistent}"], "error[", EXIT_FINDINGS),
+        "sources": (["sources", "{gaps}"], "error[include-empty]", EXIT_OK),
+        "artefacts": (["artefacts", "{gaps}"], "error[include-empty]", EXIT_OK),
+    }
+    """Each command, a project it reports a finding of, the finding, and the run's verdict."""
+
+    class _Full:
+        """A stdout that refuses every write."""
+
+        def write(self, text: str) -> int:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def flush(self) -> None:
+            pass
+
+    @staticmethod
+    def _arguments(command: str, tree: Path) -> list[str]:
+        """The command line of ``command`` over a project with a finding of its own."""
+        write_tree(
+            tree,
+            {
+                "gaps.ddd.json": project("P", "a.ddd.json", "none/*.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        places = {"inconsistent": str(INCONSISTENT), "gaps": str(tree / "gaps.ddd.json")}
+        return [
+            argument.format(**places)
+            for argument in TestAPrintThatFailsKeepsTheFindings.COMMANDS[command][0]
+        ]
+
+    @pytest.mark.parametrize("command", sorted(COMMANDS))
+    def test_the_findings_are_reported_before_the_failure(
+        self,
+        command: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        arguments = self._arguments(command, tree)
+        monkeypatch.setattr("sys.stdout", self._Full())
+        assert main(arguments) == EXIT_USAGE
+        err = capsys.readouterr().err
+        finding = self.COMMANDS[command][1]
+        assert err.index(finding) < err.index("ddd: [Errno 28] No space left on device")
+
+    @pytest.mark.parametrize("command", sorted(COMMANDS))
+    def test_a_reader_gone_leaves_the_verdict_and_says_nothing(
+        self,
+        command: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        arguments = self._arguments(command, tree)
+        monkeypatch.setattr("sys.stdout", TestAClosedPipe._Closed())
+        assert main(arguments) == self.COMMANDS[command][2]
+        assert capsys.readouterr().err == ""

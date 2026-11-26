@@ -1787,36 +1787,38 @@ def _command_list(args: argparse.Namespace) -> int:
     dictionary = resolved.dictionary
 
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
-    if args.format == "json":
-        print(
-            json.dumps(
-                {
-                    "project": dictionary.name,
-                    "components": [
-                        component.model_dump(mode="json") for component in dictionary.components
-                    ],
-                    # `name` in front of the record itself, because a leaf's is a property of
-                    # the model rather than a field of it: a leaf row carried `path` and no
-                    # `name` at all, so a script keying the rows on `name` - the key the other
-                    # shape of row has always had, and the one the table is sorted by - dropped
-                    # every member of every structured variable in silence. First, as it
-                    # already was on a plain object, where it repeats what the record states.
-                    "variables": [
-                        {"name": entry.name, **entry.model_dump(mode="json")}
-                        for entry in dictionary.listed
-                    ],
-                    **_diagnostics_payload(bag),
-                },
-                indent=2,
+    with _reported_on_failure(bag, args.format):
+        if args.format == "json":
+            print(
+                json.dumps(
+                    {
+                        "project": dictionary.name,
+                        "components": [
+                            component.model_dump(mode="json") for component in dictionary.components
+                        ],
+                        # `name` in front of the record itself, because a leaf's is a property
+                        # of the model rather than a field of it: a leaf row carried `path` and
+                        # no `name` at all, so a script keying the rows on `name` - the key the
+                        # other shape of row has always had, and the one the table is sorted
+                        # by - dropped every member of every structured variable in silence.
+                        # First, as it already was on a plain object, where it repeats what
+                        # the record states.
+                        "variables": [
+                            {"name": entry.name, **entry.model_dump(mode="json")}
+                            for entry in dictionary.listed
+                        ],
+                        **_diagnostics_payload(bag),
+                    },
+                    indent=2,
+                )
             )
-        )
-    else:
+            return code
         _print_table(dictionary)
         # Before the findings, as `sources` and `artefacts` already flush: redirected into
         # one file, stdout is block buffered and stderr is not, so the table arrived after
         # every finding of the run - which is not the order anybody reads a log in.
         sys.stdout.flush()
-        _report(bag, args.format)
+    _report(bag, args.format)
     return code
 
 
@@ -1837,11 +1839,12 @@ def _command_dump(args: argparse.Namespace) -> int:
         return code
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
     if args.output is None:
-        print(_dictionary_text(resolved.dictionary), end="")
-        # The findings go to stderr, the dictionary to stdout, and `ddd dump p.ddd.json > log
-        # 2>&1` sends both to one file where only stdout is buffered: flushed here, the
-        # document is where the reader expects it rather than under the findings about it.
-        sys.stdout.flush()
+        with _reported_on_failure(bag, args.format, sys.stderr):
+            print(_dictionary_text(resolved.dictionary), end="")
+            # The findings go to stderr, the dictionary to stdout, and `ddd dump p.ddd.json >
+            # log 2>&1` sends both to one file where only stdout is buffered: flushed here, the
+            # document is where the reader expects it rather than under the findings about it.
+            sys.stdout.flush()
         _report(bag, args.format, stream=sys.stderr)
     else:
         _write_dictionary(resolved, args.output, bag, args.format)
@@ -2270,14 +2273,16 @@ def _command_artefacts(args: argparse.Namespace) -> int:
             "plugins_without_artefact": silent,
             **_diagnostics_payload(bag),
         }
-        print(json.dumps(payload, indent=2))
+        with _reported_on_failure(bag, args.format):
+            print(json.dumps(payload, indent=2))
         return code
     if unreadable:
         _report(bag, "text")
         return code
     width = max(len(entry["name"]) for entry in listed)
-    for entry in listed:
-        print(f"{entry['name']:<{width}}  {entry['kind']}")
+    with _reported_on_failure(bag, "text"):
+        for entry in listed:
+            print(f"{entry['name']:<{width}}  {entry['kind']}")
     if silent:
         one = len(silent) == 1
         # After the listing, which goes to stdout: the note is commentary, like every other
@@ -2330,14 +2335,16 @@ def _command_sources(args: argparse.Namespace) -> int:
             else [],
             **_diagnostics_payload(bag),
         }
-        print(json.dumps(payload, indent=2))
+        with _reported_on_failure(bag, args.format):
+            print(json.dumps(payload, indent=2))
         return code
     if workspace is None:
         _report(bag, "text")
         return code
-    for path in workspace.sources():
-        print(path.as_posix())
-    sys.stdout.flush()
+    with _reported_on_failure(bag, "text"):
+        for path in workspace.sources():
+            print(path.as_posix())
+        sys.stdout.flush()
     _report(bag, "text")
     return code
 
@@ -2570,12 +2577,20 @@ def _reported_on_failure(
     after the analysis - each wrap the whole of it in one such block, not the particular calls
     someone thought could fail: a usage error can come from any statement in between,
     including one nobody expected to raise, and the one that surprises us is exactly the one
-    this has to cover. ``list``, ``artefacts``, ``sources`` and a ``dump`` to stdout have
-    nothing fallible after their analysis today and so establish no block; a step added to one
-    of them later belongs inside a block of its own.
+    this has to cover. ``list``, ``artefacts``, ``sources`` and a ``dump`` to stdout produce
+    nothing after it but what they print there, and wrap that print: a stream that refuses the
+    write - a full disk under a redirect - fails it, and so does text the stream cannot encode,
+    a lone surrogate in a description's text or in a file's name, and their findings were lost
+    with it. A step added to one of them later belongs inside a block of its own.
+
+    A reader gone is none of these: a closed pipe is no usage error, it ends the run at the
+    verdict its command decided and in silence (``main``), and is let through unreported - the
+    findings of a run whose reader stopped reading are not this block's to print.
     """
     try:
         yield
+    except BrokenPipeError:
+        raise
     except (OSError, ValueError):
         # A stdout that fails while the findings are printed must not turn into a second
         # attempt; the original error is what `main` still has to report.

@@ -219,9 +219,9 @@ A ``check`` or ``compare`` hook returns nothing. One that hands its findings bac
 yields and one declared ``async`` run none of what they were written to run - calling any of
 them only makes the list, the generator or the coroutine - so that a rule that never applied
 would read as a rule that passed; each is refused, as a failure of the hook that names what it
-returned. Report with ``context.bag.add``, in a plain ``def``. What ``add`` hands back is the one
-thing a hook may return: ``check=lambda context: context.bag.add(...)`` ran and filed, and the
-finding it returns is the very one its bag recorded, which passes; a finding the bag never
+returned. Report with ``context.bag.add``, in a plain ``def``. What ``add`` hands back is the
+one thing a hook may return: ``check=lambda context: context.bag.add(...)`` ran and filed, and
+the finding it returns is the very one its bag recorded, which passes; a finding the bag never
 recorded, made by hand or filed in another bag, is still refused.
 
 A hook that raises is a defect of the plugin, not a finding about the project: the exception
@@ -238,9 +238,9 @@ is asked for. A plugin named by a ``.py`` path the system refuses to resolve - o
 NUL - is ``plugin-not-found``, as a path to nothing is. A plugin's name, and each check it
 registers, must match its grammar whole: a name ending in a newline is refused. The
 ``name`` and the ``generate`` of the backend a ``backend`` hook returns are read once, as
-plugin code, and one that raises is a failure of that hook. An ``Exception``
-that nothing of this names ends ``ddd`` at exit code ``2`` with one line, ``ddd: unexpected`` and
-the type, rather than at ``1``.
+plugin code, and one that raises is a failure of that hook. An ``Exception`` that nothing of
+this names ends ``ddd`` at exit code ``2`` with one line, ``ddd: unexpected`` and the type,
+rather than at ``1``.
 
 A hook, and the backend a ``backend`` hook returns, runs with ``sys.stdout`` bound to
 ``sys.stderr``, and so does everything else of the plugin's that DDD runs: the module while it

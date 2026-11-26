@@ -4305,6 +4305,31 @@ class TestAHookReturnsNothing:
         assert "plugin 'tag' returned a list from its check hook" in err
         assert "context.bag.add" in err
 
+    def test_a_hook_returning_the_findings_it_filed_is_refused_and_they_are_reported(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``check=lambda context: [context.bag.add(...) for ...]`` filed what it returns: its
+        findings are reported, and the list is refused all the same, as any value is but ``None``
+        and the very finding the bag recorded."""
+        source = TAG_PLUGIN.replace(
+            "def check(context: CheckContext) -> None:\n",
+            "def check(context: CheckContext) -> None:\n"
+            "    return [context.bag.add('tag/bad-prefix', f'filed {n}') for n in range(2)]\n",
+        )
+        write_plugin(tree / "tools", source=source)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/tag_plugin.py"]),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert main(["check", str(tree / "project.ddd.json")]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        refused = err.index("plugin 'tag' returned a list from its check hook")
+        assert err.index("warning[tag/bad-prefix]: filed 0") < refused
+        assert err.index("warning[tag/bad-prefix]: filed 1") < refused
+
 
 class TestABackendThatRaisesWhenRead:
     """What a backend hook returns is plugin code, and reading its ``name`` runs it."""

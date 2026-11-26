@@ -215,11 +215,13 @@ string and such a location. A call that gets one wrong raises a ``TypeError`` na
 argument, inside the hook, so that it is reported as the hook's failure below, rather than
 ending the run at the report with the findings lost.
 
-A ``check`` or ``compare`` hook returns nothing. One that hands its findings back, one that
-yields and one declared ``async`` run none of what they were written to run - calling any of
-them only makes the list, the generator or the coroutine - so that a rule that never applied
-would read as a rule that passed; each is refused, as a failure of the hook that names what it
-returned. Report with ``context.bag.add``, in a plain ``def``. What ``add`` hands back is the
+A ``check`` or ``compare`` hook returns nothing. One that yields and one declared ``async`` run
+none of what they were written to run - calling either only makes the generator or the
+coroutine - and one that hands its findings back instead of filing them reports none of them,
+so that a rule that never applied would read as a rule that passed. Each is refused, as a
+failure of the hook that names what it returned, as is any other value a hook returns, among
+them a list of what ``add`` handed back, though the findings in it were filed and are reported.
+Report with ``context.bag.add``, in a plain ``def``. What ``add`` hands back is the
 one thing a hook may return: ``check=lambda context: context.bag.add(...)`` ran and filed, and
 the finding it returns is the very one its bag recorded, which passes; a finding the bag never
 recorded, made by hand or filed in another bag, is still refused.

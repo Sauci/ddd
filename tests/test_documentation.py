@@ -12648,3 +12648,41 @@ class TestWhatAPluginHandsBackIsStated:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.STATED[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
+    """A hook whose return is a list of the findings ``add`` gave it has filed them, and is
+    refused as any value but ``None`` is: the specification and the plugin page said that such a
+    hook ran none of what it was written to run, which is true of a generator and of an ``async``
+    hook."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "One that returns a generator, or the coroutine of an `async` hook, ran none of what "
+            "it was written to run, and one that returns its findings rather than filing them "
+            "reported none of them",
+            "as is any other value a hook returns, among them a list of what `add` handed back, "
+            "though the findings in it were filed and are reported",
+        ),
+        "docs/plugins.rst": (
+            "calling either only makes the generator or the coroutine - and one that hands its "
+            "findings back instead of filing them reports none of them",
+            "as is any other value a hook returns, among them a list of what ``add`` handed back, "
+            "though the findings in it were filed and are reported",
+        ),
+    }
+
+    STALE: ClassVar[dict[str, str]] = {
+        "SPEC.md": "one that returns its findings, a generator or the coroutine of an `async` hook "
+        "ran none of what it was written to run",
+        "docs/plugins.rst": "calling any of them only makes the list, the generator or the "
+        "coroutine",
+    }
+    """What each said before, of a list that is a hook's findings as of a generator."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_such_a_hook_ran(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"

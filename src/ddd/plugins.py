@@ -716,11 +716,13 @@ def _returns_nothing(plugin: Plugin, hook: str, returned: object, bag: Diagnosti
     """Refuse what a ``check`` or a ``compare`` hook returned, which is nothing: it reports through
     the bag.
 
-    Python does not enforce a return type, and a hook that returns its findings, that is a
-    generator or that is ``async`` ran none of what it was written to run - calling one only makes
-    the list, the generator or the coroutine - so the rule it was meant to apply never did, and a
-    run that passes reads as one the rule passed. A coroutine is closed first, so that no
-    "never awaited" warning follows the failure that explains it.
+    Python does not enforce a return type. A hook that is a generator or that is ``async`` ran
+    none of what it was written to run - calling one only makes the generator or the coroutine -
+    and one that returns its findings rather than filing them reported none of them, so the rule
+    it was meant to apply never did, and a run that passes reads as one the rule passed. Any
+    other value is refused as well, a list of what ``add`` handed back among them, whose findings
+    were filed: a hook reports through the bag and returns nothing. A coroutine is closed first,
+    so that no "never awaited" warning follows the failure that explains it.
 
     What :meth:`~ddd.diagnostics.DiagnosticBag.add` hands back is the one thing a hook may return:
     ``check=lambda context: context.bag.add(...)`` ran and filed, and the finding it returns is the

@@ -6544,6 +6544,19 @@ class TestGenerateFromAnImage:
             "ddd: --image belongs to the a2l artefact, left out by --without\n"
         )
 
+    def test_an_address_map_given_to_a_run_without_the_a2l_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Refused before anything is read, so that only a run writing the a2l reads a map."""
+        addresses = tmp_path / "addresses.json"
+        addresses.write_text("{}", encoding="utf-8")
+        arguments = ["generate", "all", str(ADDRESS_PROJECT), "-o", str(tmp_path / "gen")]
+        arguments += ["-t", str(TEMPLATES), "--without", "a2l", "--address-map", str(addresses)]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            "ddd: --address-map belongs to the a2l artefact, left out by --without\n"
+        )
+
     @pytest.mark.parametrize(
         ("image", "said"),
         [

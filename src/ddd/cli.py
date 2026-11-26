@@ -1565,9 +1565,7 @@ def _command_generate(args: argparse.Namespace) -> int:
         fragment_path: Path | None = getattr(args, "a2l_module_fragment", None)
         fragment = None if fragment_path is None else load_module_fragment(fragment_path)
 
-        # Guarded on the artefact, not just on the option: a run that does not write the a2l
-        # has no use for the map and must not be killed by one it was never going to read.
-        wants_addresses = args.render_a2l and getattr(args, "address_map", None) is not None
+        wants_addresses = getattr(args, "address_map", None) is not None
         addresses: dict[str, int] = {}
         links: dict[str, tuple[str, int]] = {}
         left_out: frozenset[str] = frozenset()

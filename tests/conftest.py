@@ -349,6 +349,14 @@ def tree(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs with ``DDD_TRACEBACK`` unset, whatever the shell that started the suite
+    has set: under it a run prints the traceback of a plugin's failure, which a test that reads
+    stderr asks for itself."""
+    monkeypatch.delenv("DDD_TRACEBACK", raising=False)
+
+
 TEMPLATES = EXAMPLES / "templates"
 """The example c templates, which the tests render with unless one says otherwise.
 

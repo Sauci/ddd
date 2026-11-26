@@ -21,6 +21,7 @@ says the module has none of.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import hashlib
 import importlib
 import importlib.util
@@ -252,9 +253,29 @@ the modules whose code is a plugin's own, with the modules of a package one is (
 Added to, never taken from, as ``sys.modules`` keeps a plugin's module for the process."""
 
 
+_HELD: Final[contextvars.ContextVar[list[BaseException] | None]] = contextvars.ContextVar(
+    "held", default=None
+)
+"""Where the failures of a plugin's own code are kept for their traceback, while a run asks for
+them (:func:`failures_held`); ``None``, keeping none, everywhere else."""
+
+
+@contextlib.contextmanager
+def failures_held(into: list[BaseException]) -> Iterator[None]:
+    """Keep in ``into`` every failure of a plugin's own code met while the block lasts, in the
+    order met, for the traceback a run prints of each once it has reported them
+    (``DDD_TRACEBACK``, :func:`ddd.cli.main`)."""
+    token = _HELD.set(into)
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
 def _failed(error: BaseException, *loading: str) -> str:
     """What the line reporting a plugin's failure says after what the plugin was doing: where,
-    and what.
+    and what. The failure is kept for its traceback where a run holds them
+    (:func:`failures_held`), since every failure said here is one the run reports.
 
     Where is the last line of the plugin's own code the failure passed through, ``at line 12 of
     '/work/plug.py'``: the line its author can change, which a failure raised further down - in
@@ -269,6 +290,9 @@ def _failed(error: BaseException, *loading: str) -> str:
     ``RuntimeError`` or a ``StopIteration``, and only the key of a ``KeyError``. A ``SystemExit``
     says the code it exited with (:func:`_exit_text`).
     """
+    held = _HELD.get()
+    if held is not None:
+        held.append(error)
     line = None
     for frame, number in traceback.walk_tb(error.__traceback__):
         if _of_a_plugin(frame.f_globals.get("__name__"), loading):

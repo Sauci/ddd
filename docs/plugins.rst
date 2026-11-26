@@ -260,6 +260,16 @@ and line. What is the type of the exception and its message, the type alone for 
 so that an ``assert`` says ``AssertionError``, and an exit says the code it exited with,
 ``SystemExit(3)``.
 
+Set ``DDD_TRACEBACK`` to any value but the empty one, and a command prints the traceback of
+each failure of a plugin's code on standard error, at the end of its run, after the line or the
+finding that reports it, and so it does of the ``Exception`` behind a ``ddd: unexpected`` line:
+
+.. code-block:: bash
+
+   DDD_TRACEBACK=1 ddd check project.ddd.json
+
+``ddd lsp`` and ``ddd gui``, which report for as long as they run, print none.
+
 A hook, and the backend a ``backend`` hook returns, runs with ``sys.stdout`` bound to
 ``sys.stderr``, and so does everything else of the plugin's that DDD runs: the module while it
 is imported, so a ``print`` at the top of it, or a banner an imported library prints, is

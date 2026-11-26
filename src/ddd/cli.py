@@ -13,7 +13,7 @@ import sys
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from ddd import __version__
 from ddd.deliveries import Resolved, compare_deliveries, read_baseline, read_dictionary
@@ -233,12 +233,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     parser = _build_parser(_plugin_artefact(arguments))
     _VERDICT.set(EXIT_OK)
+    failures: list[BaseException] = []
     with _watching() as watched:
         try:
             try:
                 args = parser.parse_args(arguments)
                 handler: Any = args.handler
-                code = int(handler(args))
+                with _kept_for_their_traceback(args, failures):
+                    code = int(handler(args))
             except SystemExit:
                 # `--version`, `--help` and a command line argparse refuses itself: it printed
                 # and left, and what it printed is flushed here as well.
@@ -282,13 +284,65 @@ def main(argv: Sequence[str] | None = None) -> int:
             # errors a command reports in words. What is left is one nobody expected: a defect
             # of ddd or of what it ran, and not a finding of the project, which is what the
             # exit code 1 of a traceback reads as. One line naming the type, so that a caller
-            # can tell it from a usage error, and no traceback.
+            # can tell it from a usage error, and its traceback after it under DDD_TRACEBACK
+            # alone.
             detail = str(error)
             print(
                 f"ddd: unexpected {type(error).__name__}" + (f": {detail}" if detail else ""),
                 file=sys.stderr,
             )
+            _print_tracebacks(error)
             return EXIT_USAGE
+        finally:
+            # Each after the line or the finding that reported it: the run's own report, and the
+            # line of a clause above, are printed by now.
+            _print_tracebacks(*failures)
+
+
+_SERVING: Final = frozenset({"lsp", "gui"})
+"""The commands that serve, reporting for as long as they run rather than once as they end."""
+
+
+def _traced() -> bool:
+    """Whether ``DDD_TRACEBACK`` asks for the traceback of a plugin's failure, and of the last
+    resort's: set to any value but the empty one, ``0`` among them."""
+    return bool(os.environ.get("DDD_TRACEBACK"))
+
+
+@contextlib.contextmanager
+def _kept_for_their_traceback(
+    args: argparse.Namespace, failures: list[BaseException]
+) -> Iterator[None]:
+    """Keep in ``failures`` each failure of a plugin's own code the command meets, for
+    :func:`main` to print its traceback once the run has reported it, under ``DDD_TRACEBACK``.
+
+    The line or the finding saying what failed and where comes first, and the traceback after
+    it, so that a reader meets what the tool says before what python does. ``ddd lsp`` and
+    ``ddd gui`` keep none (:data:`_SERVING`): they report as they go, for as long as they run,
+    so what one kept for the end of its run would come when nobody reads it, and be kept
+    meanwhile, every frame of it. Nothing is imported for a run that asks for none.
+    """
+    if not _traced() or args.command in _SERVING:
+        yield
+        return
+    from ddd.plugins import failures_held
+
+    with failures_held(failures):
+        yield
+
+
+def _print_tracebacks(*errors: BaseException) -> None:
+    """Print the traceback of each of ``errors`` on stderr, under ``DDD_TRACEBACK`` alone.
+
+    A stderr that refuses it, its reader gone, changes nothing of the run: its code is decided
+    by then, and what is lost is a traceback."""
+    if not errors or not _traced():
+        return
+    import traceback
+
+    with contextlib.suppress(OSError, ValueError):
+        for error in errors:
+            traceback.print_exception(error, file=sys.stderr)
 
 
 def _plugin_artefact(arguments: Sequence[str]) -> str | None:

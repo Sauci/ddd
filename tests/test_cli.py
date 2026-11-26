@@ -49,7 +49,7 @@ from ddd.cli import (
     main,
 )
 from ddd.deliveries import read_dictionary
-from ddd.diagnostics import DiagnosticBag, where
+from ddd.diagnostics import DiagnosticBag, UnknownCheckError, where
 from ddd.ir import DICTIONARY_FORMAT
 from ddd.models.common import OBJECT_ID_PATTERN
 
@@ -6983,8 +6983,8 @@ class TestAnA2lWrittenWithNoAddressSource:
 
 class TestTheLastResort:
     """What no clause of ``main`` names ends the run at 2, in one line naming its type, rather
-    than in a traceback under the code 1 that reads as findings. A traceback is the business of
-    ``DDD_TRACEBACK`` alone, which a later change adds. Each clause before it keeps its own."""
+    than in a traceback under the code 1 that reads as findings. Its traceback follows the line
+    under ``DDD_TRACEBACK`` alone, and no clause before it prints one, set or not."""
 
     @staticmethod
     def _raising(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
@@ -6992,6 +6992,13 @@ class TestTheLastResort:
             raise error
 
         monkeypatch.setattr("ddd.cli._command_schema", handler)
+
+    @pytest.fixture(params=[None, "1"], ids=["unset", "DDD_TRACEBACK"])
+    def traced(self, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Each clause before the last resort, run with ``DDD_TRACEBACK`` unset and set: no
+        traceback is any of theirs to print."""
+        if request.param is not None:
+            monkeypatch.setenv("DDD_TRACEBACK", request.param)
 
     def test_an_unexpected_exception_is_one_line_and_a_usage_error(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -7002,6 +7009,29 @@ class TestTheLastResort:
         assert captured.err == "ddd: unexpected RuntimeError: boom\n"
         assert captured.out == ""
 
+    @pytest.mark.parametrize("value", ["1", "0", "no"])
+    def test_under_ddd_traceback_its_traceback_follows_the_line(
+        self, value: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Any value but the empty one asks for it, ``0`` and ``no`` among them."""
+        monkeypatch.setenv("DDD_TRACEBACK", value)
+        self._raising(monkeypatch, RuntimeError("boom"))
+        assert main(["schema", "component"]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert err.startswith(
+            "ddd: unexpected RuntimeError: boom\nTraceback (most recent call last):\n"
+        )
+        assert ", in handler\n" in err
+        assert err.endswith("\nRuntimeError: boom\n")
+
+    def test_an_empty_ddd_traceback_asks_for_none(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "")
+        self._raising(monkeypatch, RuntimeError("boom"))
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: unexpected RuntimeError: boom\n"
+
     def test_the_type_is_named_when_the_message_is_empty(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -7009,6 +7039,7 @@ class TestTheLastResort:
         assert main(["schema", "component"]) == EXIT_USAGE
         assert capsys.readouterr().err == "ddd: unexpected KeyError\n"
 
+    @pytest.mark.usefixtures("traced")
     def test_an_interrupt_is_still_130(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -7016,6 +7047,7 @@ class TestTheLastResort:
         assert main(["schema", "component"]) == EXIT_INTERRUPTED
         assert capsys.readouterr().err == "ddd: interrupted\n"
 
+    @pytest.mark.usefixtures("traced")
     def test_a_closed_pipe_is_still_the_verdict_and_silent(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -7023,7 +7055,11 @@ class TestTheLastResort:
         assert main(["schema", "component"]) == EXIT_OK
         assert capsys.readouterr().err == ""
 
-    @pytest.mark.parametrize("error", [OSError("no disk"), ValueError("no value")])
+    @pytest.mark.usefixtures("traced")
+    @pytest.mark.parametrize(
+        "error",
+        [OSError("no disk"), ValueError("no value"), UnknownCheckError("unknown check 'x'")],
+    )
     def test_an_os_error_and_a_value_error_keep_their_wording(
         self, error: Exception, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -7031,6 +7067,7 @@ class TestTheLastResort:
         assert main(["schema", "component"]) == EXIT_USAGE
         assert capsys.readouterr().err == f"ddd: {error}\n"
 
+    @pytest.mark.usefixtures("traced")
     def test_an_exit_is_not_swallowed(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self._raising(monkeypatch, SystemExit(7))
         with pytest.raises(SystemExit) as raised:

@@ -6,6 +6,7 @@ the api it is written against, with a plugin small enough to live in this file.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -4860,3 +4861,154 @@ class TestAFailureSaysWhatAndWhere:
         )
         err = capsys.readouterr().err
         assert f"ddd: plugin 'faulty' failed in its check hook {where}: AssertionError\n" in err
+
+
+class TestATracebackUnderDddTraceback:
+    """``DDD_TRACEBACK``, set to any value but the empty one, has a command print the traceback of
+    each failure of a plugin's own code on stderr, at the end of its run, after the line or the
+    finding that reports it: the line says what and where, and the traceback the rest."""
+
+    @staticmethod
+    def _project(tree: Path, *sources: str) -> str:
+        """A project naming one plugin file of each source, ``faulty0.py`` first."""
+        names = [f"tools/faulty{index}.py" for index in range(len(sources))]
+        for name, source in zip(names, sources, strict=True):
+            write_plugin(tree, name, source)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=names),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        return str(tree / "project.ddd.json")
+
+    @pytest.mark.parametrize("value", ["1", "0", "no"])
+    def test_a_hook_s_line_is_followed_by_its_traceback(
+        self,
+        value: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", value)
+        source = FAILING_HOOK.replace("STATEMENT", 'raise RuntimeError("deep")')
+        root = self._project(tree, source.replace("HOOK", "helper()"))
+        assert main(["check", root]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        said = err.index("ddd: plugin 'faulty' failed in its check hook at line ")
+        traced = err.index("Traceback (most recent call last):\n")
+        assert said < traced
+        assert 'faulty0.py", line' in err[traced:]
+        assert ", in helper\n" in err[traced:]
+        assert err.endswith("\nRuntimeError: deep\n")
+
+    @pytest.mark.parametrize("output_format", ["text", "json"])
+    def test_an_import_s_finding_is_followed_by_its_traceback(
+        self,
+        output_format: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        root = self._project(tree, "raise RuntimeError('at import')\n")
+        assert main(["check", root, "--format", output_format]) == EXIT_FINDINGS
+        captured = capsys.readouterr()
+        traced = captured.err.index("Traceback (most recent call last):\n")
+        if output_format == "json":
+            report = json.loads(captured.out)
+            assert [entry["check"] for entry in report["diagnostics"]] == ["plugin-invalid"]
+        else:
+            assert captured.err.index("error[plugin-invalid]") < traced
+            assert captured.err.index("1 error\n") < traced
+        assert captured.err.endswith("\nRuntimeError: at import\n")
+
+    def test_each_failure_is_followed_by_its_own_in_the_order_met(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        root = self._project(tree, "raise LookupError('first')\n", "raise KeyError('second')\n")
+        assert main(["check", root]) == EXIT_FINDINGS
+        err = capsys.readouterr().err
+        tracebacks = err.split("Traceback (most recent call last):\n")[1:]
+        assert [trace.splitlines()[-1] for trace in tracebacks] == [
+            "LookupError: first",
+            "KeyError: 'second'",
+        ]
+
+    def test_a_model_s_line_is_followed_by_its_traceback(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        root = TestThePluginModelBoundary().broken(tree, 'raise RuntimeError("in the validator")')
+        assert main(["check", root]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        said = err.index("ddd: plugin 'broken' failed validating an 'extensions' block at line ")
+        assert said < err.index("Traceback (most recent call last):\n")
+        assert err.endswith("\nRuntimeError: in the validator\n")
+
+    def test_a_plugin_the_command_line_names_too(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        monkeypatch.chdir(tree)
+        write_plugin(tree, "faulty.py", "raise RuntimeError('named on the line')\n")
+        assert main(["checks", "--plugin", "faulty.py"]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert err.startswith("ddd: plugin 'faulty.py' failed to import at line 1 of ")
+        assert err.index("\nTraceback (most recent call last):\n") > 0
+        assert err.endswith("\nRuntimeError: named on the line\n")
+
+    def test_a_stderr_gone_takes_nothing_of_the_run_with_it(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The traceback is printed after the report: a stderr whose reader is gone refuses it,
+        and the run still ends at the code it decided."""
+
+        class Closed:
+            def write(self, text: str) -> int:
+                raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+            def flush(self) -> None:
+                raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        root = self._project(tree, "raise RuntimeError('at import')\n")
+        monkeypatch.setattr("sys.stderr", Closed())
+        assert main(["check", root, "--format", "json"]) == EXIT_FINDINGS
+        assert json.loads(capsys.readouterr().out)["summary"]["error"] == 1
+
+    @pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+    def test_without_it_nothing_follows(
+        self,
+        value: str | None,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        if value is not None:
+            monkeypatch.setenv("DDD_TRACEBACK", value)
+        root = self._project(tree, "raise RuntimeError('at import')\n")
+        assert main(["check", root]) == EXIT_FINDINGS
+        assert "Traceback" not in capsys.readouterr().err
+
+    @pytest.mark.parametrize(("command", "kept"), [("check", 1), ("lsp", 0), ("gui", 0)])
+    def test_the_two_servers_keep_none(
+        self, command: str, kept: int, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``ddd lsp`` and ``ddd gui`` report for as long as they run: a failure kept for the end
+        of their run would be printed when nobody reads it, and kept meanwhile, frames and all."""
+        import argparse
+
+        from ddd.cli import _kept_for_their_traceback
+
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        write_plugin(tree, "broken.py", "raise RuntimeError('boom')\n")
+        failures: list[BaseException] = []
+        with (
+            _kept_for_their_traceback(argparse.Namespace(command=command), failures),
+            pytest.raises(PluginInvalidError),
+        ):
+            load_plugin("broken.py", tree)
+        assert len(failures) == kept

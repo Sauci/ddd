@@ -12616,7 +12616,8 @@ class TestWhatAPluginHandsBackIsStated:
             "What the bag's `add` hands back is the one thing it may return",
             "a finding the bag never recorded is still refused",
             "An `Exception` that no command reports in words ends the run at 2 with one line, "
-            "`ddd: unexpected` and its type, and no traceback, rather than at 1",
+            "`ddd: unexpected` and its type, followed by its traceback under `DDD_TRACEBACK` "
+            "alone ([section 3.11](#311-plugins)), rather than at 1",
             "that cannot be found, or by a path the system refuses to resolve",
             "or raises when its `PLUGIN` is read",
             "`[a-z][a-z0-9]*(-[a-z0-9]+)*`, as a whole",
@@ -12639,7 +12640,8 @@ class TestWhatAPluginHandsBackIsStated:
         ),
         "docs/command_line_interface.rst": (
             "raised an ``Exception`` no command reports in words ends at ``2`` too, with one line, "
-            "``ddd: unexpected`` and the type of the exception, rather than at ``1``",
+            "``ddd: unexpected`` and the type of the exception, followed by its traceback where "
+            "``DDD_TRACEBACK`` is set (see :doc:`plugins`), rather than at ``1``",
         ),
     }
 
@@ -12719,6 +12721,34 @@ class TestAPluginsFailureIsSaidWithItsLine:
 
     @pytest.mark.parametrize("page", sorted(SAID))
     def test_the_page_says_what_the_line_holds(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestDddTracebackIsStated:
+    """``DDD_TRACEBACK`` prints the traceback of a plugin's failure, and of the last resort's
+    exception (decision 19.5): the specification and the plugin page say what sets it, what it
+    prints and where, and that the two servers print none."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Under `DDD_TRACEBACK`, set to any value but the empty one, a command prints the "
+            "traceback of each such failure on standard error at the end of its run, after the "
+            "line or the finding that reports it",
+            "`ddd lsp` and `ddd gui`, which report for as long as they run, print none",
+        ),
+        "docs/plugins.rst": (
+            "Set ``DDD_TRACEBACK`` to any value but the empty one, and a command prints the "
+            "traceback of each failure of a plugin's code on standard error, at the end of its "
+            "run, after the line or the finding that reports it",
+            "and so it does of the ``Exception`` behind a ``ddd: unexpected`` line",
+            "``ddd lsp`` and ``ddd gui``, which report for as long as they run, print none",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_it_prints(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"

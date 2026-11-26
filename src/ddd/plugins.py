@@ -667,14 +667,38 @@ def _read(plugin: Plugin, backend: object, attribute: str) -> object:
         raise PluginError(msg) from error
 
 
-def _has_the_shape_of_a_generated_file(item: object) -> bool:
-    """The ``GeneratedFile`` protocol check, written out by hand for the same reason
-    ``backend_of`` writes the ``Backend`` one out by hand: a ``path`` that is a real ``Path``
-    and a ``content`` that is a real ``str`` is everything the dataclass is, and everything
-    :func:`~ddd.backends.base.render` and :func:`~ddd.backends.base.write` go on to use."""
-    return isinstance(getattr(item, "path", None), Path) and isinstance(
-        getattr(item, "content", None), str
-    )
+@dataclass(frozen=True, slots=True)
+class _Generated:
+    """A file a plugin's backend generated, as it was read: its ``path`` and its ``content``,
+    each read once, inside the hook (:func:`_generated`)."""
+
+    path: Path
+    content: str
+
+
+def _generated(result: object) -> list[_Generated] | None:
+    """What a plugin's ``generate`` returned, as the files it is, or ``None`` for a return that
+    is no list of them.
+
+    The ``GeneratedFile`` protocol check, written out by hand for the same reason ``backend_of``
+    writes the ``Backend`` one out by hand: a ``path`` that is a real ``Path`` and a ``content``
+    that is a real ``str`` is everything the dataclass is, and everything
+    :func:`~ddd.backends.base.render` and :func:`~ddd.backends.base.write` go on to use. Each is
+    read here, once, and kept: a file the plugin made may compute either - a property is plugin
+    code - and read again by the renderer, outside any hook, what it raised named no plugin and
+    what it printed reached stdout. Called inside :func:`_call`, so that what a read raises is a
+    failure of the ``generate`` hook, and what it prints goes to stderr.
+    """
+    if not isinstance(result, list):
+        return None
+    files: list[_Generated] = []
+    for item in result:
+        path = getattr(item, "path", None)
+        content = getattr(item, "content", None)
+        if not isinstance(path, Path) or not isinstance(content, str):
+            return None
+        files.append(_Generated(path, content))
+    return files
 
 
 class _GuardedBackend:
@@ -694,24 +718,25 @@ class _GuardedBackend:
         self.name = name
 
     def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
-        result = _call(
+        files = _call(
             self._plugin,
             "generate",
-            lambda _: self._generate(dictionary, output_dir),
+            lambda _: _generated(self._generate(dictionary, output_dir)),
             None,
         )
-        # Checked here, outside _call, rather than inside the lambda: raised from there, a
+        # Refused here, outside _call, rather than inside the lambda: raised from there, a
         # PluginError would be caught by _call's own except clause and rewrapped as "failed in
         # its generate hook", burying this message inside that one instead of standing alone.
-        if not isinstance(result, list) or not all(
-            _has_the_shape_of_a_generated_file(item) for item in result
-        ):
+        if files is None:
             msg = (
                 f"plugin '{self._plugin.name}' returned something other than a list of "
                 "generated files from its generate hook"
             )
             raise PluginError(msg)
-        return result
+        # The renderer reads a file's `path` and `content` and nothing else, and stamps a
+        # GeneratedFile of its own from them; this module names that class for the checker
+        # alone, so what it hands over has the shape and not the class.
+        return cast("list[GeneratedFile]", files)
 
 
 def _returns_nothing(plugin: Plugin, hook: str, returned: object, bag: DiagnosticBag) -> None:

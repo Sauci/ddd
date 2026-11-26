@@ -4463,3 +4463,103 @@ class TestABackendThatRaisesWhenRead:
         assert guarded.generate(None, tmp_path) == []
         assert guarded.name == "counting"
         assert reads == {"name": 1, "generate": 1}
+
+
+class TestAGeneratedFileIsReadInItsHook:
+    """The files a plugin's ``generate`` returns are plugin code too: a ``path`` or a ``content``
+    may be a property, and reading one runs it. Each is read once, inside the hook, so that what
+    it raises is a failure of the plugin's ``generate`` hook and what it prints goes to stderr,
+    and the renderer meets the values that were read."""
+
+    @staticmethod
+    def _rendered(file: object, output_dir: Path) -> list:
+        """What ``render`` makes of a plugin's backend whose ``generate`` returns ``file``."""
+        backend = types.SimpleNamespace(name="plug", generate=lambda dictionary, out: [file])
+        plugin = Plugin(name="plug", backend=lambda context: backend)  # type: ignore[arg-type, return-value]
+        return render(None, [backend_of(plugin, None, "ddd test")], output_dir)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("read", ["path", "content"])
+    def test_a_field_that_raises_is_a_failure_of_the_generate_hook(
+        self, read: str, tmp_path: Path
+    ) -> None:
+        class Raising:
+            @property
+            def path(self) -> Path:
+                if read == "path":
+                    raise RuntimeError("unreadable")
+                return tmp_path / "out.txt"
+
+            @property
+            def content(self) -> str:
+                if read == "content":
+                    raise RuntimeError("unreadable")
+                return "x\n"
+
+        with pytest.raises(
+            PluginError, match=r"plugin 'plug' failed in its generate hook.*unreadable"
+        ):
+            self._rendered(Raising(), tmp_path)
+
+    def test_what_a_field_prints_goes_to_stderr(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        class Chatty:
+            @property
+            def path(self) -> Path:
+                print("said when read")
+                return tmp_path / "out.txt"
+
+            content = "x\n"
+
+        self._rendered(Chatty(), tmp_path)
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err.count("said when read") == 1
+
+    def test_the_renderer_meets_what_was_read_once(self, tmp_path: Path) -> None:
+        reads: dict[str, int] = {"path": 0, "content": 0}
+
+        class Counting:
+            @property
+            def path(self) -> Path:
+                reads["path"] += 1
+                return tmp_path / "out.txt"
+
+            @property
+            def content(self) -> str:
+                reads["content"] += 1
+                return "x\n"
+
+        [file] = self._rendered(Counting(), tmp_path)
+        assert (file.path, file.content, file.artefact) == (tmp_path / "out.txt", "x\n", "plug")
+        assert reads == {"path": 1, "content": 1}
+
+    def test_a_project_whose_generated_file_raises_names_the_plugin(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        anchor = (
+            "    def generate(self, dictionary: DataDictionary, output_dir: Path) -> "
+            "list[GeneratedFile]:\n"
+        )
+        source = TAG_PLUGIN.replace(anchor, f"{anchor}        return [Raising()]\n") + (
+            "\n\nclass Raising:\n"
+            "    content = ''\n\n"
+            "    @property\n"
+            "    def path(self) -> Path:\n"
+            "        raise RuntimeError('no path today')\n"
+        )
+        assert anchor in TAG_PLUGIN
+        write_plugin(tree / "tools", source=source)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/tag_plugin.py"]),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        arguments = ["generate", "tag", str(tree / "project.ddd.json"), "-o", str(tree / "gen")]
+        assert main(arguments) == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert "ddd: plugin 'tag' failed in its generate hook" in err
+        assert "no path today" in err
+        assert "unexpected" not in err

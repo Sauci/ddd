@@ -12686,3 +12686,39 @@ class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
         assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"
+
+
+class TestAPluginsFailureIsSaidWithItsLine:
+    """A failure of a plugin's own code says the type of what it raised, its message and the last
+    line of the plugin's code it ran, where it said the message alone (19:M4): the specification
+    and the plugin page say what the line holds, and what it holds where none of that code ran."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A failure of a plugin's own code, at its import, in a hook or in one of its models, "
+            "is said as what the plugin was doing, where it failed and what it raised",
+            "Where is the last line of the plugin's own code the failure passed through - the "
+            "module the project names, or a module of the package it is",
+            "where none of that code ran, as for a `SyntaxError` found before the module runs or a "
+            "hook that is another module's function, the line says what alone, and a "
+            "`SyntaxError` names its own file and line",
+            "What is the type of what was raised and its message, the type alone for an empty one, "
+            "and the code an exit carries",
+        ),
+        "docs/plugins.rst": (
+            "A failure of the plugin's own code - at its import, in a hook or in one of its "
+            "models - says where it failed and what it raised",
+            "Where is the last line of the plugin's own code the failure passed through, the "
+            "module the project names or any module of the package it is",
+            "Where none of that code ran - a ``SyntaxError``, found before the module runs, or a "
+            "hook that is another module's function - the line says what alone, and a "
+            "``SyntaxError`` names its own file and line",
+            "What is the type of the exception and its message, the type alone for an empty one",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_the_line_holds(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

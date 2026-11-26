@@ -27,6 +27,7 @@ import importlib.util
 import inspect
 import re
 import sys
+import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -153,7 +154,10 @@ def load_plugin(spelling: str, base: Path) -> Plugin:
     to the description files, or installed as a distribution. Both go through ``importlib``,
     so nothing is added to the runtime dependencies.
     """
-    module = _load_from_path(spelling, base) if spelling.endswith(".py") else _import(spelling)
+    if spelling.endswith(".py"):
+        module, name = _load_from_path(spelling, base)
+    else:
+        module, name = _import(spelling), spelling
     try:
         # A module may compute its attributes (`__getattr__`), and that is plugin code, run here
         # as much as its body was at import: what it raises is the plugin's failure. An
@@ -163,12 +167,12 @@ def load_plugin(spelling: str, base: Path) -> Plugin:
     except KeyboardInterrupt:
         raise
     except BaseException as error:
-        detail = _exit_text(error) if isinstance(error, SystemExit) else str(error)
-        msg = f"plugin '{spelling}' failed to read PLUGIN: {detail}"
+        msg = f"plugin '{spelling}' failed to read PLUGIN{_failed(error, name)}"
         raise PluginInvalidError(msg) from error
     if not isinstance(plugin, Plugin):
         msg = f"plugin '{spelling}' exposes no PLUGIN that is a ddd.plugins.Plugin"
         raise PluginInvalidError(msg)
+    _PLUGIN_MODULES.add(name)
     return plugin
 
 
@@ -240,6 +244,48 @@ def changed_since_imported(path: Path) -> bool:
     except OSError:
         return True
     return hashlib.sha256(held).hexdigest() != imported
+
+
+_PLUGIN_MODULES: Final[set[str]] = set()
+"""The names ``sys.modules`` holds the modules of the plugins :func:`load_plugin` loaded under:
+the modules whose code is a plugin's own, with the modules of a package one is (:func:`_failed`).
+Added to, never taken from, as ``sys.modules`` keeps a plugin's module for the process."""
+
+
+def _failed(error: BaseException, *loading: str) -> str:
+    """What the line reporting a plugin's failure says after what the plugin was doing: where,
+    and what.
+
+    Where is the last line of the plugin's own code the failure passed through, ``at line 12 of
+    '/work/plug.py'``: the line its author can change, which a failure raised further down - in
+    the standard library, or by the bag refusing a finding - was called from. The plugin's own
+    code is a module a plugin was loaded from, ``loading`` the one being loaded now, or a module
+    of a package one of them is. Where no line of it ran - a ``SyntaxError`` found before its
+    module ran, or a hook that is another module's function - the line says what alone, and a
+    ``SyntaxError`` names its file and line in its own message.
+
+    What is the type of what was raised and its message, ``: KeyError: 'k'``, the type alone for
+    an empty one, ``: AssertionError``: the message alone said nothing of an ``assert``, an empty
+    ``RuntimeError`` or a ``StopIteration``, and only the key of a ``KeyError``. A ``SystemExit``
+    says the code it exited with (:func:`_exit_text`).
+    """
+    line = None
+    for frame, number in traceback.walk_tb(error.__traceback__):
+        if _of_a_plugin(frame.f_globals.get("__name__"), loading):
+            line = f" at line {number} of '{Path(frame.f_code.co_filename).as_posix()}'"
+    if isinstance(error, SystemExit):
+        return f"{line or ''}: {_exit_text(error)}"
+    message = str(error)
+    said = f"{type(error).__name__}: {message}" if message else type(error).__name__
+    return f"{line or ''}: {said}"
+
+
+def _of_a_plugin(module: object, loading: Sequence[str]) -> bool:
+    """Whether code running in the module named ``module`` is a plugin's own (:func:`_failed`):
+    the module itself, or a package above it, a plugin's module or one being loaded."""
+    parts = module.split(".") if isinstance(module, str) else []
+    named = (".".join(parts[:end]) for end in range(1, len(parts) + 1))
+    return any(name in _PLUGIN_MODULES or name in loading for name in named)
 
 
 def _located(spelling: str) -> str | None:
@@ -320,7 +366,9 @@ def _stdout_on_stderr() -> Iterator[None]:
         yield
 
 
-def _load_from_path(spelling: str, base: Path) -> Any:
+def _load_from_path(spelling: str, base: Path) -> tuple[Any, str]:
+    """The module of the plugin file a path spelling names, and the name ``sys.modules`` holds it
+    under."""
     path = _path_of(spelling, base)
     if not path.is_file():
         msg = f"plugin '{spelling}' names '{path.as_posix()}', which does not exist"
@@ -333,7 +381,7 @@ def _load_from_path(spelling: str, base: Path) -> Any:
     name = _module_name(path)
     cached = sys.modules.get(name)
     if cached is not None:
-        return cached
+        return cached, name
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -366,9 +414,9 @@ def _load_from_path(spelling: str, base: Path) -> Any:
         # `asyncio.CancelledError` or one the plugin declared itself, which ended `ddd check` in
         # a traceback under the findings exit code.
         sys.modules.pop(name, None)
-        raise PluginInvalidError(_import_failure(spelling, error)) from error
+        raise PluginInvalidError(_import_failure(spelling, error, name)) from error
     _RUN_FROM[name] = hashlib.sha256(source).hexdigest()
-    return module
+    return module, name
 
 
 def _import(spelling: str) -> Any:
@@ -384,7 +432,7 @@ def _import(spelling: str) -> Any:
         ):
             msg = f"plugin '{spelling}' is not an importable module"
             raise PluginNotFoundError(msg) from error
-        msg = f"plugin '{spelling}' failed to import: {error}"
+        msg = f"plugin '{spelling}' failed to import{_failed(error, spelling)}"
         raise PluginInvalidError(msg) from error
     except KeyboardInterrupt:
         raise
@@ -394,15 +442,15 @@ def _import(spelling: str) -> Any:
         # failure and no other way. Unlike there, nothing here has registered the module into
         # sys.modules by hand, so there is no cache to unwind on the way out - import_module
         # leaves none behind itself, on a failure of either kind.
-        raise PluginInvalidError(_import_failure(spelling, error)) from error
+        raise PluginInvalidError(_import_failure(spelling, error, spelling)) from error
 
 
-def _import_failure(spelling: str, error: BaseException) -> str:
-    """What an import that raised ``error`` is reported as: the code a ``SystemExit`` carries, or
-    the text of any other."""
+def _import_failure(spelling: str, error: BaseException, module: str) -> str:
+    """What an import that raised ``error`` is reported as, ``module`` being the name of the module
+    it ran: an exit, or a failure, said as :func:`_failed` says it."""
     if isinstance(error, SystemExit):
-        return f"plugin '{spelling}' exited during import: {_exit_text(error)}"
-    return f"plugin '{spelling}' failed to import: {error}"
+        return f"plugin '{spelling}' exited during import{_failed(error, module)}"
+    return f"plugin '{spelling}' failed to import{_failed(error, module)}"
 
 
 def resolve_blocks(
@@ -473,7 +521,12 @@ class PluginError(ValueError):
     """A hook raised, or a plugin's own data does not validate: a defect of the plugin.
 
     A ``ValueError`` so that the cli reports it the way it reports a template that does not
-    render - one line naming the plugin and the hook, exit code 2, no half-written output.
+    render - a message naming the plugin and what it was doing, exit code 2, no half-written
+    output. A failure of the plugin's own code says the type of what it raised, its message and
+    the last line of the plugin's code it ran (:func:`_failed`). Settings or a block that do not
+    validate are told in pydantic's own words, over as many lines as it takes - the settings of
+    an archived dictionary (:func:`settings_of`), and a block a hover resolves
+    (:func:`resolve_blocks`).
     """
 
 
@@ -500,8 +553,7 @@ def guarding_plugin_model(name: str, what: str) -> Iterator[None]:
     except (ValidationError, KeyboardInterrupt):
         raise
     except BaseException as error:
-        detail = _exit_text(error) if isinstance(error, SystemExit) else str(error)
-        msg = f"plugin '{name}' failed {what}: {detail}"
+        msg = f"plugin '{name}' failed {what}{_failed(error)}"
         raise PluginError(msg) from error
 
 
@@ -662,8 +714,9 @@ def _read(plugin: Plugin, backend: object, attribute: str) -> object:
     except KeyboardInterrupt:
         raise
     except BaseException as error:
-        detail = _exit_text(error) if isinstance(error, SystemExit) else str(error)
-        msg = f"plugin '{plugin.name}' failed reading the {attribute} of its backend: {detail}"
+        msg = (
+            f"plugin '{plugin.name}' failed reading the {attribute} of its backend{_failed(error)}"
+        )
         raise PluginError(msg) from error
 
 
@@ -800,6 +853,5 @@ def _call[C, R](plugin: Plugin, hook: str, function: Callable[[C], R], context: 
         # kind, `asyncio.CancelledError` or one the plugin declared itself, escaped as a
         # traceback under the findings exit code. Both are a defect of the plugin like any
         # other here, and are reported as one.
-        detail = _exit_text(error) if isinstance(error, SystemExit) else str(error)
-        msg = f"plugin '{plugin.name}' failed in its {hook} hook: {detail}"
+        msg = f"plugin '{plugin.name}' failed in its {hook} hook{_failed(error)}"
         raise PluginError(msg) from error

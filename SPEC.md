@@ -1263,7 +1263,17 @@ is a usage error before anything is written. A hook reports through the bag exac
 built-in check does, and a hook that raises, or exits the interpreter rather than
 returning, is a usage error naming the plugin and the hook; the language server, which has
 no usage error to give and does not stop, reports the same failure as a `plugin-invalid`
-finding at the project file ([section 7.2](#72-editor-integration)). The bag holds a finding
+finding at the project file ([section 7.2](#72-editor-integration)). A failure of a plugin's
+own code, at its import, in a hook or in one of its models, is said as what the plugin was
+doing, where it failed and what it raised:
+`plugin 'layout' failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'`.
+Where is the last line of the plugin's own code the failure passed through - the
+module the project names, or a module of the package it is - which is the line that
+called the standard library, or the bag, when the raise came from there; where none of
+that code ran, as for a `SyntaxError` found before the module runs or a hook that is
+another module's function, the line says what alone, and a `SyntaxError` names its own
+file and line. What is the type of what was raised and its message, the type alone for
+an empty one, and the code an exit carries, `SystemExit(3)`. The bag holds a finding
 to its shape where it is added - a `check` and a `message` that are strings, a location that
 is a `Location` or `None` whose `path` is a `Path`, whose `pointer` is a string and whose `line`
 and `column` are integers or `None`, a severity that is a `Severity` or `None`, notes that

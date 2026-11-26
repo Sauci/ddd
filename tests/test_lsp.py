@@ -969,9 +969,10 @@ class TestDiagnostics:
         findings = reports[document]
         plugin_invalid = [entry for entry in findings if entry["code"] == "plugin-invalid"]
         assert len(plugin_invalid) == 1
-        assert (
-            "plugin 'exiting' failed in its check hook: SystemExit(0)"
-            in plugin_invalid[0]["message"]
+        assert re.fullmatch(
+            r"plugin 'exiting' failed in its check hook at line \d+ of "
+            r"'[^']*exiting_plugin\.py': SystemExit\(0\)",
+            plugin_invalid[0]["message"],
         )
 
     def test_a_model_that_exits_does_not_take_the_search_for_a_project_down(
@@ -1242,7 +1243,9 @@ class TestTheProjectIsReadOnce:
         reports = service.collect([], [tmp_path / "a.ddd.json"], tmp_path)
         findings = reports[tmp_path / "project.ddd.json"]
         assert [entry["code"] for entry in findings] == ["plugin-invalid"]
-        assert "check hook: SystemExit(0)" in findings[0]["message"]
+        assert re.search(
+            r"check hook at line \d+ of '[^']*': SystemExit\(0\)", findings[0]["message"]
+        )
 
 
 class TestNavigation:

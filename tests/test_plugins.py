@@ -148,6 +148,16 @@ PLUGIN = Plugin(
 '''
 
 
+TAGGED = r"at line \d+ of '[^']*tag_plugin\.py'"
+"""Where a failure of the tag plugin's own code is said to be, in a test that varies its line."""
+
+AN_EXTENSIONS_BLOCK = r"an 'extensions' block at line \d+ of '[^']*model_plugin\.py'"
+"""What a failing model of the broken plugin was validating, and where it failed."""
+
+BROKEN_AT_IMPORT = r"failed to import at line 1 of '[^']*broken\.py': RuntimeError: boom"
+"""What a plugin file whose one line raises is reported as."""
+
+
 def write_plugin(base: Path, name: str = "tag_plugin.py", source: str = TAG_PLUGIN) -> Path:
     path = base / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -223,7 +233,7 @@ class TestLoading:
 
     def test_a_file_that_raises_on_import_is_invalid(self, tmp_path: Path) -> None:
         write_plugin(tmp_path, "broken.py", "raise RuntimeError('boom')\n")
-        with pytest.raises(PluginInvalidError, match="failed to import: boom"):
+        with pytest.raises(PluginInvalidError, match=BROKEN_AT_IMPORT):
             load_plugin("broken.py", tmp_path)
 
     def test_a_broken_plugin_is_not_cached_so_a_second_load_reports_again(
@@ -233,9 +243,9 @@ class TestLoading:
         on failure: it is popped in the ``except``, or a second load would find it sitting in
         ``sys.modules`` and skip re-reporting the very failure that never got fixed."""
         write_plugin(tmp_path, "broken.py", "raise RuntimeError('boom')\n")
-        with pytest.raises(PluginInvalidError, match="failed to import: boom"):
+        with pytest.raises(PluginInvalidError, match=BROKEN_AT_IMPORT):
             load_plugin("broken.py", tmp_path)
-        with pytest.raises(PluginInvalidError, match="failed to import: boom"):
+        with pytest.raises(PluginInvalidError, match=BROKEN_AT_IMPORT):
             load_plugin("broken.py", tmp_path)
 
     def test_a_plugin_body_sees_its_own_module_already_registered(self, tmp_path: Path) -> None:
@@ -254,9 +264,10 @@ class TestLoading:
         keystroke - found the half-run module already registered and reported 'exposes no
         PLUGIN' instead of the real failure."""
         write_plugin(tmp_path, "exits.py", "import sys\n\nsys.exit(3)\n")
-        with pytest.raises(PluginInvalidError, match=r"exited during import: SystemExit\(3\)"):
+        exited = r"exited during import at line 3 of '[^']*exits\.py': SystemExit\(3\)"
+        with pytest.raises(PluginInvalidError, match=exited):
             load_plugin("exits.py", tmp_path)
-        with pytest.raises(PluginInvalidError, match=r"exited during import: SystemExit\(3\)"):
+        with pytest.raises(PluginInvalidError, match=exited):
             load_plugin("exits.py", tmp_path)
 
     def test_a_keyboardinterrupt_during_import_still_interrupts_and_is_not_cached(
@@ -310,7 +321,11 @@ class TestLoading:
         write_plugin(tmp_path, "raises_on_import.py", "raise RuntimeError('boom')\n")
         monkeypatch.syspath_prepend(str(tmp_path))
         try:
-            with pytest.raises(PluginInvalidError, match="failed to import: boom"):
+            with pytest.raises(
+                PluginInvalidError,
+                match=r"failed to import at line 1 of '[^']*raises_on_import\.py': "
+                r"RuntimeError: boom",
+            ):
                 load_plugin("raises_on_import", tmp_path)
         finally:
             sys.modules.pop("raises_on_import", None)
@@ -327,7 +342,11 @@ class TestLoading:
         (package / "__init__.py").write_text("import sys\n\nsys.exit(2)\n", encoding="utf-8")
         monkeypatch.syspath_prepend(str(tmp_path))
         try:
-            with pytest.raises(PluginInvalidError, match=r"exited during import: SystemExit\(2\)"):
+            with pytest.raises(
+                PluginInvalidError,
+                match=r"exited during import at line 3 of '[^']*exits_pkg/__init__\.py': "
+                r"SystemExit\(2\)",
+            ):
                 load_plugin("exits_pkg", tmp_path)
         finally:
             sys.modules.pop("exits_pkg", None)
@@ -1682,7 +1701,9 @@ class TestTheCheckHook:
         assert main(["check", str(tree / "project.ddd.json")]) == EXIT_USAGE
         captured = capsys.readouterr().err
         assert "info[missing-id]" in captured
-        assert "plugin 'tag' failed in its check hook: boom" in captured
+        assert re.search(
+            rf"plugin 'tag' failed in its check hook {TAGGED}: RuntimeError: boom", captured
+        )
         assert captured.index("missing-id") < captured.index("failed in its check hook")
 
     def test_the_language_server_runs_the_hook_too(self, tree: Path) -> None:
@@ -1703,7 +1724,7 @@ class TestTheCheckHook:
         )
         bag, _ = analyse_standalone(tree / "project.ddd.json")
         assert "plugin-invalid" in checks(bag)
-        assert "failed in its check hook: boom" in messages(bag)
+        assert re.search(rf"failed in its check hook {TAGGED}: RuntimeError: boom", messages(bag))
 
     def test_a_plugin_without_a_hook_is_nothing(self, tree: Path) -> None:
         write_plugin(tree, "bare.py", BARE_PLUGIN)
@@ -1734,7 +1755,9 @@ class TestTheCheckHook:
         assert main(["check", str(tree / "project.ddd.json")]) == EXIT_USAGE
         captured = capsys.readouterr().err
         assert "info[missing-id]" in captured
-        assert "plugin 'tag' failed in its check hook: SystemExit(0)" in captured
+        assert re.search(
+            rf"plugin 'tag' failed in its check hook {TAGGED}: SystemExit\(0\)", captured
+        )
         assert captured.index("missing-id") < captured.index("failed in its check hook")
 
     def test_the_language_server_survives_a_hook_that_exits(self, tree: Path) -> None:
@@ -1750,7 +1773,7 @@ class TestTheCheckHook:
         )
         bag, _ = analyse_standalone(tree / "project.ddd.json")
         assert "plugin-invalid" in checks(bag)
-        assert "failed in its check hook: SystemExit(0)" in messages(bag)
+        assert re.search(rf"failed in its check hook {TAGGED}: SystemExit\(0\)", messages(bag))
 
 
 class TestTheHookBoundary:
@@ -1821,7 +1844,7 @@ class TestAnInterruptedRun:
         body = 'raise type("Boom", (BaseException,), {})("boom")'
         assert main(["check", self.tagged_project(tree, body)]) == EXIT_USAGE
         captured = capsys.readouterr().err
-        assert "plugin 'tag' failed in its check hook: boom" in captured
+        assert re.search(rf"plugin 'tag' failed in its check hook {TAGGED}: Boom: boom", captured)
         assert "Traceback" not in captured
 
     def test_a_base_exception_from_a_plugins_model_is_too(
@@ -1841,7 +1864,9 @@ class TestAnInterruptedRun:
         )
         assert main(["check", str(tree / "project.ddd.json")]) == EXIT_USAGE
         captured = capsys.readouterr().err
-        assert "plugin 'broken' failed validating an 'extensions' block: boom" in captured
+        assert re.search(
+            rf"plugin 'broken' failed validating {AN_EXTENSIONS_BLOCK}: Boom: boom", captured
+        )
         assert "Traceback" not in captured
 
     def test_an_interrupt_is_one_line_and_the_shell_s_own_code(
@@ -1886,7 +1911,10 @@ class TestThePluginModelBoundary:
         pydantic internals, which names neither the plugin nor anything the reader can act on."""
         assert main(["check", self.broken(tree, 'raise RuntimeError("boom")')]) == EXIT_USAGE
         captured = capsys.readouterr().err
-        assert "ddd: plugin 'broken' failed validating an 'extensions' block: boom" in captured
+        assert re.search(
+            rf"ddd: plugin 'broken' failed validating {AN_EXTENSIONS_BLOCK}: RuntimeError: boom",
+            captured,
+        )
         assert "Traceback" not in captured
 
     def test_a_validator_that_exits_is_a_usage_error_too(
@@ -1896,9 +1924,9 @@ class TestThePluginModelBoundary:
         the plugin's own code, printing nothing at all, so a build read a 9 and had to guess."""
         assert main(["check", self.broken(tree, "sys.exit(9)")]) == EXIT_USAGE
         captured = capsys.readouterr().err
-        assert (
-            "ddd: plugin 'broken' failed validating an 'extensions' block: SystemExit(9)"
-            in captured
+        assert re.search(
+            rf"ddd: plugin 'broken' failed validating {AN_EXTENSIONS_BLOCK}: SystemExit\(9\)",
+            captured,
         )
         assert "Traceback" not in captured
 
@@ -1961,7 +1989,9 @@ class TestThePluginModelBoundary:
         assert (tree / "a.ddd.json").resolve().as_posix() in listed
         assert (tree / "tools" / "model_plugin.py").resolve().as_posix() in listed
         assert "error[plugin-invalid]" in captured.err
-        assert "failed validating an 'extensions' block: validator defect" in captured.err
+        assert re.search(
+            rf"failed validating {AN_EXTENSIONS_BLOCK}: \w+: validator defect", captured.err
+        )
         assert "error[schema]" in captured.err
 
     def test_sources_in_json_carries_the_defect_among_its_diagnostics(
@@ -1998,7 +2028,9 @@ class TestThePluginModelBoundary:
         hook that exits does - and has to arrive at the same place."""
         bag, _ = analyse_standalone(Path(self.broken(tree, "sys.exit(9)")))
         assert "plugin-invalid" in checks(bag)
-        assert "failed validating an 'extensions' block: SystemExit(9)" in messages(bag)
+        assert re.search(
+            rf"failed validating {AN_EXTENSIONS_BLOCK}: SystemExit\(9\)", messages(bag)
+        )
 
 
 class TestSettings:
@@ -2486,7 +2518,11 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
         root = stating(tree, UNCOPIABLE, None)
         assert main(["check", root, "-W", "missing-id=ignore"]) == EXIT_USAGE
         said = capsys.readouterr().err
-        assert "plugin 'set' failed copying its settings: this model is not to be copied" in said
+        assert re.search(
+            r"plugin 'set' failed copying its settings at line \d+ of '[^']*set_plugin\.py': "
+            r"RuntimeError: this model is not to be copied",
+            said,
+        )
 
     def test_a_field_a_check_hook_assigns_stays_out_of_the_compare_hook(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -3812,8 +3848,8 @@ class TestWhatAPluginHandsBackAtImport:
     @pytest.mark.parametrize(
         ("raised", "shown"),
         [
-            ('type("Boom", (BaseException,), {})("boom")', "boom"),
-            ("__import__('asyncio').CancelledError('cancelled')", "cancelled"),
+            ('type("Boom", (BaseException,), {})("boom")', "Boom: boom"),
+            ("__import__('asyncio').CancelledError('cancelled')", "CancelledError: cancelled"),
         ],
         ids=["a custom base exception", "a cancellation"],
     )
@@ -3828,7 +3864,10 @@ class TestWhatAPluginHandsBackAtImport:
         )
         write_plugin(tmp_path, "cancels.py", source)
         for _ in range(2):
-            with pytest.raises(PluginInvalidError, match=f"failed to import: {shown}"):
+            with pytest.raises(
+                PluginInvalidError,
+                match=rf"failed to import at line 4 of '[^']*cancels\.py': {shown}",
+            ):
                 load_plugin("cancels.py", tmp_path)
         assert marker.read_text(encoding="utf-8") not in sys.modules
 
@@ -3842,7 +3881,11 @@ class TestWhatAPluginHandsBackAtImport:
         )
         monkeypatch.syspath_prepend(str(tmp_path))
         try:
-            with pytest.raises(PluginInvalidError, match="failed to import: cancelled"):
+            with pytest.raises(
+                PluginInvalidError,
+                match=r"failed to import at line 1 of '[^']*cancels_as_module\.py': "
+                r"CancelledError: cancelled",
+            ):
                 load_plugin("cancels_as_module", tmp_path)
         finally:
             sys.modules.pop("cancels_as_module", None)
@@ -3861,7 +3904,11 @@ class TestWhatAPluginHandsBackAtImport:
     def test_a_module_that_raises_when_asked_for_its_plugin(self, tmp_path: Path) -> None:
         source = "def __getattr__(name):\n    raise RuntimeError('lookup')\n"
         write_plugin(tmp_path, "lazy.py", source)
-        with pytest.raises(PluginInvalidError, match=r"'lazy\.py' failed to read PLUGIN: lookup"):
+        with pytest.raises(
+            PluginInvalidError,
+            match=r"'lazy\.py' failed to read PLUGIN at line 2 of '[^']*lazy\.py': "
+            r"RuntimeError: lookup",
+        ):
             load_plugin("lazy.py", tmp_path)
 
     def test_a_module_that_is_interrupted_when_asked_for_its_plugin(self, tmp_path: Path) -> None:
@@ -3873,7 +3920,10 @@ class TestWhatAPluginHandsBackAtImport:
     def test_a_module_that_exits_when_asked_for_its_plugin(self, tmp_path: Path) -> None:
         source = "def __getattr__(name):\n    raise SystemExit(4)\n"
         write_plugin(tmp_path, "lazy_exit.py", source)
-        with pytest.raises(PluginInvalidError, match=r"failed to read PLUGIN: SystemExit\(4\)"):
+        with pytest.raises(
+            PluginInvalidError,
+            match=r"failed to read PLUGIN at line 2 of '[^']*lazy_exit\.py': SystemExit\(4\)",
+        ):
             load_plugin("lazy_exit.py", tmp_path)
 
     def test_what_a_module_prints_when_asked_for_its_plugin_goes_to_stderr(
@@ -3901,7 +3951,10 @@ class TestWhatAPluginHandsBackAtImport:
             },
         )
         assert "plugin-invalid" in checks(bag)
-        assert "failed to import: gone" in messages(bag)
+        assert re.search(
+            r"failed to import at line \d+ of '[^']*cancels\.py': CancelledError: gone",
+            messages(bag),
+        )
 
     @pytest.mark.parametrize(
         "raised",
@@ -3934,7 +3987,10 @@ class TestWhatAPluginHandsBackAtImport:
         try:
             _, bag = run_analysis(tree, files)
             assert "plugin-invalid" in checks(bag)
-            assert "failed to import: gone" in messages(bag)
+            # The parent is no module of the plugin's own: the line says what, and not where.
+            assert re.search(
+                r"plugin 'parent_that_raises\.plugin' failed to import: \w+: gone", messages(bag)
+            )
             assert main(["check", str(tree / "project.ddd.json")]) == EXIT_FINDINGS
             err = capsys.readouterr().err
             assert "plugin-invalid" in err
@@ -4001,7 +4057,9 @@ class TestWhatAPluginHandsBackAtImport:
             },
         )
         assert "plugin-invalid" in checks(bag)
-        assert "failed to read PLUGIN: lazy" in messages(bag)
+        assert re.search(
+            r"failed to read PLUGIN at line 2 of '[^']*lazy\.py': RuntimeError: lazy", messages(bag)
+        )
 
 
 class TestAPathTheSystemRefuses:
@@ -4151,7 +4209,9 @@ class TestTheBagHoldsAFindingToItsShape:
         root = str(tree / "project.ddd.json")
         assert main(["check", root, "--format", "json"]) == EXIT_USAGE
         captured = capsys.readouterr()
-        assert "plugin 'tag' failed in its check hook: " in captured.err
+        assert re.search(
+            rf"plugin 'tag' failed in its check hook {TAGGED}: TypeError: ", captured.err
+        )
         assert "Traceback" not in captured.err
         assert "missing-id" in [entry["check"] for entry in json.loads(captured.out)["diagnostics"]]
 
@@ -4180,7 +4240,9 @@ class TestTheBagHoldsAFindingToItsShape:
         )
         bag, _ = analyse_standalone(tree / "project.ddd.json")
         assert "plugin-invalid" in checks(bag)
-        assert f"failed in its check hook: {refused}" in messages(bag)
+        assert re.search(
+            rf"failed in its check hook {TAGGED}: TypeError: {re.escape(refused)}", messages(bag)
+        )
 
 
 class TestAHookReturnsNothing:
@@ -4382,7 +4444,8 @@ class TestABackendThatRaisesWhenRead:
 
         with pytest.raises(
             PluginError,
-            match=r"plugin 'plug' failed reading the name of its backend: no name today",
+            match=r"plugin 'plug' failed reading the name of its backend: "
+            r"RuntimeError: no name today",
         ):
             backend_of(self._backend_plugin(Raising()), None, "ddd test")
 
@@ -4419,7 +4482,7 @@ class TestABackendThatRaisesWhenRead:
                 raise RuntimeError("no generate today")
 
         with pytest.raises(
-            PluginError, match=r"failed reading the generate of its backend: no gen"
+            PluginError, match=r"failed reading the generate of its backend: RuntimeError: no gen"
         ):
             backend_of(self._backend_plugin(Raising()), None, "ddd test")
 
@@ -4563,3 +4626,237 @@ class TestAGeneratedFileIsReadInItsHook:
         assert "ddd: plugin 'tag' failed in its generate hook" in err
         assert "no path today" in err
         assert "unexpected" not in err
+
+
+def line_of(source: str, marker: str = "# here") -> int:
+    """The line of ``source`` that carries ``marker``, counted as python counts them."""
+    return next(number for number, text in enumerate(source.splitlines(), 1) if marker in text)
+
+
+FAILING_HOOK = """
+import json
+from pathlib import Path
+
+from ddd.plugins import Plugin
+
+
+def helper():
+    STATEMENT  # here
+
+
+def check(context):
+    HOOK
+
+
+PLUGIN = Plugin(name="faulty", check=check)
+"""
+"""A plugin whose check hook fails: ``HOOK`` is the hook's body, ``STATEMENT`` the helper's."""
+
+
+class TestAFailureSaysWhatAndWhere:
+    """A plugin's failure is said as the type of what it raised and its message, and the line of
+    the plugin's own code it ran last: an ``assert``, an empty ``RuntimeError`` or a ``KeyError``
+    said nothing after the colon, or only the key, and neither the type nor the line was said
+    anywhere."""
+
+    @staticmethod
+    def _failing(tree: Path, statement: str, hook: str = "helper()  # here") -> Path:
+        source = FAILING_HOOK.replace("STATEMENT", statement).replace("HOOK", hook)
+        return write_plugin(tree, "faulty.py", source)
+
+    @staticmethod
+    def _checked(tree: Path, spelling: str = "faulty.py") -> str:
+        """The message of the plugin error the hook's run ends in."""
+        from ddd.plugins import run_check_hooks
+
+        dictionary, bag = analysed(tree / "project", declare("local", "X"))
+        plugin = load_plugin(spelling, tree)
+        with pytest.raises(PluginError) as raised:
+            run_check_hooks((plugin,), dictionary, lambda _: None, bag, lambda _: None)
+        return str(raised.value)
+
+    @pytest.mark.parametrize(
+        ("statement", "said"),
+        [
+            ('raise RuntimeError("boom")', "RuntimeError: boom"),
+            ("assert False", "AssertionError"),
+            ("raise RuntimeError()", "RuntimeError"),
+            ("next(iter(()))", "StopIteration"),
+            ('{}["k"]', "KeyError: 'k'"),
+            ("raise SystemExit(0)", "SystemExit(0)"),
+        ],
+        ids=["a message", "an assert", "an empty error", "a stop", "a key", "an exit"],
+    )
+    def test_a_hook_says_the_type_the_message_and_the_line(
+        self, statement: str, said: str, tree: Path
+    ) -> None:
+        path = self._failing(tree, statement)
+        line = line_of(path.read_text(encoding="utf-8"))
+        where = f"at line {line} of '{path.resolve().as_posix()}'"
+        assert self._checked(tree) == f"plugin 'faulty' failed in its check hook {where}: {said}"
+
+    @pytest.mark.parametrize(
+        "statement",
+        ['json.loads("{")', 'context.bag.add("faulty/y", "said", Path("found.json"))'],
+        ids=["the standard library", "ddd itself"],
+    )
+    def test_the_line_is_the_last_of_the_plugins_own_code(self, statement: str, tree: Path) -> None:
+        """Raised in the standard library, or by ddd's bag refusing a finding: the line the plugin
+        ran last is the one that called them, which is the line its author can change."""
+        path = self._failing(tree, "pass", hook=f"{statement}  # there")
+        line = line_of(path.read_text(encoding="utf-8"), "# there")
+        where = f"at line {line} of '{path.resolve().as_posix()}'"
+        assert f"plugin 'faulty' failed in its check hook {where}: " in self._checked(tree)
+
+    def test_a_module_of_a_package_plugin_is_its_own(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        package = tree / "site" / "failing_package"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            "from ddd.plugins import Plugin\n\nfrom .rules import check\n\n"
+            'PLUGIN = Plugin(name="faulty", check=check)\n',
+            encoding="utf-8",
+        )
+        rules = "def check(context):\n    raise LookupError('in a module of the package')  # here\n"
+        (package / "rules.py").write_text(rules, encoding="utf-8")
+        monkeypatch.syspath_prepend(str(tree / "site"))
+        try:
+            message = self._checked(tree, "failing_package")
+        finally:
+            for name in ("failing_package", "failing_package.rules"):
+                sys.modules.pop(name, None)
+        assert f"at line {line_of(rules)} of '{(package / 'rules.py').as_posix()}'" in message
+        assert message.endswith(": LookupError: in a module of the package")
+
+    def test_a_hook_that_is_none_of_the_plugins_code_says_no_line(self, tree: Path) -> None:
+        """A hook that is another module's function - here the standard library's - runs no line
+        of the plugin's: the line says the type and the message alone."""
+        dictionary, bag = analysed(tree, declare("local", "X"))
+        from ddd.plugins import run_check_hooks
+
+        plugin = Plugin(name="faulty", check=json.loads)  # type: ignore[arg-type]
+        with pytest.raises(PluginError) as raised:
+            run_check_hooks((plugin,), dictionary, lambda _: None, bag, lambda _: None)
+        assert str(raised.value).startswith("plugin 'faulty' failed in its check hook: TypeError: ")
+
+    @pytest.mark.parametrize(
+        ("body", "said"),
+        [
+            (
+                "raise RuntimeError('boom')  # here\n",
+                "failed to import {where}: RuntimeError: boom",
+            ),
+            ("import sys\nsys.exit(3)  # here\n", "exited during import {where}: SystemExit(3)"),
+            (
+                "import ddd_no_such_dependency  # here\n",
+                "failed to import {where}: ModuleNotFoundError: "
+                "No module named 'ddd_no_such_dependency'",
+            ),
+        ],
+        ids=["a raise", "an exit", "a missing dependency"],
+    )
+    @pytest.mark.parametrize("spelled", ["path", "module"])
+    def test_an_import_says_the_line_of_the_body(
+        self, body: str, said: str, spelled: str, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        name = f"failing_body_{spelled}"
+        path = write_plugin(tree, f"{name}.py", body)
+        spelling = path.name if spelled == "path" else name
+        monkeypatch.syspath_prepend(str(tree))
+        try:
+            with pytest.raises(PluginInvalidError) as raised:
+                load_plugin(spelling, tree)
+        finally:
+            sys.modules.pop(name, None)
+        where = f"at line {line_of(body)} of '{path.resolve().as_posix()}'"
+        assert str(raised.value) == f"plugin '{spelling}' " + said.format(where=where)
+
+    def test_a_syntax_error_says_the_file_and_line_it_names_itself(self, tree: Path) -> None:
+        """No line of the plugin ran: what the line names is the file and the line python's own
+        message names, after its type."""
+        source = "PLUGIN = (\n"
+        path = write_plugin(tree, "unparsed.py", source)
+        try:
+            compile(source, str(path), "exec")
+        except SyntaxError as error:
+            expected = f"plugin 'unparsed.py' failed to import: SyntaxError: {error}"
+        with pytest.raises(PluginInvalidError) as raised:
+            load_plugin("unparsed.py", tree)
+        assert str(raised.value) == expected
+        assert "(unparsed.py, line 1)" in expected
+
+    def test_reading_plugin_says_the_line_of_the_module_s_getattr(self, tree: Path) -> None:
+        source = "def __getattr__(name):\n    raise LookupError(name)  # here\n"
+        path = write_plugin(tree, "lazy_line.py", source)
+        with pytest.raises(PluginInvalidError) as raised:
+            load_plugin("lazy_line.py", tree)
+        where = f"at line {line_of(source)} of '{path.resolve().as_posix()}'"
+        assert str(raised.value) == f"plugin 'lazy_line.py' failed to read PLUGIN {where}: " + (
+            "LookupError: PLUGIN"
+        )
+
+    def test_a_model_says_the_line_of_its_validator(self, tree: Path) -> None:
+        source = (
+            "from pydantic import BaseModel, field_validator\n\n"
+            "from ddd.plugins import Plugin\n\n\n"
+            "class Entry(BaseModel):\n"
+            "    key: int\n\n"
+            "    @field_validator('key')\n"
+            "    @classmethod\n"
+            "    def broken(cls, value):\n"
+            "        raise RuntimeError('a defect of the validator')  # here\n\n\n"
+            "PLUGIN = Plugin(name='modelled', object_model=Entry)\n"
+        )
+        path = write_plugin(tree / "tools", "modelled.py", source)
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/modelled.py"]),
+            "a.ddd.json": component(
+                "A", declare("local", "X", extensions={"modelled": {"key": 1}})
+            ),
+        }
+        with pytest.raises(PluginError) as raised:
+            run_analysis(tree, files)
+        where = f"at line {line_of(source)} of '{path.resolve().as_posix()}'"
+        assert str(raised.value) == (
+            f"plugin 'modelled' failed validating an 'extensions' block {where}: "
+            "RuntimeError: a defect of the validator"
+        )
+
+    def test_a_backend_says_the_line_of_its_name(self, tree: Path) -> None:
+        source = (
+            "from ddd.plugins import Plugin\n\n\n"
+            "class Nameless:\n"
+            "    @property\n"
+            "    def name(self):\n"
+            "        raise RuntimeError('no name today')  # here\n\n"
+            "    def generate(self, dictionary, output_dir):\n"
+            "        return []\n\n\n"
+            "PLUGIN = Plugin(name='nameless', backend=lambda context: Nameless())\n"
+        )
+        path = write_plugin(tree, "nameless.py", source)
+        with pytest.raises(PluginError) as raised:
+            backend_of(load_plugin("nameless.py", tree), None, "ddd test")
+        where = f"at line {line_of(source)} of '{path.resolve().as_posix()}'"
+        assert str(raised.value) == (
+            f"plugin 'nameless' failed reading the name of its backend {where}: "
+            "RuntimeError: no name today"
+        )
+
+    def test_the_command_line_says_it_in_its_one_line(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = self._failing(tree / "tools", "assert False")
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/faulty.py"]),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert main(["check", str(tree / "project.ddd.json")]) == EXIT_USAGE
+        where = (
+            f"at line {line_of(path.read_text(encoding='utf-8'))} of '{path.resolve().as_posix()}'"
+        )
+        err = capsys.readouterr().err
+        assert f"ddd: plugin 'faulty' failed in its check hook {where}: AssertionError\n" in err

@@ -3958,6 +3958,39 @@ class TestWhatAPluginHandsBackAtImport:
         finally:
             sys.modules.pop("parent_that_is_interrupted", None)
 
+    def test_what_a_parent_package_prints_when_it_is_located_stays_off_the_json(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Locating a dotted plugin that did not import, for the build's file list, runs its
+        parent packages again: that is plugin code as much as the import was, and what it prints
+        goes to stderr, never ahead of the json report on stdout."""
+        package = tree / "site" / "parent_that_prints"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            "print('a banner of the parent')\nraise RuntimeError('gone')\n", encoding="utf-8"
+        )
+        (package / "plugin.py").write_text("X = 1\n", encoding="utf-8")
+        monkeypatch.syspath_prepend(str(tree / "site"))
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "a.ddd.json", plugins=["parent_that_prints.plugin"]
+                ),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        try:
+            arguments = ["check", str(tree / "project.ddd.json"), "--format", "json"]
+            assert main(arguments) == EXIT_FINDINGS
+            captured = capsys.readouterr()
+            report = json.loads(captured.out)
+            assert "plugin-invalid" in [finding["check"] for finding in report["diagnostics"]]
+            assert captured.err.count("a banner of the parent") == 2
+        finally:
+            for name in ("parent_that_prints", "parent_that_prints.plugin"):
+                sys.modules.pop(name, None)
+
     def test_a_lazy_plugin_that_raises_is_a_finding_of_the_project(self, tree: Path) -> None:
         write_plugin(tree, "lazy.py", "def __getattr__(name):\n    raise RuntimeError('lazy')\n")
         _, bag = run_analysis(

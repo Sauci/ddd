@@ -248,10 +248,12 @@ def _located(spelling: str) -> str | None:
     A module that failed to import is in no ``sys.modules``, and the file it is in is what a
     build has to go on watching. A dotted name imports its parents to be located, which runs
     their code, so whatever that raises, but the user's own interrupt - a parent that does not
-    import either - is no location: nothing is known of it.
+    import either - is no location: nothing is known of it. That code runs with stdout bound to
+    stderr, as the import of it did (:func:`_stdout_on_stderr`).
     """
     try:
-        found = importlib.util.find_spec(spelling)
+        with _stdout_on_stderr():
+            found = importlib.util.find_spec(spelling)
     except KeyboardInterrupt:
         raise
     except BaseException:

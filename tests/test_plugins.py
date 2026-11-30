@@ -10,6 +10,7 @@ import errno
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import types
@@ -1613,6 +1614,161 @@ class TestPluginsFromArguments:
         bag = DiagnosticBag()
         (plugin,) = _plugins_from_arguments(["tag_plugin.py"], bag)
         assert set(bag.registered) == {info.identifier for info in plugin.checks}
+
+
+MOVING_AT_IMPORT = """
+import os
+
+from ddd.plugins import Plugin
+
+os.chdir("elsewhere")
+
+PLUGIN = Plugin(name="mover")
+"""
+"""A plugin whose import moves the working directory into ``elsewhere``."""
+
+MOVING_IN_A_CHECK = """
+import os
+
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    os.chdir("elsewhere")
+
+
+PLUGIN = Plugin(name="mover", check=check)
+"""
+"""A plugin whose check hook moves the working directory into ``elsewhere``."""
+
+
+class TestAPluginsChdirMovesNoPathOfTheRun:
+    """A plugin's own code may change the working directory, at its import or in a hook, and a
+    relative path of the command line read or written after it named a place under the plugin's
+    directory: ``generate`` found no template directory at a ``-t`` that was there, or wrote its
+    files there while it reported them written where they were asked for (19:M6). Every path the
+    command line gives is made absolute before the first plugin is imported, the findings are
+    spelled against the directory the run started in, and what is printed spells each path as
+    it was typed."""
+
+    @staticmethod
+    def moving(tree: Path, monkeypatch: pytest.MonkeyPatch, source: str = MOVING_AT_IMPORT) -> None:
+        """A project naming a plugin that moves the working directory into ``elsewhere``, run from
+        ``tree``; the directory is given back once the test ends."""
+        write_plugin(tree, "mover.py", source)
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["mover.py"]),
+                "a.ddd.json": component("A", declare("local", "V")),
+            },
+        )
+        (tree / "elsewhere").mkdir()
+        monkeypatch.chdir(tree)
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            pytest.param(MOVING_AT_IMPORT, id="at its import"),
+            pytest.param(MOVING_IN_A_CHECK, id="in a check hook"),
+        ],
+    )
+    def test_generate_reads_and_writes_where_its_paths_were_typed(
+        self,
+        tree: Path,
+        source: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        self.moving(tree, monkeypatch, source)
+        shutil.copytree(TEMPLATES, tree / "templates")
+        arguments = ["generate", "c", "p.ddd.json", "-o", "built", "-t", "templates"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_OK
+        assert "wrote       built/ddd_globals.c (created)\n" in capsys.readouterr().err
+        assert (tree / "built" / "ddd_globals.c").is_file()
+        assert not (tree / "elsewhere" / "built").exists()
+
+    def test_the_findings_are_spelled_against_the_directory_the_run_started_in(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.moving(tree, monkeypatch)
+        assert main(["check", "p.ddd.json"]) == EXIT_OK
+        said = capsys.readouterr().err
+        assert said.startswith("a.ddd.json#component.interface[0].definition.name: info[")
+
+    def test_a_plugin_named_after_one_that_moves_is_found_where_the_run_started(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_plugin(tree, "mover.py", MOVING_AT_IMPORT)
+        write_plugin(tree)
+        (tree / "elsewhere").mkdir()
+        monkeypatch.chdir(tree)
+        assert main(["checks", "--plugin", "mover.py", "--plugin", "tag_plugin.py"]) == EXIT_OK
+        assert "tag/bad-prefix" in capsys.readouterr().out
+
+    def test_dump_writes_where_its_output_was_typed(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.moving(tree, monkeypatch)
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "dictionary.json"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == "wrote       dictionary.json (created)\n"
+        assert (tree / "dictionary.json").is_file()
+
+    def test_compare_reads_both_sides_and_writes_its_renames_where_they_were_typed(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.moving(tree, monkeypatch)
+        write_tree(tree, {"q.ddd.json": project("P", "a.ddd.json", plugins=["mover.py"])})
+        arguments = ["compare", "p.ddd.json", "q.ddd.json", "--renames", "renames.json"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_OK
+        assert capsys.readouterr().err.endswith("q.ddd.json can replace p.ddd.json\n")
+        assert (tree / "renames.json").read_text(encoding="utf-8") == "[]\n"
+
+    def test_schema_writes_where_its_output_was_typed(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_plugin(tree, "mover.py", MOVING_AT_IMPORT)
+        (tree / "elsewhere").mkdir()
+        monkeypatch.chdir(tree)
+        assert main(["schema", "component", "--plugin", "mover.py", "-o", "s.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote s.json\n"
+        assert (tree / "s.json").is_file()
+
+    def test_a_run_leaves_nothing_of_where_it_started_to_what_follows_it(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The directory a run started in is the run's alone: a call made in the same process
+        once it has ended - another run's, a language server's - reads the working directory it
+        has itself."""
+        first, second = tree / "first", tree / "second"
+        write_plugin(first, "p.py", BARE_PLUGIN.replace('"bare"', '"first"'))
+        write_plugin(second, "p.py", BARE_PLUGIN.replace('"bare"', '"second"'))
+        monkeypatch.chdir(first)
+        assert main(["checks", "--plugin", "p.py"]) == EXIT_OK
+        monkeypatch.chdir(second)
+        (plugin,) = _plugins_from_arguments(["p.py"])
+        assert plugin.name == "second"
+
+
+class TestWhatTheLanguageServerIsHanded:
+    """``ddd gui`` is handed its project and its ``-b`` made absolute before it runs any plugin
+    (19:M6; ``TestGui`` in ``tests/test_cli.py``). ``ddd lsp`` reads a relative ``-b`` against
+    each workspace folder an editor names, and is handed it as typed."""
+
+    def test_ddd_lsp_is_handed_its_build_directories_as_typed(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        handed: list[list[Path]] = []
+
+        def serve(builds: list[Path], **how: object) -> int:
+            handed.append(builds)
+            return EXIT_OK
+
+        monkeypatch.setattr("ddd.lsp.server.serve", serve)
+        monkeypatch.chdir(tree)
+        assert main(["lsp", "-b", "build"]) == EXIT_OK
+        assert handed == [[Path("build")]]
 
 
 RAISING_PLUGIN = TAG_PLUGIN.replace(

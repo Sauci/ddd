@@ -12851,3 +12851,37 @@ class TestWhatStandsAtATargetIsSaid:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
+    """A relative path on the command line is made absolute against the directory the command
+    started in before any plugin is imported, so that a plugin changing the working directory
+    moves none (19:M6): the specification and the command line reference say so, what stays
+    printed as typed, and the one command that reads its relative paths otherwise."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A relative path on the command line names a file in the directory the command was "
+            "started in, and is made absolute before any plugin is imported",
+            "a plugin that changes the working directory, at its import or in a hook, moves no "
+            "path the run reads or writes, a later `--plugin` included, nor the directory the "
+            "text report spells the findings' paths against",
+            "what a command prints spells each path as it was typed",
+            "`ddd lsp` takes a relative `-b` against each workspace folder instead",
+        ),
+        "docs/command_line_interface.rst": (
+            "A relative path on the command line names a file in the directory the command was "
+            "started in, and DDD makes it absolute before it imports any plugin",
+            "a plugin that changes the working directory - at its import, or in a hook - moves "
+            "no path the run reads or writes, a later ``--plugin`` among them, nor the directory "
+            "the findings are spelled against",
+            "what a command prints spells each path as it was typed",
+            "``ddd lsp`` reads a relative ``-b`` against each workspace folder instead",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_where_a_relative_path_is_read(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

@@ -213,6 +213,13 @@ and DDD turns that off: ``--stand`` for ``--standalone`` would work until the da
 option begins with those letters, and the script that took the offer would then fail with
 "ambiguous option" and nothing else to go on.
 
+A relative path on the command line names a file in the directory the command was started in,
+and DDD makes it absolute before it imports any plugin: a plugin that changes the working
+directory - at its import, or in a hook - moves no path the run reads or writes, a later
+``--plugin`` among them, nor the directory the findings are spelled against, and what a command
+prints spells each path as it was typed. ``ddd lsp`` reads a relative ``-b`` against each
+workspace folder instead (see :doc:`editor_integration`).
+
 The commands
 ------------
 

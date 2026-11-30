@@ -226,6 +226,80 @@ def _verdict(code: int) -> int:
     return code
 
 
+_STARTED_IN: contextvars.ContextVar[Path | None] = contextvars.ContextVar(
+    "started_in", default=None
+)
+"""The working directory the run started in, read before any plugin is imported
+(:func:`_fixed_paths`); ``None`` outside a run."""
+
+_TYPED: contextvars.ContextVar[Mapping[Path, Path] | None] = contextvars.ContextVar(
+    "typed", default=None
+)
+"""Each path the command line gave, made absolute, to that path as it was typed."""
+
+_KEPT_AS_TYPED: Final = frozenset({"lsp", "tool"})
+"""The commands whose paths :func:`_fixed_paths` leaves as typed: ``ddd lsp`` reads a relative
+``-b`` against each workspace folder an editor names, and ``ddd tool`` runs no plugin."""
+
+
+@contextlib.contextmanager
+def _fixed_paths(args: argparse.Namespace) -> Iterator[None]:
+    """Every path the command line gives made absolute against the directory the run starts in,
+    before any plugin is imported, for as long as the block runs; that directory is the one
+    :func:`_report` renders against.
+
+    A plugin's own code may change the working directory - at its import, or in a hook - and a
+    relative path read or written after it named a place under the directory the plugin chose:
+    ``generate`` found no template directory at a ``-t`` that was there, or wrote its files there
+    while it reported them written where they were asked for, and a second ``--plugin`` was
+    looked for there (19:M6). Fixed before the first plugin is imported, the paths name what was
+    typed whatever runs later, and what is printed still spells each as it was typed
+    (:func:`_as_typed`). Given back as the block ends, so that nothing of one run is left to the
+    next one made in the same process.
+
+    A run started in a directory taken away since has nothing to fix a path against, and a
+    relative path names nothing there: its paths stay as typed, as they always did."""
+    try:
+        started = Path.cwd()
+    except OSError:
+        yield
+        return
+    typed: dict[Path, Path] = {}
+
+    def fixed(path: Path) -> Path:
+        absolute = path.absolute()
+        typed[absolute] = path
+        return absolute
+
+    if args.command not in _KEPT_AS_TYPED:
+        for name, value in list(vars(args).items()):
+            if isinstance(value, Path):
+                setattr(args, name, fixed(value))
+            elif isinstance(value, list) and value and isinstance(value[0], Path):
+                setattr(args, name, [fixed(path) for path in value])
+    started_in = _STARTED_IN.set(started)
+    given = _TYPED.set(typed)
+    try:
+        yield
+    finally:
+        _STARTED_IN.reset(started_in)
+        _TYPED.reset(given)
+
+
+def _started_in() -> Path:
+    """The directory the run started in (:func:`_fixed_paths`): outside a run, the working
+    directory."""
+    return _STARTED_IN.get() or Path.cwd()
+
+
+def _as_typed(path: Path) -> Path:
+    """``path`` as the command line spelled it, where it is a path the command line gave
+    (:func:`_fixed_paths`): what a run reads and writes is the path made absolute, and what it
+    prints is the path its reader typed - relative where it was typed so. Any other path is
+    itself."""
+    return (_TYPED.get() or {}).get(path, path)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point of the ``ddd`` command; returns the process exit code."""
     _write_utf8(sys.stdout)
@@ -239,7 +313,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             try:
                 args = parser.parse_args(arguments)
                 handler: Any = args.handler
-                with _kept_for_their_traceback(args, failures):
+                with _fixed_paths(args), _kept_for_their_traceback(args, failures):
                     code = int(handler(args))
             except SystemExit:
                 # `--version`, `--help` and a command line argparse refuses itself: it printed
@@ -1072,7 +1146,7 @@ def _verify_overrides(bag: DiagnosticBag, plugins: Sequence[Plugin] = ()) -> Non
 def _plugins_from_arguments(
     specs: Sequence[str], bag: DiagnosticBag | None = None
 ) -> tuple[Plugin, ...]:
-    """The plugins ``--plugin`` names, loaded relative to the working directory.
+    """The plugins ``--plugin`` names, loaded relative to the directory the run started in.
 
     A failure is a usage error rather than a finding: there is no project file to locate it
     in, and the mistake is on the command line. The checks are registered on ``bag`` when
@@ -1080,10 +1154,13 @@ def _plugins_from_arguments(
     """
     from ddd.plugins import PluginInvalidError, PluginNotFoundError, load_plugin
 
+    # The directory the run started in, not the working directory: the plugin loaded before
+    # this one may have moved that (19:M6).
+    base = _started_in()
     plugins: list[Plugin] = []
     for spelling in specs:
         try:
-            plugin = load_plugin(spelling, Path.cwd())
+            plugin = load_plugin(spelling, base)
         except (PluginNotFoundError, PluginInvalidError) as error:
             raise ValueError(str(error)) from None
         known = next((entry for entry in plugins if entry.name == plugin.name), None)
@@ -1198,7 +1275,7 @@ def _command_compare(args: argparse.Namespace) -> int:
                 )
             except OSError as error:
                 msg = (
-                    f"cannot write the --renames file '{args.renames.as_posix()}': "
+                    f"cannot write the --renames file '{_as_typed(args.renames).as_posix()}': "
                     f"{error.strerror or error}"
                 )
                 raise OSError(msg) from None
@@ -1211,10 +1288,11 @@ def _command_compare(args: argparse.Namespace) -> int:
         # ("pressure.ddd.json can replace pressure.ddd.json"), so the line falls back to the
         # paths as they were typed, which is what tells them apart.
         verdict = "cannot" if bag.has_errors else "can"
-        candidate, baseline = args.candidate.name, args.baseline.name
-        if candidate == baseline:
-            candidate, baseline = args.candidate.as_posix(), args.baseline.as_posix()
-        print(f"{candidate} {verdict} replace {baseline}", file=sys.stderr)
+        candidate_path, baseline_path = _as_typed(args.candidate), _as_typed(args.baseline)
+        new, old = candidate_path.name, baseline_path.name
+        if new == old:
+            new, old = candidate_path.as_posix(), baseline_path.as_posix()
+        print(f"{new} {verdict} replace {old}", file=sys.stderr)
     return code
 
 
@@ -1450,8 +1528,9 @@ def _displayed_path(path: Path, output_dir: Path) -> str:
         # Joined as paths rather than as text: a join collapses the "." that a bare
         # ``-o .``, or a failure reported on the output directory itself, would
         # otherwise leave in the spelling.
-        return (output_dir / path.relative_to(resolve_from_existing(output_dir))).as_posix()
-    return path.as_posix()
+        inside = path.relative_to(resolve_from_existing(output_dir))
+        return (_as_typed(output_dir) / inside).as_posix()
+    return _as_typed(path).as_posix()
 
 
 def _written(status: WriteStatus, shown: str, prefix: str = "wrote") -> str:
@@ -1587,8 +1666,8 @@ def _command_generate(args: argparse.Namespace) -> int:
             # about the target, which an a2l of the wrong order would only hide.
             if byte_order not in (None, image.byte_order):
                 msg = (
-                    f"--byte-order {byte_order} contradicts '{image_path.as_posix()}', which "
-                    f"is {image.byte_order} endian"
+                    f"--byte-order {byte_order} contradicts '{_as_typed(image_path).as_posix()}', "
+                    f"which is {image.byte_order} endian"
                 )
                 raise ValueError(msg)
             byte_order = image.byte_order
@@ -1616,7 +1695,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             placed = addresses_from_image(image, carried)
             addresses = placed.addresses
             links = placed.links
-            weigh_addresses(addresses, carried, image_path.as_posix())
+            weigh_addresses(addresses, carried, _as_typed(image_path).as_posix())
             # An object is compiled out where the image defines none of it, not where it
             # holds it and cannot place a part, or holds it in a way that is a defect.
             left_out, reaching = _leave_out(
@@ -1639,7 +1718,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             # and which objects the map leaves uncovered.
             carried = addressed_symbols(dictionary)
             addresses = load_address_map(args.address_map)
-            weigh_addresses(addresses, carried, args.address_map.as_posix())
+            weigh_addresses(addresses, carried, _as_typed(args.address_map).as_posix())
             # Before the gate below, so that a --strict build stops rather than writing a
             # file whose addresses it has just been told are incomplete.
             # A map that names something has been through the link: a conditional object it
@@ -1761,7 +1840,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             target = (
                 _displayed_path(Path(error.filename), args.output_dir)
                 if error.filename
-                else args.output_dir.as_posix()
+                else _as_typed(args.output_dir).as_posix()
             )
             raise OSError(describe_write_failure(error, target)) from None
 
@@ -1959,8 +2038,8 @@ def _write_output(
         try:
             (result,) = write([GeneratedFile(path, content)])
         except OSError as error:
-            raise OSError(describe_write_failure(error, path.as_posix())) from None
-    shown = path.as_posix()
+            raise OSError(describe_write_failure(error, _as_typed(path).as_posix())) from None
+    shown = _as_typed(path).as_posix()
     if output_format == "json":
         payload = _diagnostics_payload(bag)
         payload["generated"] = [{"path": shown, "status": result.status.value}]
@@ -1993,7 +2072,7 @@ def _command_id(args: argparse.Namespace) -> int:
             written += count
     code = _verdict(EXIT_FINDINGS if skipped else EXIT_OK)
     for path, reason in skipped:
-        print(f"{path}: {reason}", file=sys.stderr)
+        print(f"{_as_typed(path)}: {reason}", file=sys.stderr)
     print(f"wrote {written} id{'' if written == 1 else 's'}", file=sys.stderr)
     return code
 
@@ -2159,18 +2238,19 @@ def _command_build_info(args: argparse.Namespace) -> int:
         # reading it does not run again for nothing.
         (result,) = write([GeneratedFile(args.output, build_info_text(info))])
     except OSError as error:
-        raise OSError(describe_write_failure(error, args.output.as_posix())) from None
-    print(_written(result.status, args.output.as_posix()), file=sys.stderr)
+        raise OSError(describe_write_failure(error, _as_typed(args.output).as_posix())) from None
+    print(_written(result.status, _as_typed(args.output).as_posix()), file=sys.stderr)
     return EXIT_OK
 
 
-def _write_schema(path: Path, kind: str, plugins: Sequence[Plugin] = ()) -> None:
+def _write_schema(path: Path, typed: Path, kind: str, plugins: Sequence[Plugin] = ()) -> None:
     # Guarded like every other file this tool writes: `ddd schema all -o afile.txt` answered
     # `[WinError 183] Cannot create a file when that file already exists: 'afile.txt'`, which
     # is the mkdir talking about a file the caller named as a directory, and says neither.
+    # `typed` is `path` as the command line spelled it, which is what is printed (19:M6).
     from ddd.backends import describe_write_failure
 
-    _refuse_a_description_name(path)
+    _refuse_a_description_name(typed)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         # newline="" keeps the line endings as written on every platform, the same discipline
@@ -2178,8 +2258,8 @@ def _write_schema(path: Path, kind: str, plugins: Sequence[Plugin] = ()) -> None
         # the same schema committed from linux.
         path.write_text(schema_text(kind, plugins), encoding="utf-8", newline="")
     except OSError as error:
-        raise OSError(describe_write_failure(error, path.as_posix())) from None
-    print(f"wrote {path.as_posix()}", file=sys.stderr)
+        raise OSError(describe_write_failure(error, typed.as_posix())) from None
+    print(f"wrote {typed.as_posix()}", file=sys.stderr)
 
 
 def _command_schema(args: argparse.Namespace) -> int:
@@ -2192,11 +2272,12 @@ def _command_schema(args: argparse.Namespace) -> int:
             )
             raise ValueError(msg)
         for kind in SCHEMA_KINDS:
-            _write_schema(args.output / SCHEMA_FILENAME.format(kind=kind), kind, plugins)
+            name = SCHEMA_FILENAME.format(kind=kind)
+            _write_schema(args.output / name, _as_typed(args.output) / name, kind, plugins)
         return EXIT_OK
 
     if args.output:
-        _write_schema(args.output, args.kind, plugins)
+        _write_schema(args.output, _as_typed(args.output), args.kind, plugins)
     else:
         print(schema_text(args.kind, plugins), end="")
     return EXIT_OK
@@ -2467,8 +2548,9 @@ def _refuse_a_directory(path: Path, option: str) -> None:
     beside: what came out was python's ``WindowsPath('.') has an empty name``, printed as the
     whole of what the run had to say about a mistake as ordinary as a missing file name.
     """
-    if not path.name:
-        msg = f"{option} names a directory, '{path.as_posix()}'; give it a file to write"
+    typed = _as_typed(path)
+    if not typed.name:
+        msg = f"{option} names a directory, '{typed.as_posix()}'; give it a file to write"
         raise ValueError(msg)
 
 
@@ -2514,8 +2596,8 @@ def _refuse_a_description_name(path: Path) -> None:
 
     if path.name.lower().endswith(DDD_SUFFIX):
         msg = (
-            f"-o names a description, '{path.as_posix()}', and what this command writes is "
-            f"not one; give it another name"
+            f"-o names a description, '{_as_typed(path).as_posix()}', and what this command "
+            f"writes is not one; give it another name"
         )
         raise ValueError(msg)
 
@@ -2538,7 +2620,10 @@ def _refuse_a_source(
     from ddd.loading import resolve_path
 
     if resolve_path(path) in set(sources):
-        msg = f"{option} would write over '{path.as_posix()}', which this run reads; {advice}"
+        msg = (
+            f"{option} would write over '{_as_typed(path).as_posix()}', which this run reads; "
+            f"{advice}"
+        )
         raise ValueError(msg)
 
 
@@ -2557,7 +2642,9 @@ def _report(bag: DiagnosticBag, output_format: str, stream: Any = None) -> None:
     if output_format == "json":
         print(json.dumps(_diagnostics_payload(bag), indent=2), file=stream)
         return
-    root = Path.cwd()
+    # The directory the run started in, not the working directory: a plugin may have moved that
+    # since (19:M6).
+    root = _started_in()
     for diagnostic in bag.sorted:
         print(diagnostic.render(root), file=sys.stderr)
     if len(bag):

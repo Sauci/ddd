@@ -4327,6 +4327,176 @@ class TestAnOutputKeepsItsMode:
         assert stat.S_IMODE(target.stat().st_mode) == before
 
 
+class TestWhatIsPrintedSpellsAPathAsTyped:
+    """Every path the command line gives is made absolute before any plugin runs (19:M6), and
+    what a run prints still spells each one as it was typed: relative where it was typed so,
+    its ``..`` kept. Each test types a relative path, from ``tree``, and reads the line naming
+    it."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    @pytest.fixture(autouse=True)
+    def started_in_the_tree(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        write_tree(tree, self.FILES)
+        monkeypatch.chdir(tree)
+
+    def test_dump_names_its_output(self, tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        (tree / "sub").mkdir()
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "sub/../d.json"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == "wrote       sub/../d.json (created)\n"
+
+    def test_dump_names_an_output_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "adir").mkdir()
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "adir"]
+        assert main(arguments) == EXIT_USAGE
+        assert "ddd: cannot write 'adir': " in capsys.readouterr().err
+
+    def test_build_info_names_its_record(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["build-info", "p.ddd.json", "-o", "record.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote       record.json (created)\n"
+
+    def test_build_info_names_a_record_named_as_a_description(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["build-info", "p.ddd.json", "-o", "x.ddd.json"]) == EXIT_USAGE
+        assert "-o names a description, 'x.ddd.json'" in capsys.readouterr().err
+
+    def test_build_info_names_a_record_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "adir").mkdir()
+        assert main(["build-info", "p.ddd.json", "-o", "adir"]) == EXIT_USAGE
+        assert "ddd: cannot write 'adir': " in capsys.readouterr().err
+
+    def test_schema_names_its_file(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["schema", "component", "-o", "s.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote s.json\n"
+
+    def test_schema_all_names_each_file_under_its_directory(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["schema", "all", "-o", "schemas"]) == EXIT_OK
+        assert "wrote schemas/ddd_component.schema.json\n" in capsys.readouterr().err
+
+    def test_schema_names_a_file_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "adir").mkdir()
+        assert main(["schema", "component", "-o", "adir"]) == EXIT_USAGE
+        assert "ddd: cannot write 'adir': " in capsys.readouterr().err
+
+    def test_id_names_a_file_it_skipped(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "broken.ddd.json").write_text("{ not json", encoding="utf-8")
+        assert main(["id", "--assign", "broken.ddd.json"]) == EXIT_FINDINGS
+        assert "broken.ddd.json: not readable as json, skipped\n" in capsys.readouterr().err
+
+    def test_compare_names_two_files_of_one_name_by_their_paths(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree / "one", self.FILES)
+        write_tree(tree / "two", self.FILES)
+        arguments = ["compare", "one/p.ddd.json", "two/p.ddd.json", "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err.endswith("two/p.ddd.json can replace one/p.ddd.json\n")
+
+    def test_compare_names_a_renames_file_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "renames").mkdir()
+        arguments = ["compare", "p.ddd.json", "p.ddd.json", "--renames", "renames"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_USAGE
+        assert "cannot write the --renames file 'renames': " in capsys.readouterr().err
+
+    def test_compare_names_a_renames_file_that_is_a_source(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["compare", "p.ddd.json", "p.ddd.json", "--renames", "a.ddd.json"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_USAGE
+        assert "--renames would write over 'a.ddd.json'" in capsys.readouterr().err
+
+    def test_generate_names_its_dictionary(self, capsys: pytest.CaptureFixture[str]) -> None:
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "-W", "missing-id=ignore"]
+        assert main([*arguments, "--dictionary", "d.json"]) == EXIT_OK
+        assert "wrote       d.json (created)\n" in capsys.readouterr().err
+
+    def test_generate_names_a_dictionary_that_is_a_source(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary", "a.ddd.json"]
+        assert main(arguments) == EXIT_USAGE
+        assert "--dictionary would write over 'a.ddd.json'" in capsys.readouterr().err
+
+    def test_generate_names_an_artefact_it_cannot_write_under_the_output_as_typed(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "gen" / "P.a2l").mkdir(parents=True)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_USAGE
+        assert "ddd: cannot write 'gen/P.a2l': " in capsys.readouterr().err
+
+    def test_generate_names_its_output_directory_for_a_failure_naming_no_file(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def full(*files: object, **how: object) -> list[object]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr("ddd.backends.write", full)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_USAGE
+        assert "ddd: cannot write 'gen': No space left on device\n" in capsys.readouterr().err
+
+    def test_tool_keeps_its_paths_as_typed(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``ddd tool`` runs no plugin, so nothing moves its paths: they stay as typed, and the
+        image reader names a relative one as it was typed."""
+        assert main(["tool", "from-elf", "nowhere.elf", "Speed"]) == EXIT_USAGE
+        assert "cannot read 'nowhere.elf': " in capsys.readouterr().err
+
+    def test_generate_names_an_address_map_whose_address_it_refuses(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "addresses.json").write_text('{"ValueE": "0x140009018"}', encoding="utf-8")
+        arguments = ["generate", "a2l", str(DEMO), "-o", "gen", "--address-map", "addresses.json"]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            "ddd: addresses.json: address of 'ValueE' is 5368746008, outside the range "
+            "0 .. 0xFFFFFFFF that an a2l address can hold\n"
+        )
+
+    def test_generate_names_an_image_whose_byte_order_it_is_told_otherwise(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(ADDRESS_FIXTURES)
+        arguments = ["generate", "a2l", str(ADDRESS_PROJECT), "-o", str(tree / "gen")]
+        assert main([*arguments, "--image", "x86_64.elf", "--byte-order", "big"]) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            "ddd: --byte-order big contradicts 'x86_64.elf', which is little endian\n"
+        )
+
+
+class TestARunStartedInADirectoryTakenAway:
+    """The paths of a run are made absolute against the directory it started in (19:M6); a run
+    started in a directory taken away since has none to make them absolute against, and a
+    command that needs no directory still answers."""
+
+    def test_a_command_that_reads_no_path_still_answers(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def gone(cls: type[Path]) -> Path:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+
+        monkeypatch.setattr(Path, "cwd", classmethod(gone))
+        assert main(["templates-dir"]) == EXIT_OK
+        assert Path(capsys.readouterr().out.strip()).is_dir()
+
+
 class TestWhereTheRunsOwnFindingsAre:
     """A finding DDD locates at a file named on the command line says where that file is.
 
@@ -5482,6 +5652,9 @@ class TestGui:
         return seen
 
     def test_the_options_reach_the_server(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The project and the build directories made absolute against the directory the
+        command started in, before the server runs any plugin of the project, which may change
+        the working directory (19:M6)."""
         seen = self.recorder(monkeypatch)
         arguments = [
             "gui",
@@ -5496,8 +5669,8 @@ class TestGui:
         ]
         assert main(arguments) == EXIT_OK
         assert seen == {
-            "project": Path("p.ddd.json"),
-            "build_directories": [Path("build")],
+            "project": Path.cwd() / "p.ddd.json",
+            "build_directories": [Path.cwd() / "build"],
             "port": 8123,
             "host": "0.0.0.0",
             "open_browser": False,
@@ -6687,14 +6860,20 @@ class TestGenerateFromAnImage:
             "pip install 'pyelftools>=0.32,<1'\n"
         )
 
+    @pytest.mark.parametrize("typed", ["absolute", "relative"])
     def test_a_carried_address_beyond_32_bits_is_refused_naming_the_symbol_and_the_image(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self,
+        tmp_path: Path,
+        typed: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         """A 64 bit target may place its data above 4 GB, where no ``ECU_ADDRESS`` reaches.
         ``Speed`` is moved there in a copy of the x86_64 image: its DWARF locates it with an
         expression of nine bytes, ``DW_OP_addr`` (3) and the address, which the copy rewrites. An
         image is placed where its symbol table and its sections agree with the DWARF, so the copy
-        moves Speed's symbol too, and its section grows to hold both addresses."""
+        moves Speed's symbol too, and its section grows to hold both addresses. The image is
+        named as it was typed, relative where it was (19:M6)."""
         from elftools.elf.elffile import ELFFile
         from elftools.elf.sections import SymbolTableSection
 
@@ -6720,10 +6899,14 @@ class TestGenerateFromAnImage:
         data[size_at : size_at + 8] = (0x1_0000_0000 + holder["sh_size"]).to_bytes(8, "little")
         image = tmp_path / "above.elf"
         image.write_bytes(bytes(data))
-        assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_USAGE
+        shown = image.as_posix()
+        if typed == "relative":
+            monkeypatch.chdir(tmp_path)
+            shown = image.name
+        assert main([*self.arguments(tmp_path), "--image", shown]) == EXIT_USAGE
         assert capsys.readouterr().err == (
-            LOAD_RELATIVE_NOTE.format(image.as_posix())
-            + f"ddd: {image.as_posix()}: address of 'Speed' is {moved}, outside the range "
+            LOAD_RELATIVE_NOTE.format(shown)
+            + f"ddd: {shown}: address of 'Speed' is {moved}, outside the range "
             f"0 .. 0xFFFFFFFF that an a2l address can hold\n"
         )
 

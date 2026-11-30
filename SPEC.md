@@ -2761,6 +2761,13 @@ to every read it makes ([section 7.2](#72-editor-integration)). `ddd generate`,
 `ddd artefacts` and `ddd gui` do not take it, each running what the project names as a build
 does.
 
+A relative path on the command line names a file in the directory the command was started in,
+and is made absolute before any plugin is imported: a plugin that changes the working directory,
+at its import or in a hook, moves no path the run reads or writes, a later `--plugin` included,
+nor the directory the text report spells the findings' paths against, and what a command prints
+spells each path as it was typed. `ddd lsp` takes a relative `-b` against each workspace folder
+instead ([section 7.2](#72-editor-integration)).
+
 Every command that reports findings can produce machine readable JSON (`--format json`): a
 `diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of
 `path`, `pointer`, `line` and `column`, and `notes` of the same shape, and a `summary`

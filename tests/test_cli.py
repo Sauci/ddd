@@ -30,6 +30,7 @@ from conftest import (
     component,
     created_while_resolved,
     declare,
+    directory_link,
     project,
     types,
     value_member,
@@ -5554,6 +5555,23 @@ class TestTheDictionaryIsWeighedAsTheArtefactsAre:
         with pytest.raises(ValueError, match="the name the manifest of this run is kept under"):
             _dictionary_file(dictionary.dictionary, out / MANIFEST_NAME, [], out)
         assert out.is_dir()
+
+    def test_a_dictionary_a_climb_leads_to_through_a_link_is_the_one_the_run_wrote(
+        self, tree: Path
+    ) -> None:
+        """``--dictionary gen/missing/../inside/d.json``, ``inside`` a link to ``gen/real``, names
+        ``gen/real/d.json`` on posix, where the run writes it: weighed as written, the link left
+        standing, it passed for another file, and the record of a run that had written
+        ``real/d.json`` before had this run delete the dictionary it had just written (24:M1)."""
+        write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
+        out = tree / "gen"
+        (out / "real").mkdir(parents=True)
+        directory_link(out / "inside", out / "real")
+        arguments = ["generate", "a2l", str(tree / "project.ddd.json"), "-o", str(out)]
+        arguments += ["-W", "missing-id=ignore", "--dictionary"]
+        assert main([*arguments, str(out / "real" / "d.json")]) == EXIT_OK
+        assert main([*arguments, str(out / "missing" / ".." / "inside" / "d.json")]) == EXIT_OK
+        assert json.loads((out / "real" / "d.json").read_text(encoding="utf-8"))["name"] == "P"
 
 
 class TestWhatOneRunReads:

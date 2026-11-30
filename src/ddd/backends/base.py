@@ -138,23 +138,37 @@ so the dictionary's entries in the manifest cannot be taken for a plugin's."""
 
 
 def resolve_from_existing(path: Path) -> Path:
-    """``path`` absolute and free of links: the nearest of its directories that exists, resolved,
-    and what does not exist yet joined onto it as written, its ``..`` taken off as written.
+    """``path`` absolute and free of links, as :meth:`~pathlib.Path.resolve` answers it, but with
+    no resolution asked of a part of it that is not there - the start of the path aside, where
+    not even that is.
+
+    The nearest of its directories that exists is resolved, and the rest of the path is walked
+    forward from there as the system walks it. A part that is not there is joined on as written,
+    a ``..`` steps up from what has been reached, and a part that exists - one a ``..`` led back
+    to out of a part that is not there, a link above all - is resolved in its turn, so that it
+    leads wherever the system would follow it. Joined on as written, ``missing/../link/f.h`` kept
+    its link, and a file the link took outside the output directory passed for one inside it.
 
     What a run writes is held to its output directory by comparing the two resolved, and on
     Windows a path that is not there resolves by two looks at it: where a directory on the way
     is created between the two - another process making the output directory the run was about
     to make - the answer keeps a ``\\\\?\\`` prefix the directory's has not, and the run refused its
-    own files as written outside it, or left one out of its record (24:M1). An existing directory
-    reads the same at both looks, and no link can be part of what does not exist yet, so a path
-    resolved through what exists of it is the one :meth:`~pathlib.Path.resolve` gives, never met
-    by that race. The output directory, each file and every path weighed against them are
-    resolved so, alike, a dry run's included, which makes nothing."""
+    own files as written outside it, or left one out of its record (24:M1). A path that exists
+    reads the same at both looks, so the output directory, each file and every path weighed
+    against them are resolved here, alike, a dry run's included, which makes nothing."""
     tail: list[str] = []
     while not os.path.lexists(path) and path.name:
         tail.append(path.name)
         path = path.parent
-    return Path(os.path.normpath(path.resolve().joinpath(*reversed(tail))))
+    reached = path.resolve()
+    for part in reversed(tail):
+        if part == "..":
+            reached = reached.parent
+            continue
+        reached /= part
+        if os.path.lexists(reached):
+            reached = reached.resolve()
+    return reached
 
 
 @dataclass(frozen=True, slots=True)

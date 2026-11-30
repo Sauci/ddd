@@ -26,6 +26,7 @@ from conftest import (
     component,
     created_while_resolved,
     declare,
+    directory_link,
     project,
     render_files,
     run_analysis,
@@ -1099,7 +1100,7 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
         expected = tree.resolve() / where
         resolved = created_while_resolved(monkeypatch, out, at=at)
         files = render(dictionary, [self.Two()], out)
-        assert len(resolved) >= 2
+        assert len(resolved) >= at
         assert out.is_dir()
         assert [file.path for file in files] == [expected / "a.h", expected / "b.h"]
         assert {result.status for result in write(files, manifest=Manifest(out, ["two"]))} == {
@@ -1118,7 +1119,7 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
         resolved = created_while_resolved(monkeypatch, out, at=at)
         manifest = Manifest(out, ["c"])
         document = manifest.record({}, [GeneratedFile(out / "a.h", "a\n", "c")])
-        assert len(resolved) == 2
+        assert len(resolved) >= at
         assert out.is_dir()
         assert json.loads(document)["files"] == {"a.h": "c"}
 
@@ -1144,6 +1145,53 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
         (out / "a.h").symlink_to(tree / "outside.h")
         with pytest.raises(ValueError, match="backend 'two' writes outside the output directory"):
             render(dictionary, [self.Two()], out)
+
+
+class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
+    """A path with a part that is not there yet, a ``..`` after it, and a link after that - as
+    ``missing/../link/f.h`` - names on posix whatever the link names, the system stepping back out
+    of the missing part before it follows the link. Resolved through the nearest of its
+    directories that exists and the rest joined on as written, such a path kept the link as it
+    stood, so that what the link named passed for a file inside the output directory: a backend
+    wrote outside it, and a record had a run delete a file outside it, or the dictionary the run
+    had just written (24:M1). What a climb leads back to is resolved as the system resolves it."""
+
+    @staticmethod
+    def linked(tree: Path) -> tuple[Path, Path]:
+        """An output directory holding a link, ``link``, to a directory beside it."""
+        out, elsewhere = tree / "gen", tree / "elsewhere"
+        out.mkdir()
+        elsewhere.mkdir()
+        directory_link(out / "link", elsewhere)
+        return out, elsewhere
+
+    def test_a_file_a_backend_names_so_is_refused_as_outside(self, tree: Path) -> None:
+        class Climbing:
+            name = "climbing"
+
+            def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
+                return [GeneratedFile(output_dir / "missing" / ".." / "link" / "f.h", "f\n")]
+
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out, elsewhere = self.linked(tree)
+        with pytest.raises(ValueError, match="backend 'climbing' writes outside the output"):
+            render(dictionary, [Climbing()], out)
+        assert list(elsewhere.iterdir()) == []
+
+    def test_a_file_a_record_names_so_is_never_removed(self, tree: Path) -> None:
+        out, elsewhere = self.linked(tree)
+        theirs = elsewhere / "theirs.h"
+        theirs.write_text("theirs\n", encoding="utf-8")
+        a = GeneratedFile(out / "a.h", "a\n", "c")
+        write([a], manifest=Manifest(out, ["c"]))
+        record = out / MANIFEST_NAME
+        written = json.loads(record.read_text(encoding="utf-8"))
+        written["files"]["missing/../link/theirs.h"] = "c"
+        record.write_text(json.dumps(written), encoding="utf-8")
+        results = write([a], manifest=Manifest(out, ["c"]))
+        assert all(result.status is not WriteStatus.REMOVED for result in results)
+        assert theirs.read_text(encoding="utf-8") == "theirs\n"
 
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:

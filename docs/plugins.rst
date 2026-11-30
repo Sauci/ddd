@@ -251,8 +251,8 @@ where it failed and what it raised:
 
    ddd: plugin 'layout' failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'
 
-Where is the last line of the plugin's own code the failure passed through, the module the
-project names or any module of the package it is: a raise from deeper down, in the standard
+Where is the last line of a plugin's own code the failure passed through, a module loaded as
+a plugin or any module of the package one is: a raise from deeper down, in the standard
 library or in the bag refusing a finding, is placed at the plugin's line that called it. Where
 none of that code ran - a ``SyntaxError``, found before the module runs, or a hook that is
 another module's function - the line says what alone, and a ``SyntaxError`` names its own file

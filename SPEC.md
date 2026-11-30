@@ -1269,8 +1269,8 @@ finding at the project file ([section 7.2](#72-editor-integration)). A failure o
 own code, at its import, in a hook or in one of its models, is said as what the plugin was
 doing, where it failed and what it raised:
 `plugin 'layout' failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'`.
-Where is the last line of the plugin's own code the failure passed through - the
-module the project names, or a module of the package it is - which is the line that
+Where is the last line of a plugin's own code the failure passed through - a module
+loaded as a plugin, or a module of the package one is - which is the line that
 called the standard library, or the bag, when the raise came from there; where none of
 that code ran, as for a `SyntaxError` found before the module runs or a hook that is
 another module's function, the line says what alone, and a `SyntaxError` names its own

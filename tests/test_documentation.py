@@ -12699,8 +12699,8 @@ class TestAPluginsFailureIsSaidWithItsLine:
         "SPEC.md": (
             "A failure of a plugin's own code, at its import, in a hook or in one of its models, "
             "is said as what the plugin was doing, where it failed and what it raised",
-            "Where is the last line of the plugin's own code the failure passed through - the "
-            "module the project names, or a module of the package it is",
+            "Where is the last line of a plugin's own code the failure passed through - a module "
+            "loaded as a plugin, or a module of the package one is",
             "where none of that code ran, as for a `SyntaxError` found before the module runs or a "
             "hook that is another module's function, the line says what alone, and a "
             "`SyntaxError` names its own file and line",
@@ -12710,8 +12710,8 @@ class TestAPluginsFailureIsSaidWithItsLine:
         "docs/plugins.rst": (
             "A failure of the plugin's own code - at its import, in a hook or in one of its "
             "models - says where it failed and what it raised",
-            "Where is the last line of the plugin's own code the failure passed through, the "
-            "module the project names or any module of the package it is",
+            "Where is the last line of a plugin's own code the failure passed through, a module "
+            "loaded as a plugin or any module of the package one is",
             "Where none of that code ran - a ``SyntaxError``, found before the module runs, or a "
             "hook that is another module's function - the line says what alone, and a "
             "``SyntaxError`` names its own file and line",

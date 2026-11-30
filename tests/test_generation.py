@@ -1227,6 +1227,31 @@ class TestTheStageIsMadeAfresh:
         assert stat.S_IMODE(stage.stat().st_mode) == before
         assert not target.exists()
 
+    def test_what_else_stands_at_the_stage_s_name_is_never_written_into(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A fifo or a device at the stage's name is no file to take away, nor one to write into:
+        the stage is made where nothing is, so the run fails at once, naming the target, and what
+        stands there keeps what it held. A file the system reports as a fifo stands for one
+        here, which every system has a file for."""
+        target = tree / "a.txt"
+        stage = tree / ("a.txt" + base.STAGING_SUFFIX)
+        stage.write_text("theirs\n", encoding="utf-8")
+        real = Path.lstat
+
+        def a_fifo(path: Path) -> os.stat_result:
+            found = real(path)
+            if path != stage:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        monkeypatch.setattr(Path, "lstat", a_fifo)
+        with pytest.raises(OSError) as refused:
+            write([GeneratedFile(target, "new\n")])
+        assert refused.value.filename == str(target)
+        assert stage.read_text(encoding="utf-8") == "theirs\n"
+        assert not target.exists()
+
     def test_a_stage_holds_the_bytes_rendered_byte_for_byte(self, tree: Path) -> None:
         """Made in binary, as the edit engine makes its own stages: a file opened in text on
         Windows has each ``\\n`` written as ``\\r\\n``. Proven on the Windows legs; posix has one
@@ -1318,6 +1343,20 @@ class TestAStageAKilledRunLeftIsTakenAway:
             "b.h" + base.STAGING_SUFFIX,
             "c.h" + base.STAGING_SUFFIX,
         ]
+
+    def test_a_record_of_the_first_format_names_stages_too(self, tree: Path) -> None:
+        """A record a DDD before format 2 kept names files with no digest, and none of them is
+        taken back; the stage beside each is DDD's all the same, by its name."""
+        out = tree / "gen"
+        files = [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "ab"]
+        write(files, manifest=Manifest(out, ["c"]))
+        document = {"format": 1, "files": {"a.h": "c", "b.h": "c"}}
+        (out / MANIFEST_NAME).write_text(json.dumps(document), encoding="utf-8")
+        stage = out / ("b.h" + base.STAGING_SUFFIX)
+        stage.write_text("new\n", encoding="utf-8")
+        write([files[0]], manifest=Manifest(out, ["c"]))
+        assert not stage.exists()
+        assert (out / "b.h").is_file()
 
     def test_a_name_the_record_gives_outside_the_directory_has_no_stage_taken_away(
         self, tree: Path
@@ -1514,6 +1553,32 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         assert there.stat().st_ino == before
         assert not (out / "missing").exists()
 
+    def test_a_climb_that_leads_to_what_is_no_regular_file_is_written_through(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Weighed where it leads, a climb is written as what it leads to is: a file the system
+        reports as a fifo stands here for one, written through where it stands, never staged
+        beside it and renamed over it (decision 19.3)."""
+        out, elsewhere = self.linked(tree)
+        there = elsewhere / "d.json"
+        there.write_text("old\n", encoding="utf-8")
+        led_to = os.path.realpath(there)
+        real = Path.stat
+        before = real(there).st_ino
+
+        def a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            if os.path.realpath(path) != led_to:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        monkeypatch.setattr(Path, "stat", a_fifo)
+        climb = out / "missing" / ".." / "link" / "d.json"
+        assert write([GeneratedFile(climb, "new\n")]) == [WriteResult(climb, WriteStatus.UPDATED)]
+        assert there.read_text(encoding="utf-8") == "new\n"
+        assert real(there).st_ino == before
+        assert not (out / "missing").exists()
+
     def test_a_run_that_fails_never_takes_back_the_file_a_climb_leads_to(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1678,6 +1743,47 @@ class TestTheManifest:
         assert WriteResult(out / "b.h", WriteStatus.REMOVED) in results
         assert not (out / "b.h").exists()
 
+    def test_what_a_run_wrote_through_is_recorded_and_never_read_back(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A fifo in the output directory, as the writer sees one: the record holds the digest of
+        the bytes the run wrote through it, and a later run that no longer writes it neither reads
+        it - a fifo's bytes are its reader's - nor takes it back (decision 19.3, 1:M5)."""
+        out = tree / "gen"
+        out.mkdir()
+        fifo = out / "a.txt"
+        fifo.write_text("old\n", encoding="utf-8")
+        real_stat, real_is_file, real_read = Path.stat, Path.is_file, Path.read_bytes
+
+        def as_a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real_stat(path, follow_symlinks=follow_symlinks)
+            if path != fifo:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        def unread(path: Path) -> bytes:
+            assert path != fifo, "a fifo was read, which waits for a writer"
+            return real_read(path)
+
+        monkeypatch.setattr(Path, "stat", as_a_fifo)
+        monkeypatch.setattr(Path, "is_file", lambda path: path != fifo and real_is_file(path))
+        monkeypatch.setattr(Path, "read_bytes", unread)
+        write([GeneratedFile(fifo, "new\n", "c")], manifest=Manifest(out, ["c"]))
+        record = json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert record["files"] == {"a.txt": recorded("c", "new\n")}
+        results = write([GeneratedFile(out / "b.txt", "b\n", "c")], manifest=Manifest(out, ["c"]))
+        assert results == [WriteResult(out / "b.txt", WriteStatus.CREATED)]
+        assert fifo.exists()
+
+    def test_a_recorded_file_that_is_gone_is_neither_removed_nor_named(self, tree: Path) -> None:
+        """Taken away by hand since: nothing to take back, nothing changed to leave, and the
+        record names it no longer."""
+        write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
+        (tree / "gen" / "B.h").unlink()
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert all(result.path.name != "B.h" for result in results)
+        assert "B.h" not in self.entries(tree)
+
     def test_a_recorded_file_that_cannot_be_read_is_left_in_place(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1826,11 +1932,15 @@ class TestTheManifest:
         """A manifest a newer DDD wrote, or a hand edit broke, is one this run declines rather
         than misreads - and it is rewritten, so the next run owns the directory again. It is
         read to decide what to *delete*, which is the argument for reading it strictly: nothing
-        of it is taken back, left in place as changed, or carried into the record written."""
+        of it is taken back, left in place as changed, carried into the record written, or
+        trusted to name a file whose stage is DDD's to take away."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         (tree / "gen" / MANIFEST_NAME).write_text(broken, encoding="utf-8")
+        stage = tree / "gen" / ("B.h" + base.STAGING_SUFFIX)
+        stage.write_text("left\n", encoding="utf-8")
         results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert (tree / "gen" / "B.h").is_file()
+        assert stage.is_file()
         assert {result.status for result in results} <= {
             WriteStatus.CREATED,
             WriteStatus.UPDATED,

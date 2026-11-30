@@ -2138,7 +2138,10 @@ component's include path. Two rules bound this. Only files the tool itself wrote
 removed: a file the manifest does not name is left alone, whatever it looks like, and so is a
 file it names that no longer holds the bytes recorded for it - changed since, or written by
 hand where a generated one was - which the run leaves in place, names in a note, and records
-no longer, so that no later run takes it back. And only
+no longer, so that no later run takes it back. A recorded file is weighed by what it is on the
+disk, not by its spelling alone: one that is, under another name, a file the run writes - a
+disk that does not tell case apart names one file both `Sensor.h` and `SENSOR.h` - is no file
+the run no longer writes, and stays. And only
 the artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with

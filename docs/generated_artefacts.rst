@@ -658,6 +658,10 @@ later run takes it back:
    ...
    note: 'build/gen/EventLogger.h' changed since ddd wrote it: it is left in place, and no longer recorded
 
+A recorded file is weighed by what it is on the disk rather than by its spelling alone: a disk
+that does not tell case apart names one file both ``Sensor.h`` and ``SENSOR.h``, and a run that
+writes it under one name does not take it back under the other.
+
 And **only the
 artefacts the run produced** are weighed: ``ddd generate a2l`` into the directory a
 ``generate all`` filled regenerates the a2l without touching the c sources the image was

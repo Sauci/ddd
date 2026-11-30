@@ -1351,6 +1351,34 @@ class TestTheManifest:
         assert header.read_text(encoding="utf-8") == "mine\n"
         assert all(result.path != header for result in results)
 
+    @pytest.mark.parametrize(
+        "content",
+        [
+            pytest.param("s\n", id="found unchanged"),
+            pytest.param("renamed\n", id="updated"),
+        ],
+    )
+    def test_a_recorded_file_this_run_writes_under_another_name_is_not_taken_back(
+        self, tree: Path, content: str
+    ) -> None:
+        """A component whose name changed only in its case, on a disk that does not tell case
+        apart, read through posix paths: the record names ``Sensor.h``, the run writes
+        ``SENSOR.h``, and the two are one file, which the run took back as a file it no longer
+        wrote - the header it had just written (19:M10). No system of the matrix has such a disk,
+        so a hard link stands here for the second spelling, two names of one file. A recorded
+        file is weighed by what it is on the disk, and one this run writes or finds unchanged is
+        taken back under no name."""
+        out = tree / "gen"
+        recorded_name = out / "Sensor.h"
+        write([GeneratedFile(recorded_name, "s\n", "c")], manifest=Manifest(out, ["c"]))
+        written = out / "Spelled.h"
+        os.link(recorded_name, written)
+        results = write([GeneratedFile(written, content, "c")], manifest=Manifest(out, ["c"]))
+        assert WriteResult(recorded_name, WriteStatus.REMOVED) not in results
+        assert [result.path for result in results] == [written]
+        assert recorded_name.is_file()
+        assert written.read_text(encoding="utf-8") == content
+
     def test_a_recorded_file_that_cannot_be_read_is_left_in_place(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -198,6 +198,17 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _identities(paths: Iterable[Path]) -> set[tuple[int, int]]:
+    """What each of ``paths`` that can be looked at is on the disk: its device and its file number,
+    which two names of one file share, as :func:`os.path.samefile` compares them."""
+    found: set[tuple[int, int]] = set()
+    for path in paths:
+        with contextlib.suppress(OSError):
+            status = path.stat()
+            found.add((status.st_dev, status.st_ino))
+    return found
+
+
 @dataclass(frozen=True, slots=True)
 class Manifest:
     """The output directory a ``generate`` run owns, and the artefacts it produced into it.
@@ -279,9 +290,17 @@ class Manifest:
         back either (1:M5). One that cannot be read is left so too, since nothing shows that it
         still holds what was written. A file a record of format 1 names, with no digest, is
         neither removed nor named. Only a regular file is weighed, and read: whatever else stands
-        at a recorded path - a fifo a run wrote through, a directory - is neither."""
+        at a recorded path - a fifo a run wrote through, a directory - is neither.
+
+        A recorded file is weighed by what it is on the disk, not by its spelling alone: one that
+        is a file this run writes or finds unchanged, under another name - as
+        :func:`os.path.samefile` tells two paths apart - is no file this run no longer writes. A
+        disk that does not tell case apart, read through posix paths, spells one file ``Sensor.h``
+        and ``SENSOR.h``, so that a component whose name changed only in its case had the run
+        take back the header it had just written (19:M10)."""
         removed: list[Path] = []
         kept: list[Path] = []
+        same = _identities(written)
         for name, entry in sorted(previous.items()):
             if entry.artefact not in self.artefacts:
                 continue
@@ -289,6 +308,8 @@ class Manifest:
             # A name that climbs out of the directory, or an absolute one, comes from a hand
             # edit of the record rather than from a run: the directory is what this owns.
             if not path.is_relative_to(self.directory) or path in written or not path.is_file():
+                continue
+            if _identities([path]) & same:
                 continue
             if entry.digest is None:
                 continue

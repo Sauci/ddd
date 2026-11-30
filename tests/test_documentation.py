@@ -12917,9 +12917,10 @@ class TestWhatTheRecordHoldsIsSaid:
     """The manifest records a digest of the bytes each file was written with, and a run takes back
     a recorded file only while it holds them: one changed since is left in place, named in a note
     and recorded no longer, and a record of format 1, which holds no digests, has none of its
-    files taken back (1:M5). The specification, the page of the generated artefacts, the command
-    line reference and the README say so, and the json status naming such a file is listed beside
-    the others."""
+    files taken back (1:M5); a file the record names that is, under another spelling, one the run
+    writes is not taken back either (19:M10). The specification, the page of the generated
+    artefacts, the command line reference and the README say so, and the json status naming a
+    file left in place is listed beside the others."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -12967,6 +12968,24 @@ class TestWhatTheRecordHoldsIsSaid:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    SPELLINGS: ClassVar[dict[str, str]] = {
+        "SPEC.md": "A recorded file is weighed by what it is on the disk, not by its spelling "
+        "alone: one that is, under another name, a file the run writes - a disk that does not tell "
+        "case apart names one file both `Sensor.h` and `SENSOR.h` - is no file the run no longer "
+        "writes, and stays",
+        "docs/generated_artefacts.rst": "A recorded file is weighed by what it is on the disk "
+        "rather than by its spelling alone: a disk that does not tell case apart names one file "
+        "both ``Sensor.h`` and ``SENSOR.h``, and a run that writes it under one name does not "
+        "take it back under the other",
+    }
+    """A file the record names under one spelling and the run writes under another is one file,
+    and stays (19:M10)."""
+
+    @pytest.mark.parametrize("page", sorted(SPELLINGS))
+    def test_the_page_says_a_second_spelling_is_one_file(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SPELLINGS[page] in said, f"{page} no longer says: {self.SPELLINGS[page]!r}"
 
     def test_the_manifest_shown_is_of_the_format_written(self) -> None:
         """The page shows the document a run writes, in the format this version writes."""

@@ -1656,6 +1656,28 @@ class TestTheManifest:
         assert recorded_name.is_file()
         assert written.read_text(encoding="utf-8") == content
 
+    def test_a_file_number_of_none_makes_no_two_files_one(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file number of 0 is none at all: a system reports it where it has no number to give,
+        and two files reading so are not one, so that a recorded file the run no longer writes is
+        taken back all the same (19:M10)."""
+        out = tree / "gen"
+        write(
+            [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "b.h", "b\n", "c")],
+            manifest=Manifest(out, ["c"]),
+        )
+        real = Path.stat
+
+        def numberless(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            return os.stat_result((found.st_mode, 0, 0, *found[3:]))
+
+        monkeypatch.setattr(Path, "stat", numberless)
+        results = write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
+        assert WriteResult(out / "b.h", WriteStatus.REMOVED) in results
+        assert not (out / "b.h").exists()
+
     def test_a_recorded_file_that_cannot_be_read_is_left_in_place(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

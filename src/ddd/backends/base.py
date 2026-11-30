@@ -204,12 +204,16 @@ def _digest(data: bytes) -> str:
 
 def _identities(paths: Iterable[Path]) -> set[tuple[int, int]]:
     """What each of ``paths`` that can be looked at is on the disk: its device and its file number,
-    which two names of one file share, as :func:`os.path.samefile` compares them."""
+    which two names of one file share, as :func:`os.path.samefile` compares them. A file number
+    of 0 is none, which a system reports where it has no number to give: such a file is told
+    apart from no other, so that every recorded file would otherwise pass for one the run
+    writes, and none would be taken back."""
     found: set[tuple[int, int]] = set()
     for path in paths:
         with contextlib.suppress(OSError):
             status = path.stat()
-            found.add((status.st_dev, status.st_ino))
+            if status.st_ino:
+                found.add((status.st_dev, status.st_ino))
     return found
 
 

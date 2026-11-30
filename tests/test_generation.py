@@ -1476,6 +1476,44 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         assert all(result.status is not WriteStatus.REMOVED for result in results)
         assert theirs.read_text(encoding="utf-8") == "theirs\n"
 
+    def test_a_target_a_climb_leads_to_is_weighed_as_the_file_it_leads_to(self, tree: Path) -> None:
+        """Posix cannot look a path up through a part that is not there, though it steps back out
+        of one once it is: ``gen/missing/../link/d.json`` was weighed by its spelling, taken for a
+        file to create, and written by a stage that made ``gen/missing`` on its way to it - a new
+        file renamed over one that held those bytes already. Weighed where it leads, it is that
+        file, found unchanged, and nothing is made (24:M1)."""
+        out, elsewhere = self.linked(tree)
+        there = elsewhere / "d.json"
+        there.write_text("d\n", encoding="utf-8")
+        before = there.stat().st_ino
+        climb = out / "missing" / ".." / "link" / "d.json"
+        assert write([GeneratedFile(climb, "d\n")]) == [WriteResult(climb, WriteStatus.UNCHANGED)]
+        assert there.stat().st_ino == before
+        assert not (out / "missing").exists()
+
+    def test_a_run_that_fails_never_takes_back_the_file_a_climb_leads_to(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Taken for a file the run created, the file the climb leads to was one a run failing on
+        a later file took back, though it was there before the run: weighed where it leads, it is
+        a file the run updated, which keeps what its rename gave it."""
+        out, elsewhere = self.linked(tree)
+        there = elsewhere / "d.json"
+        there.write_text("old\n", encoding="utf-8")
+        climb = out / "missing" / ".." / "link" / "d.json"
+        real = Path.replace
+
+        def refused(path: Path, target: Path) -> Path:
+            if target.name == "second.h":
+                raise OSError(errno.EIO, "Input/output error", str(path))
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", refused)
+        with pytest.raises(OSError, match="Input/output error"):
+            write([GeneratedFile(climb, "new\n"), GeneratedFile(out / "second.h", "second\n")])
+        assert there.read_text(encoding="utf-8") == "new\n"
+        assert not (out / "missing").exists()
+
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:
     """A project including one component file per name, each declaring one local of its own."""

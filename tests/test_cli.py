@@ -5596,12 +5596,15 @@ class TestTheDictionaryIsWeighedAsTheArtefactsAre:
         assert out.is_dir()
 
     def test_a_dictionary_a_climb_leads_to_through_a_link_is_the_one_the_run_wrote(
-        self, tree: Path
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """``--dictionary gen/missing/../inside/d.json``, ``inside`` a link to ``gen/real``, names
         ``gen/real/d.json`` on posix, where the run writes it: weighed as written, the link left
         standing, it passed for another file, and the record of a run that had written
-        ``real/d.json`` before had this run delete the dictionary it had just written (24:M1)."""
+        ``real/d.json`` before had this run delete the dictionary it had just written (24:M1).
+        The writer weighed it by its spelling too, which posix cannot look up through the missing
+        part: it reported the dictionary created, and made ``gen/missing`` on its way. It is the
+        file the first run wrote, found unchanged."""
         write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
         out = tree / "gen"
         (out / "real").mkdir(parents=True)
@@ -5609,7 +5612,11 @@ class TestTheDictionaryIsWeighedAsTheArtefactsAre:
         arguments = ["generate", "a2l", str(tree / "project.ddd.json"), "-o", str(out)]
         arguments += ["-W", "missing-id=ignore", "--dictionary"]
         assert main([*arguments, str(out / "real" / "d.json")]) == EXIT_OK
-        assert main([*arguments, str(out / "missing" / ".." / "inside" / "d.json")]) == EXIT_OK
+        capsys.readouterr()
+        climb = out / "missing" / ".." / "inside" / "d.json"
+        assert main([*arguments, str(climb)]) == EXIT_OK
+        assert f"unchanged   {climb.as_posix()}" in capsys.readouterr().err.splitlines()
+        assert not (out / "missing").exists()
         assert json.loads((out / "real" / "d.json").read_text(encoding="utf-8"))["name"] == "P"
 
 

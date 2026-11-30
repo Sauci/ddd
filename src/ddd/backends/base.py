@@ -741,9 +741,25 @@ def _destination(target: Path) -> tuple[Path, bool]:
     ``NUL``, a directory - is written through: replaced by a regular file, a fifo's reader was
     told nothing and a device was gone, and a directory refuses the write at once, as it refuses
     a rename, without the tries a refused rename gets on Windows. Whatever cannot be looked at
-    is taken for no file yet, which the stage and the rename then meet."""
+    otherwise is taken for no file yet, which the stage and the rename then meet.
+
+    A target the system finds nothing at, as it is typed, is weighed where its path leads
+    (:func:`resolve_from_existing`), which is the file a write creates or finds there. On posix
+    a path that climbs out of a part not there yet - ``missing/../link/d.json`` - cannot be
+    looked up, though the system steps back out of that part once it is there: weighed as
+    typed, such a target passed for a file to create where a file stood, which a new one was
+    renamed over, the stage making ``missing`` on its way, and a run that failed later took
+    back a file that was there before it (24:M1). A target that can be looked at is weighed as
+    it stands: resolved, ``/dev/fd/N`` leads into ``/proc`` to a name that is not there."""
     try:
         mode: int | None = target.stat().st_mode
+    except FileNotFoundError:
+        place = resolve_from_existing(target)
+        try:
+            found = place.stat().st_mode
+        except OSError:
+            return place, False
+        return place, not stat.S_ISREG(found)
     except OSError:
         mode = None
     if mode is not None and not stat.S_ISREG(mode):

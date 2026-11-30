@@ -9,8 +9,8 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import pytest
@@ -440,14 +440,15 @@ class TestARefusalOfAccessIsTriedAgain:
     machine, which lets go within milliseconds: ``ddd generate`` failed so on its manifest and on
     its artefacts, ``Access is denied`` (19:M1). Each rename and each removal of the writer is
     tried again while it is refused access, as the edit engine tries a description's: three
-    tries in all here, the pauses between them recorded rather than slept."""
+    tries in all here, the pauses between them recorded rather than slept - the writer's own,
+    patched where it sleeps, so that no other thread's sleep is taken for one of them."""
 
     @pytest.fixture
     def pauses(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
         found: list[float] = []
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setattr(base, "REPLACE_TRIES", 3)
-        monkeypatch.setattr(time, "sleep", found.append)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=found.append))
         return found
 
     def test_an_artefact_held_twice_is_renamed_into_place_at_the_third_try(
@@ -593,7 +594,7 @@ class TestARefusalOfAccessIsTriedAgain:
         pauses: list[float] = []
         monkeypatch.setattr(sys, "platform", "linux")
         monkeypatch.setattr(base, "REPLACE_TRIES", 3)
-        monkeypatch.setattr(time, "sleep", pauses.append)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=pauses.append))
         file = GeneratedFile(tree / "gen" / "a.h", "a\n")
         tries: list[Path] = []
 

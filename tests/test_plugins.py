@@ -5014,6 +5014,19 @@ class TestATracebackUnderDddTraceback:
             load_plugin("broken.py", tree)
         assert len(failures) == kept
 
+    def test_a_failure_met_once_the_hold_is_let_go_is_kept_nowhere(self, tree: Path) -> None:
+        """A run holds what its command meets: once its block has ended, a failure met later in
+        the same thread - the next run of one process, as this suite's - goes to no list."""
+        from ddd.plugins import failures_held
+
+        write_plugin(tree, "broken.py", "raise RuntimeError('boom')\n")
+        kept: list[BaseException] = []
+        with failures_held(kept), pytest.raises(PluginInvalidError):
+            load_plugin("broken.py", tree)
+        with pytest.raises(PluginInvalidError):
+            load_plugin("broken.py", tree)
+        assert len(kept) == 1
+
 
 SLOW_PLUGIN = """
 import time

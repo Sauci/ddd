@@ -12790,7 +12790,8 @@ class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
         ),
         "docs/generated_artefacts.rst": (
             "Two runs into one directory at once are not supported, even of artefacts that share "
-            "no file",
+            "no file - ``ddd generate c`` and ``ddd generate a2l``, say, started together: they "
+            "share the manifest",
             "they share the manifest, which each may read before the other has written it, and "
             "its stage, which both write under one name, so one of the two can fail, and the "
             "manifest left behind can name the files of one run alone",

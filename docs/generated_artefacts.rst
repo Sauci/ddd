@@ -662,8 +662,8 @@ run removes nothing and records what it wrote. Nothing but DDD is meant to read 
 directory holds one: two ``ddd generate`` runs sharing an output directory - a thing to avoid
 for other reasons, since each would overwrite the other's artefacts - would each take back
 what the other wrote of the artefacts they share. Two runs into one directory at once are not
-supported, even of artefacts that share no file, ``ddd generate c`` and ``ddd generate a2l``
-started together say: they share the manifest, which each may read before the other has
+supported, even of artefacts that share no file - ``ddd generate c`` and ``ddd generate a2l``,
+say, started together: they share the manifest, which each may read before the other has
 written it, and its stage, which both write under one name, so one of the two can fail, and
 the manifest left behind can name the files of one run alone - a file it leaves out is one no
 later run removes. The cmake module never starts its two runs at once: the a2l's step after

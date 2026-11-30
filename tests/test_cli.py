@@ -4396,7 +4396,9 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
     ) -> None:
         (tree / "broken.ddd.json").write_text("{ not json", encoding="utf-8")
         assert main(["id", "--assign", "broken.ddd.json"]) == EXIT_FINDINGS
-        assert "broken.ddd.json: not readable as json, skipped\n" in capsys.readouterr().err
+        assert capsys.readouterr().err == (
+            "broken.ddd.json: not readable as json, skipped\nwrote 0 ids\n"
+        )
 
     def test_compare_names_two_files_of_one_name_by_their_paths(
         self, tree: Path, capsys: pytest.CaptureFixture[str]

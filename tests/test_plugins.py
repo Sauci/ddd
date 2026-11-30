@@ -1725,6 +1725,21 @@ class TestAPluginsChdirMovesNoPathOfTheRun:
         assert capsys.readouterr().err.endswith("q.ddd.json can replace p.ddd.json\n")
         assert (tree / "renames.json").read_text(encoding="utf-8") == "[]\n"
 
+    def test_compare_loads_its_plugin_where_the_run_started_after_a_baseline_that_moves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``--plugin`` names the plugins of an archived candidate, and is loaded once both
+        deliveries are read: here after a baseline whose plugin moved the working directory."""
+        self.moving(tree, monkeypatch)
+        write_plugin(tree)
+        write_tree(tree, {"q.ddd.json": project("P", "a.ddd.json")})
+        archived = ["dump", "q.ddd.json", "-W", "missing-id=ignore", "-o", "candidate.json"]
+        assert main(archived) == EXIT_OK
+        capsys.readouterr()
+        arguments = ["compare", "p.ddd.json", "candidate.json", "--plugin", "tag_plugin.py"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_OK
+        assert capsys.readouterr().err.endswith("candidate.json can replace p.ddd.json\n")
+
     def test_schema_writes_where_its_output_was_typed(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

@@ -347,7 +347,9 @@ class TestWriting:
         all-or-nothing, rather than leaving the caller with one of the two files it asked for
         and no sign that the run, as a whole, did not succeed. The rename is refused by hand
         here: a directory, which refused it on every system, is written through now (decision
-        19.3)."""
+        19.3). It is refused with an error of the disk, which the writer does not try again: a
+        refusal of access is tried again on Windows, and the run waited out every try there, a
+        second, before the failure this is about (19:M1)."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
@@ -357,7 +359,7 @@ class TestWriting:
 
         def refused(path: Path, target: Path) -> Path:
             if target == blocked:
-                raise OSError(errno.EACCES, "Access is denied", str(path))
+                raise OSError(errno.EIO, "Input/output error", str(path))
             return real(path, target)
 
         monkeypatch.setattr(Path, "replace", refused)

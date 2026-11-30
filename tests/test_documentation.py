@@ -12770,3 +12770,37 @@ class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
     def test_the_page_says_the_threads_share_one_import(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
+    """Two ``generate`` runs into one directory at once are not supported (decision 19.4,
+    19:M11): whatever artefacts each writes, they share the manifest and its stage. The
+    specification and the page of the generated artefacts say so beside what they say of two runs
+    sharing a directory, and that the cmake module never starts its two runs at once."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Two `generate` runs into one directory at once are not supported, even of artefacts "
+            "that share no file",
+            "they share the manifest, which each may read before the other has written it, and "
+            "its stage, which both write under one name, so one of the two can fail, and the "
+            "record left behind can name the files of one run alone",
+            "The CMake module never starts its two runs at once: the A2L's step after the link "
+            "waits for the image",
+        ),
+        "docs/generated_artefacts.rst": (
+            "Two runs into one directory at once are not supported, even of artefacts that share "
+            "no file",
+            "they share the manifest, which each may read before the other has written it, and "
+            "its stage, which both write under one name, so one of the two can fail, and the "
+            "manifest left behind can name the files of one run alone",
+            "The cmake module never starts its two runs at once: the a2l's step after the link "
+            "waits for the image",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_two_runs_at_once_are_not_supported(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

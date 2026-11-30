@@ -2145,6 +2145,13 @@ writes, removes and records nothing; a run whose output has not changed rewrites
 the manifest included; and `--dry-run` reports what it would remove without removing it. A
 manifest whose `format` this version does not know is one it declines rather than misreads
 ([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote.
+Two `generate` runs into one directory at once are not supported, even of artefacts that share
+no file: they share the manifest, which each may read before the other has written it, and its
+stage, which both write under one name, so one of the two can fail, and the record left behind
+can name the files of one run alone - a file it leaves out is one no later run removes. The
+CMake module never starts its two runs at once: the A2L's step after the link waits for the
+image, which is built from what the generation before the link wrote
+([section 7.1](#71-build-system-integration)).
 
 ### 5.1 C code
 

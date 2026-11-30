@@ -295,13 +295,15 @@ def write(
     that would already have raised before ``write`` was ever called. What staging buys instead:
     each payload is first written to a sibling ``<name>.ddd-staging`` - a fixed name
     (:data:`STAGING_SUFFIX` says why it is that one and not ``.tmp``), so it overwrites any
-    stale staging file an earlier run left behind, and two concurrent runs into the same
-    directory race on it exactly as they always raced on the real targets - and only once every
-    temporary exists does the function start renaming them onto their real targets in turn.
+    stale staging file an earlier run left behind - and only once every temporary exists does
+    the function start renaming them onto their real targets in turn.
     A filesystem failure on file *N* - no space left, a parent directory that cannot be created,
     a target that cannot be replaced - therefore happens while file 1's target is still
     untouched, so the run fails before it has committed to anything rather than partway through
     it, and what staging leaves behind is a sequence of renames rather than a sequence of writes.
+    Two runs into one directory at once are not supported (``SPEC.md`` section 5): even two that
+    write no artefact in common both read the manifest (:class:`Manifest`), and stage it under
+    one name and rename it.
 
     The rename itself is :meth:`~pathlib.Path.replace` (``os.replace`` underneath), which trades
     a silent partial write for a clean all-or-nothing failure - and the trade has a cost on at

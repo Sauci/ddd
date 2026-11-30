@@ -864,14 +864,28 @@ class TestWhatStandsAtATarget:
     link kept, as the edit engine writes a description; and what is no regular file is written
     through, with no stage and no rename (decision 19.3)."""
 
-    def test_the_file_a_link_names_is_written_and_the_link_kept(self, tree: Path) -> None:
+    def test_the_file_a_link_names_is_written_and_the_link_kept(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Staged beside the file the link names, and renamed onto that file: a stage beside the
+        link would cross from one directory to another, and to another file system where the
+        link leads to one."""
         real = tree / "shared" / "real.json"
         real.parent.mkdir()
         real.write_text("old\n", encoding="utf-8")
         link = tree / "out" / "link.json"
         link.parent.mkdir()
         link.symlink_to(Path("..") / "shared" / "real.json")
+        renamed: list[tuple[Path, Path]] = []
+        replace = Path.replace
+
+        def noted(path: Path, onto: Path) -> Path:
+            renamed.append((path.parent, onto))
+            return replace(path, onto)
+
+        monkeypatch.setattr(Path, "replace", noted)
         assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.UPDATED)]
+        assert renamed == [(real.parent, real)]
         assert link.is_symlink()
         assert real.read_text(encoding="utf-8") == "new\n"
         assert [entry.name for entry in real.parent.iterdir()] == ["real.json"]

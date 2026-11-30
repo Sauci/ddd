@@ -28,6 +28,7 @@ from conftest import (
     INCONSISTENT,
     TEMPLATES,
     component,
+    created_while_resolved,
     declare,
     project,
     types,
@@ -35,7 +36,7 @@ from conftest import (
     write_tree,
 )
 from ddd import editing, identity
-from ddd.backends import MANIFEST_NAME
+from ddd.backends import MANIFEST_NAME, GeneratedFile
 from ddd.backends.base import STAGING_SUFFIX
 from ddd.build_info import BUILD_INFO_FORMAT
 from ddd.cli import (
@@ -44,6 +45,7 @@ from ddd.cli import (
     EXIT_OK,
     EXIT_USAGE,
     _build_parser,
+    _dictionary_file,
     _display_width,
     _displayed_path,
     main,
@@ -5338,6 +5340,35 @@ class TestDisplayedPath:
         created fails on ``build``, which is above the output directory, not under it."""
         outside = tmp_path.resolve() / "build"
         assert _displayed_path(outside, outside / "gen") == outside.as_posix()
+
+    def test_a_path_is_spelled_as_typed_when_the_directory_is_created_meanwhile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The output directory is resolved as the renderer resolves the files it measures,
+        through what exists of it (24:M1): a ``-o build/gen`` another process creates while it
+        is resolved is still the directory the written path is under."""
+        monkeypatch.chdir(tmp_path)
+        written = tmp_path.resolve() / "build" / "gen" / "x.h"
+        created_while_resolved(monkeypatch, tmp_path / "build" / "gen", at=1)
+        assert _displayed_path(written, Path("build/gen")) == "build/gen/x.h"
+        assert (tmp_path / "build" / "gen").is_dir()
+
+
+class TestTheDictionaryIsWeighedAsTheArtefactsAre:
+    """``--dictionary`` is held to the files the renderer resolved, and resolved as they are
+    (24:M1): a directory created while it is resolved cannot hide a clash with an artefact."""
+
+    def test_a_dictionary_over_an_artefact_is_refused_when_the_directory_is_created_meanwhile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tmp_path / "gen"
+        artefact = GeneratedFile(tmp_path.resolve() / "gen" / "ddd_globals.c", "x\n", "c")
+        dictionary = read_dictionary(DEMO, DiagnosticBag())
+        assert dictionary is not None
+        created_while_resolved(monkeypatch, out, at=1)
+        with pytest.raises(ValueError, match=r"would both write 'ddd_globals\.c'"):
+            _dictionary_file(dictionary.dictionary, out / "ddd_globals.c", [artefact], out)
+        assert out.is_dir()
 
 
 class TestWhatOneRunReads:

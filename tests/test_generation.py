@@ -20,7 +20,16 @@ from typing import Any, ClassVar
 import pytest
 
 import ddd.backends.base as base
-from conftest import DEMO, EXAMPLES, component, declare, project, render_files, run_analysis
+from conftest import (
+    DEMO,
+    EXAMPLES,
+    component,
+    created_while_resolved,
+    declare,
+    project,
+    render_files,
+    run_analysis,
+)
 from ddd import editing
 from ddd.backends import (
     MANIFEST_NAME,
@@ -35,6 +44,7 @@ from ddd.backends import (
     write,
 )
 from ddd.backends.c.literals import component_guard
+from ddd.ir import DataDictionary
 from ddd.models.reserved import is_reserved_identifier
 
 
@@ -1028,6 +1038,66 @@ class TestATargetKeepsItsAccess:
         assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
         assert target.read_text(encoding="utf-8") == "new\n"
         assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+
+class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
+    """``render`` resolved the output directory before any backend ran and each file after, and
+    held one to the other: on Windows a directory created during the resolution of a file - by
+    another process making the output directory the run was about to make - left that file a
+    prefix the directory did not carry, and the run refused its own files as written outside it.
+    The record weighed its files the same way, and left one out in silence (24:M1). The directory
+    and each file are resolved alike now, through the nearest of their directories that exists, so
+    that no resolution looks at a path that is not there; the directory is created here between
+    the directory's resolution and the first file's (``created_while_resolved``)."""
+
+    class Two:
+        """A backend writing two files into the directory it is handed."""
+
+        name = "two"
+
+        def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
+            return [
+                GeneratedFile(output_dir / "a.h", "a\n"),
+                GeneratedFile(output_dir / "b.h", "b\n"),
+            ]
+
+    def test_the_run_s_files_are_its_own(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out = tree / "gen"
+        expected = tree.resolve() / "gen"
+        resolved = created_while_resolved(monkeypatch, out, at=2)
+        files = render(dictionary, [self.Two()], out)
+        assert len(resolved) >= 2
+        assert out.is_dir()
+        assert [file.path for file in files] == [expected / "a.h", expected / "b.h"]
+        assert {result.status for result in write(files, manifest=Manifest(out, ["two"]))} == {
+            WriteStatus.CREATED
+        }
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.h": "two",
+            "b.h": "two",
+        }
+
+    def test_the_record_names_each_file_the_run_wrote(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        resolved = created_while_resolved(monkeypatch, out, at=2)
+        manifest = Manifest(out, ["c"])
+        document = manifest.record({}, [GeneratedFile(out / "a.h", "a\n", "c")])
+        assert len(resolved) == 2
+        assert out.is_dir()
+        assert json.loads(document)["files"] == {"a.h": "c"}
+
+    def test_the_walk_to_what_exists_ends_at_the_start_of_the_path(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Where no part of a path is there to be looked at - a drive that is not, a working
+        directory taken away - the walk stops at the start of the path, and resolves that."""
+        monkeypatch.chdir(tree)
+        monkeypatch.setattr(base.os.path, "lexists", lambda path: False)
+        assert base.resolve_from_existing(Path("a") / "b") == tree.resolve() / "a" / "b"
 
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:

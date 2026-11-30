@@ -1441,12 +1441,16 @@ def _displayed_path(path: Path, output_dir: Path) -> str:
     one, so neither spelling is treated specially here. Only a path ``relative_to`` cannot
     place under the resolved directory falls back to itself: the on-disk failure path hands
     this the raw text of an ``OSError``, which is not a path ``render`` has already vetted.
+    The directory is resolved as ``render`` resolved it, through what exists of it
+    (:func:`~ddd.backends.base.resolve_from_existing`).
     """
+    from ddd.backends.base import resolve_from_existing
+
     with contextlib.suppress(ValueError):
         # Joined as paths rather than as text: a join collapses the "." that a bare
         # ``-o .``, or a failure reported on the output directory itself, would
         # otherwise leave in the spelling.
-        return (output_dir / path.relative_to(output_dir.resolve())).as_posix()
+        return (output_dir / path.relative_to(resolve_from_existing(output_dir))).as_posix()
     return path.as_posix()
 
 
@@ -1489,17 +1493,19 @@ def _dictionary_file(
     written, as :func:`~ddd.backends.base.render` refuses two backends claiming one file. The
     name the run's manifest is kept under in the output directory is refused the same way: a
     dictionary written there would be taken, by the next run, for the record of what was written.
+    Both are resolved as ``render`` resolves its files, through what exists of them.
     """
     from ddd.backends import DICTIONARY_ARTEFACT, GeneratedFile
-    from ddd.backends.base import MANIFEST_NAME
+    from ddd.backends.base import MANIFEST_NAME, resolve_from_existing
 
-    if path.resolve() in {artefact.path for artefact in artefacts}:
+    resolved = resolve_from_existing(path)
+    if resolved in {artefact.path for artefact in artefacts}:
         msg = (
             f"the dictionary and an artefact of this run would both write '{path.name}'; "
             "give --dictionary another file"
         )
         raise ValueError(msg)
-    if path.resolve() == output_dir.resolve() / MANIFEST_NAME:
+    if resolved == resolve_from_existing(output_dir) / MANIFEST_NAME:
         msg = (
             f"the dictionary would be written as '{MANIFEST_NAME}', which is the name the "
             "manifest of this run is kept under; give --dictionary another file"

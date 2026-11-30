@@ -137,6 +137,26 @@ plugin's name and a plugin name is a lowercase identifier: no plugin can ever be
 so the dictionary's entries in the manifest cannot be taken for a plugin's."""
 
 
+def resolve_from_existing(path: Path) -> Path:
+    """``path`` absolute and free of links: the nearest of its directories that exists, resolved,
+    and what does not exist yet joined onto it as written, its ``..`` taken off as written.
+
+    What a run writes is held to its output directory by comparing the two resolved, and on
+    Windows a path that is not there resolves by two looks at it: where a directory on the way
+    is created between the two - another process making the output directory the run was about
+    to make - the answer keeps a ``\\\\?\\`` prefix the directory's has not, and the run refused its
+    own files as written outside it, or left one out of its record (24:M1). An existing directory
+    reads the same at both looks, and no link can be part of what does not exist yet, so a path
+    resolved through what exists of it is the one :meth:`~pathlib.Path.resolve` gives, never met
+    by that race. The output directory, each file and every path weighed against them are
+    resolved so, alike, a dry run's included, which makes nothing."""
+    tail: list[str] = []
+    while not os.path.lexists(path) and path.name:
+        tail.append(path.name)
+        path = path.parent
+    return Path(os.path.normpath(path.resolve().joinpath(*reversed(tail))))
+
+
 @dataclass(frozen=True, slots=True)
 class Manifest:
     """The output directory a ``generate`` run owns, and the artefacts it produced into it.
@@ -164,8 +184,9 @@ class Manifest:
     def __post_init__(self) -> None:
         # Resolved once, here: the paths a run writes are resolved (:func:`render` resolves
         # the output directory before any backend sees it), and a relative spelling of the
-        # same directory would make every one of them look like a file outside it.
-        object.__setattr__(self, "directory", self.directory.resolve())
+        # same directory would make every one of them look like a file outside it. Resolved
+        # as they are, through what exists of it (:func:`resolve_from_existing`).
+        object.__setattr__(self, "directory", resolve_from_existing(self.directory))
         object.__setattr__(self, "artefacts", frozenset(self.artefacts))
 
     @property
@@ -198,7 +219,7 @@ class Manifest:
         for name, artefact in sorted(previous.items()):
             if artefact not in self.artefacts:
                 continue
-            path = (self.directory / name).resolve()
+            path = resolve_from_existing(self.directory / name)
             # A name that climbs out of the directory, or an absolute one, comes from a hand
             # edit of the record rather than from a run: the directory is what this owns.
             if not path.is_relative_to(self.directory) or path in written or not path.is_file():
@@ -216,7 +237,7 @@ class Manifest:
             # Resolved rather than taken as written: a backend's paths already are, but the
             # dictionary's is the one the caller typed, and a relative spelling of a file
             # inside this directory is one this run wrote here like any other.
-            path = file.path.resolve()
+            path = resolve_from_existing(file.path)
             if path.is_relative_to(self.directory):
                 entries[path.relative_to(self.directory).as_posix()] = file.artefact
         document = {"format": MANIFEST_FORMAT, "files": dict(sorted(entries.items()))}
@@ -244,13 +265,20 @@ def render(
     and a spelling that resolves outside ``output_dir`` - a climb through enough ``..``, or an
     absolute path elsewhere entirely - is refused before it, or whatever it would have
     collided with, reaches disk.
+
+    The directory and each file are resolved alike, through what exists of them
+    (:func:`resolve_from_existing`), which no other process creating the output directory
+    meanwhile can part: nothing is made here, a dry run's directory being made by nobody, and a
+    run's by :func:`write` once there is something to write into it.
     """
-    output_dir = output_dir.resolve()
+    output_dir = resolve_from_existing(output_dir)
     files: list[GeneratedFile] = []
     produced_by: dict[Path, str] = {}
     for backend in backends:
         for file in backend.generate(dictionary, output_dir):
-            path = (file.path if file.path.is_absolute() else output_dir / file.path).resolve()
+            path = resolve_from_existing(
+                file.path if file.path.is_absolute() else output_dir / file.path
+            )
             if not path.is_relative_to(output_dir):
                 msg = (
                     f"backend '{backend.name}' writes outside the output directory: "
@@ -396,7 +424,7 @@ def write(
     record: list[tuple[Path, bytes]] = []
     if manifest is not None:
         previous = manifest.previous()
-        stale = manifest.stale(previous, {file.path.resolve() for file in rendered})
+        stale = manifest.stale(previous, {resolve_from_existing(file.path) for file in rendered})
         results.extend(WriteResult(path, WriteStatus.REMOVED) for path in stale)
         document = manifest.record(previous, rendered).encode("utf-8")
         current = manifest.path.read_bytes() if manifest.path.is_file() else None

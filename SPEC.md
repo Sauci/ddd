@@ -2151,7 +2151,10 @@ records nothing, removes no file before every artefact is in place, and of what 
 only what a failure cannot take back ([section 7](#7-tool-interface)): a file it had renamed
 over one that existed, and a fifo or a device it had written through; a run whose output has not
 changed rewrites nothing, the manifest included; and `--dry-run` reports what it would remove
-without removing it. A
+without removing it. Once its manifest is in place, a run that writes also takes away the stage
+([section 7](#7-tool-interface)) a run killed before it was done left beside a file the last
+manifest or the new one names, or beside the manifest itself; a dry run, and a run that fails,
+take none away. A
 manifest whose `format` this version does not know is one it declines rather than misreads
 ([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote. A
 manifest of `format` 1, which a DDD before this one wrote without digests, names files the run

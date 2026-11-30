@@ -13017,8 +13017,27 @@ class TestWhatAStageIsIsSaid:
         ),
     }
 
+    SWEPT: ClassVar[dict[str, str]] = {
+        "SPEC.md": "Once its manifest is in place, a run that writes also takes away the stage "
+        "([section 7](#7-tool-interface)) a run killed before it was done left beside a file the "
+        "last manifest or the new one names, or beside the manifest itself; a dry run, and a run "
+        "that fails, take none away",
+        "docs/generated_artefacts.rst": "Once its manifest is in place, a run that writes also "
+        "takes away the staging file a run killed before it was done left beside a file the "
+        "manifest names, or beside the manifest itself: such a file is DDD's by its name, and a "
+        "run that no longer writes the file beside it would otherwise never reach it. A dry run, "
+        "and a run that fails, take none away",
+    }
+    """A run that writes takes away the stage a killed run left beside a recorded file, a dry run
+    and a failed one none (19:M15's second half)."""
+
     @pytest.mark.parametrize("page", sorted(SAID))
     def test_the_page_says_what_stands_at_a_stage_s_name(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    @pytest.mark.parametrize("page", sorted(SWEPT))
+    def test_the_page_says_what_a_run_takes_away_beside_a_recorded_file(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SWEPT[page] in said, f"{page} no longer says: {self.SWEPT[page]!r}"

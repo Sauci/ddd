@@ -47,7 +47,9 @@ it and then delete it. This spelling nobody else picks is what makes the reserva
 that would otherwise be needed unnecessary; a leftover of a crashed earlier run still carries
 it, and taking that one away is right, because it is ours by construction. What stands at the
 name is looked at first, and taken away where it is a regular file or a link, the link never
-followed, before the stage is made afresh: nothing is ever written through what stands there."""
+followed, before the stage is made afresh: nothing is ever written through what stands there.
+A run that writes takes away, too, the leftover it finds beside each file its record names,
+which no run that stopped writing that file would otherwise reach (19:M15)."""
 
 REPLACE_TRIES: Final = 50
 """How many times :func:`write` renames a file into place, or takes one away, before a refusal
@@ -355,6 +357,23 @@ class Manifest:
         }
         return json.dumps(document, indent=2) + "\n"
 
+    def stages(self, previous: dict[str, Recorded], written: set[Path]) -> list[Path]:
+        """Where a stage stands beside each file the last record names or this run writes, in
+        this directory, and beside the record itself.
+
+        A stage's name is one only :func:`write` gives a file (:data:`STAGING_SUFFIX`), so what
+        stands at one once a run is done is what a run killed before it was done left there,
+        DDD's to take away. A later run made a stage afresh only beside a file it wrote again,
+        and no record names a stage, so the one beside a file no run wrote again stayed for
+        good (19:M15). A name that climbs out of the directory, or names the directory itself,
+        comes from a hand edit of the record: what stands beside it is no stage of a run's."""
+        named = {resolve_from_existing(self.directory / name) for name in previous}
+        return sorted(
+            path.with_name(path.name + STAGING_SUFFIX)
+            for path in {*named, *written, self.path}
+            if path != self.directory and path.is_relative_to(self.directory)
+        )
+
 
 def render(
     dictionary: DataDictionary, backends: Iterable[Backend], output_dir: Path
@@ -514,7 +533,13 @@ def write(
     named in it, so the next run tries again instead of losing sight of it. The record is not
     a result: what a run reports is what it generated, and this is the bookkeeping underneath.
     A file it names that the run no longer writes is reported ``removed`` while it holds the
-    bytes recorded for it, and ``kept``, left in place, where it changed since (1:M5).
+    bytes recorded for it, and ``kept``, left in place, where it changed since (1:M5). Once the
+    record is in place, the run takes away what a run killed before it was done left at the name
+    of a stage beside each file the last record or this run names, and beside the record
+    (:meth:`Manifest.stages`), as the stage's own rule takes away what stands at its name
+    (:func:`_clear`): a run made a stage afresh only beside a file it wrote again, and a stage
+    beside a file no run wrote again stayed for good (19:M15). It says nothing of them, a stage
+    being no file of the run's, and a run that changes nothing takes them away as well.
 
     ``dry_run`` returns the decided statuses - the removals included, so that a dry run says
     what a real one would delete - without writing or removing anything, not even a temporary
@@ -540,6 +565,7 @@ def write(
 
     stale: list[Path] = []
     record: list[tuple[Path, bytes]] = []
+    leftovers: list[Path] = []
     if manifest is not None:
         previous = manifest.previous()
         written = {resolve_from_existing(file.path) for file in rendered}
@@ -550,7 +576,8 @@ def write(
         current = manifest.path.read_bytes() if manifest.path.is_file() else None
         if current != document:
             record.append((manifest.path, document))
-    if dry_run or not (pending or record):
+        leftovers = manifest.stages(previous, written)
+    if dry_run:
         return results
 
     temporaries: list[Path] = []
@@ -608,6 +635,10 @@ def write(
             # ' -> None' - so it is removed outright.
             del error.filename2
         raise
+    # Once the record is in place, and only by a run that writes: a dry run, and a run that
+    # failed, take nothing away that they did not make.
+    for leftover in leftovers:
+        _clear(leftover)
     return results
 
 

@@ -674,7 +674,11 @@ has stopped naming. The manifest is written in the same all-or-nothing step as t
 and renamed after them and after the removals, so a run that fails leaves the previous record
 describing what is still on disk, a file that could not be removed stays recorded for the next
 run to take back, and a run that changes nothing rewrites nothing - the manifest included.
-``--dry-run`` says what it would remove and removes nothing.
+``--dry-run`` says what it would remove and removes nothing. Once its manifest is in place, a
+run that writes also takes away the staging file a run killed before it was done left beside a
+file the manifest names, or beside the manifest itself: such a file is DDD's by its name, and a
+run that no longer writes the file beside it would otherwise never reach it. A dry run, and a run
+that fails, take none away.
 
 The manifest is a small json document, one entry per file, naming the artefact that wrote it
 and the SHA-256 of the bytes written, or found there unchanged (shortened here):

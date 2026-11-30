@@ -1214,6 +1214,107 @@ class TestTheStageIsMadeAfresh:
         assert target.read_bytes() == content.encode("utf-8")
 
 
+class TestAStageAKilledRunLeftIsTakenAway:
+    """A run killed outright, where an interrupt would have let it take back what it made, leaves
+    the stages it had written beside their targets and beside the record. A later run made a stage
+    afresh only beside a file it wrote again, so that the stage beside a file it found unchanged,
+    or no longer wrote, stayed for good: no record names a stage (19:M15). A stage's name is the
+    writer's own, and a run that writes takes away the stage it finds beside each file its last
+    record or its own names, and beside the record, once its own record is in place."""
+
+    @staticmethod
+    def killed(out: Path) -> list[Path]:
+        """What a run killed between its stages and its renames leaves beside the three files of
+        the record standing: a stage beside each, and beside the record."""
+        write(
+            [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
+            manifest=Manifest(out, ["c"]),
+        )
+        stages = [out / (f"{name}.h" + base.STAGING_SUFFIX) for name in "abc"]
+        stages.append(out / (MANIFEST_NAME + base.STAGING_SUFFIX))
+        for stage in stages:
+            stage.write_text("new\n", encoding="utf-8")
+        return stages
+
+    def test_a_run_that_writes_takes_them_away(self, tree: Path) -> None:
+        """Beside a file the run writes again, one it finds unchanged, one it takes back, and the
+        record; none of them is reported, a stage being no file of the run's."""
+        out = tree / "gen"
+        self.killed(out)
+        results = write(
+            [GeneratedFile(out / "a.h", "new\n", "c"), GeneratedFile(out / "b.h", "old\n", "c")],
+            manifest=Manifest(out, ["c"]),
+        )
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h"]
+        assert [(result.path.name, result.status) for result in results] == [
+            ("a.h", WriteStatus.UPDATED),
+            ("b.h", WriteStatus.UNCHANGED),
+            ("c.h", WriteStatus.REMOVED),
+        ]
+
+    def test_a_run_that_changes_nothing_takes_them_away(self, tree: Path) -> None:
+        """It rewrites nothing, the record included, and the stages go all the same."""
+        out = tree / "gen"
+        self.killed(out)
+        record = (out / MANIFEST_NAME).read_bytes()
+        results = write(
+            [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
+            manifest=Manifest(out, ["c"]),
+        )
+        assert {result.status for result in results} == {WriteStatus.UNCHANGED}
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h", "c.h"]
+        assert (out / MANIFEST_NAME).read_bytes() == record
+
+    def test_a_dry_run_takes_none_away(self, tree: Path) -> None:
+        out = tree / "gen"
+        stages = self.killed(out)
+        results = write(
+            [GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]), dry_run=True
+        )
+        assert all(stage.is_file() for stage in stages)
+        assert all(not result.path.name.endswith(base.STAGING_SUFFIX) for result in results)
+
+    def test_a_run_that_fails_takes_none_away(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """It takes back what it made, and nothing else: the stages beside the files it did not
+        stage are left for the next run that writes."""
+        out = tree / "gen"
+        stages = self.killed(out)
+        real = Path.replace
+
+        def full(path: Path, target: Path) -> Path:
+            if target.name == "a.h":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", full)
+        with pytest.raises(OSError, match="No space left on device"):
+            write([GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        assert [stage.name for stage in stages if stage.is_file()] == [
+            "b.h" + base.STAGING_SUFFIX,
+            "c.h" + base.STAGING_SUFFIX,
+        ]
+
+    def test_a_name_the_record_gives_outside_the_directory_has_no_stage_taken_away(
+        self, tree: Path
+    ) -> None:
+        """A name that climbs out of the directory, or names the directory itself, comes from a
+        hand edit of the record: what stands beside it is no stage of a run's here."""
+        out = tree / "gen"
+        write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
+        beside = [tree / ("outside.h" + base.STAGING_SUFFIX), tree / ("gen" + base.STAGING_SUFFIX)]
+        for path in beside:
+            path.write_text("theirs\n", encoding="utf-8")
+        record = out / MANIFEST_NAME
+        written = json.loads(record.read_text(encoding="utf-8"))
+        written["files"]["../outside.h"] = recorded("c", "mine\n")
+        written["files"]["."] = recorded("c", "mine\n")
+        record.write_text(json.dumps(written), encoding="utf-8")
+        write([GeneratedFile(out / "b.h", "b\n", "c")], manifest=Manifest(out, ["c"]))
+        assert all(path.read_text(encoding="utf-8") == "theirs\n" for path in beside)
+
+
 class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
     """``render`` resolved the output directory before any backend ran and each file after, and
     held one to the other: on Windows a directory created during the resolution of a file - by

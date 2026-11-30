@@ -602,6 +602,35 @@ class TestARefusalOfAccessIsTriedAgain:
         assert tries == [file.path]
         assert pauses == []
 
+    def test_a_directory_at_a_target_refuses_the_write_without_a_wait(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Windows refuses a rename onto a directory as it refuses one onto a file another handle
+        holds, so a run waited out every try, a second, before the same failure. A directory is
+        no regular file, and is written through (decision 19.3): the write through it is refused
+        at once and not tried again, and the file the run created before it is taken back.
+        Windows' refusal of a rename onto a directory is made here on every system, should one
+        be tried."""
+        out = tree / "gen"
+        blocked = out / "second.h"
+        blocked.mkdir(parents=True)
+        real = Path.replace
+        tries: list[Path] = []
+
+        def as_windows_renames(path: Path, target: Path) -> Path:
+            if target.is_dir():
+                tries.append(target)
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", as_windows_renames)
+        with pytest.raises(OSError) as refused:
+            write([GeneratedFile(out / "first.h", "first\n"), GeneratedFile(blocked, "second\n")])
+        assert refused.value.filename == str(blocked)
+        assert tries == []
+        assert pauses == []
+        assert [entry.name for entry in out.iterdir()] == ["second.h"]
+
     def test_elsewhere_a_refusal_is_final_at_once(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

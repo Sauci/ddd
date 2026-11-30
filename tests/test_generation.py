@@ -725,6 +725,33 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h"]
         assert (out / MANIFEST_NAME).read_bytes() == record
 
+    @pytest.mark.parametrize(
+        "raised",
+        [
+            pytest.param(KeyboardInterrupt(), id="an interrupt"),
+            pytest.param(OSError(errno.ENOSPC, "No space left on device"), id="a failure"),
+        ],
+    )
+    def test_a_file_put_where_a_rename_was_not_made_is_not_this_run_s_to_take_back(
+        self, tree: Path, raised: BaseException, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only what this run renamed into place is taken back: a file something else put at a
+        target this run was creating, whose rename was then not made, is left where it is."""
+        out = tree / "gen"
+        real = Path.replace
+
+        def another_writes_first(path: Path, target: Path) -> Path:
+            if target.name == "b.h":
+                target.write_text("theirs\n", encoding="utf-8")
+                raise raised
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", another_writes_first)
+        with pytest.raises(type(raised)):
+            write([GeneratedFile(out / f"{name}.h", f"{name}\n") for name in "abc"])
+        assert [entry.name for entry in out.iterdir()] == ["b.h"]
+        assert (out / "b.h").read_text(encoding="utf-8") == "theirs\n"
+
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:
     """A project including one component file per name, each declaring one local of its own."""

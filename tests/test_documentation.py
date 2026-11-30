@@ -12805,3 +12805,41 @@ class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhatStandsAtATargetIsSaid:
+    """The writer follows a symbolic link at a target and writes the file it names, the link
+    kept, and writes through a target that is no regular file (19:M9, decision 19.3): the
+    specification, the page of the generated artefacts and the reference row of ``dump -o`` say
+    so, and which commands write that way."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A target that is a symbolic link is followed: the file it names is the one written, "
+            "staged beside it and renamed onto it, and the link stays a link",
+            "A target that is no regular file - a fifo, a device such as `/dev/null` or `NUL`, a "
+            "directory - is written through, with no stage and no rename, and reported `updated`",
+            "So is every file written the way `generate` writes an artefact: its `--dictionary`, "
+            "and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`",
+        ),
+        "docs/generated_artefacts.rst": (
+            "A target that is a symbolic link is followed: the file it names is the one written, "
+            "staged beside it and renamed onto it, so that the link stays a link",
+            "A target that is no regular file - a fifo, a device such as ``/dev/null`` or "
+            "``NUL``, a directory - is written through, with no stage and no rename",
+            "it is reported ``updated``, what it held being nothing a run reads",
+            "Both hold of every file written the way an artefact is: the ``--dictionary`` of a "
+            "run, and what ``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` "
+            "write",
+        ),
+        "docs/command_line_interface.rst": (
+            "A symbolic link there is followed, the file it names written and the link kept, and "
+            "a fifo or a device such as ``/dev/null`` is written through",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_a_target_is_written_as(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

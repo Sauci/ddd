@@ -2832,7 +2832,12 @@ reports what it would write and writes nothing. A run that does write writes eve
 or none: each is staged beside its target and renamed into place only once all of them are
 staged, so a failure to write one leaves the others as they were - except one this run had
 already renamed over a file that existed before it, which keeps its new content. The failure
-names the artefact and is a usage error.
+names the artefact and is a usage error. A target that is a symbolic link is followed: the file
+it names is the one written, staged beside it and renamed onto it, and the link stays a link. A
+target that is no regular file - a fifo, a device such as `/dev/null` or `NUL`, a directory - is
+written through, with no stage and no rename, and reported `updated`. So is every file written
+the way `generate` writes an artefact: its `--dictionary`, and `ddd dump -o`,
+`ddd build-info -o` and `ddd tool from-elf -o`.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names

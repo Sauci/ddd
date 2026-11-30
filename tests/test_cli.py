@@ -4259,6 +4259,57 @@ class TestATargetWithNoName:
         assert not (tree / "gen").exists()
 
 
+class TestATargetThatIsALinkOrNoFile:
+    """``-o`` named a symbolic link, and the run left a copy of the dictionary in its place,
+    reported ``updated``, while the file the link named kept what it held; ``-o /dev/null`` was
+    refused, the stage beside the device not to be made (19:M9). The file a link names is
+    written, and the link kept; a device is written through (decision 19.3)."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "project.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    def test_dump_writes_the_file_a_link_names_and_keeps_the_link(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, self.FILES)
+        real = tree / "real.json"
+        real.write_text("old\n", encoding="utf-8")
+        link = tree / "link.json"
+        link.symlink_to("real.json")
+        arguments = ["dump", str(tree / "project.ddd.json"), "-W", "missing-id=ignore"]
+        assert main([*arguments, "-o", str(link)]) == EXIT_OK
+        assert capsys.readouterr().err == f"wrote       {link.as_posix()} (updated)\n"
+        assert link.is_symlink()
+        assert json.loads(real.read_text(encoding="utf-8"))["name"] == "P"
+
+    def test_the_dictionary_of_a_generate_is_written_to_the_file_its_link_names(
+        self, tree: Path
+    ) -> None:
+        write_tree(tree, self.FILES)
+        real = tree / "archive" / "real.json"
+        real.parent.mkdir()
+        real.write_text("old\n", encoding="utf-8")
+        link = tree / "dictionary.json"
+        link.symlink_to(Path("archive") / "real.json")
+        arguments = ["generate", "a2l", str(tree / "project.ddd.json"), "-o", str(tree / "gen")]
+        assert main([*arguments, "-W", "missing-id=ignore", "--dictionary", str(link)]) == EXIT_OK
+        assert link.is_symlink()
+        assert json.loads(real.read_text(encoding="utf-8"))["name"] == "P"
+
+    def test_dump_writes_through_the_null_device(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, self.FILES)
+        null = Path(os.devnull)
+        arguments = ["dump", str(tree / "project.ddd.json"), "-W", "missing-id=ignore"]
+        assert main([*arguments, "-o", os.devnull]) == EXIT_OK
+        assert capsys.readouterr().err == f"wrote       {null.as_posix()} (updated)\n"
+        assert null.exists()
+        assert not null.is_file()
+
+
 class TestWhereTheRunsOwnFindingsAre:
     """A finding DDD locates at a file named on the command line says where that file is.
 

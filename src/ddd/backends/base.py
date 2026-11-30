@@ -14,6 +14,8 @@ from __future__ import annotations
 import contextlib
 import errno
 import json
+import os
+import stat
 import sys
 import time
 from collections.abc import Callable, Iterable
@@ -279,6 +281,26 @@ def render(
     return files
 
 
+@dataclass(frozen=True, slots=True)
+class _Pending:
+    """A file :func:`write` is to write: the path it was handed, which a failure names, the file
+    whose bytes it replaces there, and how."""
+
+    target: Path
+    destination: Path
+    """``target``, or the file a link at ``target`` names (:func:`_destination`)."""
+
+    payload: bytes
+    status: WriteStatus
+    through: bool
+    """Written through ``destination``, which is no regular file: no stage and no rename."""
+
+    @property
+    def stage(self) -> Path:
+        """Where the bytes are staged: beside the file they replace."""
+        return self.destination.with_name(self.destination.name + STAGING_SUFFIX)
+
+
 def write(
     files: Iterable[GeneratedFile], *, dry_run: bool = False, manifest: Manifest | None = None
 ) -> list[WriteResult]:
@@ -305,6 +327,12 @@ def write(
     write no artefact in common both read the manifest (:class:`Manifest`), and stage it under
     one name and rename it.
 
+    What is written at a target is the file a symbolic link there names, staged beside that file
+    and renamed onto it, so that the link stays a link (:func:`_destination`). A target that is
+    no regular file - a fifo, a device, a directory - is written through instead, at its turn
+    among the renames, with no stage and no rename: what it holds is never read, a fifo's bytes
+    being its reader's, so it is reported updated.
+
     The rename itself is :meth:`~pathlib.Path.replace` (``os.replace`` underneath), which trades
     a silent partial write for a clean all-or-nothing failure - and the trade has a cost on at
     least one platform this runs on. On Windows, replacing a target that another handle holds
@@ -315,10 +343,11 @@ def write(
     unlike ``write_bytes``, which writes through the shared file and so updates every name linked
     to it. A handle let go within milliseconds costs a pause rather than the run: on Windows, each
     rename, and each removal this function makes, is tried again while it is refused access
-    (:data:`REPLACE_TRIES` says why). A target that is a directory - or any other permission
-    problem, on either half - raises from wherever it happens, and the error that escapes always
-    carries the real target's path in ``filename``, never the temporary's, because that is the
-    path the caller typed and recognises.
+    (:data:`REPLACE_TRIES` says why). A target that cannot be written - a directory, which
+    refuses the write through it at once, or any other permission problem, on either half -
+    raises from wherever it happens, and the error that escapes always carries the target's path
+    in ``filename``, as the caller named it, never the temporary's nor that of the file a link
+    names, because that is the path the caller typed and recognises.
 
     On that failure - and on an interrupt, or anything else raised meanwhile, which is raised
     again once this is done - every temporary file this call made is removed, and so is every
@@ -346,16 +375,21 @@ def write(
     """
     rendered = list(files)
     results: list[WriteResult] = []
-    pending: list[tuple[GeneratedFile, bytes, WriteStatus]] = []
+    pending: list[_Pending] = []
     for file in rendered:
         payload = file.content.encode("utf-8")
-        existing = file.path.read_bytes() if file.path.is_file() else None
+        destination, through = _destination(file.path)
+        # What stands at a target written through is never read: a fifo's bytes are its
+        # reader's, and a read would wait for a writer that is not coming.
+        existing = None
+        if not through and destination.is_file():
+            existing = destination.read_bytes()
         if existing == payload:
             results.append(WriteResult(file.path, WriteStatus.UNCHANGED))
             continue
-        status = WriteStatus.UPDATED if existing is not None else WriteStatus.CREATED
+        status = WriteStatus.UPDATED if through or existing is not None else WriteStatus.CREATED
         results.append(WriteResult(file.path, status))
-        pending.append((file, payload, status))
+        pending.append(_Pending(file.path, destination, payload, status, through))
 
     stale: list[Path] = []
     record: list[tuple[Path, bytes]] = []
@@ -374,29 +408,35 @@ def write(
     staged_record: list[Path] = []
     renames: list[tuple[Path, Path, WriteStatus]] = []
     try:
-        for file, payload, _ in pending:
-            target = file.path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(target.name + STAGING_SUFFIX)
+        for entry in pending:
+            target = entry.target
+            if entry.through:
+                continue
+            entry.destination.parent.mkdir(parents=True, exist_ok=True)
             # Recorded before writing, not after: a write that fails once the file already
             # exists on disk - a full disk partway through, an I/O error - must still be found
             # and removed below. `_take_back` suppresses the OSError of each removal, so
             # recording a temporary that, in some other failure, was never created costs
             # nothing.
-            temporaries.append(temporary)
-            temporary.write_bytes(payload)
+            temporaries.append(entry.stage)
+            entry.stage.write_bytes(entry.payload)
         for target, payload in record:
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_name(target.name + STAGING_SUFFIX)
             staged_record.append(temporary)
             temporary.write_bytes(payload)
-        for (file, _, status), temporary in zip(pending, temporaries, strict=True):
-            target = file.path
+        for entry in pending:
+            target = entry.target
+            if entry.through:
+                # Where its turn comes, as a rename would: what goes before it in a run that
+                # fails here is taken back as for a rename that fails.
+                entry.destination.write_bytes(entry.payload)
+                continue
             # Recorded before the rename, as a temporary is before its write: Ctrl-C pressed
             # while the rename is made is raised after it, and `_take_back` reads whether it
             # was made off the temporary.
-            renames.append((target, temporary, status))
-            _patiently(partial(temporary.replace, target))
+            renames.append((entry.destination, entry.stage, entry.status))
+            _patiently(partial(entry.stage.replace, entry.destination))
         for target in stale:
             try:
                 _patiently(target.unlink)
@@ -439,6 +479,27 @@ def _take_back(
     for temporary in temporaries:
         with contextlib.suppress(OSError):
             _patiently(temporary.unlink)
+
+
+def _destination(target: Path) -> tuple[Path, bool]:
+    """The file whose bytes :func:`write` replaces at ``target``, and whether it writes them
+    through that file rather than staging them beside it (19:M9, decision 19.3).
+
+    A symbolic link is followed: the file it names is the one written, staged beside it and
+    renamed onto it, and the link stays the link it was, as the edit engine writes a description.
+    Renamed onto the link's own name, the stage left a copy where the link was, and the file the
+    link named as it had been. What is no regular file - a fifo, a device, ``/dev/fd/N``,
+    ``NUL``, a directory - is written through: replaced by a regular file, a fifo's reader was
+    told nothing and a device was gone, and a directory refuses the write at once, as it refuses
+    a rename, without the tries a refused rename gets on Windows. Whatever cannot be looked at
+    is taken for no file yet, which the stage and the rename then meet."""
+    try:
+        mode: int | None = target.stat().st_mode
+    except OSError:
+        mode = None
+    if mode is not None and not stat.S_ISREG(mode):
+        return target, True
+    return (Path(os.path.realpath(target)) if target.is_symlink() else target), False
 
 
 def _patiently(act: Callable[[], object]) -> None:

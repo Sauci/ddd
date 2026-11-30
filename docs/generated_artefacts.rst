@@ -603,6 +603,15 @@ usage error. The staging name is fixed rather than random so that a staging file
 run left behind is overwritten rather than accumulated, and it is a name no artefact of a
 project would carry: ``.tmp`` is one people give real files.
 
+A target that is a symbolic link is followed: the file it names is the one written, staged
+beside it and renamed onto it, so that the link stays a link rather than turning into a copy
+while the file it named keeps its old bytes. A target that is no regular file - a fifo, a
+device such as ``/dev/null`` or ``NUL``, a directory - is written through, with no stage and no
+rename, since a regular file renamed over it would leave a fifo's reader with nothing and
+replace a device; it is reported ``updated``, what it held being nothing a run reads. Both hold
+of every file written the way an artefact is: the ``--dictionary`` of a run, and what
+``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` write.
+
 .. _what-a-run-owns:
 
 What a run owns

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -325,18 +326,28 @@ class TestWriting:
         write(render_files(dictionary, out))
         assert neighbour.read_text(encoding="utf-8") == "mine\n"
 
-    def test_a_failed_replace_undoes_an_earlier_creation_in_the_same_call(self, tree: Path) -> None:
-        """Two files; the second's target is a directory, so its replace raises. The first
-        one's replace had already gone through by then - undoing it too is what makes the
-        failure all-or-nothing, rather than leaving the caller with one of the two files it
-        asked for and no sign that the run, as a whole, did not succeed."""
+    def test_a_failed_replace_undoes_an_earlier_creation_in_the_same_call(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two files; the second's rename onto its target is refused. The first one's replace
+        had already gone through by then - undoing it too is what makes the failure
+        all-or-nothing, rather than leaving the caller with one of the two files it asked for
+        and no sign that the run, as a whole, did not succeed. The rename is refused by hand
+        here: a directory, which refused it on every system, is written through now (decision
+        19.3)."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
         blocked = out / "second.h"
-        blocked.mkdir()
         second = GeneratedFile(blocked, "second\n")
+        real = Path.replace
 
+        def refused(path: Path, target: Path) -> Path:
+            if target == blocked:
+                raise OSError(errno.EACCES, "Access is denied", str(path))
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", refused)
         with pytest.raises(OSError) as excinfo:
             write([first, second])
         # The path a reader recognises is the target they asked for, not the sibling
@@ -802,6 +813,72 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
             write([GeneratedFile(out / f"{name}.h", f"{name}\n") for name in "abc"])
         assert [entry.name for entry in out.iterdir()] == ["b.h"]
         assert (out / "b.h").read_text(encoding="utf-8") == "theirs\n"
+
+
+class TestWhatStandsAtATarget:
+    """The writer staged a file beside its target and renamed it onto the target, whatever stood
+    there, which left a regular file in place of a symbolic link - the file the link named kept
+    its old bytes - of a fifo, whose reader was told nothing, and of a device (19:M9). A link is
+    followed now, and the file it names written, staged beside that file and renamed onto it, the
+    link kept, as the edit engine writes a description; and what is no regular file is written
+    through, with no stage and no rename (decision 19.3)."""
+
+    def test_the_file_a_link_names_is_written_and_the_link_kept(self, tree: Path) -> None:
+        real = tree / "shared" / "real.json"
+        real.parent.mkdir()
+        real.write_text("old\n", encoding="utf-8")
+        link = tree / "out" / "link.json"
+        link.parent.mkdir()
+        link.symlink_to(Path("..") / "shared" / "real.json")
+        assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.UPDATED)]
+        assert link.is_symlink()
+        assert real.read_text(encoding="utf-8") == "new\n"
+        assert [entry.name for entry in real.parent.iterdir()] == ["real.json"]
+        assert [entry.name for entry in link.parent.iterdir()] == ["link.json"]
+
+    def test_a_link_naming_no_file_yet_creates_the_file_it_names(self, tree: Path) -> None:
+        link = tree / "link.json"
+        link.symlink_to("named.json")
+        assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.CREATED)]
+        assert link.is_symlink()
+        assert (tree / "named.json").read_text(encoding="utf-8") == "new\n"
+        assert sorted(entry.name for entry in tree.iterdir()) == ["link.json", "named.json"]
+
+    def test_the_null_device_is_written_through_and_stays_the_device(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``/dev/null``, and ``nul`` on Windows: staged beside, the device was refused, or,
+        where the system let a run rename over it, root's, replaced by a regular file."""
+        monkeypatch.chdir(tree)
+        null = Path(os.devnull)
+        assert write([GeneratedFile(null, "new\n")]) == [WriteResult(null, WriteStatus.UPDATED)]
+        assert null.exists()
+        assert not null.is_file()
+        assert list(tree.iterdir()) == []
+
+    def test_what_is_no_regular_file_is_written_through_the_file_itself(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file the system reports as a fifo stands here for one, which every system has a
+        file for: its bytes are written into it where it stands - the same file before and after,
+        no stage made beside it and nothing renamed onto it - and the run reports it updated,
+        the bytes a fifo held being none it could compare."""
+        target = tree / "a.txt"
+        target.write_text("old\n", encoding="utf-8")
+        real = Path.stat
+        before = real(target).st_ino
+
+        def a_fifo(path: Path, *, follow_symlinks: bool = True) -> Any:
+            found = real(path, follow_symlinks=follow_symlinks)
+            if path != target:
+                return found
+            return SimpleNamespace(st_mode=stat.S_IFIFO | stat.S_IMODE(found.st_mode))
+
+        monkeypatch.setattr(Path, "stat", a_fifo)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert target.read_text(encoding="utf-8") == "new\n"
+        assert real(target).st_ino == before
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
 
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:

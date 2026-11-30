@@ -12873,8 +12873,8 @@ class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
     """A relative path on the command line is made absolute against the directory the command
     started in before any plugin is imported, so that a plugin changing the working directory
     moves none (19:M6): the specification and the command line reference say so, which lines
-    keep a path as it was typed and which messages, those of the code reading a file, spell it
-    made absolute, and the one command that reads its relative paths otherwise."""
+    keep a path as it was typed, that a message about a file that could not be used may name it
+    in full, and the one command that reads its relative paths otherwise."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -12885,10 +12885,9 @@ class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
             "text report spells the findings' paths against",
             "The lines DDD writes itself about such a path keep it as it was typed: a file "
             "written, updated or removed, a path refused, the deliveries a comparison weighed",
-            "Where a file named on the command line cannot be read, or is not what it should be, "
-            "the message comes from the code that reads it, which spells a relative path made "
-            "absolute: so for the template directory, the a2l module fragment, the address map "
-            "and the image of `ddd generate`, and for the project `ddd gui` opens",
+            "A message that a file named on the command line could not be read, or is not what it "
+            "should be, may also name that file in full, by its absolute path, beside the spelling "
+            "typed or in place of it",
             "`ddd lsp` takes a relative `-b` against each workspace folder instead",
         ),
         "docs/command_line_interface.rst": (
@@ -12899,10 +12898,9 @@ class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
             "the findings are spelled against",
             "What DDD itself says of such a path keeps it as it was typed: a file written, "
             "updated or removed, a path refused, the two deliveries a comparison weighed",
-            "A file that cannot be read, or is not what it should be, is reported by the code that "
-            "reads it, which spells a relative path made absolute: the template directory, the "
-            "a2l module fragment, the address map and the image of ``ddd generate``, and the "
-            "project ``ddd gui`` opens",
+            "A message that a file named on the command line could not be read, or is not what it "
+            "should be, may also name the file in full, by its absolute path, beside the spelling "
+            "typed or in place of it",
             "``ddd lsp`` reads a relative ``-b`` against each workspace folder instead",
         ),
     }

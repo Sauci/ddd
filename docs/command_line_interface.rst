@@ -218,11 +218,10 @@ and DDD makes it absolute before it imports any plugin: a plugin that changes th
 directory - at its import, or in a hook - moves no path the run reads or writes, a later
 ``--plugin`` among them, nor the directory the findings are spelled against. What DDD itself
 says of such a path keeps it as it was typed: a file written, updated or removed, a path
-refused, the two deliveries a comparison weighed. A file that cannot be read, or is not what it
-should be, is reported by the code that reads it, which spells a relative path made absolute:
-the template directory, the a2l module fragment, the address map and the image of
-``ddd generate``, and the project ``ddd gui`` opens. ``ddd lsp`` reads a relative ``-b`` against
-each workspace folder instead (see :doc:`editor_integration`).
+refused, the two deliveries a comparison weighed. A message that a file named on the command
+line could not be read, or is not what it should be, may also name the file in full, by its
+absolute path, beside the spelling typed or in place of it. ``ddd lsp`` reads a relative ``-b``
+against each workspace folder instead (see :doc:`editor_integration`).
 
 The commands
 ------------

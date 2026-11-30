@@ -2769,12 +2769,10 @@ and is made absolute before any plugin is imported: a plugin that changes the wo
 at its import or in a hook, moves no path the run reads or writes, a later `--plugin` included,
 nor the directory the text report spells the findings' paths against. The lines DDD writes
 itself about such a path keep it as it was typed: a file written, updated or removed, a path
-refused, the deliveries a comparison weighed. Where a file named on the command line cannot be
-read, or is not what it should be, the message comes from the code that reads it, which spells a
-relative path made absolute: so for the template directory, the a2l module fragment, the
-address map and the image of `ddd generate`, and for the project `ddd gui` opens. `ddd lsp`
-takes a relative `-b` against each workspace folder instead
-([section 7.2](#72-editor-integration)).
+refused, the deliveries a comparison weighed. A message that a file named on the command line
+could not be read, or is not what it should be, may also name that file in full, by its absolute
+path, beside the spelling typed or in place of it. `ddd lsp` takes a relative `-b` against each
+workspace folder instead ([section 7.2](#72-editor-integration)).
 
 Every command that reports findings can produce machine readable JSON (`--format json`): a
 `diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of

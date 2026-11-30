@@ -313,8 +313,8 @@ def write(
     hard link, replace detaches this name from the shared file and points it at the temporary's
     data instead, so the other name keeps the old bytes rather than seeing the update - again
     unlike ``write_bytes``, which writes through the shared file and so updates every name linked
-    to it. A handle let go within milliseconds costs a pause rather than the run: each rename, and
-    each removal this function makes, is tried again while it is refused access
+    to it. A handle let go within milliseconds costs a pause rather than the run: on Windows, each
+    rename, and each removal this function makes, is tried again while it is refused access
     (:data:`REPLACE_TRIES` says why). A target that is a directory - or any other permission
     problem, on either half - raises from wherever it happens, and the error that escapes always
     carries the real target's path in ``filename``, never the temporary's, because that is the

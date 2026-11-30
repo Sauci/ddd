@@ -598,10 +598,11 @@ an unchanged one is never touched, as above - is staged beside its target under 
 place, one after the other. A failure
 to write one - a disk that filled up, a directory that stopped being writable - therefore
 leaves the others as they were, except one the run had already renamed over a file that
-existed before it, which keeps its new content; the failure names the artefact and is a
-usage error. The staging name is fixed rather than random so that a staging file a crashed
-run left behind is overwritten rather than accumulated, and it is a name no artefact of a
-project would carry: ``.tmp`` is one people give real files.
+existed before it, which keeps its new content, and a fifo or a device it had already written
+through, which keeps what reached it; the failure names the artefact and is a usage error. The
+staging name is fixed rather than random so that a staging file a crashed run left behind is
+overwritten rather than accumulated, and it is a name no artefact of a project would carry:
+``.tmp`` is one people give real files.
 
 A target that is a symbolic link is followed: the file it names is the one written, staged
 beside it and renamed onto it, so that the link stays a link rather than turning into a copy
@@ -609,12 +610,13 @@ while the file it named keeps its old bytes. A file that is there keeps its mode
 and group where the run may give them, since the stage renamed onto it would otherwise carry
 the run's own: a file kept read-only stays read-only, and one kept from all but its group stays
 so. On Windows a read-only file refuses the rename onto it, and the run fails naming it. A
-target that is no regular file - a fifo, a device such as ``/dev/null`` or ``NUL``, a
-directory - is written through, with no stage and no rename, since a regular file renamed over
-it would leave a fifo's reader with nothing and replace a device; it is reported ``updated``,
-what it held being nothing a run reads. All of this holds of every file written the way an
-artefact is: the ``--dictionary`` of a run, and what ``ddd dump -o``, ``ddd build-info -o`` and
-``ddd tool from-elf -o`` write.
+target that is no regular file - a fifo, or a device such as ``/dev/null`` or ``NUL`` - is
+written through, with no stage and no rename, since a regular file renamed over it would leave a
+fifo's reader with nothing and replace a device; it is reported ``updated``, what it held being
+nothing a run reads. A directory where a file is to go is no file to write through: the write
+is refused at once, with nothing tried again, and the run stops there with an error naming it.
+All of this holds of every file written the way an artefact is: the ``--dictionary`` of a run,
+and what ``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` write.
 
 .. _what-a-run-owns:
 

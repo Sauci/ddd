@@ -400,9 +400,10 @@ def write(
     rather than off the call: Ctrl-C pressed while a rename is made is raised after it, the
     target already in place (:func:`_take_back`). A target this call *updated*, though, is left
     with the new content once its rename has gone through - the bytes it held before are
-    already gone, overwritten by that rename, and there is nothing left to put back. That window
-    holds only renames, which is why it is small, and is accepted rather than solved by first
-    moving every existing target aside on the chance that a later file fails.
+    already gone, overwritten by that rename, and there is nothing left to put back - and what it
+    wrote through a fifo or a device has reached it, beyond any taking back. That window holds
+    only those renames and writes, which is why it is small, and is accepted rather than solved
+    by first moving every existing target aside on the chance that a later file fails.
 
     ``manifest`` hands ``write`` the output directory the run owns (:class:`Manifest`). The
     record of what this run wrote is then staged with the artefacts and renamed **after** them

@@ -2141,8 +2141,11 @@ the artefacts the run produced are weighed, so `ddd generate a2l` into the direc
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
 `--without` or stops naming a plugin. The manifest is written in the same all-or-nothing
 step as the artefacts and renamed after them and after the removals, so a run that fails
-writes, removes and records nothing; a run whose output has not changed rewrites nothing,
-the manifest included; and `--dry-run` reports what it would remove without removing it. A
+records nothing, removes no file before every artefact is in place, and of what it wrote keeps
+only what a failure cannot take back ([section 7](#7-tool-interface)): a file it had renamed
+over one that existed, and a fifo or a device it had written through; a run whose output has not
+changed rewrites nothing, the manifest included; and `--dry-run` reports what it would remove
+without removing it. A
 manifest whose `format` this version does not know is one it declines rather than misreads
 ([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote.
 Two `generate` runs into one directory at once are not supported, even of artefacts that share
@@ -2843,15 +2846,17 @@ stays a findings exit in either case. `ddd generate --dry-run`
 reports what it would write and writes nothing. A run that does write writes every artefact
 or none: each is staged beside its target and renamed into place only once all of them are
 staged, so a failure to write one leaves the others as they were - except one this run had
-already renamed over a file that existed before it, which keeps its new content. The failure
-names the artefact and is a usage error. A target that is a symbolic link is followed: the file
-it names is the one written, staged beside it and renamed onto it, and the link stays a link. A
+already renamed over a file that existed before it, which keeps its new content, and a fifo or
+a device it had already written through, which keeps what reached it. The failure names the
+artefact and is a usage error. A target that is a symbolic link is followed: the file it
+names is the one written, staged beside it and renamed onto it, and the link stays a link. A
 file that is there keeps its mode, and its owner and group where the run may give them; on
-Windows a read-only one refuses the rename onto it, and the run fails naming it. A
-target that is no regular file - a fifo, a device such as `/dev/null` or `NUL`, a directory - is
-written through, with no stage and no rename, and reported `updated`. So is every file written
-the way `generate` writes an artefact: its `--dictionary`, and `ddd dump -o`,
-`ddd build-info -o` and `ddd tool from-elf -o`.
+Windows a read-only one refuses the rename onto it, and the run fails naming it. A target that
+is no regular file - a fifo, or a device such as `/dev/null` or `NUL` - is written through, with
+no stage and no rename, and reported `updated`. A directory where a file is to go is no file to
+write through: the write is refused at once, and the run stops there with an error naming it.
+These rules hold of every file written the way `generate` writes an artefact: its
+`--dictionary`, and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names

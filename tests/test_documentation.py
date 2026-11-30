@@ -12811,7 +12811,9 @@ class TestWhatStandsAtATargetIsSaid:
     """The writer follows a symbolic link at a target and writes the file it names, the link
     kept, keeps the mode and the owner of a file that is there, and writes through a target that
     is no regular file (19:M9, decision 19.3): the specification, the page of the generated
-    artefacts and the reference row of ``dump -o`` say so, and which commands write that way."""
+    artefacts and the reference row of ``dump -o`` say so, and which commands write that way;
+    that a directory at a target refuses the write; and that what a run wrote through stays
+    written, beside a file it renamed over another, when a later file fails - in SPEC 5 too."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -12820,10 +12822,19 @@ class TestWhatStandsAtATargetIsSaid:
             "A file that is there keeps its mode, and its owner and group where the run may give "
             "them; on Windows a read-only one refuses the rename onto it, and the run fails "
             "naming it",
-            "A target that is no regular file - a fifo, a device such as `/dev/null` or `NUL`, a "
-            "directory - is written through, with no stage and no rename, and reported `updated`",
-            "So is every file written the way `generate` writes an artefact: its `--dictionary`, "
-            "and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`",
+            "A target that is no regular file - a fifo, or a device such as `/dev/null` or "
+            "`NUL` - is written through, with no stage and no rename, and reported `updated`",
+            "A directory where a file is to go is no file to write through: the write is refused "
+            "at once, and the run stops there with an error naming it",
+            "These rules hold of every file written the way `generate` writes an artefact: its "
+            "`--dictionary`, and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`",
+            "except one this run had already renamed over a file that existed before it, which "
+            "keeps its new content, and a fifo or a device it had already written through, which "
+            "keeps what reached it",
+            "so a run that fails records nothing, removes no file before every artefact is in "
+            "place, and of what it wrote keeps only what a failure cannot take back "
+            "([section 7](#7-tool-interface)): a file it had renamed over one that existed, and a "
+            "fifo or a device it had written through",
         ),
         "docs/generated_artefacts.rst": (
             "A target that is a symbolic link is followed: the file it names is the one written, "
@@ -12832,9 +12843,14 @@ class TestWhatStandsAtATargetIsSaid:
             "them",
             "a file kept read-only stays read-only, and one kept from all but its group stays so",
             "On Windows a read-only file refuses the rename onto it, and the run fails naming it",
-            "A target that is no regular file - a fifo, a device such as ``/dev/null`` or "
-            "``NUL``, a directory - is written through, with no stage and no rename",
+            "A target that is no regular file - a fifo, or a device such as ``/dev/null`` or "
+            "``NUL`` - is written through, with no stage and no rename",
             "it is reported ``updated``, what it held being nothing a run reads",
+            "A directory where a file is to go is no file to write through: the write is refused "
+            "at once, with nothing tried again, and the run stops there with an error naming it",
+            "except one the run had already renamed over a file that existed before it, which "
+            "keeps its new content, and a fifo or a device it had already written through, which "
+            "keeps what reached it",
             "All of this holds of every file written the way an artefact is: the ``--dictionary`` "
             "of a run, and what ``ddd dump -o``, ``ddd build-info -o`` and "
             "``ddd tool from-elf -o`` write",

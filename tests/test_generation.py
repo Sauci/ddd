@@ -14,7 +14,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar
 
 import pytest
@@ -1016,6 +1016,26 @@ class TestATargetKeepsItsAccess:
         monkeypatch.delattr(base.os, "chown", raising=False)
         write([GeneratedFile(target, "new\n")])
         assert target.read_text(encoding="utf-8") == "new\n"
+
+    def test_the_rule_is_the_edit_engine_s_own(self) -> None:
+        """The writer keeps a copy of the edit engine's rule, its module being one that may not
+        import that engine: the two copies are held to one another, their docstrings aside, each
+        read off the source of its module, so that a change to either fails here until one rule
+        serves both."""
+
+        def rule(module: ModuleType) -> list[str]:
+            source = ast.parse(Path(str(module.__file__)).read_text(encoding="utf-8"))
+            (function,) = (
+                statement
+                for statement in source.body
+                if isinstance(statement, ast.FunctionDef) and statement.name == "_keep_access"
+            )
+            body = function.body
+            if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                body = body[1:]
+            return [ast.dump(function.args), *(ast.dump(statement) for statement in body)]
+
+        assert rule(editing) == rule(base)
 
     def test_a_stage_that_took_a_read_only_mode_is_made_writable_before_it_is_taken_away(
         self, tree: Path, target: Path, monkeypatch: pytest.MonkeyPatch

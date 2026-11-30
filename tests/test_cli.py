@@ -5540,6 +5540,19 @@ class TestTheDictionaryIsWeighedAsTheArtefactsAre:
             _dictionary_file(dictionary.dictionary, out / "ddd_globals.c", [artefact], out)
         assert out.is_dir()
 
+    def test_a_dictionary_named_as_the_manifest_is_refused_when_the_directory_is_created_meanwhile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The output directory resolved as the dictionary is, through what exists of it: here it
+        is created, its own directory with it, while it is resolved."""
+        out = tmp_path / "build" / "gen"
+        dictionary = read_dictionary(DEMO, DiagnosticBag())
+        assert dictionary is not None
+        created_while_resolved(monkeypatch, out, at=2)
+        with pytest.raises(ValueError, match="the name the manifest of this run is kept under"):
+            _dictionary_file(dictionary.dictionary, out / MANIFEST_NAME, [], out)
+        assert out.is_dir()
+
 
 class TestWhatOneRunReads:
     """A dumped dictionary is a file a build reads whole; reading it twice is a second of it."""

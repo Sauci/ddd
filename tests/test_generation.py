@@ -1048,7 +1048,14 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
     The record weighed its files the same way, and left one out in silence (24:M1). The directory
     and each file are resolved alike now, through the nearest of their directories that exists, so
     that no resolution looks at a path that is not there; the directory is created here between
-    the directory's resolution and the first file's (``created_while_resolved``)."""
+    the directory's resolution and the first file's, or while the directory itself is resolved,
+    its own directory not there either (``created_while_resolved``)."""
+
+    MEANWHILE: ClassVar[list[Any]] = [
+        pytest.param("gen", 2, id="created between the directory's resolution and a file's"),
+        pytest.param("build/gen", 1, id="created while the directory is resolved"),
+    ]
+    """Where the output directory is, and the resolution during which it is created."""
 
     class Two:
         """A backend writing two files into the directory it is handed."""
@@ -1061,12 +1068,15 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
                 GeneratedFile(output_dir / "b.h", "b\n"),
             ]
 
-    def test_the_run_s_files_are_its_own(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    @pytest.mark.parametrize(("where", "at"), MEANWHILE)
+    def test_the_run_s_files_are_its_own(
+        self, tree: Path, where: str, at: int, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
         assert dictionary is not None
-        out = tree / "gen"
-        expected = tree.resolve() / "gen"
-        resolved = created_while_resolved(monkeypatch, out, at=2)
+        out = tree / where
+        expected = tree.resolve() / where
+        resolved = created_while_resolved(monkeypatch, out, at=at)
         files = render(dictionary, [self.Two()], out)
         assert len(resolved) >= 2
         assert out.is_dir()
@@ -1079,11 +1089,12 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
             "b.h": "two",
         }
 
+    @pytest.mark.parametrize(("where", "at"), MEANWHILE)
     def test_the_record_names_each_file_the_run_wrote(
-        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+        self, tree: Path, where: str, at: int, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        out = tree / "gen"
-        resolved = created_while_resolved(monkeypatch, out, at=2)
+        out = tree / where
+        resolved = created_while_resolved(monkeypatch, out, at=at)
         manifest = Manifest(out, ["c"])
         document = manifest.record({}, [GeneratedFile(out / "a.h", "a\n", "c")])
         assert len(resolved) == 2
@@ -1098,6 +1109,20 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
         monkeypatch.chdir(tree)
         monkeypatch.setattr(base.os.path, "lexists", lambda path: False)
         assert base.resolve_from_existing(Path("a") / "b") == tree.resolve() / "a" / "b"
+
+    def test_a_link_naming_a_file_outside_is_followed_though_that_file_is_not_there(
+        self, tree: Path
+    ) -> None:
+        """A link is part of what exists, and is followed to whatever it names: an artefact at a
+        link naming a file outside the output directory is refused, as it was, even before that
+        file is written."""
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out = tree / "gen"
+        out.mkdir()
+        (out / "a.h").symlink_to(tree / "outside.h")
+        with pytest.raises(ValueError, match="backend 'two' writes outside the output directory"):
+            render(dictionary, [self.Two()], out)
 
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:

@@ -573,6 +573,45 @@ class TestGenerateOwnsItsOutputDirectory:
         assert re.search(rf"^would remove {shown}$", capsys.readouterr().err, re.M)
         assert (tree / "gen" / "B.h").is_file()
 
+    @pytest.mark.parametrize(
+        ("options", "left"),
+        [
+            pytest.param([], "it is left", id="a run"),
+            pytest.param(["--dry-run"], "it would be left", id="a dry run"),
+        ],
+    )
+    def test_a_header_changed_since_it_was_written_is_left_and_named_in_a_note(
+        self, tree: Path, options: list[str], left: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A file DDD wrote and that has changed since - a header written by hand where the
+        generated one was - is no longer DDD's to take back: the run leaves it, and a note names
+        it, after the files written (1:M5)."""
+        assert main(self.project(tree, "A", "B")) == EXIT_OK
+        header = tree / "gen" / "B.h"
+        header.write_text("mine\n", encoding="utf-8")
+        capsys.readouterr()
+        assert main([*self.project(tree, "A"), *options]) == EXIT_OK
+        assert header.read_text(encoding="utf-8") == "mine\n"
+        said = capsys.readouterr().err.splitlines()
+        assert said[-1] == (
+            f"note: '{header.as_posix()}' changed since ddd wrote it: {left} in place, and no "
+            "longer recorded"
+        )
+        assert not any(line.startswith(("removed", "would remove")) for line in said)
+
+    def test_json_reports_a_changed_header_as_kept(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Under ``generated``, beside a file removed: what became of each file the run weighed."""
+        assert main(self.project(tree, "A", "B")) == EXIT_OK
+        header = tree / "gen" / "B.h"
+        header.write_text("mine\n", encoding="utf-8")
+        capsys.readouterr()
+        assert main([*self.project(tree, "A"), "--format", "json"]) == EXIT_OK
+        generated = json.loads(capsys.readouterr().out)["generated"]
+        assert generated[-1] == {"path": header.as_posix(), "status": "kept"}
+        assert header.read_text(encoding="utf-8") == "mine\n"
+
     def test_a_file_the_run_never_wrote_is_left_where_it_is(self, tree: Path) -> None:
         """Only the files this tool wrote are ever removed: whatever else a project keeps
         beside them - a checked-in header, a note, an object file - is not ours to delete."""

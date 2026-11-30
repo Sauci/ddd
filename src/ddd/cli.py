@@ -1538,14 +1538,22 @@ def _written(status: WriteStatus, shown: str, prefix: str = "wrote") -> str:
 
     ``prefix`` is what the run did to a file it did not leave alone - ``would write`` on a dry
     run - padded so that the paths line up under ``unchanged``. A file the run took back
-    carries no status in parentheses: ``removed`` is the whole of what happened to it.
+    carries no status in parentheses: ``removed`` is the whole of what happened to it. A file
+    it would have taken back, but that changed since DDD wrote it, is named in a note instead:
+    nothing happened to it, and what the reader needs is why (1:M5).
     """
     from ddd.backends import WriteStatus
 
+    would = prefix.startswith("would")
     if status is WriteStatus.UNCHANGED:
         return f"unchanged   {shown}"
     if status is WriteStatus.REMOVED:
-        return f"{'would remove' if prefix.startswith('would') else 'removed':<11} {shown}"
+        return f"{'would remove' if would else 'removed':<11} {shown}"
+    if status is WriteStatus.KEPT:
+        left = "it would be left" if would else "it is left"
+        return (
+            f"note: '{shown}' changed since ddd wrote it: {left} in place, and no longer recorded"
+        )
     return f"{prefix:<11} {shown} ({status.value})"
 
 

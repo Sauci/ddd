@@ -40,6 +40,7 @@ from pydantic import BaseModel, ValidationError
 from conftest import DEMO
 from ddd import __version__
 from ddd.analysis import _MAX_LEAVES
+from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
     CodeModel,
@@ -12910,3 +12911,65 @@ class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhatTheRecordHoldsIsSaid:
+    """The manifest records a digest of the bytes each file was written with, and a run takes back
+    a recorded file only while it holds them: one changed since is left in place, named in a note
+    and recorded no longer, and a record of format 1, which holds no digests, has none of its
+    files taken back (1:M5). The specification, the page of the generated artefacts, the command
+    line reference and the README say so, and the json status naming such a file is listed beside
+    the others."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "It records the files it wrote there, the artefact each of them came from and a "
+            "SHA-256 of the bytes written, in a manifest named `.ddd-manifest.json`",
+            "a file the manifest does not name is left alone, whatever it looks like, and so is a "
+            "file it names that no longer holds the bytes recorded for it - changed since, or "
+            "written by hand where a generated one was - which the run leaves in place, names in a "
+            "note, and records no longer, so that no later run takes it back",
+            "A manifest of `format` 1, which a DDD before this one wrote without digests, names "
+            "files the run cannot tell from files changed since: it removes none of them either, "
+            "and records what it wrote",
+            "`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last "
+            "two being files an earlier run wrote that this one no longer writes, `removed` taken "
+            "away and `kept` left in place because it changed since, which the text report names "
+            "in a note",
+        ),
+        "docs/generated_artefacts.rst": (
+            "The manifest also records a digest of the bytes each file was written with, and a "
+            "file it names that holds other bytes now - edited since, or written by hand where a "
+            "generated one was - is no longer DDD's either: the run leaves it in place, says so in "
+            "a note, and records it no longer, so that no later run takes it back",
+            "note: 'build/gen/EventLogger.h' changed since ddd wrote it: it is left in place, and "
+            "no longer recorded",
+            "one entry per file, naming the artefact that wrote it and the SHA-256 of the bytes "
+            "written, or found there unchanged",
+            "A manifest of ``format`` 1, which a DDD before this one kept without digests, is read "
+            "for its names alone: the run removes none of its files either, since it cannot tell "
+            "them from files changed since, and records what it wrote",
+        ),
+        "docs/command_line_interface.rst": (
+            "``removed`` - or ``kept``, where that file changed since it was written and the run "
+            "leaves it in place, which the text report says in a note",
+        ),
+        "README.md": (
+            "it records its own files in `.ddd-manifest.json` beside them, with a digest of what "
+            "it wrote",
+            "nothing the tool did not write is ever touched, nor a file of its own that changed "
+            "since, which a note names instead",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_the_record_holds(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    def test_the_manifest_shown_is_of_the_format_written(self) -> None:
+        """The page shows the document a run writes, in the format this version writes."""
+        page = PAGES["docs/generated_artefacts.rst"]
+        assert f'"format": {MANIFEST_FORMAT},' in page
+        assert '"format": 1,' not in page

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import errno
+import hashlib
 import json
 import os
 import re
@@ -62,6 +63,12 @@ def simple(*declarations: dict[str, Any], name: str = "A") -> dict[str, Any]:
         "project.ddd.json": project("P", "a.ddd.json"),
         "a.ddd.json": component(name, *declarations, description="the component"),
     }
+
+
+def recorded(artefact: str, content: str) -> dict[str, str]:
+    """The manifest's entry of a file holding ``content``, written for ``artefact``: the artefact,
+    and a SHA-256 of the file's bytes (1:M5)."""
+    return {"artefact": artefact, "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
 
 
 class TestGlobalDefinitionFile:
@@ -517,7 +524,7 @@ class TestARefusalOfAccessIsTriedAgain:
         write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
         assert tries == ["a.h", MANIFEST_NAME, MANIFEST_NAME, MANIFEST_NAME]
         assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
-            "a.h": "c"
+            "a.h": recorded("c", "a\n")
         }
         assert pauses == [0.02, 0.02]
 
@@ -765,7 +772,10 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
     ) -> None:
         """Files that were there: one already renamed keeps its new bytes, as after a failure,
         its old ones being gone, and the others keep theirs. The next run, writing one of them
-        alone, removes the other two and leaves nothing else behind."""
+        alone, removes those that hold what the record standing says they hold, and leaves
+        nothing else behind but the one the interrupted run renamed into place: its bytes are
+        none that record knows, so that the run cannot tell it from a file changed since, and
+        leaves it, recording it no longer (1:M5)."""
         out = tree / "gen"
         write(
             [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
@@ -787,8 +797,13 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         assert (out / MANIFEST_NAME).read_bytes() == record
 
         monkeypatch.undo()
-        write([GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]))
-        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h"]
+        results = write([GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        left = ["b.h"] if made else []
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", *left]
+        assert [result.path.name for result in results if result.status is WriteStatus.KEPT] == left
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.h": recorded("c", "new\n")
+        }
 
     def test_an_interrupt_while_the_stages_are_written_takes_away_those_written(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
@@ -1129,8 +1144,8 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
             WriteStatus.CREATED
         }
         assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
-            "a.h": "two",
-            "b.h": "two",
+            "a.h": recorded("two", "a\n"),
+            "b.h": recorded("two", "b\n"),
         }
 
     @pytest.mark.parametrize(("where", "at"), MEANWHILE)
@@ -1143,7 +1158,7 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
         document = manifest.record({}, [GeneratedFile(out / "a.h", "a\n", "c")])
         assert len(resolved) >= at
         assert out.is_dir()
-        assert json.loads(document)["files"] == {"a.h": "c"}
+        assert json.loads(document)["files"] == {"a.h": recorded("c", "a\n")}
 
     def test_every_path_a_resolution_is_asked_of_exists(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
@@ -1230,6 +1245,8 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
             render(dictionary, [Climbing()], out)
 
     def test_a_file_a_record_names_so_is_never_removed(self, tree: Path) -> None:
+        """Recorded with the digest of the bytes it holds, so that what keeps it is where the climb
+        leads, and not that it changed since."""
         out, elsewhere = self.linked(tree)
         theirs = elsewhere / "theirs.h"
         theirs.write_text("theirs\n", encoding="utf-8")
@@ -1237,7 +1254,7 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         write([a], manifest=Manifest(out, ["c"]))
         record = out / MANIFEST_NAME
         written = json.loads(record.read_text(encoding="utf-8"))
-        written["files"]["missing/../link/theirs.h"] = "c"
+        written["files"]["missing/../link/theirs.h"] = recorded("c", "theirs\n")
         record.write_text(json.dumps(written), encoding="utf-8")
         results = write([a], manifest=Manifest(out, ["c"]))
         assert all(result.status is not WriteStatus.REMOVED for result in results)
@@ -1272,8 +1289,16 @@ class TestTheManifest:
         return Manifest(tree / "gen", artefacts or ("c", "a2l"))
 
     def entries(self, tree: Path) -> dict[str, str]:
+        """The files the record names, each to the artefact that wrote it."""
         text = (tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8")
-        return dict(json.loads(text)["files"])
+        return {name: entry["artefact"] for name, entry in json.loads(text)["files"].items()}
+
+    def first_format(self, tree: Path, files: list[GeneratedFile]) -> None:
+        """The record a DDD before format 2 kept of ``files``: each name to its artefact, with no
+        digest."""
+        names = {file.path.name: file.artefact for file in files}
+        document = {"format": 1, "files": names}
+        (tree / "gen" / MANIFEST_NAME).write_text(json.dumps(document), encoding="utf-8")
 
     def test_a_header_of_a_component_that_is_gone_is_removed(self, tree: Path) -> None:
         """The review's trigger, under the writer: B leaves the project and B.h leaves with it."""
@@ -1296,6 +1321,89 @@ class TestTheManifest:
         write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert foreign.read_text(encoding="utf-8") == "mine\n"
         assert "handwritten.h" not in self.entries(tree)
+
+    def test_the_record_holds_a_digest_of_what_each_file_holds(self, tree: Path) -> None:
+        """Each file beside the artefact that wrote it and a SHA-256 of the bytes written, by
+        which a later run tells a file of its own from one changed since (1:M5)."""
+        files = self.rendered(tree, "A")
+        write(files, manifest=self.owning(tree))
+        document = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert document["format"] == 2
+        assert document["files"] == {
+            file.path.name: recorded(file.artefact, file.content) for file in files
+        }
+
+    def test_a_file_written_by_hand_at_a_recorded_path_is_left_in_place(self, tree: Path) -> None:
+        """B leaves the project, and a header of the project's own stands where the generated
+        ``B.h`` was: it holds other bytes than those recorded, so it is no file of DDD's. A run
+        leaves it, a dry run first saying it would, reports it kept rather than removed, and
+        records it no longer, so that no later run takes it back either (1:M5)."""
+        write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
+        header = tree / "gen" / "B.h"
+        header.write_text("mine\n", encoding="utf-8")
+        for dry_run in (True, False):
+            results = write(self.rendered(tree, "A"), manifest=self.owning(tree), dry_run=dry_run)
+            assert header.read_text(encoding="utf-8") == "mine\n"
+            assert WriteResult(header, WriteStatus.REMOVED) not in results
+            assert WriteResult(header, WriteStatus.KEPT) in results
+        assert "B.h" not in self.entries(tree)
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert header.read_text(encoding="utf-8") == "mine\n"
+        assert all(result.path != header for result in results)
+
+    def test_a_recorded_file_that_cannot_be_read_is_left_in_place(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What cannot be read cannot be shown to hold what DDD wrote: it is left as one changed
+        since is, and the run goes on."""
+        write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
+        header = tree / "gen" / "B.h"
+        real = Path.read_bytes
+
+        def unreadable(path: Path) -> bytes:
+            if path == header:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path)
+
+        monkeypatch.setattr(Path, "read_bytes", unreadable)
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert header.is_file()
+        assert WriteResult(header, WriteStatus.KEPT) in results
+
+    def test_a_record_of_the_first_format_removes_nothing(self, tree: Path) -> None:
+        """A record a DDD before format 2 kept names each file with no digest, so a run reading
+        it cannot tell a file of DDD's from one changed since: it removes none, says nothing of
+        them, and records what it wrote alone - the leftovers of one run. A file it found
+        unchanged is recorded with the digest of what it found, and taken back by the first run
+        that no longer writes it."""
+        files = self.rendered(tree, "A", "B", "C")
+        write(files, manifest=self.owning(tree))
+        self.first_format(tree, files)
+        results = write(self.rendered(tree, "A", "C"), manifest=self.owning(tree))
+        assert (tree / "gen" / "B.h").is_file()
+        assert all(result.path.name != "B.h" for result in results)
+        assert WriteResult(tree / "gen" / "C.h", WriteStatus.UNCHANGED) in results
+        assert "B.h" not in self.entries(tree)
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert not (tree / "gen" / "C.h").exists()
+        assert WriteResult(tree / "gen" / "C.h", WriteStatus.REMOVED) in results
+
+    def test_an_artefact_this_run_does_not_produce_keeps_its_digests(self, tree: Path) -> None:
+        """The entries of another artefact are carried over whole, digest and all, so that the
+        run that produces it next still tells its files from changed ones; an entry of the first
+        format, which holds none, is carried by no run."""
+        files = self.rendered(tree, "A", "B")
+        write(files, manifest=self.owning(tree))
+        dictionary, _ = run_analysis(tree, pair(tree, "A", "B"))
+        assert dictionary is not None
+        only_a2l = render(dictionary, [A2lBackend(A2lOptions())], tree / "gen")
+        write(only_a2l, manifest=self.owning(tree, "a2l"))
+        header = next(file for file in files if file.path.name == "B.h")
+        record = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert record["files"]["B.h"] == recorded("c", header.content)
+        self.first_format(tree, files)
+        write(only_a2l, manifest=self.owning(tree, "a2l"))
+        assert set(self.entries(tree)) == {file.path.name for file in only_a2l}
 
     def test_an_artefact_this_run_does_not_produce_keeps_its_files(self, tree: Path) -> None:
         """``ddd generate a2l -o <the same directory>`` regenerates the a2l after the link
@@ -1369,6 +1477,19 @@ class TestTheManifest:
             pytest.param('{"format": 99, "files": {}}', id="a format this version has not got"),
             pytest.param('{"format": 1}', id="no files at all"),
             pytest.param('{"format": 1, "files": {"B.h": 7}}', id="a file recorded under no name"),
+            pytest.param('{"format": 2}', id="no files at all in the second format"),
+            pytest.param('{"format": 2, "files": {"B.h": "c"}}', id="an entry of the first format"),
+            pytest.param(
+                '{"format": 2, "files": {"B.h": {"artefact": "c"}}}', id="an entry with no digest"
+            ),
+            pytest.param(
+                '{"format": 2, "files": {"B.h": {"artefact": "c", "sha256": 7}}}',
+                id="a digest that is no text",
+            ),
+            pytest.param(
+                '{"format": 2, "files": {"B.h": {"artefact": 7, "sha256": "00"}}}',
+                id="an entry under no artefact",
+            ),
             pytest.param("{ not json", id="not json"),
         ],
     )
@@ -1377,22 +1498,30 @@ class TestTheManifest:
     ) -> None:
         """A manifest a newer DDD wrote, or a hand edit broke, is one this run declines rather
         than misreads - and it is rewritten, so the next run owns the directory again. It is
-        read to decide what to *delete*, which is the argument for reading it strictly."""
+        read to decide what to *delete*, which is the argument for reading it strictly: nothing
+        of it is taken back, left in place as changed, or carried into the record written."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         (tree / "gen" / MANIFEST_NAME).write_text(broken, encoding="utf-8")
-        write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert (tree / "gen" / "B.h").is_file()
+        assert {result.status for result in results} <= {
+            WriteStatus.CREATED,
+            WriteStatus.UPDATED,
+            WriteStatus.UNCHANGED,
+        }
         assert set(self.entries(tree)) >= {"A.h", "ddd_globals.c"}
+        assert "B.h" not in self.entries(tree)
 
     def test_a_recorded_path_outside_the_directory_is_never_removed(self, tree: Path) -> None:
         """The record names files under the directory the run owns; anything else in it - a
-        hand edit, an absolute path - names something this run has no claim on."""
+        hand edit, an absolute path - names something this run has no claim on. Recorded with
+        the digest of the bytes it holds, so that what keeps it is where it is."""
         write(self.rendered(tree, "A"), manifest=self.owning(tree))
         outside = tree / "outside.h"
         outside.write_text("mine\n", encoding="utf-8")
         record = tree / "gen" / MANIFEST_NAME
         written = json.loads(record.read_text(encoding="utf-8"))
-        written["files"]["../outside.h"] = "c"
+        written["files"]["../outside.h"] = recorded("c", "mine\n")
         record.write_text(json.dumps(written), encoding="utf-8")
         write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert outside.read_text(encoding="utf-8") == "mine\n"

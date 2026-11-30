@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import hashlib
 import json
 import os
 import stat
@@ -71,12 +72,20 @@ The name is out of the way of everything a project compiles - a leading dot keep
 the ``*.c`` and ``*.h`` globs a build collects sources with, and no template renders to a
 name starting with one - and the extension says what a reader opening it will find."""
 
-MANIFEST_FORMAT: Final = 1
+MANIFEST_FORMAT: Final = 2
 """The shape of the manifest document; a reader declines one it does not know.
 
 A manifest is read to decide what to *delete*, so misreading a future version of it would
 delete the wrong files. An unknown format therefore removes nothing and is overwritten with
-this one, which costs one run's worth of leftovers and no file anybody wanted."""
+this one, which costs one run's worth of leftovers and no file anybody wanted.
+
+Format 2 holds, beside the artefact each file came from, a SHA-256 of the bytes written there
+(:class:`Recorded`). Format 1 held the artefact alone, so that a file put at a recorded path
+since - a header written by hand where a generated one had been - was taken away as the
+generated one would have been (1:M5). A record of format 1 is still read, as names without
+digests: a run removes none of the files it names, and carries none of them into its own
+record, which costs the first run of each artefact after the upgrade the same leftovers as a
+format it does not know."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +120,9 @@ class WriteStatus(StrEnum):
     UPDATED = "updated"
     UNCHANGED = "unchanged"
     REMOVED = "removed"
+    KEPT = "kept"
+    """A file an earlier run wrote and this one no longer writes, left in place because it changed
+    since (:meth:`Manifest.stale`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +184,21 @@ def resolve_from_existing(path: Path) -> Path:
 
 
 @dataclass(frozen=True, slots=True)
+class Recorded:
+    """What the manifest holds of one file: the artefact it came from, and a SHA-256 of the bytes
+    written there, in hexadecimal - ``None`` for a file a record of format 1 names, which holds no
+    digest (:data:`MANIFEST_FORMAT`)."""
+
+    artefact: str
+    digest: str | None
+
+
+def _digest(data: bytes) -> str:
+    """The digest the manifest records of ``data``: its SHA-256, in hexadecimal."""
+    return hashlib.sha256(data).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
 class Manifest:
     """The output directory a ``generate`` run owns, and the artefacts it produced into it.
 
@@ -184,7 +211,10 @@ class Manifest:
 
     Two rules bound that. **Only what this tool wrote is ever removed**: a file the manifest
     does not name - a hand-written header beside the artefacts, an object file, a note - is
-    not ours, and is left alone however stale it looks. And **only the artefacts this run
+    not ours, and is left alone however stale it looks. A file it names is ours only while it
+    holds the bytes this tool wrote there, whose digest the manifest records beside its name: one
+    that changed since - a header written by hand where the generated one was - is left where it
+    is, and named, and the record names it no longer (1:M5). And **only the artefacts this run
     produced** are weighed: ``ddd generate a2l`` into the directory a ``generate all`` filled
     regenerates the A2L "without touching the sources the image was built from"
     (``SPEC.md`` section 6), so the c entries of the manifest are carried over untouched
@@ -207,45 +237,83 @@ class Manifest:
     def path(self) -> Path:
         return self.directory / MANIFEST_NAME
 
-    def previous(self) -> dict[str, str]:
-        """What the last run recorded: relative POSIX path to the artefact that wrote it.
+    def previous(self) -> dict[str, Recorded]:
+        """What the last run recorded: relative POSIX path to the artefact that wrote it, and the
+        digest of what it wrote.
 
         Empty for a directory no run has owned yet - the first run after an upgrade removes
         nothing and records what it wrote - and empty for a document this version cannot
-        read, for the reason :data:`MANIFEST_FORMAT` gives.
+        read, for the reason :data:`MANIFEST_FORMAT` gives. A record of format 1 names its
+        files with no digest.
         """
         try:
             document: Any = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        if not isinstance(document, dict) or document.get("format") != MANIFEST_FORMAT:
+        if not isinstance(document, dict) or not isinstance(document.get("files"), dict):
             return {}
-        files = document.get("files")
-        if not isinstance(files, dict) or not all(
-            isinstance(artefact, str) for artefact in files.values()
+        files: dict[str, Any] = document["files"]
+        if document.get("format") == 1:
+            if not all(isinstance(artefact, str) for artefact in files.values()):
+                return {}
+            return {name: Recorded(artefact, None) for name, artefact in files.items()}
+        if document.get("format") != MANIFEST_FORMAT or not all(
+            isinstance(entry, dict)
+            and isinstance(entry.get("artefact"), str)
+            and isinstance(entry.get("sha256"), str)
+            for entry in files.values()
         ):
             return {}
-        return dict(files)
+        return {name: Recorded(entry["artefact"], entry["sha256"]) for name, entry in files.items()}
 
-    def stale(self, previous: dict[str, str], written: set[Path]) -> list[Path]:
-        """The recorded files this run no longer writes, in the order they will be removed."""
-        found: list[Path] = []
-        for name, artefact in sorted(previous.items()):
-            if artefact not in self.artefacts:
+    def stale(
+        self, previous: dict[str, Recorded], written: set[Path]
+    ) -> tuple[list[Path], list[Path]]:
+        """The recorded files this run no longer writes: those it removes, in the order it
+        removes them, and those it leaves in place.
+
+        A file is removed while it holds the bytes recorded for it, which are this tool's. One
+        that holds others - changed since a run wrote it, or written by hand where a generated
+        file was - is no longer this tool's: it is left in place for the caller to name, and the
+        record this run writes no longer names it (:meth:`record`), so that no later run takes it
+        back either (1:M5). One that cannot be read is left so too, since nothing shows that it
+        still holds what was written. A file a record of format 1 names, with no digest, is
+        neither removed nor named. Only a regular file is weighed, and read: whatever else stands
+        at a recorded path - a fifo a run wrote through, a directory - is neither."""
+        removed: list[Path] = []
+        kept: list[Path] = []
+        for name, entry in sorted(previous.items()):
+            if entry.artefact not in self.artefacts:
                 continue
             path = resolve_from_existing(self.directory / name)
             # A name that climbs out of the directory, or an absolute one, comes from a hand
             # edit of the record rather than from a run: the directory is what this owns.
             if not path.is_relative_to(self.directory) or path in written or not path.is_file():
                 continue
-            found.append(path)
-        return found
+            if entry.digest is None:
+                continue
+            try:
+                holds = _digest(path.read_bytes()) == entry.digest
+            except OSError:
+                holds = False
+            if holds:
+                removed.append(path)
+            else:
+                kept.append(path)
+        return removed, kept
 
-    def record(self, previous: dict[str, str], files: Iterable[GeneratedFile]) -> str:
+    def record(self, previous: dict[str, Recorded], files: Iterable[GeneratedFile]) -> str:
         """The document to write: what this run wrote, and what earlier runs wrote of the
-        artefacts this one did not produce."""
+        artefacts this one did not produce.
+
+        Each file this run wrote, or found unchanged, is recorded with the digest of its bytes,
+        and what it wrote through - a fifo, a device - with the digest of the bytes it wrote,
+        though no run reads such a file back (:meth:`stale`). An entry of another artefact is
+        carried over with its digest, and one of format 1, which holds none, is not carried."""
         entries = {
-            name: artefact for name, artefact in previous.items() if artefact not in self.artefacts
+            name: entry
+            for name, entry in previous.items()
+            if entry.artefact not in self.artefacts and entry.digest is not None
         }
         for file in files:
             # Resolved rather than taken as written: a backend's paths already are, but the
@@ -253,8 +321,15 @@ class Manifest:
             # inside this directory is one this run wrote here like any other.
             path = resolve_from_existing(file.path)
             if path.is_relative_to(self.directory):
-                entries[path.relative_to(self.directory).as_posix()] = file.artefact
-        document = {"format": MANIFEST_FORMAT, "files": dict(sorted(entries.items()))}
+                written = Recorded(file.artefact, _digest(file.content.encode("utf-8")))
+                entries[path.relative_to(self.directory).as_posix()] = written
+        document = {
+            "format": MANIFEST_FORMAT,
+            "files": {
+                name: {"artefact": entry.artefact, "sha256": entry.digest}
+                for name, entry in sorted(entries.items())
+            },
+        }
         return json.dumps(document, indent=2) + "\n"
 
 
@@ -414,6 +489,8 @@ def write(
     previous record describing what is still there, and a file that could not be removed stays
     named in it, so the next run tries again instead of losing sight of it. The record is not
     a result: what a run reports is what it generated, and this is the bookkeeping underneath.
+    A file it names that the run no longer writes is reported ``removed`` while it holds the
+    bytes recorded for it, and ``kept``, left in place, where it changed since (1:M5).
 
     ``dry_run`` returns the decided statuses - the removals included, so that a dry run says
     what a real one would delete - without writing or removing anything, not even a temporary
@@ -441,8 +518,10 @@ def write(
     record: list[tuple[Path, bytes]] = []
     if manifest is not None:
         previous = manifest.previous()
-        stale = manifest.stale(previous, {resolve_from_existing(file.path) for file in rendered})
+        written = {resolve_from_existing(file.path) for file in rendered}
+        stale, kept = manifest.stale(previous, written)
         results.extend(WriteResult(path, WriteStatus.REMOVED) for path in stale)
+        results.extend(WriteResult(path, WriteStatus.KEPT) for path in kept)
         document = manifest.record(previous, rendered).encode("utf-8")
         current = manifest.path.read_bytes() if manifest.path.is_file() else None
         if current != document:

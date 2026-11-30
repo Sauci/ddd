@@ -32,7 +32,7 @@ from build_address_fixtures import (
 )
 
 from conftest import placement
-from ddd.cli import GENERATOR
+from ddd import cli
 
 FIXTURES = json.loads(MANIFEST.read_text(encoding="utf-8"))
 LISTED = json.loads(SYMBOLS.read_text(encoding="utf-8"))
@@ -46,15 +46,16 @@ def test_the_images_are_built_from_what_is_committed() -> None:
     )
 
 
-def test_the_committed_c_is_what_ddd_generates_for_the_project(tmp_path: Path) -> None:
-    """Every file, the output directory's manifest included. The banner names the DDD that wrote
-    the file, and is read as naming the one ``symbols.json`` records: a release changes that line
-    in every file, and nothing a compiler reads."""
+def test_the_committed_c_is_what_ddd_generates_for_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every file, the output directory's manifest included, generated as the DDD that
+    ``symbols.json`` records generated it. The banner names the DDD that wrote a file, and a
+    release changes that line in every file - nothing a compiler reads - and the digest of every
+    file the manifest records, which is of the bytes, banner and all (1:M5)."""
+    monkeypatch.setattr(cli, "GENERATOR", LISTED["generator"])
     generate_c(tmp_path)
-    fresh = {
-        path.name: path.read_text(encoding="utf-8").replace(GENERATOR, LISTED["generator"])
-        for path in tmp_path.iterdir()
-    }
+    fresh = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
     committed = {path.name: path.read_text(encoding="utf-8") for path in GENERATED.iterdir()}
     assert fresh == committed, (
         "DDD no longer generates what tests/fixtures/addresses/generated/ holds: rewrite it with "
@@ -64,16 +65,15 @@ def test_the_committed_c_is_what_ddd_generates_for_the_project(tmp_path: Path) -
 
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_the_committed_c_of_a_variant_is_what_ddd_generates_with_the_one_change(
-    tmp_path: Path, variant: str
+    tmp_path: Path, variant: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The templates of ``unqualified`` and the project of ``widened`` are made out of the
     repository's own by one edit each, so that this holds them to today's: a change of the
-    shipped templates that moved a line the edit stands on fails the build of the variant."""
+    shipped templates that moved a line the edit stands on fails the build of the variant.
+    Generated as the DDD that ``symbols.json`` records, as the project's own C is."""
+    monkeypatch.setattr(cli, "GENERATOR", LISTED["generator"])
     generate_variant(variant, tmp_path)
-    fresh = {
-        path.name: path.read_text(encoding="utf-8").replace(GENERATOR, LISTED["generator"])
-        for path in tmp_path.iterdir()
-    }
+    fresh = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
     committed = {
         path.name: path.read_text(encoding="utf-8")
         for path in (OUTPUT / variant).iterdir()

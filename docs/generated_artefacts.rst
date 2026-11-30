@@ -646,7 +646,19 @@ writes, saying so:
 
 Two rules bound what that can reach. **Only files DDD itself wrote are ever removed**: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
-file of an earlier build - is not DDD's, and stays however stale it looks. And **only the
+file of an earlier build - is not DDD's, and stays however stale it looks. The manifest also
+records a digest of the bytes each file was written with, and a file it names that holds other
+bytes now - edited since, or written by hand where a generated one was - is no longer DDD's
+either: the run leaves it in place, says so in a note, and records it no longer, so that no
+later run takes it back:
+
+.. code-block:: text
+
+   $ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates  # after EventLogger.h was edited, and the component left
+   ...
+   note: 'build/gen/EventLogger.h' changed since ddd wrote it: it is left in place, and no longer recorded
+
+And **only the
 artefacts the run produced** are weighed: ``ddd generate a2l`` into the directory a
 ``generate all`` filled regenerates the a2l without touching the c sources the image was
 built from, which is the whole point of the two-run flow (:doc:`build_integration`), and the
@@ -657,23 +669,27 @@ describing what is still on disk, a file that could not be removed stays recorde
 run to take back, and a run that changes nothing rewrites nothing - the manifest included.
 ``--dry-run`` says what it would remove and removes nothing.
 
-The manifest is a small json document, one entry per file, naming the artefact that wrote it:
+The manifest is a small json document, one entry per file, naming the artefact that wrote it
+and the SHA-256 of the bytes written, or found there unchanged (shortened here):
 
 .. code-block:: json
 
    {
-     "format": 1,
+     "format": 2,
      "files": {
-       "Controller.h": "c",
-       "DemoDevice.a2l": "a2l",
-       "DemoDevice.dictionary.json": "--dictionary",
-       "ddd_globals.c": "c"
+       "Controller.h": {"artefact": "c", "sha256": "c1b70464…"},
+       "DemoDevice.a2l": {"artefact": "a2l", "sha256": "3043e9d0…"},
+       "DemoDevice.dictionary.json": {"artefact": "--dictionary", "sha256": "690d9615…"},
+       "ddd_globals.c": {"artefact": "c", "sha256": "4ebf9855…"}
      }
    }
 
 It is bookkeeping rather than an artefact, so it is not reported among the files a run wrote,
 and a ``format`` this version does not know is one it declines rather than misreads: such a
-run removes nothing and records what it wrote. Nothing but DDD is meant to read it, and one
+run removes nothing and records what it wrote. A manifest of ``format`` 1, which a DDD before
+this one kept without digests, is read for its names alone: the run removes none of its files
+either, since it cannot tell them from files changed since, and records what it wrote. Nothing
+but DDD is meant to read it, and one
 directory holds one: two ``ddd generate`` runs sharing an output directory - a thing to avoid
 for other reasons, since each would overwrite the other's artefacts - would each take back
 what the other wrote of the artefacts they share. Two runs into one directory at once are not

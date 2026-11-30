@@ -2129,13 +2129,16 @@ because the dictionary records the datatype a type resolves to
 ## 5 Generated artefacts
 
 `ddd generate` **shall** own the directory it writes into. It records the files it wrote
-there, and the artefact each of them came from, in a manifest named `.ddd-manifest.json`
-beside them, and on a later run it removes the recorded files it no longer writes: a
-component dropped from a project stops being rendered, and its header - which no build
-system can declare, its name coming out of a description file rather than out of the
+there, the artefact each of them came from and a SHA-256 of the bytes written, in a manifest
+named `.ddd-manifest.json` beside them, and on a later run it removes the recorded files it no
+longer writes: a component dropped from a project stops being rendered, and its header - which
+no build system can declare, its name coming out of a description file rather than out of the
 template directory ([section 7.1](#71-build-system-integration)) - must not stay on every
 component's include path. Two rules bound this. Only files the tool itself wrote are ever
-removed: a file the manifest does not name is left alone, whatever it looks like. And only
+removed: a file the manifest does not name is left alone, whatever it looks like, and so is a
+file it names that no longer holds the bytes recorded for it - changed since, or written by
+hand where a generated one was - which the run leaves in place, names in a note, and records
+no longer, so that no later run takes it back. And only
 the artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
@@ -2147,7 +2150,9 @@ over one that existed, and a fifo or a device it had written through; a run whos
 changed rewrites nothing, the manifest included; and `--dry-run` reports what it would remove
 without removing it. A
 manifest whose `format` this version does not know is one it declines rather than misreads
-([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote.
+([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote. A
+manifest of `format` 1, which a DDD before this one wrote without digests, names files the run
+cannot tell from files changed since: it removes none of them either, and records what it wrote.
 Two `generate` runs into one directory at once are not supported, even of artefacts that share
 no file: they share the manifest, which each may read before the other has written it, and its
 stage, which both write under one name, so one of the two can fail, and the record left behind
@@ -2786,9 +2791,10 @@ findings at one location keep the order they were reported in; and a
 components it found consistent, and `compare` with a verdict line saying whether the
 candidate file can replace the baseline file ([section 4.1](#41-comparing-two-deliveries)).
 `generate` adds the files it wrote under `generated`, one `{path, status}` per file with
-`status` one of `created`, `updated`, `unchanged` and `removed` - the last being a file an
-earlier run wrote that this one no longer writes ([section 5](#5-generated-artefacts)) - and
-`path` spelled as the run was asked for it,
+`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last two being
+files an earlier run wrote that this one no longer writes, `removed` taken away and `kept` left
+in place because it changed since, which the text report names in a note
+([section 5](#5-generated-artefacts)) - and `path` spelled as the run was asked for it,
 and `dump` keeps its stdout for the dictionary, reporting findings on stderr - with
 `--format json` the findings document goes there too, so stdout carries the dictionary
 alone in both formats; given `-o`, stdout stays empty and the report on stderr adds the file

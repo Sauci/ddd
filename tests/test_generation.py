@@ -647,9 +647,15 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
     """Ctrl-C pressed while a rename is made is raised after it, the file already in place."""
 
     @staticmethod
-    def interrupted_at(monkeypatch: pytest.MonkeyPatch, name: str, *, made: bool) -> None:
+    def interrupted_at(
+        monkeypatch: pytest.MonkeyPatch,
+        name: str,
+        *,
+        made: bool,
+        raised: BaseException | type[BaseException] = KeyboardInterrupt,
+    ) -> None:
         """The rename onto the file called ``name`` interrupted, before it is made or once it
-        has been."""
+        has been: ``raised`` is raised there, Ctrl-C's unless another is given."""
         real = Path.replace
 
         def interrupting(path: Path, target: Path) -> Path:
@@ -657,7 +663,7 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
                 return real(path, target)
             if made:
                 real(path, target)
-            raise KeyboardInterrupt
+            raise raised
 
         monkeypatch.setattr(Path, "replace", interrupting)
 
@@ -672,6 +678,30 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
                 [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
                 manifest=Manifest(out, ["c"]),
             )
+        assert list(out.iterdir()) == []
+
+    @pytest.mark.parametrize("made", MADE)
+    @pytest.mark.parametrize(
+        "raised",
+        [
+            pytest.param(RuntimeError("a defect"), id="an exception that is no OSError"),
+            pytest.param(SystemExit(3), id="an exit"),
+        ],
+    )
+    def test_whatever_is_raised_at_the_second_rename_takes_back_what_the_run_made(
+        self, tree: Path, made: bool, raised: BaseException, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Not an interrupt alone, nor a failure of the disk alone: anything raised while the
+        write is made - a defect, an exit a hook asked for - takes back the stages and the files
+        the run created, and goes on as it was raised."""
+        out = tree / "gen"
+        self.interrupted_at(monkeypatch, "b.h", made=made, raised=raised)
+        with pytest.raises(type(raised)) as caught:
+            write(
+                [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert caught.value is raised
         assert list(out.iterdir()) == []
 
     @pytest.mark.parametrize("made", MADE)

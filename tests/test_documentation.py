@@ -12832,10 +12832,10 @@ class TestWhatStandsAtATargetIsSaid:
             "except one this run had already renamed over a file that existed before it, which "
             "keeps its new content, and a fifo or a device it had already written through, which "
             "keeps what reached it",
-            "so a run that fails records nothing, removes no file before every artefact is in "
-            "place, and of what it wrote keeps only what a failure cannot take back "
-            "([section 7](#7-tool-interface)): a file it had renamed over one that existed, and a "
-            "fifo or a device it had written through",
+            "so a run that fails before its manifest is in place records nothing, removes no file "
+            "before every artefact is in place, and of what it wrote keeps only what a failure "
+            "cannot take back ([section 7](#7-tool-interface)): a file it had renamed over one "
+            "that existed, and a fifo or a device it had written through",
         ),
         "docs/generated_artefacts.rst": (
             "A target that is a symbolic link is followed: the file it names is the one written, "
@@ -12915,51 +12915,54 @@ class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
 
 class TestWhatTheRecordHoldsIsSaid:
     """The manifest records a digest of the bytes each file was written with, and a run takes back
-    a recorded file only while it holds them: one changed since is left in place, named in a note
-    and recorded no longer, and a record of format 1, which holds no digests, has none of its
-    files taken back (1:M5); a file the record names that is, under another spelling, one the run
-    writes is not taken back either (19:M10). The specification, the page of the generated
-    artefacts, the command line reference and the README say so, and the json status naming a
-    file left in place is listed beside the others."""
+    a recorded file only while it holds them: one that holds others, or cannot be read, is left
+    in place, named in a note that says what is known, and recorded no longer, and a record of
+    format 1, which holds no digests, has none of its files taken back (1:M5); a file the record
+    names that is, under another spelling, one the run writes is not taken back either (19:M10).
+    The specification, the page of the generated artefacts, the command line reference and the
+    README say so, and the json status naming a file left in place is listed beside the others."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
             "It records the files it wrote there, the artefact each of them came from and a "
             "SHA-256 of the bytes written, in a manifest named `.ddd-manifest.json`",
             "a file the manifest does not name is left alone, whatever it looks like, and so is a "
-            "file it names that no longer holds the bytes recorded for it - changed since, or "
-            "written by hand where a generated one was - which the run leaves in place, names in a "
-            "note, and records no longer, so that no later run takes it back",
+            "file it names that no longer holds the bytes recorded for it - edited or replaced by "
+            "hand, or renamed into place by a run that then failed - or that cannot be read, which "
+            "the run leaves in place, names in a note, and records no longer, so that no later run "
+            "takes it back",
             "A manifest of `format` 1, which a DDD before this one wrote without digests, names "
-            "files the run cannot tell from files changed since: it removes none of them either, "
-            "and records what it wrote",
+            "files the run has no bytes to weigh against: it removes none of them either, and "
+            "records what it wrote",
             "`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last "
             "two being files an earlier run wrote that this one no longer writes, `removed` taken "
-            "away and `kept` left in place because it changed since, which the text report names "
-            "in a note",
+            "away and `kept` left in place because it no longer holds the bytes recorded for it, "
+            "or cannot be read, which the text report names in a note",
         ),
         "docs/generated_artefacts.rst": (
             "The manifest also records a digest of the bytes each file was written with, and a "
-            "file it names that holds other bytes now - edited since, or written by hand where a "
-            "generated one was - is no longer DDD's either: the run leaves it in place, says so in "
-            "a note, and records it no longer, so that no later run takes it back",
-            "note: 'build/gen/EventLogger.h' changed since ddd wrote it: it is left in place, and "
-            "no longer recorded",
+            "file it names that no longer holds those bytes - edited or replaced by hand, or "
+            "renamed into place by a run that then failed - or that cannot be read is not taken "
+            "back either: the run leaves it in place, says so in a note, and records it no longer, "
+            "so that no later run takes it back",
+            "note: 'build/gen/EventLogger.h' does not hold the bytes ddd recorded for it, or "
+            "cannot be read: it is left in place, and no longer recorded",
             "one entry per file, naming the artefact that wrote it and the SHA-256 of the bytes "
             "written, or found there unchanged",
             "A manifest of ``format`` 1, which a DDD before this one kept without digests, is read "
-            "for its names alone: the run removes none of its files either, since it cannot tell "
-            "them from files changed since, and records what it wrote",
+            "for its names alone: the run removes none of its files either, having no bytes to "
+            "weigh them against, and records what it wrote",
         ),
         "docs/command_line_interface.rst": (
-            "``removed`` - or ``kept``, where that file changed since it was written and the run "
-            "leaves it in place, which the text report says in a note",
+            "``removed`` - or ``kept``, where that file no longer holds the bytes recorded for it, "
+            "or cannot be read, and the run leaves it in place, which the text report says in a "
+            "note",
         ),
         "README.md": (
             "it records its own files in `.ddd-manifest.json` beside them, with a digest of what "
             "it wrote",
-            "nothing the tool did not write is ever touched, nor a file of its own that changed "
-            "since, which a note names instead",
+            "nothing the tool did not write is ever touched, nor a recorded file that no longer "
+            "holds the bytes recorded for it, or cannot be read, which a note names instead",
         ),
     }
 
@@ -13041,3 +13044,30 @@ class TestWhatAStageIsIsSaid:
     def test_the_page_says_what_a_run_takes_away_beside_a_recorded_file(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SWEPT[page] in said, f"{page} no longer says: {self.SWEPT[page]!r}"
+
+
+class TestARunWhoseRecordIsInPlaceIsSaidWhole:
+    """The record is renamed last of all, so a run whose record is in place is whole: an interrupt
+    arriving then takes nothing back, and the run still ends as interrupted (19:M15). The
+    specification and the page of the generated artefacts say so beside what a run that fails
+    before then records."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "so a run that fails before its manifest is in place records nothing",
+            "Once the manifest's rename is made the run is whole: an interrupt arriving then "
+            "leaves the manifest and the files in place, though the run still ends as interrupted",
+        ),
+        "docs/generated_artefacts.rst": (
+            "so a run that fails before its manifest is in place leaves the previous record "
+            "describing what is still on disk",
+            "Once the manifest's own rename is made, the run is whole: an interrupt arriving then "
+            "leaves the manifest and the files in place, though the run still ends as interrupted",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_a_run_whose_record_is_in_place_is_whole(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

@@ -2136,36 +2136,37 @@ no build system can declare, its name coming out of a description file rather th
 template directory ([section 7.1](#71-build-system-integration)) - must not stay on every
 component's include path. Two rules bound this. Only files the tool itself wrote are ever
 removed: a file the manifest does not name is left alone, whatever it looks like, and so is a
-file it names that no longer holds the bytes recorded for it - changed since, or written by
-hand where a generated one was - which the run leaves in place, names in a note, and records
-no longer, so that no later run takes it back. A recorded file is weighed by what it is on the
-disk, not by its spelling alone: one that is, under another name, a file the run writes - a
-disk that does not tell case apart names one file both `Sensor.h` and `SENSOR.h` - is no file
-the run no longer writes, and stays. And only
-the artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
+file it names that no longer holds the bytes recorded for it - edited or replaced by hand, or
+renamed into place by a run that then failed - or that cannot be read, which the run leaves in
+place, names in a note, and records no longer, so that no later run takes it back. A recorded
+file is weighed by what it is on the disk, not by its spelling alone: one that is, under another
+name, a file the run writes - a disk that does not tell case apart names one file both
+`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. And only the
+artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
 `--without` or stops naming a plugin. The manifest is written in the same all-or-nothing
 step as the artefacts and renamed after them and after the removals, so a run that fails
-records nothing, removes no file before every artefact is in place, and of what it wrote keeps
-only what a failure cannot take back ([section 7](#7-tool-interface)): a file it had renamed
-over one that existed, and a fifo or a device it had written through; a run whose output has not
-changed rewrites nothing, the manifest included; and `--dry-run` reports what it would remove
-without removing it. Once its manifest is in place, a run that writes also takes away the stage
-([section 7](#7-tool-interface)) a run killed before it was done left beside a file the last
-manifest or the new one names, or beside the manifest itself; a dry run, and a run that fails,
-take none away. A
-manifest whose `format` this version does not know is one it declines rather than misreads
-([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote. A
-manifest of `format` 1, which a DDD before this one wrote without digests, names files the run
-cannot tell from files changed since: it removes none of them either, and records what it wrote.
-Two `generate` runs into one directory at once are not supported, even of artefacts that share
-no file: they share the manifest, which each may read before the other has written it, and its
-stage, which both write under one name, so one of the two can fail, and the record left behind
-can name the files of one run alone - a file it leaves out is one no later run removes. The
-CMake module never starts its two runs at once: the A2L's step after the link waits for the
-image, which is built from what the generation before the link wrote
-([section 7.1](#71-build-system-integration)).
+before its manifest is in place records nothing, removes no file before every artefact is in
+place, and of what it wrote keeps only what a failure cannot take back
+([section 7](#7-tool-interface)): a file it had renamed over one that existed, and a fifo or a
+device it had written through. Once the manifest's rename is made the run is whole: an interrupt
+arriving then leaves the manifest and the files in place, though the run still ends as
+interrupted. A run whose output has not changed rewrites nothing, the manifest included; and
+`--dry-run` reports what it would remove without removing it. Once its manifest is in place, a
+run that writes also takes away the stage ([section 7](#7-tool-interface)) a run killed before it
+was done left beside a file the last manifest or the new one names, or beside the manifest
+itself; a dry run, and a run that fails, take none away. A manifest whose `format` this version
+does not know is one it declines rather than misreads ([section 3.6](#36-build-record)): it
+removes nothing that run and records what it wrote. A manifest of `format` 1, which a DDD
+before this one wrote without digests, names files the run has no bytes to weigh against: it
+removes none of them either, and records what it wrote. Two `generate` runs into one directory
+at once are not supported, even of artefacts that share no file: they share the manifest, which
+each may read before the other has written it, and its stage, which both write under one name,
+so one of the two can fail, and the record left behind can name the files of one run alone - a
+file it leaves out is one no later run removes. The CMake module never starts its two runs at
+once: the A2L's step after the link waits for the image, which is built from what the generation
+before the link wrote ([section 7.1](#71-build-system-integration)).
 
 ### 5.1 C code
 
@@ -2799,8 +2800,9 @@ candidate file can replace the baseline file ([section 4.1](#41-comparing-two-de
 `generate` adds the files it wrote under `generated`, one `{path, status}` per file with
 `status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last two being
 files an earlier run wrote that this one no longer writes, `removed` taken away and `kept` left
-in place because it changed since, which the text report names in a note
-([section 5](#5-generated-artefacts)) - and `path` spelled as the run was asked for it,
+in place because it no longer holds the bytes recorded for it, or cannot be read, which the
+text report names in a note ([section 5](#5-generated-artefacts)) - and `path` spelled as the
+run was asked for it,
 and `dump` keeps its stdout for the dictionary, reporting findings on stderr - with
 `--format json` the findings document goes there too, so stdout carries the dictionary
 alone in both formats; given `-o`, stdout stays empty and the report on stderr adds the file

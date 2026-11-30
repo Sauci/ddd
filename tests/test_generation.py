@@ -776,9 +776,10 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         """Files that were there: one already renamed keeps its new bytes, as after a failure,
         its old ones being gone, and the others keep theirs. The next run, writing one of them
         alone, removes those that hold what the record standing says they hold, and leaves
-        nothing else behind but the one the interrupted run renamed into place: its bytes are
-        none that record knows, so that the run cannot tell it from a file changed since, and
-        leaves it, recording it no longer (1:M5)."""
+        nothing else behind but the one the interrupted run renamed into place: it no longer holds
+        the bytes that record holds for it, so the run leaves it in place, names it, and records
+        it no longer, as it does a file edited by hand - the run knows that the bytes differ, and
+        not why (1:M5)."""
         out = tree / "gen"
         write(
             [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
@@ -1524,7 +1525,7 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
 
     def test_a_file_a_record_names_so_is_never_removed(self, tree: Path) -> None:
         """Recorded with the digest of the bytes it holds, so that what keeps it is where the climb
-        leads, and not that it changed since."""
+        leads, and not that it holds other bytes."""
         out, elsewhere = self.linked(tree)
         theirs = elsewhere / "theirs.h"
         theirs.write_text("theirs\n", encoding="utf-8")
@@ -1666,7 +1667,7 @@ class TestTheManifest:
 
     def test_the_record_holds_a_digest_of_what_each_file_holds(self, tree: Path) -> None:
         """Each file beside the artefact that wrote it and a SHA-256 of the bytes written, by
-        which a later run tells a file of its own from one changed since (1:M5)."""
+        which a later run tells a file that still holds them from one that holds others (1:M5)."""
         files = self.rendered(tree, "A")
         write(files, manifest=self.owning(tree))
         document = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
@@ -1805,7 +1806,7 @@ class TestTheManifest:
 
     def test_a_record_of_the_first_format_removes_nothing(self, tree: Path) -> None:
         """A record a DDD before format 2 kept names each file with no digest, so a run reading
-        it cannot tell a file of DDD's from one changed since: it removes none, says nothing of
+        it has no bytes to weigh a file against: it removes none, says nothing of
         them, and records what it wrote alone - the leftovers of one run. A file it found
         unchanged is recorded with the digest of what it found, and taken back by the first run
         that no longer writes it."""

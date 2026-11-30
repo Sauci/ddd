@@ -650,35 +650,36 @@ writes, saying so:
 Two rules bound what that can reach. **Only files DDD itself wrote are ever removed**: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
 file of an earlier build - is not DDD's, and stays however stale it looks. The manifest also
-records a digest of the bytes each file was written with, and a file it names that holds other
-bytes now - edited since, or written by hand where a generated one was - is no longer DDD's
-either: the run leaves it in place, says so in a note, and records it no longer, so that no
-later run takes it back:
+records a digest of the bytes each file was written with, and a file it names that no longer
+holds those bytes - edited or replaced by hand, or renamed into place by a run that then
+failed - or that cannot be read is not taken back either: the run leaves it in place, says so
+in a note, and records it no longer, so that no later run takes it back:
 
 .. code-block:: text
 
    $ ddd generate all examples/demo/demo.ddd.json -o build/gen -t examples/templates  # after EventLogger.h was edited, and the component left
    ...
-   note: 'build/gen/EventLogger.h' changed since ddd wrote it: it is left in place, and no longer recorded
+   note: 'build/gen/EventLogger.h' does not hold the bytes ddd recorded for it, or cannot be read: it is left in place, and no longer recorded
 
 A recorded file is weighed by what it is on the disk rather than by its spelling alone: a disk
 that does not tell case apart names one file both ``Sensor.h`` and ``SENSOR.h``, and a run that
 writes it under one name does not take it back under the other.
 
-And **only the
-artefacts the run produced** are weighed: ``ddd generate a2l`` into the directory a
-``generate all`` filled regenerates the a2l without touching the c sources the image was
-built from, which is the whole point of the two-run flow (:doc:`build_integration`), and the
-same holds for a run that subtracts an artefact with ``--without`` and for a plugin a project
-has stopped naming. The manifest is written in the same all-or-nothing step as the artefacts
-and renamed after them and after the removals, so a run that fails leaves the previous record
-describing what is still on disk, a file that could not be removed stays recorded for the next
-run to take back, and a run that changes nothing rewrites nothing - the manifest included.
-``--dry-run`` says what it would remove and removes nothing. Once its manifest is in place, a
-run that writes also takes away the staging file a run killed before it was done left beside a
-file the manifest names, or beside the manifest itself: such a file is DDD's by its name, and a
-run that no longer writes the file beside it would otherwise never reach it. A dry run, and a run
-that fails, take none away.
+And **only the artefacts the run produced** are weighed: ``ddd generate a2l`` into the directory
+a ``generate all`` filled regenerates the a2l without touching the c sources the image was built
+from, which is the whole point of the two-run flow (:doc:`build_integration`), and the same
+holds for a run that subtracts an artefact with ``--without`` and for a plugin a project has
+stopped naming. The manifest is written in the same all-or-nothing step as the artefacts and
+renamed after them and after the removals, so a run that fails before its manifest is in place
+leaves the previous record describing what is still on disk, a file that could not be removed
+stays recorded for the next run to take back, and a run that changes nothing rewrites nothing -
+the manifest included. Once the manifest's own rename is made, the run is whole: an interrupt
+arriving then leaves the manifest and the files in place, though the run still ends as
+interrupted. ``--dry-run`` says what it would remove and removes nothing. Once its manifest is
+in place, a run that writes also takes away the staging file a run killed before it was done
+left beside a file the manifest names, or beside the manifest itself: such a file is DDD's by
+its name, and a run that no longer writes the file beside it would otherwise never reach it. A
+dry run, and a run that fails, take none away.
 
 The manifest is a small json document, one entry per file, naming the artefact that wrote it
 and the SHA-256 of the bytes written, or found there unchanged (shortened here):
@@ -696,21 +697,20 @@ and the SHA-256 of the bytes written, or found there unchanged (shortened here):
    }
 
 It is bookkeeping rather than an artefact, so it is not reported among the files a run wrote,
-and a ``format`` this version does not know is one it declines rather than misreads: such a
-run removes nothing and records what it wrote. A manifest of ``format`` 1, which a DDD before
-this one kept without digests, is read for its names alone: the run removes none of its files
-either, since it cannot tell them from files changed since, and records what it wrote. Nothing
-but DDD is meant to read it, and one
-directory holds one: two ``ddd generate`` runs sharing an output directory - a thing to avoid
-for other reasons, since each would overwrite the other's artefacts - would each take back
-what the other wrote of the artefacts they share. Two runs into one directory at once are not
-supported, even of artefacts that share no file - ``ddd generate c`` and ``ddd generate a2l``,
-say, started together: they share the manifest, which each may read before the other has
-written it, and its stage, which both write under one name, so one of the two can fail, and
-the manifest left behind can name the files of one run alone - a file it leaves out is one no
-later run removes. The cmake module never starts its two runs at once: the a2l's step after
-the link waits for the image, which is built from what the generation before the link wrote
-(see :doc:`build_integration`).
+and a ``format`` this version does not know is one it declines rather than misreads: such a run
+removes nothing and records what it wrote. A manifest of ``format`` 1, which a DDD before this
+one kept without digests, is read for its names alone: the run removes none of its files either,
+having no bytes to weigh them against, and records what it wrote. Nothing but DDD is meant to
+read it, and one directory holds one: two ``ddd generate`` runs sharing an output directory - a
+thing to avoid for other reasons, since each would overwrite the other's artefacts - would each
+take back what the other wrote of the artefacts they share. Two runs into one directory at once
+are not supported, even of artefacts that share no file - ``ddd generate c`` and
+``ddd generate a2l``, say, started together: they share the manifest, which each may read before
+the other has written it, and its stage, which both write under one name, so one of the two can
+fail, and the manifest left behind can name the files of one run alone - a file it leaves out is
+one no later run removes. The cmake module never starts its two runs at once: the a2l's step
+after the link waits for the image, which is built from what the generation before the link
+wrote (see :doc:`build_integration`).
 
 a2l
 ---

@@ -125,8 +125,8 @@ class WriteStatus(StrEnum):
     UNCHANGED = "unchanged"
     REMOVED = "removed"
     KEPT = "kept"
-    """A file an earlier run wrote and this one no longer writes, left in place because it changed
-    since (:meth:`Manifest.stale`)."""
+    """A file an earlier run wrote and this one no longer writes, left in place because it does not
+    hold the bytes recorded for it, or cannot be read (:meth:`Manifest.stale`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,9 +231,10 @@ class Manifest:
     Two rules bound that. **Only what this tool wrote is ever removed**: a file the manifest
     does not name - a hand-written header beside the artefacts, an object file, a note - is
     not ours, and is left alone however stale it looks. A file it names is ours only while it
-    holds the bytes this tool wrote there, whose digest the manifest records beside its name: one
-    that changed since - a header written by hand where the generated one was - is left where it
-    is, and named, and the record names it no longer (1:M5). And **only the artefacts this run
+    holds the bytes this tool recorded writing there, whose digest the manifest keeps beside its
+    name: one that holds others - edited or replaced by hand, or renamed into place by a run that
+    then failed - or that cannot be read is left where it is and named, and the record names it no
+    longer (1:M5). And **only the artefacts this run
     produced** are weighed: ``ddd generate a2l`` into the directory a ``generate all`` filled
     regenerates the A2L "without touching the sources the image was built from"
     (``SPEC.md`` section 6), so the c entries of the manifest are carried over untouched
@@ -292,11 +293,13 @@ class Manifest:
         removes them, and those it leaves in place.
 
         A file is removed while it holds the bytes recorded for it, which are this tool's. One
-        that holds others - changed since a run wrote it, or written by hand where a generated
-        file was - is no longer this tool's: it is left in place for the caller to name, and the
-        record this run writes no longer names it (:meth:`record`), so that no later run takes it
-        back either (1:M5). One that cannot be read is left so too, since nothing shows that it
-        still holds what was written. A file a record of format 1 names, with no digest, is
+        that holds others - edited or replaced by hand, or renamed into place by a run that then
+        failed, its record left as it stood - is no longer this tool's to take back: it is left in
+        place for the caller to name, and the record this run writes no longer names it
+        (:meth:`record`), so that no later run takes it back either (1:M5). One that cannot be
+        read is left so too, since nothing shows that it still holds what was recorded. Which of
+        the two a file is, and why its bytes differ, is not said: the note says what is known.
+        A file a record of format 1 names, with no digest, is
         neither removed nor named. Only a regular file is weighed, and read: whatever else stands
         at a recorded path - a fifo a run wrote through, a directory - is neither.
 
@@ -540,7 +543,8 @@ def write(
     named in it, so the next run tries again instead of losing sight of it. The record is not
     a result: what a run reports is what it generated, and this is the bookkeeping underneath.
     A file it names that the run no longer writes is reported ``removed`` while it holds the
-    bytes recorded for it, and ``kept``, left in place, where it changed since (1:M5). Once the
+    bytes recorded for it, and ``kept``, left in place, where it holds others or cannot be read
+    (1:M5). Once the
     record is in place, the run takes away what a run killed before it was done left at the name
     of a stage beside each file the last record or this run names, and beside the record
     (:meth:`Manifest.stages`), as the stage's own rule takes away what stands at its name

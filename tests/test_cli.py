@@ -580,12 +580,13 @@ class TestGenerateOwnsItsOutputDirectory:
             pytest.param(["--dry-run"], "it would be left", id="a dry run"),
         ],
     )
-    def test_a_header_changed_since_it_was_written_is_left_and_named_in_a_note(
+    def test_a_header_holding_other_bytes_is_left_and_named_in_a_note(
         self, tree: Path, options: list[str], left: str, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A file DDD wrote and that has changed since - a header written by hand where the
-        generated one was - is no longer DDD's to take back: the run leaves it, and a note names
-        it, after the files written (1:M5)."""
+        """A file DDD recorded that no longer holds the bytes recorded for it - here a header
+        written by hand where the generated one was - is no longer DDD's to take back: the run
+        leaves it, and a note names it, after the files written (1:M5). The note says what is
+        known, and nothing of why the bytes differ."""
         assert main(self.project(tree, "A", "B")) == EXIT_OK
         header = tree / "gen" / "B.h"
         header.write_text("mine\n", encoding="utf-8")
@@ -594,8 +595,8 @@ class TestGenerateOwnsItsOutputDirectory:
         assert header.read_text(encoding="utf-8") == "mine\n"
         said = capsys.readouterr().err.splitlines()
         assert said[-1] == (
-            f"note: '{header.as_posix()}' changed since ddd wrote it: {left} in place, and no "
-            "longer recorded"
+            f"note: '{header.as_posix()}' does not hold the bytes ddd recorded for it, or cannot "
+            f"be read: {left} in place, and no longer recorded"
         )
         assert not any(line.startswith(("removed", "would remove")) for line in said)
 

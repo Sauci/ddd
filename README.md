@@ -728,7 +728,8 @@ actually changed, so unchanged output does not trigger a rebuild.  A run owns th
 it writes into: it records its own files in `.ddd-manifest.json` beside them, with a digest of
 what it wrote, and removes, on the next run, those it no longer writes - a component that leaves
 the project takes its header with it, and nothing the tool did not write is ever touched, nor a
-file of its own that changed since, which a note names instead.
+recorded file that no longer holds the bytes recorded for it, or cannot be read, which a note
+names instead.
 
 | file | from | content |
 | --- | --- | --- |

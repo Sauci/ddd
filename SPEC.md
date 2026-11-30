@@ -2855,8 +2855,12 @@ or none: each is staged beside its target and renamed into place only once all o
 staged, so a failure to write one leaves the others as they were - except one this run had
 already renamed over a file that existed before it, which keeps its new content, and a fifo or
 a device it had already written through, which keeps what reached it. The failure names the
-artefact and is a usage error. A target that is a symbolic link is followed: the file it
-names is the one written, staged beside it and renamed onto it, and the link stays a link. A
+artefact and is a usage error. A stage is named after its target and `.ddd-staging`, a name
+only DDD gives a file, and made afresh: a regular file there - the stage of a run killed before
+it was done - or a symbolic link is taken away first, the link never followed, and whatever else
+stands at that name fails the run at once, naming the artefact. A target that is a symbolic
+link is followed: the file it names is the one written, staged beside it and renamed onto it,
+and the link stays a link. A
 file that is there keeps its mode, and its owner and group where the run may give them; on
 Windows a read-only one refuses the rename onto it, and the run fails naming it. A target that
 is no regular file - a fifo, or a device such as `/dev/null` or `NUL` - is written through, with

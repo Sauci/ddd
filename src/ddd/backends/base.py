@@ -45,7 +45,9 @@ hand-written ``ddd_globals.c.tmp`` beside the generated ``ddd_globals.c`` - or a
 emitting an ``x.h.tmp`` of its own beside ``x.h`` - would have watched a plain run overwrite
 it and then delete it. This spelling nobody else picks is what makes the reservation logic
 that would otherwise be needed unnecessary; a leftover of a crashed earlier run still carries
-it, and overwriting that one is right, because it is ours by construction."""
+it, and taking that one away is right, because it is ours by construction. What stands at the
+name is looked at first, and taken away where it is a regular file or a link, the link never
+followed, before the stage is made afresh: nothing is ever written through what stands there."""
 
 REPLACE_TRIES: Final = 50
 """How many times :func:`write` renames a file into place, or takes one away, before a refusal
@@ -454,9 +456,10 @@ def write(
     above already encoded it to bytes - so staging cannot catch a mistake in the render itself;
     that would already have raised before ``write`` was ever called. What staging buys instead:
     each payload is first written to a sibling ``<name>.ddd-staging`` - a fixed name
-    (:data:`STAGING_SUFFIX` says why it is that one and not ``.tmp``), so it overwrites any
-    stale staging file an earlier run left behind - and only once every temporary exists does
-    the function start renaming them onto their real targets in turn.
+    (:data:`STAGING_SUFFIX` says why it is that one and not ``.tmp``), so a stale staging file
+    an earlier run left behind is taken away and the stage made afresh (:func:`_staged`) - and
+    only once every temporary exists does the function start renaming them onto their real
+    targets in turn.
     A filesystem failure on file *N* - no space left, a parent directory that cannot be created,
     a target that cannot be replaced - therefore happens while file 1's target is still
     untouched, so the run fails before it has committed to anything rather than partway through
@@ -561,16 +564,18 @@ def write(
             entry.destination.parent.mkdir(parents=True, exist_ok=True)
             # Recorded before writing, not after: a write that fails once the file already
             # exists on disk - a full disk partway through, an I/O error - must still be found
-            # and removed below. `_take_back` suppresses the OSError of each removal, so
-            # recording a temporary that, in some other failure, was never created costs
-            # nothing.
+            # and removed below. `_take_back` takes away nothing but a regular file or a link at
+            # the name, and suppresses the OSError of each removal, so recording a temporary
+            # that, in some other failure, was never created costs nothing.
             temporaries.append(entry.stage)
-            _staged(entry, entry.status is WriteStatus.UPDATED)
+            _staged(entry.stage, entry.payload)
+            if entry.status is WriteStatus.UPDATED:
+                _keep_access(entry.destination, entry.stage)
         for target, payload in record:
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_name(target.name + STAGING_SUFFIX)
             staged_record.append(temporary)
-            temporary.write_bytes(payload)
+            _staged(temporary, payload)
         for entry in pending:
             target = entry.target
             if entry.through:
@@ -616,30 +621,54 @@ def _take_back(
     A rename went through where its temporary is gone. That is read off the disk rather than
     noted by ``write``, because Ctrl-C pressed while a rename is made is raised after it, before
     ``write`` can note it. A target that existed before keeps what its rename gave it.
-    A temporary is made writable before it is taken away (:func:`_discard`): it took the access
-    of the file it was to replace, which may be read-only. A file that cannot be looked at or
-    taken away is left as it is: what brought the run here is the thing to raise, not this."""
+    A temporary is taken away as what stands at a stage's name is (:func:`_clear`): made
+    writable first, since it took the access of the file it was to replace, which may be
+    read-only, and only where it is a regular file or a link - a directory standing where a stage
+    could not be made is no stage of this run's. A file that cannot be looked at or taken away is
+    left as it is: what brought the run here is the thing to raise, not this."""
     for target, temporary, status in renames:
         with contextlib.suppress(OSError):
             if status is WriteStatus.CREATED and not temporary.exists():
                 _patiently(target.unlink)
     for temporary in temporaries:
-        _discard(temporary)
+        _clear(temporary)
 
 
-def _staged(entry: _Pending, there: bool) -> None:
-    """Write ``entry``'s bytes into its stage, which takes the access of the file it is to replace
-    where that file is ``there`` (:func:`_keep_access`).
+def _staged(stage: Path, payload: bytes) -> None:
+    """Write ``payload`` into a stage made afresh at ``stage``, a name only :func:`write` gives a
+    file (:data:`STAGING_SUFFIX`).
 
-    A stage a killed run left at that name, with the access of a read-only file, refuses to be
-    written over: it is taken away first (:func:`_discard`), and written afresh."""
+    What a run killed before it was done left there is taken away first (:func:`_clear`), and
+    the stage is created where nothing is, as the edit engine creates its own stages: nothing
+    that stands at the name is ever written into. Written over, a link there had the file it
+    named take the bytes, and was itself renamed onto the target; and a leftover kept its mode,
+    which a target the run created took in place of the one any new file gets (19:M9). It is
+    made in binary, as Windows needs for a file to hold the bytes written rather than each
+    ``\\n`` as ``\\r\\n``. What else stands at the name - a directory - refuses the stage at
+    once."""
+    _clear(stage)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(stage, flags, 0o666), "wb") as handle:
+        handle.write(payload)
+
+
+def _clear(stage: Path) -> None:
+    """Take away what stands at ``stage``, the name of a stage, where it is a regular file - made
+    writable first (:func:`_discard`) - or a symbolic link, which is taken away itself and never
+    followed: a link a stage's name holds is no stage, and the file it names is nobody's to
+    change here. Whatever else stands there is left as it is, and so is what cannot be looked
+    at or taken away. Windows refuses to take a directory away as it refuses a file another
+    handle holds, and a directory taken for a stage was made writable and waited on for every
+    try of a removal before the same failure."""
     try:
-        entry.stage.write_bytes(entry.payload)
-    except PermissionError:
-        _discard(entry.stage)
-        entry.stage.write_bytes(entry.payload)
-    if there:
-        _keep_access(entry.destination, entry.stage)
+        mode = stage.lstat().st_mode
+    except OSError:
+        return
+    if stat.S_ISLNK(mode):
+        with contextlib.suppress(OSError):
+            _patiently(stage.unlink)
+    elif stat.S_ISREG(mode):
+        _discard(stage)
 
 
 def _keep_access(original: Path, staged: Path) -> None:

@@ -12992,3 +12992,33 @@ class TestWhatTheRecordHoldsIsSaid:
         page = PAGES["docs/generated_artefacts.rst"]
         assert f'"format": {MANIFEST_FORMAT},' in page
         assert '"format": 1,' not in page
+
+
+class TestWhatAStageIsIsSaid:
+    """A stage's name is DDD's own: what a killed run left there - a regular file or a link - is
+    taken away before the stage is made afresh, the link never followed, and nothing is written
+    through what stands there (19:M9, 19:M15). The specification and the page of the generated
+    artefacts say so beside the stage they describe."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A stage is named after its target and `.ddd-staging`, a name only DDD gives a file, "
+            "and made afresh: a regular file there - the stage of a run killed before it was done "
+            "- or a symbolic link is taken away first, the link never followed, and whatever else "
+            "stands at that name fails the run at once, naming the artefact",
+        ),
+        "docs/generated_artefacts.rst": (
+            "so that a staging file a crashed run left behind is taken away rather than "
+            "accumulated",
+            "Since the name is DDD's own, what stands there is looked at first: a regular file or "
+            "a symbolic link there is taken away, the link never followed, and the stage is made "
+            "afresh, so that nothing is ever written through it; whatever else stands at that name "
+            "- a directory - fails the run at once, naming the artefact",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_stands_at_a_stage_s_name(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

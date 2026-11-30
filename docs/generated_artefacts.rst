@@ -601,8 +601,11 @@ leaves the others as they were, except one the run had already renamed over a fi
 existed before it, which keeps its new content, and a fifo or a device it had already written
 through, which keeps what reached it; the failure names the artefact and is a usage error. The
 staging name is fixed rather than random so that a staging file a crashed run left behind is
-overwritten rather than accumulated, and it is a name no artefact of a project would carry:
-``.tmp`` is one people give real files.
+taken away rather than accumulated, and it is a name no artefact of a project would carry:
+``.tmp`` is one people give real files. Since the name is DDD's own, what stands there is
+looked at first: a regular file or a symbolic link there is taken away, the link never followed,
+and the stage is made afresh, so that nothing is ever written through it; whatever else stands
+at that name - a directory - fails the run at once, naming the artefact.
 
 A target that is a symbolic link is followed: the file it names is the one written, staged
 beside it and renamed onto it, so that the link stays a link rather than turning into a copy

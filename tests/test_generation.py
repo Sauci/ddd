@@ -401,20 +401,23 @@ class TestWriting:
     ) -> None:
         """A temporary is recorded for cleanup before it is written, not after: a write that
         fails once the file already exists on disk - a full disk partway through, an I/O
-        error - used to leave that staging file behind, unrecorded and so never unlinked."""
+        error - used to leave that staging file behind, unrecorded and so never unlinked. The
+        stage is made by ``os.open``, where the failure is made here, part of it written."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
         second = GeneratedFile(out / "second.h", "second\n")
-        real_write_bytes = Path.write_bytes
+        real = os.open
 
-        def flaky(path: Path, data: bytes) -> int:
-            if path.name == "second.h.ddd-staging":
-                real_write_bytes(path, data)
+        def flaky(path: Any, flags: int, mode: int = 0o777) -> int:
+            descriptor = real(path, flags, mode)
+            if Path(path).name == "second.h.ddd-staging":
+                os.write(descriptor, b"sec")
+                os.close(descriptor)
                 raise OSError(errno.ENOSPC, "No space left on device")
-            return real_write_bytes(path, data)
+            return descriptor
 
-        monkeypatch.setattr(Path, "write_bytes", flaky)
+        monkeypatch.setattr(base.os, "open", flaky)
 
         with pytest.raises(OSError) as excinfo:
             write([first, second])
@@ -808,15 +811,16 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
     def test_an_interrupt_while_the_stages_are_written_takes_away_those_written(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """The interrupt is raised as the second stage is made, by ``os.open``."""
         out = tree / "gen"
-        real = Path.write_bytes
+        real = os.open
 
-        def interrupting(path: Path, data: bytes) -> int:
-            if path.name == "b.h" + base.STAGING_SUFFIX:
+        def interrupting(path: Any, flags: int, mode: int = 0o777) -> int:
+            if Path(path).name == "b.h" + base.STAGING_SUFFIX:
                 raise KeyboardInterrupt
-            return real(path, data)
+            return real(path, flags, mode)
 
-        monkeypatch.setattr(Path, "write_bytes", interrupting)
+        monkeypatch.setattr(base.os, "open", interrupting)
         with pytest.raises(KeyboardInterrupt):
             write([GeneratedFile(out / f"{name}.h", f"{name}\n") for name in "abc"])
         assert list(out.iterdir()) == []
@@ -1097,6 +1101,117 @@ class TestATargetKeepsItsAccess:
         assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
         assert target.read_text(encoding="utf-8") == "new\n"
         assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+
+class TestTheStageIsMadeAfresh:
+    """The writer wrote a stage over whatever stood at its name, following a link there: a link
+    had the run's bytes written into the file it named, and was itself renamed onto the target; a
+    stage a killed run left kept its mode, which a target the run created then took; and a refusal
+    to write there was taken for a read-only leftover, so that a link naming a read-only file had
+    its mode changed through it, and on Windows a directory at that name was made writable and
+    waited out every try of a removal. The name is the writer's own (19:M9, 19:M15): a regular
+    file or a link there is taken away, the link never followed, and the stage is created where
+    nothing is, as the edit engine creates its own."""
+
+    @pytest.fixture
+    def outside(self, tree: Path) -> Iterator[Path]:
+        """A file outside the output directory, read-only, made writable again as the test ends,
+        so that the directory can be taken away on every system."""
+        path = tree / "outside.txt"
+        path.write_text("theirs\n", encoding="utf-8")
+        path.chmod(0o444)
+        yield path
+        path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_a_target_the_run_creates_takes_the_mode_a_new_file_gets(self, tree: Path) -> None:
+        """A stage a killed run left there, ``0600``, is no more the run's to write into than a
+        file of anybody's: the target the run creates takes the mode any new file gets here."""
+        control = tree / "control.txt"
+        control.write_text("control\n", encoding="utf-8")
+        target = tree / "gen" / "a.txt"
+        target.parent.mkdir()
+        leftover = target.with_name("a.txt" + base.STAGING_SUFFIX)
+        leftover.write_text("left\n", encoding="utf-8")
+        leftover.chmod(0o600)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.CREATED)]
+        assert stat.S_IMODE(target.stat().st_mode) == stat.S_IMODE(control.stat().st_mode)
+        assert [entry.name for entry in target.parent.iterdir()] == ["a.txt"]
+
+    def test_a_link_at_the_stage_s_name_is_taken_away_and_never_followed(
+        self, tree: Path, outside: Path
+    ) -> None:
+        """A link naming a read-only file: refused there, the writer took it for a read-only
+        leftover and made it writable, and posix changes the mode of the file a link names."""
+        before = stat.S_IMODE(outside.stat().st_mode)
+        target = tree / "gen" / "a.txt"
+        target.parent.mkdir()
+        target.write_text("old\n", encoding="utf-8")
+        target.with_name("a.txt" + base.STAGING_SUFFIX).symlink_to(outside)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert stat.S_IMODE(outside.stat().st_mode) == before
+        assert outside.read_text(encoding="utf-8") == "theirs\n"
+        assert not target.is_symlink()
+        assert target.read_text(encoding="utf-8") == "new\n"
+        assert [entry.name for entry in target.parent.iterdir()] == ["a.txt"]
+
+    @pytest.mark.parametrize("name", ["a.txt", MANIFEST_NAME])
+    def test_nothing_is_written_through_a_link_at_the_stage_s_name(
+        self, tree: Path, name: str
+    ) -> None:
+        """Beside an artefact or beside the record: the file the link names took the bytes, and
+        the link renamed onto the name left a link where a file was to be."""
+        elsewhere = tree / "elsewhere.txt"
+        elsewhere.write_text("theirs\n", encoding="utf-8")
+        out = tree / "gen"
+        out.mkdir()
+        (out / (name + base.STAGING_SUFFIX)).symlink_to(elsewhere)
+        write([GeneratedFile(out / "a.txt", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        assert elsewhere.read_text(encoding="utf-8") == "theirs\n"
+        assert not (out / name).is_symlink()
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.txt"]
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.txt": recorded("c", "new\n")
+        }
+
+    def test_a_directory_at_the_stage_s_name_fails_the_run_at_once_and_is_left(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Windows refuses to take a directory away as it refuses a file another handle holds, so
+        a directory at the stage's name, made writable first, cost every try of a removal before
+        the run failed. Windows' refusal is made here on every system: the run fails at once,
+        naming the target, and the directory stays as it was."""
+        pauses: list[float] = []
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(base, "REPLACE_TRIES", 3)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=pauses.append))
+        real = Path.unlink
+
+        def as_windows_removes(path: Path, missing_ok: bool = False) -> None:
+            if path.is_dir():
+                raise PermissionError(errno.EACCES, "Access is denied")
+            real(path, missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", as_windows_removes)
+        target = tree / "a.txt"
+        stage = tree / ("a.txt" + base.STAGING_SUFFIX)
+        stage.mkdir()
+        before = stat.S_IMODE(stage.stat().st_mode)
+        with pytest.raises(OSError) as refused:
+            write([GeneratedFile(target, "new\n")])
+        assert refused.value.filename == str(target)
+        assert pauses == []
+        assert stage.is_dir()
+        assert stat.S_IMODE(stage.stat().st_mode) == before
+        assert not target.exists()
+
+    def test_a_stage_holds_the_bytes_rendered_byte_for_byte(self, tree: Path) -> None:
+        """Made in binary, as the edit engine makes its own stages: a file opened in text on
+        Windows has each ``\\n`` written as ``\\r\\n``. Proven on the Windows legs; posix has one
+        mode."""
+        content = "one\ntwo\r\nthree\n"
+        target = tree / "a.txt"
+        write([GeneratedFile(target, content)])
+        assert target.read_bytes() == content.encode("utf-8")
 
 
 class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:

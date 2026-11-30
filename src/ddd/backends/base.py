@@ -318,14 +318,17 @@ def write(
     carries the real target's path in ``filename``, never the temporary's, because that is the
     path the caller typed and recognises.
 
-    On that failure, every temporary file this call made is removed, and so is every target
-    this call had already renamed into place if nothing existed there before it ran: undoing a
-    fresh creation costs nothing, so a caller never sees only part of what a run would have
-    produced. A target this call *updated*, though, is left with the new content once its
-    rename has gone through - the bytes it held before are already gone, overwritten by that
-    rename, and there is nothing left to put back. That window holds only renames, which is
-    why it is small, and is accepted rather than solved by first moving every existing target
-    aside on the chance that a later file fails.
+    On that failure - and on an interrupt, or anything else raised meanwhile, which is raised
+    again once this is done - every temporary file this call made is removed, and so is every
+    target this call had already renamed into place if nothing existed there before it ran:
+    undoing a fresh creation costs nothing, so a caller never sees only part of what a run would
+    have produced. Whether a rename went through is read off its temporary, gone once it has,
+    rather than off the call: Ctrl-C pressed while a rename is made is raised after it, the
+    target already in place (:func:`_take_back`). A target this call *updated*, though, is left
+    with the new content once its rename has gone through - the bytes it held before are
+    already gone, overwritten by that rename, and there is nothing left to put back. That window
+    holds only renames, which is why it is small, and is accepted rather than solved by first
+    moving every existing target aside on the chance that a later file fails.
 
     ``manifest`` hands ``write`` the output directory the run owns (:class:`Manifest`). The
     record of what this run wrote is then staged with the artefacts and renamed **after** them
@@ -367,7 +370,7 @@ def write(
 
     temporaries: list[Path] = []
     staged_record: list[Path] = []
-    renamed: list[tuple[Path, WriteStatus]] = []
+    renames: list[tuple[Path, Path, WriteStatus]] = []
     try:
         for file, payload, _ in pending:
             target = file.path
@@ -375,9 +378,9 @@ def write(
             temporary = target.with_name(target.name + STAGING_SUFFIX)
             # Recorded before writing, not after: a write that fails once the file already
             # exists on disk - a full disk partway through, an I/O error - must still be found
-            # and removed below. The unlink there is already wrapped in
-            # contextlib.suppress(OSError), so recording a temporary that, in some other
-            # failure, was never created costs nothing.
+            # and removed below. `_take_back` suppresses the OSError of each removal, so
+            # recording a temporary that, in some other failure, was never created costs
+            # nothing.
             temporaries.append(temporary)
             temporary.write_bytes(payload)
         for target, payload in record:
@@ -387,8 +390,11 @@ def write(
             temporary.write_bytes(payload)
         for (file, _, status), temporary in zip(pending, temporaries, strict=True):
             target = file.path
+            # Recorded before the rename, as a temporary is before its write: Ctrl-C pressed
+            # while the rename is made is raised after it, and `_take_back` reads whether it
+            # was made off the temporary.
+            renames.append((target, temporary, status))
             _patiently(partial(temporary.replace, target))
-            renamed.append((target, status))
         for target in stale:
             try:
                 _patiently(target.unlink)
@@ -396,25 +402,41 @@ def write(
                 raise RemovalError(error.errno, error.strerror, str(target)) from None
         for (target, _), temporary in zip(record, staged_record, strict=True):
             _patiently(partial(temporary.replace, target))
-    except OSError as error:
-        for temporary in (*temporaries, *staged_record):
-            with contextlib.suppress(OSError):
-                _patiently(temporary.unlink)
-        for already_renamed, status in renamed:
-            if status is WriteStatus.CREATED:
-                with contextlib.suppress(OSError):
-                    _patiently(already_renamed.unlink)
-        # `target` is bound fresh at the top of each loop iteration above, rather than read
-        # off whichever `for` last left `file` bound, so a line later added to either loop -
-        # or between them - cannot silently misname the file here.
-        error.filename = str(target)
-        # A failed `Path.replace` leaves `filename2` set to this same target (`filename` was
-        # the temporary, now overwritten above); left alone, `str(error)` would read
-        # 'target' -> 'target'. `= None` is not enough - the attribute would still print as
-        # ' -> None' - so it is removed outright.
-        del error.filename2
+    except BaseException as error:
+        _take_back((*temporaries, *staged_record), renames)
+        if isinstance(error, OSError):
+            # `target` is bound fresh at the top of each loop iteration above, rather than read
+            # off whichever `for` last left `file` bound, so a line later added to either loop -
+            # or between them - cannot silently misname the file here.
+            error.filename = str(target)
+            # A failed `Path.replace` leaves `filename2` set to this same target (`filename`
+            # was the temporary, now overwritten above); left alone, `str(error)` would read
+            # 'target' -> 'target'. `= None` is not enough - the attribute would still print as
+            # ' -> None' - so it is removed outright.
+            del error.filename2
         raise
     return results
+
+
+def _take_back(
+    temporaries: Iterable[Path], renames: Iterable[tuple[Path, Path, WriteStatus]]
+) -> None:
+    """Undo what can be undone of a :func:`write` that failed or was interrupted: take away each
+    target it created and renamed into place - ``renames`` holds each target, its temporary and
+    its status - and then every temporary it made.
+
+    A rename went through where its temporary is gone. That is read off the disk rather than
+    noted by ``write``, because Ctrl-C pressed while a rename is made is raised after it, before
+    ``write`` can note it. A target that existed before keeps what its rename gave it.
+    A file that cannot be looked at or taken away is left as it is: what brought the run here is
+    the thing to raise, not this."""
+    for target, temporary, status in renames:
+        with contextlib.suppress(OSError):
+            if status is WriteStatus.CREATED and not temporary.exists():
+                _patiently(target.unlink)
+    for temporary in temporaries:
+        with contextlib.suppress(OSError):
+            _patiently(temporary.unlink)
 
 
 def _patiently(act: Callable[[], object]) -> None:

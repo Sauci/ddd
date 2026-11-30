@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -611,6 +611,119 @@ class TestARefusalOfAccessIsTriedAgain:
         """The edit engine's count, and its reason: the hold lets go within milliseconds."""
         assert base.REPLACE_TRIES == 50
         assert base.REPLACE_PAUSE == 0.02
+
+
+class TestAnInterruptedWriteTakesBackWhatItMade:
+    """Ctrl-C between two renames left the stages of the files not yet renamed beside their
+    targets, where no later run takes one away, and kept the targets the run had created
+    (19:M15). An interrupt takes back what a failure takes back - every stage, and every target
+    the run created - and goes on as the interrupt it is."""
+
+    MADE: ClassVar[list[Any]] = [
+        pytest.param(False, id="before the rename is made"),
+        pytest.param(True, id="once the rename is made"),
+    ]
+    """Ctrl-C pressed while a rename is made is raised after it, the file already in place."""
+
+    @staticmethod
+    def interrupted_at(monkeypatch: pytest.MonkeyPatch, name: str, *, made: bool) -> None:
+        """The rename onto the file called ``name`` interrupted, before it is made or once it
+        has been."""
+        real = Path.replace
+
+        def interrupting(path: Path, target: Path) -> Path:
+            if target.name != name:
+                return real(path, target)
+            if made:
+                real(path, target)
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(Path, "replace", interrupting)
+
+    @pytest.mark.parametrize("made", MADE)
+    def test_an_interrupt_at_the_second_rename_leaves_a_new_directory_empty(
+        self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        self.interrupted_at(monkeypatch, "b.h", made=made)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert list(out.iterdir()) == []
+
+    @pytest.mark.parametrize("made", MADE)
+    def test_an_interrupt_leaves_no_stage_beside_the_files_and_the_record_as_it_stood(
+        self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Files that were there: one already renamed keeps its new bytes, as after a failure,
+        its old ones being gone, and the others keep theirs. The next run, writing one of them
+        alone, removes the other two and leaves nothing else behind."""
+        out = tree / "gen"
+        write(
+            [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
+            manifest=Manifest(out, ["c"]),
+        )
+        record = (out / MANIFEST_NAME).read_bytes()
+        self.interrupted_at(monkeypatch, "b.h", made=made)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / f"{name}.h", "new\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h", "c.h"]
+        assert [(out / f"{name}.h").read_text(encoding="utf-8") for name in "abc"] == [
+            "new\n",
+            "new\n" if made else "old\n",
+            "old\n",
+        ]
+        assert (out / MANIFEST_NAME).read_bytes() == record
+
+        monkeypatch.undo()
+        write([GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h"]
+
+    def test_an_interrupt_while_the_stages_are_written_takes_away_those_written(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        real = Path.write_bytes
+
+        def interrupting(path: Path, data: bytes) -> int:
+            if path.name == "b.h" + base.STAGING_SUFFIX:
+                raise KeyboardInterrupt
+            return real(path, data)
+
+        monkeypatch.setattr(Path, "write_bytes", interrupting)
+        with pytest.raises(KeyboardInterrupt):
+            write([GeneratedFile(out / f"{name}.h", f"{name}\n") for name in "abc"])
+        assert list(out.iterdir()) == []
+
+    def test_an_interrupt_at_a_removal_takes_back_the_created_file_and_keeps_the_record(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        write(
+            [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "b.h", "b\n", "c")],
+            manifest=Manifest(out, ["c"]),
+        )
+        record = (out / MANIFEST_NAME).read_bytes()
+        real = Path.unlink
+
+        def interrupting(path: Path, missing_ok: bool = False) -> None:
+            if path.name == "b.h":
+                raise KeyboardInterrupt
+            real(path, missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", interrupting)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "c.h", "c\n", "c")],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h"]
+        assert (out / MANIFEST_NAME).read_bytes() == record
 
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:

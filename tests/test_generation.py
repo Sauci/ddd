@@ -8,11 +8,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+import ddd.backends.base as base
 from conftest import DEMO, EXAMPLES, component, declare, project, render_files, run_analysis
 from ddd.backends import (
     MANIFEST_NAME,
@@ -429,6 +432,185 @@ class TestWriting:
         """A component named after a shared file is refused, and the message says who by."""
         with pytest.raises(ValueError, match=r"c backend would write 'ddd_types\.h' twice"):
             generate(tree, simple(declare("local", "A"), name="ddd_types"))
+
+
+class TestARefusalOfAccessIsTriedAgain:
+    """Windows refuses to rename a file over another, or to take one away, while another handle
+    holds it, and a file written a moment ago is held so now and then by something else on the
+    machine, which lets go within milliseconds: ``ddd generate`` failed so on its manifest and on
+    its artefacts, ``Access is denied`` (19:M1). Each rename and each removal of the writer is
+    tried again while it is refused access, as the edit engine tries a description's: three
+    tries in all here, the pauses between them recorded rather than slept."""
+
+    @pytest.fixture
+    def pauses(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        found: list[float] = []
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(base, "REPLACE_TRIES", 3)
+        monkeypatch.setattr(time, "sleep", found.append)
+        return found
+
+    def test_an_artefact_held_twice_is_renamed_into_place_at_the_third_try(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        file = GeneratedFile(out / "a.h", "a\n")
+        real = Path.replace
+        tries: list[Path] = []
+
+        def held_twice(path: Path, target: Path) -> Path:
+            tries.append(target)
+            if len(tries) < 3:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", held_twice)
+        assert write([file]) == [WriteResult(file.path, WriteStatus.CREATED)]
+        assert file.path.read_text(encoding="utf-8") == "a\n"
+        assert tries == [file.path] * 3
+        assert pauses == [0.02, 0.02]
+        assert [entry.name for entry in out.iterdir()] == ["a.h"]
+
+    def test_the_manifest_is_tried_again_as_an_artefact_is(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        real = Path.replace
+        tries: list[str] = []
+
+        def manifest_held_twice(path: Path, target: Path) -> Path:
+            tries.append(target.name)
+            if target.name == MANIFEST_NAME and tries.count(MANIFEST_NAME) < 3:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", manifest_held_twice)
+        write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
+        assert tries == ["a.h", MANIFEST_NAME, MANIFEST_NAME, MANIFEST_NAME]
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.h": "c"
+        }
+        assert pauses == [0.02, 0.02]
+
+    def test_a_file_no_longer_generated_is_taken_away_at_the_third_try(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        a = GeneratedFile(out / "a.h", "a\n", "c")
+        write([a, GeneratedFile(out / "b.h", "b\n", "c")], manifest=Manifest(out, ["c"]))
+        real = Path.unlink
+        tries: list[Path] = []
+
+        def held_twice(path: Path, missing_ok: bool = False) -> None:
+            if path.name == "b.h":
+                tries.append(path)
+                if len(tries) < 3:
+                    raise PermissionError(errno.EACCES, "Access is denied")
+            real(path, missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", held_twice)
+        results = write([a], manifest=Manifest(out, ["c"]))
+        assert WriteResult(out / "b.h", WriteStatus.REMOVED) in results
+        assert not (out / "b.h").exists()
+        assert tries == [out / "b.h"] * 3
+        assert pauses == [0.02, 0.02]
+
+    def test_a_file_held_past_every_try_fails_the_run_and_leaves_nothing_of_it(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        first = GeneratedFile(out / "first.h", "first\n")
+        second = GeneratedFile(out / "second.h", "second\n")
+        real = Path.replace
+        tries: list[Path] = []
+
+        def second_held(path: Path, target: Path) -> Path:
+            if target.name == "second.h":
+                tries.append(target)
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", second_held)
+        with pytest.raises(PermissionError) as refused:
+            write([first, second])
+        assert refused.value.filename == str(second.path)
+        assert tries == [second.path] * 3
+        assert pauses == [0.02, 0.02]
+        assert list(out.iterdir()) == []
+
+    def test_what_a_failed_run_takes_back_is_tried_again(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A run that fails takes away its stages and the targets it created, and a hold on one
+        of them used to leave it in the directory for good."""
+        out = tree / "gen"
+        first = GeneratedFile(out / "first.h", "first\n")
+        second = GeneratedFile(out / "second.h", "second\n")
+        real_replace = Path.replace
+        real_unlink = Path.unlink
+        removals: list[str] = []
+
+        def full(path: Path, target: Path) -> Path:
+            if target.name == "second.h":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_replace(path, target)
+
+        def held_once(path: Path, missing_ok: bool = False) -> None:
+            removals.append(path.name)
+            if removals.count(path.name) == 1:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            real_unlink(path, missing_ok)
+
+        monkeypatch.setattr(Path, "replace", full)
+        monkeypatch.setattr(Path, "unlink", held_once)
+        with pytest.raises(OSError, match="No space left on device"):
+            write([first, second])
+        assert list(out.iterdir()) == []
+        assert removals.count("first.h") == 2
+        assert removals.count("second.h" + base.STAGING_SUFFIX) == 2
+
+    def test_a_failure_that_is_no_refusal_of_access_is_not_tried_again(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A hold lets go; a full disk does not."""
+        file = GeneratedFile(tree / "gen" / "a.h", "a\n")
+        tries: list[Path] = []
+
+        def full(path: Path, target: Path) -> Path:
+            tries.append(target)
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(Path, "replace", full)
+        with pytest.raises(OSError, match="No space left on device"):
+            write([file])
+        assert tries == [file.path]
+        assert pauses == []
+
+    def test_elsewhere_a_refusal_is_final_at_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Posix: a rename or a removal there waits on no reader, so it is made once."""
+        pauses: list[float] = []
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(base, "REPLACE_TRIES", 3)
+        monkeypatch.setattr(time, "sleep", pauses.append)
+        file = GeneratedFile(tree / "gen" / "a.h", "a\n")
+        tries: list[Path] = []
+
+        def held(path: Path, target: Path) -> Path:
+            tries.append(target)
+            raise PermissionError(errno.EACCES, "Permission denied")
+
+        monkeypatch.setattr(Path, "replace", held)
+        with pytest.raises(PermissionError):
+            write([file])
+        assert tries == [file.path]
+        assert pauses == []
+
+    def test_on_windows_a_file_is_tried_fifty_times_a_fiftieth_of_a_second_apart(self) -> None:
+        """The edit engine's count, and its reason: the hold lets go within milliseconds."""
+        assert base.REPLACE_TRIES == 50
+        assert base.REPLACE_PAUSE == 0.02
 
 
 def pair(tree: Path, *components: str) -> dict[str, Any]:

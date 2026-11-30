@@ -14,9 +14,12 @@ from __future__ import annotations
 import contextlib
 import errno
 import json
-from collections.abc import Iterable
+import sys
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, Final, Protocol, runtime_checkable
 
@@ -40,6 +43,21 @@ emitting an ``x.h.tmp`` of its own beside ``x.h`` - would have watched a plain r
 it and then delete it. This spelling nobody else picks is what makes the reservation logic
 that would otherwise be needed unnecessary; a leftover of a crashed earlier run still carries
 it, and overwriting that one is right, because it is ours by construction."""
+
+REPLACE_TRIES: Final = 50
+"""How many times :func:`write` renames a file into place, or takes one away, before a refusal
+stands on Windows; elsewhere one try is all.
+
+Windows refuses both while another handle holds the file, and a file written a moment ago is held
+so now and then with nothing of DDD's reading it: something else on the machine opens what it sees
+written, and lets go within milliseconds. ``ddd generate`` was refused so on its manifest and on
+its artefacts, ``Access is denied``, runs repeated one after the other above all (19:M1), and a
+second try made at once is too soon for some of those holds. The count and the pause are
+therefore the edit engine's (:data:`ddd.editing.REPLACE_TRIES`). On posix neither a rename nor a
+removal waits on a reader, and a refusal is final at once."""
+
+REPLACE_PAUSE: Final = 0.02
+"""Seconds between two of :func:`write`'s tries: fifty wait a second at most."""
 
 
 MANIFEST_NAME: Final = ".ddd-manifest.json"
@@ -293,10 +311,12 @@ def write(
     hard link, replace detaches this name from the shared file and points it at the temporary's
     data instead, so the other name keeps the old bytes rather than seeing the update - again
     unlike ``write_bytes``, which writes through the shared file and so updates every name linked
-    to it. A target that is a directory - or any other permission problem, on either half -
-    raises from wherever it happens, and the error that escapes always carries the real target's
-    path in ``filename``, never the temporary's, because that is the path the caller typed and
-    recognises.
+    to it. A handle let go within milliseconds costs a pause rather than the run: each rename, and
+    each removal this function makes, is tried again while it is refused access
+    (:data:`REPLACE_TRIES` says why). A target that is a directory - or any other permission
+    problem, on either half - raises from wherever it happens, and the error that escapes always
+    carries the real target's path in ``filename``, never the temporary's, because that is the
+    path the caller typed and recognises.
 
     On that failure, every temporary file this call made is removed, and so is every target
     this call had already renamed into place if nothing existed there before it ran: undoing a
@@ -367,23 +387,23 @@ def write(
             temporary.write_bytes(payload)
         for (file, _, status), temporary in zip(pending, temporaries, strict=True):
             target = file.path
-            temporary.replace(target)
+            _patiently(partial(temporary.replace, target))
             renamed.append((target, status))
         for target in stale:
             try:
-                target.unlink()
+                _patiently(target.unlink)
             except OSError as error:
                 raise RemovalError(error.errno, error.strerror, str(target)) from None
         for (target, _), temporary in zip(record, staged_record, strict=True):
-            temporary.replace(target)
+            _patiently(partial(temporary.replace, target))
     except OSError as error:
         for temporary in (*temporaries, *staged_record):
             with contextlib.suppress(OSError):
-                temporary.unlink()
+                _patiently(temporary.unlink)
         for already_renamed, status in renamed:
             if status is WriteStatus.CREATED:
                 with contextlib.suppress(OSError):
-                    already_renamed.unlink()
+                    _patiently(already_renamed.unlink)
         # `target` is bound fresh at the top of each loop iteration above, rather than read
         # off whichever `for` last left `file` bound, so a line later added to either loop -
         # or between them - cannot silently misname the file here.
@@ -395,6 +415,22 @@ def write(
         del error.filename2
         raise
     return results
+
+
+def _patiently(act: Callable[[], object]) -> None:
+    """``act`` - a rename or a removal of :func:`write`'s - tried again while the system refuses
+    it access: :data:`REPLACE_TRIES` times in all on Windows, :data:`REPLACE_PAUSE` apart, and
+    once elsewhere. The last refusal is raised."""
+    tries = REPLACE_TRIES if sys.platform == "win32" else 1
+    while True:
+        try:
+            act()
+            return
+        except PermissionError:
+            tries -= 1
+            if tries == 0:
+                raise
+        time.sleep(REPLACE_PAUSE)
 
 
 def describe_write_failure(error: OSError, shown: str) -> str:

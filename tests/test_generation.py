@@ -903,11 +903,13 @@ class TestWhatStandsAtATarget:
         """A file the system reports as a fifo stands here for one, which every system has a
         file for: its bytes are written into it where it stands - the same file before and after,
         no stage made beside it and nothing renamed onto it - and the run reports it updated,
-        the bytes a fifo held being none it could compare."""
+        the bytes a fifo held being none it could compare. Nothing is read of it: a read of a
+        fifo waits for a writer, and the writer would be this run."""
         target = tree / "a.txt"
         target.write_text("old\n", encoding="utf-8")
         real = Path.stat
         before = real(target).st_ino
+        read = Path.read_bytes
 
         def a_fifo(path: Path, *, follow_symlinks: bool = True) -> Any:
             found = real(path, follow_symlinks=follow_symlinks)
@@ -915,7 +917,12 @@ class TestWhatStandsAtATarget:
                 return found
             return SimpleNamespace(st_mode=stat.S_IFIFO | stat.S_IMODE(found.st_mode))
 
+        def unread(path: Path) -> bytes:
+            assert path != target, "a fifo was read, which waits for a writer"
+            return read(path)
+
         monkeypatch.setattr(Path, "stat", a_fifo)
+        monkeypatch.setattr(Path, "read_bytes", unread)
         assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
         assert target.read_text(encoding="utf-8") == "new\n"
         assert real(target).st_ino == before

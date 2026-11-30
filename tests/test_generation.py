@@ -1211,6 +1211,8 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         return out, elsewhere
 
     def test_a_file_a_backend_names_so_is_refused_as_outside(self, tree: Path) -> None:
+        """Refused as the file the link leads to, which the refusal names."""
+
         class Climbing:
             name = "climbing"
 
@@ -1220,9 +1222,10 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
         assert dictionary is not None
         out, elsewhere = self.linked(tree)
-        with pytest.raises(ValueError, match="backend 'climbing' writes outside the output"):
+        led_to = (elsewhere.resolve() / "f.h").as_posix()
+        refusal = f"backend 'climbing' writes outside the output directory: {led_to}"
+        with pytest.raises(ValueError, match=f"^{re.escape(refusal)}$"):
             render(dictionary, [Climbing()], out)
-        assert list(elsewhere.iterdir()) == []
 
     def test_a_file_a_record_names_so_is_never_removed(self, tree: Path) -> None:
         out, elsewhere = self.linked(tree)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import errno
 import json
 import os
@@ -17,6 +18,7 @@ import pytest
 
 import ddd.backends.base as base
 from conftest import DEMO, EXAMPLES, component, declare, project, render_files, run_analysis
+from ddd import editing
 from ddd.backends import (
     MANIFEST_NAME,
     A2lBackend,
@@ -612,6 +614,24 @@ class TestARefusalOfAccessIsTriedAgain:
         """The edit engine's count, and its reason: the hold lets go within milliseconds."""
         assert base.REPLACE_TRIES == 50
         assert base.REPLACE_PAUSE == 0.02
+
+    def test_the_count_and_the_pause_are_the_edit_engine_s_own(self) -> None:
+        """The writer keeps a copy of the edit engine's loop, which its module may not import,
+        and the two copies are one rule: one count of tries on Windows, one pause. The engine's
+        count is read off the line that sets it, as Windows reads that line, so that the two
+        copies are held together on every system and not on Windows alone."""
+        source = ast.parse(Path(editing.__file__).read_text(encoding="utf-8"))
+        (count,) = (
+            statement.value
+            for statement in source.body
+            if isinstance(statement, ast.AnnAssign)
+            and isinstance(statement.target, ast.Name)
+            and statement.target.id == "REPLACE_TRIES"
+        )
+        assert isinstance(count, ast.IfExp)
+        assert ast.unparse(count.test) == "os.name == 'nt'"
+        on_windows = ast.literal_eval(count.body)
+        assert (on_windows, editing.REPLACE_PAUSE) == (base.REPLACE_TRIES, base.REPLACE_PAUSE)
 
 
 class TestAnInterruptedWriteTakesBackWhatItMade:

@@ -1143,6 +1143,31 @@ class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
         assert out.is_dir()
         assert json.loads(document)["files"] == {"a.h": "c"}
 
+    def test_every_path_a_resolution_is_asked_of_exists(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What keeps the race shut on every system, whatever its timing: the walk resolves only
+        what exists, for the output directory and for each file alike, so that no second look at
+        a path can meet a directory the first did not. Here the output directory and the one
+        above it are both missing, and a file climbs out of a missing part: each path handed to
+        a resolution was on the disk at that moment."""
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out = tree / "build" / "gen"
+        asked: list[tuple[Path, bool]] = []
+        real = Path.resolve
+
+        def noted(path: Path, strict: bool = False) -> Path:
+            asked.append((path, os.path.lexists(path)))
+            return real(path, strict)
+
+        monkeypatch.setattr(Path, "resolve", noted)
+        files = render(dictionary, [self.Two()], out)
+        manifest = Manifest(out, ["two"])
+        manifest.record({}, [*files, GeneratedFile(out / "sub" / ".." / "c.h", "c\n", "two")])
+        assert asked
+        assert [path for path, there in asked if not there] == []
+
     def test_the_walk_to_what_exists_ends_at_the_start_of_the_path(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

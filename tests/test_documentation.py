@@ -12809,14 +12809,17 @@ class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
 
 class TestWhatStandsAtATargetIsSaid:
     """The writer follows a symbolic link at a target and writes the file it names, the link
-    kept, and writes through a target that is no regular file (19:M9, decision 19.3): the
-    specification, the page of the generated artefacts and the reference row of ``dump -o`` say
-    so, and which commands write that way."""
+    kept, keeps the mode and the owner of a file that is there, and writes through a target that
+    is no regular file (19:M9, decision 19.3): the specification, the page of the generated
+    artefacts and the reference row of ``dump -o`` say so, and which commands write that way."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
             "A target that is a symbolic link is followed: the file it names is the one written, "
             "staged beside it and renamed onto it, and the link stays a link",
+            "A file that is there keeps its mode, and its owner and group where the run may give "
+            "them; on Windows a read-only one refuses the rename onto it, and the run fails "
+            "naming it",
             "A target that is no regular file - a fifo, a device such as `/dev/null` or `NUL`, a "
             "directory - is written through, with no stage and no rename, and reported `updated`",
             "So is every file written the way `generate` writes an artefact: its `--dictionary`, "
@@ -12825,15 +12828,20 @@ class TestWhatStandsAtATargetIsSaid:
         "docs/generated_artefacts.rst": (
             "A target that is a symbolic link is followed: the file it names is the one written, "
             "staged beside it and renamed onto it, so that the link stays a link",
+            "A file that is there keeps its mode, and its owner and group where the run may give "
+            "them",
+            "a file kept read-only stays read-only, and one kept from all but its group stays so",
+            "On Windows a read-only file refuses the rename onto it, and the run fails naming it",
             "A target that is no regular file - a fifo, a device such as ``/dev/null`` or "
             "``NUL``, a directory - is written through, with no stage and no rename",
             "it is reported ``updated``, what it held being nothing a run reads",
-            "Both hold of every file written the way an artefact is: the ``--dictionary`` of a "
-            "run, and what ``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` "
-            "write",
+            "All of this holds of every file written the way an artefact is: the ``--dictionary`` "
+            "of a run, and what ``ddd dump -o``, ``ddd build-info -o`` and "
+            "``ddd tool from-elf -o`` write",
         ),
         "docs/command_line_interface.rst": (
-            "A symbolic link there is followed, the file it names written and the link kept, and "
+            "A file there keeps its mode, and its owner where the run may give it",
+            "a symbolic link there is followed, the file it names written and the link kept, and "
             "a fifo or a device such as ``/dev/null`` is written through",
         ),
     }

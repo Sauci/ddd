@@ -605,12 +605,16 @@ project would carry: ``.tmp`` is one people give real files.
 
 A target that is a symbolic link is followed: the file it names is the one written, staged
 beside it and renamed onto it, so that the link stays a link rather than turning into a copy
-while the file it named keeps its old bytes. A target that is no regular file - a fifo, a
-device such as ``/dev/null`` or ``NUL``, a directory - is written through, with no stage and no
-rename, since a regular file renamed over it would leave a fifo's reader with nothing and
-replace a device; it is reported ``updated``, what it held being nothing a run reads. Both hold
-of every file written the way an artefact is: the ``--dictionary`` of a run, and what
-``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` write.
+while the file it named keeps its old bytes. A file that is there keeps its mode, and its owner
+and group where the run may give them, since the stage renamed onto it would otherwise carry
+the run's own: a file kept read-only stays read-only, and one kept from all but its group stays
+so. On Windows a read-only file refuses the rename onto it, and the run fails naming it. A
+target that is no regular file - a fifo, a device such as ``/dev/null`` or ``NUL``, a
+directory - is written through, with no stage and no rename, since a regular file renamed over
+it would leave a fifo's reader with nothing and replace a device; it is reported ``updated``,
+what it held being nothing a run reads. All of this holds of every file written the way an
+artefact is: the ``--dictionary`` of a run, and what ``ddd dump -o``, ``ddd build-info -o`` and
+``ddd tool from-elf -o`` write.
 
 .. _what-a-run-owns:
 

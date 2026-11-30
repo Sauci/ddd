@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import errno
 import json
 import os
@@ -11,6 +12,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
@@ -878,6 +880,124 @@ class TestWhatStandsAtATarget:
         assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
         assert target.read_text(encoding="utf-8") == "new\n"
         assert real(target).st_ino == before
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+
+class TestATargetKeepsItsAccess:
+    """A file written afresh takes this process's umask and user rather than the file's own: a
+    target kept readable by its group alone came back readable by everybody, and one kept
+    read-only came back writable (19:M9). The stage of a target that is there takes its mode,
+    and its owner and group where this process may give them, before it is renamed onto it, as
+    the edit engine's stage takes a description's."""
+
+    @pytest.fixture
+    def target(self, tree: Path) -> Iterator[Path]:
+        """A file the run updates; made writable again as the test ends, so that the directory
+        can be taken away on every system."""
+        path = tree / "a.txt"
+        path.write_text("old\n", encoding="utf-8")
+        yield path
+        with contextlib.suppress(OSError):
+            path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_a_target_keeps_its_mode(self, target: Path) -> None:
+        target.chmod(0o640)
+        before = stat.S_IMODE(target.stat().st_mode)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert stat.S_IMODE(target.stat().st_mode) == before
+
+    def test_a_read_only_target_stays_read_only(
+        self, tree: Path, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Posix lets a run rename over a file that nobody may write, its directory being
+        writable, and the file stays read-only. Windows refuses the rename onto a read-only file,
+        after its tries: the run fails there, the file as it was and nothing left beside it."""
+        target.chmod(0o444)
+        before = stat.S_IMODE(target.stat().st_mode)
+        monkeypatch.setattr(base, "REPLACE_TRIES", 2)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=lambda pause: None))
+        if os.name == "nt":
+            with pytest.raises(PermissionError):
+                write([GeneratedFile(target, "new\n")])
+            assert target.read_text(encoding="utf-8") == "old\n"
+        else:
+            write([GeneratedFile(target, "new\n")])
+            assert target.read_text(encoding="utf-8") == "new\n"
+        assert stat.S_IMODE(target.stat().st_mode) == before
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+    def test_a_target_is_given_back_to_its_owner(
+        self, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Run as another user - root, in a container over a checkout mounted from the host -
+        the writer left the file to that user."""
+        given: list[tuple[int, int]] = []
+        monkeypatch.setattr(
+            base.os, "chown", lambda _, uid, gid: given.append((uid, gid)), raising=False
+        )
+        owner = target.stat()
+        write([GeneratedFile(target, "new\n")])
+        assert given == [(owner.st_uid, owner.st_gid)]
+
+    def test_an_owner_this_process_may_not_give_it_to_leaves_the_file_written(
+        self, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refuse(*_: object) -> None:
+            raise PermissionError(errno.EPERM, "only root gives a file away")
+
+        monkeypatch.setattr(base.os, "chown", refuse, raising=False)
+        write([GeneratedFile(target, "new\n")])
+        assert target.read_text(encoding="utf-8") == "new\n"
+
+    def test_a_system_without_owners_writes_the_file_all_the_same(
+        self, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delattr(base.os, "chown", raising=False)
+        write([GeneratedFile(target, "new\n")])
+        assert target.read_text(encoding="utf-8") == "new\n"
+
+    def test_a_stage_that_took_a_read_only_mode_is_made_writable_before_it_is_taken_away(
+        self, tree: Path, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The stage of a read-only target is read-only, and Windows refuses to delete a
+        read-only file, so that a refused write would have left that stage beside the file for
+        good. Windows' refusal is made here on every system, beside a rename that is refused:
+        the stage is writable when it is deleted, and gone."""
+        target.chmod(0o444)
+        deleted_writable: list[bool] = []
+        real = Path.unlink
+
+        def refused(path: Path, onto: Path) -> Path:
+            raise PermissionError(errno.EACCES, "Access is denied")
+
+        def as_windows_deletes(path: Path, missing_ok: bool = False) -> None:
+            writable = bool(stat.S_IMODE(path.stat().st_mode) & stat.S_IWRITE)
+            deleted_writable.append(writable)
+            if not writable:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            real(path, missing_ok)
+
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(Path, "replace", refused)
+        monkeypatch.setattr(Path, "unlink", as_windows_deletes)
+        with pytest.raises(PermissionError):
+            write([GeneratedFile(target, "new\n")])
+        assert deleted_writable == [True]
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+        assert target.read_text(encoding="utf-8") == "old\n"
+
+    def test_a_read_only_stage_a_killed_run_left_is_written_over(
+        self, tree: Path, target: Path
+    ) -> None:
+        """A run killed once a stage took the access of a read-only file, and before it was
+        renamed or taken away, leaves that stage read-only beside the file; a later run stages
+        there, the name being the writer's own (:data:`~ddd.backends.base.STAGING_SUFFIX`), and
+        a read-only file refused to be written over."""
+        leftover = tree / ("a.txt" + base.STAGING_SUFFIX)
+        leftover.write_text("left\n", encoding="utf-8")
+        leftover.chmod(0o444)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert target.read_text(encoding="utf-8") == "new\n"
         assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
 
 

@@ -282,9 +282,10 @@ The commands
        gets archived next to a delivery and handed to ``ddd compare`` later. ``-o`` writes it
        into a file instead, the way ``generate`` writes an artefact: the same bytes on every
        platform, and a file whose content would not change is left untouched, which is what a
-       build depending on it needs and what a redirection cannot promise. A symbolic link there
-       is followed, the file it names written and the link kept, and a fifo or a device such as
-       ``/dev/null`` is written through (see :doc:`generated_artefacts`). Unlike ``generate``,
+       build depending on it needs and what a redirection cannot promise. A file there keeps its
+       mode, and its owner where the run may give it; a symbolic link there is followed, the
+       file it names written and the link kept, and a fifo or a device such as ``/dev/null`` is
+       written through (see :doc:`generated_artefacts`). Unlike ``generate``,
        a finding does not hold the dictionary back: errors and all, the dictionary is what the
        project resolved to and ``-o`` writes it, so a script archiving a delivery reads the
        exit code rather than the presence of the file - once the files were read and validated.

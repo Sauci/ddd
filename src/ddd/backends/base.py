@@ -328,10 +328,11 @@ def write(
     one name and rename it.
 
     What is written at a target is the file a symbolic link there names, staged beside that file
-    and renamed onto it, so that the link stays a link (:func:`_destination`). A target that is
-    no regular file - a fifo, a device, a directory - is written through instead, at its turn
-    among the renames, with no stage and no rename: what it holds is never read, a fifo's bytes
-    being its reader's, so it is reported updated.
+    and renamed onto it, so that the link stays a link (:func:`_destination`), and the stage of a
+    file that is there takes that file's mode and owner first (:func:`_keep_access`). A target
+    that is no regular file - a fifo, a device, a directory - is written through instead, at its
+    turn among the renames, with no stage and no rename: what it holds is never read, a fifo's
+    bytes being its reader's, so it is reported updated.
 
     The rename itself is :meth:`~pathlib.Path.replace` (``os.replace`` underneath), which trades
     a silent partial write for a clean all-or-nothing failure - and the trade has a cost on at
@@ -419,7 +420,7 @@ def write(
             # recording a temporary that, in some other failure, was never created costs
             # nothing.
             temporaries.append(entry.stage)
-            entry.stage.write_bytes(entry.payload)
+            _staged(entry, entry.status is WriteStatus.UPDATED)
         for target, payload in record:
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_name(target.name + STAGING_SUFFIX)
@@ -470,15 +471,58 @@ def _take_back(
     A rename went through where its temporary is gone. That is read off the disk rather than
     noted by ``write``, because Ctrl-C pressed while a rename is made is raised after it, before
     ``write`` can note it. A target that existed before keeps what its rename gave it.
-    A file that cannot be looked at or taken away is left as it is: what brought the run here is
-    the thing to raise, not this."""
+    A temporary is made writable before it is taken away (:func:`_discard`): it took the access
+    of the file it was to replace, which may be read-only. A file that cannot be looked at or
+    taken away is left as it is: what brought the run here is the thing to raise, not this."""
     for target, temporary, status in renames:
         with contextlib.suppress(OSError):
             if status is WriteStatus.CREATED and not temporary.exists():
                 _patiently(target.unlink)
     for temporary in temporaries:
+        _discard(temporary)
+
+
+def _staged(entry: _Pending, there: bool) -> None:
+    """Write ``entry``'s bytes into its stage, which takes the access of the file it is to replace
+    where that file is ``there`` (:func:`_keep_access`).
+
+    A stage a killed run left at that name, with the access of a read-only file, refuses to be
+    written over: it is taken away first (:func:`_discard`), and written afresh."""
+    try:
+        entry.stage.write_bytes(entry.payload)
+    except PermissionError:
+        _discard(entry.stage)
+        entry.stage.write_bytes(entry.payload)
+    if there:
+        _keep_access(entry.destination, entry.stage)
+
+
+def _keep_access(original: Path, staged: Path) -> None:
+    """Give ``staged`` the permissions of ``original``, the file it is renamed onto, and its owner
+    and group where this process may.
+
+    Renamed onto it as written, it had this process's umask and user rather than the file's own:
+    a file kept readable by its group alone came back readable by everybody, and one kept
+    read-only came back writable (19:M9). The edit engine's rule, written again here, since a
+    backend may not import that engine. Giving a file away is root's alone on a posix system and
+    no notion at all on Windows, so a refusal - or a system without ``chown`` - leaves the owner
+    the write gave it."""
+    status = original.stat()
+    staged.chmod(stat.S_IMODE(status.st_mode))
+    chown = getattr(os, "chown", None)
+    if chown is not None:
         with contextlib.suppress(OSError):
-            _patiently(temporary.unlink)
+            chown(staged, status.st_uid, status.st_gid)
+
+
+def _discard(stage: Path) -> None:
+    """Take ``stage`` away, made writable first: it may hold the access of a read-only file, and
+    Windows refuses to delete a read-only file. A stage that is gone already, or that cannot be
+    taken away, is left as it is."""
+    with contextlib.suppress(OSError):
+        stage.chmod(stat.S_IREAD | stat.S_IWRITE)
+    with contextlib.suppress(OSError):
+        _patiently(stage.unlink)
 
 
 def _destination(target: Path) -> tuple[Path, bool]:

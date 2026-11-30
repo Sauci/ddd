@@ -2834,6 +2834,8 @@ staged, so a failure to write one leaves the others as they were - except one th
 already renamed over a file that existed before it, which keeps its new content. The failure
 names the artefact and is a usage error. A target that is a symbolic link is followed: the file
 it names is the one written, staged beside it and renamed onto it, and the link stays a link. A
+file that is there keeps its mode, and its owner and group where the run may give them; on
+Windows a read-only one refuses the rename onto it, and the run fails naming it. A
 target that is no regular file - a fifo, a device such as `/dev/null` or `NUL`, a directory - is
 written through, with no stage and no rename, and reported `updated`. So is every file written
 the way `generate` writes an artefact: its `--dictionary`, and `ddd dump -o`,

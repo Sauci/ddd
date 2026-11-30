@@ -4310,6 +4310,21 @@ class TestATargetThatIsALinkOrNoFile:
         assert not null.is_file()
 
 
+class TestAnOutputKeepsItsMode:
+    """``dump -o`` over a dictionary kept readable by its group alone left one readable by
+    everybody, the mode any new file gets (19:M9): the file keeps its own."""
+
+    def test_dump_keeps_the_mode_of_the_file_it_writes_again(self, tree: Path) -> None:
+        write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
+        target = tree / "dictionary.json"
+        target.write_text("old\n", encoding="utf-8")
+        target.chmod(0o640)
+        before = stat.S_IMODE(target.stat().st_mode)
+        arguments = ["dump", str(tree / "project.ddd.json"), "-W", "missing-id=ignore"]
+        assert main([*arguments, "-o", str(target)]) == EXIT_OK
+        assert stat.S_IMODE(target.stat().st_mode) == before
+
+
 class TestWhereTheRunsOwnFindingsAre:
     """A finding DDD locates at a file named on the command line says where that file is.
 

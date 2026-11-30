@@ -850,6 +850,29 @@ class TestAnInterruptedWriteTakesBackWhatItMade:
         assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h"]
         assert (out / MANIFEST_NAME).read_bytes() == record
 
+    @pytest.mark.parametrize("made", MADE)
+    def test_an_interrupt_as_the_record_is_renamed_takes_back_what_no_record_names(
+        self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The record is renamed last of all, so a run whose record is in place is whole: an
+        interrupt raised as that rename returned took back the files the run had created, and
+        left a record naming files that were there no more. It takes nothing back now, and goes
+        on as the interrupt it is; raised before the rename is made, it takes back what the run
+        made, as before (19:M15)."""
+        out = tree / "gen"
+        self.interrupted_at(monkeypatch, MANIFEST_NAME, made=made)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        whole = [MANIFEST_NAME, "a.h", "b.h", "c.h"] if made else []
+        assert sorted(entry.name for entry in out.iterdir()) == whole
+        if made:
+            assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+                f"{name}.h": recorded("c", f"{name}\n") for name in "abc"
+            }
+
     @pytest.mark.parametrize(
         "raised",
         [

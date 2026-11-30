@@ -523,7 +523,10 @@ def write(
     already gone, overwritten by that rename, and there is nothing left to put back - and what it
     wrote through a fifo or a device has reached it, beyond any taking back. That window holds
     only those renames and writes, which is why it is small, and is accepted rather than solved
-    by first moving every existing target aside on the chance that a later file fails.
+    by first moving every existing target aside on the chance that a later file fails. Once the
+    record is in place, renamed last of all, the run is whole, and what is raised as that rename
+    returns takes nothing back: the files the run created are the ones the record names, and
+    taken back they left it naming files that were not there.
 
     ``manifest`` hands ``write`` the output directory the run owns (:class:`Manifest`). The
     record of what this run wrote is then staged with the artefacts and renamed **after** them
@@ -583,6 +586,7 @@ def write(
     temporaries: list[Path] = []
     staged_record: list[Path] = []
     renames: list[tuple[Path, Path, WriteStatus]] = []
+    recording = False
     try:
         for entry in pending:
             target = entry.target
@@ -621,9 +625,15 @@ def write(
             except OSError as error:
                 raise RemovalError(error.errno, error.strerror, str(target)) from None
         for (target, _), temporary in zip(record, staged_record, strict=True):
+            # Noted before the rename, as each artefact's is: whether it went through is read off
+            # the record's stage, gone once it has.
+            recording = True
             _patiently(partial(temporary.replace, target))
     except BaseException as error:
-        _take_back((*temporaries, *staged_record), renames)
+        # The record is renamed last of all, so once it is in place the run is whole: what is
+        # raised as that rename returns takes back nothing the record names.
+        if not recording or os.path.lexists(staged_record[-1]):
+            _take_back((*temporaries, *staged_record), renames)
         if isinstance(error, OSError):
             # `target` is bound fresh at the top of each loop iteration above, rather than read
             # off whichever `for` last left `file` bound, so a line later added to either loop -

@@ -372,9 +372,11 @@ def write(
     What is written at a target is the file a symbolic link there names, staged beside that file
     and renamed onto it, so that the link stays a link (:func:`_destination`), and the stage of a
     file that is there takes that file's mode and owner first (:func:`_keep_access`). A target
-    that is no regular file - a fifo, a device, a directory - is written through instead, at its
-    turn among the renames, with no stage and no rename: what it holds is never read, a fifo's
-    bytes being its reader's, so it is reported updated.
+    that is no regular file is written through instead, at its turn among the renames, with no
+    stage and no rename. A fifo or a device takes the bytes, and what it holds is never read, a
+    fifo's bytes being its reader's, so it is reported updated. A directory refuses the write at
+    once, with nothing tried again, and the call fails naming it - though a dry run, which writes
+    nothing, cannot know that, and reports it updated as well.
 
     The rename itself is :meth:`~pathlib.Path.replace` (``os.replace`` underneath), which trades
     a silent partial write for a clean all-or-nothing failure - and the trade has a cost on at

@@ -10,7 +10,10 @@ Every declaration is written as a finished project writes one: an id on every ou
 vocabulary lists, a reader for every output, each reader stating what its producer states. A
 project generated with the defaults therefore has no finding at all, as a real one can;
 ``--missing-ids`` and ``--unread`` give it the findings of a project half-way through a migration,
-at the density asked for.
+at the density asked for. ``--types`` and ``--constants`` give it a vocabulary beside its
+declarations - structures of ``--members`` members each, and constants - still with no finding:
+the cost of whatever compares them with each other and with the names of the declarations is
+quadratic in them, and a project of declarations alone cannot see it.
 
 Not part of the ``ddd`` package: a tool of the repository's own, as ``dev_version.py`` is, run by
 hand, by the benchmark and by the journeys, and checked by ``tests/test_generate_project.py``.
@@ -58,6 +61,9 @@ between which no reader can sit ``LAYER`` components away."""
 UNITS: Final = ("rpm", "Nm", "kPa", "degC", "V", "A", "ms", "Hz")
 """The vocabulary every generated project lists, and the units its outputs state in turn."""
 
+MEMBERS: Final = 10
+"""How many members each generated structure has, unless ``--members`` says otherwise."""
+
 MULTIPLIER: Final = 2_654_435_761
 """Scatters the ids: odd, so multiplying by it is a bijection on the 2**60 ids of
 ``OBJECT_ID_LENGTH`` characters of the 32-letter ``OBJECT_ID_ALPHABET``, and neighbouring
@@ -77,6 +83,12 @@ class Generated:
     unread: int
     """Outputs nobody reads: an ``unused-output`` each."""
 
+    types: int = 0
+    """Structures written to ``types.ddd.json``, none unless asked for."""
+
+    constants: int = 0
+    """Constants written to ``constants.ddd.json``, none unless asked for."""
+
 
 def generate(
     directory: Path,
@@ -85,9 +97,19 @@ def generate(
     *,
     missing_ids: float = 0.0,
     unread: float = 0.0,
+    types: int = 0,
+    members: int = MEMBERS,
+    constants: int = 0,
 ) -> Generated:
     """Write a project of ``declarations`` declarations, rounded down to even components, into
-    ``directory``, which must not exist yet."""
+    ``directory``, which must not exist yet - and ``types`` structures of ``members`` members
+    each and ``constants`` constants beside them, whose names no declaration, member or
+    constant shares, so that they add no finding."""
+    if min(types, constants) < 0 or members < 1:
+        raise ValueError(
+            "a generated project has no fewer than 0 types and constants, "
+            f"and at least 1 member to a type, not {types}, {constants} and {members}"
+        )
     if shape not in SHAPES:
         raise ValueError(f"a shape is one of many, large, mixed or chain, not {shape!r}")
     if declarations < FEWEST:
@@ -130,13 +152,15 @@ def generate(
         interfaces[owner].append(
             {"scope": "input", "definition": _definition(names[source], source)}
         )
-    _write(directory, interfaces)
+    _write(directory, interfaces, types=types, members=members, constants=constants)
     return Generated(
         project=directory / "project.ddd.json",
         components=len(halves),
         declarations=2 * total,
         unnamed=unnamed,
         unread=read.count(False) + converted,
+        types=types,
+        constants=constants,
     )
 
 
@@ -199,12 +223,26 @@ def _id(number: int) -> str:
     return "".join(digits)
 
 
-def _write(directory: Path, interfaces: Sequence[Sequence[dict[str, Any]]]) -> None:
+def _write(
+    directory: Path,
+    interfaces: Sequence[Sequence[dict[str, Any]]],
+    *,
+    types: int,
+    members: int,
+    constants: int,
+) -> None:
     components = directory / "components"
     components.mkdir(parents=True)
+    includes = ["units.ddd.json", "components/*.ddd.json"]
+    if types:
+        includes.append("types.ddd.json")
+        _dump(directory / "types.ddd.json", {"types": _structures(types, members)})
+    if constants:
+        includes.append("constants.ddd.json")
+        _dump(directory / "constants.ddd.json", {"constants": _constants(constants)})
     _dump(
         directory / "project.ddd.json",
-        {"project": {"name": "Generated", "includes": ["units.ddd.json", "components/*.ddd.json"]}},
+        {"project": {"name": "Generated", "includes": includes}},
     )
     _dump(
         directory / "units.ddd.json",
@@ -215,6 +253,38 @@ def _write(directory: Path, interfaces: Sequence[Sequence[dict[str, Any]]]) -> N
             components / f"c{index:05d}.ddd.json",
             {"component": {"name": f"C{index:05d}", "interface": list(interface)}},
         )
+
+
+def _structures(count: int, members: int) -> list[dict[str, Any]]:
+    """``count`` structures of ``members`` members each, ``S00000`` with ``m00000_0000``, so that
+    no two structures share a member name either - a name ``K00000`` of a constant never
+    matches one."""
+    return [
+        {
+            "type": "struct",
+            "name": f"S{index:05d}",
+            "description": f"generated structure {index}",
+            "members": [
+                {
+                    "name": f"m{index:05d}_{position:04d}",
+                    "member": "value",
+                    "description": f"generated member {position}",
+                    "datatype": "uint8",
+                    "unit": UNITS[position % len(UNITS)],
+                    "conversion": {"kind": "identity"},
+                }
+                for position in range(members)
+            ],
+        }
+        for index in range(count)
+    ]
+
+
+def _constants(count: int) -> list[dict[str, Any]]:
+    return [
+        {"name": f"K{index:05d}", "value": index, "description": f"generated constant {index}"}
+        for index in range(count)
+    ]
 
 
 def _dump(path: Path, data: object) -> None:
@@ -241,6 +311,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--shape", choices=SHAPES, default="many")
     parser.add_argument("--missing-ids", type=_density, default=0.0, metavar="FRACTION")
     parser.add_argument("--unread", type=_density, default=0.0, metavar="FRACTION")
+    parser.add_argument("--types", type=int, default=0, metavar="N", help="structures to write")
+    parser.add_argument(
+        "--members", type=int, default=MEMBERS, metavar="N", help="members of each structure"
+    )
+    parser.add_argument("--constants", type=int, default=0, metavar="N", help="constants to write")
     arguments = parser.parse_args(argv)
     try:
         made = generate(
@@ -249,6 +324,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             arguments.shape,
             missing_ids=arguments.missing_ids,
             unread=arguments.unread,
+            types=arguments.types,
+            members=arguments.members,
+            constants=arguments.constants,
         )
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))

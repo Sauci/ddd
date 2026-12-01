@@ -1936,6 +1936,7 @@ class _Analysis:
         in the same header, which no compiler accepts.
         """
         by_name = dict(ordered)
+        members = self._members_by_name()
         for name in sorted(self._constants):
             entry = self._constants[name]
             refs = by_name.get(name)
@@ -1975,7 +1976,10 @@ class _Analysis:
                     entry.location(),
                     notes=[("type declared here", declared_type.location())],
                 )
-            for holder, position in self._members_named(name):
+            # All of the holders rather than the first: two structures may each have a ``raw``,
+            # and the constant breaks the declaration of both, in one header, so naming one of
+            # them would send the reader back for the next after the first edit.
+            for holder, position in members.get(name, ()):
                 self._bag.add(
                     "name-collision",
                     f"'{name}' is a declared constant and also a member of structure "
@@ -1986,24 +1990,22 @@ class _Analysis:
                     notes=[("member declared here", holder.location(f"members[{position}].name"))],
                 )
 
-    def _members_named(self, name: str) -> list[tuple[LoadedType, int]]:
-        """Every structure member of that name, with its position, in type name order.
+    def _members_by_name(self) -> dict[str, list[tuple[LoadedType, int]]]:
+        """Every structure member's name, with the structure and the position holding it.
 
-        All of them rather than the first: two structures may each have a ``raw``, and the
-        constant breaks the declaration of both, in one header, so naming one of them would
-        send the reader back for the next after the first edit.
+        Built once for the constants' check, in one walk over the structures in type name
+        order, so that a name's holders are listed in that order and a constant is answered by
+        a lookup: asked of every structure for every constant, the check cost constants times
+        members on a project with no finding at all.
         """
-        found: list[tuple[LoadedType, int]] = []
+        index: dict[str, list[tuple[LoadedType, int]]] = {}
         for type_name in sorted(self._types):
-            structure = self._types[type_name].structure
-            if structure is None:
+            holder = self._types[type_name]
+            if holder.structure is None:
                 continue
-            found.extend(
-                (self._types[type_name], position)
-                for position, member in enumerate(structure.members)
-                if member.name == name
-            )
-        return found
+            for position, member in enumerate(holder.structure.members):
+                index.setdefault(member.name, []).append((holder, position))
+        return index
 
     def _check_identity_collisions(
         self, ordered: Sequence[tuple[str, list[DeclarationRef]]]

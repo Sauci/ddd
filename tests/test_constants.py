@@ -36,7 +36,7 @@ from ddd.ir import (
     ResolvedLeaf,
     ResolvedObject,
 )
-from ddd.loading import load_dictionary, load_workspace
+from ddd.loading import LoadedType, load_dictionary, load_workspace
 from ddd.models import Axis, ConstantsFile, Measurement
 
 
@@ -766,6 +766,48 @@ class TestNameChecks:
         assert "'raw' is a declared constant and also a member of structure 'Sensor_t'" in rendered
         assert "member declared here" in rendered
         assert "types.ddd.json#types[0].members[0].name" in rendered
+
+    def test_every_structure_is_read_once_however_many_constants_there_are(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The members are indexed once per analysis, not walked again for each constant.
+
+        A constant against the members of every structure was constants times
+        members: with thousands of each, a clean project paid seconds for no finding.
+        Counted rather than timed, as the number of reads of a type's structure: thirty
+        constants read each of them as often as three do, and a name two structures share
+        still names both, in type name order.
+        """
+        reads = 0
+        structure = LoadedType.structure
+
+        def counting(self: LoadedType) -> object:
+            nonlocal reads
+            reads += 1
+            return structure.fget(self)  # type: ignore[attr-defined]
+
+        monkeypatch.setattr(LoadedType, "structure", property(counting))
+        shared = [struct_type(f"S{n}", value_member("raw"), value_member(f"m{n}")) for n in (1, 0)]
+
+        def analysed(count: int) -> tuple[int, list[str]]:
+            nonlocal reads
+            reads = 0
+            _, bag = run_analysis(
+                tree / str(count),
+                {
+                    "project.ddd.json": project("P", "constants.ddd.json", "types.ddd.json"),
+                    "constants.ddd.json": constants(
+                        constant("raw", 4), *(constant(f"K{n}", n) for n in range(count))
+                    ),
+                    "types.ddd.json": types(*shared),
+                },
+            )
+            return reads, [m for m in messages(bag).splitlines() if "member of structure" in m]
+
+        few, found = analysed(3)
+        many, _ = analysed(30)
+        assert many == few
+        assert [m.split("structure ")[1].split(";")[0] for m in found] == ["'S0'", "'S1'"]
 
 
 def _vocabulary_project(*declarations: dict[str, Any]) -> dict[str, Any]:

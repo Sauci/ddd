@@ -241,3 +241,51 @@ def test_a_refusal_of_generate_is_a_usage_error(
     assert capsys.readouterr().err.splitlines()[-1] == (
         f"generate_project.py: error: {tmp_path} exists already; generate into a new directory"
     )
+
+
+def test_the_types_and_constants_asked_for_are_written_and_add_no_finding(tmp_path: Path) -> None:
+    """A vocabulary beside the declarations, whose names no declaration, member or constant
+    shares: the structures carry the members asked for, and the project is as clean as before."""
+    made = generate(tmp_path / "p", 120, "many", types=6, members=4, constants=5)
+    types = json.loads((tmp_path / "p" / "types.ddd.json").read_text(encoding="utf-8"))["types"]
+    constants = json.loads((tmp_path / "p" / "constants.ddd.json").read_text(encoding="utf-8"))
+    assert (made.types, made.constants) == (6, 5)
+    assert [len(entry["members"]) for entry in types] == [4] * 6
+    assert len(constants["constants"]) == 5
+    names = [member["name"] for entry in types for member in entry["members"]]
+    assert len(set(names)) == 24
+    assert [
+        f"{found.check}: {found.message}" for found in run_project(made.project).bag.sorted
+    ] == []
+
+
+def test_without_types_or_constants_no_file_for_them_is_written(tmp_path: Path) -> None:
+    made = generate(tmp_path / "p", 120, "many")
+    assert (made.types, made.constants) == (0, 0)
+    assert sorted(path.name for path in (tmp_path / "p").iterdir()) == [
+        "components",
+        "project.ddd.json",
+        "units.ddd.json",
+    ]
+
+
+def test_the_command_line_takes_the_types_and_constants(tmp_path: Path) -> None:
+    code = main([str(tmp_path / "p"), "--declarations", "120", "--types", "2", "--constants", "3"])
+    assert code == 0
+    types = json.loads((tmp_path / "p" / "types.ddd.json").read_text(encoding="utf-8"))["types"]
+    assert [len(entry["members"]) for entry in types] == [10, 10]
+    assert (
+        len(json.loads((tmp_path / "p" / "constants.ddd.json").read_text("utf-8"))["constants"])
+        == 3
+    )
+    assert (
+        main([str(tmp_path / "q"), "--declarations", "120", "--types", "1", "--members", "3"]) == 0
+    )
+    written = json.loads((tmp_path / "q" / "types.ddd.json").read_text(encoding="utf-8"))["types"]
+    assert len(written[0]["members"]) == 3
+
+
+@pytest.mark.parametrize("options", [{"types": -1}, {"constants": -1}, {"members": 0}], ids=str)
+def test_a_negative_count_is_refused(tmp_path: Path, options: dict[str, int]) -> None:
+    with pytest.raises(ValueError, match="no fewer than 0 types and constants"):
+        generate(tmp_path / "p", 120, "many", **options)

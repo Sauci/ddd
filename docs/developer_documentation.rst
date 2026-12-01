@@ -1285,6 +1285,14 @@ project half-way through a migration carries, at the density asked for.
 ``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means wherever
 ``docs/superpowers/plans/2026-09-30-gui-large-projects.md`` or the pull request say it, as
 opposed to the clean project the defaults make.
+``--types N`` writes ``N`` structures of ``--members`` members each (ten by default) to a
+``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a ``constants.ddd.json``, both
+included by the project, none by default and so the same bytes as before: the vocabulary of a
+project that mixes a legacy header's constants with many structures, whose names no declaration,
+member or constant shares, so that it adds no finding. The check that compares the constants with
+the members cost the product of the two, which a project of declarations alone cannot show:
+``--declarations 1200 --types 4000 --constants 4000`` is the project the benchmark's ``analysis``
+measure is read on to see it.
 
 The benchmark measuring ``ddd gui`` on what it makes is in two halves, run by hand and never in
 continuous integration - both are slow, and the machine's own, so a shared or variably loaded runner

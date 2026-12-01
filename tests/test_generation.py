@@ -957,6 +957,42 @@ class TestWhatStandsAtATarget:
         assert not null.is_file()
         assert list(tree.iterdir()) == []
 
+    @pytest.mark.parametrize(
+        "posix",
+        [
+            pytest.param(False, id="as the system answers"),
+            pytest.param(True, id="as posix answers"),
+        ],
+    )
+    def test_a_target_under_a_file_is_taken_for_no_file_yet(
+        self, tree: Path, posix: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A path through a regular file - ``a.txt/b.h`` - can be looked at on no system: posix
+        answers that a part of its way is no directory, Windows that the path is not there. Taken
+        for no file yet, it is reported created by a dry run, and a run fails at the file standing
+        where its directory would be, naming the target and leaving that file as it was. The
+        second case gives posix's answer on every system, so that each takes the branch posix
+        takes."""
+        blocker = tree / "a.txt"
+        blocker.write_bytes(b"theirs\n")
+        target = blocker / "b.h"
+        if posix:
+            real = Path.stat
+
+            def answering(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+                if path == target:
+                    raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(path))
+                return real(path, follow_symlinks=follow_symlinks)
+
+            monkeypatch.setattr(Path, "stat", answering)
+        file = GeneratedFile(target, "b\n")
+        assert write([file], dry_run=True) == [WriteResult(target, WriteStatus.CREATED)]
+        with pytest.raises(OSError) as refused:
+            write([file])
+        assert refused.value.filename == str(target)
+        assert blocker.read_bytes() == b"theirs\n"
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
     def test_what_is_no_regular_file_is_written_through_the_file_itself(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1539,17 +1575,44 @@ class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
         assert all(result.status is not WriteStatus.REMOVED for result in results)
         assert theirs.read_text(encoding="utf-8") == "theirs\n"
 
-    def test_a_target_a_climb_leads_to_is_weighed_as_the_file_it_leads_to(self, tree: Path) -> None:
+    ANSWERS: ClassVar[list[Any]] = [
+        pytest.param(False, id="as the system answers"),
+        pytest.param(True, id="as posix answers"),
+    ]
+    """Windows folds a climb before it looks a path up, and finds through the missing part what
+    posix cannot look up there: given posix's answer, every system takes the branch posix takes."""
+
+    @staticmethod
+    def as_posix_answers(monkeypatch: pytest.MonkeyPatch, climb: Path) -> None:
+        """``climb`` not to be looked at as it is typed, as posix answers while a part of its way is
+        not there; whatever else is looked at answers as the system does."""
+        real = Path.stat
+
+        def answering(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            if path == climb:
+                raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(path))
+            return real(path, follow_symlinks=follow_symlinks)
+
+        monkeypatch.setattr(Path, "stat", answering)
+
+    @pytest.mark.parametrize("posix", ANSWERS)
+    def test_a_target_a_climb_leads_to_is_weighed_as_the_file_it_leads_to(
+        self, tree: Path, posix: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Posix cannot look a path up through a part that is not there, though it steps back out
         of one once it is: ``gen/missing/../link/d.json`` was weighed by its spelling, taken for a
         file to create, and written by a stage that made ``gen/missing`` on its way to it - a new
         file renamed over one that held those bytes already. Weighed where it leads, it is that
-        file, found unchanged, and nothing is made (24:M1)."""
+        file, found unchanged, and nothing is made (24:M1). The file is written as the bytes the
+        run renders: written as text, Windows ends its line with ``\\r\\n``, and it holds other
+        bytes."""
         out, elsewhere = self.linked(tree)
         there = elsewhere / "d.json"
-        there.write_text("d\n", encoding="utf-8")
+        there.write_bytes(b"d\n")
         before = there.stat().st_ino
         climb = out / "missing" / ".." / "link" / "d.json"
+        if posix:
+            self.as_posix_answers(monkeypatch, climb)
         assert write([GeneratedFile(climb, "d\n")]) == [WriteResult(climb, WriteStatus.UNCHANGED)]
         assert there.stat().st_ino == before
         assert not (out / "missing").exists()

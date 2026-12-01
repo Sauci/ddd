@@ -430,11 +430,12 @@ The commands
        no severity turns down: the writer's ``float32`` is not offered under a reader's
        enumeration, nor a unit beside a string, nor a ``float64`` under a factor of two where the
        declaration states no limits, nor a dimension taken out of a declaration naming a string
-       type, because the file that writes it would not load. What takes more of the project - the leaves of a structure, a map's axes,
-       a plugin's ``extensions`` - is reported by the next analysis, as it is for a change made by
-       hand. The panel, whose reader chose the value, previews such a change all the same: a
-       sentence above Apply names each declaration that would not load and why, in the words
-       ``ddd check`` files it in, and Apply writes it. A component's page
+       type, because the file that writes it would not load. What takes more of the project -
+       the leaves of a structure, a map's axes, a plugin's ``extensions`` - is reported by the
+       next analysis, as it is for a change made by hand. The panel, whose reader chose the
+       value, previews such a change all the same: a sentence above Apply names each
+       declaration that would not load and why, in the words ``ddd check`` files it in, and
+       Apply writes it. A component's page
        adds a declaration to its interface - a variable
        already declared, carrying the producer's keys where there is one and the
        project's own where there is not, or a new object of one of six kinds - and

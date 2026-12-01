@@ -706,12 +706,14 @@ def _clear(stage: Path) -> None:
     writable first (:func:`_discard`) - or a symbolic link, which is taken away itself and never
     followed: a link a stage's name holds is no stage, and the file it names is nobody's to
     change here. Whatever else stands there is left as it is, and so is what cannot be looked
-    at or taken away. Windows refuses to take a directory away as it refuses a file another
-    handle holds, and a directory taken for a stage was made writable and waited on for every
-    try of a removal before the same failure."""
+    at or taken away - a name no system looks up among it, one holding a NUL that a record edited
+    by hand may give, which the system refuses with a ``ValueError`` rather than an
+    ``OSError``. Windows refuses to take a directory away as it refuses a file another handle
+    holds, and a directory taken for a stage was made writable and waited on for every try of a
+    removal before the same failure."""
     try:
         mode = stage.lstat().st_mode
-    except OSError:
+    except (OSError, ValueError):
         return
     if stat.S_ISLNK(mode):
         with contextlib.suppress(OSError):

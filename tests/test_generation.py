@@ -1429,6 +1429,27 @@ class TestAStageAKilledRunLeftIsTakenAway:
         assert not stage.exists()
         assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h"]
 
+    def test_a_name_no_system_can_look_up_is_passed_over(self, tree: Path) -> None:
+        """A record edited by hand may name a file whose name holds a NUL, which no system looks up:
+        what stands beside it cannot be looked at, and is passed over as a stage the run is refused
+        is. The run ends whole, its record in place; under an artefact the run does not produce,
+        the name is carried over, and the next run meets it again, and ends whole too."""
+        out = tree / "gen"
+        a = GeneratedFile(out / "a.h", "a\n", "c")
+        write([a], manifest=Manifest(out, ["c"]))
+        record = out / MANIFEST_NAME
+        written = json.loads(record.read_text(encoding="utf-8"))
+        written["files"]["b\u0000.h"] = recorded("a2l", "b\n")
+        record.write_text(json.dumps(written), encoding="utf-8")
+        files = [a, GeneratedFile(out / "c.h", "c\n", "c")]
+        assert {result.status for result in write(files, manifest=Manifest(out, ["c"]))} == {
+            WriteStatus.UNCHANGED,
+            WriteStatus.CREATED,
+        }
+        assert "b\u0000.h" in json.loads(record.read_text(encoding="utf-8"))["files"]
+        results = write(files, manifest=Manifest(out, ["c"]))
+        assert {result.status for result in results} == {WriteStatus.UNCHANGED}
+
     def test_a_record_of_the_first_format_names_stages_too(self, tree: Path) -> None:
         """A record a DDD before format 2 kept names files with no digest, and none of them is
         taken back; the stage beside each is DDD's all the same, by its name."""

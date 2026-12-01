@@ -954,6 +954,15 @@ TAKEN_IN_C23 = [
 """Taken by a C23 preprocessor - and ``__has_embed`` by gcc 15 under every dialect - which the
 compilers the suite runs on need not be."""
 
+REFUSED_THOUGH_TAKEN = [
+    pytest.param("??=A", "'?' has no operand before it", id="assertion-by-trigraph"),
+    pytest.param("%:A", "'%' has no operand before it", id="assertion-by-digraph"),
+    pytest.param("A || %:A(B)", "'||' has no operand after it", id="assertion-with-an-answer"),
+]
+"""gcc's assertions, ``#A`` spelled with the trigraph or the digraph of ``#``: an extension gcc
+deprecates and still takes without ``-Wpedantic``, which the reading refuses as the plain ``#`` is
+refused."""
+
 LEFT_TO_THE_COMPILER = [
     pytest.param("A ? B", id="no-colon"),
     pytest.param("A : B", id="no-question-mark"),
@@ -1046,6 +1055,15 @@ class TestAConditionAPreprocessorRefuses:
     @pytest.mark.parametrize("condition", [*TAKEN_CONDITIONS, *TAKEN_WITH_ISO646, *TAKEN_IN_C23])
     def test_what_an_if_takes_is_taken(self, condition: str) -> None:
         assert condition_refusal(condition) is None
+
+    @pytest.mark.parametrize(("condition", "problem"), REFUSED_THOUGH_TAKEN)
+    def test_gcc_s_assertions_are_refused_as_the_hash_sign_is(
+        self, tmp_path: Path, condition: str, problem: str
+    ) -> None:
+        assert condition_refusal(condition) == (
+            f"Value error, a preprocessor refuses this condition: {problem}"
+        )
+        assert any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
 
     @pytest.mark.parametrize("condition", LEFT_TO_THE_COMPILER)
     def test_what_it_does_not_weigh_is_taken_and_left_to_the_compiler(
@@ -1152,8 +1170,11 @@ class TestAConditionAPreprocessorRefuses:
         assert parsed.component.interface[0].condition == "defined(A)"
 
     def test_every_condition_the_examples_and_the_pages_write_is_taken(self) -> None:
+        """The set :func:`written_conditions` finds is held whole, so that a condition added to an
+        example or a page is read here before the set takes it in; the prose examples of the
+        component page are its own examples test's."""
         written = written_conditions()
-        assert {"defined(FEATURE_X)", "defined(FEATURE_Y)"} <= set(written), written
+        assert set(written) == {"defined(FEATURE_X)", "defined(FEATURE_Y)"}, written
         refused = {
             condition: where
             for condition, where in written.items()

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Collection, Sequence
+import sys
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from io import BytesIO, TextIOWrapper
 from pathlib import Path, PurePath
@@ -138,7 +139,7 @@ def parse_json_text(text: str) -> Any:
     same rule, and a file ``ddd check`` refuses is never shown as data or edited as json.
 
     Every refusal is a ``ValueError``: a ``json.JSONDecodeError``, which carries the line and
-    column, for text that is not json at all, and a plain one saying why for the rest.
+    column, for text that is not json at all, and one saying why for the rest.
     """
     try:
         return json.loads(
@@ -160,14 +161,30 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
     dictionary alike - so that the two hooks below apply to both: a dump is as much a file
     somebody may have edited by hand as a description is, and there is no reading under which
     the same duplicated key is a finding in one and the last spelling wins in the other.
+
+    Text that is no json is refused at the line and the column the parser stopped at. What
+    python's reader takes and this reading refuses - a key spelled twice, ``NaN``, a number no
+    double holds - is refused where it is written, which a second parse finds
+    (:func:`_first_refusal`), in the words every reader of :func:`parse_json_text` is given; at
+    the file, where there is no document past it to point into. So is a whole number of more
+    digits than python converts, as ``schema`` and in the loader's own words: no datatype holds
+    it, as SPEC 3 refuses a number past 64 bits, and none of its digits is read to say so.
     """
     try:
         data = parse_json_text(text)
     except json.JSONDecodeError as error:
-        bag.add("json-syntax", error.msg, Location(path, line=error.lineno, column=error.colno))
+        # The byte order mark a file may begin with is read past with the bytes' encoding
+        # (`_text_of`), so one left at the head of the text is a second.
+        message = _TWO_BYTE_ORDER_MARKS if text.startswith("\N{BYTE ORDER MARK}") else error.msg
+        bag.add("json-syntax", message, Location(path, line=error.lineno, column=error.colno))
         return None
     except ValueError as error:
-        bag.add("json-syntax", str(error), Location(path))
+        first = _first_refusal(text)
+        if first is None:
+            bag.add("json-syntax", str(error), Location(path))
+        else:
+            refused, trail = first
+            bag.add(refused.check, refused.reason, Location(path, _pointer(_unwound(trail))))
         return None
 
     if not isinstance(data, dict):
@@ -192,6 +209,16 @@ def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
     return "format" in data and isinstance(data.get("objects"), list)
 
 
+class _RefusedKeyError(ValueError):
+    """A key of an object the reading refuses: a ``ValueError`` to every reader of
+    :func:`parse_json_text`, and the key it is about to the loader's second parse, which places
+    the refusal at that key (:func:`_first_refusal`)."""
+
+    def __init__(self, key: str, reason: str) -> None:
+        super().__init__(reason)
+        self.key = key
+
+
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """Refuse an object that spells the same key twice, which json itself allows.
 
@@ -206,9 +233,151 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
                 f"key '{key}' appears twice in one object; json would silently keep the "
                 f"last spelling, so decide which one stays"
             )
-            raise ValueError(msg)
+            raise _RefusedKeyError(key, msg)
         result[key] = value
     return result
+
+
+_TWO_BYTE_ORDER_MARKS = (
+    "the file starts with two byte order marks, and DDD reads past only one: delete the other"
+)
+"""What the loader says of a file whose text, the byte order mark it may begin with read past,
+begins with another: python's reader named the codec a programmer would decode it with."""
+
+
+def _too_many_digits() -> str:
+    """What the loader says of a whole number of more digits than python converts to an integer,
+    a bound the interpreter is run with (:func:`sys.get_int_max_str_digits`, 4300 by default):
+    its reader refused one with advice to raise the bound, for a number no datatype holds."""
+    return (
+        f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does "
+        "not read; no datatype holds more than 64 bits"
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Refused:
+    """What the second parse holds in place of a value the reading refuses: the check it is
+    refused under, why, and where it came in the order the parse met the refusals."""
+
+    order: int
+    check: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Members:
+    """An object as the second parse holds it: every member it spells, in order - one key
+    spelled twice kept twice, so that nothing under the spelling json would drop is dropped -
+    and the refusal of one of its keys, at that key, where the reading refused one."""
+
+    pairs: list[tuple[str, Any]]
+    refused: tuple[str, _Refused] | None = None
+
+
+class _Holding:
+    """The hooks of the second parse: each wraps the hook the reading itself is made with, and
+    holds the refusal it raises where the value would go, in the order the parse meets them,
+    rather than raising it. So the second parse refuses what the first refused, in its words,
+    and the first refusal it holds is the one the first raised: what :func:`_reject_constant`
+    and :func:`_read_float` raise is held in place of the value, and a
+    :class:`_RefusedKeyError` of :func:`_reject_duplicate_keys` at the key it names.
+
+    The whole numbers are the exception, read here and not by the reading: python's reader
+    converts them itself, and refuses one of more digits than the interpreter converts in its
+    own words, which the loader does not repeat (:func:`_too_many_digits`)."""
+
+    def __init__(self) -> None:
+        self._met = 0
+
+    def _held(self, check: str, reason: str) -> _Refused:
+        self._met += 1
+        return _Refused(self._met, check, reason)
+
+    def _read(self, hook: Callable[[str], float], literal: str) -> float | _Refused:
+        try:
+            return hook(literal)
+        except ValueError as refusal:
+            return self._held("json-syntax", str(refusal))
+
+    def constant(self, name: str) -> float | _Refused:
+        """``NaN``, ``Infinity`` or ``-Infinity``, as :func:`_reject_constant` reads it."""
+        return self._read(_reject_constant, name)
+
+    def number(self, literal: str) -> float | _Refused:
+        """A number with a fraction or an exponent, as :func:`_read_float` reads it."""
+        return self._read(_read_float, literal)
+
+    def whole(self, literal: str) -> int | _Refused:
+        """A whole number, as python's reader reads it. The first parse leaves every one to
+        python, and a hook on every whole number of every document is paid here only, where
+        something was refused."""
+        try:
+            return int(literal)
+        except ValueError:
+            return self._held("schema", _too_many_digits())
+
+    def members(self, pairs: list[tuple[str, Any]]) -> _Members:
+        """An object, as :func:`_reject_duplicate_keys` reads it, every spelling kept."""
+        try:
+            _reject_duplicate_keys(pairs)
+        except _RefusedKeyError as refusal:
+            return _Members(pairs, (refusal.key, self._held("json-syntax", str(refusal))))
+        return _Members(pairs)
+
+
+type _Trail = tuple[int | str, _Trail] | None
+"""The way down to a value, read up from it: its own key or index, then its parent's trail.
+Shared by every value under one place, so that a step down costs one pair however deep it is."""
+
+
+def _refusals(document: Any) -> Iterator[tuple[_Refused, _Trail]]:
+    """Every refusal the second parse held in ``document``, with the way down to it.
+
+    Walked with a stack of its own, not by recursion: the document is as deep as the parse went,
+    which is deeper than python's own stack lets a recursive walk go."""
+    stack: list[tuple[Any, _Trail]] = [(document, None)]
+    while stack:
+        node, trail = stack.pop()
+        if isinstance(node, _Refused):
+            yield node, trail
+        elif isinstance(node, _Members):
+            if node.refused is not None:
+                key, refused = node.refused
+                yield refused, (key, trail)
+            stack.extend((value, (key, trail)) for key, value in node.pairs)
+        elif isinstance(node, list):
+            stack.extend((value, (index, trail)) for index, value in enumerate(node))
+
+
+def _first_refusal(text: str) -> tuple[_Refused, _Trail] | None:
+    """The first thing the reading refuses in ``text``, which :func:`parse_json_text` refused,
+    and the way down to where it is written: found by a second parse that holds each refusal
+    where it meets it rather than raising it (:class:`_Holding`).
+
+    ``None`` where that parse ends before the document does - text past the refusal that is no
+    json, or nested deeper than the parse goes - and there is no document to point into."""
+    holding = _Holding()
+    try:
+        document = json.loads(
+            text,
+            parse_constant=holding.constant,
+            parse_float=holding.number,
+            parse_int=holding.whole,
+            object_pairs_hook=holding.members,
+        )
+    except (ValueError, RecursionError):
+        return None
+    return min(_refusals(document), key=lambda found: found[0].order, default=None)
+
+
+def _unwound(trail: _Trail) -> tuple[int | str, ...]:
+    """The place a trail leads down to, read from the top of the document."""
+    place: list[int | str] = []
+    while trail is not None:
+        step, trail = trail
+        place.append(step)
+    return tuple(reversed(place))
 
 
 def fingerprint(data: bytes) -> str:

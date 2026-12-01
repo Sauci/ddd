@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import codecs
 import json
+import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
@@ -19,7 +21,7 @@ from conftest import (
 )
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, main
-from ddd.diagnostics import DiagnosticBag, Location, Severity, SeverityPolicy
+from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.loading import (
     FileRead,
     _pattern_anchor,
@@ -267,6 +269,304 @@ def test_a_document_too_deep_for_the_parse_is_refused_like_any_other(
     monkeypatch.setattr(json, "loads", giving_up)
     with pytest.raises(ValueError, match="nested too deeply"):
         parse_json_text("[]")
+
+
+def refused_alone(path: Path, text: str) -> Diagnostic:
+    """The one finding the root file ``path`` earns holding ``text``, which it does not load."""
+    path.write_text(text, encoding="utf-8", newline="")
+    bag = DiagnosticBag()
+    assert load_workspace(path, bag) is None
+    (found,) = bag.sorted
+    assert found.location is not None
+    return found
+
+
+class TestARefusalOfTheReaderIsWhereItIsWritten:
+    """6:M4. What python's reader takes and DDD's refuses - a key spelled twice, ``NaN``,
+    ``Infinity``, a number no double holds - was reported at the file alone: a file of a thousand
+    declarations, each with a ``name``, left the reader to find the one spelling it twice, which is
+    the very cost the refusal exists to spare. A second parse that holds each refusal where it
+    meets it, rather than raising, finds the place, and the finding points at it."""
+
+    def test_a_key_spelled_twice_is_refused_at_that_key(self, tree: Path) -> None:
+        declarations = [declare("local", f"X{index}") for index in range(1000)]
+        text = json.dumps(component("A", *declarations), indent=2)
+        twice = text.replace('"name": "X636",', '"name": "X636",\n"name": "Y636",')
+        assert twice != text
+        found = refused_alone(tree / "a.ddd.json", twice)
+        assert (found.check, found.location.pointer) == (
+            "json-syntax",
+            "component.interface[636].definition.name",
+        )
+        assert found.message == (
+            "key 'name' appears twice in one object; json would silently keep the last "
+            "spelling, so decide which one stays"
+        )
+        # A place inside the document, and no line: the pointer is what a reader follows.
+        assert (found.location.line, found.location.column) == (None, None)
+
+    @pytest.mark.parametrize(
+        ("written", "pointer", "reason"),
+        [
+            ('"init": NaN', "init", "'NaN' is not valid json"),
+            ('"limits": {"min": 0, "max": Infinity}', "limits.max", "'Infinity' is not valid json"),
+            (
+                '"limits": {"min": -Infinity, "max": 0}',
+                "limits.min",
+                "'-Infinity' is not valid json",
+            ),
+            ('"init": [0.5, 1e-400]', "init[1]", "'1e-400' is not a number a float holds"),
+        ],
+        ids=["NaN", "Infinity", "-Infinity", "1e-400"],
+    )
+    def test_a_value_the_reader_refuses_is_refused_where_it_is_written(
+        self, tree: Path, written: str, pointer: str, reason: str
+    ) -> None:
+        text = json.dumps(component("B", declare("local", "X", "float32")), indent=2).replace(
+            '"volatile": false', f'"volatile": false, {written}'
+        )
+        found = refused_alone(tree / "b.ddd.json", text)
+        assert (found.check, found.location.pointer) == (
+            "json-syntax",
+            f"component.interface[0].definition.{pointer}",
+        )
+        assert found.message.startswith(reason)
+
+    @pytest.mark.parametrize(
+        ("text", "pointer"),
+        [
+            ('{"component": {"a": {"b": 1, "b": 2}, "c": NaN}}', "component.a.b"),
+            ('{"component": {"a": [NaN], "a": 1}}', "component.a[0]"),
+            ('{"component": {"a": [1], "a": [2, NaN]}}', "component.a[1]"),
+            ('{"component": {"a": 1, "b": 1, "b": 2, "a": 2}}', "component.b"),
+            ("NaN", ""),
+        ],
+        ids=[
+            "an object closes before the value after it is read",
+            "a value read before its object closes, in the spelling json drops",
+            "a value in the spelling json keeps",
+            "the first key to come back, not the first written",
+            "the whole text",
+        ],
+    )
+    def test_the_refusal_placed_is_the_one_the_reader_meets_first(
+        self, tree: Path, text: str, pointer: str
+    ) -> None:
+        """Placed, and worded, as every other reader of the file words it: the second parse
+        meets the refusals in the order the first met the one it raised, so the finding says
+        what ``ddd gui`` and ``ddd id`` say of that file, at the place of the thing it says."""
+        found = refused_alone(tree / "c.ddd.json", text)
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(text)
+        assert (found.check, found.message, found.location.pointer) == (
+            "json-syntax",
+            str(refused.value),
+            pointer,
+        )
+
+    def test_a_refusal_deeper_than_a_walk_by_recursion_goes_is_placed(self, tree: Path) -> None:
+        """Python's reader reads deeper than a python function can recurse - past the thousand
+        levels its stack allows, on every interpreter the suite runs on, as ``test_lsp.py`` has it
+        read a thousand - so the walk down to the refusal keeps a stack of its own."""
+        depth = 1100
+        assert depth > sys.getrecursionlimit()
+        found = refused_alone(tree / "e.ddd.json", "[" * depth + "NaN" + "]" * depth)
+        assert (found.check, found.location.pointer) == ("json-syntax", "[0]" * depth)
+
+    def test_a_refusal_the_second_parse_cannot_place_stays_at_the_file(self, tree: Path) -> None:
+        """Nothing past the refusal was read the first time, and the second parse goes on past
+        it into whatever follows: where that is no json document, there is no place to point at,
+        and the finding is the one it always was."""
+        found = refused_alone(tree / "d.ddd.json", '{"component": {"name": NaN, }}')
+        assert (found.check, found.message) == (
+            "json-syntax",
+            "'NaN' is not valid json; DDD has no representation for it",
+        )
+        assert (found.location.pointer, found.location.line) == ("", None)
+
+    def test_a_refusal_whose_second_parse_gives_up_on_depth_stays_at_the_file(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Past the refusal the text may nest deeper than the parse goes, which is the
+        interpreter's to say: asked for here, on the second parse alone, rather than waited for.
+        The finding is the first parse's, at the file, and no traceback."""
+        reads = []
+        loads = json.loads
+
+        def deeper_the_second_time(*args: Any, **kwargs: Any) -> Any:
+            reads.append(args)
+            if len(reads) > 1:
+                raise RecursionError
+            return loads(*args, **kwargs)
+
+        monkeypatch.setattr(json, "loads", deeper_the_second_time)
+        found = refused_alone(tree / "d.ddd.json", '{"component": {"name": "A", "init": NaN}}')
+        assert len(reads) == 2
+        assert (found.check, found.message) == (
+            "json-syntax",
+            "'NaN' is not valid json; DDD has no representation for it",
+        )
+        assert (found.location.pointer, found.location.line) == ("", None)
+
+    def test_a_key_spelled_twice_in_a_dump_is_refused_at_that_key(self, tree: Path) -> None:
+        """An archived dictionary is read by the same parse, and refused at the same place."""
+        path = tree / "baseline.json"
+        path.write_text('{"format": 1, "name": "P", "name": "Q"}', encoding="utf-8")
+        bag = DiagnosticBag()
+        assert load_dictionary(path, bag) is None
+        (found,) = bag.sorted
+        assert found.location is not None
+        assert (found.check, found.location.pointer) == ("json-syntax", "name")
+        assert found.message.startswith("key 'name' appears twice in one object")
+
+
+class TestASecondByteOrderMark:
+    """6:M3. One byte order mark is read past, as Windows editors write one; a second is left at
+    the head of the text, where python's reader refused it with advice on which codec to decode
+    with, which a reader of a description can do nothing with."""
+
+    def test_two_marks_are_refused_in_the_tools_words(self, tree: Path) -> None:
+        path = tree / "a.ddd.json"
+        document = json.dumps(component("A", declare("local", "X"))).encode()
+        path.write_bytes(codecs.BOM_UTF8 * 2 + document)
+        bag = DiagnosticBag()
+        assert load_workspace(path, bag) is None
+        (found,) = bag.sorted
+        assert found.location is not None
+        assert (found.check, found.location.line, found.location.column) == ("json-syntax", 1, 1)
+        assert found.message == (
+            "the file starts with two byte order marks, and DDD reads past only one: delete "
+            "the other"
+        )
+
+    def test_one_mark_is_read_past(self, tree: Path) -> None:
+        path = tree / "a.ddd.json"
+        document = json.dumps(component("A", declare("local", "X"))).encode()
+        path.write_bytes(codecs.BOM_UTF8 + document)
+        bag = DiagnosticBag(SeverityPolicy.from_strings(["missing-id=ignore"]))
+        assert load_workspace(path, bag) is not None
+        assert checks(bag) == []
+
+
+TOO_MANY_DIGITS: str = (
+    f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does not "
+    "read; no datatype holds more than 64 bits"
+)
+"""What the loader says of a whole number python will not convert from its digits."""
+
+
+class TestAWholeNumberOfMoreDigitsThanPythonReads:
+    """6:M3. python converts at most 4,300 digits to an integer by default, and its reader refused
+    a longer whole number with advice for a programmer: ``json-syntax`` at the file alone. Such a
+    number is past 64 bits, which SPEC 3 refuses as ``schema`` where it is written. It is refused
+    there by the loader, quoting none of its digits, and the file is read no further: no stand-in
+    for the number reaches a model, a block, a plugin or a dump."""
+
+    @pytest.mark.parametrize(
+        ("written", "pointer"),
+        [
+            ('"init": ' + "1" * 5000, "component.interface[0].definition.init"),
+            ('"init": -' + "9" * 5000, "component.interface[0].definition.init"),
+            ('"init": [1, ' + "2" * 5000 + "]", "component.interface[0].definition.init[1]"),
+            (
+                '"extensions": {"pl": {"n": ' + "3" * 5000 + "}}",
+                "component.interface[0].definition.extensions.pl.n",
+            ),
+        ],
+        ids=["an init", "a negative init", "in a list", "in a block"],
+    )
+    def test_it_is_schema_where_it_is_written(self, tree: Path, written: str, pointer: str) -> None:
+        text = json.dumps(component("A", declare("local", "X")), indent=2).replace(
+            '"volatile": false', f'"volatile": false, {written}'
+        )
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.message, found.location.pointer) == (
+            "schema",
+            TOO_MANY_DIGITS,
+            pointer,
+        )
+
+    def test_its_digits_are_not_quoted(self, tree: Path) -> None:
+        text = json.dumps(component("A", declare("local", "X"))).replace(
+            '"volatile": false', '"volatile": false, "init": 7' + "1" * 4999
+        )
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert "71111" not in found.render()
+        assert "set_int_max_str_digits" not in found.render()
+
+    def test_the_bound_it_names_is_the_one_python_runs_with(self, tree: Path) -> None:
+        """The bound is the interpreter's to set - ``PYTHONINTMAXSTRDIGITS`` lowers it to as few
+        as 640 digits - and the sentence names the one the run was refused by."""
+        bound = sys.get_int_max_str_digits()
+        sys.set_int_max_str_digits(640)
+        try:
+            text = json.dumps(component("A", declare("local", "X"))).replace(
+                '"volatile": false', '"volatile": false, "init": ' + "1" * 641
+            )
+            found = refused_alone(tree / "a.ddd.json", text)
+        finally:
+            sys.set_int_max_str_digits(bound)
+        assert found.message.startswith("a whole number of more than 640 digits, ")
+
+    def test_the_file_is_read_no_further(self, tree: Path) -> None:
+        """The cost of refusing it at the parse: another mistake of the same file waits for the
+        next run, as it does behind any refusal of the reader."""
+        text = json.dumps(component("A", declare("local", "X")), indent=2).replace(
+            '"volatile": false', '"volatile": "maybe", "init": ' + "1" * 5000
+        )
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert found.message == TOO_MANY_DIGITS
+
+    def test_an_included_file_holding_one_is_refused_and_the_rest_read(self, tree: Path) -> None:
+        text = json.dumps(component("B", declare("input", "X")), indent=2).replace(
+            '"volatile": false', '"volatile": false, "init": ' + "1" * 5000
+        )
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "X")),
+                "b.ddd.json": text,
+            },
+        )
+        bag = DiagnosticBag(SeverityPolicy.from_strings(["missing-id=ignore"]))
+        workspace = load_workspace(tree / "project.ddd.json", bag)
+        assert workspace is not None
+        assert [loaded.name for loaded in workspace.components] == ["A"]
+        where = "component.interface[0].definition.init"
+        assert [(found.check, found.location) for found in bag.sorted] == [
+            ("schema", Location(resolve_path(tree / "b.ddd.json"), where))
+        ]
+
+    def test_one_of_as_many_digits_as_python_reads_is_left_to_the_models(self, tree: Path) -> None:
+        """At the limit the number is read, and the model that reads it refuses it as past 64
+        bits, as it refuses any such number: the loader's own sentence is for what python will
+        not read."""
+        limit = sys.get_int_max_str_digits()
+        text = json.dumps(component("A", declare("local", "X"))).replace(
+            '"volatile": false', '"volatile": false, "init": ' + "1" * limit
+        )
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.location.pointer) == (
+            "schema",
+            "component.interface[0].definition.init",
+        )
+        assert "does not fit 64 bits" in found.message
+
+    def test_a_dump_holding_one_is_refused_where_it_holds_it(self, tree: Path) -> None:
+        """An archived dictionary shares the description's parse, and so its rule: refused at
+        the number, rather than loaded with any stand-in for it."""
+        path = tree / "baseline.json"
+        path.write_text('{"format": 1, "objects": [{"bits": ' + "1" * 5000 + "}]}")
+        bag = DiagnosticBag()
+        assert load_dictionary(path, bag) is None
+        (found,) = bag.sorted
+        assert found.location is not None
+        assert (found.check, found.message, found.location.pointer) == (
+            "schema",
+            TOO_MANY_DIGITS,
+            "objects[0].bits",
+        )
 
 
 def test_unknown_top_level_key(tree: Path) -> None:

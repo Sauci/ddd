@@ -40,6 +40,7 @@ from pydantic import BaseModel, ValidationError
 from conftest import DEMO
 from ddd import __version__
 from ddd import file_names as file_names_module
+from ddd import loading as loading_module
 from ddd import object_values as object_values_module
 from ddd import pointers as pointers_module
 from ddd import type_plans as type_plans_module
@@ -10081,7 +10082,7 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
             "written (`json-syntax`) as `NaN` is, because the reader would otherwise take it for "
             "the zero it rounds to before this rule saw it; a zero in any spelling is kept.",
             "and a number whose digits are not zero but which the parser reads as zero, such as "
-            "`1e-400`, is refused by name (`json-syntax`).",
+            "`1e-400`, is refused by name where it is written (`json-syntax`).",
         ):
             assert sentence in self.SPEC_TEXT, sentence
 
@@ -10120,6 +10121,100 @@ class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
             "Nor is a bracketed run of more digits than an index can need "
             "(:data:`~ddd.pointers.INDEX_DIGITS`) one: it is text"
         ) in ordered
+
+
+class TestEveryHomeSaysWhereTheReaderRefuses:
+    """6:M3 and 6:M4: what python's reader takes and DDD's refuses is refused where it is
+    written, a second byte order mark in DDD's words, and a whole number of more digits than
+    python converts as ``schema`` at the number, nothing else of its file read."""
+
+    SPEC_TEXT = flattened(SPEC)
+
+    def test_spec_3_points_at_what_it_refuses(self) -> None:
+        for claim in (
+            "the file is refused (`json-syntax`) rather than read with the surviving value, the "
+            "finding pointing at the key that is repeated.",
+            "A file that is not valid UTF-8, that begins with a second byte order mark, or whose "
+            "nesting exceeds the depth the parser accepts, is refused the same way",
+            "So is a file spelling `NaN` or `Infinity`, which JSON does not define, the finding "
+            "pointing at the value;",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_spec_3_refuses_a_number_of_more_digits_than_the_parser_converts(self) -> None:
+        for claim in (
+            "A whole number of more digits than the parser converts (4300 by default) is refused "
+            "as `schema` where it is written, wherever it stands: no datatype holds it",
+            "Nothing else of its file is read either, so the file's other findings wait for the "
+            "next run.",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_the_file_format_page_says_it(self) -> None:
+        page = flattened(PAGES["docs/file_formats/index.rst"])
+        for claim in (
+            "``NaN``, ``Infinity`` and ``-Infinity``, which python's json reader would otherwise "
+            "accept, are refused where they are written:",
+            "An object that spells one key twice is refused at that key, since json would keep "
+            "the last spelling in silence where a reader sees the first.",
+            "A whole number of more digits than python converts, 4300 by default, is ``schema`` "
+            "where it is written, since no datatype holds it, and nothing else of its file is "
+            "read.",
+            "A second mark after it is no json, and is refused at the start of the file.",
+        ):
+            assert claim in page, claim
+
+    def test_the_check_reference_says_it(self) -> None:
+        page = flattened(PAGES["docs/consistency_checks.rst"])
+        for claim in (
+            "A finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key "
+            "or the value it refuses as well. One about text that is no json at all carries a "
+            "line and a column instead, the place the parser stopped at, because there is no "
+            "document to give a pointer into:",
+            "or it is json DDD refuses: an object spelling one key twice, ``NaN``, ``Infinity``, "
+            "a number no double holds, or a second byte order mark. The finding carries the line "
+            "and the column the parser stopped at, or the pointer of the key or the value it "
+            "refuses.",
+            "and on a whole number of more digits than python converts, at the number, the rest "
+            "of its file not read.",
+        ):
+            assert claim in page, claim
+
+    def test_the_data_contracts_page_shows_where_an_infinity_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's transcript is an illustration, which the transcripts do not run: run here,
+        over a file holding ``Infinity`` as a limit, as its comment says."""
+        page = PAGES["docs/data_contracts.rst"]
+        assert "so the loader refuses them explicitly, where they are written, before" in (
+            flattened(page)
+        )
+        shown = next(line.strip() for line in page.splitlines() if "infinity.ddd.json#" in line)
+        declaration = {
+            "scope": "local",
+            "definition": {
+                "kind": "measurement",
+                "name": "X",
+                "datatype": "float32",
+                "volatile": False,
+                "limits": {"min": 0, "max": "@@"},
+            },
+        }
+        text = json.dumps({"component": {"name": "A", "interface": [declaration]}})
+        (tmp_path / "infinity.ddd.json").write_text(text.replace('"@@"', "Infinity"))
+        monkeypatch.chdir(tmp_path)
+        assert main(["check", "infinity.ddd.json"]) == 1
+        assert capsys.readouterr().err.splitlines()[0] == shown
+
+    def test_the_loader_says_it(self) -> None:
+        said = flattened(loading_module._parse_json.__doc__ or "")
+        for claim in (
+            "is refused where it is written, which a second parse finds (:func:`_first_refusal`), "
+            "in the words every reader of :func:`parse_json_text` is given;",
+            "So is a whole number of more digits than python converts, as ``schema`` and in the "
+            "loader's own words:",
+        ):
+            assert claim in said, claim
 
 
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:

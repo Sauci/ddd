@@ -208,13 +208,18 @@ and parsers generally resolve the duplication silently in favour of the last spe
 the value the author reads first is not the value a tool would use, and in a grown
 description file such a divergence is costly to locate. A key **must not** be
 repeated inside one object; the file is refused (`json-syntax`) rather than read with the
-surviving value. A file that is not valid UTF-8, or whose nesting exceeds the depth the
+surviving value, the finding pointing at the key that is repeated. A file that is not valid
+UTF-8, that begins with a second byte order mark, or whose nesting exceeds the depth the
 parser accepts, is refused the same way (`json-syntax`). So is a file spelling `NaN` or
-`Infinity`, which JSON does not define; a number too large for the parser's floating point,
-such as `1e400`, reads as infinity and is refused as `schema` where it is written, and a
-number whose digits are not zero but which the parser reads as zero, such as `1e-400`, is refused
-by name (`json-syntax`). A file
-whose top level is not an object is `file-kind`. Unknown keys are rejected, with one
+`Infinity`, which JSON does not define, the finding pointing at the value; a number too large
+for the parser's floating point, such as `1e400`, reads as infinity and is refused as `schema`
+where it is written, and a number whose digits are not zero but which the parser reads as zero,
+such as `1e-400`, is refused by name where it is written (`json-syntax`). A whole number of
+more digits than the parser converts (4300 by default) is refused as `schema` where it is
+written, wherever it stands: no datatype holds it ([section 3.3](#33-data-object-definition)),
+and none of its digits is read. Nothing else of its file is read either, so the file's other
+findings wait for the next run.
+A file whose top level is not an object is `file-kind`. Unknown keys are rejected, with one
 exception: a top level `$schema` key **shall** be accepted and ignored, because it is the
 standard way an editor binds a JSON file to its schema and thereby turns the published
 contract into completion, hover documentation and validation while typing. The key carries

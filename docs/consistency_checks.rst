@@ -83,8 +83,9 @@ the working directory when it lies below it, followed by ``#`` and a dotted json
 the document. The pointer is what makes a finding actionable in a project of a hundred
 components - ``component.interface[0]`` is the first entry of the ``interface`` array,
 and ``component.interface[0].definition`` narrows it further to the definition object inside
-it. A finding about the file as a whole rather than about a place inside it carries a line and
-a column instead, because for a file that does not parse there is no pointer to give:
+it. A finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key or the
+value it refuses as well. One about text that is no json at all carries a line and a column
+instead, the place the parser stopped at, because there is no document to give a pointer into:
 
 .. code-block:: text
 
@@ -327,7 +328,10 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``json-syntax``
      - error (fixed)
      - a description file is not valid json, is nested too deeply to read, or is not valid
-       utf-8. The finding carries the line and the column the parser stopped at.
+       utf-8; or it is json DDD refuses: an object spelling one key twice, ``NaN``,
+       ``Infinity``, a number no double holds, or a second byte order mark. The finding carries
+       the line and the column the parser stopped at, or the pointer of the key or the value it
+       refuses.
    * - ``file-kind``
      - error (fixed)
      - the top level of the document is not a json object, or names none of the description
@@ -344,7 +348,9 @@ or an a2l file that does not do what the description says - or that does not com
      - the document does not match the DDD contract: a missing or unknown key, a value of the
        wrong type, a datatype that does not exist, a shape or a nesting beyond what DDD
        carries. One finding per violated constraint, each pointing at the offending key. It
-       also fires on an archived dictionary written by a newer DDD than the one reading it.
+       also fires on an archived dictionary written by a newer DDD than the one reading it, and
+       on a whole number of more digits than python converts, at the number, the rest of its
+       file not read.
        It is also what refuses a string conversion on anything but a one dimensional byte
        array, or beside a unit, limits or a display format.
    * - ``include-cycle``

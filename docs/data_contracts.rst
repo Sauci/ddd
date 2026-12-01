@@ -137,13 +137,13 @@ refused if it is infinite or NaN. Neither survives the trip to an output, since 
 literal and no a2l number for either, and NaN is actively dangerous on the way there: every
 comparison against it is false, so a NaN limit passes every range check in silence instead
 of failing one. Python's json reader accepts ``NaN``, ``Infinity`` and ``-Infinity`` even
-though json itself does not, so the loader refuses them explicitly, before pydantic ever
-sees the document:
+though json itself does not, so the loader refuses them explicitly, where they are written,
+before pydantic ever sees the document:
 
 .. code-block:: text
 
-   $ ddd check infinity.ddd.json  # a file whose json holds Infinity
-   infinity.ddd.json: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
+   $ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
+   infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
    1 error
 
 Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and

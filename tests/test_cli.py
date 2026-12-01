@@ -4168,6 +4168,28 @@ class TestAClosedPipe:
         assert main(["schema", "component"]) == EXIT_OK
         assert capsys.readouterr().err == ""
 
+    def test_a_system_with_no_null_device_still_gets_its_streams_back(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A sandbox with no ``/dev/null`` refuses the null device the streams are pointed at:
+        what they still hold stays where they point, and the run ends at its code with the very
+        streams it was handed given back. The refusal escaped ``main``, which left the streams it
+        watched in place of those."""
+        opened = os.open
+
+        def refused(path: Any, flags: int, *rest: Any, **keywords: Any) -> int:
+            if path == os.devnull:
+                raise FileNotFoundError(errno.ENOENT, "No such file or directory", path)
+            return opened(path, flags, *rest, **keywords)
+
+        stdout, stderr = self._Closed(), sys.stderr
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr(os, "open", refused)
+        assert main(["schema", "component"]) == EXIT_OK
+        assert sys.stdout is stdout
+        assert sys.stderr is stderr
+        assert capsys.readouterr().err == ""
+
 
 def _from_these_sources() -> dict[str, str]:
     """The environment of a ``python -m ddd`` that runs the sources this suite tests, whatever

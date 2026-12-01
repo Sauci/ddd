@@ -223,17 +223,34 @@ def _watching() -> Iterator[tuple[_Watched, _Watched]]:
     try:
         yield watched
     finally:
-        for watch in watched:
-            with contextlib.suppress(OSError, ValueError):
-                watch.flush()
-        if any(watch.lost_its_reader for watch in watched):
-            null = os.open(os.devnull, os.O_WRONLY)
-            for stream in given:
-                # A stream with no descriptor - `None`, a test's capture - has none to point.
-                with contextlib.suppress(AttributeError, OSError, ValueError):
-                    os.dup2(null, stream.fileno())
-            os.close(null)
-        sys.stdout, sys.stderr = given
+        try:
+            for watch in watched:
+                with contextlib.suppress(OSError, ValueError):
+                    watch.flush()
+            if any(watch.lost_its_reader for watch in watched):
+                _point_at_the_null_device(given)
+        finally:
+            sys.stdout, sys.stderr = given
+
+
+def _point_at_the_null_device(streams: Sequence[Any]) -> None:
+    """Point each of ``streams`` at the null device, so that what it still holds goes nowhere as
+    the interpreter ends (:func:`_watching`).
+
+    A system with no null device to open - a sandbox without ``/dev/null`` - leaves them where
+    they point, and what they still hold may fail as the interpreter ends, as it did before the
+    run pointed them anywhere. Its refusal escaped :func:`main` from the block that gives the
+    streams back, which then kept the streams it watched in place of those it was handed.
+    """
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+    except OSError:
+        return
+    for stream in streams:
+        # A stream with no descriptor - `None`, a test's capture - has none to point.
+        with contextlib.suppress(AttributeError, OSError, ValueError):
+            os.dup2(null, stream.fileno())
+    os.close(null)
 
 
 def _flush(*streams: _Watched) -> None:

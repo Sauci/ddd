@@ -205,9 +205,10 @@ runs under the same writer as the built-in artefacts, so two artefacts claiming 
 refused exactly as between the c and the a2l backends. The files of a plugin's artefact are
 recorded in the output directory's manifest under the plugin's name, the one ``ddd generate``
 takes, whatever its backend's own ``name`` says: a backend that calls itself ``c`` keeps nothing
-under ``c``, and a run that produces the plugin removes none of the c sources. ``all`` runs them after the built-in
-pair, in the order the project names the plugins, so a build gets a plugin's artefact without
-naming it; ``ddd_generate`` names the plugins with ``PLUGINS`` (see :doc:`build_integration`).
+under ``c``, and a run that produces the plugin removes none of the c sources. ``all`` runs
+them after the built-in pair, in the order the project names the plugins, so a build gets a
+plugin's artefact without naming it; ``ddd_generate`` names the plugins with ``PLUGINS`` (see
+:doc:`build_integration`).
 
 Both returns are checked where they are made: ``backend`` returns a backend - a ``name`` that
 is a string and a callable ``generate`` - and ``generate`` returns a list of

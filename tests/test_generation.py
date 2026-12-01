@@ -964,9 +964,10 @@ class TestWhatStandsAtATarget:
         as a fifo, whose resolution leads to a name that is not there: weighed where it leads,
         it is a file to create, and the reader of the pipe gets nothing. Only a target that
         cannot be looked at as typed is weighed where it leads, and one that can is weighed as it
-        stands, written through where it is no regular file (19:M9, 24:M1). A link whose own look
-        reports a fifo stands for it here, on every system, leading to a regular file, so that a
-        stage made beside where it leads and renamed over it would show."""
+        stands, written through where it is no regular file (19:M9, 24:M1). A link that a followed
+        look reports as a fifo, and a look that does not follow reports as the link it is - the
+        system's two answers for ``/dev/fd/N`` - stands for it here, on every system, leading to a
+        regular file, so that a stage made beside where it leads and renamed over it would show."""
         real_file = tree / "real.txt"
         real_file.write_bytes(b"old\n")
         link = tree / "fd"
@@ -976,7 +977,7 @@ class TestWhatStandsAtATarget:
 
         def a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
             found = real(path, follow_symlinks=follow_symlinks)
-            if path != link:
+            if path != link or not follow_symlinks:
                 return found
             return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
 

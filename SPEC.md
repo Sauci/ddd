@@ -345,12 +345,15 @@ Each declaration contains:
   either side of every binary operator, no two operands stand side by side, `defined` takes
   one identifier, bare or in parentheses, every token outside a macro's arguments is one an
   `#if` expression holds, and no character constant, string literal or header name is left
-  open. DDD expands no macro, so an identifier is an operand and one followed by `(` the
-  call of a function-like macro, whose arguments may be any tokens that balance their
-  parentheses; a character constant and `__has_include(<x.h>)` are taken as written. The
-  condition is read as written and with its trigraphs replaced, as a build reads one or the
-  other, and refused only where neither reading is an expression. A condition consisting only
-  of whitespace counts as no condition.
+  open. DDD expands no macro of the build's, so an identifier is an operand and one followed
+  by `(` the call of a function-like macro, whose arguments may be any tokens that balance
+  their parentheses; a character constant and `__has_include(<x.h>)` are taken as written.
+  The words `<iso646.h>` defines as operators - `and`, `or`, `not`, `bitand`, `bitor`, `xor`,
+  `compl`, `not_eq` and the assignments `and_eq`, `or_eq` and `xor_eq` - are read as those
+  operators too, except as the identifier `defined` takes. A build reads trigraphs or does not
+  and includes `<iso646.h>` or does not, so the condition is read as written, with its
+  trigraphs replaced, with those words as operators and with both, and refused only where no
+  reading is an expression. A condition consisting only of whitespace counts as no condition.
 - `"definition"` (required): a definition object
   ([section 3.3](#33-data-object-definition)).
 

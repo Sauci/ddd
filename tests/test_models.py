@@ -842,9 +842,11 @@ REFUSED_CONDITIONS = [
     pytest.param("F(1) 'a'", "an operator is missing before ''a''", id="call-then-character"),
     pytest.param("A !B", "an operator is missing before '!'", id="operand-then-not"),
     pytest.param("A ~B", "an operator is missing before '~'", id="operand-then-tilde"),
-    pytest.param(
-        "defined(A) and defined(B)", "an operator is missing before 'and'", id="iso646-and"
-    ),
+    pytest.param("A not B", "an operator is missing before 'not'", id="iso646-not-between"),
+    pytest.param("defined(A) and", "an operator is missing before 'and'", id="iso646-trailing-and"),
+    pytest.param("A and_eq B", "an operator is missing before 'and_eq'", id="iso646-and-eq"),
+    pytest.param("A or_eq B", "an operator is missing before 'or_eq'", id="iso646-or-eq"),
+    pytest.param("A xor_eq B", "an operator is missing before 'xor_eq'", id="iso646-xor-eq"),
     # Every token outside a macro's arguments one an #if expression holds.
     pytest.param("A = 1", "'=' is not valid in an '#if' expression", id="assignment"),
     pytest.param("A++ > 0", "'++' is not valid in an '#if' expression", id="increment"),
@@ -872,7 +874,7 @@ REFUSED_CONDITIONS = [
     pytest.param("A ??= B", "'?' has no operand after it", id="trigraph-either-way"),
 ]
 """Each with the problem its refusal names, and each one gcc refuses whether it reads trigraphs or
-not."""
+not, and whether ``<iso646.h>`` is included or not."""
 
 TAKEN_CONDITIONS = [
     pytest.param("defined(FEATURE_X)", id="defined"),
@@ -902,6 +904,7 @@ TAKEN_CONDITIONS = [
     pytest.param('__has_include("a\\")', id="quoted-header-backslash"),
     pytest.param("__has_include_next(<a'b.h>)", id="has-include-next"),
     pytest.param("defined(defined)", id="defined-defined"),
+    pytest.param("and_eq", id="iso646-word-unread"),
     pytest.param("$A || caf\\u00e9 || caf\\U000000e9 || café", id="identifiers"),
     pytest.param("A ??! B", id="trigraph-bar"),
     pytest.param("A ??' B && ??-A", id="trigraph-caret-tilde"),
@@ -909,9 +912,37 @@ TAKEN_CONDITIONS = [
     pytest.param("F(??()", id="trigraph-bracket"),
     pytest.param("F(??))", id="trigraph-closing-bracket"),
     pytest.param("'??/' != 0", id="trigraph-unread"),
+    pytest.param("A ??! and_eq", id="trigraph-read-iso646-word-unread"),
 ]
 """Each one gcc takes under ``-std=c11``, which reads trigraphs, or ``-std=gnu11``, which does
 not."""
+
+TAKEN_WITH_ISO646 = [
+    pytest.param("defined(A) and defined(B)", id="iso646-and"),
+    pytest.param("A or B and not C", id="iso646-or-and-not"),
+    pytest.param("compl A bitand B bitor C xor D not_eq E", id="iso646-the-rest"),
+    pytest.param("defined(and) and defined or", id="iso646-names-defined-takes"),
+    pytest.param("A and (__has_include(<a'b.h>))", id="iso646-opens-no-arguments"),
+    pytest.param("A ??! B and not C", id="iso646-and-trigraphs"),
+    pytest.param("'??/' != 0 and A", id="iso646-without-trigraphs"),
+]
+"""Each one gcc takes under ``-std=c11`` or ``-std=gnu11`` with ``<iso646.h>`` included, and
+refuses without it: taken through the reading of its words as the operators they stand for."""
+
+ISO646_WORDS = [
+    "and",
+    "and_eq",
+    "bitand",
+    "bitor",
+    "compl",
+    "not",
+    "not_eq",
+    "or",
+    "or_eq",
+    "xor",
+    "xor_eq",
+]
+"""The eleven macros C95's ``<iso646.h>`` defines."""
 
 TAKEN_IN_C23 = [
     pytest.param("u8'A' == 65", id="u8"),
@@ -940,15 +971,19 @@ def condition_refusal(condition: str) -> str | None:
     return None
 
 
-def preprocessor_takes(directory: Path, condition: str, dialect: str) -> bool:
+def preprocessor_takes(
+    directory: Path, condition: str, dialect: str, *, iso646: bool = False
+) -> bool:
     """Whether gcc's preprocessor, under ``-std=<dialect>``, takes ``condition`` where the
     example templates write one: behind ``#if``, a declaration on the line after it, and in the
-    trailer."""
+    trailer - with ``<iso646.h>`` included before it when ``iso646`` is set."""
     gcc = shutil.which("gcc")
     assert gcc, "no gcc on the path: what a preprocessor takes is proved by running one"
     unit = directory / f"{dialect}.c"
+    included = "#include <iso646.h>\n" if iso646 else ""
     unit.write_text(
-        f"{PREPROCESSOR_PRELUDE}#if {condition}\nextern int Value;\n#endif /* {condition} */\n",
+        f"{PREPROCESSOR_PRELUDE}{included}#if {condition}\nextern int Value;\n"
+        f"#endif /* {condition} */\n",
         encoding="utf-8",
         newline="\n",
     )
@@ -1004,7 +1039,7 @@ class TestAConditionAPreprocessorRefuses:
             f"Value error, a preprocessor refuses this condition: {problem}"
         )
 
-    @pytest.mark.parametrize("condition", [*TAKEN_CONDITIONS, *TAKEN_IN_C23])
+    @pytest.mark.parametrize("condition", [*TAKEN_CONDITIONS, *TAKEN_WITH_ISO646, *TAKEN_IN_C23])
     def test_what_an_if_takes_is_taken(self, condition: str) -> None:
         assert condition_refusal(condition) is None
 
@@ -1021,11 +1056,40 @@ class TestAConditionAPreprocessorRefuses:
     )
     def test_a_preprocessor_refuses_each_refused_one(self, tmp_path: Path, condition: str) -> None:
         for dialect in ("c11", "gnu11"):
-            assert not preprocessor_takes(tmp_path, condition, dialect), dialect
+            for iso646 in (False, True):
+                assert not preprocessor_takes(tmp_path, condition, dialect, iso646=iso646), (
+                    dialect,
+                    iso646,
+                )
 
     @pytest.mark.parametrize("condition", TAKEN_CONDITIONS)
     def test_a_preprocessor_takes_each_taken_one(self, tmp_path: Path, condition: str) -> None:
         assert any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    @pytest.mark.parametrize("condition", TAKEN_WITH_ISO646)
+    def test_a_preprocessor_takes_each_iso646_one_with_the_header_alone(
+        self, tmp_path: Path, condition: str
+    ) -> None:
+        assert any(
+            preprocessor_takes(tmp_path, condition, d, iso646=True) for d in ("c11", "gnu11")
+        )
+        assert not any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    def test_the_iso646_words_are_the_operators_the_header_defines(self, tmp_path: Path) -> None:
+        """The eleven, expanded by gcc with ``<iso646.h>`` included, against the reading's."""
+        gcc = shutil.which("gcc")
+        assert gcc, "no gcc on the path: what a header defines is proved by running gcc on it"
+        unit = tmp_path / "iso646.c"
+        unit.write_text(
+            "#include <iso646.h>\n" + " ".join(ISO646_WORDS) + "\n", encoding="utf-8", newline="\n"
+        )
+        done = subprocess.run(
+            [gcc, "-E", "-P", "-std=c11", str(unit)], capture_output=True, text=True, check=False
+        )
+        assert set(component_module._ISO646) == set(ISO646_WORDS)
+        read = " ".join(component_module._ISO646[word] for word in ISO646_WORDS)
+        assert read == "&& &= & | ~ ! != || |= ^ ^="
+        assert done.stdout.split() == read.split()
 
     def test_the_trigraphs_are_the_ones_a_preprocessor_replaces(self, tmp_path: Path) -> None:
         """Each of the nine, read by gcc under ``-std=c11`` in a string literal, where nothing

@@ -69,6 +69,22 @@ _HEADER_OPERATORS: Final = frozenset({"__has_include", "__has_include_next", "__
 """The operators whose parenthesis holds a header name, which runs to its ``>`` or its closing
 ``"`` whatever it holds between."""
 
+_ISO646: Final = {
+    "and": "&&",
+    "and_eq": "&=",
+    "bitand": "&",
+    "bitor": "|",
+    "compl": "~",
+    "not": "!",
+    "not_eq": "!=",
+    "or": "||",
+    "or_eq": "|=",
+    "xor": "^",
+    "xor_eq": "^=",
+}
+"""The operator ``<iso646.h>`` defines each of these words to, which a build including it reads in
+its place - the three assignments among them operators no ``#if`` takes."""
+
 _UNARY: Final = frozenset({"+", "-", "~", "!"})
 _BINARY: Final = frozenset(
     {"*", "/", "%", "+", "-", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&", "^", "|"}
@@ -86,15 +102,18 @@ class _Token(NamedTuple):
 
 _OPEN: Final = _Token("punctuator", "(")
 _CLOSE: Final = _Token("punctuator", ")")
+_DEFINED: Final = _Token("identifier", "defined")
 
 
-def _tokens(text: str) -> tuple[list[_Token], str | None]:
+def _tokens(text: str, *, iso646: bool) -> tuple[list[_Token], str | None]:
     """The tokens of ``text``, up to a quote or a header name nothing closes, which no
     preprocessor reads past: the problem then, beside the tokens before it.
 
     A header name is read where a preprocessor reads one, in the parenthesis of
     ``__has_include`` and its kin, but not in a macro's arguments - any other identifier's
-    parenthesis - which are read as the rest of the line is.
+    parenthesis - which are read as the rest of the line is. With ``iso646``, a word
+    ``<iso646.h>`` defines is the operator it stands for, and so opens no macro's arguments,
+    but where it is the identifier ``defined`` takes, which no macro replaces.
     """
     tokens: list[_Token] = []
     arguments = 0
@@ -123,6 +142,13 @@ def _tokens(text: str) -> tuple[list[_Token], str | None]:
         if token.kind == "punctuator" and token.spelling in {"'", '"'}:
             literal = "a character constant" if token.spelling == "'" else "a string literal"
             return tokens, f"{literal} is never closed"
+        if (
+            iso646
+            and token.spelling in _ISO646
+            and tokens[-1:] != [_DEFINED]
+            and tokens[-2:] != [_DEFINED, _OPEN]
+        ):
+            token = _Token("punctuator", _ISO646[token.spelling])
         if token == _OPEN and (
             arguments
             or (
@@ -163,19 +189,20 @@ def _after_call(tokens: list[_Token], at: int) -> int | None:
     return None
 
 
-def _expression_problem(text: str) -> str | None:
+def _expression_problem(text: str, *, iso646: bool) -> str | None:
     """What a preprocessor refuses in ``text``, read as written, or ``None``.
 
     A small reading rather than a grammar: the parentheses balance, an operand stands at either
     end and on either side of every binary operator, ``defined`` takes one identifier, no two
     operands stand side by side, every token outside a macro's arguments is one an ``#if``
-    expression holds, and nothing is left open. No macro is expanded, so an identifier is an
-    operand, as it is to a preprocessor that defines no macro of its name, and one followed by
-    ``(`` is a function-like macro's call. What it does not weigh - a ``?`` without its ``:``,
-    a number no integer constant spells, as ``1e5`` or ``08``, an empty character constant, the
-    call of a name no build defines - a compiler still stops on.
+    expression holds, and nothing is left open. No macro is expanded - but, with ``iso646``, the
+    words of ``<iso646.h>`` - so an identifier is an operand, as it is to a preprocessor that
+    defines no macro of its name, and one followed by ``(`` is a function-like macro's call.
+    What it does not weigh - a ``?`` without its ``:``, a number no integer constant spells, as
+    ``1e5`` or ``08``, an empty character constant, the call of a name no build defines - a
+    compiler still stops on.
     """
-    tokens, problem = _tokens(text)
+    tokens, problem = _tokens(text, iso646=iso646)
     if problem is not None:
         return problem
     opened = 0
@@ -230,14 +257,19 @@ def _expression_problem(text: str) -> str | None:
 def _condition_problem(condition: str) -> str | None:
     """What a preprocessor refuses in ``condition``, or ``None`` if it is an expression.
 
-    A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do not - so the
-    condition is read both ways and refused only where neither reading is an expression:
-    ``A ??! B`` is ``A | B`` to the one, and ``'??/'`` a character constant to the other. The
-    problem said is the one of the condition as written.
+    A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do not - and
+    includes ``<iso646.h>`` or does not, so the condition is read in all four ways and refused
+    only where no reading is an expression: ``A ??! B`` is ``A | B`` to a build reading
+    trigraphs, ``'??/'`` a character constant to one reading none, and ``A and B`` is
+    ``A && B`` to one including the header. The problem said is the one of the condition as
+    written.
     """
-    problem = _expression_problem(condition)
+    problem = _expression_problem(condition, iso646=False)
     translated = _TRIGRAPH.sub(lambda match: _TRIGRAPHS[match[1]], condition)
-    if problem is not None and _expression_problem(translated) is None:
+    readings = ((condition, True), (translated, False), (translated, True))
+    if problem is not None and any(
+        _expression_problem(text, iso646=iso646) is None for text, iso646 in readings
+    ):
         return None
     return problem
 
@@ -267,7 +299,8 @@ class Declaration(BaseModel):
     ``defined`` takes one identifier and no two operands stand side by side. No macro is
     expanded, so an identifier is an operand and one followed by ``(`` the call of a
     function-like macro, and a character constant and ``__has_include(<x.h>)`` are taken as
-    written.
+    written; ``and``, ``or``, ``not`` and the other words ``<iso646.h>`` defines as operators
+    are read as words and as those operators, as a build may include it or not.
     """
 
     definition: AnyDataObject

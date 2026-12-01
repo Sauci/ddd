@@ -344,13 +344,17 @@ in a generated header, at a line nobody wrote: parentheses that do not balance, 
 missing an operand on either side, ``defined`` without its one identifier, two operands with
 nothing between them, as in the last line above, a quote or a header name left open, or,
 outside a macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a string.
-DDD expands no macro: an identifier is an operand, ``FEATURE(2)`` is the call of a
-function-like macro whose arguments may be anything that balances its parentheses, and a
-character constant and ``__has_include(<sensor.h>)`` are taken as written. A macro standing
-for an operator, as ``and`` does once ``<iso646.h>`` is included, is read as the operand it is
-spelled like, so ``defined(A) and defined(B)`` is refused: write ``&&``. A trigraph is read
-both ways, replaced and as written, since a build reads trigraphs or does not, and the
-condition is taken if either reading is an expression.
+DDD expands no macro of the build's: an identifier is an operand, ``FEATURE(2)`` is the call of
+a function-like macro whose arguments may be anything that balances its parentheses, and a
+character constant and ``__has_include(<sensor.h>)`` are taken as written. The words
+``<iso646.h>`` defines as operators - ``and``, ``or``, ``not``, ``bitand``, ``bitor``,
+``xor``, ``compl``, ``not_eq``, and the assignments ``and_eq``, ``or_eq`` and ``xor_eq``,
+which no ``#if`` holds - are read as those operators too, except as the identifier
+``defined`` takes, so ``defined(A) and not defined(B)`` is taken. A macro of the build's own
+that stands for an operator is still read as the operand it is spelled like. A build reads
+trigraphs or does not and includes ``<iso646.h>`` or does not, so a condition is read each
+way, as written, with its trigraphs replaced, with those words as operators and with both, and
+taken if any reading is an expression.
 
 When the components disagree about the condition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

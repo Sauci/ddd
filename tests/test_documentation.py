@@ -14680,7 +14680,8 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
     """6:M6 and 7:M14, pinned by claim in each home: a condition may end neither in a backslash
     nor in ``??/``, which a compiler reading trigraphs takes for one, since either splices the
     line after the ``#if`` into it; and it has to be an expression a preprocessor takes, read
-    without its macros and both ways a build may read a trigraph."""
+    without the build's macros, both ways a build may read a trigraph and both ways it may read
+    the words of ``<iso646.h>``."""
 
     @staticmethod
     def said(text: str | None) -> str:
@@ -14734,22 +14735,32 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             bullet
         )
         assert "no character constant, string literal or header name is left open." in bullet
-        assert (
-            "DDD expands no macro, so an identifier is an operand and one followed by `(` the"
-            in (bullet)
+        assert "DDD expands no macro of the build's, so an identifier is an operand and one" in (
+            bullet
         )
-        assert "call of a function-like macro, whose arguments may be any tokens that balance" in (
+        assert "followed by `(` the call of a function-like macro, whose arguments may be any" in (
+            bullet
+        )
+        assert "tokens that balance their parentheses; a character constant and" in bullet
+        assert "`__has_include(<x.h>)` are taken as written." in bullet
+        assert "The words `<iso646.h>` defines as operators - `and`, `or`, `not`, `bitand`," in (
+            bullet
+        )
+        assert "`bitor`, `xor`, `compl`, `not_eq` and the assignments `and_eq`, `or_eq` and" in (
+            bullet
+        )
+        assert "`xor_eq` - are read as those operators too, except as the identifier `defined`" in (
+            bullet
+        )
+        assert "A build reads trigraphs or does not and includes `<iso646.h>` or does not, so" in (
             bullet
         )
         assert (
-            "their parentheses; a character constant and `__has_include(<x.h>)` are taken as"
+            "the condition is read as written, with its trigraphs replaced, with those words"
             in (bullet)
         )
-        assert "The condition is read as written and with its trigraphs replaced, as a build" in (
-            bullet
-        )
         assert (
-            "reads one or the other, and refused only where neither reading is an expression."
+            "as operators and with both, and refused only where no reading is an expression."
             in (bullet)
         )
 
@@ -14778,21 +14789,31 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             page
         )
         assert "macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a" in page
-        assert "DDD expands no macro: an identifier is an operand, ``FEATURE(2)`` is the call" in (
-            page
+        assert (
+            "DDD expands no macro of the build's: an identifier is an operand, ``FEATURE(2)``"
+            in (page)
         )
-        assert "of a function-like macro whose arguments may be anything that balances its" in page
+        assert "is the call of a function-like macro whose arguments may be anything that" in page
         assert (
             "and a character constant and ``__has_include(<sensor.h>)`` are taken as written"
             in (page)
         )
-        assert "A macro standing for an operator, as ``and`` does once ``<iso646.h>`` is" in page
-        assert "is read as the operand it is spelled like, so ``defined(A) and defined(B)`` is" in (
-            page
+        assert "The words ``<iso646.h>`` defines as operators - ``and``, ``or``, ``not``," in page
+        assert "and the assignments ``and_eq``, ``or_eq`` and ``xor_eq``, which no ``#if``" in page
+        assert (
+            "are read as those operators too, except as the identifier ``defined`` takes, so"
+            in (page)
         )
-        assert "refused: write ``&&``." in page
-        assert "A trigraph is read both ways, replaced and as written, since a build reads" in page
-        assert "and the condition is taken if either reading is an expression." in page
+        assert "``defined(A) and not defined(B)`` is taken." in page
+        assert "A macro of the build's own that stands for an operator is still read as the" in page
+        assert "operand it is spelled like." in page
+        assert (
+            "A build reads trigraphs or does not and includes ``<iso646.h>`` or does not, so"
+            in (page)
+        )
+        assert "a condition is read each way, as written, with its trigraphs replaced, with" in page
+        assert "those words as operators and with both, and taken if any reading is an" in page
+        assert "write ``&&``" not in page
 
     def test_the_component_page_s_examples_are_what_it_says(self) -> None:
         for condition in (
@@ -14802,9 +14823,10 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             "'A' == 65",
             "A ??! B",
             "'??/' != 0",
+            "defined(A) and not defined(B)",
         ):
             assert self.taken(condition), condition
-        for condition in ("defined(A) and defined(B)", "A = 1", '"x" == A', "defined(FEAT_X) \\"):
+        for condition in ("A = 1", '"x" == A', "defined(FEAT_X) \\"):
             assert not self.taken(condition), condition
 
     ILLUSTRATED: ClassVar[list[str]] = [
@@ -14875,7 +14897,14 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             field
         )
         assert "the call of a function-like macro, and a character constant and" in field
-        assert "``__has_include(<x.h>)`` are taken as written." in field
+        assert (
+            "``__has_include(<x.h>)`` are taken as written; ``and``, ``or``, ``not`` and the"
+            in (field)
+        )
+        assert "other words ``<iso646.h>`` defines as operators are read as words and as those" in (
+            field
+        )
+        assert "operators, as a build may include it or not." in field
         validator = self.said(Declaration._condition_is_a_single_expression.__doc__)
         assert (
             "and so does a trailing ``??/``, the trigraph C11 reads as a backslash before "
@@ -14893,10 +14922,14 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do" in (
             problem
         )
-        assert "so the condition is read both ways and refused only where neither reading is" in (
+        assert "and includes ``<iso646.h>`` or does not, so the condition is read in all four" in (
             problem
         )
-        assert "``A ??! B`` is ``A | B`` to the one, and ``'??/'`` a character constant to" in (
+        assert "ways and refused only where no reading is an expression" in problem
+        assert "``A ??! B`` is ``A | B`` to a build reading trigraphs, ``'??/'`` a character" in (
+            problem
+        )
+        assert "constant to one reading none, and ``A and B`` is ``A && B`` to one including" in (
             problem
         )
         assert "The problem said is the one of the condition as written." in problem
@@ -14916,7 +14949,10 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "a macro's arguments is one an ``#if`` expression holds, and nothing is left" in (
             expression
         )
-        assert "No macro is expanded, so an identifier is an operand, as it is to a" in expression
+        assert "No macro is expanded - but, with ``iso646``, the words of ``<iso646.h>`` - so" in (
+            expression
+        )
+        assert "an identifier is an operand, as it is to a" in expression
         assert "preprocessor that defines no macro of its name, and one followed by ``(`` is a" in (
             expression
         )
@@ -14939,6 +14975,13 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             tokens
         )
         assert "are read as the rest of the line is." in tokens
+        assert "With ``iso646``, a word ``<iso646.h>`` defines is the operator it stands for," in (
+            tokens
+        )
+        assert "and so opens no macro's arguments, but where it is the identifier ``defined``" in (
+            tokens
+        )
+        assert "takes, which no macro replaces." in tokens
         defined = self.said(component_module._after_defined.__doc__)
         assert "after its identifier, bare or in parentheses, or nowhere." in defined
         call = self.said(component_module._after_call.__doc__)
@@ -14973,3 +15016,10 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "The punctuators that can only start an operand: before one, an operator is" in (
             source
         )
+        assert "The operator ``<iso646.h>`` defines each of these words to, which a build" in (
+            source
+        )
+        assert "including it reads in its place - the three assignments among them operators" in (
+            source
+        )
+        assert "no ``#if`` takes." in source

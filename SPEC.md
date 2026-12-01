@@ -2726,7 +2726,14 @@ nothing, an explicit `"id": null` is filled in place, a file that is not a compo
 description is left alone, and a file that is not json as `ddd check` reads it - one that
 spells a key twice in an object, or holds `NaN`, among them - that nests more deeply than
 a position in it can be located, or that cannot be written back, a read-only file among
-them, is reported while the others are stamped, the run exiting 1;
+them, is reported while the others are stamped, the run exiting 1, each with the reason it was
+skipped: the loader's own for a file that is not read as json, `changed while it was being
+stamped` for one saved while the command was at it, and `cannot be written` for the others, so
+that a read-only file is reported where it has an id to write into it, and a read-only file with
+nothing to stamp is left alone, the run exiting 0; an argument naming no file but holding one of
+`*`, `?` and `[` is read as a pattern, against the directory the run started in, as `cmd` and
+PowerShell, which leave it unexpanded, need it to be: its matches are sorted, `**` is read as an
+`includes` entry reads it, and a pattern matching no file is reported as such, the run exiting 1;
 printing the JSON schema of the file
 formats and of the dictionary (`ddd schema`, one kind to stdout or every kind written into
 a directory with `ddd schema all -o`, each file named `ddd_<kind>.schema.json`; `--plugin`

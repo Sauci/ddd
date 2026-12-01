@@ -863,7 +863,7 @@ display format, a `COMPU_VTAB` per enum and one `GROUP` per component that expor
 | `ddd generate all\|c\|a2l\|<plugin> FILE -o DIR` | check and generate; `--dictionary FILE` also writes the resolved dictionary, in the same write as the artefacts; `--image ELF` reads the a2l's addresses out of the linked image; `--a2l-module-fragment FILE` pastes a file at the head of the a2l's `MODULE` |
 | `ddd list FILE` | table (or `--format json`) of variables, producers and consumers; `--standalone` lists a component alone |
 | `ddd dump FILE [-o FILE]` | print the resolved dictionary, the contract the backends consume; `-o` writes it into a file, left untouched when its content would not change; `--standalone` dumps a component alone |
-| `ddd id --assign FILE...` | write an identity into every producing declaration that has none |
+| `ddd id --assign FILE...` | write an identity into every producing declaration that has none; a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and PowerShell leave one |
 | `ddd schema component\|constants\|dictionary\|project\|rasters\|sections\|types\|units\|all` | json schema of the file formats and of the contract; `all` writes them into a directory; `--plugin` closes the extension blocks over the named plugins' models |
 | `ddd sources FILE` | list every file the project is built out of - the descriptions and the plugin modules - for a build system |
 | `ddd artefacts [FILE]` | list the artefacts `generate` accepts: `c`, `a2l`, and each plugin of the project that provides one |

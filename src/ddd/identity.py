@@ -30,9 +30,17 @@ from __future__ import annotations
 import json
 import secrets
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
-from ddd.editing import EditError, FileChange, Operation, apply_changes
+from ddd.editing import (
+    STALE,
+    UNREADABLE,
+    UNWRITABLE,
+    EditError,
+    FileChange,
+    Operation,
+    apply_changes,
+)
 from ddd.loading import fingerprint, parse_json_text, resolve_path
 from ddd.models.common import OBJECT_ID_ALPHABET, OBJECT_ID_LENGTH
 from ddd.models.component import Scope
@@ -51,27 +59,35 @@ from a string that has not been checked, which would turn an unrelated malformed
 an exception this module has no business raising.
 """
 
-UNREADABLE = -1
-"""What :func:`assign` returns for a file DDD does not read as json, which is not zero.
 
-That is a file that is not json at all, and one the loader refuses although python's parser
-reads it - a key spelled twice in one object, ``NaN`` - which ``ddd check`` reports as
-``json-syntax``. ``ranges.read`` answers an unreadable or half-written file with an empty
-document rather than an exception, so "nothing to do" and "could not read it" arrive here
-looking identical. The command exits non-zero on the second and says nothing about the first.
-"""
+class Skipped(NamedTuple):
+    """What :func:`assign` returns for a file it did not stamp, instead of a count, which is not
+    zero: a file with nothing to stamp is zero, and is left exactly as it was.
 
-UNWRITABLE = -2
-"""What :func:`assign` returns for a file it read, had ids for, and the edit engine would not
-write back, or could not.
+    ``code`` is the edit engine's word for the kind of refusal (:mod:`ddd.editing`), and
+    ``detail`` what the system or the loader said of it, for the caller to word as it will:
 
-A read-only file in a checkout, or one an editor is holding; one saved while the command was at
-it, which the engine refuses rather than write over; a full disk. The command is given a list of
-files and stamps what it can, so a write that fails is reported like a read that failed and the
-files after it are still stamped. Collapsed into one answer the way :data:`UNREADABLE` collapses
-the several reasons a file cannot be read: what the caller does about either is to look at that
-one file.
-"""
+    - :data:`~ddd.editing.UNREADABLE`, a file DDD does not read as json - one that is not json at
+      all, and one the loader refuses although python's parser reads it, a key spelled twice in
+      one object or ``NaN``, which ``ddd check`` reports as ``json-syntax``. ``ranges.read``
+      answers an unreadable or half-written file with an empty document rather than an exception,
+      so "nothing to do" and "could not read it" would arrive looking identical; the command
+      exits non-zero on the second and says nothing about the first.
+    - :data:`~ddd.editing.STALE`, a file saved while the command was at it, which the engine
+      refuses rather than write over;
+    - :data:`~ddd.editing.UNWRITABLE`, a file it read, had ids for, and the engine would not
+      write back, or could not: a read-only file in a checkout, or one an editor is holding, a
+      full disk. The command is given a list of files and stamps what it can, so a write that
+      fails is reported like a read that failed and the files after it are still stamped.
+    """
+
+    code: str
+    detail: str
+
+
+NOWHERE_TO_POINT = "no position in it can be located"
+"""What :func:`assign` says of a document the loader reads but the scanner locates nothing in:
+one nested more deeply than a position can be pointed at, and a bare ``null``."""
 
 
 def new_id() -> str:
@@ -123,14 +139,13 @@ def stamp(definition: str) -> Operation:
     return Operation("set", f"{definition}.id", json.dumps(new_id()))
 
 
-def assign(path: Path) -> int:
+def assign(path: Path) -> int | Skipped:
     """Write an id into every producing declaration of ``path`` that lacks one.
 
-    Returns how many were written, :data:`UNREADABLE` for a file DDD does not read as json, or
-    :data:`UNWRITABLE` for one the edit engine refused or could not write back. A file that
-    reads but declares no data objects is left exactly as it was and reports zero: the loader is
-    what has something to say about a description, and this command must not rewrite one it
-    could not read.
+    Returns how many were written, or :class:`Skipped` saying why the file was not stamped. A
+    file that reads but declares no data objects is left exactly as it was and reports zero: the
+    loader is what has something to say about a description, and this command must not rewrite
+    one it could not read.
 
     The file is the one ``path`` names, followed through a symbolic link: the engine stages the
     new bytes beside the file it writes and renames them onto it, which on the link's own name
@@ -149,11 +164,13 @@ def assign(path: Path) -> int:
         raw = path.read_bytes()
         text = raw.decode("utf-8-sig")
         parse_json_text(text)
-    except (OSError, ValueError):  # a decoding error is one
-        return UNREADABLE
+    except OSError as error:
+        return Skipped(UNREADABLE, error.strerror or str(error))
+    except ValueError as error:  # a decoding error is one
+        return Skipped(UNREADABLE, str(error))
     document = Document(text)
     if document.data is None:
-        return UNREADABLE
+        return Skipped(UNREADABLE, NOWHERE_TO_POINT)
     wanted = unstamped(document)
     if not wanted:
         return 0
@@ -161,10 +178,10 @@ def assign(path: Path) -> int:
         apply_changes(
             [FileChange(path, fingerprint(raw), tuple(stamp(found) for found, _ in wanted))]
         )
-    except EditError:
+    except EditError as error:
         # The command is handed a list of files and stamps what it can: a file it may not
         # write - read-only in the checkout, held open by an editor, saved while it worked - is
         # one file to report, not a reason to leave the rest of the list untouched and print
         # no total.
-        return UNWRITABLE
+        return Skipped(STALE if error.code == STALE else UNWRITABLE, str(error))
     return len(wanted)

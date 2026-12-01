@@ -25,7 +25,7 @@ from conftest import (
     run_analysis,
     write_tree,
 )
-from ddd import loading
+from ddd import identity, loading
 from ddd.addresses import load_address_map
 from ddd.backends import weigh_addresses
 from ddd.backends.c.literals import c_literal
@@ -771,7 +771,8 @@ class TestInputTheToolMustSurvive:
         code = main(["id", "--assign", str(tree / "a.ddd.json")])
         captured = capsys.readouterr()
         assert code == EXIT_FINDINGS
-        assert "not readable as json, skipped" in captured.err
+        said = f"not readable as json ({loading.NESTED_TOO_DEEPLY}), skipped"
+        assert f"{tree / 'a.ddd.json'}: {said}" in captured.err
         assert "Traceback" not in captured.err
         assert "Traceback" not in captured.out
 
@@ -798,7 +799,8 @@ class TestInputTheToolMustSurvive:
         code = main(["id", "--assign", str(tree / "a.ddd.json")])
         captured = capsys.readouterr()
         assert code == EXIT_FINDINGS
-        assert "not readable as json, skipped" in captured.err
+        said = f"not readable as json ({identity.NOWHERE_TO_POINT}), skipped"
+        assert f"{tree / 'a.ddd.json'}: {said}" in captured.err
         assert "Traceback" not in captured.err + captured.out
 
     def test_a_non_utf8_compare_candidate_is_a_finding_not_a_usage_error(

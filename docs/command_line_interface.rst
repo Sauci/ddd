@@ -178,8 +178,9 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
      - findings: at least one diagnostic of severity ``error`` survived the severity policy.
        ``ddd sources`` and ``ddd artefacts`` also exit ``1`` when the root file cannot be read
        at all, and ``ddd id`` when one of the files it was given was not readable as json, or
-       could not be written back, and had to be skipped - the others are stamped either way,
-       and it reports each skipped file without a diagnostic.
+       could not be written back, or a pattern it was given matched no file, and had to be
+       skipped - the others are stamped either way, and it reports each skipped file without a
+       diagnostic.
    * - ``2``
      - the command line itself was wrong: a missing or malformed argument, an unknown
        severity, or an unknown check that names no plugin, in ``-W``, a fixed check
@@ -345,10 +346,19 @@ The commands
        staged beside it, under a name of its own, and renamed onto it - onto the file a
        symbolic link names, which stays a link - so a run that dies leaves a hand-authored
        description as it was. A declaration that has one is left alone, so a second run changes
-       nothing. A file that is read-only, or that is not json as ``ddd check`` reads it - one
-       that spells a key twice in an object, or holds ``NaN`` - is reported and left as it is,
-       and the others are stamped. The identity is what lets ``ddd compare`` report a rename as
-       a rename, and what ``missing-id`` asks for.
+       nothing. A file that is read-only where it has an id to write into it, or that is not
+       json as ``ddd check`` reads it - one that spells a key twice in an object, or holds
+       ``NaN`` - is reported and left as it is, and the others are stamped, each with the reason
+       it was skipped: the loader's own for a file that is not read as json, ``changed while it
+       was being stamped`` for one saved while the command was at it, and ``cannot be written``
+       for the others, so that a read-only file is reported where it has an id to write into it,
+       and a read-only file with nothing to stamp is left alone, the run exiting ``0``. An
+       argument naming no file but holding one of ``*``, ``?`` and ``[`` is read as a pattern,
+       against the directory the run started in, as ``cmd`` and PowerShell, which leave it
+       unexpanded, need it to be: its matches are sorted, ``**`` is read as an ``includes``
+       entry reads it, and a pattern matching no file is reported as such, the run exiting
+       ``1``. The identity is what lets ``ddd compare`` report a rename as a rename, and what
+       ``missing-id`` asks for.
    * - ``ddd schema KIND``
      - print the json schema of ``component``, ``constants``, ``dictionary``, ``project``,
        ``rasters``, ``sections``, ``types`` or ``units``, for an editor that offers completion

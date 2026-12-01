@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from ddd.addresses import Placed
     from ddd.backends import Backend, ConditionalObject, GeneratedFile, WriteResult, WriteStatus
     from ddd.elf import Image
+    from ddd.identity import Skipped
     from ddd.ir import Comparable, DataDictionary
     from ddd.plugins import Plugin
 
@@ -2219,25 +2220,80 @@ def _command_id(args: argparse.Namespace) -> int:
     reported after the total rather than instead of it: a run over a directory of
     descriptions must not stop at the first file it cannot read - or, just as ordinarily,
     cannot write - leaving everything after it unstamped and saying nothing about what it
-    did before.
+    did before. Each is worded by why it was skipped (:func:`_why_skipped`).
     """
-    from ddd.identity import UNREADABLE, UNWRITABLE, assign
+    from ddd.identity import Skipped, assign
 
     written = 0
-    skipped: list[tuple[Path, str]] = []
-    for path in args.files:
-        count = assign(path)
-        if count == UNREADABLE:
-            skipped.append((path, "not readable as json, skipped"))
-        elif count == UNWRITABLE:
-            skipped.append((path, "cannot be written, skipped"))
-        else:
-            written += count
+    skipped: list[str] = []
+    for argument in args.files:
+        for path, shown in _files_of(argument, skipped):
+            stamped = assign(path)
+            if isinstance(stamped, Skipped):
+                skipped.append(f"{shown}: {_why_skipped(stamped)}")
+            else:
+                written += stamped
     code = _verdict(EXIT_FINDINGS if skipped else EXIT_OK)
-    for path, reason in skipped:
-        print(f"{_as_typed(path)}: {reason}", file=sys.stderr)
-    print(f"wrote {written} id{'' if written == 1 else 's'}", file=sys.stderr)
+    for line in skipped:
+        _say(line)
+    _say(f"wrote {written} id{'' if written == 1 else 's'}")
     return code
+
+
+def _why_skipped(skipped: Skipped) -> str:
+    """The words of a file ``ddd id`` did not stamp: what the edit engine's code for the refusal
+    says of it, and, for a file DDD does not read as json, the loader's own reason."""
+    from ddd.editing import STALE, UNREADABLE
+
+    if skipped.code == UNREADABLE:
+        return f"not readable as json ({skipped.detail}), skipped"
+    if skipped.code == STALE:
+        return "changed while it was being stamped, skipped"
+    return "cannot be written, skipped"
+
+
+_PATTERN_CHARACTERS: Final = frozenset("*?[")
+"""The characters that make an argument of ``ddd id`` a pattern: the three the loader reads an
+``includes`` entry as one by, which a test holds the two spellings of to one another."""
+
+
+def _files_of(argument: Path, skipped: list[str]) -> list[tuple[Path, Path]]:
+    """The files one argument of ``ddd id`` names, each with the path to print for it.
+
+    An argument that names a file is that file. One that names none but holds a pattern
+    character is a pattern the shell left unexpanded, as ``cmd`` and PowerShell leave one: read
+    against the directory the run started in (:func:`_started_in`), by the rule the loader reads
+    an ``includes`` entry by (:func:`ddd.loading.expand_include`) - ``**`` included - and its
+    matches are sorted. A pattern matching no file, or one pathlib refuses, is added to
+    ``skipped`` in its own words; any other argument is itself, to be reported by what the
+    read of it said.
+
+    A file of the argument as typed prints as typed; one a pattern found prints as the run's
+    starting directory holds it, where a relative pattern was typed, and as it resolves
+    otherwise.
+    """
+    from ddd.loading import expand_include, resolve_path
+
+    typed = _as_typed(argument)
+    if argument.is_file() or not any(character in str(typed) for character in _PATTERN_CHARACTERS):
+        return [(argument, typed)]
+    started = _started_in()
+    try:
+        found = expand_include(started / "ddd-id", str(typed))
+    except (OSError, ValueError, NotImplementedError) as error:
+        skipped.append(f"{typed}: not a pattern that can be expanded ({error}), skipped")
+        return []
+    if not found:
+        skipped.append(f"{typed}: matches no file, skipped")
+    here = resolve_path(started)
+    files = []
+    for path in found:
+        shown = path
+        if not typed.anchor:
+            with contextlib.suppress(ValueError):
+                shown = path.relative_to(here)
+        files.append((path, shown))
+    return files
 
 
 def schema_models() -> dict[str, type[BaseModel]]:

@@ -13346,3 +13346,34 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
         "`ddd check --baseline` run whose project could not be opened, which has no plugin to "
         "hold it to"
     ) in flattened(SPEC)
+
+
+def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() -> None:
+    """4:I4 and branch 1's entry on what ``ddd id`` reports: a pattern the shell left alone is
+    read against the directory the run started in, each skipped file is worded by its reason, and
+    a read-only file is reported only where there is an id to write into it."""
+    for text, tick, zero, one in (
+        (flattened(SPEC), "`", "0", "1"),
+        (flattened(COMMAND_LINE_INTERFACE), "``", "``0``", "``1``"),
+    ):
+        assert (
+            f"an argument naming no file but holding one of {tick}*{tick}, {tick}?{tick} and "
+            f"{tick}[{tick} is read as a pattern, against the directory the run started in, as "
+            f"{tick}cmd{tick} and powershell, which leave it unexpanded, need it to be: its "
+            f"matches are sorted, {tick}**{tick} is read as an {tick}includes{tick} entry reads "
+            f"it, and a pattern matching no file is reported as such, the run exiting {one}"
+        ) in text.casefold()
+        assert (
+            f"the loader's own for a file that is not read as json, {tick}changed while it was "
+            f"being stamped{tick} for one saved while the command was at it, and "
+            f"{tick}cannot be written{tick} for the others, so that a read-only file is reported "
+            "where it has an id to write into it, and a read-only file with nothing to stamp is "
+            f"left alone, the run exiting {zero}"
+        ) in text
+    assert ("or a pattern it was given matched no file, and had to be skipped") in flattened(
+        COMMAND_LINE_INTERFACE
+    )
+    assert (
+        "a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and "
+        "PowerShell leave one"
+    ) in flattened(README)

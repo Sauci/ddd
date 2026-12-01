@@ -37,7 +37,7 @@ from conftest import (
     value_member,
     write_tree,
 )
-from ddd import editing, identity
+from ddd import cli, editing, identity, loading
 from ddd.backends import MANIFEST_NAME, GeneratedFile
 from ddd.backends.base import STAGING_SUFFIX
 from ddd.build_info import BUILD_INFO_FORMAT
@@ -62,6 +62,7 @@ from ddd.diagnostics import (
     where,
 )
 from ddd.ir import DICTIONARY_FORMAT
+from ddd.loading import parse_json_text
 from ddd.models.common import OBJECT_ID_PATTERN
 
 
@@ -4499,7 +4500,8 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
         (tree / "broken.ddd.json").write_text("{ not json", encoding="utf-8")
         assert main(["id", "--assign", "broken.ddd.json"]) == EXIT_FINDINGS
         assert capsys.readouterr().err == (
-            "broken.ddd.json: not readable as json, skipped\nwrote 0 ids\n"
+            f"broken.ddd.json: not readable as json ({loaders_reason('{ not json')}), skipped\n"
+            "wrote 0 ids\n"
         )
 
     def test_compare_names_two_files_of_one_name_by_their_paths(
@@ -5056,6 +5058,162 @@ def test_assigning_ids_writes_one_per_producing_declaration(tree, capsys):
     assert "id" not in interface[2]["definition"], "a consumer owns no identity"
 
 
+class TestIdExpandsAPatternTheShellLeftAlone:
+    """4:I4. ``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where
+    bash expands it: ``ddd id --assign`` reads an argument that names no file but holds a pattern
+    character as a pattern, against the directory the run started in."""
+
+    @staticmethod
+    def stamped(path: Path) -> bool:
+        return '"id"' in path.read_text(encoding="utf-8")
+
+    def two_components(self, tree: Path) -> None:
+        write_tree(
+            tree,
+            {
+                f"components/{name}.ddd.json": component(name.upper(), declare("local", f"X{name}"))
+                for name in ("a", "b")
+            },
+        )
+
+    def test_it_takes_a_pattern_for_what_the_loader_does(self) -> None:
+        """The command asks the loader to expand the pattern (``expand_include``), which reads an
+        entry as one by its own three characters: the two sets are one."""
+        assert cli._PATTERN_CHARACTERS == loading._GLOB_CHARACTERS
+
+    def test_a_pattern_is_expanded_against_the_directory_the_run_started_in(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.two_components(tree)
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "components/*.ddd.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 2 ids\n"
+        assert all(self.stamped(tree / "components" / f"{name}.ddd.json") for name in "ab")
+
+    def test_it_is_read_against_where_the_run_started_not_where_the_process_is(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A plugin may change the working directory, and :func:`_fixed_paths` fixed what the
+        command line names before it did."""
+        self.two_components(tree)
+        elsewhere = tree / "elsewhere"
+        elsewhere.mkdir()
+        monkeypatch.chdir(tree)
+        monkeypatch.setattr(cli, "_started_in", lambda: tree)
+        monkeypatch.chdir(elsewhere)
+        assert main(["id", "--assign", "components/*.ddd.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 2 ids\n"
+
+    def test_the_matches_are_sorted_and_spelled_under_where_the_run_started(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``**`` is read as the loader reads it, a file of the directory itself and of a
+        directory under it alike, and the files come in the order of their POSIX spelling."""
+        names = ["z.ddd.json", "m/b.ddd.json", "a/c.ddd.json", "m/a.ddd.json", "a.ddd.json"]
+        write_tree(tree, dict.fromkeys(names, "{ not json"))
+        monkeypatch.chdir(tree)
+        reason = loaders_reason("{ not json")
+        assert main(["id", "--assign", "**/*.ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err.splitlines() == [
+            *[
+                f"{Path(name)}: not readable as json ({reason}), skipped"
+                for name in sorted(names, key=lambda name: Path(name).as_posix())
+            ],
+            "wrote 0 ids",
+        ]
+
+    def test_the_files_of_every_argument_are_stamped_in_the_order_given(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.two_components(tree)
+        write_tree(tree, {"c.ddd.json": component("C", declare("local", "Xc"))})
+        monkeypatch.chdir(tree)
+        arguments = ["id", "--assign", "components/*.ddd.json", "c.ddd.json"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 3 ids\n"
+
+    def test_an_absolute_pattern_is_spelled_as_it_resolves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"a.ddd.json": "{ not json"})
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", str(tree / "*.ddd.json")]) == EXIT_FINDINGS
+        reason = loaders_reason("{ not json")
+        shown = (tree / "a.ddd.json").resolve()
+        assert f"{shown}: not readable as json ({reason}), skipped\n" in capsys.readouterr().err
+
+    def test_a_file_outside_the_directory_is_spelled_as_it_resolves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"shared/a.ddd.json": "{ not json"})
+        (tree / "work").mkdir()
+        monkeypatch.chdir(tree / "work")
+        assert main(["id", "--assign", "../shared/*.ddd.json"]) == EXIT_FINDINGS
+        shown = (tree / "shared" / "a.ddd.json").resolve()
+        assert f"{shown}: not readable as json" in capsys.readouterr().err
+
+    def test_a_pattern_matching_nothing_is_reported_as_such(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.two_components(tree)
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "components/*.nothing.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err == (
+            f"{Path('components/*.nothing.json')}: matches no file, skipped\nwrote 0 ids\n"
+        )
+
+    @pytest.mark.parametrize(
+        "refusal", [OSError("denied"), ValueError("bad"), NotImplementedError("no")]
+    )
+    def test_a_pattern_pathlib_refuses_is_reported_with_its_reason(
+        self,
+        refusal: Exception,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Which patterns pathlib refuses depends on its version, so the refusal is given."""
+
+        def refusing(*arguments: object) -> list[Path]:
+            raise refusal
+
+        monkeypatch.setattr(loading, "expand_include", refusing)
+        assert main(["id", "--assign", "a*.ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err == (
+            f"a*.ddd.json: not a pattern that can be expanded ({refusal}), skipped\nwrote 0 ids\n"
+        )
+
+    def test_a_name_that_is_a_file_is_the_file_whatever_it_holds(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """As an ``includes`` entry is: a directory named ``proj [v2]`` is not a character class."""
+        write_tree(
+            tree, {"a[1].ddd.json": component("A", declare("local", "X")), "a1.ddd.json": "{"}
+        )
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "a[1].ddd.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 1 id\n"
+
+    def test_a_name_that_is_a_file_is_spelled_as_typed_not_as_it_resolves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A file a pattern found is spelled as it resolves; one the command line named is not
+        read as a pattern at all, and prints as it was typed. Made with ``symlink_to``, as the
+        link test of this file is."""
+        write_tree(tree, {"real.ddd.json": "{ not json"})
+        (tree / "a[1].ddd.json").symlink_to("real.ddd.json")
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "a[1].ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err.startswith("a[1].ddd.json: not readable as json (")
+
+    def test_a_file_that_is_not_there_is_not_taken_for_a_pattern(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "missing.ddd.json"]) == EXIT_FINDINGS
+        assert "missing.ddd.json: not readable as json (" in capsys.readouterr().err
+
+
 def test_assigning_ids_twice_changes_nothing(tree):
     write_tree(
         tree,
@@ -5087,12 +5245,21 @@ def test_assigning_ids_leaves_the_rest_of_the_file_alone(tree):
     assert added[0].startswith('          "id": "')
 
 
+def loaders_reason(text: str) -> str:
+    """What the loader says of ``text`` that is not json as it reads it: the reason ``ddd id``
+    gives for a file it skips."""
+    with pytest.raises(ValueError) as refused:
+        parse_json_text(text)
+    return str(refused.value)
+
+
 def test_assigning_ids_skips_a_file_it_cannot_parse(tree, capsys):
     write_tree(tree, {"a.ddd.json": "{ not json"})
     assert main(["id", "--assign", str(tree / "a.ddd.json")]) == EXIT_FINDINGS
     assert (tree / "a.ddd.json").read_text(encoding="utf-8") == "{ not json"
     captured = capsys.readouterr().err
-    assert "not readable as json, skipped" in captured
+    reason = loaders_reason("{ not json")
+    assert f"{tree / 'a.ddd.json'}: not readable as json ({reason}), skipped" in captured
     assert "wrote 0 ids" in captured
 
 
@@ -5179,7 +5346,7 @@ def test_assigning_ids_does_not_write_over_a_file_saved_while_it_worked(tree, mo
 
     monkeypatch.setattr(identity, "unstamped", saving)
     assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
-    assert f"{path}: cannot be written, skipped" in capsys.readouterr().err
+    assert f"{path}: changed while it was being stamped, skipped" in capsys.readouterr().err
     assert path.read_bytes() == saved
     assert list(tree.glob("*" + STAGING_SUFFIX)) == []
 
@@ -5251,7 +5418,10 @@ def test_assigning_ids_refuses_a_file_the_loader_refuses(tree, capsys, spelled):
     named = [str(tree / name) for name in files]
     assert main(["id", "--assign", *named]) == EXIT_FINDINGS
     captured = capsys.readouterr().err
-    assert f"{refusing}: not readable as json, skipped" in captured
+    assert (
+        f"{refusing}: not readable as json ({loaders_reason(refusing.read_text())}), skipped"
+        in captured
+    )
     assert "wrote 2 ids" in captured
     assert refusing.read_bytes() == before
     assert '"id"' in (tree / "first.ddd.json").read_text(encoding="utf-8")
@@ -5267,7 +5437,8 @@ def test_assigning_ids_reports_a_file_the_loader_refuses_even_with_nothing_to_st
     path.write_text(stamped.replace('"volatile": false', '"volatile": false, "init": NaN'))
     before = path.read_bytes()
     assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
-    assert f"{path}: not readable as json, skipped" in capsys.readouterr().err
+    said = f"{path}: not readable as json ({loaders_reason(path.read_text())}), skipped"
+    assert said in capsys.readouterr().err
     assert path.read_bytes() == before
 
 
@@ -5559,8 +5730,12 @@ def test_the_renames_file_is_written_with_the_line_endings_ddd_always_writes(tre
 
 
 def test_assigning_ids_to_a_missing_file_says_so(tree, capsys):
-    assert main(["id", "--assign", str(tree / "missing.ddd.json")]) == EXIT_FINDINGS
-    assert "not readable as json, skipped" in capsys.readouterr().err
+    missing = tree / "missing.ddd.json"
+    with pytest.raises(OSError) as absent:
+        missing.read_bytes()
+    assert main(["id", "--assign", str(missing)]) == EXIT_FINDINGS
+    said = f"{missing}: not readable as json ({absent.value.strerror}), skipped"
+    assert said in capsys.readouterr().err
 
 
 def test_assigning_ids_skips_a_definition_without_a_name(tree, capsys):

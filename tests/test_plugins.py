@@ -5151,6 +5151,17 @@ class TestATracebackUnderDddTraceback:
         assert main(["check", root, "--format", "json"]) == EXIT_FINDINGS
         assert json.loads(capsys.readouterr().out)["summary"]["error"] == 1
 
+    def test_a_stderr_closed_before_the_run_leaves_stdout_its_document(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd check p --format json 2>&-``: the traceback asked for has no stderr to go to,
+        and goes nowhere, where it went after the json document on stdout."""
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        root = self._project(tree, "raise RuntimeError('at import')\n")
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["check", root, "--format", "json"]) == EXIT_FINDINGS
+        assert json.loads(capsys.readouterr().out)["summary"]["error"] == 1
+
     @pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
     def test_without_it_nothing_follows(
         self,

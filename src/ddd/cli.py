@@ -419,8 +419,24 @@ def _say(line: str) -> None:
     line feed in it made two lines of the one the pages promise, and an escape sequence in it
     reached the terminal.
     """
+    _to_stderr(f"{escape_control_characters(line)}\n")
+
+
+def _to_stderr(text: str) -> None:
+    """Write ``text`` on stderr, and raise nothing: what :func:`main` says as a run ends, a
+    clause's line (:func:`_say`) and a traceback under ``DDD_TRACEBACK``
+    (:func:`_print_tracebacks`).
+
+    A stderr that cannot take it gives it up: one whose reader is gone, and one that is ``None``,
+    as a descriptor closed before the interpreter started leaves it. A ``print`` reads ``None`` as
+    stdout, where the line and the traceback landed in the document the run printed there - after
+    the json a ``--format json`` run had written, which no ``json.loads`` then read.
+    """
+    stream = sys.stderr
+    if stream is None:
+        return
     with contextlib.suppress(OSError, ValueError):
-        print(escape_control_characters(line), file=sys.stderr)
+        stream.write(text)
 
 
 _SERVING: Final = frozenset({"lsp", "gui"})
@@ -459,14 +475,13 @@ def _print_tracebacks(*errors: BaseException) -> None:
     """Print the traceback of each of ``errors`` on stderr, under ``DDD_TRACEBACK`` alone.
 
     A stderr that refuses it, its reader gone, changes nothing of the run: its code is decided
-    by then, and what is lost is a traceback."""
+    by then, and what is lost is a traceback (:func:`_to_stderr`)."""
     if not errors or not _traced():
         return
     import traceback
 
-    with contextlib.suppress(OSError, ValueError):
-        for error in errors:
-            traceback.print_exception(error, file=sys.stderr)
+    for error in errors:
+        _to_stderr("".join(traceback.format_exception(error)))
 
 
 def _plugin_artefact(arguments: Sequence[str]) -> str | None:

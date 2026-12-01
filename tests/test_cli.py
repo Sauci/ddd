@@ -7879,3 +7879,31 @@ class TestAClausesLineIsOneLine:
     ) -> None:
         assert main(["check", str(DEMO), "-W", "a\nb=ignore"]) == EXIT_USAGE
         assert capsys.readouterr().err == "ddd: unknown check 'a\\x0ab'\n"
+
+
+class TestAStderrClosedBeforeTheRun:
+    """A descriptor closed before the interpreter started (``ddd check p 2>&-``) leaves
+    ``sys.stderr`` at ``None``, and a ``print`` handed ``None`` writes to stdout: the line a clause
+    of ``main`` ends a run with, and a traceback under ``DDD_TRACEBACK``, landed on the stream
+    that carries the run's document. They are given up, as to a stderr whose reader is gone."""
+
+    @pytest.mark.parametrize("traced", [None, "1"], ids=["unset", "DDD_TRACEBACK"])
+    def test_the_last_resort_s_line_and_traceback_go_nowhere(
+        self,
+        traced: str | None,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        if traced is not None:
+            monkeypatch.setenv("DDD_TRACEBACK", traced)
+        TestTheLastResort._raising(monkeypatch, RuntimeError("boom"))
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+    def test_a_usage_error_s_line_goes_nowhere(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["check", str(DEMO), "-W", "nosuch=ignore"]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""

@@ -2411,7 +2411,12 @@ class TestTheCompareHook:
         monkeypatch.chdir(tree)
         arguments = ["compare", old_dump, new_dump, "--plugin", "tools/strict_tag.py"]
         assert main(arguments) == EXIT_USAGE
-        assert "settings of plugin 'tag' are invalid" in capsys.readouterr().err
+        said = capsys.readouterr().err
+        assert said.startswith("ddd: the settings of plugin 'tag' are invalid: ")
+        # Pydantic says it over several lines, and the run still ends with the one line its
+        # clause writes, each line feed written out, as PluginError's docstring says.
+        assert said.count("\n") == 1
+        assert "\\x0a" in said
 
     def test_a_plugin_the_baseline_records_is_missing_unless_the_candidate_skipped_one(
         self, tree: Path

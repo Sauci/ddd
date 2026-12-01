@@ -570,9 +570,11 @@ class PluginError(ValueError):
     render - a message naming the plugin and what it was doing, exit code 2, no half-written
     output. A failure of the plugin's own code says the type of what it raised, its message and
     the last line of the plugin's code it ran (:func:`_failed`). Settings or a block that do not
-    validate are told in pydantic's own words, over as many lines as it takes - the settings of
-    an archived dictionary (:func:`settings_of`), and a block a hover resolves
-    (:func:`resolve_blocks`).
+    validate are told in pydantic's own words - the settings of an archived dictionary
+    (:func:`settings_of`), and a block a hover resolves (:func:`resolve_blocks`) - which run over
+    several lines. The command line still ends such a run with one line: each line feed of the
+    message is written out there as ``\\x0a``, as every control character of that line is
+    (:func:`ddd.cli._say`).
     """
 
 

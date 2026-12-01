@@ -1678,11 +1678,13 @@ class TestAMemberNamedAfterAMacroOfTheCLibrary:
     """1:M3: a member is held to what c reserves wherever a name is written, so the check lets it
     take the name of a macro of the C library. One that takes no arguments breaks a source
     including its header ahead of the generated one, which DDD leaves to the project; one taking
-    arguments expands only where it is called."""
+    arguments expands only where it is called. ``errno`` is refused instead: MinGW's own includes
+    of the generated header define it, so a member of that name stops the header itself (the
+    analysis tests hold it at every scope)."""
 
     @pytest.mark.parametrize(
         ("name", "header", "breaks"),
-        [("errno", "errno.h", True), ("EOF", "stdio.h", True), ("assert", "assert.h", False)],
+        [("EOF", "stdio.h", True), ("assert", "assert.h", False)],
     )
     def test_the_check_lets_it_through_and_only_a_macro_without_arguments_breaks_a_source(
         self, tree: Path, name: str, header: str, breaks: bool

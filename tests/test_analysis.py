@@ -1413,6 +1413,7 @@ _KEPT: Final = {
     "time": {"file": _BY_C, "own": None, "external": None},
     "log": {"file": _BY_C, "own": None, "external": None},
     "round": {"file": _BY_C, "own": None, "external": None},
+    "errno": {"file": _BY_C, "own": _BY_C, "external": None},
     "Speed__raw": {"file": _BY_DDD, "own": _BY_DDD, "external": None},
     "Speed_raw": {"file": None, "own": None, "external": None},
 }

@@ -124,12 +124,18 @@ class TestWhoKeepsANameFromAProject:
 
     @pytest.mark.parametrize(
         "name",
-        ["time", "log", "clock", "exp", "signal", "printf", "errno", "setjmp", "va_end",
+        ["time", "log", "clock", "exp", "signal", "printf", "setjmp", "va_end",
          "math_errhandling", "atomic_load", "wcstoumax"],
     )  # fmt: skip
     def test_a_name_of_the_c_library_is_reserved_at_file_scope_alone(self, name: str) -> None:
         assert reserved_by_c(name, file_scope=True)
         assert not is_reserved_identifier(name, file_scope=False)
+
+    def test_errno_is_reserved_wherever_it_is_written(self) -> None:
+        """A macro in glibc and in MinGW alike, which MinGW's own includes of the generated header
+        define: a member named ``errno`` stops the generated header itself."""
+        assert reserved_by_c("errno", file_scope=True)
+        assert reserved_by_c("errno", file_scope=False)
 
     @pytest.mark.parametrize("name", ["__speed", "_Speed", "__", "_X1"])
     def test_two_leading_underscores_or_one_and_a_capital_are_reserved_everywhere(

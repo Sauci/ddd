@@ -74,11 +74,14 @@ read as what a project's types header actually ends up with: MinGW's ``<stdint.h
 these through ``<crtdefs.h>``, and glibc's through ``__need_size_t``. A measurement named
 ``size_t`` passed every check and then stopped the build with ``'size_t' redeclared as a
 different kind of symbol``, which is the compiler saying what belongs here instead.
-``errno`` is ``<errno.h>``'s, and refused at file scope with the C library's names
-(:data:`C11_LIBRARY_NAMES`). As a member's name it stays a project's own risk, as does every macro
-of the C library that takes no arguments - ``EOF``, or ``math_errhandling`` where the library
-makes it a macro, as glibc does: a source that includes the macro's header ahead of the generated
-one breaks, the macro expanding where the member is declared.
+``errno`` is ``<errno.h>``'s, and refused wherever a name is written, not at file scope alone with
+the C library's names (:data:`C11_LIBRARY_NAMES`): it is a macro in both C libraries CI builds
+with, glibc's ``(*__errno_location ())`` and MinGW's ``(*_errno())``, and on MinGW the generated
+header's own includes define it, so that a member named ``errno`` stops that header compiling.
+Every other macro of the C library that takes no arguments stays a project's own risk as a
+member's name - ``EOF``, or ``math_errhandling`` where the library makes it a macro, as glibc
+does: a source that includes the macro's header ahead of the generated one breaks, the macro
+expanding where the member is declared.
 """
 
 # Read-only, as the frozensets beside it are: _LIBRARY below is made of it once, and a table that
@@ -238,15 +241,16 @@ def external_header_key(spelling: str) -> str:
 def reserved_by_c(name: str, *, file_scope: bool = True) -> bool:
     """Whether c keeps ``name`` from a program where the generated c writes it (C11 7.1.3).
 
-    Everywhere: a keyword (:data:`C_KEYWORDS`), a name ``<stdint.h>`` declares or brings in, and a
-    name beginning with two underscores, or with one and a capital. At file scope, unless
+    Everywhere: a keyword (:data:`C_KEYWORDS`), a name ``<stdint.h>`` declares or brings in,
+    ``errno`` (:data:`STDDEF_NAMES` says why), and a name beginning with two underscores, or with
+    one and a capital. At file scope, unless
     ``file_scope`` is false, also a name beginning with an underscore, and a name of the C library
     (:data:`C11_LIBRARY_NAMES`). A structure member, a scalar type, a component and a project are
     at no file scope of the generated c: a member is declared inside its structure, a scalar
     type's name reaches no generated c, and a component's or a project's name names files and
     the a2l.
     """
-    if name in C_KEYWORDS or name in STDDEF_NAMES:
+    if name in C_KEYWORDS or name in STDDEF_NAMES or name == "errno":
         return True
     if _STANDARD_TYPE_PATTERN.match(name) or _STANDARD_MACRO_PATTERN.match(name):
         return True

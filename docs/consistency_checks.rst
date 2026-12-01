@@ -514,8 +514,10 @@ or an a2l file that does not do what the description says - or that does not com
        generated one meets declared twice, but not its future directions, which would take
        ``total``. A structure member, a scalar type, a component and a project are held to what
        c reserves wherever a name is written; a member named after a macro of the C library
-       that takes no arguments (``errno``, ``EOF``) is left to the project, a source including
-       the macro's header ahead of the generated one breaking. A double underscore anywhere in
+       that takes no arguments (``EOF``) is left to the project, a source including the macro's
+       header ahead of the generated one breaking. ``errno`` is refused wherever it is written:
+       MinGW's headers, which the generated header includes, define it as a macro, so that a
+       member of that name stops the generated header itself. A double underscore anywhere in
        a name (``Speed__raw``) is refused as DDD's own rule and not c's: the example templates'
        scale macros (``<name>__FACTOR``) and the include guard of a component's header rely on
        it. An external type's name is refused only as a keyword, its header declaring it, so

@@ -1605,18 +1605,21 @@ Errors:
   reaches no generated header ([section 3.3.1.1](#3311-interface)), and the name of a
   component or of a project names files and the A2L, no identifier at the file scope of the
   generated C. A member named after a macro of the C library that takes no arguments, such
-  as `errno` or `EOF`, is left to the project: C reserves it only where the macro's header
-  is included, and a source including that header ahead of the generated one breaks. A
-  double underscore anywhere in a name is refused too, as DDD's own rule and not C's, which
-  reserves only a name beginning with one: the names DDD generates beside a project's rely
-  on it, the example templates' scale macros `<name>__FACTOR` and `<name>__OFFSET` and the
-  include guard of a component's header, which joins a run of underscores into one. So
-  `Speed__raw` is refused, for that reason. An external type's name is refused only as a C
-  keyword: its header declares it and DDD declares nothing of that name, so an entry may
-  name `size_t` from `<stddef.h>`, or a vendor's type whose name begins with two
-  underscores. The sets are fixed by the standard rather than read out of any header, so the
-  verdict does not depend on a toolchain. It applies to the names that reach the generated
-  C, as above; not to `display_identifier`, which reaches only the A2L.
+  as `EOF`, is left to the project: C reserves it only where the macro's header is included,
+  and a source including that header ahead of the generated one breaks. `errno` is refused
+  wherever it is written, though: it is such a macro in glibc and in MinGW alike,
+  `(*__errno_location ())` and `(*_errno())`, and MinGW's headers, which the generated
+  header includes, define it, so that a member of that name stops the generated header
+  itself. A double underscore anywhere in a name is refused too, as DDD's own rule and not
+  C's, which reserves only a name beginning with one: the names DDD generates beside a
+  project's rely on it, the example templates' scale macros `<name>__FACTOR` and
+  `<name>__OFFSET` and the include guard of a component's header, which joins a run of
+  underscores into one. So `Speed__raw` is refused, for that reason. An external type's name
+  is refused only as a C keyword: its header declares it and DDD declares nothing of that
+  name, so an entry may name `size_t` from `<stddef.h>`, or a vendor's type whose name
+  begins with two underscores. The sets are fixed by the standard rather than read out of
+  any header, so the verdict does not depend on a toolchain. It applies to the names that
+  reach the generated C, as above; not to `display_identifier`, which reaches only the A2L.
 - `a2l-keyword`: a name that reaches the A2L as an identifier, or as a part of one, is a
   keyword or an enumeration value of ASAP2 1.6.1, which the standard keeps identifiers off
   (table 5, the index of keywords): `MAP`, `VALUE`, `IDENTICAL`, `ROOT` and `MODULE` are

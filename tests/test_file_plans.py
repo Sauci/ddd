@@ -1552,6 +1552,13 @@ class TestCreate:
             pytest.param(
                 "component",
                 "pump",
+                "errno",
+                "'errno' cannot name a component, being reserved by c or by a header DDD generates",
+                id="errno, ahead of its header's name",
+            ),
+            pytest.param(
+                "component",
+                "pump",
                 "A",
                 "this project has a component called 'A' already",
                 id="a component's name taken",

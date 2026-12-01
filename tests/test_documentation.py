@@ -13625,6 +13625,11 @@ _DECLARED_TWICE = re.compile(
     r"a source including (?:the library's|its) header beside (?:a|the) "
     r"generated one meets declared twice"
 )
+_ERRNO_EVERYWHERE = re.compile(r"`{1,2}errno`{1,2} is refused wherever it is written")
+_MINGW_DEFINES_ERRNO = re.compile(
+    r"MinGW's headers, which the generated header includes, define it[^.]*?stops the generated "
+    r"header itself"
+)
 _MEMBER_MACRO = re.compile(
     r"macro of the C library that takes no arguments[^.]*?left to the project"
 )
@@ -13663,6 +13668,8 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 re.compile(r"no identifier at the file scope of the generated C"),
                 _MEMBER_MACRO,
                 re.compile(r"C reserves it only where the macro's header is included"),
+                _ERRNO_EVERYWHERE,
+                _MINGW_DEFINES_ERRNO,
                 re.compile(r"a scalar type reaches no generated header \(\[section 3\.3\.1\.1\]"),
                 re.compile(r"Data objects, structures, enums, enumerators and constants share"),
                 _DDDS_OWN,
@@ -13700,6 +13707,8 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FUTURE,
                 _OWN_SCOPE,
                 _MEMBER_MACRO,
+                _ERRNO_EVERYWHERE,
+                _MINGW_DEFINES_ERRNO,
                 _DDDS_OWN,
                 _NOT_CS,
                 _RELIED_ON,
@@ -13810,10 +13819,12 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
         assert "either as a macro or with external linkage" in source
         assert "Neither Annex K's functions" in source
         assert "redeclared as different kind of symbol" in source
-        assert "refused at file scope with the C library's names" in source
+        assert "not at file scope alone with the C library's names" in source
         assert "``errno`` is ``<errno.h>``'s and stays a project's own risk" not in source
-        assert "As a member's name it stays a project's own risk" in source
-        assert "as does every macro of the C library that takes no arguments" in source
+        assert "and refused wherever a name is written, not at file scope alone" in source
+        assert "glibc's ``(*__errno_location ())`` and MinGW's ``(*_errno())``" in source
+        assert "on MinGW the generated header's own includes define it" in source
+        assert "Every other macro of the C library that takes no arguments stays a" in source
         assert "the macro expanding where the member is declared" in source
 
     def test_the_judges_say_who_keeps_a_name_and_where(self) -> None:
@@ -13834,6 +13845,10 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
         assert "``_speed`` and ``time`` are a member's to take" in member
         assert "c reserves in every scope once its header is included" in member
         assert "as a member's name it is left to the project" in member
+        assert "``errno`` is refused all the same" in member
+        assert "MinGW's own includes of the generated header define" in member
+        by_c = self.said(reserved_module.reserved_by_c.__doc__)
+        assert "``errno`` (:data:`STDDEF_NAMES` says why)" in by_c
 
 
 class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:

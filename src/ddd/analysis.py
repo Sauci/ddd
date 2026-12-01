@@ -1920,9 +1920,10 @@ class _Analysis:
         named ``int`` or ``__x`` puts a declaration in the struct that a compiler refuses or the
         implementation owns, which would otherwise surface as a message about a generated file,
         while ``_speed`` and ``time`` are a member's to take, c reserving them at file scope
-        alone. A macro of the C library, ``errno`` or ``EOF``, c reserves in every scope once its
-        header is included, which DDD cannot see: as a member's name it is left to the project
-        (:data:`~ddd.models.reserved.STDDEF_NAMES`).
+        alone. A macro of the C library, ``EOF`` say, c reserves in every scope once its header is
+        included, which DDD cannot see: as a member's name it is left to the project. ``errno`` is
+        refused all the same, a macro in glibc and in MinGW alike that MinGW's own includes of the
+        generated header define (:data:`~ddd.models.reserved.STDDEF_NAMES`).
         """
         structure = entry.structure
         if structure is None:

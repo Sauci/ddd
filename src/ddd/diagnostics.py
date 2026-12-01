@@ -247,6 +247,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "format"),
         _check("point-counts-mismatch", Severity.WARNING,
                "a curve or map and one of its axes store their point counts differently"),
+        _check("input-mismatch", Severity.WARNING,
+               "an axis and the measurement its input names state different units"),
         _check("reference-left-out", Severity.WARNING,
                "a curve or a map is left out of the a2l with its axis, which the build left out "
                "while it holds the curve or the map"),

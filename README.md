@@ -628,6 +628,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | warning | `name-similar` | two variables differ only in upper/lower case |
 | warning | `a2l-unrepresentable` | an object needs more dimensions than the generated a2l version has, or a size past 65,535 for a `MATRIX_DIM`, `NUMBER` or `MaxAxisPoints`, or the a2l carries a string past 255 characters, an identifier past 1024 or a part of one past 128 (an array index counted within it) |
 | warning | `reference-left-out` | a curve or map is left out of the a2l with its axis, which the build left out, while the build holds it |
+| warning | `input-mismatch` | an axis and the measurement its `input` names state different units |
 | warning | `point-counts-mismatch` | a curve or map and one of its axes store their point counts differently |
 | warning | `address-missing` | an object in the a2l gets no address from the address map or the image the run was given |
 | warning | `elf-mismatch` | the image the a2l takes its addresses from holds a variable with another size, encoding, qualifiers or shape than its description states, or describes it in two ways |

@@ -732,6 +732,15 @@ it is either a smell or a decision somebody should have taken consciously.
        reads neither the image nor the map, so an object a run drops because its
        build holds none of it (``condition-left-out``) is reported all the same, and stops a
        ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
+   * - ``input-mismatch``
+     - warning
+     - an axis and the measurement its ``input`` names state different units. The a2l writes both
+       conversions, and ASAP2 1.6.1 expects them to lead to the same result, so an axis in ``Hz``
+       indexed by a measurement in ``rpm`` is a file that contradicts itself, and the operating
+       point lands on the wrong cell. Units are compared to the letter, and a side stating none
+       defers to the other. A different datatype or scaling on one unit is no finding; where the
+       conversions differ besides the units, a note of the warning names both. A project that
+       means the two to differ relaxes it with ``-W input-mismatch=ignore``.
    * - ``point-counts-mismatch``
      - warning
      - a curve or a map stores its point counts one way and one of its axes the other. The a2l

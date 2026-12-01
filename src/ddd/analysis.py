@@ -898,6 +898,7 @@ class _Analysis:
         ]
         self._check_point_counts(variables)
         self._check_reference_conditions(variables)
+        self._check_input_units(variables)
         instances = [
             self._build_instance(name, refs, owners[name], self._effective[name])
             for name, refs in structured
@@ -4010,6 +4011,58 @@ class _Analysis:
                     f"its reference to '{name}'",
                     reference.location("definition"),
                 )
+
+    def _check_input_units(self, variables: list[Variable]) -> None:
+        """An axis and the measurement that indexes it are one quantity, so they state one unit.
+
+        ASAP2 1.6.1 expects the two conversions of an axis and its input quantity to lead to the
+        same result, and the a2l writes both: a measurement in rpm under an axis in Hz is a
+        file that contradicts itself, and the operating point lands in the wrong cell. The units
+        are compared to the letter, as every comparison of units in DDD is, and only where both
+        sides state one - a side stating none defers, as an optional field does. The conversions
+        are no finding of their own: a different datatype or scale on one unit is legitimate. They
+        are a note of this one, where the units differ and the conversions do too, because the
+        reader then has both halves of the disagreement in front of them. A warning, as the
+        other findings about a reference are: the project generates, and a project that means
+        the two to differ can relax it.
+        """
+        by_name = {variable.name: variable for variable in variables}
+        for variable in variables:
+            name = variable.definition.references.get("input")
+            measurement = by_name.get(name) if name is not None else None
+            if measurement is None:
+                continue
+            unit, input_unit = variable.definition.unit, measurement.definition.unit
+            if not unit or not input_unit or unit == input_unit:
+                continue
+            reference = variable.producer or variable.declarations[0]
+            input_reference = measurement.producer or measurement.declarations[0]
+            notes: list[tuple[str, Location | None]] = [
+                ("the input is declared here", input_reference.location("definition"))
+            ]
+            conversion, input_conversion = (
+                variable.definition.conversion,
+                measurement.definition.conversion,
+            )
+            assert conversion is not None
+            assert input_conversion is not None
+            if conversion_identity(conversion) != conversion_identity(input_conversion):
+                notes.append(
+                    (
+                        f"the conversions differ too: '{variable.name}' is "
+                        f"{conversion.describe()}, '{measurement.name}' is "
+                        f"{input_conversion.describe()}",
+                        None,
+                    )
+                )
+            self._bag.add(
+                "input-mismatch",
+                f"the axis '{variable.name}' is in '{unit}' but its input '{measurement.name}' "
+                f"is in '{input_unit}'; the a2l writes both, and ASAP2 expects the two "
+                f"conversions to lead to the same result",
+                reference.location("definition.input"),
+                notes=notes,
+            )
 
     def _check_point_counts(self, variables: list[Variable]) -> None:
         """A counted table's type holds its counts, and a table agrees with its axes.

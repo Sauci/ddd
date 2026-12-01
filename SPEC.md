@@ -493,7 +493,9 @@ Kind specific attributes:
   refused (`reference-kind`), because it has no A2L record of its own to be indexed by. When
   omitted, the A2L uses `NO_INPUT_QUANTITY`, and so it does for a name the dictionary being
   written does not carry - which no project DDD resolves itself can produce, only a
-  dictionary read back from elsewhere ([section 5.2](#52-a2l)).
+  dictionary read back from elsewhere ([section 5.2](#52-a2l)). The axis and the measurement
+  are one quantity, so they **should** state one unit: two that differ are `input-mismatch`
+  ([section 4](#4-consistency-checks)).
 - Calibration objects (every kind except `measurement`) are always generated `const`,
   because the software never writes them, and additionally `volatile` when the declaration
   says so. An object a calibration tool changes in a running target needs both qualifiers.
@@ -1658,6 +1660,14 @@ Warnings:
   because its build holds none of it (`condition-left-out`) is named all the same, and stops
   a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The text of a
   module fragment is the project's own A2L and is never checked.
+- `input-mismatch`: an axis and the measurement its `input` names state different units, as
+  `Hz` and `rpm`, compared to the letter as every unit is. The A2L writes both conversions, a
+  `COM_AXIS` and a `MEASUREMENT`, and ASAP2 1.6.1 (3.5.17) expects the two to lead to the same
+  result; a project that states two units says otherwise, and the operating point of a
+  calibration tool lands on the wrong cell. A side stating no unit defers to the other, and
+  one unit over two datatypes or two scalings is no finding: a note of the warning names both
+  conversions where they differ besides the units, and a project that means the two to differ
+  relaxes it with `-W input-mismatch=ignore`.
 - `point-counts-mismatch`: a curve or a map stores its point counts one way and one of its
   axes the other. The A2L describes each as resolved; an interpolation routine is unlikely
   to read both.

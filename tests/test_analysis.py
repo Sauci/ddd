@@ -340,6 +340,112 @@ class TestDefinitionAgreement:
         assert finding.location.pointer == "component.interface[2].definition"
 
 
+class TestInputUnits:
+    """An axis and the measurement indexing it are one quantity, so they state one unit."""
+
+    @staticmethod
+    def indexed(
+        tree: Path,
+        measurement: dict[str, Any],
+        axis: dict[str, Any],
+        severities: tuple[str, ...] = (),
+        *,
+        strict: bool = False,
+    ) -> DiagnosticBag:
+        """An axis over a measurement, each declared with the keys it is given."""
+        axis = {"datatype": "uint16", **axis}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Speed", **measurement),
+                    declare(
+                        "local",
+                        "Ax",
+                        axis.pop("datatype"),
+                        kind="axis",
+                        size=2,
+                        input="Speed",
+                        **axis,
+                    ),
+                ),
+            },
+            severities=severities,
+            strict=strict,
+        )
+        return bag
+
+    def test_an_axis_and_its_input_in_different_units_is_a_warning(self, tree: Path) -> None:
+        """The trigger of the finding: rpm counted by a ``uint8``, over an axis in Hz."""
+        bag = self.indexed(
+            tree,
+            {"unit": "rpm", "conversion": {"kind": "linear", "factor": 100}},
+            {"unit": "Hz", "datatype": "float32"},
+        )
+        assert checks(bag) == ["input-mismatch"]
+        (finding,) = bag
+        assert finding.severity is Severity.WARNING
+        assert finding.message == (
+            "the axis 'Ax' is in 'Hz' but its input 'Speed' is in 'rpm'; the a2l writes "
+            "both, and ASAP2 expects the two conversions to lead to the same result"
+        )
+        assert finding.location.pointer == "component.interface[1].definition.input"
+
+    def test_the_conversions_differing_too_is_a_note_of_the_warning(self, tree: Path) -> None:
+        bag = self.indexed(
+            tree,
+            {"unit": "rpm", "conversion": {"kind": "linear", "factor": 100}},
+            {"unit": "Hz"},
+        )
+        (finding,) = bag
+        assert [text for text, _ in finding.notes] == [
+            "the input is declared here",
+            "the conversions differ too: 'Ax' is identity, 'Speed' is linear(factor=100, offset=0)",
+        ]
+        assert finding.notes[0][1] is not None
+        assert finding.notes[1][1] is None
+
+    def test_the_same_conversion_leaves_one_note_only(self, tree: Path) -> None:
+        bag = self.indexed(tree, {"unit": "rpm"}, {"unit": "Hz"})
+        (finding,) = bag
+        assert [text for text, _ in finding.notes] == ["the input is declared here"]
+
+    def test_the_same_unit_under_other_conversions_is_no_finding(self, tree: Path) -> None:
+        """A different datatype and scaling on one unit is legitimate, and says nothing."""
+        bag = self.indexed(
+            tree,
+            {"unit": "rpm", "conversion": {"kind": "linear", "factor": 100}},
+            {"unit": "rpm", "datatype": "float32"},
+        )
+        assert checks(bag) == []
+
+    def test_a_side_stating_no_unit_defers_to_the_other(self, tree: Path) -> None:
+        assert checks(self.indexed(tree, {"unit": "rpm"}, {})) == []
+        assert checks(self.indexed(tree, {}, {"unit": "Hz"})) == []
+        assert checks(self.indexed(tree, {}, {})) == []
+
+    def test_an_axis_without_an_input_is_no_finding(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("local", "Ax", "uint16", kind="axis", size=2, unit="Hz")
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_the_warning_stops_a_strict_run_and_can_be_relaxed(self, tree: Path) -> None:
+        axis = {"unit": "Hz"}
+        strict = self.indexed(tree, {"unit": "rpm"}, axis, strict=True)
+        assert [diagnostic.severity for diagnostic in strict] == [Severity.ERROR]
+        relaxed = self.indexed(tree, {"unit": "rpm"}, axis, ("input-mismatch=ignore",), strict=True)
+        assert checks(relaxed) == []
+
+
 class TestValueChecks:
     def test_init_out_of_range(self, tree: Path) -> None:
         _, bag = run_analysis(

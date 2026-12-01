@@ -1198,6 +1198,12 @@ break point set is supposed to mean. For a map the ``AXIS_DESCR`` records appear
 order, which pairs with the c declaration ``const int8_t MapA[4][6]`` - six columns along the
 x axis, four rows along the y axis, deposited ``ROW_DIR``.
 
+An axis and the measurement named by its ``input`` are one quantity, and the a2l writes the
+conversion of each: ASAP2 1.6.1 expects them to lead to the same result. Two units that differ,
+an axis in ``Hz`` over a measurement in ``rpm``, are reported as ``input-mismatch``, a warning
+that names both conversions where they differ besides the units; one unit over two datatypes
+is no finding.
+
 .. warning::
    A referenced object is **always** exported, whatever its description says. An
    ``AXIS_PTS_REF`` pointing at an axis that was kept out of the file, or an input quantity

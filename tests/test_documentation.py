@@ -42,6 +42,7 @@ from ddd import __version__
 from ddd import file_names as file_names_module
 from ddd import object_values as object_values_module
 from ddd import type_plans as type_plans_module
+from ddd import variable_keys as variable_keys_module
 from ddd.analysis import (
     _MAX_LEAVES,
     _Analysis,
@@ -14399,6 +14400,14 @@ class TestEveryHomeOfTheScalarInputRuleSaysIt:
             page
         )
         assert "and so is a string, which holds text rather than a number" in page
+
+    def test_the_input_list_names_what_it_lists_beyond_a_scalar(self) -> None:
+        listed = self.said(variable_keys_module._objects.__doc__)
+        assert (
+            "A measurement that is an instance of a declared structure, an array or a string"
+            in (listed)
+        )
+        assert "is listed with the rest, although an ``input`` may name none of them" in listed
 
     def test_the_model_and_the_check_say_it(self) -> None:
         field = self.said(Axis.model_fields["input"].description)

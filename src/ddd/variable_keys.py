@@ -308,9 +308,10 @@ def _objects(built: Index, kind: ObjectKind, files: AbstractSet[Path] | None) ->
     """Every object of that kind the project declares, by name, that a declaration in ``files``
     may name.
 
-    A measurement that is an instance of a declared structure is listed with the rest, although
-    an ``input`` may not name one: what a name may refer to beyond its kind is the loader's
-    answer, and it gives it on the next analysis, exactly as it does for a file edited by hand.
+    A measurement that is an instance of a declared structure, an array or a string is listed with
+    the rest, although an ``input`` may name none of them: what a name may refer to beyond its
+    kind is the loader's answer, and it gives it on the next analysis, exactly as it does for a
+    file edited by hand.
 
     A name some component declares ``local`` is that component's alone, so it is left out unless
     every one of ``files`` is the one that keeps it: named from any other, it is a

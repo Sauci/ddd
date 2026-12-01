@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from ddd.models.common import (
+    MAX_VALUE_DEPTH,
     SECTION_NAME_PATTERN,
     A2lFormat,
     Datatype,
@@ -31,6 +32,7 @@ from ddd.models.common import (
     TypeName,
     format_number,
     hash_excluding_mappings,
+    nested_deeper_than,
     within_64_bits,
 )
 from ddd.models.conversion import (
@@ -69,8 +71,26 @@ has a use for characters inside a list of numbers - so a string nested in a list
 here, by the contract, exactly as it was before strings existed.
 """
 
+
+def _within_depth(value: Any) -> Any:
+    """Refuse an ``init`` nested deeper than :data:`~ddd.models.common.MAX_VALUE_DEPTH`, before
+    the union it guards recurses into it: in DDD's sentence, at the ``init``, where pydantic's
+    guard against recursion stopped at a depth of its own and called the value a cyclic
+    reference."""
+    if nested_deeper_than(value, MAX_VALUE_DEPTH):
+        msg = (
+            f"an init is nested at most {MAX_VALUE_DEPTH} levels deep, one array for each "
+            f"dimension, and a shape states at most {MAX_DIMENSIONS} of them; this one is "
+            f"nested deeper"
+        )
+        raise ValueError(msg)
+    return value
+
+
 type InitValue = Annotated[
-    InitScalar | str | tuple[InitElement, ...], BeforeValidator(within_64_bits)
+    InitScalar | str | tuple[InitElement, ...],
+    BeforeValidator(within_64_bits),
+    BeforeValidator(_within_depth),
 ]
 """A scalar, or a (nested) sequence of scalars matching the shape of the object.
 
@@ -667,6 +687,8 @@ class DataObject(_Frozen):
     object, either a nested list matching the shape exactly, or a single scalar, which
     initialises every element with that value. A string object may state its init as text
     instead: printable ASCII, shorter than the dimension so that the terminating zero fits.
+    Nested at most 64 levels deep, one list per dimension of the most a shape states: a deeper
+    one is refused at the ``init``.
     """
 
     conversion: Conversion | None = None

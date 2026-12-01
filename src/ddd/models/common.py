@@ -198,6 +198,49 @@ def within_64_bits(value: Any) -> Any:
     return value
 
 
+MAX_VALUE_DEPTH: Final = 64
+"""How deep a value a description states may nest, counted from the value: each array or object in
+it is a level, so ``[[1]]`` is two. An ``init`` is held to it (:data:`~ddd.models.InitValue`).
+
+Sixty-four is at least as deep as the ``init`` of an array of the most dimensions DDD carries
+(:data:`~ddd.models.MAX_DIMENSIONS`) is written out in full, one array per dimension, and as deep
+as a value ``ddd gui`` writes in an edit (:data:`ddd.gui.depth.MAX_DEPTH`). An ``init`` nested
+deeper is refused where it is written, in DDD's sentence, before pydantic validates it: pydantic
+validates a value that holds itself as deep as its guard against recursion lets it, which is set
+per platform - 99 levels on Windows and 255 elsewhere (``recursion_guard.rs``) - and calls one
+deeper a cyclic reference, at a pointer as deep as it went. The same file had two answers on two
+systems, and neither named its mistake. A test measures the running validator against this bound
+on each system the suite runs on.
+"""
+
+
+def nested_deeper_than(value: Any, levels: int) -> bool:
+    """Whether ``value`` nests arrays and objects more than ``levels`` deep, counted as
+    :data:`MAX_VALUE_DEPTH` counts them.
+
+    Walked with a stack of its own, so that no value is too deep to ask about however far down the
+    question looks, and no further down than one level past ``levels``. A level holding nothing
+    but numbers and text is looked at in one pass over its kinds rather than item by item, so that
+    an ``init`` of ten million numbers costs little more than the kinds of its elements.
+    """
+    if not isinstance(value, _NESTING):
+        return False
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        node, level = stack.pop()
+        if level > levels:
+            return True
+        children = node.values() if isinstance(node, dict) else node
+        if any(issubclass(kind, _NESTING) for kind in set(map(type, children))):
+            stack.extend((child, level + 1) for child in children if isinstance(child, _NESTING))
+    return False
+
+
+_NESTING: Final = (dict, list, tuple)
+"""The kinds of value a level of nesting is: an object, and an array as json reads it or as a
+caller writes it."""
+
+
 Number = Annotated[
     Annotated[int, Field(ge=-(2**63), le=2**64 - 1)] | Real, BeforeValidator(within_64_bits)
 ]

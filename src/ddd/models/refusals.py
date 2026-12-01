@@ -46,7 +46,8 @@ be an integer, quoting python's ``inf``, where a limit was told it should be a f
 
 TOO_DEEP: Final = "this value is nested too deeply to read"
 """What DDD says of a value nested deeper than pydantic validates a model that holds itself, which
-it words as a cyclic reference, though nothing is cyclic."""
+it words as a cyclic reference, though nothing is cyclic: an ``init`` is held to a depth of DDD's
+own before it is validated (:data:`ddd.models.common.MAX_VALUE_DEPTH`), and never reaches this."""
 
 _KIND_OF: Final = {
     "int_type": "a whole number",
@@ -109,8 +110,8 @@ def place(item: ErrorDetails, document: Any = None, tags: Collection[str] = froz
     union, was taken for a tag of its own and the finding lost the key it was about.
 
     It stops where the file holds a scalar and the model read more under it: a unit written as
-    ``""`` is read as ``{"unit": ""}``, and its finding located at ``units[0].unit``, which the
-    file has no key for, where it has the string at ``units[0]``.
+    ``""`` is read as ``{"unit": ""}``, and its finding was located at ``units[0].unit``, a key the
+    file does not have, where it has the string at ``units[0]``.
 
     A key the document lacks is the place of a refusal of it: the last segment of a ``missing``
     error is the key that is missing, whatever it is spelled like. It was judged by its shape, and

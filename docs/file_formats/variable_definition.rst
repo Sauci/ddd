@@ -289,10 +289,12 @@ from the wrong variable for a year:
 Initial values
 ~~~~~~~~~~~~~~
 
-``init`` is a raw value: a scalar, or a nested list matching the shape of the object. Leaving
-it out is not the same as writing ``0``. With ``init`` absent no initialiser is generated at
-all, and the object lands in the zero-initialised section that the startup code clears, which
-for a large array is the difference between a few bytes of image and a few kilobytes:
+``init`` is a raw value: a scalar, or a nested list matching the shape of the object. A list
+nested more than 64 levels deep, one level per dimension of the most a shape states, is refused
+at the ``init`` before its shape is weighed. Leaving ``init`` out is not the same as writing
+``0``. With ``init`` absent no initialiser is generated at all, and the object lands in the
+zero-initialised section that the startup code clears, which for a large array is the
+difference between a few bytes of image and a few kilobytes:
 
 .. code-block:: c
 

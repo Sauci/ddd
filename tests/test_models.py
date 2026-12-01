@@ -8,13 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import OrderedDict
 from fractions import Fraction
 from math import inf, ulp
 from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from conftest import (
     EXAMPLES,
@@ -26,8 +27,10 @@ from conftest import (
     project,
     run_analysis,
 )
+from ddd.gui.depth import MAX_DEPTH as GUI_MAX_DEPTH
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
+    MAX_DIMENSIONS,
     ComponentFile,
     ConversionRule,
     DataObject,
@@ -48,7 +51,9 @@ from ddd.models import (
 )
 from ddd.models import component as component_module
 from ddd.models import conversion as conversion_module
+from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
+from ddd.models.objects import InitElement, InitValue
 from ddd.models.refusals import TOO_LARGE, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
@@ -2441,3 +2446,77 @@ class TestWhichOfTwoRefusalsStands:
             ],
         )
         assert refusals(error, document) == [(("x", "axis"), "Field required")]
+
+
+def nested(depth: int) -> Any:
+    """``depth`` levels of lists around a number: ``nested(2) == [[1]]``."""
+    value: Any = 1
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+def deepest_validated() -> int:
+    """The most levels of lists the running pydantic-core validates an ``init``'s elements to, its
+    guard against recursion deciding and not DDD's bound: bisected in at most nine validations."""
+    elements: TypeAdapter[Any] = TypeAdapter(tuple[InitElement, ...])
+    low, high = 1, 511
+    while low < high:
+        middle = (low + high + 1) // 2
+        try:
+            elements.validate_python(nested(middle))
+        except ValidationError:
+            high = middle - 1
+        else:
+            low = middle
+    return low
+
+
+class TestTheDepthOfAValue:
+    """6:M3(d). How deep a value a description states may nest, counted from the value: each array
+    or object in it is a level."""
+
+    @pytest.mark.parametrize(
+        ("value", "depth"),
+        [
+            (1, 0),
+            ("text", 0),
+            ([], 1),
+            ([1, 2], 1),
+            ([[1]], 2),
+            ({"a": [1]}, 2),
+            (((1,),), 2),
+            ([1, [2, [3]], 4], 3),
+            ([OrderedDict(a=[1])], 3),
+        ],
+    )
+    def test_each_array_and_object_is_a_level(self, value: Any, depth: int) -> None:
+        assert not nested_deeper_than(value, depth)
+        assert depth == 0 or nested_deeper_than(value, depth - 1)
+
+    def test_a_value_deeper_than_python_s_stack_is_asked_about(self) -> None:
+        """However far down the question looks: a walk by recursion stops at python's stack."""
+        value = nested(100_000)
+        assert nested_deeper_than(value, MAX_VALUE_DEPTH)
+        assert nested_deeper_than(value, 99_999)
+        assert not nested_deeper_than(value, 100_000)
+
+    def test_a_level_of_numbers_is_one_level_however_long(self) -> None:
+        assert not nested_deeper_than([list(range(1_000_000)), [1.5] * 1_000], 2)
+        assert nested_deeper_than([list(range(1_000_000)), [[1.5]]], 2)
+
+    def test_the_bound_is_at_least_what_an_init_of_the_most_dimensions_needs(self) -> None:
+        """One list per dimension, written out in full."""
+        assert MAX_VALUE_DEPTH >= MAX_DIMENSIONS
+        assert not nested_deeper_than(nested(MAX_DIMENSIONS), MAX_VALUE_DEPTH)
+
+    def test_the_bound_is_the_deepest_value_an_edit_of_ddd_gui_writes(self) -> None:
+        assert MAX_VALUE_DEPTH == GUI_MAX_DEPTH
+
+    def test_the_running_validator_reads_an_init_as_deep_as_the_bound(self) -> None:
+        """The premise of the bound, measured on the system the suite runs on: pydantic-core gives
+        up on a value that holds itself as deep as its guard against recursion lets it - 98 lists
+        on CI's windows legs, 254 on the others - and an ``init`` the bound lets through has to be
+        read whole, so that the guard never answers in DDD's place."""
+        assert deepest_validated() >= MAX_VALUE_DEPTH
+        TypeAdapter(InitValue).validate_python(nested(MAX_VALUE_DEPTH))

@@ -198,9 +198,8 @@ def block_too_deep(revision: Revision) -> str | None:
 
     The blocks are the part of a dictionary a description file writes as it likes - carried as
     the file states it where no plugin owns it, and as the plugin's model reads it otherwise - and
-    the refusal of one can name the file to blame. Any other part too deep to answer, an init
-    nested deeper than its shape among them, is refused by the net every answer is written through
-    (:func:`written`)."""
+    the refusal of one can name the file to blame. Any other part too deep to answer is refused by
+    the net every answer is written through (:func:`written`)."""
     resolved = revision.resolved
     if resolved is None:
         return None

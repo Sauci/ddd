@@ -503,8 +503,10 @@ Kind specific attributes:
   ones to the three entries version 1.6.1 expects.
 - `init` is a scalar or a nested list matching the shape of the object. A scalar given
   for an array shaped object initialises every element; the scalar fill applies to the
-  whole object only, not to a nested position. An initial value **must** fit the raw
-  range of its datatype and **must** match the shape of the object (`init-invalid`). On a
+  whole object only, not to a nested position. It nests at most 64 levels of lists, one per
+  dimension of the most a shape states, and a deeper one is `schema` at the `init`, before its
+  shape is weighed. An initial value **must** fit the raw range of its datatype and **must**
+  match the shape of the object (`init-invalid`). On a
   floating point datatype it **must** also be a magnitude that datatype can hold: a value
   that is not zero and that the storage rounds to zero is `init-invalid`, because the value
   the object would start with is not the value the description states - `1e-50` on a

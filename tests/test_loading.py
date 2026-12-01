@@ -51,6 +51,7 @@ from ddd.models import (
     SectionsFile,
     TypesFile,
     UnitsFile,
+    definition_problem,
 )
 from ddd.pointers import parent_pointer, segments
 from test_plugins import naming_the_marker, ran, write_plugin
@@ -1712,6 +1713,58 @@ def told_of(file: Path, kind: str, document: Any) -> list[str]:
     except ValidationError as error:
         _report_validation_error(file, error, bag, document=document)
     return [finding.message for finding in bag]
+
+
+def lists(depth: int, leaf: Any = 1) -> Any:
+    """``depth`` levels of lists around ``leaf``: ``lists(2) == [[1]]``."""
+    value = leaf
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+DEEPER = (
+    "an init is nested at most 64 levels deep, one array for each dimension, and a shape states "
+    "at most 64 of them; this one is nested deeper"
+)
+"""What an ``init`` nested deeper than DDD reads one is told."""
+
+
+class TestAnInitNestedDeeperThanAnyShapeIsRefusedWhereItIsWritten:
+    """6:M3(d). An ``init`` nested past what pydantic validates a value that holds itself to - a
+    depth of its own, set per platform - was told of a cyclic reference, at a pointer as deep as
+    the guard went: no cycle, and another answer on another system. It is held to a depth of
+    DDD's own before pydantic recurses into it, and told so at the ``init``."""
+
+    @staticmethod
+    def _initialised(tree: Path, depth: int) -> list[str]:
+        """What loading a value block of 64 dimensions of one element, its ``init`` nested
+        ``depth`` levels deep, reports: the file written as text, since python's own writer of
+        json gives up before python's reader does."""
+        definition = written_out(kind="value_block", dimensions=[1] * 64, init="@@")
+        text = json.dumps(component("A", {"scope": "local", "definition": definition}))
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": text.replace('"@@"', "[" * depth + "1" + "]" * depth),
+        }
+        return refused(tree, files)
+
+    def test_an_init_as_deep_as_the_most_dimensions_is_read(self, tree: Path) -> None:
+        """Sixty-four lists, one per dimension, written out in full."""
+        assert self._initialised(tree, 64) == []
+
+    @pytest.mark.parametrize("depth", [65, 300, 1_000])
+    def test_an_init_nested_deeper_is_refused_at_the_init(self, tree: Path, depth: int) -> None:
+        """Past pydantic's guard on every system as well - 99 levels on Windows and 255
+        elsewhere."""
+        assert self._initialised(tree, depth) == [
+            f"{DEFINITION}.init: {DEEPER} (got: {'[' * 57}...)"
+        ]
+
+    def test_a_question_about_such_an_init_is_answered_in_the_same_sentence(self) -> None:
+        """What an edit is told of a definition it would leave so."""
+        definition = written_out(kind="value_block", dimensions=[1], init=lists(65))
+        assert definition_problem(definition) == DEEPER
 
 
 class TestPathsAsWritten:

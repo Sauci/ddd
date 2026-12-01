@@ -18,6 +18,7 @@ from typing import Any, Final
 import pytest
 
 import ddd.gui.api as api_module
+import ddd.gui.depth as depth_module
 import ddd.gui.queries as queries_module
 import ddd.gui.session as session_module
 from conftest import (
@@ -3029,34 +3030,37 @@ class TestDictionaryAndChecks:
         )
         assert capsys.readouterr() == ("", "")
 
-    @pytest.mark.parametrize(("depth", "status"), [(97, 200), (98, 409)])
-    def test_an_init_deeper_than_the_dictionary_carries_is_refused_by_the_net(
-        self, tmp_path: Path, depth: int, status: int, capsys
+    @pytest.mark.parametrize(("bound", "status"), [(67, 200), (66, 409)])
+    def test_a_reply_deeper_than_the_serializer_writes_is_refused_by_the_net(
+        self, tmp_path: Path, bound: int, status: int, monkeypatch: pytest.MonkeyPatch, capsys
     ) -> None:
-        """An init is a recursive value, kept by the loader whatever its shape - one deeper than
-        it is found ``init-invalid``, after which the project still resolves - and written two
-        levels down the dictionary's untyped json, under ``objects`` and the object. Past 99
-        levels in all, the reply is refused before it is written, by the net every reply is
-        written through rather than by a rule of this route's own."""
+        """An init is a recursive value, which the loader holds to 64 lists
+        (:data:`ddd.models.common.MAX_VALUE_DEPTH`) - one deeper than its shape is found
+        ``init-invalid``, after which the project still resolves - and written two levels down the
+        dictionary's untyped json, under ``objects`` and the object: 67 levels in all, which the
+        serializer writes on every system. Past the levels it writes, the reply is refused before
+        it is written, by the net every reply is written through rather than by a rule of this
+        route's own: met here by a bound lowered below the reply."""
+        monkeypatch.setattr(depth_module, "SERIALIZED_DEPTH", bound)
         api = opened(
             tmp_path,
             {
                 "p.ddd.json": project("P", "a.ddd.json"),
                 "a.ddd.json": component(
-                    "A", declare("output", "Speed", unit="rpm", dimensions=[1], init=around(depth))
+                    "A", declare("output", "Speed", unit="rpm", dimensions=[1], init=around(65))
                 ),
             },
         )
         reply = get(api, "/api/dictionary")
         if status == 200:
             speed = next(o for o in reply.body["dictionary"]["objects"] if o["name"] == "Speed")
-            assert (reply.status, speed["init"]) == (200, around(depth))
+            assert (reply.status, speed["init"]) == (200, around(65))
         else:
             assert reply == Reply(
                 409,
                 {
                     "error": "unreadable",
-                    "message": "this answer is nested more than 99 levels deep, "
+                    "message": f"this answer is nested more than {bound} levels deep, "
                     "deeper than ddd gui can show",
                 },
             )

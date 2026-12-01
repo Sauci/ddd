@@ -86,6 +86,7 @@ from ddd.models import (
 from ddd.models import common as common_module
 from ddd.models import component as component_module
 from ddd.models import objects as objects_module
+from ddd.models import refusals as refusals_module
 from ddd.models import reserved as reserved_module
 from ddd.models.conversion import (
     derived_range_is_finite,
@@ -10414,6 +10415,55 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
             "reads as two keys and ``c[1]`` as an index - so the finding refusing one is located "
             "at the ``extensions`` holding it, and names the key in its message."
         ) in source
+
+
+class TestEveryHomeSaysHowDeepAnInitNests:
+    """6:M3(d): an ``init`` nests at most 64 levels deep, one list per dimension of the most a shape
+    states, and a deeper one is refused at the ``init``, in DDD's sentence, before pydantic's own
+    guard against recursion can answer."""
+
+    def test_spec_3_3_says_it(self) -> None:
+        assert (
+            "It nests at most 64 levels of lists, one per dimension of the most a shape states, "
+            "and a deeper one is `schema` at the `init`, before its shape is weighed."
+        ) in flattened(SPEC)
+
+    def test_the_variable_page_says_it(self) -> None:
+        page = flattened(PAGES["docs/file_formats/variable_definition.rst"])
+        assert (
+            "A list nested more than 64 levels deep, one level per dimension of the most a shape "
+            "states, is refused at the ``init`` before its shape is weighed."
+        ) in page
+
+    def test_the_published_init_says_it(self) -> None:
+        described = published("component")["$defs"]["Measurement"]["properties"]["init"]
+        assert (
+            "Nested at most 64 levels deep, one list per dimension of the most a shape states: a "
+            "deeper one is refused at the ``init``."
+        ) in flattened(described["description"])
+
+    def test_the_bound_says_what_it_is_and_why(self) -> None:
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "How deep a value a description states may nest, counted from the value: each array "
+            "or object in it is a level, so ``[[1]]`` is two.",
+            "Sixty-four is at least as deep as the ``init`` of an array of the most dimensions DDD "
+            "carries (:data:`~ddd.models.MAX_DIMENSIONS`) is written out in full, one array per "
+            "dimension, and as deep as a value ``ddd gui`` writes in an edit "
+            "(:data:`ddd.gui.depth.MAX_DEPTH`).",
+            "pydantic validates a value that holds itself as deep as its guard against recursion "
+            "lets it, which is set per platform - 99 levels on Windows and 255 elsewhere "
+            "(``recursion_guard.rs``) - and calls one deeper a cyclic reference,",
+        ):
+            assert claim in source, claim
+
+    def test_the_words_for_a_nesting_pydantic_gives_up_on_say_an_init_never_reaches_them(
+        self,
+    ) -> None:
+        assert (
+            "an ``init`` is held to a depth of DDD's own before it is validated "
+            "(:data:`ddd.models.common.MAX_VALUE_DEPTH`), and never reaches this."
+        ) in flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
 
 
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:

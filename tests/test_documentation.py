@@ -13832,6 +13832,7 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
         assert "At file scope, unless ``file_scope`` is false" in by_c
         assert "A structure member, a scalar type, a component and a project are at no" in by_c
         assert "a scalar type's name reaches no generated c" in by_c
+        assert "``errno`` (:data:`STDDEF_NAMES` says why)" in by_c
         either = self.said(reserved_module.is_reserved_identifier.__doc__)
         assert "The double underscore is DDD's own rule, not c's" in either
         assert "``Valve__Hub`` would share the guard of ``Valve_Hub``" in either
@@ -13847,8 +13848,6 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
         assert "as a member's name it is left to the project" in member
         assert "``errno`` is refused all the same" in member
         assert "MinGW's own includes of the generated header define" in member
-        by_c = self.said(reserved_module.reserved_by_c.__doc__)
-        assert "``errno`` (:data:`STDDEF_NAMES` says why)" in by_c
 
 
 class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:

@@ -10,6 +10,7 @@ answer.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any, ClassVar
@@ -17,7 +18,7 @@ from typing import Any, ClassVar
 import pytest
 
 from conftest import component, declare, project, write_tree
-from ddd.cli import EXIT_FINDINGS, EXIT_OK, main
+from ddd.cli import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, main
 from ddd.compare import renames
 from ddd.deliveries import (
     Comparison,
@@ -33,6 +34,17 @@ from ddd.gui.api import Api
 from ddd.gui.session import Session
 from ddd.plugins import CompareContext, Plugin, PluginError
 from test_gui_api import Reply, get, posix
+from test_plugins import (
+    DOUBLING,
+    DRAWN,
+    MARKING_PLUGIN,
+    MEDDLING,
+    SETTINGS_PLUGIN,
+    SKIPPED,
+    naming_the_marker,
+    ran,
+    write_plugin,
+)
 
 CLEAN: dict[str, object] = {
     "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
@@ -325,6 +337,91 @@ class TestCompareDeliveries:
             baseline, candidate, DiagnosticBag(), location=Location(tmp_path / "p.ddd.json")
         )
         assert renames(found.paired) == []
+
+
+class TestACompareHookIsHandedWhatTheCandidateStates:
+    """19:I1. Every caller hands a compare hook the settings validated from the block the
+    candidate project states, and none the dictionary's dump of that block validated once more:
+    a model reads its dump back only as far as it was written to, and the one here doubles what
+    its validator is given, so a value read twice doubles twice."""
+
+    def test_the_three_hand_the_hook_the_block_the_candidate_states(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        baseline = _baseline(tmp_path)
+        plugin = SETTINGS_PLUGIN.replace("MODEL", DOUBLING)
+        write_plugin(tmp_path / "new" / "tools", "set_plugin.py", plugin)
+        stated = project(
+            "P",
+            "a.ddd.json",
+            "b.ddd.json",
+            plugins=["tools/set_plugin.py"],
+            extensions={"set": {"a": 5}},
+        )
+        api = _candidate(tmp_path, {"p.ddd.json": stated})
+        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        assert (compared, checked) == (EXIT_OK, EXIT_OK)
+        assert capsys.readouterr().err.count("compare was handed S(a=10)") == 2
+        assert reply.status == 200
+        handed = [
+            found["message"] for found in reply.body["findings"] if found["check"] == "set/handed"
+        ]
+        assert handed == ["compare was handed S(a=10)"]
+
+    def test_the_three_hand_the_hook_the_instance_the_candidate_s_check_hook_had(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """One instance per read of the candidate, validated once, and its check hook and its
+        compare hook both handed it: a default drawn afresh at each validation is one value for
+        the two, in each command and in the tab, whose check hook ran in its own analysis."""
+        baseline = _baseline(tmp_path)
+        plugin = SETTINGS_PLUGIN.replace("MODEL", DRAWN)
+        write_plugin(tmp_path / "new" / "tools", "set_plugin.py", plugin)
+        named = project("P", "a.ddd.json", "b.ddd.json", plugins=["tools/set_plugin.py"])
+        api = _candidate(tmp_path, {"p.ddd.json": named})
+        compared, checked, reply = _the_three(tmp_path, baseline, api)
+        assert (compared, checked) == (EXIT_OK, EXIT_OK)
+        said = re.findall(r"(check|compare) was handed (S\(a=\d+\))", capsys.readouterr().err)
+        assert [hook for hook, _ in said] == ["check", "compare", "check", "compare"]
+        assert said[0][1] == said[1][1] and said[2][1] == said[3][1]
+        revision = api.session.revision
+        assert revision is not None
+        own = [
+            filed.diagnostic.message
+            for filed in revision.findings
+            if filed.diagnostic.check == "set/handed"
+        ]
+        handed = [
+            found["message"] for found in reply.body["findings"] if found["check"] == "set/handed"
+        ]
+        assert len(own) == 1 and own[0].startswith("check was handed ")
+        assert handed == [own[0].replace("check", "compare", 1)]
+
+    def test_a_field_a_compare_hook_assigns_stays_out_of_the_tab_s_next_request(
+        self, tmp_path: Path
+    ) -> None:
+        """The revision keeps one instance for as long as it stands, and the tab runs the
+        comparison anew at each request: each compare hook is handed a shallow copy, so the ``a``
+        it assigns is gone by the next request, while the list it appends to in place, as the
+        revision's check hook did, is the instance's and grows."""
+        baseline = _baseline(tmp_path)
+        plugin = SETTINGS_PLUGIN.replace("MODEL", MEDDLING)
+        write_plugin(tmp_path / "new" / "tools", "set_plugin.py", plugin)
+        named = project("P", "a.ddd.json", "b.ddd.json", plugins=["tools/set_plugin.py"])
+        api = _candidate(tmp_path, {"p.ddd.json": named})
+        handed = []
+        for _ in range(2):
+            reply = get(api, "/api/compare", baseline=baseline.as_posix())
+            assert reply.status == 200
+            handed += [
+                found["message"]
+                for found in reply.body["findings"]
+                if found["check"] == "set/handed"
+            ]
+        assert handed == [
+            "compare was handed S(a=1, keys=['x'])",
+            "compare was handed S(a=1, keys=['x', 'x'])",
+        ]
 
 
 class TestTheBaselinesOwnErrors:
@@ -838,3 +935,230 @@ class TestAProducerLostInAComponentReadAlone:
         argv = ["check", str(tmp_path / "new" / "p.ddd.json"), "--baseline"]
         main([*argv, str(tmp_path / "old" / "p.ddd.json")])
         assert len(_findings(capsys.readouterr().err)) == 1
+
+
+def _plain_dump(tmp_path: Path) -> Path:
+    """A dump of a project ``P`` naming no plugin, declaring the one object the marking project
+    of :func:`~test_plugins.naming_the_marker` does."""
+    write_tree(
+        tmp_path,
+        {
+            "plain/p.ddd.json": project("P", "a.ddd.json"),
+            "plain/a.ddd.json": component("A", declare("local", "X")),
+        },
+    )
+    archive = tmp_path / "plain.json"
+    assert main(["dump", str(tmp_path / "plain" / "p.ddd.json"), "-o", str(archive)]) == EXIT_OK
+    return archive
+
+
+class TestADeliveryReadWithNoPlugin:
+    """1:I15. ``ddd compare --no-plugins`` imports no plugin a description on either side names,
+    and ``ddd check --baseline --no-plugins`` none on either side: each is said not to have run,
+    a baseline's as the baseline's, graded as the run grades its own. Each test that says a plugin
+    did not run says, without the switch, that it did."""
+
+    @pytest.mark.parametrize(
+        ("side", "said"),
+        [
+            ("baseline", ["in the baseline: "]),
+            ("candidate", [""]),
+            ("both", ["", "in the baseline: "]),
+        ],
+    )
+    def test_compare_runs_no_plugin_a_description_on_either_side_names(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], side: str, said: list[str]
+    ) -> None:
+        described = naming_the_marker(tmp_path)
+        archive = _plain_dump(tmp_path)
+        baseline, candidate = {
+            "baseline": (described, archive),
+            "candidate": (archive, described),
+            "both": (described, described),
+        }[side]
+        capsys.readouterr()
+        argv = [str(baseline), str(candidate), "-W", "missing-id=ignore"]
+        assert main(["compare", "--no-plugins", *argv]) == EXIT_OK
+        assert not ran(tmp_path)
+        found = re.findall(
+            r"warning\[plugin-skipped\]: (in the baseline: )?(.*)", capsys.readouterr().err
+        )
+        assert sorted(found) == [(prefix, SKIPPED) for prefix in said]
+        assert main(["compare", *argv]) == EXIT_OK
+        assert ran(tmp_path)
+
+    @pytest.mark.parametrize("named_by", ["the baseline", "the project"])
+    def test_check_with_a_baseline_runs_no_plugin_on_either_side(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], named_by: str
+    ) -> None:
+        described = naming_the_marker(tmp_path)
+        archive = _plain_dump(tmp_path)
+        plain = tmp_path / "plain" / "p.ddd.json"
+        checked, baseline, prefix = {
+            "the baseline": (plain, described, "in the baseline: "),
+            "the project": (described, archive, ""),
+        }[named_by]
+        capsys.readouterr()
+        argv = ["-W", "missing-id=ignore", str(checked), "--baseline", str(baseline)]
+        assert main(["check", "--no-plugins", *argv]) == EXIT_OK
+        assert not ran(tmp_path)
+        assert f"warning[plugin-skipped]: {prefix}{SKIPPED}" in capsys.readouterr().err
+        assert main(["check", *argv]) == EXIT_OK
+        assert ran(tmp_path)
+
+    def test_the_baseline_s_finding_is_graded_as_the_run_grades_its_own(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A plugin that did not run is this run's doing, not the baseline's: ``--strict`` makes
+        it an error, and an override silences it, as they do the candidate's."""
+        described = naming_the_marker(tmp_path)
+        archive = _plain_dump(tmp_path)
+        capsys.readouterr()
+        argv = ["compare", "--no-plugins", str(described), str(archive), "-W", "missing-id=ignore"]
+        assert main([*argv, "--strict"]) == EXIT_FINDINGS
+        assert f"error[plugin-skipped]: in the baseline: {SKIPPED}" in capsys.readouterr().err
+        assert main([*argv, "-W", "plugin-skipped=ignore"]) == EXIT_OK
+        assert "plugin-skipped" not in capsys.readouterr().err
+
+    @pytest.mark.parametrize("command", ["check", "compare"])
+    def test_an_override_naming_a_check_the_baseline_s_plugin_may_register_is_accepted(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+    ) -> None:
+        """Which checks the baseline's plugin registers is known once it ran, as the candidate's
+        is: here the candidate names none, and the baseline's was skipped."""
+        described = naming_the_marker(tmp_path)
+        archive = _plain_dump(tmp_path)
+        plain = tmp_path / "plain" / "p.ddd.json"
+        argv = {
+            "check": ["check", str(plain), "--baseline", str(described)],
+            "compare": ["compare", str(described), str(archive)],
+        }[command]
+        capsys.readouterr()
+        assert main([*argv, "--no-plugins", "-W", "mark/checked=ignore"]) == EXIT_OK
+        assert "unknown check" not in capsys.readouterr().err
+        assert not ran(tmp_path)
+
+    def test_a_candidate_s_block_no_plugin_could_own_is_unknown_beside_a_skipping_baseline(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Whether a read skipped a plugin is the read's own: the run skipped the baseline's, and
+        the candidate, which names none, still carries a block no plugin could own."""
+        described = naming_the_marker(tmp_path)
+        write_tree(
+            tmp_path,
+            {
+                "stray/p.ddd.json": project("P", "a.ddd.json"),
+                "stray/a.ddd.json": component(
+                    "A", declare("local", "X", extensions={"mark": {"key": 1}})
+                ),
+            },
+        )
+        capsys.readouterr()
+        stray = tmp_path / "stray" / "p.ddd.json"
+        argv = ["compare", "--no-plugins", "-W", "missing-id=ignore", str(described), str(stray)]
+        assert main(argv) == EXIT_FINDINGS
+        said = capsys.readouterr().err
+        assert (
+            "a.ddd.json#component.interface[0].definition.extensions.mark: error[unknown-extension]"
+            in said
+        )
+        assert f"warning[plugin-skipped]: in the baseline: {SKIPPED}" in said
+
+    @pytest.mark.parametrize("command", ["check", "compare"])
+    def test_a_plugin_the_candidate_s_read_skipped_is_not_missing(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+    ) -> None:
+        """The archive was made with the plugin and records it; the candidate names it and the
+        run skipped it, and which name a plugin has only its module knows."""
+        described = naming_the_marker(tmp_path)
+        archive = tmp_path / "release.json"
+        assert main(["dump", str(described), "-o", str(archive)]) == EXIT_OK
+        assert json.loads(archive.read_text(encoding="utf-8"))["plugins"] == ["mark"]
+        capsys.readouterr()
+        argv = {
+            "check": ["check", str(described), "--baseline", str(archive)],
+            "compare": ["compare", str(archive), str(described)],
+        }[command]
+        assert main([*argv, "--no-plugins", "-W", "missing-id=ignore"]) == EXIT_OK
+        said = capsys.readouterr().err
+        assert "missing-plugin" not in said
+        assert f"warning[plugin-skipped]: {SKIPPED}" in said
+
+    @pytest.mark.parametrize(
+        ("candidate", "side", "why"),
+        [
+            ("a project naming no plugin", "baseline", "is not among the candidate's plugins"),
+            ("an archive made with the plugin", "candidate", "this run has not loaded"),
+        ],
+    )
+    def test_a_plugin_no_read_skipped_is_missing_as_ever(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        candidate: str,
+        side: str,
+        why: str,
+    ) -> None:
+        described = naming_the_marker(tmp_path)
+        archive = tmp_path / "release.json"
+        assert main(["dump", str(described), "-o", str(archive)]) == EXIT_OK
+        plain = _plain_dump(tmp_path)
+        baseline, compared = {
+            "a project naming no plugin": (archive, tmp_path / "plain" / "p.ddd.json"),
+            "an archive made with the plugin": (plain, archive),
+        }[candidate]
+        capsys.readouterr()
+        argv = ["compare", "--no-plugins", "-W", "missing-id=ignore", str(baseline), str(compared)]
+        assert main(argv) == EXIT_OK
+        said = capsys.readouterr().err
+        assert (
+            f"warning[missing-plugin]: the {side} was produced with plugin 'mark', which {why};"
+            in said
+        )
+
+    def test_a_delivery_read_says_which_plugins_it_skipped(self, tmp_path: Path) -> None:
+        described = naming_the_marker(tmp_path)
+        archive = _plain_dump(tmp_path)
+        skipping = read_dictionary(described, DiagnosticBag(), run_plugins=False)
+        assert skipping is not None and skipping.skipped == ("tools/mark.py",)
+        dumped = read_dictionary(archive, DiagnosticBag(), run_plugins=False)
+        assert dumped is not None and dumped.skipped == ()
+        running = read_dictionary(described, DiagnosticBag())
+        assert running is not None and running.skipped == ()
+
+    @pytest.mark.parametrize("reader", [read_dictionary, read_baseline])
+    def test_a_description_read_as_a_delivery_runs_its_plugins_unless_asked_not_to(
+        self, tmp_path: Path, reader: Any
+    ) -> None:
+        described = naming_the_marker(tmp_path)
+        bag = DiagnosticBag()
+        assert reader(described, bag, run_plugins=False) is not None
+        assert not ran(tmp_path)
+        assert bag.skipped == ("tools/mark.py",)
+        assert reader(described, DiagnosticBag()) is not None
+        assert ran(tmp_path)
+
+    def test_plugin_beside_no_plugins_is_refused_before_anything_is_read(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A description on one side, which a read says a word of: nothing is said but the
+        refusal, and no plugin ran, neither the description's nor the one ``--plugin`` names."""
+        described = naming_the_marker(tmp_path)
+        archive = _plain_dump(tmp_path)
+        write_plugin(tmp_path / "named", "mark.py", MARKING_PLUGIN)
+        monkeypatch.chdir(tmp_path)
+        capsys.readouterr()
+        argv = [
+            "compare",
+            "--no-plugins",
+            "--plugin",
+            "named/mark.py",
+            str(described),
+            str(archive),
+        ]
+        assert main(argv) == EXIT_USAGE
+        assert capsys.readouterr() == (
+            "",
+            "ddd: --plugin cannot be given together with --no-plugins, which runs no plugin\n",
+        )
+        assert sorted(tmp_path.rglob("ran.txt")) == []

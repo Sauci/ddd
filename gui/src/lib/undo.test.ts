@@ -2,17 +2,22 @@ import { describe, expect, it, test } from "vitest";
 import { ApiError, ServerUnreachable } from "../api/client";
 import type { Finding, PlanReply, State, UndoneChange, UndoPreview } from "../api/types";
 import {
+  answerOf,
   askedAgainAfterUndo,
   constantLabel,
   declareLabel,
   filesLabel,
   fixLabel,
+  heldUnder,
   holding,
+  onItsWay,
   pasteLabel,
+  previewAsked,
   previewRefused,
   rasterLabel,
   removeLabel,
   sectionLabel,
+  settledAnswering,
   settleLabel,
   shownUndo,
   typeLabel,
@@ -401,12 +406,14 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
       label: "the limits of ValueA",
       message: "controller.ddd.json changed on disk since it was written",
       stale: true,
+      covered: false,
     });
     expect(undoRefused(UNWRITABLE, LIMITS)).toEqual({
       at: 2,
       label: "the limits of ValueA",
       message: "controller.ddd.json is read-only, so nothing was put back",
       stale: false,
+      covered: false,
     });
   });
 
@@ -573,7 +580,8 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
         "a.ddd.json",
     );
     const after = new ApiError(409, "stale", "a.ddd.json changed on disk since it was written");
-    const held = [undoRefused(half, LIMITS), undoRefused(after, LIMITS)];
+    // Held as the strip holds them: the take-off beside the Put back refused before it.
+    const held = holding(holding([], undoRefused(half, LIMITS)), undoRefused(after, LIMITS));
     const first =
       "The undo was refused: b.ddd.json could not be put back (disk full); these could not be " +
       "written forward again: a.ddd.json";
@@ -599,12 +607,138 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
         "undone. Nothing was put back; the page shows the files as they are.",
     );
     // A stale refusal before it put nothing back either - a file that could not be read - and
-    // this one still says so.
-    const unread = [undoRefused(UNREAD, LIMITS), undoRefused(after, LIMITS)];
+    // this one still says so. A list the strip no longer holds - it keeps the first stale refusal
+    // of an edit alone (`holding`) - kept for what `undoShown` says of one, given it.
+    const unreadable = undoRefused(UNREAD, LIMITS);
+    expect(holding([unreadable], undoRefused(after, LIMITS))).toEqual([unreadable]);
+    const unread = [unreadable, undoRefused(after, LIMITS)];
     expect(said(undoShown(unread, stateOf(UNIT), asked(undefined)))[1]).toBe(
       "a.ddd.json changed on disk since it was written, so the limits of ValueA can no longer be " +
         "undone. Nothing was put back; the page shows the files as they are.",
     );
+  });
+
+  it("holds no second stale refusal of an edit it holds one of, which is said once, as it went", () => {
+    // CI's run of the journey at undo.spec.ts:148: the preview of edit 2 asked twice, the first
+    // answer taking it off, the second refused as no longer on top - the edit's going said twice.
+    const held = holding([], undoRefused(STALE, LIMITS));
+    expect(holding(held, undoRefused(NOT_ON_TOP, LIMITS))).toBe(held);
+    expect(
+      said(
+        undoShown(holding(held, undoRefused(NOT_ON_TOP, LIMITS)), stateOf(UNIT), asked(undefined)),
+      ),
+    ).toEqual([LIMITS_GONE]);
+    // One that is not stale is held beside it, and so is a stale one of another edit.
+    expect(holding(held, undoRefused(UNWRITABLE, LIMITS))).toHaveLength(2);
+    expect(holding(held, undoRefused(STALE, UNIT))).toHaveLength(2);
+    // So is a take-off after a Put back the disk refused, which left the edit on top: both are said.
+    const refusedPutBack = [undoRefused(UNWRITABLE, LIMITS)];
+    expect(holding(refusedPutBack, undoRefused(STALE, LIMITS))).toEqual([
+      ...refusedPutBack,
+      undoRefused(STALE, LIMITS),
+    ]);
+  });
+
+  it("gives an ask of an edit's preview the answer kept for that edit alone", () => {
+    // One answer on its way to edit 2: a revision landing meanwhile asks edit 2 again, and gets it.
+    const answer = Promise.resolve("edit 2's answer");
+    const kept = { at: 2, answer, come: false };
+    expect(answerOf(kept, LIMITS)).toBe(answer);
+    // Another edit's answer is none of this one's, and none kept is none.
+    expect(answerOf(kept, UNIT)).toBeNull();
+    expect(answerOf(null, LIMITS)).toBeNull();
+  });
+
+  it("forgets an answer once it has come, and keeps one asked since", () => {
+    const first = Promise.resolve("the first");
+    const second = Promise.resolve("the second");
+    expect(settledAnswering({ at: 2, answer: first, come: false }, first, false)).toBeNull();
+    // An answer that comes after another was asked leaves the other kept.
+    const since = { at: 1, answer: second, come: false };
+    expect(settledAnswering(since, first, false)).toBe(since);
+    expect(settledAnswering(since, first, true)).toBe(since);
+    expect(settledAnswering(null, first, false)).toBeNull();
+  });
+
+  it("keeps an answer whose stale refusal it holds as the edit's answer, decided at the ask", () => {
+    // CI's race, left open one frame: the answer taking edit 2 off came after a revision was drawn
+    // and before that drawing's effects asked edit 2 again. The refusal held, its answer stays the
+    // edit's - an ask then gets that very refusal and sends nothing - until the reader's next
+    // choice forgets it with what the strip holds.
+    const refused = Promise.reject(new Error("demo.ddd.json changed on disk since it was written"));
+    refused.catch(() => undefined);
+    const kept = settledAnswering({ at: 2, answer: refused, come: false }, refused, true);
+    expect(answerOf(kept, LIMITS)).toBe(refused);
+    // Not held - an answer that came, or a refusal the strip did not hold - it is forgotten, and
+    // the next revision asks the server again.
+    expect(settledAnswering({ at: 2, answer: refused, come: false }, refused, false)).toBeNull();
+  });
+
+  it("keeps through the reader's choice an answer still on its way, and forgets one that has come", () => {
+    // Closed while edit 2's preview is on its way, a revision landing, and opened again: the strip
+    // asks edit 2 under a new key, and gets the answer still out rather than ask a second time.
+    const answer = Promise.resolve("edit 2's answer");
+    const out = { at: 2, answer, come: false };
+    expect(onItsWay(out)).toBe(out);
+    // Come, and kept for the refusal the strip holds of it, it goes with that refusal.
+    const come = settledAnswering(out, answer, true);
+    expect(come).toEqual({ ...out, come: true });
+    expect(onItsWay(come)).toBeNull();
+    expect(onItsWay(null)).toBeNull();
+  });
+
+  it("asks no preview of an edit while it holds a stale refusal of it, and offers to read again", () => {
+    // Asked again, it is refused as no longer on top where the refusal took it off; a file that
+    // could not be read is read again when the reader asks, once they have mended it (R22).
+    const held = [undoRefused(STALE, LIMITS)];
+    expect(previewAsked(held, LIMITS)).toBe(false);
+    expect(previewAsked(held, UNIT)).toBe(true);
+    expect(previewAsked([undoRefused(UNWRITABLE, LIMITS)], LIMITS)).toBe(true);
+    expect(previewAsked([], LIMITS)).toBe(true);
+    // Not asked, the strip reads nothing: it says what it holds and offers to read the files again.
+    expect(undoShown(held, stateOf(LIMITS), asked(undefined))).toMatchObject({
+      preview: null,
+      reading: false,
+      askAgain: true,
+    });
+    // A preview it has from before, its Put back refused, is offered again with its Put back.
+    expect(undoShown(held, stateOf(LIMITS), asked(previewOf(LIMITS)))).toMatchObject({
+      preview: previewOf(LIMITS),
+      askAgain: false,
+    });
+  });
+
+  it("lets a stale refusal go once its entry is back on top from under a newer one, offered whole", () => {
+    // Another window made an edit as this strip asked, then undid it: edit 2, refused as no longer
+    // on top while the newer one was there, is the one to undo again, and is asked anew.
+    const covered = heldUnder([undoRefused(NOT_ON_TOP, LIMITS)], NEWER);
+    expect(covered).toEqual([{ ...undoRefused(NOT_ON_TOP, LIMITS), covered: true }]);
+    expect(heldUnder(covered, NEWER)).toBe(covered);
+    const back = heldUnder(covered, LIMITS);
+    expect(back).toEqual([]);
+    expect(previewAsked(back, LIMITS)).toBe(true);
+    expect(undoShown(back, stateOf(LIMITS), asked(undefined)).reading).toBe(true);
+    const shown = undoShown(back, stateOf(LIMITS), asked(previewOf(LIMITS)));
+    expect(said(shown)).toEqual([]);
+    expect(shown.preview).toEqual(previewOf(LIMITS));
+    expect(shown.askAgain).toBe(false);
+  });
+
+  it("keeps every other refusal as the stack moves: of the entry on top, not stale, or of one gone", () => {
+    // Of the entry on top and never covered - the state not yet naming the newer edit the server
+    // refused it for - its preview stays held back.
+    const onTop = [undoRefused(NOT_ON_TOP, LIMITS)];
+    expect(heldUnder(onTop, LIMITS)).toBe(onTop);
+    expect(heldUnder(onTop, null)).toBe(onTop);
+    // A Put back refused for a file it cannot write is offered again beside its entry (R22).
+    const unwritable = [undoRefused(UNWRITABLE, UNIT)];
+    expect(heldUnder(unwritable, LIMITS)).toBe(unwritable);
+    // An entry taken off never comes back, numbers never reused: once the newer edit goes, the
+    // strip says again why it went.
+    const takenOff = heldUnder([undoRefused(STALE, LIMITS)], NEWER);
+    expect(takenOff).toEqual([{ ...undoRefused(STALE, LIMITS), covered: true }]);
+    expect(heldUnder(takenOff, UNIT)).toBe(takenOff);
+    expect(said(undoShown(takenOff, stateOf(UNIT), asked(previewOf(UNIT))))).toEqual([LIMITS_GONE]);
   });
 
   it("offers to read the files again beside a refusal of the preview of the entry on top", () => {

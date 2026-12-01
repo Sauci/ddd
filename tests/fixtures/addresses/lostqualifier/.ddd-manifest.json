@@ -1,9 +1,21 @@
 {
-  "format": 1,
+  "format": 2,
   "files": {
-    "Engine.h": "c",
-    "ddd_globals.c": "c",
-    "ddd_globals.h": "c",
-    "ddd_types.h": "c"
+    "Engine.h": {
+      "artefact": "c",
+      "sha256": "f8e0191b0439dc7a3bd6a49af69c6fcb9a3c23a78385f10b5f6b63c5f6969390"
+    },
+    "ddd_globals.c": {
+      "artefact": "c",
+      "sha256": "5034111fa43a0c977cebfb64fdd555b599c720fef9c435d972b798d6cbf8f77f"
+    },
+    "ddd_globals.h": {
+      "artefact": "c",
+      "sha256": "3a3a475a0fcf988de85a39d30ec73873bab876553102f752b47c273c29dad1af"
+    },
+    "ddd_types.h": {
+      "artefact": "c",
+      "sha256": "a714852847c0e9392f88f11ba57882b2ece1345e4fbcd96c7ea8eb5cdcb33b0a"
+    }
   }
 }

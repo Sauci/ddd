@@ -1492,7 +1492,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   record, until it reads, the record watched so that its repair is noticed; and an empty
   `CMAKE_HOME_DIRECTORY` names no source tree. `ddd build-info --output`'s unstaged write stays
   branch 12's, and a build configured at another path the maintainer's, nothing the session reads
-  telling the two paths are one.)*
+  telling the two paths are one.)* *(Done by branch 12, task 3, in part: `ddd build-info --output`
+  is written through the writer, staged as a dictionary is and left untouched when it holds the same
+  bytes, and refuses the description it names; a build configured at another path stays the
+  maintainer's.)*
 - **An existing description added to a generated project** (task 4): is refused without the
   `ddd_add_component()` line a new file is offered with. Branch 10 lists `gui/*.py`. *(Done by
   branch 10, task 4: Add a file offers that line too, to add to the `CMakeLists.txt` beside the
@@ -1506,7 +1509,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **What `ddd id` reports** (task 6): every refusal reads "cannot be written, skipped", a `stale`
   one included; a file the loader refuses is reported without the loader's reason; and a read-only
   file with nothing to stamp is left alone with exit 0, where the CLI page says a read-only file is
-  reported. Branch 12 lists `cli.py`, which words the report; no branch owns `identity.py`.
+  reported. Branch 12 lists `cli.py`, which words the report; no branch owns `identity.py`. *(Done
+  by branch 12, task 9d: each file `ddd id` skips is worded by its reason, the loader's own for one
+  it cannot read, changed while it was being stamped, or cannot be written, `identity.assign`
+  answering which; and SPEC 7 and the CLI page say that a read-only file is reported where there is
+  an id to write into it, one with nothing to stamp being left alone, at exit 0.)*
 - **What a refusal names while a file does not load** (task 7): one saying that nothing loaded
   names no file, two unread files of one name in different directories are named alike, and a
   dangling include is told of the project description. Branch 10 lists `gui/api.py`, branch 9
@@ -1769,7 +1776,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   "Both spellings" lost what it refers to when the `-0.0` sentence came between them; lines past
   100 columns and uneven rewraps; and `missing-producer`, which SPEC 4.1 lists among the
   comparison's errors, is in neither comparison table, and its registry line does not say a
-  comparison files it. Branch 15 lists the pages, and branch 12 `diagnostics.py`.
+  comparison files it. Branch 15 lists the pages, and branch 12 `diagnostics.py`. *(Done by branch
+  12, task 9c, in part: `missing-producer`'s registry line says that a comparison files it too, for
+  an object whose producer the candidate lost; the pages' halves stay branch 15's.)*
 - **An example plugin's account of `changed-interface`** (task 1): `examples/plugins/ddd_layout.py`
   describes what the check compares as a part of it. No branch lists the example plugins, so it is
   the maintainer's.
@@ -1847,7 +1856,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   takes pass 9's change, so whether `--host` should take a container's own interface is the
   maintainer's.
 - **The messages beside `--host`** (task 5, `9:M8`; R106): what `ddd gui` says of its `-b` and of
-  a project it is given sits beside `--host` in `cli.py`. Branch 12 lists `cli.py`.
+  a project it is given sits beside `--host` in `cli.py`. Branch 12 lists `cli.py`. *(Done by branch
+  12, task 9b: `ddd gui` refuses, before it binds anything, a `-b` that names no directory or names
+  a file, and a project path that names no file, each spelled as typed, as `--host`'s refusal is.)*
 - **The standard library's refusals close with bytes unread** (task 5, `12:M7`): its own refusals
   of a request `ddd gui` cannot read close without reading what follows, so on Windows a reset can
   lose one before the browser reads it, where the refusals `ddd gui` writes itself read the rest
@@ -2084,7 +2095,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **A plugin path holding a NUL in a description that validates** (the final wave): the loader
   resolves it and raises, so `ddd check` ends with exit 2 and the analysis of `ddd gui` fails,
   where the watch passes such a path over and a description that does not validate reports its
-  own error. Branch 12 lists `plugins.py`.
+  own error. Branch 12 lists `plugins.py`. *(Done by branch 12, task 7a: a plugin path the system
+  refuses to resolve, a NUL on every platform included, is `plugin-not-found`, as a missing file is,
+  in every command, and names no file to the watch.)*
 - **The plugin's digest and the bytes run** (task 4, `14:I4`): `plugin-changed` compares a digest
   of the bytes the loader read just before it imports the file, and the import reads the file
   again, or runs the bytecode cached beside it wherever the time and size it recorded still match.
@@ -2235,10 +2248,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **An edit past its limit, in part** (task 10a, branch 10's entry; R339): `request` refuses,
   unsent, a body past `EDIT_BODY`; but where the server turns an Apply's body of 1 to 8 MiB away,
   `401` or `403`, for its token or its origin, ahead of reading it, the drain behind the refusal
-  still reads 1 MiB of it at most, and on Windows the reset after can lose the answer, the page
-  then taking the server for one not answering. Nothing `request` can look at beforehand tells it
-  which Apply the server will turn away. The maintainer's: `gui/server.py` is on no later branch's list for behaviour, branch
-  14 moving code and keeping what it does.
+  still reads 1 MiB of it at most, and on Windows the reset after can lose the answer, the page then
+  taking the server for one not answering. Nothing `request` can look at beforehand tells it which
+  Apply the server will turn away. The maintainer's: `gui/server.py` is on no later branch's list
+  for behaviour, branch 14 moving code and keeping what it does.
 - **Three panels and the plan before a stale refusal** (task 10b; R365): the values grid, the
   declare panel and the Shared files add form ask for their plan anew when the next revision has
   landed, and not before, so that until then they offer the plan made ahead of the refusal, a
@@ -2336,7 +2349,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   of an undo's writes and the heading within each group, the heading cutting its list of names
   short where the strip lists them all; held stale sentences are worded at each render, one more
   said than needed once a later save takes their entry off; and the cell field's guard of a paste
-  stands in two places. The maintainer's, as above.
+  stands in two places. The maintainer's, as above. *(Done by branch 12, D0a, for the strip's held
+  stale sentences alone: no preview of an entry is asked while a stale refusal of it is held, so
+  that a later save no longer has the strip say one more sentence of an entry taken off; the entry's
+  other items stay.)*
 - **Tests branch 11 leaves** (tasks 1 to 12): the calls of `offerShown` by the values grid, the
   declare panel and the Shared files add form are held by Vitest alone, and the grid's pasting
   branch by no journey; whether `Read the files again` is disabled while the files are read; the
@@ -2396,10 +2412,124 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **The progress log's rows** (D0; R372, R377): branch 10's row says that #96 is open into master,
   merged since, on 2026-11-22, as `ea3840af`; it opens more loosely than rows 7 to 9; and it
   names `c011143b`, branch 9's merge, where a skim may take it for branch 10's. That row, and
-  branch 11's, are branch 12's D0's.
+  branch 11's, are branch 12's D0's. *(Done by branch 12, D0b: branch 10's row names `ea3840af` and
+  opens on pass 14's findings as rows 8 and 9 do, and branch 11's row names `9eadfcbf`.)*
 - **What the pull request names** (R376): the middle commits that leave a gate red, as R376 lists
   them; and 25140365's subject, which calls the two pages it mends loosely, no commit being
   amended. The controller's, with the pull request.
+
+**Branch 12:**
+- **A stream that fails without a reader gone** (task 6, `9:M1`; R391): `_watching` points both
+  streams at the null device only for a reader that went away. Any other failed write, a full disk
+  under stdout or under stderr, leaves the bytes still buffered to fail once more as the interpreter
+  shuts down, so that the run ends at 120, which SPEC 7 does not list; it did so before the branch
+  too. Noting any `OSError` in `_Watched`, and sending both streams to the null device once either
+  has failed, would close it. The maintainer's, `cli.py` being on no later branch's list for
+  behaviour.
+- **What a closed stdout costs the findings** (task 6, `19:I3`; R391): a run whose stdout has gone
+  drops the findings it owed to a stderr still open, and ends at the code its command would have
+  returned, 1, saying nothing, which is R391's reading and which the pull request keeps. The
+  maintainer's, as above.
+- **`list`'s cells, and a path that holds a line feed** (task 9a, `17:M4`; R403): `list`'s table
+  prints its cells as written, control characters included, where the text report escapes them, and
+  a `--dictionary` path or a path `ddd sources` prints that holds a line feed is printed as it is,
+  stdout keeping its text. The maintainer's, as above.
+- **`schema -o` and a description under another name** (task 3, `5:I5`; R387): `schema -o` refuses a
+  target named `*.ddd.json` and no other, reading no file to hold a target against, so a description
+  under another name is written over. The maintainer's, as above.
+- **The language server's descriptor 1** (task 2, `9:M2`; R386): a child process of a plugin that
+  writes to descriptor 1 reaches the wire of `ddd lsp`, which an `os.dup2` at `serve`'s start would
+  take off, at the cost of moving descriptor 1 for every thread. No finding or decision asks it. The
+  maintainer's: no later branch lists `lsp/server.py` for behaviour.
+- **A traceback past the command line** (task 7b, `19:M4`; R395): `DDD_TRACEBACK` prints on the
+  command line alone, and the language server's log and the terminal of `ddd gui` print none, though
+  the line they carry already names the type and the plugin's file and line. Whether either should,
+  escaped as the server escapes its own traces, is the maintainer's, a short change in a later
+  branch and a sentence on two pages: branch 14 moves `lsp/server.py` and `gui/server.py`, keeping
+  what they do.
+- **A plugin's file reaching a component a build late under Ninja** (task 1 of branch 2, `9:C1`;
+  R40, R408): branch 2's entry stays open. Declaring a plugin's files needs the plugin to name them
+  before it writes them, a new surface of the plugin api, and the module to ask for them at
+  configure; the maintainer may weigh a half that needs no api, the module asking a dry run of `ddd
+  generate all --format json` for every file name, the plugins' included. The maintainer's, named in
+  the pull request; `cmake/Ddd.cmake` is on no list after branch 5.
+- **The five readers' absolute spelling** (task 8b; R399): the c backend's `-t`, the a2l fragment's
+  reader, `addresses.py`, `elf.py` and the session's project print the absolute spelling of a
+  relative path they read, where the command line prints what was typed; threading the typed
+  spelling through them is a change of five modules no later branch lists for behaviour. The
+  maintainer's.
+- **The writer's copies of the edit engine's rules** (task 8a, `19:M1`; R397): `backends/base.py`
+  keeps its own `_patiently` loop with its two constants, `_keep_access`, `_discard` and `_clear`
+  beside `editing.py`'s, tests holding the numbers and `_keep_access` equal to their twins' until
+  then, and `19:M1`'s one `stage_and_replace` both call is a move across `src/ddd/`. Branch 14's,
+  which moves code keeping behaviour, though none of its tasks names it, so that it needs the entry.
+- **A killed run's stage** (task 8c, `19:M15`; R400): a stage left by a process that was killed
+  outright stays beside a file that no later run writes. The name is reserved to DDD, not compiled
+  and named as DDD's, so the harm is junk; removing every stage file of that name beneath the output
+  directory would close it. The maintainer's: branch 14 moves `backends/base.py`, keeping what it
+  does.
+- **The `p15-I5` journey** (task 9a, `17:M3`; R404): branch 11's entry stays. Decision 17.3's
+  refusal at the parser lands in branch 13's task 7 (`6:M5`), which then needs a ruling to turn the
+  journey of a lone surrogate into one of the file refused, `gui/e2e/*` being branch 16's.
+- **The Docker image's `USER`** (task 8b, `19:M9`; R398): *Not in any branch* keeps it, the
+  maintainer's. Writing through a target that is no regular file closes `-o /dev/null` as root
+  whatever user the image runs as, so the finding no longer waits on it.
+- **Two flakes** (branch 12's CI; R409): `TestIPv6Held`'s stranger, the log showing its own bind
+  failing and not the server's hold, which sets `SO_REUSEADDR` and binds through `TIME_WAIT`, so
+  that the test's premise fails now and then; and `gui/e2e/canvas.spec.ts:722` reads a label's box
+  once after a drag, with no poll. Branch 16's: `tests/*` and `gui/e2e/*`.
+- **The strip, as D0a leaves it** (D0a, `16:M23`; R381): nothing pins the screen's side of its first
+  round's Minor 1, and every screen mounts a strip of its own, so that a person who moves to another
+  screen while a preview is on its way costs a second request, a rare one. The gates' notices of
+  Biome, Vite and Vitest are older than the branch, beside branch 10's and branch 11's entries on
+  them. The maintainer's: branch 14 moves `gui/src`, keeping what it does.
+- **Tests branch 12 leaves** (tasks 2, 6, 8c and 9b; the final wave): one test of `sources` checks
+  the first marker alone, the others being pinned elsewhere; nothing runs a hook that prints while
+  `dump --format json` reports, so that only the sentence saying they share stderr is pinned; the
+  settings copy made in `Workspace.settings` goes through `guarding_plugin_model`, which cannot
+  therefore be ablated by itself; the closed-pipe pair of `test_cli.py` fakes win32 in both its
+  cases, and its `id` case runs twice, real processes standing for Windows; no test belongs to the
+  pair of 5a and 9b, the code being untouched; and two of 8c's tests patch `os.open` for the whole
+  process, other calls passing through. Branch 16 lists `tests/*`.
+- **Behaviour the branch leaves as it is** (tasks 1, 7b, 8c, 9a, 9d and the last D): a plugin that
+  overrides `model_copy` and raises a `ValidationError` escapes with no plugin named; the json
+  findings that `_reported_on_failure` writes again go to a stdout that has just failed, and are
+  discarded; `_failed` words a failure and files it in the hold at once; `_PLUGIN_MODULES` is never
+  emptied; a directory or a fifo standing at a stage's name ends a write as an existing file, naming
+  the artefact, a reason that misleads; `record()` encodes each file a second time to take its
+  digest; on python 3.12 a link loop after a part that is missing raises `RuntimeError`, ending the
+  run at 2 with a line that names the type; SPEC 5's account of why two runs at once fail covers one
+  cause, the sweep of the one taking the other's stages; a stopped run's `dump --format json` has no
+  `generated`, which dump never carried; `_chained` does not walk an `ExceptionGroup`, which would
+  print its failure twice; `_settle_the_streams` leaves the streams as it set them, which only an
+  embedder in one process sees; `Diagnostic.render` leaves out the lines of a note after its first,
+  though no built-in finding writes one; `_started_in()` stands outside the `try` of `_files_of`, so
+  a working directory removed before the run raises there; in the report of `ddd id` every
+  `EditError` but a stale one reads `unwritable`, an invalid or unreadable file at write time among
+  them; a file that is missing is reported as unreadable json, in the operating system's own words;
+  and a stderr closed before the run does not carry the clause that a usage error's line and a
+  traceback stay off stdout. The maintainer's, as above; none asks a later list for behaviour, and a
+  script reading stdout with stderr closed is improbable.
+- **Comments the branch has outgrown** (tasks 7b and 8c): `_LOADING`'s docstring speaks of a cycle
+  in one thread only, where a cycle across threads needs a plugin that loads another at import; and
+  `_clear`'s docstring holds a phrase that does not parse, on names no system looks up. Branch 14
+  moves code across `src/ddd/` and `gui/src/`, keeping behaviour, and its task 10 takes the
+  docstrings the code has outgrown.
+- **The pages, as the branch leaves them** (tasks 1, 4, 5b and the last D): the plugin page's
+  serializer example promises a little more than a model does; SPEC 4's sentence on the first stage
+  understates what it reads, includes, plugins and duplicates among it; the README says that every
+  command over a project imports each plugin, which is broad; the start page says that plugins run
+  only where it lists projects; and two changelog entries, on settings and on what a plugin hands
+  back, run long, the first holding two promises, with an item of the plugin-author group that reads
+  as advice. Branch 15 lists the README, SPEC, `docs/*.rst` and `CHANGELOG.md`, and its task 11
+  curates 0.12.0's notes.
+- **The progress log's rows** (D0b, the final wave; R413): branch 12's own row, its pull request and
+  its merge, is branch 13's D0's; and row 11's notes open on passes 15 and 16 and also name `3:M8`,
+  harmless.
+- **What the pull request names** (R411, R409): the middle commits that leave a gate red or hold a
+  defect a later commit mends, as the ruling lists them; and the items above that are the
+  maintainer's to weigh, the closed stdout's findings, the traceback's reach, Ninja, the five
+  readers' spelling and the language server's descriptor. The controller's, with the pull request.
 
 ## Rulings taken
 
@@ -4045,9 +4175,9 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   R319's list, the preview being where the strip first learns that its entry is dead; and that
   the preview moves the stack, and the version with it, on the token alone was accepted (ruling
   B11-60), which the final wave wrote on the security page (R373).
-- **R368.** `GET /api/undo` answers for the edit its `?at=` names, previewing it and taking it
-  off, and refuses another as no longer on top, so that each window previews and takes off its own entry, and a late `stale`
-  answer is held only while the strip is open (ruling B11-61).
+- **R368.** `GET /api/undo` answers for the edit its `?at=` names, previewing it and taking it off,
+  and refuses another as no longer on top, so that each window previews and takes off its own entry,
+  and a late `stale` answer is held only while the strip is open (ruling B11-61).
 - **R369.** 11a's message before its review and 11b's dispatch told their implementers to ablate
   in place, against the plan's rule; both trees were found clean, and the dispatches after carry
   the rule (ruling B11-62, the controller's own error).
@@ -4099,6 +4229,354 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   log's rows, branch 10's merge on 2026-11-22 and branch 11's pull request, are branch 12's D0's
   (the controller's ruling on the plan's records, and on the pull request's base).
 
+**Branch 12:**
+- **R378.** Branch 12 runs a D0 in two parts, then tasks 1 to 9 in order, 5 and 7 in two parts each,
+  8 in three and 9 in four (R389, R393, R397, R403), then its changelog as the last D (R4), the
+  whole-branch review and one final wave, the order of branches 2 to 11 (R153; ruling B12-1). Every
+  order its tasks need between them is their numbering's already. CI's full run is dispatched once
+  and waited on in the background at D0a's head, at tasks 6's, 8a's and 9a's, each having a Windows
+  half no Linux run shows, and at the wave's. The branch keeps the plan's name: origin holds a
+  `fix/cli-and-plugins` of 2026-09-16, merged into master long since, which the push moves forward
+  with no force.
+- **R379.** D0 runs as D0a, which mends the Undo strip's race, and D0b, branch 10's and branch 11's
+  rows of the progress log with two rewraps (the controller's ruling on D0). The race is the
+  strip's: its preview of an entry asked twice, the first answer taking the entry off and the second
+  refused as no longer on top, so that the strip said two sentences of one entry gone. It is mended
+  on the maintainer's word, past the Files list as earlier D0s took their branch's residuals, in the
+  strip's own files, by branch 11's implementer of the strip resumed, and gets no *Left open* entry,
+  being mended.
+- **R380.** D0b's row 11 names branch 11's own ids as its twelve task headers give them, `15:M2` and
+  `15:M3` among them, closed by earlier commits, and none of the five ids of other branches that its
+  commit subjects carry, `15:I4`, `14:I1`, `16:I10`, `16:I8` and `16:C1`, which are the ids of rows
+  1, 3, 6 and 10; and row 10's notes open on pass 14's findings as rows 8 and 9's open on theirs
+  (ruling B12-2, B12-3). That closes branch 11's entry on the log's rows, D0b's merge cell closing
+  the entry's other two points. The cost: a cell.
+- **R381.** D0a closes the strip's half of branch 11's entry on the panels, the Findings window and
+  the undo, the held stale sentence said once more than needed when a later save took its entry off,
+  and no other half: the panels and the Findings window word a sentence once, when it is held, and
+  `GET /api/undo`'s take-off stays as R367 and R373 leave it (ruling B12-4). The strip asks an
+  entry's preview once at a time, asks none while a stale refusal of the entry is held, and holds no
+  second one, the server untouched and no story moved. Its two rounds took what was the race's own,
+  as the controller ruled: an ask decided at its own time, an entry back on top from under a newer
+  one dropping its old refusal and being offered whole, and a journey whose margin a loaded runner
+  could eat.
+- **R382.** Each task brings the rule it changes to every home, by R100's rule as R155, R231 and
+  R318 applied it (ruling B12-5): SPEC 3.11, 4 and 5 beside 7, the command line, plugin and
+  generated artefacts pages, the check reference, the editor, getting-started and comparing pages,
+  the README and `--force`'s help, wherever the rule lives, and the test file of each module it
+  changes with `tests/test_documentation.py`'s pins. A rule left in one home contradicts the next,
+  the README and the pages being homes until branch 15 rewrites them.
+- **R383.** Code beyond the Files list comes with its tests (ruling B12-6, and the controller's
+  rulings on tasks 1 and 8b): task 1 `analysis.py`'s call of `run_check_hooks`, `deliveries.py`'s
+  compare hooks, `Resolved`, which carries the stated blocks, and `lsp/diagnostics.py`, which builds
+  the `Resolved` the Compare tab hands its hooks; 5a `loading.py`, `deliveries.py`'s two readers,
+  `lsp/diagnostics.py`, `lsp/navigation.py` and the server carrying the flag; 9d `identity.py`,
+  `assign` answering why it skipped a file; and `tests/conftest.py`, where a helper two test files
+  use stands. Each sits where its finding's behaviour is decided, and branch 13 lists `loading.py`
+  and `analysis.py` after this branch. Two small additions pin or explain a sentence: a docstring
+  paragraph of the example plugin (task 1) and two journey assertions of `gui/e2e` (5b).
+  `editing.py` is untouched (R397).
+- **R384.** D0a and 5b run the page's gates and, after a build, the journeys, never beside a
+  screenshot run; every task that changes a page runs the Docker docs build with `-W`; and each
+  task's quotation scan covers the passes of its findings and the branch's own reviews once they
+  exist (ruling B12-7). A reference that moves comes from CI's `gui-screenshots` run at the head of
+  the part that moved it, looked at one by one and committed apart by the next implementer, R262's
+  and R320's, each middle commit red on that job being named in the pull request (R411). D0a moved
+  none; 5b's five are the Compare form's.
+- **R385.** Task 1 closes `19:I1` as its change reads, not as the words of its bullets did (ruling
+  B12-8, and the controller's rulings on its rounds). A block is dumped by alias and as a round
+  trip, as the file spells it. `check`, a compare of a project and `backend` are each handed the
+  settings validated once from the project's stated block, which travels with the resolved project
+  and is never read back from the dump, each hook being given a shallow copy, so that an assignment
+  stays the hook's own across a run and across the requests of a long-lived server, and a nested
+  value it changes is seen by the hooks after it, which the page says. A dictionary read from an
+  archive (`compare --plugin`) is validated from its own block, by alias, and only its failure is
+  still said as invalid settings. Validating the dump a second time would fail where a required
+  field is excluded, where a validator is not idempotent, and with a strict enum or date. `format`
+  is unchanged; what migrates is an archive of a plugin with an alias, a computed field or an
+  excluded one. The page says that a model reads back its own dump, and what a validator that
+  reshapes its input can do over archives. The three hook signatures are no plugin api (decision
+  4.4), and the changelog names none.
+- **R386.** Task 2 makes no `os.dup2`, as its text reads, and binds `sys.stdout` to stderr around
+  every place DDD runs a plugin's own code: the import, every model validation and the schema of its
+  models under `ddd schema --plugin` (ruling B12-9). A descriptor-level redirect would move
+  descriptor 1 for every thread, the harm P19c-18 recorded. The plugin page says what is redirected
+  (`print`, `sys.stdout`), what stays the plugin's to keep off stdout (a child process, `os.write(1,
+  ...)`, `sys.__stdout__`, on the language server's wire too), that under `dump --format json` a
+  hook's print shares stderr with the findings document, and that the redirect binds `sys.stdout`
+  for every thread while it lasts. The language server's own descriptor 1 goes under *Left open*,
+  and 5a does not take it (the controller's ruling).
+- **R387.** "A file the run read" is, for task 3, the descriptions and plugins, the image, the
+  address map, the a2l module fragment and every `*.jinja2` template under `-t` at any depth, an
+  include by name reaching any of them, and no other file there, so that a run writing into its own
+  template directory can be run twice (ruling B12-10, narrowed by the controller's ruling on task
+  3's round). `--dictionary` and every artefact's path are refused as a usage error, on a dry run
+  too; `build-info -o` refuses the description it names, since it reads nothing and names its
+  project, and is written through `write()`, staged and left alone when unchanged, which takes
+  branch 1's entry on its unstaged write; and `schema -o` and `build-info -o` refuse a target whose
+  name ends in `.ddd.json`, no schema or build record being named so. The narrower reading would
+  leave `schema -o` under *Left open*.
+- **R388.** Task 4 corrects, beside SPEC 7's two sentences, the command line page's `dump` row and
+  both of its `--force` sentences, and `--force`'s help, and says the two stages once, in SPEC 4's
+  opening paragraph: reading every file and validating it against its format and the vocabularies'
+  entries comes first, and an error there leaves nothing to analyse, no dictionary, and nothing that
+  `--force` could write (ruling B12-11; decision 5.1, sentences only). The stage is described by
+  what it reads, where a list of check ids would be a fact needing a pin of its own. The FAQ's note
+  already says both and stays.
+- **R389.** Task 5 runs as 5a, the switch, and 5b, the words (R174; ruling B12-12). `--no-plugins`
+  on `check`, `list`, `dump`, `sources`, `compare` and `lsp` imports nothing a description names
+  (ruling B12-13). Each plugin not run is filed as `plugin-skipped`, a warning and overridable (the
+  controller's ruling on its name: it says what the switch did, beside `plugin-invalid` and
+  `plugin-not-found`), with every home a check has (decision 21.3); `missing-plugin`, a comparison
+  check, is not reused, which would change what it means (R238's reason). The blocks of a skipped
+  plugin are kept as they were written, with no `unknown-extension`; an override naming one of its
+  checks is accepted unverified; and the dictionary's `plugins` names none of the skipped. `sources`
+  lists a path plugin's file and a top-level module's as the finder locates them, running nothing,
+  and never a dotted name's, whose parents locating would run. `compare --plugin` beside the switch
+  is a usage error, `check --baseline` applies it to both sides, and `ddd lsp --no-plugins` threads
+  it to every load the server makes. `generate`, `artefacts` and `ddd gui` take none (decision M7:
+  `ddd gui` runs what the project names, as `make` does). Without the new check, every block of a
+  skipped plugin would be an error and every override of its checks a usage error, so that `check
+  --no-plugins` would fail any project naming a plugin. The re-review of 5a's round gave 5b its new
+  Minors, its cosmetic pronouns and two sentences out of its scope, each a home of the switch's rule
+  saying what no longer holds (the controller's ruling).
+- **R390.** 5b's two sentences say that opening a project runs the plugins its descriptions name, on
+  the start page, and that a project or component given as the baseline runs the plugins it names
+  where a dumped dictionary runs none, in the Compare form (ruling B12-14). Each is a constant of a
+  library (`lib/start.ts`, `lib/compare.ts`) drawn by its screen with a Vitest pin (decision 3.5),
+  the start page having no story to draw it (R364); the README's editor line names `ddd lsp
+  --no-plugins` for a repository not yet trusted, and `check --help` says that a project's plugins
+  run unless the switch is given. The Compare form's five references move, and each journey of the
+  two screens gains one assertion.
+- **R391.** A closed stdout ends the run at the code its command would have returned for what it
+  found, 1 where an error stands and 0 where none does, a command with no verdict (`schema`,
+  `--version`, `--help`, `cmake-dir`, `checks`) ending at 0; a closed stderr is never 0, being the
+  verdict where that is 1 and 2 otherwise, the report it owed having been lost (ruling B12-15,
+  decision 19.1 naming no code). Each command decides its code before it writes anything that can
+  meet the pipe, and `main`'s pipe clause returns it. Both streams are flushed inside `main`'s
+  `try`, `parse_args` among what it covers, and both streams then point at the null device, so that
+  the interpreter's last flush ends no run at 120. On win32 an `OSError` of `EINVAL` from either
+  stream's own write or flush is read as a closed pipe, stderr's too as the controller ruled, so
+  that the closed-stderr rule holds there, and every other `EINVAL` stays the usage error it is,
+  covered on Linux by setting `sys.platform` with no pragma. The cut text report that the finding's
+  probe sees end at 0 in a process of its own ends at 120, so real processes test it beside, a pipe
+  whose reader closes after a line and one closed before the first, on every leg.
+- **R392.** The one probe the briefs carry, task 6's, is ported as written into `TestAClosedPipe` of
+  `tests/test_cli.py` under the name the suite gives its tests, over json and text, and no other
+  probe of the kit is for a finding of the branch (ruling B12-31; decision 22.1). A finding that
+  needs a second actor builds it: a closed stream in process and in a real one (6), a second thread
+  held by a barrier at a plugin whose body takes 200 ms (7b), a rename or removal refused a given
+  number of times and an interrupt at the second rename (8a), a plugin's `chdir`, at import and
+  again in a hook, and a directory made between two resolutions (8b), and a file written by hand at
+  a path the record names, with a hard link standing for the second spelling of a name on a
+  case-insensitive disk (8c).
+- **R393.** Task 7 runs as 7a, what a plugin hands back (`19:M2`, `19:M3`, `19:M5`, and branch 10's
+  entry on a plugin path holding a NUL), and 7b, what a failure says (`19:M4` with decision 19.5,
+  `19:M7`, `19:M16`) (R174; ruling B12-17). "Reported as findings" is read as `19:M3`'s change reads
+  it: the failure is raised inside `_call`, which names the plugin, and is a usage error on the
+  command line and `plugin-invalid` in the language server (ruling B12-18). At import, a
+  `BaseException` short of `KeyboardInterrupt`, one raised by a dotted plugin's parent package, and
+  a module `__getattr__` that raises are `plugin-invalid`; a path the system refuses to resolve, a
+  NUL included on every platform and refused before anything resolves it, is `plugin-not-found`. In
+  a hook, the bag holds a finding and a note to their shapes (a `Location` to its fields, a
+  severity, a message, a pair), and `Location` itself is untouched, the bag being where each refusal
+  can name its argument; a raising backend `name` or `generate` is a plugin error, each read once; a
+  check or compare hook returning anything but `None` is refused, naming what it returned, a
+  coroutine closed first, but a hook may return the very finding its bag recorded, by identity,
+  `add` keeping its return. `main` gains the last-resort clause (R396).
+- **R394.** 7a's four Minors and both observations go to 7b as a group of their own (the
+  controller's ruling): 7b edits SPEC 3.11, the plugin page, the last resort's sentence and the
+  import and backend lines of `plugins.py`, so each is a few lines beside its own work; a redirect
+  that left a hole would put a plugin's output in the json a reader parses, and a generated file
+  read outside `_call` would reach the last resort with no plugin named, the very failure 7b's line
+  exists to name. A message of several lines being printed over several lines is `main`'s one
+  writer's, 9a's (R396).
+- **R395.** Every plugin failure's line says its type, its message and the last frame in the
+  plugin's own file, and `PluginError`'s docstring stops promising one line, pydantic's several
+  lines of an archive's settings being the one case left, which the command line prints as one with
+  each line feed written out (ruling B12-19, and the wave). `DDD_TRACEBACK`, set to any non-empty
+  value, prints the traceback of a plugin's failure, a hook's, a model's or an import's, on stderr
+  after the line or finding that reports it, on the command line alone: the language server's log
+  and `ddd gui`'s terminal print none, as SPEC 3.11 and the plugin page state, and whether they
+  should is the maintainer's, under *Left open*, decision 19.5 answering `19:M4`'s command line only
+  (the controller's ruling on 7b). One re-entrant lock spans a path plugin's registration and run,
+  so that a second thread meeting the file waits for the whole module. `dump`'s and `list`'s prints
+  to stdout go inside a `_reported_on_failure` block, so that a print that fails keeps the findings,
+  which makes that docstring true; the dead `render_a2l` clause and its comment go.
+- **R396.** `main`'s clauses run in an order that each part's tests pin against those of the parts
+  before it (ruling B12-20): the interrupt, 130; the closed pipe, task 6's verdict;
+  `UnknownCheckError`; `OSError` and `ValueError`, 2; and 7a's last resort, any other `Exception`,
+  2, one line naming its type and a traceback only under `DDD_TRACEBACK`. Every line any clause says
+  goes through one writer that cannot raise and gives up a stderr that is closed or `None`, never
+  turning it to stdout, so that the last resort neither swallows a pipe nor prints where the pipe is
+  closed.
+- **R397.** Task 8 runs as 8a, `write()`, 8b, the paths, and 8c, the manifest, by the writer's
+  pieces (R174; ruling B12-21). 8a retries every rename and removal of `write()`, the manifest's
+  among them, by `editing.py`'s numbers, 50 tries 20 ms apart on Windows and a refusal final at once
+  on posix, in a loop `base.py` keeps with its two constants and its reason; `editing.py` stays as
+  it is, since importing its `_patiently` fails the test that no module reaches another's private
+  name, and `editing.py` imports a loader no backend may know. The copies stand (the controller's
+  rulings on 8a and 8b): a test holds the count and the pause equal to the edit engine's, one holds
+  `_keep_access`'s body equal to its twin's read from the source, and `_discard`, which differs by
+  design, goes unpinned. `19:M15`: the cleanup runs on any `BaseException`, taking the stage files
+  and a created target back and re-raising the interrupt. `19:M11`: `write()`'s race sentence is
+  corrected (decision 19.4). The merging of the copies, `19:M1`'s one `stage_and_replace`, goes
+  under *Left open* for branch 14.
+- **R398.** 8b fixes every path the command line gives before the load, and `_report`'s root with
+  them, and keeps the typed spelling for what `cli.py` prints (ruling B12-22, with the two rulings
+  that follow it). A link is followed and its target written as `editing.py` writes a description,
+  staged beside it, renamed onto it and the link kept; a target that is no regular file (a fifo, a
+  device, `/dev/fd/N`, `NUL`) is written through, with no stage and no rename (decision 19.3); a
+  regular target keeps its mode and owner, `_keep_access`'s rule being written again in `base.py`.
+  The output directory and each file are resolved alike, through their nearest existing parent, in
+  `render`, `Manifest` and the two displayed spellings, nothing made before the write, which makes
+  the directory as before; a dry run makes nothing and resolves alike (the controller's ruling on
+  8b's first question, which replaces B12-22's "made before it is resolved" and its second rule for
+  a dry run). Making the directory first would break the pinned rule that a refused run makes
+  nothing, and the finding's own fix asks for paths resolved alike, a path that never meets a
+  missing part leaving Windows' resolution nothing to change between two calls. The `USER` of the
+  Docker image stays under *Not in any branch*; writing a device through closes `-o /dev/null` as
+  root whatever the image runs as.
+- **R399.** Each listed path is made absolute against the starting directory before the load, and no
+  later resolution changes it; so five readers outside the Files list that print the path they read
+  (the c backend's `-t`, the a2l fragment's reader, the address map's, the image's and the session's
+  project) print the absolute spelling of a relative path (the controller's ruling on 8b's second
+  question). B12-6 gives 8b no file beyond the list, and their messages stay true, only longer; the
+  changelog and SPEC 7 say so, and the pull request.
+- **R400.** 8b hands 8c three rules of the writer (the controller's rulings on 8a and 8b).
+  `19:M15`'s second half, which the task's text leaves out, is a stage a killed process leaves: a
+  run removes the stage it finds beside a target its old or new record names. The stage's name,
+  `<target>.ddd-staging`, is DDD's own: what stands there is looked at without following, a regular
+  file or a link taken away and the stage made afresh, never written through a link, which also
+  closes a leftover mode and the base's older write through a link at that name. And a target is
+  weighed at what its path leads to where its typed path cannot be looked at, so that a `..` after a
+  missing part makes no directory, an existing file is never taken for one to create, and no failed
+  run unlinks a file that was there before; 8c's reading narrows that to the case it was made for,
+  which keeps `/dev/fd/N` written through.
+- **R401.** The manifest is format 2, one entry per file holding its artefact and a SHA-256 of the
+  bytes written or found unchanged (ruling B12-23); nothing but DDD reads it, so the format is
+  internal. A recorded file is removed only while it holds those bytes, and one that does not is
+  left in place, named, and dropped from the record (`1:M5`); a record of format 1 is read for its
+  names alone, with no digest, and its files are not removed, a run's leftovers for each artefact,
+  as `MANIFEST_FORMAT`'s docstring already accepts of a record it cannot trust. A recorded path that
+  is, on disk, a file this run writes (`os.path.samefile`) is not stale (`19:M10`), tested by a hard
+  link, the defect living under posix paths over a case-insensitive disk that no CI leg has. A run
+  that fails before its record is in place records nothing, and once the record's rename is made the
+  run is whole, an interrupt then leaving the record and files and the run still ending as
+  interrupted, which SPEC 5 says (the controller's ruling on 8c's concern). The sweep runs once a
+  run is whole, but a run that stages a file first takes away the leftover at that stage's name
+  whether or not it later fails, and a dry run takes nothing away.
+- **R402.** A recorded file left in place is told in words that claim only what is known: it no
+  longer holds the bytes recorded for it, edited by hand or renamed into place by a run that then
+  failed, or it cannot be read (the controller's ruling on 8c's notes). In text a `note:` line names
+  it; in json its status is `kept`, beside `removed`, one list saying what became of each file the
+  run weighed, since json mode says nothing on stderr; SPEC 7's list and the command line page gain
+  it, and the changelog says under migration that a json reader may meet a fifth status. The address
+  fixtures are format 2 as well: the five committed manifests and the hashes are regenerated by
+  DDD's own `address-fixtures` service alone, in the commit of `1:M5` so that none is red, the
+  images coming back byte-identical or the task stopping, and the two comparisons of
+  `test_address_fixtures.py` generate under the generator `symbols.json` records, a digest covering
+  the banner (the controller's ruling on 8c's second question).
+- **R403.** Task 9 runs as 9a, output (`9:M3`, `9:M13` with decision 9.5, `17:M3`, `17:M4`,
+  `19:M12`), 9b, options (`9:M9`, `9:M10`, `19:M13`, R106's entry), 9c, plugins (`9:M11`, `9:M12`,
+  `missing-producer`'s registry line) and 9d, `ddd id` (`4:I4` and branch 1's entry on what it
+  reports) (R174; ruling B12-25). 9a's streams: stdout ends its lines with a line feed alone, and
+  stderr is UTF-8 with `backslashreplace`, set before `parse_args`, so that argparse's own messages
+  are covered; the text report writes the C0, DEL and C1 characters of the whole rendered line as
+  `\xNN`, a location's path included, the json keeping them raw, and U+2028 and U+2029 stay raw,
+  `elf.py`'s rule written again, `elf.py` importing no `ddd` module (ruling B12-27, and the
+  controller's rulings on 9a's readings and round). `list --format json` on a failed load carries
+  `project` null and empty `components` and `variables`, and `generate` an empty `generated`, at the
+  findings gate too. A `None` stderr is given up as a closed one is; the interrupt keeps 130 under a
+  closed stderr; the findings report through the writer that gives such a stderr up, so that
+  `dump`'s stdout is kept clean under `2>&-`; and `list`'s table keeps its cells as written, under
+  *Left open*. The test of LF uses a `TextIOWrapper` with `newline="\r\n"` for Windows' stdout on
+  every leg.
+- **R404.** 9a lands `17:M3`'s own change, the stream's, which also ends `19:M12`, and leaves
+  decision 17.3's refusal at the parser to branch 13's task 7 (`6:M5`), which lists `loading.py`
+  (ruling B12-26). Branch 12 therefore changes no journey, and branch 11's entry on the probe
+  `p15-I5` stays for that task, with a ruling then for `gui/e2e/*`. The cost: none; 17.3 lands one
+  branch later, as planned.
+- **R405.** 9b's options (ruling B12-28): `--renames` goes through `write()`, its directory made and
+  the file staged, the only option that makes its directory (`9:M9`); `check --baseline` weighs no
+  override at all when the root was not read, and where it was read with errors the plugins that
+  loaded still hold them (`9:M10`); `-o ""` is refused for every path option at parse, and a
+  directory given as `-o` (`dump -o sub`, `-o ..`) in the tool's words, `_refuse_a_directory`'s
+  docstring made true (`19:M13`). R106's entry, B7-4's three cases: `ddd gui` refuses, before
+  anything binds, a `-b` naming no directory, a `-b` naming a file and a project path naming no
+  file, each spelled as typed and as `--host`'s refusal is. The items stand in one commit, sharing
+  `cli.py`'s option handling and one paragraph of each page.
+- **R406.** 9c stamps a plugin's files with the plugin's name, so that a backend calling itself `c`
+  keys nothing under `c`; refusing such a name would break harmless plugins (ruling B12-29). A
+  record kept before the upgrade files such a file under its backend's own name, and 8c's rule for a
+  format-1 record spares it, no release writing format 2 under a backend's own name, so that the
+  changelog needs no migration line. The plugin page says what `CheckInfo`'s `overridable`,
+  `needs_every_component` and `comparison` do, `overridable` as it holds today, branch 13's `7:M6`
+  changing it; `SeverityPolicy` holds back every registered check that needs every component under
+  `--standalone`, not only the built-in registry's; and `missing-producer`'s registry line says that
+  a comparison files it too, for an object whose producer the candidate lost (R98; branch 6's
+  entry).
+- **R407.** `ddd id` expands an argument that names no file as given but holds a pattern character,
+  against the working directory, sorted, `**` read as the loader reads it, and reports a pattern
+  matching nothing (ruling B12-30). Each file it skips is worded by its reason, `identity.assign`
+  answering why, a change beyond the list since no branch owns `identity.py`: not readable as json,
+  with the loader's own reason, changed while it was being stamped, or cannot be written. SPEC 7 and
+  the command line page say that a read-only file is reported where there is an id to write into it,
+  and one with nothing to stamp is left alone as before, at exit 0. The README and three pages say
+  that their transcripts are bash and spell the one thing PowerShell reads otherwise,
+  `PYTHONPATH=src python -m ddd`, which `test_transcripts.py` already runs through bash.
+- **R408.** Branch 12 takes none of branch 2's entry on a plugin's file reaching a component
+  compiling it a build late under Ninja, and it stays the maintainer's, named in the pull request
+  (ruling B12-32, adopted by the controller): a plugin naming its files before it writes them is new
+  surface of the public plugin api (decision 4.4) that no finding or decision shapes, and
+  `cmake/Ddd.cmake` is on no list after branch 5. Review focus 5 stays unmet under Ninja for such a
+  file, as the build page and SPEC 7.1 say. Each other entry naming branch 12 or a file of its list
+  goes into the part that rewrites its code, or nowhere, with its reason, as B10-30 and B11-24
+  placed theirs (ruling B12-33).
+- **R409.** Two failures that are the test's own premise are recorded and not mended in branch 12, a
+  red job whose only failure is one of them being rerun once (`gh run rerun --failed`) and the
+  rerun's verdict standing (the controller's rulings on the two): `TestIPv6Held`'s stranger, whose
+  bind and not the server's failed, the server setting `SO_REUSEADDR` and binding through
+  `TIME_WAIT`, and the precondition of the journey at `gui/e2e/canvas.spec.ts:722`, read once with
+  no poll, a page no task of the branch touches. Each is named under *Left open* as branch 16's.
+- **R410.** The last D writes branch 12's entries once, after branch 11's, one per promise, with a
+  migration or "Nothing to migrate" in each, and every migration again in the opening in its group
+  (R4; the controller's brief). The plugin api being public (decision 4.4), the opening gains a
+  group, "A plugin's author:", placed among the others, for what an entry asks of one. Task 1's
+  three hook signatures are named nowhere in it (R385).
+- **R411.** As R314 and R376 kept the earlier branches', branch 12's middle commits that leave a
+  gate red, or hold a defect a later commit mends, stay as they are, and the pull request names
+  each, by the ranges the whole-branch review traced and not by the first commit a ledger line named
+  (the controller's ruling on the three rulings found wrong): on the screenshots job, from 99ed127b
+  through 4278899f (5b's Compare form, its references at 73079932); on `ruff check`, 92a0184e, and
+  on the format check, 41bd3802; on the Windows legs of python 3.13 and 3.14, from b8ef0f28 through
+  d0c58d03, two tests of a plugin path holding a NUL, mended by 92ad7f2b; on the Windows legs, from
+  ee355256 through 16e1ba3e, a test and the coverage gate, mended by bb29192d; on python 3.12 and
+  3.13, from 13f95ad7 through 95ee085c, 8c's pin, mended by 30f8c7b3; and on ubuntu 3.14, from
+  79b3828a through ae22bb2d, a test that pinned one of two reasons by the machine's stack, mended by
+  the wave's ba5f21cb. The defects a later commit mends, which the pull request names too: in 7a,
+  four Importants, from eb5b63b1 through 92ad7f2b; in 8b, a resolution rule (a9fd0c9e, mended by
+  8e1bab85); in task 3, a count of what a run read (1ae743ce, mended by 9b883fe8); in task 1, a page
+  sentence on a model that does not read back (a76840f7, mended by c43ea41b); and in 9a, an
+  exception's message read where it could raise out of `main` (bba4918e, mended by 616e335b).
+- **R412.** The final wave takes the whole-branch review's Important and Minors 1 and 4 to 10 (the
+  controller's ruling on its scope): the deep document's reason, which ubuntu 3.14's stack changes,
+  taken either way with the parser's own pinned by a patch; `build-info -o` held against the project
+  resolved, as its target is; every line a command says on stderr through the writer that gives up a
+  `None` stderr, so that a stderr whose reader is gone no longer stops a command at its first line
+  it cannot print, `ddd schema all -o dir` writing every schema at the same code; the changelog's
+  four sentences, its two missing exit codes in the opening and the plugin-author item's three
+  names; `PluginError`'s docstring; and three lines past the wrap. Three rulings are found wrong and
+  corrected: the records of the red middle commits (R411); the routing of `build-info -o` to *Left
+  open*, the defect being task 3's own guard meeting 8b's link-following; and the ruling on task 1's
+  concern, against the changelog's item. A full disk, or any error of a stream but a reader gone,
+  still ends a run at 120, older than the branch, and goes under *Left open*; Minor 2's ranges are
+  the pull request's (R411).
+- **R413.** The final wave writes branch 12's rulings from R378, its *Left open* entries, and a mark
+  on each entry of an earlier branch it closed, as R377 had branch 11's written, by one more
+  dispatch (the controller's ruling on the plan's records); the progress log's row of branch 12's
+  pull request is branch 13's D0's, branch 10's and branch 11's rows being D0b's.
+
 ## Progress log
 
 | Branch | Pull request | Merged | Notes |
@@ -4112,7 +4590,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 7, `fix/gui-server-hardening` | #93 | 2026-11-18, into master (`2fbd374b`) | Pass 12's findings and `9:M8`, on what `ddd gui`'s server lets an edit change, where it listens, what it prints and how it answers, named by id alone (decision M4); the re-review's residuals carried into branch 8's D0 |
 | 8, `fix/release-machinery` | #94 | 2026-11-19, into master (`96900155`) | Pass 20's findings and what branch 8 covers: what a release publishes wrong and the notes it carries (`4:I7`, `4:I8`, `5:I1`, `4:M12`, `20:I2`, `20:I3`, `20:M5`, `20:M4`, `20:M6`, `20:M13` in part, `20:M16`, `20:M2`, `20:M3`, `20:M7`, `20:M11`, `20:M12`, `20:M15`, `20:I4`), named by id alone (decision M4); the re-review's two residuals carried into branch 9's D0 |
 | 9, `fix/editor` | #95 | 2026-11-21, into master (`c011143b`) | Pass 10's findings and what branch 9 covers: the language server, `ddd lsp` and the VS Code extension (`10:I1`, `10:I2`, `10:I3`, `10:I4`, `10:I5`, `10:I6`, `10:I13`, `10:I8`, `10:I9`, `10:I10`, `10:I11`, `10:I12`, `10:M1` to `10:M12`, `14:M13`), named by id alone (decision M4); the re-review's residuals carried into branch 10's D0 |
-| 10, `fix/gui-plans-and-answers` | #96 | open into master, which holds branch 9 through #95's merge (`c011143b`) | The findings and what branch 10 covers: what `ddd gui`'s server notices, answers and refuses, what a plan costs and carries, and what the page is told (`3:I1`, `3:I2`, `3:M9`, `14:I2`, `14:I3`, `14:I4`, `14:I5`, `14:I6`, `14:M12`, `14:M14`, `2:I9`, `2:I10`, `2:M2`, `15:I4`, `3:I8`, `16:I8`, `14:M1`, `14:M2`, `14:M3`, `14:M5`, `14:M7`, `14:M8`, `14:M9`, `14:M11`, `14:M15`), named by id alone (decision M4); its re-review found every finding addressed and nothing new, so no residual passes to branch 11's D0 |
+| 10, `fix/gui-plans-and-answers` | #96 | 2026-11-22, into master (`ea3840af`) | Pass 14's findings and what branch 10 covers: what `ddd gui`'s server notices, answers and refuses, what a plan costs and carries, and what the page is told (`3:I1`, `3:I2`, `3:M9`, `14:I2`, `14:I3`, `14:I4`, `14:I5`, `14:I6`, `14:M12`, `14:M14`, `2:I9`, `2:I10`, `2:M2`, `15:I4`, `3:I8`, `16:I8`, `14:M1`, `14:M2`, `14:M3`, `14:M5`, `14:M7`, `14:M8`, `14:M9`, `14:M11`, `14:M15`), named by id alone (decision M4); its re-review found every finding addressed and nothing new, so no residual passes to branch 11's D0 |
+| 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
 
 ## Self-review
 

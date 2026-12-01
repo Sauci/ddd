@@ -180,9 +180,10 @@ interface Entry {
 
 /**
  * What the Undo strip holds of a refusal of one entry's undo, its preview's or its Put back's,
- * until the reader's next choice in the strip - Put back pressed again, or the strip closed - as a
- * panel holds its own (`Refused`, lib/refusals.ts): what it says is worded as the stack stands
- * when it is said (`undoRefusal`).
+ * until the reader's next choice in the strip - Put back pressed again, the files read again, or
+ * the strip closed - as a panel holds its own (`Refused`, lib/refusals.ts): what it says is worded
+ * as the stack stands when it is said (`undoRefusal`). A `stale` one of an entry a newer one
+ * covered goes as well, once that entry is back on top (`heldUnder`).
  *
  * `stale` is the server's code for a file the entry would put back gone, changed on disk, or that
  * could not be read - or for the entry no longer the one on top. The server takes the entry off
@@ -197,11 +198,20 @@ export interface UndoRefused {
   /** The server's own sentence. */
   message: string;
   stale: boolean;
+  /** Whether the state has named a newer entry on top since the strip held this `stale` refusal:
+   * the entry may come back to the top, and the refusal goes then (`heldUnder`). */
+  covered: boolean;
 }
 
 /** The refusal the strip holds once the Put back of `entry` was refused, whatever its code. */
 export function undoRefused(error: Error, entry: Entry): UndoRefused {
-  return { at: entry.at, label: entry.label, message: error.message, stale: isStale(error) };
+  return {
+    at: entry.at,
+    label: entry.label,
+    message: error.message,
+    stale: isStale(error),
+    covered: false,
+  };
 }
 
 /** What the strip holds once the preview of `entry` was refused: the refusal, where it is `stale`,
@@ -218,12 +228,94 @@ function same(one: UndoRefused, other: UndoRefused): boolean {
 }
 
 /** `held` with `refused` after the others, and the very same list where it holds that refusal
- * already: the preview of an entry asked again is refused again in the same words, and said once. */
+ * already - the preview of an entry asked again is refused again in the same words, and said once -
+ * or a `stale` refusal of the same entry: an entry the server took off with one is refused as no
+ * longer on top by any ask after it, which would say its going twice (16:M23). The first stands,
+ * the strip asking no entry's preview again while it holds one (`previewAsked`). */
 export function holding(
   held: readonly UndoRefused[],
   refused: UndoRefused,
 ): readonly UndoRefused[] {
-  return held.some((each) => same(each, refused)) ? held : [...held, refused];
+  const already = held.some(
+    (each) => same(each, refused) || (each.stale && refused.stale && each.at === refused.at),
+  );
+  return already ? held : [...held, refused];
+}
+
+/** Whether the strip asks for the preview of `entry`: not while it holds a `stale` refusal of it -
+ * until the reader's next choice in the strip lets the refusal go, asking for the preview again
+ * among them (`UndoShown.askAgain`), or the entry comes back to the top from under a newer one
+ * (`heldUnder`). The server took the entry off with that refusal, and asked again it refuses it as
+ * no longer on top; or it keeps the entry where a file could not be read, which the reader asks to
+ * read again once they have mended it. A revision landing keys the preview anew, and asked then,
+ * the same entry was asked twice - its going said twice (16:M23). */
+export function previewAsked(held: readonly UndoRefused[], entry: { at: number }): boolean {
+  return !held.some((refused) => refused.stale && refused.at === entry.at);
+}
+
+/** What the strip holds once the state names `top` on top: each `stale` refusal of an entry under
+ * it marked `covered`, and those of `top` itself so marked let go. An entry a newer one covers
+ * comes back to the top once another window undoes the newer edit, or the server takes it off, and
+ * is offered whole then, its preview asked anew (`previewAsked`): a `stale` refusal of it, held
+ * before the newer one went, may no longer hold - one as no longer on top no longer does. Any other
+ * stays until the reader's next choice: one of the entry on top, never covered, keeps its preview
+ * held back - the state may not yet name the edit the server refused it for - and one of an entry
+ * gone, undone or taken off, keeps its words, numbers never reused. The very same list where
+ * nothing moves. */
+export function heldUnder(held: readonly UndoRefused[], top: Entry | null): readonly UndoRefused[] {
+  if (top === null) return held;
+  const standing = held
+    .filter((refused) => !(refused.covered && refused.at === top.at))
+    .map((refused) =>
+      refused.stale && !refused.covered && refused.at < top.at
+        ? { ...refused, covered: true }
+        : refused,
+    );
+  const moved =
+    standing.length !== held.length || standing.some((refused, at) => refused !== held[at]);
+  return moved ? standing : held;
+}
+
+/** An answer the strip keeps to the preview of the entry numbered `at`: what an ask of that
+ * entry's preview gets without asking the server (`answerOf`). */
+export interface Answering<T> {
+  at: number;
+  answer: T;
+  /** Whether the answer has come: kept then only as a held refusal's (`settledAnswering`), which
+   * the reader's next choice lets go, where one on its way stays (`onItsWay`). */
+  come: boolean;
+}
+
+/** The answer an ask of `entry`'s preview gets without asking the server: the one the strip keeps
+ * for that entry, else `null`. A revision landing while an answer is on its way keys the preview
+ * anew, and asked of the server again then, the same entry was asked twice (16:M23); another
+ * entry's answer is none of this one's. */
+export function answerOf<T>(answering: Answering<T> | null, entry: { at: number }): T | null {
+  return answering !== null && answering.at === entry.at ? answering.answer : null;
+}
+
+/** What the strip keeps once `answer` has come: the very answer, `come`, where the strip holds the
+ * `stale` refusal it came with (`held`), until the reader's next choice forgets it with what the
+ * strip holds - decided at the ask, so that an ask in the frame before the refusal is drawn gets
+ * it and sends nothing (16:M23); else nothing, where the answer kept was that one - an answer
+ * come, or a refusal not held, the next revision asking the server again. An answer asked since,
+ * of another entry, is kept as it is. */
+export function settledAnswering<T>(
+  answering: Answering<T> | null,
+  answer: T,
+  held: boolean,
+): Answering<T> | null {
+  if (answering === null || answering.answer !== answer) return answering;
+  return held ? { ...answering, come: true } : null;
+}
+
+/** What the strip keeps of an answer through the reader's next choice in the strip: one still on
+ * its way, which an ask of its entry gets, so that no second request for that entry leaves while
+ * one is out, whatever the strip did meanwhile - closed, a revision landing, and opened again
+ * (16:M23); nothing of one that has come, a held refusal's, which the choice lets go with what the
+ * strip holds. */
+export function onItsWay<T>(answering: Answering<T> | null): Answering<T> | null {
+  return answering !== null && !answering.come ? answering : null;
 }
 
 /**
@@ -269,9 +361,10 @@ export interface UndoShown {
   /** Whether the strip says it is reading the files: the preview of the entry on top is asked for,
    * has not come, and nothing refused of it is said. */
   reading: boolean;
-  /** Whether the strip offers to read the files again: the preview of the entry on top was
-   * refused - the server's answer, not a failure - and the server keeps that entry, as it keeps
-   * one whose file could not be read (R22). */
+  /** Whether the strip offers to read the files again, where it offers nothing to put back: the
+   * preview of the entry on top was refused - the server's answer, not a failure - and the server
+   * keeps that entry, as it keeps one whose file could not be read (R22); or the strip asks no
+   * preview of it, holding a `stale` refusal of it (`previewAsked`). */
   askAgain: boolean;
 }
 
@@ -287,18 +380,22 @@ export interface UndoShown {
  *   refuses the next, an edit before it having written the same file. An entry left the stack is
  *   one above the state's top, numbers only ever growing, or any where the stack is empty.
  * - **A refusal held of an entry a newer one covers** - an edit a panel makes while the strip is
- *   open - goes unsaid, the newer one offered whole (branch 2, D0): the entry refused may come
- *   back to the top, and is offered whole then.
+ *   open, or another window - goes unsaid, the newer one offered whole (branch 2, D0): the entry
+ *   refused may come back to the top, and is offered whole then, its preview asked anew - `held`
+ *   is what `heldUnder` leaves, which lets a `stale` refusal of it go as it comes back.
  * - **The preview's own refusal** is said in its place, and nothing is offered to put back: asked
  *   again and refused, the preview before it is no longer what the undo would do. One refused
  *   `stale` is the strip's to hold as its entry's (`previewRefused`), and is said once. A preview
  *   that failed - the server failing on it, or not answering - was refused by nobody, and is said
  *   so, in a sentence of its own (`previewFailed`).
  * - **Beside a refusal held of the entry on top**, said as it stands, the strip offers that entry
- *   again, whole, as the revision on screen previews it, and so its Put back (R22): the reader may
- *   mend the file - make it readable or writable - and press again, with no need to close the
- *   strip, as a panel offers its plan beside a refusal held of its Apply (`offerShown`,
- *   lib/refusals.ts). One the server took off is offered so until the state says it went.
+ *   again, whole, and so its Put back (R22): the reader may mend the file - make it readable or
+ *   writable - and press again, with no need to close the strip, as a panel offers its plan beside
+ *   a refusal held of its Apply (`offerShown`, lib/refusals.ts). Beside one that is not `stale` - a
+ *   file that could not be written - as the revision on screen previews it, asked anew as each
+ *   lands; beside a `stale` one as the strip read it before the refusal, which no revision asks
+ *   again (`previewAsked`): once one lands, the strip offers to read the files again in its place.
+ *   One the server took off is offered so until the state says it went.
  * - **Beside the preview's own refusal** of the entry on top - a refusal (`refusedRead`), the
  *   server keeping the entry, as it keeps one whose file could not be read - the strip offers to
  *   read the files again (R22): mended, the file is previewed there, and the entry offered whole
@@ -332,8 +429,9 @@ export function undoShown(
     top !== null && asked.error === null && asked.data !== undefined && asked.data.at === top.at
       ? asked.data
       : null;
-  const reading = top !== null && asked.error === null && offered === null;
-  const askAgain = top !== null && refusedRead(asked.error);
+  const asks = top !== null && previewAsked(held, top);
+  const reading = asks && asked.error === null && offered === null;
+  const askAgain = top !== null && offered === null && (!asks || refusedRead(asked.error));
   const label = undoButton(state) ?? (refusals.length > 0 ? NOTHING_LEFT : null);
   return { label, refusals, preview: offered, reading, askAgain };
 }

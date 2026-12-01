@@ -552,19 +552,38 @@ class Workspace:
     whether or not it imports, as a missing include is a source: the edit that repairs one is
     what the build has to notice. A package is every ``.py`` file of it, and a module spelling
     that failed to import is the file the finder locates for it. A module with no file - one
-    planted into ``sys.modules`` - or one the finder cannot locate either, is not here.
+    planted into ``sys.modules`` - or one the finder cannot locate either, is not here, and
+    neither is a dotted module name a read that runs no plugin skipped, which the finder would
+    import packages to locate (:func:`~ddd.plugins.plugin_files`).
     """
 
     plugins: tuple[Plugin, ...] = ()
-    """The plugins the project files name, in project order, each once.
+    """The plugins the project files name, in project order, each once; none in a read that runs
+    no plugin (``plugin-skipped``).
 
     Empty for a component read on its own: only a project names plugins, which is why a
     block in such a run is reported by ``unknown-extension``, a check the editor's
     standalone mode holds back for exactly that reason.
     """
 
+    skipped: tuple[str, ...] = field(kw_only=True)
+    """The plugins the project files name that this read did not run, as ``--no-plugins`` asks,
+    by the spelling of each entry, once for each entry, in the order they were read: empty where
+    every plugin ran, and for a component read on its own. This read's alone, where the bag it
+    reported through may hold another's (:attr:`~ddd.diagnostics.DiagnosticBag.skipped`)."""
+
     project_extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
     """The settings block of each plugin, as the project files wrote it, by plugin name."""
+
+    project_settings: dict[str, BaseModel] = field(default_factory=dict)
+    """The settings of each plugin that declares a project model, by plugin name: the instance
+    its block - as the project files wrote it, or ``{}`` where none states it - was validated
+    into, once, while the files were read.
+
+    The one the dictionary's dump of the settings is written from, and of which every hook of
+    a run over the project is handed a shallow copy (:meth:`settings`), so that the dump and
+    the hooks hold one value: a default drawn afresh at each validation, a time or a uuid, is
+    drawn once. A block that did not validate has none."""
 
     point_counts: PointCounts = PointCounts.NONE
     """The project's default for where tables store their point counts, as the one project
@@ -585,12 +604,12 @@ class Workspace:
         return tuple(sorted({self.root, *self.read_paths, *self.plugin_paths}))
 
     def __hash__(self) -> int:
-        """Every field but the two mappings, which cannot be hashed."""
+        """Every field but the three mappings, which cannot be hashed."""
         return hash(
             tuple(
                 getattr(self, entry.name)
                 for entry in fields(self)
-                if entry.name not in ("project_extensions", "locations")
+                if entry.name not in ("project_extensions", "project_settings", "locations")
             )
         )
 
@@ -598,6 +617,25 @@ class Workspace:
         """Where a plugin's finding about the object ``name`` belongs, or ``None`` when no
         component names it - a leaf, or a name the plugin made up."""
         return self.locations.get(name)
+
+    def settings(self, plugin: Plugin) -> BaseModel | None:
+        """What a hook of ``plugin`` is handed as its settings: a shallow copy (``model_copy()``)
+        of the instance its project block was validated into (:attr:`project_settings`), or
+        ``None`` for a plugin that declares no project model - and for one whose block did not
+        validate, which no run hands a hook.
+
+        Copying validates nothing and draws nothing, so the copy holds the value the dump was
+        written from; a field a hook assigns is the copy's alone, so the next hook, and the next
+        comparison ``ddd gui`` runs over a revision, is handed the validated value. A nested
+        value changed in place is the instance's still. Shallow rather than deep: a deep copy
+        fails on a value that cannot be copied, a lock held in a private attribute, where
+        nothing failed before. Guarded as the model's own code, as every other call of it is.
+        """
+        validated = self.project_settings.get(plugin.name)
+        if validated is None:
+            return None
+        with guarding_plugin_model(plugin.name, "copying its settings"):
+            return validated.model_copy()
 
 
 def read_json_document(path: Path) -> dict[str, Any] | None:
@@ -699,6 +737,7 @@ def load_workspace(
     includes: Sequence[str] | None = None,
     files_read: dict[Path, FileRead] | None = None,
     plugin_defects_are_findings: bool = False,
+    run_plugins: bool = True,
 ) -> Workspace | None:
     """Load ``path`` (a project or a single component file) and everything it includes.
 
@@ -720,12 +759,20 @@ def load_workspace(
     commands over the analysis answer to. ``plugin_defects_are_findings`` has the load go on
     instead and report each as ``plugin-invalid`` at the block: for a caller that wants what
     the project names - ``ddd sources`` and ``ddd artefacts`` - whatever a plugin's defect.
+
+    ``run_plugins`` false is a read that runs no plugin, as ``--no-plugins`` asks: no module a
+    description names is imported, and each entry naming one is ``plugin-skipped`` where it is
+    written and noted on ``bag`` (:meth:`~ddd.diagnostics.DiagnosticBag.skip`), its files those
+    found without running anything (:func:`~ddd.plugins.plugin_files`). Once one was skipped, a
+    block naming no loaded plugin is carried as written rather than ``unknown-extension``: which
+    plugin owns a block is known only once the plugins ran.
     """
     return _Loader(
         bag,
         includes=includes,
         files_read=files_read,
         plugin_defects_are_findings=plugin_defects_are_findings,
+        run_plugins=run_plugins,
     ).load(path)
 
 
@@ -737,9 +784,15 @@ class _Loader:
         includes: Sequence[str] | None = None,
         files_read: dict[Path, FileRead] | None = None,
         plugin_defects_are_findings: bool = False,
+        run_plugins: bool,
     ) -> None:
         self._bag = bag
         self._plugin_defects_are_findings = plugin_defects_are_findings
+        self._run_plugins = run_plugins
+        self._skipped: list[str] = []
+        """The plugins this read skipped, by the spelling of each entry (:attr:`Workspace.skipped`):
+        the read's own, never read off ``bag``, which another read may have noted skips on as
+        well."""
         self._root_includes = includes
         self._files_read = files_read
         self._components: list[LoadedComponent] = []
@@ -758,6 +811,7 @@ class _Loader:
         self._plugins_by_name: dict[str, LoadedPlugin] = {}
         self._plugin_files: dict[Path, None] = {}
         self._project_blocks: dict[str, tuple[dict[str, Any], Location]] = {}
+        self._project_settings: dict[str, BaseModel] = {}
         self._point_counts: tuple[PointCounts, Location] | None = None
 
     def load(self, path: Path) -> Workspace | None:
@@ -796,10 +850,12 @@ class _Loader:
                 ),
                 read_paths=tuple(sorted(self._read_paths)),
                 plugins=self._loaded_plugins,
+                skipped=tuple(self._skipped),
                 plugin_paths=self._plugin_paths,
                 project_extensions={
                     name: block for name, (block, _) in self._project_blocks.items()
                 },
+                project_settings=dict(self._project_settings),
                 locations=self._locations(),
             )
 
@@ -825,8 +881,10 @@ class _Loader:
             constants=tuple(sorted(self._constants_by_name.values(), key=lambda entry: entry.name)),
             read_paths=tuple(sorted(self._read_paths)),
             plugins=self._loaded_plugins,
+            skipped=tuple(self._skipped),
             plugin_paths=self._plugin_paths,
             project_extensions={name: block for name, (block, _) in self._project_blocks.items()},
+            project_settings=dict(self._project_settings),
             point_counts=self._point_counts[0] if self._point_counts else PointCounts.NONE,
             locations=self._locations(),
         )
@@ -1190,11 +1248,27 @@ class _Loader:
         """Import one plugin the project names and note its files, whether or not it loaded.
 
         A plugin that stopped importing is the file a build has to go on watching: its repair
-        is what runs the generation again.
+        is what runs the generation again. A read that runs no plugin skips it instead, and notes
+        what of it can be found without running anything.
         """
-        self._import_plugin(spelling, origin, base)
-        for path in plugin_files(spelling, base):
+        if self._run_plugins:
+            self._import_plugin(spelling, origin, base)
+        else:
+            self._skip_plugin(spelling, origin)
+        for path in plugin_files(spelling, base, run_plugins=self._run_plugins):
             self._plugin_files.setdefault(path)
+
+    def _skip_plugin(self, spelling: str, origin: Location) -> None:
+        """Report a plugin the project names as not run, as ``--no-plugins`` asks, where it is
+        named: once for each entry, since nothing says which of them name one module."""
+        self._skipped.append(spelling)
+        self._bag.skip(spelling)
+        self._bag.add(
+            "plugin-skipped",
+            f"plugin '{spelling}' did not run, as --no-plugins asks: its checks did not run and "
+            f"its blocks were not validated",
+            origin,
+        )
 
     def _import_plugin(self, spelling: str, origin: Location, base: Path) -> None:
         """Import one plugin the project names, or report why it could not be.
@@ -1259,16 +1333,26 @@ class _Loader:
         the sub-project that names its plugin would otherwise be refused for a block that is
         about to become valid. A block on a consumer is validated too: whose claim it is comes
         later, in the analysis, and a typo is a typo either way.
+
+        The instance each project block is validated into is kept (``project_settings``): the
+        dictionary's dump of the settings is written from it, and every hook is handed a copy of
+        it, so that nothing validates a project's settings again.
         """
         plugins = {name: loaded.plugin for name, loaded in self._plugins_by_name.items()}
         for name, (block, location) in sorted(self._project_blocks.items()):
-            self._validate_block(plugins.get(name), name, block, location, on_project=True)
+            settings = self._validate_block(
+                plugins.get(name), name, block, location, on_project=True
+            )
+            if settings is not None:
+                self._project_settings[name] = settings
         for plugin in self._loaded_plugins:
             # A plugin whose settings have a required field, in a project stating none: the
             # finding belongs where the block would be written.
             if plugin.project_model is not None and plugin.name not in self._project_blocks:
                 location = Location(root, f"project.extensions.{plugin.name}")
-                self._validate_block(plugin, plugin.name, {}, location, on_project=True)
+                settings = self._validate_block(plugin, plugin.name, {}, location, on_project=True)
+                if settings is not None:
+                    self._project_settings[plugin.name] = settings
         for loaded in self._components:
             for index, declaration in enumerate(loaded.component.interface):
                 for name, block in declaration.definition.extensions.items():
@@ -1284,25 +1368,31 @@ class _Loader:
         location: Location,
         *,
         on_project: bool,
-    ) -> None:
+    ) -> BaseModel | None:
+        """The instance ``block`` validates into against the model of the plugin that owns it,
+        or ``None`` where it does not - the reason reported. A block no loaded plugin owns, in a
+        read that skipped a plugin, may be that plugin's: it is carried as written, and the skip
+        is what was reported (``plugin-skipped``)."""
         if plugin is None:
+            if self._skipped:
+                return None
             self._bag.add(
                 "unknown-extension",
                 f"'{name}' names no plugin this project loads; a block only means something "
                 f"to the plugin that owns it",
                 location,
             )
-            return
+            return None
         model = plugin.project_model if on_project else plugin.object_model
         if model is None:
             where = "the project" if on_project else "a definition"
             self._bag.add(
                 "schema", f"plugin '{name}' takes no 'extensions' block on {where}", location
             )
-            return
+            return None
         try:
             with guarding_plugin_model(name, "validating an 'extensions' block"):
-                model.model_validate(block)
+                return model.model_validate(block)
         except ValidationError as error:
             _report_validation_error(
                 location.path, error, self._bag, prefix=location.pointer, document=block
@@ -1311,6 +1401,7 @@ class _Loader:
             if not self._plugin_defects_are_findings:
                 raise
             self._bag.add("plugin-invalid", str(error), location)
+        return None
 
     def _expand(
         self, source: Path, pattern: str, origin: Location, excluded: set[Path]

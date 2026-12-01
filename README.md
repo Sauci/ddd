@@ -83,6 +83,10 @@ pip install -r requirements.txt      # pydantic, jinja2 and pyelftools, and noth
 PYTHONPATH=src python -m ddd check examples/demo/demo.ddd.json
 ```
 
+The transcripts in this readme are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as `PYTHONPATH=src python -m ddd`, is
+`$env:PYTHONPATH = "src"; python -m ddd` there.
+
 ## Quick start
 
 ```bash
@@ -152,7 +156,9 @@ project resolved, which is what `ddd lsp` brings into the editor:
 ddd lsp                      # speaks the Language Server Protocol on stdin and stdout
 ```
 
-Editors that launch a server themselves - Neovim, Helix, Emacs - need only that command.
+Editors that launch a server themselves - Neovim, Helix, Emacs - need only that command,
+which runs the plugins a project names: for a repository not yet trusted, start it as
+`ddd lsp --no-plugins`.
 VS Code cannot start one without an extension, so there is one in
 [editors/vscode](https://github.com/Sauci/ddd/tree/master/editors/vscode); it is a launcher and nothing more, which is why everything
 below works the same either way, in any editor that watches the files the server asks it to.
@@ -553,6 +559,11 @@ dictionary and never interprets it. The api is documented at
 <https://sauci.github.io/ddd/latest/plugins.html>; [examples/plugins/ddd_layout.py](https://github.com/Sauci/ddd/blob/master/examples/plugins/ddd_layout.py)
 is a worked example and [examples/layout](https://github.com/Sauci/ddd/tree/master/examples/layout) a project that names it.
 
+Naming a plugin runs its module: every command over a project imports each plugin the
+project names, as `ddd gui` and `ddd lsp` do, so a repository's plugins are its python
+running on your machine.  `--no-plugins` on `check`, `list`, `dump`, `sources`, `compare`
+and `lsp` imports none of them and reports each as `plugin-skipped`.
+
 ## Consistency checks
 
 `ddd checks` lists all of them.  Every check has an identifier and a default severity that
@@ -607,6 +618,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | error | `include-empty` | an include pattern matches no file; relaxable, unlike the eight above |
 | error | `unknown-extension` | an `extensions` block names a plugin the project does not load |
 | error | `plugin-changed` | filed by `ddd gui` alone: a plugin named by its path changed since the server imported it, so the server runs the old code until it is restarted |
+| warning | `plugin-skipped` | a project names a plugin that `--no-plugins` kept from running, so its checks did not run and its blocks were not validated |
 | warning | `storage-mismatch` | components disagree on how the a2l shows the object; the producer wins |
 | warning | `section-alignment` | an object needs stricter alignment than its section guarantees |
 | warning | `condition-mismatch` | declarations of one variable, or an object and what it refers to, use different conditions |
@@ -673,7 +685,7 @@ for the baseline - and graded, because the changes are not equally bad:
 | warning | `changed-condition` | the preprocessor condition changed; one added or replaced on an object a component reads, or on an output of a component read alone, is narrowed-condition instead |
 | warning | `changed-a2l` | the a2l entry changed |
 | warning | `project-mismatch` | the two sides name different projects, so the baseline may be the wrong file |
-| warning | `missing-plugin` | a compared dictionary records a plugin this run has not loaded, so that plugin's rules did not run |
+| warning | `missing-plugin` | a compared dictionary records a plugin this run has not loaded, so that plugin's comparison rules did not run; none is filed while the candidate's read skipped a plugin |
 | info | `added-object` | the candidate declares something new |
 | info | `added-constant` | the candidate declares a constant the baseline did not |
 | info | `narrowed-read-limits` | the limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for |
@@ -717,9 +729,11 @@ containing `{component}` renders once per component.  Renaming a template rename
 
 With the example templates, `ddd generate all -o DIR -t DIR` writes - and rewrites only what
 actually changed, so unchanged output does not trigger a rebuild.  A run owns the directory
-it writes into: it records its own files in `.ddd-manifest.json` beside them and removes, on
-the next run, those it no longer writes - a component that leaves the project takes its header
-with it, and nothing the tool did not write is ever touched.
+it writes into: it records its own files in `.ddd-manifest.json` beside them, with a digest of
+what it wrote, and removes, on the next run, those it no longer writes - a component that leaves
+the project takes its header with it, and nothing the tool did not write is ever touched, nor a
+recorded file that no longer holds the bytes recorded for it, or cannot be read, which a note
+names instead.
 
 | file | from | content |
 | --- | --- | --- |
@@ -783,8 +797,10 @@ produces no plugin artefact at all, so a project that names a plugin and used to
 options, and subtracting an artefact takes its options with it, so `--without a2l` beside an
 `--address-map` is refused rather than quietly ignored.  Useful ones: `--dry-run` (reports
 what would be written and exits `0` either way, so it is not a staleness gate on its own),
-`--force` (generate despite errors - the files are written using the producing component's
-definition, but the command still reports every finding and still exits `1`),
+`--force` (generate despite the errors of the analysis - the files are written using the
+producing component's definition, but the command still reports every finding and still exits
+`1`; a file that cannot be read or does not fit its format leaves no dictionary, and nothing to
+write),
 `--byte-order big`, `--address-map addresses.json`, `--image firmware.elf` (the a2l's
 addresses read out of the linked image, below), `--a2l-module-fragment module.a2l` (a project's
 text at the head of the a2l's `MODULE`, below).
@@ -851,7 +867,7 @@ display format, a `COMPU_VTAB` per enum and one `GROUP` per component that expor
 | `ddd generate all\|c\|a2l\|<plugin> FILE -o DIR` | check and generate; `--dictionary FILE` also writes the resolved dictionary, in the same write as the artefacts; `--image ELF` reads the a2l's addresses out of the linked image; `--a2l-module-fragment FILE` pastes a file at the head of the a2l's `MODULE` |
 | `ddd list FILE` | table (or `--format json`) of variables, producers and consumers; `--standalone` lists a component alone |
 | `ddd dump FILE [-o FILE]` | print the resolved dictionary, the contract the backends consume; `-o` writes it into a file, left untouched when its content would not change; `--standalone` dumps a component alone |
-| `ddd id --assign FILE...` | write an identity into every producing declaration that has none |
+| `ddd id --assign FILE...` | write an identity into every producing declaration that has none; a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and PowerShell leave one |
 | `ddd schema component\|constants\|dictionary\|project\|rasters\|sections\|types\|units\|all` | json schema of the file formats and of the contract; `all` writes them into a directory; `--plugin` closes the extension blocks over the named plugins' models |
 | `ddd sources FILE` | list every file the project is built out of - the descriptions and the plugin modules - for a build system |
 | `ddd artefacts [FILE]` | list the artefacts `generate` accepts: `c`, `a2l`, and each plugin of the project that provides one |

@@ -8,6 +8,10 @@ in a test bench or in somebody else's integration, and about whether the deliver
 prepared can be dropped in where that one sits today. The two are different questions, they
 are wrong in different ways, and DDD answers them with two different commands.
 
+The transcripts on this page are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as ``PYTHONPATH=src python -m ddd``, is
+``$env:PYTHONPATH = "src"; python -m ddd`` there.
+
 Two questions, not one
 ----------------------
 
@@ -152,6 +156,11 @@ is read, so that an input nobody in the file produces is an error of the candida
 comparing two versions of a component with inputs therefore uses
 ``ddd check --baseline --standalone``, the command that takes the option.
 
+``ddd compare`` and ``ddd check --baseline`` take ``--no-plugins``, which runs none of the
+plugins a description on either side names (:doc:`plugins`): each entry naming one is reported
+as ``plugin-skipped``, a baseline's under the ``in the baseline:`` prefix, and ``ddd compare``
+refuses ``--plugin`` beside it, before anything is read.
+
 Renames
 -------
 
@@ -289,7 +298,9 @@ them together with everything else.
    * - warning
      - ``missing-plugin``
      - a compared dictionary records a plugin that is not among the candidate's, so that
-       plugin's comparison rules did not run
+       plugin's comparison rules did not run; while the candidate's read skipped a plugin
+       (``--no-plugins``), none is reported for a plugin the baseline records, which may be the
+       one skipped
    * - info
      - ``added-object``
      - the candidate declares an object the baseline did not
@@ -857,14 +868,18 @@ Its errors are another matter. A baseline whose own components disagree has no d
 can be trusted, so every error it produces is carried over under the ``in the baseline:``
 prefix, at the severity its own analysis gave it, and the run fails on them: the comparison is
 made, the errors are reported beside it and the verdict is a refusal, whether the candidate is a
-dump or a description. A candidate given as a description is analysed all the same, and all its
+dump or a description.
+A candidate given as a description is analysed all the same, and all its
 findings and its renames are reported - a broken baseline withholds nothing of the candidate's,
 as ``ddd check --baseline`` never withheld it. A baseline that could not be read at all, as in the
 missing-file example above, is carried over in the same way, but has no dictionary to compare
 with: no verdict is printed and no renames file is written, while the candidate's own findings are
 still reported. A promotion of this run does not make one of them an error, and a ``-W`` that
-relaxes the check relaxes it. A baseline that is to be compared against has to be one that checks
-clean of errors on its own, under the project's own policy.
+relaxes the check relaxes it. The one exception is the ``plugin-skipped`` of a run given
+``--no-plugins``, carried and prefixed alike but graded as the run grades its own findings,
+since that the baseline's plugin did not run is the run's doing. A baseline that is to be
+compared against has to be one that checks clean of errors on its own, under the project's own
+policy.
 
 A dictionary dumped from a project that failed holds what the analysis left it: ``ddd dump`` exits
 1 on an input nobody produces and writes the file. Given as the candidate, an object that lost its

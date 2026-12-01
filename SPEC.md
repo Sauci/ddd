@@ -1199,17 +1199,30 @@ one on the project, and contributing checks, comparison rules and an artefact of
   over the project, and in the language server whenever a file of the project is opened or
   saved, and whenever the server reads the project description to find out whether it
   includes an opened file
-  ([section 7.2](#72-editor-integration)). A module is imported once per process; an edit
+  ([section 7.2](#72-editor-integration)). A run given `--no-plugins`
+  ([section 7](#7-tool-interface)) runs none: no module a description names is imported, and
+  each entry of a `plugins` list is reported as `plugin-skipped`, a warning, at the entry
+  ([section 4](#4-consistency-checks)), so that plugin's checks do not run and its blocks are
+  not validated. A read that skipped one - each side of a comparison being a read of its own -
+  carries a block naming no loaded plugin into the dictionary as written rather than reporting
+  it as `unknown-extension`, since which plugin owns a block is known only once the plugins are
+  imported, and the dictionary's `plugins` names none that was skipped. A module is imported
+  once per process; an edit
   takes effect in the next run, and in the editor and in `ddd gui` after the server is
   restarted, which `ddd gui` says meanwhile with `plugin-changed` on the file of a plugin
   named by its path. A module a plugin imports is not watched, and a plugin named as a
-  module is not compared, so an edit of either takes the restart unsaid. A module
-  that cannot be found is `plugin-not-found`; one that raises or exits the interpreter
-  during import, exposes no `PLUGIN`, exposes a malformed one, or claims a name another
-  plugin already has is `plugin-invalid`. A plugin's `name` matches `[a-z][a-z0-9_]*` and
+  module is not compared, so an edit of either takes the restart unsaid. A thread meeting a
+  module while another imports it waits for that import to end, so that it is handed the
+  whole module, never one half run. A module
+  that cannot be found is `plugin-not-found`, and so is a `.py` path the system refuses to
+  resolve, one holding a NUL for instance; one that raises, or exits the interpreter, during
+  import, whatever it raises but the user's own interrupt, or whose `PLUGIN` cannot be read
+  because the module raises when asked for it, exposes no `PLUGIN`, exposes a malformed one, or
+  claims a name another plugin already has is `plugin-invalid`. A plugin's `name` matches
+  `[a-z][a-z0-9_]*` as a whole, a name ending in a newline matching none, and
   is none of `c`, `a2l` and `all`, which `ddd generate` already takes: the two built-in
   artefacts and `all`; each check identifier it registers is `<name>/<check>` with
-  `<check>` matching `[a-z][a-z0-9]*(-[a-z0-9]+)*`.
+  `<check>` matching `[a-z][a-z0-9]*(-[a-z0-9]+)*`, as a whole.
   Malformed means: no `PLUGIN`, a `PLUGIN` that is not a `Plugin`, a name outside the
   grammar or reserved, a check identifier outside its grammar, or a check registered twice.
   `plugin-not-found` and `plugin-invalid` have a fixed severity, because a project cannot be
@@ -1248,38 +1261,101 @@ and `backend`, returning a backend selected as `ddd generate <name>` and run by
 `ddd generate all` after the built-in backends, in the order the project names the plugins
 ([section 7](#7-tool-interface)). A backend's files lie inside the output directory, which
 it is handed resolved; one that names a path outside it, or a path another artefact writes,
-is a usage error before anything is written. A hook reports through the bag exactly as a
-built-in check does, and a hook that raises, or exits the interpreter rather than
-returning, is a usage error naming the plugin and the hook; the language server, which has
+is a usage error before anything is written. The files of a plugin's backend are recorded in
+the manifest of the output directory ([section 5](#5-generated-artefacts)) under the plugin's
+name, whatever name the backend gives itself: a backend calling itself `c` keeps nothing under
+`c`, and a run that produces the plugin takes none of the c sources back. A hook reports through
+the bag exactly as a built-in check does, and a hook that raises, or exits the interpreter rather
+than returning, is a usage error naming the plugin and the hook; the language server, which has
 no usage error to give and does not stop, reports the same failure as a `plugin-invalid`
-finding at the project file ([section 7.2](#72-editor-integration)). Every hook and every
+finding at the project file ([section 7.2](#72-editor-integration)). A failure of a plugin's
+own code, at its import, in a hook or in one of its models, is said as what the plugin was
+doing, where it failed and what it raised:
+`plugin 'layout' failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'`.
+Where is the last line of a plugin's own code the failure passed through - a module
+loaded as a plugin, or a module of the package one is - which is the line that
+called the standard library, or the bag, when the raise came from there; where none of
+that code ran, as for a `SyntaxError` found before the module runs or a hook that is
+another module's function, the line says what alone, and a `SyntaxError` names its own
+file and line. What is the type of what was raised and its message, the type alone for
+an empty one, and the code an exit carries, `SystemExit(3)`. Under `DDD_TRACEBACK`, set to
+any value but the empty one, a command prints the traceback of each such failure on standard
+error at the end of its run, after the line or the finding that reports it; `ddd lsp`
+and `ddd gui`, which report for as long as they run, print none. The bag holds a finding
+to its shape where it is added - a `check` and a `message` that are strings, a location that
+is a `Location` or `None` whose `path` is a `Path`, whose `pointer` is a string and whose `line`
+and `column` are integers or `None`, a severity that is a `Severity` or `None`, notes that
+are pairs of a string and such a location - and refuses one that is none with a `TypeError`,
+which is raised inside the hook that filed it and so is that hook's failure, reported as
+above; the findings gathered before it are still reported. A `check` or `compare` hook
+returns nothing. One that returns a generator, or the coroutine of an `async` hook, ran none
+of what it was written to run, and one that returns its findings rather than filing them
+reported none of them, so that a rule that never applied would read as a rule that passed;
+each is refused as a failure of the hook naming what it returned, as is any other value a
+hook returns, among them a list of what `add` handed back, though the findings in it were
+filed and are reported. What the bag's `add` hands back is the one thing it may return:
+`check=lambda context: context.bag.add(...)` ran and filed, and the finding it returns is the
+very one its bag recorded, told by identity; a finding the bag never recorded is still refused.
+The `name` and the `generate` of the backend a hook returns are read once, as plugin code: one
+that raises is a failure of the plugin's `backend` hook too. Every hook and every
 backend a hook returns runs with standard output bound to standard error, because standard
 output is a document wherever DDD writes one there - a `--format json` report, the
 dictionary `ddd dump` prints, the protocol wire of the language server - and a plugin is
 under no discipline about what it prints; what a plugin writes there is therefore read on
 standard error rather than lost, and never inside a document
-([section 7](#7-tool-interface)). A plugin's own models
-are held to the same rule: a validator on one of them refusing a block is the `schema`
-finding above, but one that raises anything else, or exits the interpreter, is the plugin's
-failure and is reported exactly as a hook's is. Plugin checks are registered per run rather
+([section 7](#7-tool-interface)). The same binding holds wherever DDD runs a plugin's own
+code: while its module is imported, while a block or the settings are validated against, or
+copied from, one of its models, and while the schema of its models is rendered. A plugin's own
+models are also held to the rule on what they raise: a validator on one of them refusing a
+block is the `schema` finding above, but one that raises anything else, or exits the
+interpreter, is the plugin's failure and is reported exactly as a hook's is.
+
+What is bound is `sys.stdout`, and no more: a `print` or a write to `sys.stdout` goes to
+standard error, but a child process the plugin starts without capturing its output, a write to
+descriptor 1 (`os.write(1, ...)`) and a write to `sys.__stdout__` still reach standard output,
+inside the document, and on the wire of `ddd lsp` between two messages, and are the plugin's to
+keep off it. The binding is the interpreter's, so it holds for every thread of the process
+while it lasts, a thread of the plugin's own and the language server's included. Under
+`ddd dump --format json` standard error carries the findings document, so what a hook prints
+shares it, ahead of the document. Plugin checks are registered per run rather
 than in the built-in registry, and an override naming a plugin check is accepted
 provisionally and held, once the project is read, to the checks the loaded plugins
 registered: one that no loaded plugin registers is then the usage error an unknown built-in
 check is. It is held to them whether or not the read reported findings of its own, the
-plugins being loaded before the rest of the project is; and where a run reads a baseline as
+plugins being loaded before the rest of the project is; where a plugin the run names was
+skipped, which checks it registers is not known, and the override is accepted unverified;
+and where a run reads a baseline as
 well ([section 4.1](#41-comparing-two-deliveries)), the plugins it is held to include the
 baseline's own, which that run loaded to analyse it.
 
 The dictionary carries every block in resolved form on the object and on the project, and
 records the names of the plugins in play (`plugins`), so that an archived dump keeps every
-question a plugin can ask answerable. A leaf of a structured variable carries no block; the
+question a plugin can ask answerable. A block in resolved form is its model's dump,
+`model_dump(mode="json", by_alias=True, round_trip=True)`: validated, with its defaults
+filled in, keyed by alias as the file keys it, without the model's computed fields,
+and with a `Json` field written back as json text. A hook reading a block from the
+dictionary validates that dump, by alias as the loader reads the file, so a plugin's
+model has to read back its own dump. The settings a hook is handed are not read back from the
+dictionary: each hook over a project is handed a shallow copy of the instance the block the
+project states was validated into against the plugin's project model, once, while the files
+were read - the instance the dictionary's dump of them is written from, so that a default drawn
+afresh is drawn once - and only a comparison whose candidate is an archived dump validates
+the block the dump carries, so that the settings of a model which does not read back its own
+dump fail, or differ, only there: one that cannot validate its dump is a usage error naming
+the plugin, and one whose dump validates into another value - a validator changing what it
+is given and taking what it handed back - reads a value nobody stated. A hook **should not**
+change its settings: a field it assigns is its own copy's, but a value it changes in place
+is the instance's, seen by the hooks after it and, in `ddd gui`, by every comparison of the
+revision while the revision stands. A leaf of a structured variable carries no block; the
 instance carries one for the whole structure. `ddd schema --plugin` publishes a kind's
 schema with the `extensions` property closed over the named plugins' models, so that an
 editor validates a block as it is typed; the dictionary schema stays open. A comparison whose
 candidate is a project runs that project's plugins, and one whose candidate is an archived
 dump loads them with `ddd compare --plugin`, which beside a project candidate is a usage
-error, because the project names its own; a compared dictionary recording a plugin the
-run has not loaded is `missing-plugin` ([section 4.1](#41-comparing-two-deliveries)). The
+error, because the project names its own, and so is it beside `--no-plugins`, which runs none
+on either side; a compared dictionary recording a plugin the
+run has not loaded is `missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save one
+the baseline records while the candidate's read skipped a plugin, which may be that one. The
 api is documented in the plugins page of the documentation; `examples/plugins/ddd_layout.py`
 is a worked example, and `examples/layout` a project that names it.
 
@@ -1293,6 +1369,12 @@ unreadable, and the two that make a project uninterpretable
 ([section 3.11](#311-plugins)), cannot be relaxed. The authoritative list is the one the
 tool prints itself (`ddd checks`).
 
+A run has two stages. The first stage reads every file and validates it against its format and
+the vocabularies' entries; an error there stops the second, so that nothing is analysed, no
+dictionary is resolved and `--force` has nothing to write ([section 7](#7-tool-interface)).
+The second stage is the analysis, which makes the other checks, and an identifier can be
+reported by either.
+
 An override is written `check=severity` (`ddd check -W unused-output=info`), with `error`,
 `warning`, `info` and `ignore` as the severities; `ignore` drops the finding entirely. The
 option is repeatable, and for one check the last override wins; `--strict` then promotes
@@ -1301,11 +1383,15 @@ error rather than a finding, as is naming an unknown check or severity.
 
 Nine checks need every component of a project to mean anything: `unknown-type`,
 `unknown-unit`, `unknown-section`, `unknown-constant`, `unknown-raster`, `unknown-extension`,
-`missing-producer`, `unknown-reference` and `unused-output`. Exactly these are the checks
-held back by `--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the CMake
-module's per-component target, which runs `ddd check --standalone`
+`missing-producer`, `unknown-reference` and `unused-output`. Exactly these, and each check a
+plugin registers as needing every component (`needs_every_component`, [section 3.11](#311-plugins)),
+are the checks held back by `--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the
+CMake module's per-component target, which runs `ddd check --standalone`
 ([section 7](#7-tool-interface)), and by the language server for a file belonging to no
-project ([section 7.2](#72-editor-integration)).
+project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
+severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
+naming a built-in check does, asks for it back, and one whose severity cannot be changed is held
+back all the same.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back weighs the cause instead, and reports nothing where it is itself the
@@ -1388,9 +1474,11 @@ Errors:
 - `duplicate-raster`: a measurement raster is declared more than once, within one file or
   across files ([section 3.10](#310-measurement-rasters)).
 - `plugin-not-found`: a project names a plugin ([section 3.11](#311-plugins)) that cannot be
-  found. Fixed severity, because a project cannot be interpreted without the plugins it names.
-- `plugin-invalid`: a plugin module raises or exits the interpreter on import, exposes no
-  `PLUGIN`, exposes one that is malformed, or claims a name another plugin already has, and, in
+  found, or by a path the system refuses to resolve. Fixed severity, because a project cannot
+  be interpreted without the plugins it names.
+- `plugin-invalid`: a plugin module raises, whatever it raises but an interrupt, or exits the
+  interpreter on import, or raises when its `PLUGIN` is read, exposes no `PLUGIN`, exposes one
+  that is malformed, or claims a name another plugin already has, and, in
   the language server, and beside the listing of `ddd sources` and `ddd artefacts`, a hook or a
   model of the plugin's own that raises or exits while a file is checked or while a project is
   read to find out whether it contains an open file, or while a block is validated
@@ -1515,6 +1603,11 @@ Errors:
 
 Warnings:
 
+- `plugin-skipped`: a project names a plugin ([section 3.11](#311-plugins)) that the run did
+  not import, as `--no-plugins` asks, so its checks did not run and its blocks were not
+  validated: reported once for each entry of a `plugins` list, at the entry. A read that
+  skipped one carries a block naming no loaded plugin into the dictionary as written rather
+  than reporting it as `unknown-extension`.
 - `storage-mismatch`: components disagree on how the A2L presents the object; the producer
   wins.
 - `section-alignment`: an object needs stricter alignment than its section guarantees. This
@@ -1697,7 +1790,11 @@ analysed in its own right, under neither `--strict` nor the promotions of the `-
 its findings being its own; only its error findings are carried into the report, each prefixed
 with "in the baseline:" and at the severity its own analysis gave them, so that a broken baseline
 is visible without drowning the comparison and without this run's strictness promoting its
-warnings. What does reach it is the relaxations of the project's `-W`, an override grading a
+warnings. The one exception is `plugin-skipped`, which a run given `--no-plugins` files for a
+plugin the baseline names ([section 3.11](#311-plugins)): carried and prefixed alike, it is
+graded as this run grades its own findings, since that the plugin did not run is this run's
+doing rather than the baseline's.
+What does reach it is the relaxations of the project's `-W`, an override grading a
 check below the grade it has by default - a plugin's check, whose grade is not known until its
 plugin is loaded, only as `ignore` - because a project that decided it can live with a
 finding decided it of the delivery it compares against as much as of its own: a project that
@@ -1757,7 +1854,9 @@ leaf is listed once, under its own `id`, and a member of a structured variable t
 leaves is listed once per member, its `id` being the instance's `id` followed by the
 member's path below the instance as the access path spells it - `.latest` for a member of a
 single structure, `[2].raw` for a member of the third element of an array of them, with no
-`.` before the index. The file is written whether or not the comparison found errors,
+`.` before the index. The file is written as `ddd dump -o` writes a dictionary: its directory is
+made, it is staged beside its target and renamed onto it, and it is left alone when it would not
+change. It is written whether or not the comparison found errors,
 because a delivery that cannot be accepted still needs its renames listed - and not at all
 when a side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
 `ddd check --baseline` runs the candidate's own plugins and writes no rename list.
@@ -1941,12 +2040,16 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   ([section 3.11](#311-plugins)) that is not among the candidate's, so that plugin's
   comparison rules did not run. Once per plugin and side, reported at the file that records
   it, because a comparison that silently skipped a rule would be a confident verdict with a
-  hole in it. Each side given as a description runs the
-  plugins it names for its own analysis; the comparison hooks are the candidate's (or
+  hole in it. Each side given as a description runs the plugins it names for its own analysis
+  (a run given `--no-plugins` runs none); the comparison hooks are the candidate's (or
   `--plugin`'s for a dumped candidate), and `missing-plugin` is reported for a plugin either
   side records that the comparison did not run - including one this run did load, for the
   baseline's own analysis, whose comparison rules are therefore not in play. A severity
-  override naming a check of such a plugin is accepted, since the run knows it.
+  override naming a check of such a plugin is accepted, since the run knows it. A plugin the
+  candidate names and its read skipped (`--no-plugins`) is not missing: a plugin's name is
+  known once it ran, so while the candidate's read skipped one, none is reported for a plugin
+  the baseline records, any of them being possibly that one, and `plugin-skipped` says that it
+  did not run.
 
 Information:
 
@@ -2035,22 +2138,48 @@ because the dictionary records the datatype a type resolves to
 ## 5 Generated artefacts
 
 `ddd generate` **shall** own the directory it writes into. It records the files it wrote
-there, and the artefact each of them came from, in a manifest named `.ddd-manifest.json`
-beside them, and on a later run it removes the recorded files it no longer writes: a
-component dropped from a project stops being rendered, and its header - which no build
-system can declare, its name coming out of a description file rather than out of the
+there, the artefact each of them came from and a SHA-256 of the bytes written, in a manifest
+named `.ddd-manifest.json` beside them, and on a later run it removes the recorded files it no
+longer writes: a component dropped from a project stops being rendered, and its header - which
+no build system can declare, its name coming out of a description file rather than out of the
 template directory ([section 7.1](#71-build-system-integration)) - must not stay on every
 component's include path. Two rules bound this. Only files the tool itself wrote are ever
-removed: a file the manifest does not name is left alone, whatever it looks like. And only
-the artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
+removed: a file the manifest does not name is left alone, whatever it looks like - but for the
+stage of a run, a file DDD itself wrote under a name only DDD gives a file
+([section 7](#7-tool-interface)) - and so is a file it names that no longer holds the bytes
+recorded for it - edited or replaced by hand, or renamed into place by a run that then failed -
+or that cannot be read, which the run leaves in place, names in a note, and records no longer,
+so that no later run takes it back. A recorded
+file is weighed by what it is on the disk, not by its spelling alone: one that is, under another
+name, a file the run writes - a disk that does not tell case apart names one file both
+`Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. And only the
+artefacts the run produced are weighed, so `ddd generate a2l` into the directory a
 `generate all` filled regenerates the A2L without touching the C sources
 ([section 6](#6-address-information)), and so does a run that subtracts an artefact with
 `--without` or stops naming a plugin. The manifest is written in the same all-or-nothing
 step as the artefacts and renamed after them and after the removals, so a run that fails
-writes, removes and records nothing; a run whose output has not changed rewrites nothing,
-the manifest included; and `--dry-run` reports what it would remove without removing it. A
-manifest whose `format` this version does not know is one it declines rather than misreads
-([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote.
+before its manifest is in place records nothing, removes no file before every artefact is in
+place, and of what it wrote keeps only what a failure cannot take back
+([section 7](#7-tool-interface)): a file it had renamed over one that existed, and a fifo or a
+device it had written through. Once the manifest's rename is made the run is whole: an interrupt
+arriving then leaves the manifest and the files in place, though the run still ends as
+interrupted. A run whose output has not changed rewrites nothing, the manifest included; and
+`--dry-run` reports what it would remove without removing it. Once its manifest is in place, a
+run that writes also takes away the stage ([section 7](#7-tool-interface)) a run killed before it
+was done left beside a file the last manifest or the new one names, or beside the manifest
+itself. A run that fails before then takes away no such stage but the one at the name of a stage
+it makes itself, which every run that stages a file takes away first; a dry run takes none away.
+A manifest whose `format` this version does not know is one it declines rather than misreads
+([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote. A
+manifest of `format` 1, which a DDD before this one wrote without digests, names files the run
+has no bytes to weigh against: it removes none of them either, and records what it wrote. Two
+`generate` runs into one directory at once are not supported, even of artefacts that share no
+file: they share the manifest, which each may read before the other has written it, and its
+stage, which both write under one name, so one of the two can fail, and the record left behind
+can name the files of one run alone - a file it leaves out is one no later run removes. The
+CMake module never starts its two runs at once: the A2L's step after the link waits for the
+image, which is built from what the generation before the link wrote
+([section 7.1](#71-build-system-integration)).
 
 ### 5.1 C code
 
@@ -2557,7 +2686,9 @@ the one it needs is asked for only if it stayed, and a run left with nothing to 
 refused rather than reporting success. Every artefact also takes `--dictionary FILE`, a path
 relative to the working directory, which writes the resolved dictionary - the text `ddd dump`
 prints - in the same write as the artefacts, all of them or none; it counts as something to
-write, and a path an artefact of the run is written to is refused, as is one the run read;
+write, and a path an artefact of the run is written to is refused, as is one the run read - a
+description or a plugin, the image, the address map, the a2l module fragment or any template under
+the template directory, at any depth - a dry run refusing it as a run does;
 [section 5](#5-generated-artefacts)); listing the resolved data objects (`ddd list`, as a
 table whose rows are sorted by variable name, stating the physical reading of a stated
 initial value beside the raw one, or, in JSON, as an object carrying `project`,
@@ -2577,11 +2708,12 @@ writes is not among them, since a plugin's file names follow from the resolved d
 and a dry run of `ddd generate all` reports them);
 writing out the data dictionary itself (`ddd dump`, to stdout or, with `-o`, into a file
 written the way `generate` writes an artefact - the same bytes on every platform, left
-untouched when its content would not change - and left as it was only where there is no
-dictionary to write, that is where the root itself could not be read. Findings do not hold
-the dictionary back: `dump` prints one and `dump -o` writes one whatever was reported,
-errors included, which is where it parts from `generate` ([section 5](#5-generated-artefacts)),
-and a build archiving a delivery therefore gates on the exit code rather than on the file
+untouched when its content would not change - and left as it was where there is no
+dictionary to write: an error of the first stage ([section 4](#4-consistency-checks)) leaves
+none. Past that stage findings do not hold the dictionary back: `dump` prints one and
+`dump -o` writes one whatever the analysis reported, errors included, which is where it
+parts from `generate` ([section 5](#5-generated-artefacts)), and a build archiving a delivery
+therefore gates on the exit code rather than on the file
 appearing); writing an identity into every
 producing declaration that has none (`ddd id --assign FILE...`, editing the named
 description files textually, as `ddd gui` writes an edit - the new key goes right after the
@@ -2594,7 +2726,14 @@ nothing, an explicit `"id": null` is filled in place, a file that is not a compo
 description is left alone, and a file that is not json as `ddd check` reads it - one that
 spells a key twice in an object, or holds `NaN`, among them - that nests more deeply than
 a position in it can be located, or that cannot be written back, a read-only file among
-them, is reported while the others are stamped, the run exiting 1;
+them, is reported while the others are stamped, the run exiting 1, each with the reason it was
+skipped: the loader's own for a file that is not read as json, `changed while it was being
+stamped` for one saved while the command was at it, and `cannot be written` for the others, so
+that a read-only file is reported where it has an id to write into it, and a read-only file with
+nothing to stamp is left alone, the run exiting 0; an argument naming no file but holding one of
+`*`, `?` and `[` is read as a pattern, against the directory the run started in, as `cmd` and
+PowerShell, which leave it unexpanded, need it to be: its matches are sorted, `**` is read as an
+`includes` entry reads it, and a pattern matching no file is reported as such, the run exiting 1;
 printing the JSON schema of the file
 formats and of the dictionary (`ddd schema`, one kind to stdout or every kind written into
 a directory with `ddd schema all -o`, each file named `ddd_<kind>.schema.json`; `--plugin`
@@ -2607,7 +2746,9 @@ the plugin modules the project names ([section 3.11](#311-plugins)) are among th
 each by the file it was imported from, and every `.py` file of one that is a package,
 so that an edited plugin re-runs the generation as an edited component does; a plugin
 named by a `.py` path is listed whether or not it imports, as a missing include is, and so is
-one named as a module, by the file the finder locates for it; a plugin that does not import
+one named as a module, by the file the finder locates for it; under `--no-plugins`, one named
+as a module is listed only where its name holds no dot, since the finder imports the packages
+above a dotted name to locate it; a plugin that does not import
 or whose model raises is a `plugin-invalid` finding beside the listing (a missing one,
 `plugin-not-found`), so that the edit repairing it is heard of; `-W` and `--strict` grade
 those findings as they grade `check`'s, so that a check a build relaxed is not reported
@@ -2640,46 +2781,110 @@ a pre-commit hook, `ddd-id`, that runs `ddd id --assign` on the staged descripti
 The root handed to a command is a project or a single component file; a component alone is
 checked, listed and dumped with every check unless `--standalone` is given to `ddd check`,
 `ddd list` or `ddd dump`, which holds back the nine checks that need every component of a
-project ([section 4](#4-consistency-checks)), the
+project, and every plugin check registered as needing one
+([section 4](#4-consistency-checks)), the
 same set the editor holds back ([section 7.2](#72-editor-integration)); an explicit `-W` on
 the same run still wins. Given a project root, `--standalone` holds the same checks back
 project-wide, which is rarely wanted.
+
+`ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` take
+`--no-plugins`, which imports none of the plugins a project names and reports each as
+`plugin-skipped` ([section 3.11](#311-plugins)), on both sides of a comparison:
+`ddd check --baseline` applies it to the baseline as to the project, a baseline's finding
+prefixed as its carried errors are and graded as the run grades its own, and `ddd compare`
+refuses `--plugin` beside it as a usage error, before anything is read; `ddd lsp` applies it
+to every read it makes ([section 7.2](#72-editor-integration)). `ddd generate`,
+`ddd artefacts` and `ddd gui` do not take it, each running what the project names as a build
+does.
+
+A relative path on the command line names a file in the directory the command was started in,
+and is made absolute before any plugin is imported: a plugin that changes the working directory,
+at its import or in a hook, moves no path the run reads or writes, a later `--plugin` included,
+nor the directory the text report spells the findings' paths against. The lines DDD writes
+itself about such a path keep it as it was typed: a file written, updated or removed, a path
+refused, the deliveries a comparison weighed. A message that a file named on the command line
+could not be read, or is not what it should be, may also name that file in full, by its absolute
+path, beside the spelling typed or in place of it. `ddd lsp` takes a relative `-b` against each
+workspace folder instead ([section 7.2](#72-editor-integration)).
+
+A path option given the empty string, `-o ""` for one, names no path and is refused by the
+parser, a usage error and exit 2, before anything runs: `Path("")` is the working directory, which
+the empty spelling of an unset variable would otherwise have made the place the files are written.
+An output path that names a directory that is there, `dump -o sub`, `-o ..` or `-o .`, is refused in
+the tool's own words, `-o names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema`,
+`ddd compare --renames`, `ddd generate --dictionary` and `ddd tool from-elf -o`. `ddd gui`
+refuses, before it binds anything, a `-b` naming no directory, a `-b` naming a file and a
+project path naming no file, each with the path as it was typed, spelled with forward slashes,
+as it refuses a `--host` it cannot serve; a build directory the first configure has not made
+yet is left out of the command.
 
 Every command that reports findings can produce machine readable JSON (`--format json`): a
 `diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of
 `path`, `pointer`, `line` and `column`, and `notes` of the same shape, and a `summary`
 counting by severity. In plain text, a finding is written
 `path:line:column#pointer: severity[check]: message`, the pieces of the location present
-as far as they are known and its notes indented beneath it; findings are ordered by
-severity, then path, then location, numeric parts of a pointer compared as numbers;
+as far as they are known and its notes indented beneath it, each one line: a control
+character in either, a line feed or the escape that opens a terminal sequence, is written
+`\xNN`, where the JSON carries the text as it is; findings are ordered by severity, then path,
+then location, numeric parts of a pointer compared as numbers;
 findings at one location keep the order they were reported in; and a
 `ddd check` with no finding at all closes with an `ok:` line counting the objects and
 components it found consistent, and `compare` with a verdict line saying whether the
 candidate file can replace the baseline file ([section 4.1](#41-comparing-two-deliveries)).
 `generate` adds the files it wrote under `generated`, one `{path, status}` per file with
-`status` one of `created`, `updated`, `unchanged` and `removed` - the last being a file an
-earlier run wrote that this one no longer writes ([section 5](#5-generated-artefacts)) - and
-`path` spelled as the run was asked for it,
+`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last two being
+files an earlier run wrote that this one no longer writes, `removed` taken away and `kept` left
+in place because it no longer holds the bytes recorded for it, or cannot be read, which the
+text report names in a note ([section 5](#5-generated-artefacts)) - and `path` spelled as the
+run was asked for it,
 and `dump` keeps its stdout for the dictionary, reporting findings on stderr - with
 `--format json` the findings document goes there too, so stdout carries the dictionary
 alone in both formats; given `-o`, stdout stays empty and the report on stderr adds the file
-written under the same `generated` key, as `generate`'s does. What a command prints to
+written under the same `generated` key, as `generate`'s does. Where a run stops short - at a
+project it could not resolve, or, for `generate`, at the errors that keep it from writing -
+`list` carries `project` null and `components` and `variables` empty, and `generate` carries
+`generated` empty, so that a script finds those keys on such a run too. What a command prints to
 stdout is flushed before its findings reach stderr, so that a run redirecting both into one
 file shows its listing, its dictionary or its source list ahead of the findings about it
-rather than behind them. The exit code distinguishes clean runs (0),
+rather than behind them. Both streams carry UTF-8 on every system, and standard output ends
+each line with a line feed alone, on Windows as well, so that a listing read line by line
+carries no carriage return and `ddd dump > d.json` writes the bytes `ddd dump -o d.json`
+writes. Standard error writes a character it cannot encode as its escape, `\ud800` for a lone
+surrogate, so that a finding or a refusal of the command line quoting one is still said. The
+exit code distinguishes clean runs (0),
 findings (1), usage
 errors (2) and a run stopped by the user (130, the code a shell reports for a command killed
 by SIGINT: an interrupt ends the run with `ddd: interrupted` on stderr rather than with a
-traceback, and is not a finding). A reader of the tool's standard output that stops reading -
-`ddd schema component | head -1` - ends the run at 0 and in silence, since a closed pipe is
-not this run's error. Every long option **must** be spelled in full; no abbreviation of one
+traceback, and is not a finding). An `Exception` that no command reports in words
+ends the run at 2 with one line, `ddd: unexpected` and its type, followed by its
+traceback under `DDD_TRACEBACK` alone ([section 3.11](#311-plugins)), rather than
+at 1, which means findings. A closed pipe is not this run's error, and it changes no
+verdict either: a reader of the tool's standard output that stops reading - `ddd schema
+component | head -1` - or is gone before the first line ends the run at the code it would
+have ended at had the reader read on, so that a check of a project with errors still fails
+under `set -o pipefail` however early its reader stopped, and a command with no verdict to
+keep - `schema`, `checks`, `cmake-dir`, `--version` and `--help` among them - ends at 0. The
+run says nothing of the pipe its reader left; the traceback of a plugin's failure that
+`DDD_TRACEBACK` asks for still follows on standard error. A standard error whose reader has
+gone by the time the run writes its report there is never 0, since that report was not made:
+the run ends at 1 where it would have, and at 2 otherwise. The one line a usage error, an
+interrupt or an `Exception` no command reports in words ends a run with is given up where that
+reader has gone, and the run ends at the code it would have ended at: 130 for the interrupt,
+and 2 for the other two. That line is one line whatever its message holds, a control character
+in it written `\xNN` as in a finding; a command line the parser itself refuses is answered in
+the parser's own words instead, its usage and then its error, printed as it writes them.
+Every long option **must** be spelled in full; no abbreviation of one
 is accepted, so that adding an option cannot change what an existing command line means. A
 usage error raised by a step that follows the analysis - a plugin hook
 that raises, an override naming a plugin check that no loaded plugin registers, which
-is held until the project is read ([section 3.11](#311-plugins)), an address map or an
+is held until the project is read ([section 3.11](#311-plugins)) and not held at all by a
+`ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to,
+an address map or an
 image that cannot be read, a `--renames` file, a dumped dictionary or an artefact that cannot be
 written, an output path naming a file the run itself read - `ddd dump -o`,
-`ddd compare --renames` and `ddd generate --dictionary` each refuse one, naming it, since
+`ddd compare --renames`, `ddd generate --dictionary` and an artefact of `ddd generate` each
+refuse one, as `ddd build-info -o` refuses the description it names, and `ddd schema -o` and
+`ddd build-info -o` refuse any path named `*.ddd.json`, naming it, since
 nothing DDD writes is ever a file it read - a `ddd compare --plugin` refused beside a
 *candidate* given as a project description, which names its own plugins
 ([section 3.11](#311-plugins)), or a run that would write nothing - is printed after the
@@ -2697,12 +2902,27 @@ first, in json as the document.
 
 `ddd generate` with error findings writes nothing, because a stale artefact is
 preferable to a wrong one written halfway into a build, unless `--force` asks for the
-outputs anyway; the exit stays a findings exit in either case. `ddd generate --dry-run`
+outputs anyway, which it can only where the analysis ran: an error of the first stage
+([section 4](#4-consistency-checks)) leaves no dictionary and nothing to write; the exit
+stays a findings exit in either case. `ddd generate --dry-run`
 reports what it would write and writes nothing. A run that does write writes every artefact
 or none: each is staged beside its target and renamed into place only once all of them are
 staged, so a failure to write one leaves the others as they were - except one this run had
-already renamed over a file that existed before it, which keeps its new content. The failure
-names the artefact and is a usage error.
+already renamed over a file that existed before it, which keeps its new content, and a fifo or
+a device it had already written through, which keeps what reached it. The failure names the
+artefact and is a usage error. A stage is named after its target and `.ddd-staging`, a name
+only DDD gives a file, and made afresh: a regular file there - the stage of a run killed before
+it was done - or a symbolic link is taken away first, the link never followed, and whatever else
+stands at that name fails the run at once, naming the artefact. A target that is a symbolic
+link is followed: the file it names is the one written, staged beside it and renamed onto it,
+and the link stays a link. A
+file that is there keeps its mode, and its owner and group where the run may give them; on
+Windows a read-only one refuses the rename onto it, and the run fails naming it. A target that
+is no regular file - a fifo, or a device such as `/dev/null` or `NUL` - is written through, with
+no stage and no rename, and reported `updated`. A directory where a file is to go is no file to
+write through: the write is refused at once, and the run stops there with an error naming it.
+These rules hold of every file written the way `generate` writes an artefact: its
+`--dictionary`, and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`.
 
 The data dictionary **shall** be writable and readable as JSON, so that a generator DDD
 does not ship can consume it without depending on the implementation. The dictionary names
@@ -3056,7 +3276,8 @@ needs, and the checks that need the whole project are exactly the ones somebody 
 project file is asking about. A file
 belonging to no build, to no such project and declaring no project of its own is still
 checked, on its own, with the nine checks that
-need every component of a project ([section 4](#4-consistency-checks)) held back: a
+need every component of a project ([section 4](#4-consistency-checks)), and a plugin's check
+registered as needing one, held back: a
 component read alone has inputs nobody produces and outputs nobody reads by construction
 rather than by mistake, and reporting those buries the findings that are about the file in
 front of the reader. Each check declares whether it needs the whole project, so the two
@@ -3164,6 +3385,10 @@ The server speaks the protocol on stdin and stdout, and takes the build director
 repeatable `-b` arguments, a relative one read against each workspace folder, or against the
 server's working directory while the client names none; the shipped VS Code extension exposes
 them as the setting `ddd.buildDirectories`, and the executable to launch as `ddd.executable`.
+Given `--no-plugins`, it imports no plugin a description names at any read it makes - a build's
+project, a description read to find out whether it includes an opened file, the opened file
+itself - and publishes each entry naming one as `plugin-skipped`
+([section 3.11](#311-plugins)).
 It starts the server once a description file is open or the workspace holds one, so that a
 json file of another name starts nothing.
 
@@ -3179,7 +3404,8 @@ server asks the client itself for what it needs to hear of the files, so that an
 ships nothing for is not at a disadvantage. It **shall** launch the server only in a workspace
 the reader has trusted, where the editor has such a notion: the server runs the plugins of
 every project it analyses ([section 3.11](#311-plugins)), so opening a repository is running
-its python, and that is a decision the reader makes, not the extension.
+its python, and that is a decision the reader makes, not the extension. A server started with
+`--no-plugins` runs none of them.
 
 ### 7.3 Toolbox
 

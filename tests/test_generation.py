@@ -2,18 +2,37 @@
 
 from __future__ import annotations
 
+import ast
+import contextlib
 import errno
+import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from types import ModuleType, SimpleNamespace
+from typing import Any, ClassVar
 
 import pytest
 
-from conftest import DEMO, EXAMPLES, component, declare, project, render_files, run_analysis
+import ddd.backends.base as base
+from conftest import (
+    DEMO,
+    EXAMPLES,
+    component,
+    created_while_resolved,
+    declare,
+    directory_link,
+    project,
+    render_files,
+    run_analysis,
+)
+from ddd import editing
 from ddd.backends import (
     MANIFEST_NAME,
     A2lBackend,
@@ -27,6 +46,7 @@ from ddd.backends import (
     write,
 )
 from ddd.backends.c.literals import component_guard
+from ddd.ir import DataDictionary
 from ddd.models.reserved import is_reserved_identifier
 
 
@@ -43,6 +63,12 @@ def simple(*declarations: dict[str, Any], name: str = "A") -> dict[str, Any]:
         "project.ddd.json": project("P", "a.ddd.json"),
         "a.ddd.json": component(name, *declarations, description="the component"),
     }
+
+
+def recorded(artefact: str, content: str) -> dict[str, str]:
+    """The manifest's entry of a file holding ``content``, written for ``artefact``: the artefact,
+    and a SHA-256 of the file's bytes (1:M5)."""
+    return {"artefact": artefact, "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest()}
 
 
 class TestGlobalDefinitionFile:
@@ -320,18 +346,30 @@ class TestWriting:
         write(render_files(dictionary, out))
         assert neighbour.read_text(encoding="utf-8") == "mine\n"
 
-    def test_a_failed_replace_undoes_an_earlier_creation_in_the_same_call(self, tree: Path) -> None:
-        """Two files; the second's target is a directory, so its replace raises. The first
-        one's replace had already gone through by then - undoing it too is what makes the
-        failure all-or-nothing, rather than leaving the caller with one of the two files it
-        asked for and no sign that the run, as a whole, did not succeed."""
+    def test_a_failed_replace_undoes_an_earlier_creation_in_the_same_call(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two files; the second's rename onto its target is refused. The first one's replace
+        had already gone through by then - undoing it too is what makes the failure
+        all-or-nothing, rather than leaving the caller with one of the two files it asked for
+        and no sign that the run, as a whole, did not succeed. The rename is refused by hand
+        here: a directory, which refused it on every system, is written through now (decision
+        19.3). It is refused with an error of the disk, which the writer does not try again: a
+        refusal of access is tried again on Windows, and the run waited out every try there, a
+        second, before the failure this is about (19:M1)."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
         blocked = out / "second.h"
-        blocked.mkdir()
         second = GeneratedFile(blocked, "second\n")
+        real = Path.replace
 
+        def refused(path: Path, target: Path) -> Path:
+            if target == blocked:
+                raise OSError(errno.EIO, "Input/output error", str(path))
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", refused)
         with pytest.raises(OSError) as excinfo:
             write([first, second])
         # The path a reader recognises is the target they asked for, not the sibling
@@ -363,20 +401,23 @@ class TestWriting:
     ) -> None:
         """A temporary is recorded for cleanup before it is written, not after: a write that
         fails once the file already exists on disk - a full disk partway through, an I/O
-        error - used to leave that staging file behind, unrecorded and so never unlinked."""
+        error - used to leave that staging file behind, unrecorded and so never unlinked. The
+        stage is made by ``os.open``, where the failure is made here, part of it written."""
         out = tree / "gen"
         out.mkdir()
         first = GeneratedFile(out / "first.h", "first\n")
         second = GeneratedFile(out / "second.h", "second\n")
-        real_write_bytes = Path.write_bytes
+        real = os.open
 
-        def flaky(path: Path, data: bytes) -> int:
-            if path.name == "second.h.ddd-staging":
-                real_write_bytes(path, data)
+        def flaky(path: Any, flags: int, mode: int = 0o777) -> int:
+            descriptor = real(path, flags, mode)
+            if Path(path).name == "second.h.ddd-staging":
+                os.write(descriptor, b"sec")
+                os.close(descriptor)
                 raise OSError(errno.ENOSPC, "No space left on device")
-            return real_write_bytes(path, data)
+            return descriptor
 
-        monkeypatch.setattr(Path, "write_bytes", flaky)
+        monkeypatch.setattr(base.os, "open", flaky)
 
         with pytest.raises(OSError) as excinfo:
             write([first, second])
@@ -431,6 +472,1271 @@ class TestWriting:
             generate(tree, simple(declare("local", "A"), name="ddd_types"))
 
 
+class TestARefusalOfAccessIsTriedAgain:
+    """Windows refuses to rename a file over another, or to take one away, while another handle
+    holds it, and a file written a moment ago is held so now and then by something else on the
+    machine, which lets go within milliseconds: ``ddd generate`` failed so on its manifest and on
+    its artefacts, ``Access is denied`` (19:M1). Each rename and each removal of the writer is
+    tried again while it is refused access, as the edit engine tries a description's: three
+    tries in all here, the pauses between them recorded rather than slept - the writer's own,
+    patched where it sleeps, so that no other thread's sleep is taken for one of them."""
+
+    @pytest.fixture
+    def pauses(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        found: list[float] = []
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(base, "REPLACE_TRIES", 3)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=found.append))
+        return found
+
+    def test_an_artefact_held_twice_is_renamed_into_place_at_the_third_try(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        file = GeneratedFile(out / "a.h", "a\n")
+        real = Path.replace
+        tries: list[Path] = []
+
+        def held_twice(path: Path, target: Path) -> Path:
+            tries.append(target)
+            if len(tries) < 3:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", held_twice)
+        assert write([file]) == [WriteResult(file.path, WriteStatus.CREATED)]
+        assert file.path.read_text(encoding="utf-8") == "a\n"
+        assert tries == [file.path] * 3
+        assert pauses == [0.02, 0.02]
+        assert [entry.name for entry in out.iterdir()] == ["a.h"]
+
+    def test_the_manifest_is_tried_again_as_an_artefact_is(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        real = Path.replace
+        tries: list[str] = []
+
+        def manifest_held_twice(path: Path, target: Path) -> Path:
+            tries.append(target.name)
+            if target.name == MANIFEST_NAME and tries.count(MANIFEST_NAME) < 3:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", manifest_held_twice)
+        write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
+        assert tries == ["a.h", MANIFEST_NAME, MANIFEST_NAME, MANIFEST_NAME]
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.h": recorded("c", "a\n")
+        }
+        assert pauses == [0.02, 0.02]
+
+    def test_a_file_no_longer_generated_is_taken_away_at_the_third_try(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        a = GeneratedFile(out / "a.h", "a\n", "c")
+        write([a, GeneratedFile(out / "b.h", "b\n", "c")], manifest=Manifest(out, ["c"]))
+        real = Path.unlink
+        tries: list[Path] = []
+
+        def held_twice(path: Path, missing_ok: bool = False) -> None:
+            if path.name == "b.h":
+                tries.append(path)
+                if len(tries) < 3:
+                    raise PermissionError(errno.EACCES, "Access is denied")
+            real(path, missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", held_twice)
+        results = write([a], manifest=Manifest(out, ["c"]))
+        assert WriteResult(out / "b.h", WriteStatus.REMOVED) in results
+        assert not (out / "b.h").exists()
+        assert tries == [out / "b.h"] * 3
+        assert pauses == [0.02, 0.02]
+
+    def test_a_file_held_past_every_try_fails_the_run_and_leaves_nothing_of_it(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        first = GeneratedFile(out / "first.h", "first\n")
+        second = GeneratedFile(out / "second.h", "second\n")
+        real = Path.replace
+        tries: list[Path] = []
+
+        def second_held(path: Path, target: Path) -> Path:
+            if target.name == "second.h":
+                tries.append(target)
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", second_held)
+        with pytest.raises(PermissionError) as refused:
+            write([first, second])
+        assert refused.value.filename == str(second.path)
+        assert tries == [second.path] * 3
+        assert pauses == [0.02, 0.02]
+        assert list(out.iterdir()) == []
+
+    def test_what_a_failed_run_takes_back_is_tried_again(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A run that fails takes away its stages and the targets it created, and a hold on one
+        of them used to leave it in the directory for good."""
+        out = tree / "gen"
+        first = GeneratedFile(out / "first.h", "first\n")
+        second = GeneratedFile(out / "second.h", "second\n")
+        real_replace = Path.replace
+        real_unlink = Path.unlink
+        removals: list[str] = []
+
+        def full(path: Path, target: Path) -> Path:
+            if target.name == "second.h":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_replace(path, target)
+
+        def held_once(path: Path, missing_ok: bool = False) -> None:
+            removals.append(path.name)
+            if removals.count(path.name) == 1:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            real_unlink(path, missing_ok)
+
+        monkeypatch.setattr(Path, "replace", full)
+        monkeypatch.setattr(Path, "unlink", held_once)
+        with pytest.raises(OSError, match="No space left on device"):
+            write([first, second])
+        assert list(out.iterdir()) == []
+        assert removals.count("first.h") == 2
+        assert removals.count("second.h" + base.STAGING_SUFFIX) == 2
+
+    def test_a_failure_that_is_no_refusal_of_access_is_not_tried_again(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A hold lets go; a full disk does not."""
+        file = GeneratedFile(tree / "gen" / "a.h", "a\n")
+        tries: list[Path] = []
+
+        def full(path: Path, target: Path) -> Path:
+            tries.append(target)
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(Path, "replace", full)
+        with pytest.raises(OSError, match="No space left on device"):
+            write([file])
+        assert tries == [file.path]
+        assert pauses == []
+
+    def test_a_directory_at_a_target_refuses_the_write_without_a_wait(
+        self, tree: Path, pauses: list[float], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Windows refuses a rename onto a directory as it refuses one onto a file another handle
+        holds, so a run waited out every try, a second, before the same failure. A directory is
+        no regular file, and is written through (decision 19.3): the write through it is refused
+        at once and not tried again, and the file the run created before it is taken back.
+        Windows' refusal of a rename onto a directory is made here on every system, should one
+        be tried."""
+        out = tree / "gen"
+        blocked = out / "second.h"
+        blocked.mkdir(parents=True)
+        real = Path.replace
+        tries: list[Path] = []
+
+        def as_windows_renames(path: Path, target: Path) -> Path:
+            if target.is_dir():
+                tries.append(target)
+                raise PermissionError(errno.EACCES, "Access is denied")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", as_windows_renames)
+        with pytest.raises(OSError) as refused:
+            write([GeneratedFile(out / "first.h", "first\n"), GeneratedFile(blocked, "second\n")])
+        assert refused.value.filename == str(blocked)
+        assert tries == []
+        assert pauses == []
+        assert [entry.name for entry in out.iterdir()] == ["second.h"]
+
+    def test_elsewhere_a_refusal_is_final_at_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Posix: a rename or a removal there waits on no reader, so it is made once."""
+        pauses: list[float] = []
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(base, "REPLACE_TRIES", 3)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=pauses.append))
+        file = GeneratedFile(tree / "gen" / "a.h", "a\n")
+        tries: list[Path] = []
+
+        def held(path: Path, target: Path) -> Path:
+            tries.append(target)
+            raise PermissionError(errno.EACCES, "Permission denied")
+
+        monkeypatch.setattr(Path, "replace", held)
+        with pytest.raises(PermissionError):
+            write([file])
+        assert tries == [file.path]
+        assert pauses == []
+
+    def test_on_windows_a_file_is_tried_fifty_times_a_fiftieth_of_a_second_apart(self) -> None:
+        """The edit engine's count, and its reason: the hold lets go within milliseconds."""
+        assert base.REPLACE_TRIES == 50
+        assert base.REPLACE_PAUSE == 0.02
+
+    def test_the_count_and_the_pause_are_the_edit_engine_s_own(self) -> None:
+        """The writer keeps a copy of the edit engine's loop, which its module may not import,
+        and the two copies are one rule: one count of tries on Windows, one pause. The engine's
+        count is read off the line that sets it, as Windows reads that line, so that the two
+        copies are held together on every system and not on Windows alone."""
+        source = ast.parse(Path(editing.__file__).read_text(encoding="utf-8"))
+        (count,) = (
+            statement.value
+            for statement in source.body
+            if isinstance(statement, ast.AnnAssign)
+            and isinstance(statement.target, ast.Name)
+            and statement.target.id == "REPLACE_TRIES"
+        )
+        assert isinstance(count, ast.IfExp)
+        assert ast.unparse(count.test) == "os.name == 'nt'"
+        on_windows = ast.literal_eval(count.body)
+        assert (on_windows, editing.REPLACE_PAUSE) == (base.REPLACE_TRIES, base.REPLACE_PAUSE)
+
+
+class TestAnInterruptedWriteTakesBackWhatItMade:
+    """Ctrl-C between two renames left the stages of the files not yet renamed beside their
+    targets, where no later run takes one away, and kept the targets the run had created
+    (19:M15). An interrupt takes back what a failure takes back - every stage, and every target
+    the run created - and goes on as the interrupt it is."""
+
+    MADE: ClassVar[list[Any]] = [
+        pytest.param(False, id="before the rename is made"),
+        pytest.param(True, id="once the rename is made"),
+    ]
+    """Ctrl-C pressed while a rename is made is raised after it, the file already in place."""
+
+    @staticmethod
+    def interrupted_at(
+        monkeypatch: pytest.MonkeyPatch,
+        name: str,
+        *,
+        made: bool,
+        raised: BaseException | type[BaseException] = KeyboardInterrupt,
+    ) -> None:
+        """The rename onto the file called ``name`` interrupted, before it is made or once it
+        has been: ``raised`` is raised there, Ctrl-C's unless another is given."""
+        real = Path.replace
+
+        def interrupting(path: Path, target: Path) -> Path:
+            if target.name != name:
+                return real(path, target)
+            if made:
+                real(path, target)
+            raise raised
+
+        monkeypatch.setattr(Path, "replace", interrupting)
+
+    @pytest.mark.parametrize("made", MADE)
+    def test_an_interrupt_at_the_second_rename_leaves_a_new_directory_empty(
+        self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        self.interrupted_at(monkeypatch, "b.h", made=made)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert list(out.iterdir()) == []
+
+    @pytest.mark.parametrize("made", MADE)
+    @pytest.mark.parametrize(
+        "raised",
+        [
+            pytest.param(RuntimeError("a defect"), id="an exception that is no OSError"),
+            pytest.param(SystemExit(3), id="an exit"),
+        ],
+    )
+    def test_whatever_is_raised_at_the_second_rename_takes_back_what_the_run_made(
+        self, tree: Path, made: bool, raised: BaseException, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Not an interrupt alone, nor a failure of the disk alone: anything raised while the
+        write is made - a defect, an exit a hook asked for - takes back the stages and the files
+        the run created, and goes on as it was raised."""
+        out = tree / "gen"
+        self.interrupted_at(monkeypatch, "b.h", made=made, raised=raised)
+        with pytest.raises(type(raised)) as caught:
+            write(
+                [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert caught.value is raised
+        assert list(out.iterdir()) == []
+
+    @pytest.mark.parametrize("made", MADE)
+    def test_an_interrupt_leaves_no_stage_beside_the_files_and_the_record_as_it_stood(
+        self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Files that were there: one already renamed keeps its new bytes, as after a failure,
+        its old ones being gone, and the others keep theirs. The next run, writing one of them
+        alone, removes those that hold what the record standing says they hold, and leaves
+        nothing else behind but the one the interrupted run renamed into place: it no longer holds
+        the bytes that record holds for it, so the run leaves it in place, names it, and records
+        it no longer, as it does a file edited by hand - the run knows that the bytes differ, and
+        not why (1:M5)."""
+        out = tree / "gen"
+        write(
+            [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
+            manifest=Manifest(out, ["c"]),
+        )
+        record = (out / MANIFEST_NAME).read_bytes()
+        self.interrupted_at(monkeypatch, "b.h", made=made)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / f"{name}.h", "new\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h", "c.h"]
+        assert [(out / f"{name}.h").read_text(encoding="utf-8") for name in "abc"] == [
+            "new\n",
+            "new\n" if made else "old\n",
+            "old\n",
+        ]
+        assert (out / MANIFEST_NAME).read_bytes() == record
+
+        monkeypatch.undo()
+        results = write([GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        left = ["b.h"] if made else []
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", *left]
+        assert [result.path.name for result in results if result.status is WriteStatus.KEPT] == left
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.h": recorded("c", "new\n")
+        }
+
+    def test_an_interrupt_while_the_stages_are_written_takes_away_those_written(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The interrupt is raised as the second stage is made, by ``os.open``."""
+        out = tree / "gen"
+        real = os.open
+
+        def interrupting(path: Any, flags: int, mode: int = 0o777) -> int:
+            if Path(path).name == "b.h" + base.STAGING_SUFFIX:
+                raise KeyboardInterrupt
+            return real(path, flags, mode)
+
+        monkeypatch.setattr(base.os, "open", interrupting)
+        with pytest.raises(KeyboardInterrupt):
+            write([GeneratedFile(out / f"{name}.h", f"{name}\n") for name in "abc"])
+        assert list(out.iterdir()) == []
+
+    def test_an_interrupt_at_a_removal_takes_back_the_created_file_and_keeps_the_record(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / "gen"
+        write(
+            [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "b.h", "b\n", "c")],
+            manifest=Manifest(out, ["c"]),
+        )
+        record = (out / MANIFEST_NAME).read_bytes()
+        real = Path.unlink
+
+        def interrupting(path: Path, missing_ok: bool = False) -> None:
+            if path.name == "b.h":
+                raise KeyboardInterrupt
+            real(path, missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", interrupting)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "c.h", "c\n", "c")],
+                manifest=Manifest(out, ["c"]),
+            )
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h"]
+        assert (out / MANIFEST_NAME).read_bytes() == record
+
+    @pytest.mark.parametrize("made", MADE)
+    def test_an_interrupt_as_the_record_is_renamed_takes_back_what_no_record_names(
+        self, tree: Path, made: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The record is renamed last of all, so a run whose record is in place is whole: an
+        interrupt raised as that rename returned took back the files the run had created, and
+        left a record naming files that were there no more. It takes nothing back now, and goes
+        on as the interrupt it is; raised before the rename is made, it takes back what the run
+        made, as before (19:M15)."""
+        out = tree / "gen"
+        self.interrupted_at(monkeypatch, MANIFEST_NAME, made=made)
+        with pytest.raises(KeyboardInterrupt):
+            write(
+                [GeneratedFile(out / f"{name}.h", f"{name}\n", "c") for name in "abc"],
+                manifest=Manifest(out, ["c"]),
+            )
+        whole = [MANIFEST_NAME, "a.h", "b.h", "c.h"] if made else []
+        assert sorted(entry.name for entry in out.iterdir()) == whole
+        if made:
+            assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+                f"{name}.h": recorded("c", f"{name}\n") for name in "abc"
+            }
+
+    @pytest.mark.parametrize(
+        "raised",
+        [
+            pytest.param(KeyboardInterrupt(), id="an interrupt"),
+            pytest.param(OSError(errno.ENOSPC, "No space left on device"), id="a failure"),
+        ],
+    )
+    def test_a_file_put_where_a_rename_was_not_made_is_not_this_run_s_to_take_back(
+        self, tree: Path, raised: BaseException, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Only what this run renamed into place is taken back: a file something else put at a
+        target this run was creating, whose rename was then not made, is left where it is."""
+        out = tree / "gen"
+        real = Path.replace
+
+        def another_writes_first(path: Path, target: Path) -> Path:
+            if target.name == "b.h":
+                target.write_text("theirs\n", encoding="utf-8")
+                raise raised
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", another_writes_first)
+        with pytest.raises(type(raised)):
+            write([GeneratedFile(out / f"{name}.h", f"{name}\n") for name in "abc"])
+        assert [entry.name for entry in out.iterdir()] == ["b.h"]
+        assert (out / "b.h").read_text(encoding="utf-8") == "theirs\n"
+
+
+class TestWhatStandsAtATarget:
+    """The writer staged a file beside its target and renamed it onto the target, whatever stood
+    there, which left a regular file in place of a symbolic link - the file the link named kept
+    its old bytes - of a fifo, whose reader was told nothing, and of a device (19:M9). A link is
+    followed now, and the file it names written, staged beside that file and renamed onto it, the
+    link kept, as the edit engine writes a description; and what is no regular file is written
+    through, with no stage and no rename (decision 19.3)."""
+
+    def test_the_file_a_link_names_is_written_and_the_link_kept(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Staged beside the file the link names, and renamed onto that file: a stage beside the
+        link would cross from one directory to another, and to another file system where the
+        link leads to one."""
+        real = tree / "shared" / "real.json"
+        real.parent.mkdir()
+        real.write_text("old\n", encoding="utf-8")
+        link = tree / "out" / "link.json"
+        link.parent.mkdir()
+        link.symlink_to(Path("..") / "shared" / "real.json")
+        renamed: list[tuple[Path, Path]] = []
+        replace = Path.replace
+
+        def noted(path: Path, onto: Path) -> Path:
+            renamed.append((path.parent, onto))
+            return replace(path, onto)
+
+        monkeypatch.setattr(Path, "replace", noted)
+        assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.UPDATED)]
+        assert renamed == [(real.parent, real)]
+        assert link.is_symlink()
+        assert real.read_text(encoding="utf-8") == "new\n"
+        assert [entry.name for entry in real.parent.iterdir()] == ["real.json"]
+        assert [entry.name for entry in link.parent.iterdir()] == ["link.json"]
+
+    def test_a_link_naming_no_file_yet_creates_the_file_it_names(self, tree: Path) -> None:
+        link = tree / "link.json"
+        link.symlink_to("named.json")
+        assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.CREATED)]
+        assert link.is_symlink()
+        assert (tree / "named.json").read_text(encoding="utf-8") == "new\n"
+        assert sorted(entry.name for entry in tree.iterdir()) == ["link.json", "named.json"]
+
+    def test_the_null_device_is_written_through_and_stays_the_device(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``/dev/null``, and ``nul`` on Windows: staged beside, the device was refused, or,
+        where the system let a run rename over it, root's, replaced by a regular file."""
+        monkeypatch.chdir(tree)
+        null = Path(os.devnull)
+        assert write([GeneratedFile(null, "new\n")]) == [WriteResult(null, WriteStatus.UPDATED)]
+        assert null.exists()
+        assert not null.is_file()
+        assert list(tree.iterdir()) == []
+
+    def test_a_target_that_can_be_looked_at_is_weighed_as_it_stands(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``/dev/fd/N``, what a shell hands a command for ``>(...)``, is a link the system looks up
+        as a fifo, whose resolution leads to a name that is not there: weighed where it leads,
+        it is a file to create, and the reader of the pipe gets nothing. Only a target that
+        cannot be looked at as typed is weighed where it leads, and one that can is weighed as it
+        stands, written through where it is no regular file (19:M9, 24:M1). A link that a followed
+        look reports as a fifo, and a look that does not follow reports as the link it is - the
+        system's two answers for ``/dev/fd/N`` - stands for it here, on every system, leading to a
+        regular file, so that a stage made beside where it leads and renamed over it would show."""
+        real_file = tree / "real.txt"
+        real_file.write_bytes(b"old\n")
+        link = tree / "fd"
+        link.symlink_to(real_file)
+        real = Path.stat
+        before = real(real_file).st_ino
+
+        def a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            if path != link or not follow_symlinks:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        monkeypatch.setattr(Path, "stat", a_fifo)
+        assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.UPDATED)]
+        assert real_file.read_bytes() == b"new\n"
+        assert real(real_file).st_ino == before
+        assert link.is_symlink()
+        assert sorted(entry.name for entry in tree.iterdir()) == ["fd", "real.txt"]
+
+    @pytest.mark.parametrize(
+        "posix",
+        [
+            pytest.param(False, id="as the system answers"),
+            pytest.param(True, id="as posix answers"),
+        ],
+    )
+    def test_a_target_under_a_file_is_taken_for_no_file_yet(
+        self, tree: Path, posix: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A path through a regular file - ``a.txt/b.h`` - can be looked at on no system: posix
+        answers that a part of its way is no directory, Windows that the path is not there. Taken
+        for no file yet, it is reported created by a dry run, and a run fails at the file standing
+        where its directory would be, naming the target and leaving that file as it was. The
+        second case gives posix's answer on every system, so that each takes the branch posix
+        takes."""
+        blocker = tree / "a.txt"
+        blocker.write_bytes(b"theirs\n")
+        target = blocker / "b.h"
+        if posix:
+            real = Path.stat
+
+            def answering(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+                if path == target:
+                    raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(path))
+                return real(path, follow_symlinks=follow_symlinks)
+
+            monkeypatch.setattr(Path, "stat", answering)
+        file = GeneratedFile(target, "b\n")
+        assert write([file], dry_run=True) == [WriteResult(target, WriteStatus.CREATED)]
+        with pytest.raises(OSError) as refused:
+            write([file])
+        assert refused.value.filename == str(target)
+        assert blocker.read_bytes() == b"theirs\n"
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+    def test_what_is_no_regular_file_is_written_through_the_file_itself(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file the system reports as a fifo stands here for one, which every system has a
+        file for: its bytes are written into it where it stands - the same file before and after,
+        no stage made beside it and nothing renamed onto it - and the run reports it updated,
+        the bytes a fifo held being none it could compare. Nothing is read of it: a read of a
+        fifo waits for a writer, and the writer would be this run."""
+        target = tree / "a.txt"
+        target.write_text("old\n", encoding="utf-8")
+        real = Path.stat
+        before = real(target).st_ino
+        read = Path.read_bytes
+
+        def a_fifo(path: Path, *, follow_symlinks: bool = True) -> Any:
+            found = real(path, follow_symlinks=follow_symlinks)
+            if path != target:
+                return found
+            return SimpleNamespace(st_mode=stat.S_IFIFO | stat.S_IMODE(found.st_mode))
+
+        def unread(path: Path) -> bytes:
+            assert path != target, "a fifo was read, which waits for a writer"
+            return read(path)
+
+        monkeypatch.setattr(Path, "stat", a_fifo)
+        monkeypatch.setattr(Path, "read_bytes", unread)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert target.read_text(encoding="utf-8") == "new\n"
+        assert real(target).st_ino == before
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+
+class TestATargetKeepsItsAccess:
+    """A file written afresh takes this process's umask and user rather than the file's own: a
+    target kept readable by its group alone came back readable by everybody, and one kept
+    read-only came back writable (19:M9). The stage of a target that is there takes its mode,
+    and its owner and group where this process may give them, before it is renamed onto it, as
+    the edit engine's stage takes a description's."""
+
+    @pytest.fixture
+    def target(self, tree: Path) -> Iterator[Path]:
+        """A file the run updates; made writable again as the test ends, so that the directory
+        can be taken away on every system."""
+        path = tree / "a.txt"
+        path.write_text("old\n", encoding="utf-8")
+        yield path
+        with contextlib.suppress(OSError):
+            path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_a_target_keeps_its_mode(self, target: Path) -> None:
+        target.chmod(0o640)
+        before = stat.S_IMODE(target.stat().st_mode)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert stat.S_IMODE(target.stat().st_mode) == before
+
+    def test_a_read_only_target_stays_read_only(
+        self, tree: Path, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Posix lets a run rename over a file that nobody may write, its directory being
+        writable, and the file stays read-only. Windows refuses the rename onto a read-only file,
+        after its tries: the run fails there, the file as it was and nothing left beside it."""
+        target.chmod(0o444)
+        before = stat.S_IMODE(target.stat().st_mode)
+        monkeypatch.setattr(base, "REPLACE_TRIES", 2)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=lambda pause: None))
+        if os.name == "nt":
+            with pytest.raises(PermissionError):
+                write([GeneratedFile(target, "new\n")])
+            assert target.read_text(encoding="utf-8") == "old\n"
+        else:
+            write([GeneratedFile(target, "new\n")])
+            assert target.read_text(encoding="utf-8") == "new\n"
+        assert stat.S_IMODE(target.stat().st_mode) == before
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+    def test_a_target_is_given_back_to_its_owner(
+        self, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Run as another user - root, in a container over a checkout mounted from the host -
+        the writer left the file to that user."""
+        given: list[tuple[int, int]] = []
+        monkeypatch.setattr(
+            base.os, "chown", lambda _, uid, gid: given.append((uid, gid)), raising=False
+        )
+        owner = target.stat()
+        write([GeneratedFile(target, "new\n")])
+        assert given == [(owner.st_uid, owner.st_gid)]
+
+    def test_an_owner_this_process_may_not_give_it_to_leaves_the_file_written(
+        self, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refuse(*_: object) -> None:
+            raise PermissionError(errno.EPERM, "only root gives a file away")
+
+        monkeypatch.setattr(base.os, "chown", refuse, raising=False)
+        write([GeneratedFile(target, "new\n")])
+        assert target.read_text(encoding="utf-8") == "new\n"
+
+    def test_a_system_without_owners_writes_the_file_all_the_same(
+        self, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delattr(base.os, "chown", raising=False)
+        write([GeneratedFile(target, "new\n")])
+        assert target.read_text(encoding="utf-8") == "new\n"
+
+    def test_the_rule_is_the_edit_engine_s_own(self) -> None:
+        """The writer keeps a copy of the edit engine's rule, its module being one that may not
+        import that engine: the two copies are held to one another, their docstrings aside, each
+        read off the source of its module, so that a change to either fails here until one rule
+        serves both."""
+
+        def rule(module: ModuleType) -> list[str]:
+            source = ast.parse(Path(str(module.__file__)).read_text(encoding="utf-8"))
+            (function,) = (
+                statement
+                for statement in source.body
+                if isinstance(statement, ast.FunctionDef) and statement.name == "_keep_access"
+            )
+            body = function.body
+            if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                body = body[1:]
+            return [ast.dump(function.args), *(ast.dump(statement) for statement in body)]
+
+        assert rule(editing) == rule(base)
+
+    def test_a_stage_that_took_a_read_only_mode_is_made_writable_before_it_is_taken_away(
+        self, tree: Path, target: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The stage of a read-only target is read-only, and Windows refuses to delete a
+        read-only file, so that a refused write would have left that stage beside the file for
+        good. Windows' refusal is made here on every system, beside a rename that is refused:
+        the stage is writable when it is deleted, and gone."""
+        target.chmod(0o444)
+        deleted_writable: list[bool] = []
+        real = Path.unlink
+
+        def refused(path: Path, onto: Path) -> Path:
+            raise PermissionError(errno.EACCES, "Access is denied")
+
+        def as_windows_deletes(path: Path, missing_ok: bool = False) -> None:
+            writable = bool(stat.S_IMODE(path.stat().st_mode) & stat.S_IWRITE)
+            deleted_writable.append(writable)
+            if not writable:
+                raise PermissionError(errno.EACCES, "Access is denied")
+            real(path, missing_ok)
+
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr(Path, "replace", refused)
+        monkeypatch.setattr(Path, "unlink", as_windows_deletes)
+        with pytest.raises(PermissionError):
+            write([GeneratedFile(target, "new\n")])
+        assert deleted_writable == [True]
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+        assert target.read_text(encoding="utf-8") == "old\n"
+
+    def test_a_read_only_stage_a_killed_run_left_is_written_over(
+        self, tree: Path, target: Path
+    ) -> None:
+        """A run killed once a stage took the access of a read-only file, and before it was
+        renamed or taken away, leaves that stage read-only beside the file; a later run stages
+        there, the name being the writer's own (:data:`~ddd.backends.base.STAGING_SUFFIX`), and
+        a read-only file refused to be written over."""
+        leftover = tree / ("a.txt" + base.STAGING_SUFFIX)
+        leftover.write_text("left\n", encoding="utf-8")
+        leftover.chmod(0o444)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert target.read_text(encoding="utf-8") == "new\n"
+        assert [entry.name for entry in tree.iterdir()] == ["a.txt"]
+
+
+class TestTheStageIsMadeAfresh:
+    """The writer wrote a stage over whatever stood at its name, following a link there: a link
+    had the run's bytes written into the file it named, and was itself renamed onto the target; a
+    stage a killed run left kept its mode, which a target the run created then took; and a refusal
+    to write there was taken for a read-only leftover, so that a link naming a read-only file had
+    its mode changed through it, and on Windows a directory at that name was made writable and
+    waited out every try of a removal. The name is the writer's own (19:M9, 19:M15): a regular
+    file or a link there is taken away, the link never followed, and the stage is created where
+    nothing is, as the edit engine creates its own."""
+
+    @pytest.fixture
+    def outside(self, tree: Path) -> Iterator[Path]:
+        """A file outside the output directory, read-only, made writable again as the test ends,
+        so that the directory can be taken away on every system."""
+        path = tree / "outside.txt"
+        path.write_text("theirs\n", encoding="utf-8")
+        path.chmod(0o444)
+        yield path
+        path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    def test_a_target_the_run_creates_takes_the_mode_a_new_file_gets(self, tree: Path) -> None:
+        """A stage a killed run left there, ``0600``, is no more the run's to write into than a
+        file of anybody's: the target the run creates takes the mode any new file gets here."""
+        control = tree / "control.txt"
+        control.write_text("control\n", encoding="utf-8")
+        target = tree / "gen" / "a.txt"
+        target.parent.mkdir()
+        leftover = target.with_name("a.txt" + base.STAGING_SUFFIX)
+        leftover.write_text("left\n", encoding="utf-8")
+        leftover.chmod(0o600)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.CREATED)]
+        assert stat.S_IMODE(target.stat().st_mode) == stat.S_IMODE(control.stat().st_mode)
+        assert [entry.name for entry in target.parent.iterdir()] == ["a.txt"]
+
+    def test_a_link_at_the_stage_s_name_is_taken_away_and_never_followed(
+        self, tree: Path, outside: Path
+    ) -> None:
+        """A link naming a read-only file: refused there, the writer took it for a read-only
+        leftover and made it writable, and posix changes the mode of the file a link names."""
+        before = stat.S_IMODE(outside.stat().st_mode)
+        target = tree / "gen" / "a.txt"
+        target.parent.mkdir()
+        target.write_text("old\n", encoding="utf-8")
+        target.with_name("a.txt" + base.STAGING_SUFFIX).symlink_to(outside)
+        assert write([GeneratedFile(target, "new\n")]) == [WriteResult(target, WriteStatus.UPDATED)]
+        assert stat.S_IMODE(outside.stat().st_mode) == before
+        assert outside.read_text(encoding="utf-8") == "theirs\n"
+        assert not target.is_symlink()
+        assert target.read_text(encoding="utf-8") == "new\n"
+        assert [entry.name for entry in target.parent.iterdir()] == ["a.txt"]
+
+    @pytest.mark.parametrize("name", ["a.txt", MANIFEST_NAME])
+    def test_nothing_is_written_through_a_link_at_the_stage_s_name(
+        self, tree: Path, name: str
+    ) -> None:
+        """Beside an artefact or beside the record: the file the link names took the bytes, and
+        the link renamed onto the name left a link where a file was to be."""
+        elsewhere = tree / "elsewhere.txt"
+        elsewhere.write_text("theirs\n", encoding="utf-8")
+        out = tree / "gen"
+        out.mkdir()
+        (out / (name + base.STAGING_SUFFIX)).symlink_to(elsewhere)
+        write([GeneratedFile(out / "a.txt", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        assert elsewhere.read_text(encoding="utf-8") == "theirs\n"
+        assert not (out / name).is_symlink()
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.txt"]
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.txt": recorded("c", "new\n")
+        }
+
+    def test_a_directory_at_the_stage_s_name_fails_the_run_at_once_and_is_left(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Windows refuses to take a directory away as it refuses a file another handle holds, so
+        a directory at the stage's name, made writable first, cost every try of a removal before
+        the run failed. Windows' refusal is made here on every system: the run fails at once,
+        naming the target, and the directory stays as it was."""
+        pauses: list[float] = []
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(base, "REPLACE_TRIES", 3)
+        monkeypatch.setattr(base, "time", SimpleNamespace(sleep=pauses.append))
+        real = Path.unlink
+
+        def as_windows_removes(path: Path, missing_ok: bool = False) -> None:
+            if path.is_dir():
+                raise PermissionError(errno.EACCES, "Access is denied")
+            real(path, missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", as_windows_removes)
+        target = tree / "a.txt"
+        stage = tree / ("a.txt" + base.STAGING_SUFFIX)
+        stage.mkdir()
+        before = stat.S_IMODE(stage.stat().st_mode)
+        with pytest.raises(OSError) as refused:
+            write([GeneratedFile(target, "new\n")])
+        assert refused.value.filename == str(target)
+        assert pauses == []
+        assert stage.is_dir()
+        assert stat.S_IMODE(stage.stat().st_mode) == before
+        assert not target.exists()
+
+    def test_what_else_stands_at_the_stage_s_name_is_never_written_into(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A fifo or a device at the stage's name is no file to take away, nor one to write into:
+        the stage is made where nothing is, so the run fails at once, naming the target, and what
+        stands there keeps what it held. A file the system reports as a fifo stands for one
+        here, which every system has a file for."""
+        target = tree / "a.txt"
+        stage = tree / ("a.txt" + base.STAGING_SUFFIX)
+        stage.write_text("theirs\n", encoding="utf-8")
+        real = Path.lstat
+
+        def a_fifo(path: Path) -> os.stat_result:
+            found = real(path)
+            if path != stage:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        monkeypatch.setattr(Path, "lstat", a_fifo)
+        with pytest.raises(OSError) as refused:
+            write([GeneratedFile(target, "new\n")])
+        assert refused.value.filename == str(target)
+        assert stage.read_text(encoding="utf-8") == "theirs\n"
+        assert not target.exists()
+
+    def test_a_stage_holds_the_bytes_rendered_byte_for_byte(self, tree: Path) -> None:
+        """Made in binary, as the edit engine makes its own stages: a file opened in text on
+        Windows has each ``\\n`` written as ``\\r\\n``. Proven on the Windows legs; posix has one
+        mode."""
+        content = "one\ntwo\r\nthree\n"
+        target = tree / "a.txt"
+        write([GeneratedFile(target, content)])
+        assert target.read_bytes() == content.encode("utf-8")
+
+
+class TestAStageAKilledRunLeftIsTakenAway:
+    """A run killed outright, where an interrupt would have let it take back what it made, leaves
+    the stages it had written beside their targets and beside the record. A later run made a stage
+    afresh only beside a file it wrote again, so that the stage beside a file it found unchanged,
+    or no longer wrote, stayed for good: no record names a stage (19:M15). A stage's name is the
+    writer's own, and a run that writes takes away the stage it finds beside each file its last
+    record or its own names, and beside the record, once its own record is in place."""
+
+    @staticmethod
+    def killed(out: Path) -> list[Path]:
+        """What a run killed between its stages and its renames leaves beside the three files of
+        the record standing: a stage beside each, and beside the record."""
+        write(
+            [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
+            manifest=Manifest(out, ["c"]),
+        )
+        stages = [out / (f"{name}.h" + base.STAGING_SUFFIX) for name in "abc"]
+        stages.append(out / (MANIFEST_NAME + base.STAGING_SUFFIX))
+        for stage in stages:
+            stage.write_text("new\n", encoding="utf-8")
+        return stages
+
+    def test_a_run_that_writes_takes_them_away(self, tree: Path) -> None:
+        """Beside a file the run writes again, one it finds unchanged, one it takes back, and the
+        record; none of them is reported, a stage being no file of the run's."""
+        out = tree / "gen"
+        self.killed(out)
+        results = write(
+            [GeneratedFile(out / "a.h", "new\n", "c"), GeneratedFile(out / "b.h", "old\n", "c")],
+            manifest=Manifest(out, ["c"]),
+        )
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h"]
+        assert [(result.path.name, result.status) for result in results] == [
+            ("a.h", WriteStatus.UPDATED),
+            ("b.h", WriteStatus.UNCHANGED),
+            ("c.h", WriteStatus.REMOVED),
+        ]
+
+    def test_a_run_that_changes_nothing_takes_them_away(self, tree: Path) -> None:
+        """It rewrites nothing, the record included, and the stages go all the same."""
+        out = tree / "gen"
+        self.killed(out)
+        record = (out / MANIFEST_NAME).read_bytes()
+        results = write(
+            [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "abc"],
+            manifest=Manifest(out, ["c"]),
+        )
+        assert {result.status for result in results} == {WriteStatus.UNCHANGED}
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h", "b.h", "c.h"]
+        assert (out / MANIFEST_NAME).read_bytes() == record
+
+    def test_a_dry_run_takes_none_away(self, tree: Path) -> None:
+        out = tree / "gen"
+        stages = self.killed(out)
+        results = write(
+            [GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]), dry_run=True
+        )
+        assert all(stage.is_file() for stage in stages)
+        assert all(not result.path.name.endswith(base.STAGING_SUFFIX) for result in results)
+
+    def test_a_run_that_fails_leaves_the_stages_beside_the_files_it_did_not_stage(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """It takes back what it made, and nothing else: the stages beside the files it did not
+        stage are left for the next run that writes."""
+        out = tree / "gen"
+        stages = self.killed(out)
+        real = Path.replace
+
+        def full(path: Path, target: Path) -> Path:
+            if target.name == "a.h":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", full)
+        with pytest.raises(OSError, match="No space left on device"):
+            write([GeneratedFile(out / "a.h", "new\n", "c")], manifest=Manifest(out, ["c"]))
+        assert [stage.name for stage in stages if stage.is_file()] == [
+            "b.h" + base.STAGING_SUFFIX,
+            "c.h" + base.STAGING_SUFFIX,
+        ]
+
+    def test_a_stage_beside_a_file_found_unchanged_goes_though_no_record_names_the_file(
+        self, tree: Path
+    ) -> None:
+        """The record a run finds may name nothing - none yet, or one it declines. A leftover at the
+        stage's name of a file that is found unchanged is still the writer's, by that name, and goes
+        as the leftovers beside the files written do."""
+        out = tree / "gen"
+        file = GeneratedFile(out / "a.h", "a\n", "c")
+        write([file], manifest=Manifest(out, ["c"]))
+        (out / MANIFEST_NAME).write_text("{ not json", encoding="utf-8")
+        stage = out / ("a.h" + base.STAGING_SUFFIX)
+        stage.write_text("left\n", encoding="utf-8")
+        assert write([file], manifest=Manifest(out, ["c"])) == [
+            WriteResult(file.path, WriteStatus.UNCHANGED)
+        ]
+        assert not stage.exists()
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h"]
+
+    def test_a_name_no_system_can_look_up_is_passed_over(self, tree: Path) -> None:
+        """A record edited by hand may name a file whose name holds a NUL, which no system looks up:
+        what stands beside it cannot be looked at, and is passed over as a stage the run is refused
+        is. The run ends whole, its record in place; under an artefact the run does not produce,
+        the name is carried over, and the next run meets it again, and ends whole too."""
+        out = tree / "gen"
+        a = GeneratedFile(out / "a.h", "a\n", "c")
+        write([a], manifest=Manifest(out, ["c"]))
+        record = out / MANIFEST_NAME
+        written = json.loads(record.read_text(encoding="utf-8"))
+        written["files"]["b\u0000.h"] = recorded("a2l", "b\n")
+        record.write_text(json.dumps(written), encoding="utf-8")
+        files = [a, GeneratedFile(out / "c.h", "c\n", "c")]
+        assert {result.status for result in write(files, manifest=Manifest(out, ["c"]))} == {
+            WriteStatus.UNCHANGED,
+            WriteStatus.CREATED,
+        }
+        assert "b\u0000.h" in json.loads(record.read_text(encoding="utf-8"))["files"]
+        results = write(files, manifest=Manifest(out, ["c"]))
+        assert {result.status for result in results} == {WriteStatus.UNCHANGED}
+
+    def test_a_record_of_the_first_format_names_stages_too(self, tree: Path) -> None:
+        """A record a DDD before format 2 kept names files with no digest, and none of them is
+        taken back; the stage beside each is DDD's all the same, by its name."""
+        out = tree / "gen"
+        files = [GeneratedFile(out / f"{name}.h", "old\n", "c") for name in "ab"]
+        write(files, manifest=Manifest(out, ["c"]))
+        document = {"format": 1, "files": {"a.h": "c", "b.h": "c"}}
+        (out / MANIFEST_NAME).write_text(json.dumps(document), encoding="utf-8")
+        stage = out / ("b.h" + base.STAGING_SUFFIX)
+        stage.write_text("new\n", encoding="utf-8")
+        write([files[0]], manifest=Manifest(out, ["c"]))
+        assert not stage.exists()
+        assert (out / "b.h").is_file()
+
+    def test_a_name_the_record_gives_outside_the_directory_has_no_stage_taken_away(
+        self, tree: Path
+    ) -> None:
+        """A name that climbs out of the directory, or names the directory itself, comes from a
+        hand edit of the record: what stands beside it is no stage of a run's here."""
+        out = tree / "gen"
+        write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
+        beside = [tree / ("outside.h" + base.STAGING_SUFFIX), tree / ("gen" + base.STAGING_SUFFIX)]
+        for path in beside:
+            path.write_text("theirs\n", encoding="utf-8")
+        record = out / MANIFEST_NAME
+        written = json.loads(record.read_text(encoding="utf-8"))
+        written["files"]["../outside.h"] = recorded("c", "mine\n")
+        written["files"]["."] = recorded("c", "mine\n")
+        record.write_text(json.dumps(written), encoding="utf-8")
+        write([GeneratedFile(out / "b.h", "b\n", "c")], manifest=Manifest(out, ["c"]))
+        assert all(path.read_text(encoding="utf-8") == "theirs\n" for path in beside)
+
+
+class TestAnOutputDirectoryCreatedMeanwhileIsTheRunsOwn:
+    """``render`` resolved the output directory before any backend ran and each file after, and
+    held one to the other: on Windows a directory created during the resolution of a file - by
+    another process making the output directory the run was about to make - left that file a
+    prefix the directory did not carry, and the run refused its own files as written outside it.
+    The record weighed its files the same way, and left one out in silence (24:M1). The directory
+    and each file are resolved alike now, through the nearest of their directories that exists, so
+    that no resolution looks at a path that is not there; the directory is created here between
+    the directory's resolution and the first file's, or while the directory itself is resolved,
+    its own directory not there either (``created_while_resolved``)."""
+
+    MEANWHILE: ClassVar[list[Any]] = [
+        pytest.param("gen", 2, id="created between the directory's resolution and a file's"),
+        pytest.param("build/gen", 1, id="created while the directory is resolved"),
+    ]
+    """Where the output directory is, and the resolution during which it is created."""
+
+    class Two:
+        """A backend writing two files into the directory it is handed."""
+
+        name = "two"
+
+        def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
+            return [
+                GeneratedFile(output_dir / "a.h", "a\n"),
+                GeneratedFile(output_dir / "b.h", "b\n"),
+            ]
+
+    @pytest.mark.parametrize(("where", "at"), MEANWHILE)
+    def test_the_run_s_files_are_its_own(
+        self, tree: Path, where: str, at: int, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out = tree / where
+        expected = tree.resolve() / where
+        resolved = created_while_resolved(monkeypatch, out, at=at)
+        files = render(dictionary, [self.Two()], out)
+        assert len(resolved) >= at
+        assert out.is_dir()
+        assert [file.path for file in files] == [expected / "a.h", expected / "b.h"]
+        assert {result.status for result in write(files, manifest=Manifest(out, ["two"]))} == {
+            WriteStatus.CREATED
+        }
+        assert json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))["files"] == {
+            "a.h": recorded("two", "a\n"),
+            "b.h": recorded("two", "b\n"),
+        }
+
+    @pytest.mark.parametrize(("where", "at"), MEANWHILE)
+    def test_the_record_names_each_file_the_run_wrote(
+        self, tree: Path, where: str, at: int, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tree / where
+        resolved = created_while_resolved(monkeypatch, out, at=at)
+        manifest = Manifest(out, ["c"])
+        document = manifest.record({}, [GeneratedFile(out / "a.h", "a\n", "c")])
+        assert len(resolved) >= at
+        assert out.is_dir()
+        assert json.loads(document)["files"] == {"a.h": recorded("c", "a\n")}
+
+    def test_every_path_a_resolution_is_asked_of_exists(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What keeps the race shut on every system, whatever its timing: the walk resolves only
+        what exists, for the output directory and for each file alike, so that no second look at
+        a path can meet a directory the first did not. Here the output directory and the one
+        above it are both missing, and a file climbs out of a missing part: each path handed to
+        a resolution was on the disk at that moment."""
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out = tree / "build" / "gen"
+        asked: list[tuple[Path, bool]] = []
+        real = Path.resolve
+
+        def noted(path: Path, strict: bool = False) -> Path:
+            asked.append((path, os.path.lexists(path)))
+            return real(path, strict)
+
+        monkeypatch.setattr(Path, "resolve", noted)
+        files = render(dictionary, [self.Two()], out)
+        manifest = Manifest(out, ["two"])
+        manifest.record({}, [*files, GeneratedFile(out / "sub" / ".." / "c.h", "c\n", "two")])
+        assert asked
+        assert [path for path, there in asked if not there] == []
+
+    def test_the_walk_to_what_exists_ends_at_the_start_of_the_path(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Where no part of a path is there to be looked at - a drive that is not, a working
+        directory taken away - the walk stops at the start of the path, and resolves that."""
+        monkeypatch.chdir(tree)
+        monkeypatch.setattr(base.os.path, "lexists", lambda path: False)
+        assert base.resolve_from_existing(Path("a") / "b") == tree.resolve() / "a" / "b"
+
+    def test_a_link_naming_a_file_outside_is_followed_though_that_file_is_not_there(
+        self, tree: Path
+    ) -> None:
+        """A link is part of what exists, and is followed to whatever it names: an artefact at a
+        link naming a file outside the output directory is refused, as it was, even before that
+        file is written."""
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out = tree / "gen"
+        out.mkdir()
+        (out / "a.h").symlink_to(tree / "outside.h")
+        with pytest.raises(ValueError, match="backend 'two' writes outside the output directory"):
+            render(dictionary, [self.Two()], out)
+
+
+class TestAClimbOutOfAMissingDirectoryGoesWhereTheSystemGoes:
+    """A path with a part that is not there yet, a ``..`` after it, and a link after that - as
+    ``missing/../link/f.h`` - names on posix whatever the link names, the system stepping back out
+    of the missing part before it follows the link. Resolved through the nearest of its
+    directories that exists and the rest joined on as written, such a path kept the link as it
+    stood, so that what the link named passed for a file inside the output directory: a backend
+    wrote outside it, and a record had a run delete a file outside it, or the dictionary the run
+    had just written (24:M1). What a climb leads back to is resolved as the system resolves it."""
+
+    @staticmethod
+    def linked(tree: Path) -> tuple[Path, Path]:
+        """An output directory holding a link, ``link``, to a directory beside it."""
+        out, elsewhere = tree / "gen", tree / "elsewhere"
+        out.mkdir()
+        elsewhere.mkdir()
+        directory_link(out / "link", elsewhere)
+        return out, elsewhere
+
+    def test_a_file_a_backend_names_so_is_refused_as_outside(self, tree: Path) -> None:
+        """Refused as the file the link leads to, which the refusal names."""
+
+        class Climbing:
+            name = "climbing"
+
+            def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
+                return [GeneratedFile(output_dir / "missing" / ".." / "link" / "f.h", "f\n")]
+
+        dictionary, _ = run_analysis(tree, simple(declare("local", "A")))
+        assert dictionary is not None
+        out, elsewhere = self.linked(tree)
+        led_to = (elsewhere.resolve() / "f.h").as_posix()
+        refusal = f"backend 'climbing' writes outside the output directory: {led_to}"
+        with pytest.raises(ValueError, match=f"^{re.escape(refusal)}$"):
+            render(dictionary, [Climbing()], out)
+
+    def test_a_file_a_record_names_so_is_never_removed(self, tree: Path) -> None:
+        """Recorded with the digest of the bytes it holds, so that what keeps it is where the climb
+        leads, and not that it holds other bytes."""
+        out, elsewhere = self.linked(tree)
+        theirs = elsewhere / "theirs.h"
+        theirs.write_text("theirs\n", encoding="utf-8")
+        a = GeneratedFile(out / "a.h", "a\n", "c")
+        write([a], manifest=Manifest(out, ["c"]))
+        record = out / MANIFEST_NAME
+        written = json.loads(record.read_text(encoding="utf-8"))
+        written["files"]["missing/../link/theirs.h"] = recorded("c", "theirs\n")
+        record.write_text(json.dumps(written), encoding="utf-8")
+        results = write([a], manifest=Manifest(out, ["c"]))
+        assert all(result.status is not WriteStatus.REMOVED for result in results)
+        assert theirs.read_text(encoding="utf-8") == "theirs\n"
+
+    ANSWERS: ClassVar[list[Any]] = [
+        pytest.param(False, id="as the system answers"),
+        pytest.param(True, id="as posix answers"),
+    ]
+    """Windows folds a climb before it looks a path up, and finds through the missing part what
+    posix cannot look up there: given posix's answer, every system takes the branch posix takes."""
+
+    @staticmethod
+    def as_posix_answers(monkeypatch: pytest.MonkeyPatch, climb: Path) -> None:
+        """``climb`` not to be looked at as it is typed, as posix answers while a part of its way is
+        not there; whatever else is looked at answers as the system does."""
+        real = Path.stat
+
+        def answering(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            if path == climb:
+                raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(path))
+            return real(path, follow_symlinks=follow_symlinks)
+
+        monkeypatch.setattr(Path, "stat", answering)
+
+    @pytest.mark.parametrize("posix", ANSWERS)
+    def test_a_target_a_climb_leads_to_is_weighed_as_the_file_it_leads_to(
+        self, tree: Path, posix: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Posix cannot look a path up through a part that is not there, though it steps back out
+        of one once it is: ``gen/missing/../link/d.json`` was weighed by its spelling, taken for a
+        file to create, and written by a stage that made ``gen/missing`` on its way to it - a new
+        file renamed over one that held those bytes already. Weighed where it leads, it is that
+        file, found unchanged, and nothing is made (24:M1). The file is written as the bytes the
+        run renders: written as text, Windows ends its line with ``\\r\\n``, and it holds other
+        bytes."""
+        out, elsewhere = self.linked(tree)
+        there = elsewhere / "d.json"
+        there.write_bytes(b"d\n")
+        before = there.stat().st_ino
+        climb = out / "missing" / ".." / "link" / "d.json"
+        if posix:
+            self.as_posix_answers(monkeypatch, climb)
+        assert write([GeneratedFile(climb, "d\n")]) == [WriteResult(climb, WriteStatus.UNCHANGED)]
+        assert there.stat().st_ino == before
+        assert not (out / "missing").exists()
+
+    def test_a_climb_that_leads_to_what_is_no_regular_file_is_written_through(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Weighed where it leads, a climb is written as what it leads to is: a file the system
+        reports as a fifo stands here for one, written through where it stands, never staged
+        beside it and renamed over it (decision 19.3)."""
+        out, elsewhere = self.linked(tree)
+        there = elsewhere / "d.json"
+        there.write_text("old\n", encoding="utf-8")
+        led_to = os.path.realpath(there)
+        real = Path.stat
+        before = real(there).st_ino
+
+        def a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            if os.path.realpath(path) != led_to:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        monkeypatch.setattr(Path, "stat", a_fifo)
+        climb = out / "missing" / ".." / "link" / "d.json"
+        assert write([GeneratedFile(climb, "new\n")]) == [WriteResult(climb, WriteStatus.UPDATED)]
+        assert there.read_text(encoding="utf-8") == "new\n"
+        assert real(there).st_ino == before
+        assert not (out / "missing").exists()
+
+    def test_a_run_that_fails_never_takes_back_the_file_a_climb_leads_to(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Taken for a file the run created, the file the climb leads to was one a run failing on
+        a later file took back, though it was there before the run: weighed where it leads, it is
+        a file the run updated, which keeps what its rename gave it."""
+        out, elsewhere = self.linked(tree)
+        there = elsewhere / "d.json"
+        there.write_text("old\n", encoding="utf-8")
+        climb = out / "missing" / ".." / "link" / "d.json"
+        real = Path.replace
+
+        def refused(path: Path, target: Path) -> Path:
+            if target.name == "second.h":
+                raise OSError(errno.EIO, "Input/output error", str(path))
+            return real(path, target)
+
+        monkeypatch.setattr(Path, "replace", refused)
+        with pytest.raises(OSError, match="Input/output error"):
+            write([GeneratedFile(climb, "new\n"), GeneratedFile(out / "second.h", "second\n")])
+        assert there.read_text(encoding="utf-8") == "new\n"
+        assert not (out / "missing").exists()
+
+
 def pair(tree: Path, *components: str) -> dict[str, Any]:
     """A project including one component file per name, each declaring one local of its own."""
     return {
@@ -459,8 +1765,16 @@ class TestTheManifest:
         return Manifest(tree / "gen", artefacts or ("c", "a2l"))
 
     def entries(self, tree: Path) -> dict[str, str]:
+        """The files the record names, each to the artefact that wrote it."""
         text = (tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8")
-        return dict(json.loads(text)["files"])
+        return {name: entry["artefact"] for name, entry in json.loads(text)["files"].items()}
+
+    def first_format(self, tree: Path, files: list[GeneratedFile]) -> None:
+        """The record a DDD before format 2 kept of ``files``: each name to its artefact, with no
+        digest."""
+        names = {file.path.name: file.artefact for file in files}
+        document = {"format": 1, "files": names}
+        (tree / "gen" / MANIFEST_NAME).write_text(json.dumps(document), encoding="utf-8")
 
     def test_a_header_of_a_component_that_is_gone_is_removed(self, tree: Path) -> None:
         """The review's trigger, under the writer: B leaves the project and B.h leaves with it."""
@@ -483,6 +1797,180 @@ class TestTheManifest:
         write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert foreign.read_text(encoding="utf-8") == "mine\n"
         assert "handwritten.h" not in self.entries(tree)
+
+    def test_the_record_holds_a_digest_of_what_each_file_holds(self, tree: Path) -> None:
+        """Each file beside the artefact that wrote it and a SHA-256 of the bytes written, by
+        which a later run tells a file that still holds them from one that holds others (1:M5)."""
+        files = self.rendered(tree, "A")
+        write(files, manifest=self.owning(tree))
+        document = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert document["format"] == 2
+        assert document["files"] == {
+            file.path.name: recorded(file.artefact, file.content) for file in files
+        }
+
+    def test_a_file_written_by_hand_at_a_recorded_path_is_left_in_place(self, tree: Path) -> None:
+        """B leaves the project, and a header of the project's own stands where the generated
+        ``B.h`` was: it holds other bytes than those recorded, so it is no file of DDD's. A run
+        leaves it, a dry run first saying it would, reports it kept rather than removed, and
+        records it no longer, so that no later run takes it back either (1:M5)."""
+        write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
+        header = tree / "gen" / "B.h"
+        header.write_text("mine\n", encoding="utf-8")
+        for dry_run in (True, False):
+            results = write(self.rendered(tree, "A"), manifest=self.owning(tree), dry_run=dry_run)
+            assert header.read_text(encoding="utf-8") == "mine\n"
+            assert WriteResult(header, WriteStatus.REMOVED) not in results
+            assert WriteResult(header, WriteStatus.KEPT) in results
+        assert "B.h" not in self.entries(tree)
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert header.read_text(encoding="utf-8") == "mine\n"
+        assert all(result.path != header for result in results)
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            pytest.param("s\n", id="found unchanged"),
+            pytest.param("renamed\n", id="updated"),
+        ],
+    )
+    def test_a_recorded_file_this_run_writes_under_another_name_is_not_taken_back(
+        self, tree: Path, content: str
+    ) -> None:
+        """A component whose name changed only in its case, on a disk that does not tell case
+        apart, read through posix paths: the record names ``Sensor.h``, the run writes
+        ``SENSOR.h``, and the two are one file, which the run took back as a file it no longer
+        wrote - the header it had just written (19:M10). No system of the matrix has such a disk,
+        so a hard link stands here for the second spelling, two names of one file. A recorded
+        file is weighed by what it is on the disk, and one this run writes or finds unchanged is
+        taken back under no name."""
+        out = tree / "gen"
+        recorded_name = out / "Sensor.h"
+        write([GeneratedFile(recorded_name, "s\n", "c")], manifest=Manifest(out, ["c"]))
+        written = out / "Spelled.h"
+        os.link(recorded_name, written)
+        results = write([GeneratedFile(written, content, "c")], manifest=Manifest(out, ["c"]))
+        assert WriteResult(recorded_name, WriteStatus.REMOVED) not in results
+        assert [result.path for result in results] == [written]
+        assert recorded_name.is_file()
+        assert written.read_text(encoding="utf-8") == content
+
+    def test_a_file_number_of_none_makes_no_two_files_one(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file number of 0 is none at all: a system reports it where it has no number to give,
+        and two files reading so are not one, so that a recorded file the run no longer writes is
+        taken back all the same (19:M10)."""
+        out = tree / "gen"
+        write(
+            [GeneratedFile(out / "a.h", "a\n", "c"), GeneratedFile(out / "b.h", "b\n", "c")],
+            manifest=Manifest(out, ["c"]),
+        )
+        real = Path.stat
+
+        def numberless(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            return os.stat_result((found.st_mode, 0, 0, *found[3:]))
+
+        monkeypatch.setattr(Path, "stat", numberless)
+        results = write([GeneratedFile(out / "a.h", "a\n", "c")], manifest=Manifest(out, ["c"]))
+        assert WriteResult(out / "b.h", WriteStatus.REMOVED) in results
+        assert not (out / "b.h").exists()
+
+    def test_what_a_run_wrote_through_is_recorded_and_never_read_back(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A fifo in the output directory, as the writer sees one: the record holds the digest of
+        the bytes the run wrote through it, and a later run that no longer writes it neither reads
+        it - a fifo's bytes are its reader's - nor takes it back (decision 19.3, 1:M5)."""
+        out = tree / "gen"
+        out.mkdir()
+        fifo = out / "a.txt"
+        fifo.write_text("old\n", encoding="utf-8")
+        real_stat, real_is_file, real_read = Path.stat, Path.is_file, Path.read_bytes
+
+        def as_a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real_stat(path, follow_symlinks=follow_symlinks)
+            if path != fifo:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        def unread(path: Path) -> bytes:
+            assert path != fifo, "a fifo was read, which waits for a writer"
+            return real_read(path)
+
+        monkeypatch.setattr(Path, "stat", as_a_fifo)
+        monkeypatch.setattr(Path, "is_file", lambda path: path != fifo and real_is_file(path))
+        monkeypatch.setattr(Path, "read_bytes", unread)
+        write([GeneratedFile(fifo, "new\n", "c")], manifest=Manifest(out, ["c"]))
+        record = json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert record["files"] == {"a.txt": recorded("c", "new\n")}
+        results = write([GeneratedFile(out / "b.txt", "b\n", "c")], manifest=Manifest(out, ["c"]))
+        assert results == [WriteResult(out / "b.txt", WriteStatus.CREATED)]
+        assert fifo.exists()
+
+    def test_a_recorded_file_that_is_gone_is_neither_removed_nor_named(self, tree: Path) -> None:
+        """Taken away by hand since: nothing to take back, nothing changed to leave, and the
+        record names it no longer."""
+        write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
+        (tree / "gen" / "B.h").unlink()
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert all(result.path.name != "B.h" for result in results)
+        assert "B.h" not in self.entries(tree)
+
+    def test_a_recorded_file_that_cannot_be_read_is_left_in_place(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """What cannot be read cannot be shown to hold what DDD wrote: it is left as one changed
+        since is, and the run goes on."""
+        write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
+        header = tree / "gen" / "B.h"
+        real = Path.read_bytes
+
+        def unreadable(path: Path) -> bytes:
+            if path == header:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path)
+
+        monkeypatch.setattr(Path, "read_bytes", unreadable)
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert header.is_file()
+        assert WriteResult(header, WriteStatus.KEPT) in results
+
+    def test_a_record_of_the_first_format_removes_nothing(self, tree: Path) -> None:
+        """A record a DDD before format 2 kept names each file with no digest, so a run reading
+        it has no bytes to weigh a file against: it removes none, says nothing of
+        them, and records what it wrote alone - the leftovers of one run. A file it found
+        unchanged is recorded with the digest of what it found, and taken back by the first run
+        that no longer writes it."""
+        files = self.rendered(tree, "A", "B", "C")
+        write(files, manifest=self.owning(tree))
+        self.first_format(tree, files)
+        results = write(self.rendered(tree, "A", "C"), manifest=self.owning(tree))
+        assert (tree / "gen" / "B.h").is_file()
+        assert all(result.path.name != "B.h" for result in results)
+        assert WriteResult(tree / "gen" / "C.h", WriteStatus.UNCHANGED) in results
+        assert "B.h" not in self.entries(tree)
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        assert not (tree / "gen" / "C.h").exists()
+        assert WriteResult(tree / "gen" / "C.h", WriteStatus.REMOVED) in results
+
+    def test_an_artefact_this_run_does_not_produce_keeps_its_digests(self, tree: Path) -> None:
+        """The entries of another artefact are carried over whole, digest and all, so that the
+        run that produces it next still tells its files from changed ones; an entry of the first
+        format, which holds none, is carried by no run."""
+        files = self.rendered(tree, "A", "B")
+        write(files, manifest=self.owning(tree))
+        dictionary, _ = run_analysis(tree, pair(tree, "A", "B"))
+        assert dictionary is not None
+        only_a2l = render(dictionary, [A2lBackend(A2lOptions())], tree / "gen")
+        write(only_a2l, manifest=self.owning(tree, "a2l"))
+        header = next(file for file in files if file.path.name == "B.h")
+        record = json.loads((tree / "gen" / MANIFEST_NAME).read_text(encoding="utf-8"))
+        assert record["files"]["B.h"] == recorded("c", header.content)
+        self.first_format(tree, files)
+        write(only_a2l, manifest=self.owning(tree, "a2l"))
+        assert set(self.entries(tree)) == {file.path.name for file in only_a2l}
 
     def test_an_artefact_this_run_does_not_produce_keeps_its_files(self, tree: Path) -> None:
         """``ddd generate a2l -o <the same directory>`` regenerates the a2l after the link
@@ -556,6 +2044,19 @@ class TestTheManifest:
             pytest.param('{"format": 99, "files": {}}', id="a format this version has not got"),
             pytest.param('{"format": 1}', id="no files at all"),
             pytest.param('{"format": 1, "files": {"B.h": 7}}', id="a file recorded under no name"),
+            pytest.param('{"format": 2}', id="no files at all in the second format"),
+            pytest.param('{"format": 2, "files": {"B.h": "c"}}', id="an entry of the first format"),
+            pytest.param(
+                '{"format": 2, "files": {"B.h": {"artefact": "c"}}}', id="an entry with no digest"
+            ),
+            pytest.param(
+                '{"format": 2, "files": {"B.h": {"artefact": "c", "sha256": 7}}}',
+                id="a digest that is no text",
+            ),
+            pytest.param(
+                '{"format": 2, "files": {"B.h": {"artefact": 7, "sha256": "00"}}}',
+                id="an entry under no artefact",
+            ),
             pytest.param("{ not json", id="not json"),
         ],
     )
@@ -564,22 +2065,34 @@ class TestTheManifest:
     ) -> None:
         """A manifest a newer DDD wrote, or a hand edit broke, is one this run declines rather
         than misreads - and it is rewritten, so the next run owns the directory again. It is
-        read to decide what to *delete*, which is the argument for reading it strictly."""
+        read to decide what to *delete*, which is the argument for reading it strictly: nothing
+        of it is taken back, left in place as changed, carried into the record written, or
+        trusted to name a file whose stage is DDD's to take away."""
         write(self.rendered(tree, "A", "B"), manifest=self.owning(tree))
         (tree / "gen" / MANIFEST_NAME).write_text(broken, encoding="utf-8")
-        write(self.rendered(tree, "A"), manifest=self.owning(tree))
+        stage = tree / "gen" / ("B.h" + base.STAGING_SUFFIX)
+        stage.write_text("left\n", encoding="utf-8")
+        results = write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert (tree / "gen" / "B.h").is_file()
+        assert stage.is_file()
+        assert {result.status for result in results} <= {
+            WriteStatus.CREATED,
+            WriteStatus.UPDATED,
+            WriteStatus.UNCHANGED,
+        }
         assert set(self.entries(tree)) >= {"A.h", "ddd_globals.c"}
+        assert "B.h" not in self.entries(tree)
 
     def test_a_recorded_path_outside_the_directory_is_never_removed(self, tree: Path) -> None:
         """The record names files under the directory the run owns; anything else in it - a
-        hand edit, an absolute path - names something this run has no claim on."""
+        hand edit, an absolute path - names something this run has no claim on. Recorded with
+        the digest of the bytes it holds, so that what keeps it is where it is."""
         write(self.rendered(tree, "A"), manifest=self.owning(tree))
         outside = tree / "outside.h"
         outside.write_text("mine\n", encoding="utf-8")
         record = tree / "gen" / MANIFEST_NAME
         written = json.loads(record.read_text(encoding="utf-8"))
-        written["files"]["../outside.h"] = "c"
+        written["files"]["../outside.h"] = recorded("c", "mine\n")
         record.write_text(json.dumps(written), encoding="utf-8")
         write(self.rendered(tree, "A"), manifest=self.owning(tree))
         assert outside.read_text(encoding="utf-8") == "mine\n"

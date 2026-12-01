@@ -285,6 +285,35 @@ def looped(first: Path, second: Path) -> None:
     directory_link(second, first)
 
 
+def created_while_resolved(
+    monkeypatch: pytest.MonkeyPatch, directory: Path, *, at: int
+) -> list[Path]:
+    """``Path.resolve`` as Windows answers it, with ``directory`` created by a second actor
+    during the ``at``-th resolution from now on; the paths resolved, in order, are handed back.
+
+    Windows' realpath looks twice at a path that is not there, and takes the ``\\\\?\\`` prefix
+    off its answer only where both looks failed alike: a directory on the way created between
+    them turns "no such directory" into "no such file", and the prefix stays (24:M1). So, on
+    every system here, a path that is not there, whose directory is not there at the first look
+    and is at the second, answers with that prefix, spelled ``//?/``."""
+    real = Path.resolve
+    resolved: list[Path] = []
+
+    def looked_at_twice(path: Path, strict: bool = False) -> Path:
+        resolved.append(path)
+        missing = not path.exists(follow_symlinks=False)
+        held = path.parent.exists()
+        if len(resolved) == at:
+            directory.mkdir(parents=True, exist_ok=True)
+        answer = real(path, strict)
+        if missing and not held and path.parent.exists():
+            return Path("//?/" + answer.as_posix())
+        return answer
+
+    monkeypatch.setattr(Path, "resolve", looked_at_twice)
+    return resolved
+
+
 @contextlib.contextmanager
 def read_refused(path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """``path`` refused to every read while the block runs, its bytes left as they are: its mode
@@ -347,6 +376,14 @@ def messages(bag: DiagnosticBag) -> str:
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _no_traceback_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test runs with ``DDD_TRACEBACK`` unset, whatever the shell that started the suite
+    has set: under it a run prints the traceback of a plugin's failure, which a test that reads
+    stderr asks for itself."""
+    monkeypatch.delenv("DDD_TRACEBACK", raising=False)
 
 
 TEMPLATES = EXAMPLES / "templates"

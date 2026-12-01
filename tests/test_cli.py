@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import argparse
 import codecs
 import errno
 import functools
+import io
 import json
 import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 from collections.abc import Callable
 from itertools import pairwise
@@ -26,28 +29,40 @@ from conftest import (
     INCONSISTENT,
     TEMPLATES,
     component,
+    created_while_resolved,
     declare,
+    directory_link,
     project,
     types,
     value_member,
     write_tree,
 )
-from ddd import editing, identity
-from ddd.backends import MANIFEST_NAME
+from ddd import cli, editing, identity, loading
+from ddd.backends import MANIFEST_NAME, GeneratedFile
 from ddd.backends.base import STAGING_SUFFIX
 from ddd.build_info import BUILD_INFO_FORMAT
 from ddd.cli import (
     EXIT_FINDINGS,
+    EXIT_INTERRUPTED,
     EXIT_OK,
     EXIT_USAGE,
     _build_parser,
+    _dictionary_file,
     _display_width,
     _displayed_path,
     main,
 )
 from ddd.deliveries import read_dictionary
-from ddd.diagnostics import DiagnosticBag, where
+from ddd.diagnostics import (
+    Diagnostic,
+    DiagnosticBag,
+    Location,
+    Severity,
+    UnknownCheckError,
+    where,
+)
 from ddd.ir import DICTIONARY_FORMAT
+from ddd.loading import parse_json_text
 from ddd.models.common import OBJECT_ID_PATTERN
 
 
@@ -376,6 +391,21 @@ VOCABULARY = EXAMPLES / "vocabulary" / "project.ddd.json"
 MODULE_OPENING = '  /begin MODULE DemoDevice "'
 
 
+class TestWhatTheForceHelpSays:
+    """The help is where a build author looks before asking for the outputs anyway."""
+
+    def test_the_generate_help_says_force_cannot_write_what_was_never_resolved(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``--force`` writes what the analysis resolved; a file that cannot be read or does not
+        fit its format leaves no dictionary, and the help is where a build author looks."""
+        with pytest.raises(SystemExit):
+            main(["generate", "all", "--help"])
+        said = " ".join(capsys.readouterr().out.split())
+        assert "generate in spite of the errors of the analysis" in said
+        assert "a file that cannot be read or checked against its format leaves nothing" in said
+
+
 class TestTheA2lModuleFragment:
     """``--a2l-module-fragment``: a project's file pasted at the head of the ``MODULE``."""
 
@@ -551,6 +581,46 @@ class TestGenerateOwnsItsOutputDirectory:
         shown = re.escape((tree / "gen" / "B.h").as_posix())
         assert re.search(rf"^would remove {shown}$", capsys.readouterr().err, re.M)
         assert (tree / "gen" / "B.h").is_file()
+
+    @pytest.mark.parametrize(
+        ("options", "left"),
+        [
+            pytest.param([], "it is left", id="a run"),
+            pytest.param(["--dry-run"], "it would be left", id="a dry run"),
+        ],
+    )
+    def test_a_header_holding_other_bytes_is_left_and_named_in_a_note(
+        self, tree: Path, options: list[str], left: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A file DDD recorded that no longer holds the bytes recorded for it - here a header
+        written by hand where the generated one was - is no longer DDD's to take back: the run
+        leaves it, and a note names it, after the files written (1:M5). The note says what is
+        known, and nothing of why the bytes differ."""
+        assert main(self.project(tree, "A", "B")) == EXIT_OK
+        header = tree / "gen" / "B.h"
+        header.write_text("mine\n", encoding="utf-8")
+        capsys.readouterr()
+        assert main([*self.project(tree, "A"), *options]) == EXIT_OK
+        assert header.read_text(encoding="utf-8") == "mine\n"
+        said = capsys.readouterr().err.splitlines()
+        assert said[-1] == (
+            f"note: '{header.as_posix()}' does not hold the bytes ddd recorded for it, or cannot "
+            f"be read: {left} in place, and no longer recorded"
+        )
+        assert not any(line.startswith(("removed", "would remove")) for line in said)
+
+    def test_json_reports_a_changed_header_as_kept(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Under ``generated``, beside a file removed: what became of each file the run weighed."""
+        assert main(self.project(tree, "A", "B")) == EXIT_OK
+        header = tree / "gen" / "B.h"
+        header.write_text("mine\n", encoding="utf-8")
+        capsys.readouterr()
+        assert main([*self.project(tree, "A"), "--format", "json"]) == EXIT_OK
+        generated = json.loads(capsys.readouterr().out)["generated"]
+        assert generated[-1] == {"path": header.as_posix(), "status": "kept"}
+        assert header.read_text(encoding="utf-8") == "mine\n"
 
     def test_a_file_the_run_never_wrote_is_left_where_it_is(self, tree: Path) -> None:
         """Only the files this tool wrote are ever removed: whatever else a project keeps
@@ -3007,8 +3077,8 @@ class TestFindingsSurviveAFailedStep:
         captured = capsys.readouterr()
         assert code == EXIT_USAGE
         assert "info[missing-id]" in captured.err
-        assert "cannot write the --renames file" in captured.err
-        assert captured.err.index("missing-id") < captured.err.index("--renames file")
+        assert "--renames names a directory" in captured.err
+        assert captured.err.index("missing-id") < captured.err.index("--renames names")
 
     def test_a_template_that_fails_to_render(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -3102,7 +3172,7 @@ class TestFindingsSurviveAFailedStep:
         assert code == EXIT_USAGE
         payload = json.loads(captured.out)
         assert [entry["check"] for entry in payload["diagnostics"]] == ["missing-id"]
-        assert "cannot write the --renames file" in captured.err
+        assert "--renames names a directory" in captured.err
 
     def test_a_run_that_would_write_nothing(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -3503,11 +3573,11 @@ class TestDumpToAFile:
     def test_a_target_that_cannot_be_written_is_a_usage_error_after_the_findings(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A directory standing where the file goes is the caller's mistake: one line and
+        """A file standing where the directory goes is the caller's mistake: one line and
         exit 2, after the findings of the run - which is the run whose findings are needed."""
         write_tree(tree, self.CLEAN)
-        target = tree / "dictionary.json"
-        target.mkdir()
+        (tree / "afile").write_text("", encoding="utf-8")
+        target = tree / "afile" / "dictionary.json"
         assert main(["dump", str(tree / "project.ddd.json"), "-o", str(target)]) == EXIT_USAGE
         err = capsys.readouterr().err
         assert "info[missing-id]" in err
@@ -3520,8 +3590,8 @@ class TestDumpToAFile:
         """The findings reported ahead of the usage error go to stderr, as every report of
         ``dump`` does: stdout belongs to the dictionary, and there is none to print."""
         write_tree(tree, self.CLEAN)
-        target = tree / "dictionary.json"
-        target.mkdir()
+        (tree / "afile").write_text("", encoding="utf-8")
+        target = tree / "afile" / "dictionary.json"
         arguments = ["dump", str(tree / "project.ddd.json"), "-o", str(target), "--format", "json"]
         assert main(arguments) == EXIT_USAGE
         captured = capsys.readouterr()
@@ -3604,10 +3674,14 @@ class TestGenerateTheDictionary:
         artefact never appears without the dictionary asked for beside it."""
         output = tmp_path / "gen"
         files = {
-            "dictionary": output / "DemoDevice.dictionary.json",
+            "dictionary": output / "blocker" / "DemoDevice.dictionary.json",
             "a2l": output / "DemoDevice.a2l",
         }
-        files[blocked].mkdir(parents=True)
+        if blocked == "dictionary":
+            output.mkdir()
+            output.joinpath("blocker").write_text("", encoding="utf-8")
+        else:
+            files[blocked].mkdir(parents=True)
         assert main(self.a2l(output, files["dictionary"])) == EXIT_USAGE
         assert f"cannot write '{files[blocked].as_posix()}'" in capsys.readouterr().err
         assert not any(path.exists() for name, path in files.items() if name != blocked)
@@ -3702,13 +3776,13 @@ class TestWhatAFailedReadOrWriteSays:
         target = tmp_path / "adir"
         target.mkdir()
         assert main(["schema", "component", "-o", str(target)]) == EXIT_USAGE
-        assert f"cannot write '{target.as_posix()}'" in capsys.readouterr().err
+        assert f"-o names a directory, '{target.as_posix()}'" in capsys.readouterr().err
 
     def test_a_build_record_that_cannot_be_written_names_the_file(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        target = tmp_path / "adir"
-        target.mkdir()
+        (tmp_path / "afile").write_text("", encoding="utf-8")
+        target = tmp_path / "afile" / "record.json"
         assert main(["build-info", str(DEMO), "-o", str(target)]) == EXIT_USAGE
         assert f"cannot write '{target.as_posix()}'" in capsys.readouterr().err
 
@@ -3792,11 +3866,18 @@ class TestAClosedPipe:
 
     The broken pipe arrived as an ``OSError`` and was reported as a usage error: one line of
     errno text and exit 2, which under ``set -o pipefail`` fails a paging script on the tool's
-    side.
+    side. A reader gone before the run wrote anything was not answered at all: what stayed in a
+    buffer was flushed as the interpreter ended, past every clause of ``main``, which printed
+    ``Exception ignored`` and exited 120, and Windows reports that reader as ``EINVAL``, read
+    as an invalid argument.
+
+    A test that closes one stream hands the other to ``capsys`` or to a stand-in: a closed pipe
+    points both at the null device, and pytest's own capture is a descriptor as well.
     """
 
     class _Closed:
-        """A stdout whose reader is gone; ``fileno`` is what a captured stream refuses."""
+        """A standard stream whose reader is gone; ``fileno`` is what a captured stream
+        refuses."""
 
         def write(self, text: str) -> int:
             raise BrokenPipeError(errno.EPIPE, "Broken pipe")
@@ -3815,6 +3896,22 @@ class TestAClosedPipe:
 
         def fileno(self) -> int:
             return self._descriptor
+
+    class _Held(_ClosedOnFd):
+        """The same as a real stream into a pipe meets it: what it is given waits in a buffer,
+        and the closed pipe is met when that is flushed."""
+
+        def write(self, text: str) -> int:
+            return len(text)
+
+    class _Invalid(_Closed):
+        """The same stream as Windows reports it: ``EINVAL``, a plain ``OSError``."""
+
+        def write(self, text: str) -> int:
+            raise OSError(errno.EINVAL, "Invalid argument")
+
+        def flush(self) -> None:
+            raise OSError(errno.EINVAL, "Invalid argument")
 
     def test_the_run_ends_quietly_and_successfully(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -3837,6 +3934,402 @@ class TestAClosedPipe:
             os.close(spare)
         assert (tmp_path / "spare").read_bytes() == b""
         assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize("arguments", [["--format", "json"], []])
+    def test_a_closed_pipe_keeps_the_verdict_of_a_failing_check(
+        self, arguments: list[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("sys.stdout", self._Closed())
+        monkeypatch.setattr("sys.stderr", self._Closed())
+        assert main(["check", str(INCONSISTENT), *arguments]) == EXIT_FINDINGS
+
+    @pytest.mark.parametrize(
+        ("project", "code"),
+        [(INCONSISTENT, EXIT_FINDINGS), (DEMO, EXIT_OK)],
+        ids=["errors", "clean"],
+    )
+    def test_a_reader_of_stdout_that_stops_leaves_the_verdict_in_silence(
+        self,
+        project: Path,
+        code: int,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd check p --format json | head -1`` ended at 0, so under ``set -o pipefail`` a gate
+        passed a project with errors, the likelier the more it had: a report that outgrows the
+        pipe is the one cut short. A clean one still ends at 0, as a pager over it should."""
+        monkeypatch.setattr("sys.stdout", self._Closed())
+        assert main(["check", str(project), "--format", "json"]) == code
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize(
+        ("project", "code"),
+        [(INCONSISTENT, EXIT_FINDINGS), (DEMO, EXIT_USAGE)],
+        ids=["errors", "clean"],
+    )
+    @pytest.mark.parametrize("closed", [_Closed, _Invalid], ids=["a closed pipe", "on windows"])
+    def test_a_closed_stderr_is_never_0(
+        self,
+        closed: type[_Closed],
+        project: Path,
+        code: int,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The text report goes to stderr, and a clean check's is its ``ok:`` line. A run that
+        could not make its report has not said that it found nothing: it ends at 1 where an
+        error stands, and at 2, what a run that could not do as asked ends at, where none does.
+        """
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr("sys.stderr", closed())
+        assert main(["check", str(project)]) == code
+        assert capsys.readouterr().out == ""
+
+    VERDICTS: ClassVar[dict[str, list[str]]] = {
+        "compare, a side unread": ["compare", "{tmp}/gone.ddd.json", "{inconsistent}"],
+        "compare": ["compare", "{inconsistent}", "{inconsistent}"],
+        "generate, a project unread": ["generate", "c", "{tmp}/gone.ddd.json", "-t", "{c}"],
+        "generate, a project with errors": ["generate", "c", "{inconsistent}", "-t", "{c}"],
+        "generate --force": ["generate", "c", "{inconsistent}", "-t", "{c}", "--force"],
+        "list, a project unread": ["list", "{tmp}/gone.ddd.json"],
+        "list": ["list", "{inconsistent}"],
+        "dump, a project unread": ["dump", "{tmp}/gone.ddd.json"],
+        "dump": ["dump", "{inconsistent}"],
+        "from-elf, an error": ["tool", "from-elf", "{image}", "Cal_Gain", "Type_Pointer"],
+        "from-elf --force": ["tool", "from-elf", "{image}", "Cal_Gain", "Type_Pointer", "--force"],
+        "id": ["id", "--assign", "{tmp}/broken.ddd.json"],
+        "sources, a project unread": ["sources", "{tmp}/gone.ddd.json"],
+        "artefacts, a project unread": ["artefacts", "{tmp}/gone.ddd.json"],
+    }
+    """Each place a command ends with findings, by the command line that reaches it."""
+
+    @pytest.mark.parametrize("output_format", ["text", "json"])
+    @pytest.mark.parametrize("reached", sorted(VERDICTS))
+    def test_each_command_keeps_the_verdict_it_decided(
+        self, reached: str, output_format: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A command decides the code it ends at before it prints what can meet a closed pipe,
+        so a reader who stops early takes nothing of it, whichever way the command ends."""
+        (tmp_path / "broken.ddd.json").write_text("not json", encoding="utf-8")
+        places = {"tmp": tmp_path.as_posix(), "inconsistent": str(INCONSISTENT)}
+        places |= {"c": str(TEMPLATES), "image": str(X86)}
+        arguments = [argument.format(**places) for argument in self.VERDICTS[reached]]
+        if arguments[0] == "generate":
+            arguments += ["-o", str(tmp_path / "generated")]
+        if arguments[0] != "id":
+            arguments += ["--format", output_format]
+        monkeypatch.setattr("sys.stdout", self._Closed())
+        monkeypatch.setattr("sys.stderr", self._Closed())
+        assert main(arguments) == EXIT_FINDINGS
+
+    def test_a_report_refused_at_the_last_flush_is_never_0(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A stderr that holds what the run printed until it is flushed meets the closed pipe at
+        the run's last flush: answered there, inside the run, a clean check whose report was
+        never made ends at 2 rather than at the 0 the command returned."""
+        spare = os.open(tmp_path / "spare", os.O_WRONLY | os.O_CREAT)
+        try:
+            monkeypatch.setattr("sys.stderr", self._Held(spare))
+            assert main(["check", str(DEMO)]) == EXIT_USAGE
+        finally:
+            os.close(spare)
+        assert capsys.readouterr().out == ""
+
+    def test_a_verdict_ends_with_its_run(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """One process may run ``main`` more than once, as this suite does: a check that found
+        errors leaves no verdict behind for a later run that decides none."""
+        assert main(["check", str(INCONSISTENT), "--format", "json"]) == EXIT_FINDINGS
+        monkeypatch.setattr("sys.stdout", self._Closed())
+        assert main(["schema", "component"]) == EXIT_OK
+        assert capsys.readouterr().err == ""
+
+    def test_the_streams_are_given_back_as_they_were_handed_over(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``main`` watches both streams while it runs, and whoever called it gets back the very
+        streams they set, closed pipe or not."""
+        stdout, stderr = self._Closed(), sys.stderr
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["schema", "component"]) == EXIT_OK
+        assert sys.stdout is stdout
+        assert sys.stderr is stderr
+
+    def test_what_argparse_prints_is_answered_inside_the_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd --version | true``: argparse prints and leaves by ``SystemExit``, and what it
+        printed was flushed only as the interpreter ended. Flushed inside the run, the closed
+        pipe is the run's to answer, and nothing is left for the interpreter to fail on."""
+        spare = os.open(tmp_path / "spare", os.O_WRONLY | os.O_CREAT)
+        try:
+            monkeypatch.setattr("sys.stdout", self._ClosedOnFd(spare))
+            assert main(["--version"]) == EXIT_OK
+            os.write(spare, b"whatever is still buffered")
+        finally:
+            os.close(spare)
+        assert (tmp_path / "spare").read_bytes() == b""
+        assert capsys.readouterr().err == ""
+
+    def test_both_streams_are_pointed_at_the_null_device(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Whichever lost its reader: the interpreter flushes both as it ends, and stderr is
+        often the same pipe as stdout (``2>&1 | head``)."""
+        spare = os.open(tmp_path / "spare", os.O_WRONLY | os.O_CREAT)
+        try:
+            with (tmp_path / "stderr").open("w", encoding="utf-8") as stderr:
+                monkeypatch.setattr("sys.stdout", self._ClosedOnFd(spare))
+                monkeypatch.setattr("sys.stderr", stderr)
+                assert main(["schema", "component"]) == EXIT_OK
+                os.write(spare, b"left in stdout")
+                os.write(stderr.fileno(), b"left in stderr")
+        finally:
+            os.close(spare)
+        assert (tmp_path / "spare").read_bytes() == b""
+        assert (tmp_path / "stderr").read_bytes() == b""
+
+    def test_findings_a_usage_error_prints_into_a_closed_pipe_leave_nothing_behind(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A usage error after the analysis prints the findings first, in json on stdout here,
+        and its reader may be gone by then: the run still ends at 2, and what it printed there
+        goes to the null device rather than to the interpreter's last flush."""
+        spare = os.open(tmp_path / "spare", os.O_WRONLY | os.O_CREAT)
+        try:
+            monkeypatch.setattr("sys.stdout", self._Held(spare))
+            arguments = ["check", str(INCONSISTENT), "--format", "json"]
+            assert main([*arguments, "-W", "nosuch/check=ignore"]) == EXIT_USAGE
+            os.write(spare, b"whatever is still buffered")
+        finally:
+            os.close(spare)
+        assert (tmp_path / "spare").read_bytes() == b""
+        assert "nosuch/check" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("arguments", [["schema", "component"], ["--version"]])
+    def test_on_windows_a_reader_gone_is_a_closed_pipe_not_an_invalid_argument(
+        self,
+        arguments: list[str],
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd schema component | true`` ended with ``ddd: [Errno 22] Invalid argument`` and
+        exit 2 on Windows. ``schema`` meets it in its own write, ``--version`` in the flush
+        after argparse, which ignores a failing write of its own."""
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr("sys.stdout", self._Invalid())
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == ""
+
+    def test_on_windows_an_invalid_argument_of_anything_else_stays_a_usage_error(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``EINVAL`` is a closed pipe only where a stream's own write or flush answers it: said
+        of a path, or by a plugin, it still means what it says."""
+
+        def schema_text(kind: str, plugins: Any = ()) -> str:
+            raise OSError(errno.EINVAL, "Invalid argument")
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr("ddd.cli.schema_text", schema_text)
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: [Errno 22] Invalid argument\n"
+
+    def test_on_windows_a_stream_failing_otherwise_stays_a_usage_error(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A full disk under a redirected stdout is no reader gone."""
+
+        class Full:
+            def write(self, text: str) -> int:
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+            def flush(self) -> None:
+                pass
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr("sys.stdout", Full())
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: [Errno 28] No space left on device\n"
+
+    def test_elsewhere_an_invalid_argument_of_stdout_stays_a_usage_error(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Only Windows answers a closed pipe with ``EINVAL``: on any other system it means what
+        it says."""
+        monkeypatch.setattr(sys, "platform", "linux")
+        monkeypatch.setattr("sys.stdout", self._Invalid())
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert "[Errno 22] Invalid argument" in capsys.readouterr().err
+
+    def test_a_stream_closed_before_the_run_is_left_as_python_left_it(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A descriptor closed before the interpreter started (``ddd schema component >&-``)
+        leaves ``sys.stdout`` at ``None``, which a ``print`` writes nothing to."""
+        monkeypatch.setattr("sys.stdout", None)
+        assert main(["schema", "component"]) == EXIT_OK
+        assert capsys.readouterr().err == ""
+
+    def test_a_system_with_no_null_device_still_gets_its_streams_back(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A sandbox with no ``/dev/null`` refuses the null device the streams are pointed at:
+        what they still hold stays where they point, and the run ends at its code with the very
+        streams it was handed given back. The refusal escaped ``main``, which left the streams it
+        watched in place of those."""
+        opened = os.open
+
+        def refused(path: Any, flags: int, *rest: Any, **keywords: Any) -> int:
+            if path == os.devnull:
+                raise FileNotFoundError(errno.ENOENT, "No such file or directory", path)
+            return opened(path, flags, *rest, **keywords)
+
+        stdout, stderr = self._Closed(), sys.stderr
+        monkeypatch.setattr("sys.stdout", stdout)
+        monkeypatch.setattr(os, "open", refused)
+        assert main(["schema", "component"]) == EXIT_OK
+        assert sys.stdout is stdout
+        assert sys.stderr is stderr
+        assert capsys.readouterr().err == ""
+
+    def test_an_interrupt_at_the_last_flush_still_gets_the_streams_back(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Ctrl-C while the run's last flush waits on a pipe: the interrupt is the user's own and
+        leaves ``main`` as it came, with the streams it was handed given back all the same."""
+
+        class Interrupted:
+            def __init__(self) -> None:
+                self.flushes = 0
+
+            def write(self, text: str) -> int:
+                return len(text)
+
+            def flush(self) -> None:
+                self.flushes += 1
+                if self.flushes > 1:
+                    raise KeyboardInterrupt
+
+        stdout, stderr = Interrupted(), sys.stderr
+        monkeypatch.setattr("sys.stdout", stdout)
+        with pytest.raises(KeyboardInterrupt):
+            main(["schema", "component"])
+        assert sys.stdout is stdout
+        assert sys.stderr is stderr
+
+
+def _from_these_sources() -> dict[str, str]:
+    """The environment of a ``python -m ddd`` that runs the sources this suite tests, whatever
+    else is installed."""
+    sources = str(EXAMPLES.parent / "src")
+    path = os.pathsep.join(filter(None, [sources, os.environ.get("PYTHONPATH")]))
+    return {**os.environ, "PYTHONPATH": path}
+
+
+class TestAClosedPipeInAProcessOfItsOwn:
+    """What only a process of its own shows: the code that reaches the shell.
+
+    A stream into a pipe is buffered, so a closed pipe is met at a flush, and python flushes
+    both streams once more as it ends: one that still points at the pipe then fails again,
+    prints ``Exception ignored`` where nobody reads it, and makes the exit code 120, whatever
+    ``main`` returned. A stream replaced in process meets none of that.
+    """
+
+    @staticmethod
+    def with_a_reader_gone(arguments: list[str], stream: str) -> subprocess.CompletedProcess[bytes]:
+        """``ddd`` with ``stream`` a pipe whose reading end was closed before the run began, so
+        that the first write the run makes into it meets a closed pipe."""
+        read, write = os.pipe()
+        os.close(read)
+        try:
+            return subprocess.run(
+                [sys.executable, "-m", "ddd", *arguments],
+                stdout=write if stream == "stdout" else subprocess.DEVNULL,
+                stderr=write if stream == "stderr" else subprocess.PIPE,
+                cwd=EXAMPLES.parent,
+                env=_from_these_sources(),
+                check=False,
+            )
+        finally:
+            os.close(write)
+
+    @pytest.mark.parametrize(
+        ("arguments", "stream", "code"),
+        [
+            (["--version"], "stdout", EXIT_OK),
+            (["--help"], "stdout", EXIT_OK),
+            (["cmake-dir"], "stdout", EXIT_OK),
+            (["checks"], "stdout", EXIT_OK),
+            (["schema", "component"], "stdout", EXIT_OK),
+            (["check", str(DEMO), "--format", "json"], "stdout", EXIT_OK),
+            (["check", str(INCONSISTENT), "--format", "json"], "stdout", EXIT_FINDINGS),
+            (["list", str(INCONSISTENT)], "stdout", EXIT_FINDINGS),
+            (["dump", str(INCONSISTENT)], "stdout", EXIT_FINDINGS),
+            (["check", str(INCONSISTENT)], "stderr", EXIT_FINDINGS),
+            (["check", str(DEMO)], "stderr", EXIT_USAGE),
+            (["check", str(INCONSISTENT), "-W", "nosuch/check=ignore"], "stderr", EXIT_USAGE),
+        ],
+        ids=[
+            "--version",
+            "--help",
+            "cmake-dir",
+            "checks",
+            "schema",
+            "a clean check in json",
+            "a failing check in json",
+            "list",
+            "dump",
+            "a failing check's report",
+            "a clean check's report",
+            "a usage error's line",
+        ],
+    )
+    def test_a_reader_gone_before_the_first_line_leaves_the_code_to_the_run(
+        self, arguments: list[str], stream: str, code: int
+    ) -> None:
+        ran = self.with_a_reader_gone(arguments, stream)
+        assert ran.returncode == code, ran.stderr
+        assert ran.stderr in (None, b"")
+
+    @pytest.fixture
+    def many(self, tmp_path: Path) -> Path:
+        """A project of 4,000 errors, whose report outgrows any pipe and any buffer: its reader
+        stops while the run still has most of it to write."""
+        inputs = [declare("input", f"Input{index}") for index in range(4000)]
+        write_tree(
+            tmp_path,
+            {"p.ddd.json": project("P", "c.ddd.json"), "c.ddd.json": component("C", *inputs)},
+        )
+        return tmp_path / "p.ddd.json"
+
+    @pytest.mark.parametrize(
+        ("output_format", "stream"),
+        [("json", "stdout"), ("text", "stderr")],
+        ids=["json on stdout", "text on stderr"],
+    )
+    def test_a_reader_that_stops_after_one_line_keeps_the_verdict(
+        self, many: Path, output_format: str, stream: str
+    ) -> None:
+        """``ddd check p --format json | head -1`` and ``ddd check p 2>&1 | head -1``. The text
+        report cut on stderr ended at 0 in process and at 120 in a process of its own, where
+        what stderr still held failed again as the interpreter ended."""
+        with subprocess.Popen(
+            [sys.executable, "-m", "ddd", "check", str(many), "--format", output_format],
+            stdout=subprocess.PIPE if stream == "stdout" else subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            cwd=EXAMPLES.parent,
+            env=_from_these_sources(),
+        ) as process:
+            reader = process.stdout if stream == "stdout" else process.stderr
+            assert reader is not None
+            assert process.stderr is not None
+            assert reader.readline()
+            reader.close()
+            said = b"" if stream == "stderr" else process.stderr.read()
+            assert (process.wait(timeout=120), said) == (EXIT_FINDINGS, b"")
 
 
 class TestATargetWithNoName:
@@ -3869,6 +4362,245 @@ class TestATargetWithNoName:
         assert main(arguments) == EXIT_USAGE
         assert "--dictionary names a directory" in capsys.readouterr().err
         assert not (tree / "gen").exists()
+
+
+class TestATargetThatIsALinkOrNoFile:
+    """``-o`` named a symbolic link, and the run left a copy of the dictionary in its place,
+    reported ``updated``, while the file the link named kept what it held; ``-o /dev/null`` was
+    refused, the stage beside the device not to be made (19:M9). The file a link names is
+    written, and the link kept; a device is written through (decision 19.3)."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "project.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    def test_dump_writes_the_file_a_link_names_and_keeps_the_link(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, self.FILES)
+        real = tree / "real.json"
+        real.write_text("old\n", encoding="utf-8")
+        link = tree / "link.json"
+        link.symlink_to("real.json")
+        arguments = ["dump", str(tree / "project.ddd.json"), "-W", "missing-id=ignore"]
+        assert main([*arguments, "-o", str(link)]) == EXIT_OK
+        assert capsys.readouterr().err == f"wrote       {link.as_posix()} (updated)\n"
+        assert link.is_symlink()
+        assert json.loads(real.read_text(encoding="utf-8"))["name"] == "P"
+
+    def test_the_dictionary_of_a_generate_is_written_to_the_file_its_link_names(
+        self, tree: Path
+    ) -> None:
+        write_tree(tree, self.FILES)
+        real = tree / "archive" / "real.json"
+        real.parent.mkdir()
+        real.write_text("old\n", encoding="utf-8")
+        link = tree / "dictionary.json"
+        link.symlink_to(Path("archive") / "real.json")
+        arguments = ["generate", "a2l", str(tree / "project.ddd.json"), "-o", str(tree / "gen")]
+        assert main([*arguments, "-W", "missing-id=ignore", "--dictionary", str(link)]) == EXIT_OK
+        assert link.is_symlink()
+        assert json.loads(real.read_text(encoding="utf-8"))["name"] == "P"
+
+    def test_dump_writes_through_the_null_device(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, self.FILES)
+        null = Path(os.devnull)
+        arguments = ["dump", str(tree / "project.ddd.json"), "-W", "missing-id=ignore"]
+        assert main([*arguments, "-o", os.devnull]) == EXIT_OK
+        assert capsys.readouterr().err == f"wrote       {null.as_posix()} (updated)\n"
+        assert null.exists()
+        assert not null.is_file()
+
+
+class TestAnOutputKeepsItsMode:
+    """``dump -o`` over a dictionary kept readable by its group alone left one readable by
+    everybody, the mode any new file gets (19:M9): the file keeps its own."""
+
+    def test_dump_keeps_the_mode_of_the_file_it_writes_again(self, tree: Path) -> None:
+        write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
+        target = tree / "dictionary.json"
+        target.write_text("old\n", encoding="utf-8")
+        target.chmod(0o640)
+        before = stat.S_IMODE(target.stat().st_mode)
+        arguments = ["dump", str(tree / "project.ddd.json"), "-W", "missing-id=ignore"]
+        assert main([*arguments, "-o", str(target)]) == EXIT_OK
+        assert stat.S_IMODE(target.stat().st_mode) == before
+
+
+class TestWhatIsPrintedSpellsAPathAsTyped:
+    """Every path the command line gives is made absolute before any plugin runs (19:M6), and
+    what a run prints still spells each one as it was typed: relative where it was typed so,
+    its ``..`` kept. Each test types a relative path, from ``tree``, and reads the line naming
+    it."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    @pytest.fixture(autouse=True)
+    def started_in_the_tree(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        write_tree(tree, self.FILES)
+        monkeypatch.chdir(tree)
+
+    def test_dump_names_its_output(self, tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        (tree / "sub").mkdir()
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "sub/../d.json"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == "wrote       sub/../d.json (created)\n"
+
+    def test_dump_names_an_output_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "afile").write_text("", encoding="utf-8")
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "afile/d.json"]
+        assert main(arguments) == EXIT_USAGE
+        assert "ddd: cannot write 'afile/d.json': " in capsys.readouterr().err
+
+    def test_build_info_names_its_record(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["build-info", "p.ddd.json", "-o", "record.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote       record.json (created)\n"
+
+    def test_build_info_names_a_record_named_as_a_description(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["build-info", "p.ddd.json", "-o", "x.ddd.json"]) == EXIT_USAGE
+        assert "-o names a description, 'x.ddd.json'" in capsys.readouterr().err
+
+    def test_build_info_names_a_record_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "afile").write_text("", encoding="utf-8")
+        assert main(["build-info", "p.ddd.json", "-o", "afile/r.json"]) == EXIT_USAGE
+        assert "ddd: cannot write 'afile/r.json': " in capsys.readouterr().err
+
+    def test_schema_names_its_file(self, capsys: pytest.CaptureFixture[str]) -> None:
+        assert main(["schema", "component", "-o", "s.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote s.json\n"
+
+    def test_schema_all_names_each_file_under_its_directory(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["schema", "all", "-o", "schemas"]) == EXIT_OK
+        assert "wrote schemas/ddd_component.schema.json\n" in capsys.readouterr().err
+
+    def test_schema_names_a_file_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "afile").write_text("", encoding="utf-8")
+        assert main(["schema", "component", "-o", "afile/s.json"]) == EXIT_USAGE
+        assert "ddd: cannot write 'afile/s.json': " in capsys.readouterr().err
+
+    def test_id_names_a_file_it_skipped(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "broken.ddd.json").write_text("{ not json", encoding="utf-8")
+        assert main(["id", "--assign", "broken.ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err == (
+            f"broken.ddd.json: not readable as json ({loaders_reason('{ not json')}), skipped\n"
+            "wrote 0 ids\n"
+        )
+
+    def test_compare_names_two_files_of_one_name_by_their_paths(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree / "one", self.FILES)
+        write_tree(tree / "two", self.FILES)
+        arguments = ["compare", "one/p.ddd.json", "two/p.ddd.json", "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err.endswith("two/p.ddd.json can replace one/p.ddd.json\n")
+
+    def test_compare_names_a_renames_file_it_cannot_write(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "renames").write_text("", encoding="utf-8")
+        arguments = ["compare", "p.ddd.json", "p.ddd.json", "--renames", "renames/r.json"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_USAGE
+        assert "cannot write the --renames file 'renames/r.json': " in capsys.readouterr().err
+
+    def test_compare_names_a_renames_file_that_is_a_source(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["compare", "p.ddd.json", "p.ddd.json", "--renames", "a.ddd.json"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_USAGE
+        assert "--renames would write over 'a.ddd.json'" in capsys.readouterr().err
+
+    def test_generate_names_its_dictionary(self, capsys: pytest.CaptureFixture[str]) -> None:
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "-W", "missing-id=ignore"]
+        assert main([*arguments, "--dictionary", "d.json"]) == EXIT_OK
+        assert "wrote       d.json (created)\n" in capsys.readouterr().err
+
+    def test_generate_names_a_dictionary_that_is_a_source(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary", "a.ddd.json"]
+        assert main(arguments) == EXIT_USAGE
+        assert "--dictionary would write over 'a.ddd.json'" in capsys.readouterr().err
+
+    def test_generate_names_an_artefact_it_cannot_write_under_the_output_as_typed(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "gen" / "P.a2l").mkdir(parents=True)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_USAGE
+        assert "ddd: cannot write 'gen/P.a2l': " in capsys.readouterr().err
+
+    def test_generate_names_its_output_directory_for_a_failure_naming_no_file(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def full(*files: object, **how: object) -> list[object]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr("ddd.backends.write", full)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_USAGE
+        assert "ddd: cannot write 'gen': No space left on device\n" in capsys.readouterr().err
+
+    def test_tool_keeps_its_paths_as_typed(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """``ddd tool`` runs no plugin, so nothing moves its paths: they stay as typed, and the
+        image reader names a relative one as it was typed."""
+        assert main(["tool", "from-elf", "nowhere.elf", "Speed"]) == EXIT_USAGE
+        assert "cannot read 'nowhere.elf': " in capsys.readouterr().err
+
+    def test_generate_names_an_address_map_whose_address_it_refuses(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "addresses.json").write_text('{"ValueE": "0x140009018"}', encoding="utf-8")
+        arguments = ["generate", "a2l", str(DEMO), "-o", "gen", "--address-map", "addresses.json"]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            "ddd: addresses.json: address of 'ValueE' is 5368746008, outside the range "
+            "0 .. 0xFFFFFFFF that an a2l address can hold\n"
+        )
+
+    def test_generate_names_an_image_whose_byte_order_it_is_told_otherwise(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(ADDRESS_FIXTURES)
+        arguments = ["generate", "a2l", str(ADDRESS_PROJECT), "-o", str(tree / "gen")]
+        assert main([*arguments, "--image", "x86_64.elf", "--byte-order", "big"]) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            "ddd: --byte-order big contradicts 'x86_64.elf', which is little endian\n"
+        )
+
+
+class TestARunStartedInADirectoryTakenAway:
+    """The paths of a run are made absolute against the directory it started in (19:M6); a run
+    started in a directory taken away since has none to make them absolute against, and a
+    command that needs no directory still answers."""
+
+    def test_a_command_that_reads_no_path_still_answers(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def gone(cls: type[Path]) -> Path:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+
+        monkeypatch.setattr(Path, "cwd", classmethod(gone))
+        assert main(["templates-dir"]) == EXIT_OK
+        assert Path(capsys.readouterr().out.strip()).is_dir()
 
 
 class TestWhereTheRunsOwnFindingsAre:
@@ -4077,6 +4809,254 @@ class TestAnOutputThatIsASource:
         assert json.loads(target.read_text(encoding="utf-8"))["format"] == DICTIONARY_FORMAT
 
 
+class TestAnArtefactThatIsAFileTheRunRead:
+    """``--dictionary`` and the artefacts are held to the files the run read beside its sources.
+
+    An image, an address map, an a2l module fragment and every file of the template directory
+    are read as much as a description is, and a path typed for one of them - or a template
+    named for a description - replaced it with the dictionary or with a render, the run
+    reporting `wrote ...` and exiting 0; a dry run said it would. Each is refused naming the
+    file, before anything is written.
+    """
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "project.ddd.json": project("P", "A.ddd.json"),
+        "A.ddd.json": component("A", declare("local", "X")),
+    }
+
+    ARTEFACT_ADVICE = "give -o a directory of its own"
+
+    def made(self, tree: Path) -> Path:
+        write_tree(tree, self.FILES)
+        return tree / "project.ddd.json"
+
+    def refused(
+        self,
+        arguments: list[str],
+        read: Path,
+        capsys: pytest.CaptureFixture[str],
+        advice: str = "give it a file of its own",
+    ) -> None:
+        before = read.read_bytes()
+        assert main(arguments) == EXIT_USAGE
+        said = capsys.readouterr().err.splitlines()[-1]
+        assert f"would write over '{read.as_posix()}', which this run reads; {advice}" in said
+        assert read.read_bytes() == before
+
+    def test_a_dictionary_over_the_image_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.made(tree)
+        image = tree / "fw.elf"
+        image.write_bytes(X86.read_bytes())
+        arguments = ["generate", "a2l", str(root), "-o", str(tree / "gen"), "--image", str(image)]
+        self.refused([*arguments, "--dictionary", str(image), "--force"], image, capsys)
+        assert not (tree / "gen").exists()
+
+    def test_a_dictionary_over_the_address_map_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.made(tree)
+        addresses = tree / "m.json"
+        addresses.write_text('{"X": "0x20001000"}', encoding="utf-8")
+        arguments = ["generate", "a2l", str(root), "-o", str(tree / "gen")]
+        arguments += ["--address-map", str(addresses), "--dictionary", str(addresses)]
+        self.refused(arguments, addresses, capsys)
+
+    def test_a_dictionary_over_the_module_fragment_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.made(tree)
+        fragment = tree / "module.a2l"
+        fragment.write_text(TestTheA2lModuleFragment.FRAGMENT, encoding="utf-8")
+        arguments = ["generate", "a2l", str(root), "-o", str(tree / "gen")]
+        arguments += ["--a2l-module-fragment", str(fragment), "--dictionary", str(fragment)]
+        self.refused(arguments, fragment, capsys)
+
+    @pytest.mark.parametrize("name", ["a.c.jinja2", "_helper.jinja2", "deeper/_helper.jinja2"])
+    def test_a_dictionary_over_a_template_is_refused(
+        self, name: str, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A template, or a helper it includes, at any depth: a template is read by name."""
+        root = self.made(tree)
+        (tree / "tpl").mkdir()
+        (tree / "tpl" / "a.c.jinja2").write_text("{# one #}\n", encoding="utf-8")
+        read = tree / "tpl" / name
+        read.parent.mkdir(exist_ok=True)
+        read.write_text(read.read_text(encoding="utf-8") if read.exists() else "x\n", "utf-8")
+        arguments = ["generate", "c", str(root), "-o", str(tree / "gen"), "-t", str(tree / "tpl")]
+        self.refused([*arguments, "--dictionary", str(read)], read, capsys)
+        assert not (tree / "gen").exists()
+
+    def test_the_a2l_over_the_address_map_it_read_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.made(tree)
+        addresses = tree / "P.a2l"
+        addresses.write_text('{"X": "0x20001000"}', encoding="utf-8")
+        arguments = ["generate", "a2l", str(root), "-o", str(tree)]
+        self.refused(
+            [*arguments, "--address-map", str(addresses)], addresses, capsys, self.ARTEFACT_ADVICE
+        )
+
+    @pytest.mark.parametrize("dry_run", [False, True], ids=["written", "dry-run"])
+    @pytest.mark.parametrize("name", ["project.ddd.json", "{component}.ddd.json"])
+    def test_a_template_naming_a_description_is_refused(
+        self, name: str, dry_run: bool, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The render of ``project.ddd.json.jinja2`` is the root, and that of
+        ``{component}.ddd.json.jinja2`` a component; a dry run must not say it would."""
+        root = self.made(tree)
+        (tree / "tpl").mkdir()
+        (tree / "tpl" / f"{name}.jinja2").write_text("{}\n", encoding="utf-8")
+        read = root if name == "project.ddd.json" else tree / "A.ddd.json"
+        arguments = ["generate", "c", str(root), "-o", str(tree), "-t", str(tree / "tpl")]
+        arguments += ["--dry-run"] if dry_run else []
+        self.refused(arguments, read, capsys, self.ARTEFACT_ADVICE)
+
+    @pytest.mark.parametrize("deeper", [False, True], ids=["beside", "below"])
+    def test_a_run_into_its_own_template_directory_writes_again(
+        self, deeper: bool, tree: Path
+    ) -> None:
+        """What a run wrote under ``-t`` is not a template: the identical run after it writes
+        as the first did, whether the output is the template directory or a directory in it."""
+        root = self.made(tree)
+        templates = tree / "tpl"
+        templates.mkdir()
+        (templates / "a.c.jinja2").write_text("{# one #}\n", encoding="utf-8")
+        output = templates / "gen" if deeper else templates
+        arguments = ["generate", "c", str(root), "-o", str(output), "-t", str(templates)]
+        assert main(arguments) == EXIT_OK
+        assert main(arguments) == EXIT_OK
+        assert (output / "a.c").exists()
+
+    def test_a_dictionary_over_a_file_of_the_template_directory_that_is_no_template_is_written(
+        self, tree: Path
+    ) -> None:
+        root = self.made(tree)
+        (tree / "tpl").mkdir()
+        (tree / "tpl" / "a.c.jinja2").write_text("{# one #}\n", encoding="utf-8")
+        target = tree / "tpl" / "notes.txt"
+        target.write_text("mine\n", encoding="utf-8")
+        arguments = ["generate", "c", str(root), "-o", str(tree / "gen"), "-t", str(tree / "tpl")]
+        assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
+        assert target.read_text(encoding="utf-8").startswith("{")
+
+    def test_a_dictionary_over_a_file_the_run_did_not_read_is_written(self, tree: Path) -> None:
+        """The control: the image of a run that writes no a2l is never read."""
+        root = self.made(tree)
+        target = tree / "fw.json"
+        arguments = ["generate", "a2l", str(root), "-o", str(tree / "gen")]
+        assert main([*arguments, "--dictionary", str(target)]) == EXIT_OK
+        assert target.exists()
+
+
+class TestARecordOrASchemaThatIsADescription:
+    """``build-info -o`` and ``schema -o`` overwrite no description, and ``build-info -o`` is
+    written as a dictionary is: staged, and left alone when nothing changes."""
+
+    FILES = TestAnArtefactThatIsAFileTheRunRead.FILES
+
+    def made(self, tree: Path) -> Path:
+        write_tree(tree, self.FILES)
+        return tree / "project.ddd.json"
+
+    refused = TestAnArtefactThatIsAFileTheRunRead.refused
+
+    @pytest.mark.parametrize("name", ["project.ddd.json", "project.json"])
+    def test_a_build_record_over_the_description_it_names_is_refused(
+        self, name: str, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Whatever the description is called: the file named is the one refused."""
+        self.made(tree)
+        named = tree / name
+        named.write_text(named.read_text(encoding="utf-8") if named.exists() else "{}\n", "utf-8")
+        self.refused(["build-info", str(named), "-o", str(named)], named, capsys)
+
+    def test_a_build_record_through_a_link_to_the_description_spelled_otherwise_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The writer follows a link at its target, so a record named through a link to the
+        description lands in the description. The target was resolved to be compared and the
+        description was not, and a description spelled through ``..`` - or through a linked
+        directory, a junction or a ``subst`` drive - told the two apart: the record replaced
+        the description, `wrote` and exit 0. Both are resolved now, and the link is refused.
+        Made with ``symlink_to``, as the other file links of this suite are."""
+        root = self.made(tree)
+        (tree / "sub").mkdir()
+        link = tree / "record.json"
+        link.symlink_to("project.ddd.json")
+        spelled = tree / "sub" / ".." / "project.ddd.json"
+        before = root.read_bytes()
+        assert main(["build-info", str(spelled), "-o", str(link)]) == EXIT_USAGE
+        said = capsys.readouterr().err
+        assert f"-o would write over '{link.as_posix()}', which this run reads" in said
+        assert root.read_bytes() == before
+        assert link.is_symlink()
+
+    @pytest.mark.parametrize("command", ["build-info", "schema"])
+    def test_a_description_name_is_no_target_for_a_record_or_a_schema(
+        self, command: str, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Neither reads the description it overwrites, so the name alone refuses it."""
+        write_tree(tree, self.FILES)
+        target = tree / "A.ddd.json"
+        before = target.read_bytes()
+        arguments = (
+            ["build-info", str(tree / "project.ddd.json")]
+            if command == "build-info"
+            else [
+                "schema",
+                "component",
+            ]
+        )
+        assert main([*arguments, "-o", str(target)]) == EXIT_USAGE
+        said = capsys.readouterr().err
+        assert f"-o names a description, '{target.as_posix()}'" in said
+        assert said.endswith("is not one; give it another name\n")
+        assert target.read_bytes() == before
+
+    @pytest.mark.parametrize("command", ["build-info", "schema"])
+    def test_a_description_name_is_refused_in_any_case(
+        self, command: str, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A file system that ignores case holds the description under either spelling."""
+        write_tree(tree, self.FILES)
+        target = tree / "Other.DDD.JSON"
+        arguments = (
+            ["build-info", str(tree / "project.ddd.json")]
+            if command == "build-info"
+            else [
+                "schema",
+                "component",
+            ]
+        )
+        assert main([*arguments, "-o", str(target)]) == EXIT_USAGE
+        assert f"-o names a description, '{target.as_posix()}'" in capsys.readouterr().err
+        assert not target.exists()
+
+    def test_a_build_record_naming_a_directory_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.made(tree)
+        assert main(["build-info", str(root), "-o", "."]) == EXIT_USAGE
+        assert "-o names a directory, '.'; give it a file to write" in capsys.readouterr().err
+
+    def test_a_build_record_is_written_like_a_dictionary_and_left_alone_when_unchanged(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.made(tree)
+        target = tree / "build" / "ddd-build.json"
+        assert main(["build-info", str(root), "-o", str(target)]) == EXIT_OK
+        assert capsys.readouterr().err == f"wrote       {target.as_posix()} (created)\n"
+        stamp = target.stat().st_mtime_ns - 10**10
+        os.utime(target, ns=(stamp, stamp))
+        assert main(["build-info", str(root), "-o", str(target)]) == EXIT_OK
+        assert capsys.readouterr().err == f"unchanged   {target.as_posix()}\n"
+        assert target.stat().st_mtime_ns == stamp
+        assert [path.name for path in target.parent.iterdir()] == ["ddd-build.json"]
+
+
 def test_assigning_ids_writes_one_per_producing_declaration(tree, capsys):
     write_tree(
         tree,
@@ -4097,6 +5077,162 @@ def test_assigning_ids_writes_one_per_producing_declaration(tree, capsys):
     assert re.fullmatch(OBJECT_ID_PATTERN, interface[0]["definition"]["id"])
     assert re.fullmatch(OBJECT_ID_PATTERN, interface[1]["definition"]["id"])
     assert "id" not in interface[2]["definition"], "a consumer owns no identity"
+
+
+class TestIdExpandsAPatternTheShellLeftAlone:
+    """4:I4. ``cmd`` and PowerShell hand ``components/*.ddd.json`` to the command as typed, where
+    bash expands it: ``ddd id --assign`` reads an argument that names no file but holds a pattern
+    character as a pattern, against the directory the run started in."""
+
+    @staticmethod
+    def stamped(path: Path) -> bool:
+        return '"id"' in path.read_text(encoding="utf-8")
+
+    def two_components(self, tree: Path) -> None:
+        write_tree(
+            tree,
+            {
+                f"components/{name}.ddd.json": component(name.upper(), declare("local", f"X{name}"))
+                for name in ("a", "b")
+            },
+        )
+
+    def test_it_takes_a_pattern_for_what_the_loader_does(self) -> None:
+        """The command asks the loader to expand the pattern (``expand_include``), which reads an
+        entry as one by its own three characters: the two sets are one."""
+        assert cli._PATTERN_CHARACTERS == loading._GLOB_CHARACTERS
+
+    def test_a_pattern_is_expanded_against_the_directory_the_run_started_in(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.two_components(tree)
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "components/*.ddd.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 2 ids\n"
+        assert all(self.stamped(tree / "components" / f"{name}.ddd.json") for name in "ab")
+
+    def test_it_is_read_against_where_the_run_started_not_where_the_process_is(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A plugin may change the working directory, and :func:`_fixed_paths` fixed what the
+        command line names before it did."""
+        self.two_components(tree)
+        elsewhere = tree / "elsewhere"
+        elsewhere.mkdir()
+        monkeypatch.chdir(tree)
+        monkeypatch.setattr(cli, "_started_in", lambda: tree)
+        monkeypatch.chdir(elsewhere)
+        assert main(["id", "--assign", "components/*.ddd.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 2 ids\n"
+
+    def test_the_matches_are_sorted_and_spelled_under_where_the_run_started(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``**`` is read as the loader reads it, a file of the directory itself and of a
+        directory under it alike, and the files come in the order of their POSIX spelling."""
+        names = ["z.ddd.json", "m/b.ddd.json", "a/c.ddd.json", "m/a.ddd.json", "a.ddd.json"]
+        write_tree(tree, dict.fromkeys(names, "{ not json"))
+        monkeypatch.chdir(tree)
+        reason = loaders_reason("{ not json")
+        assert main(["id", "--assign", "**/*.ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err.splitlines() == [
+            *[
+                f"{Path(name)}: not readable as json ({reason}), skipped"
+                for name in sorted(names, key=lambda name: Path(name).as_posix())
+            ],
+            "wrote 0 ids",
+        ]
+
+    def test_the_files_of_every_argument_are_stamped_in_the_order_given(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.two_components(tree)
+        write_tree(tree, {"c.ddd.json": component("C", declare("local", "Xc"))})
+        monkeypatch.chdir(tree)
+        arguments = ["id", "--assign", "components/*.ddd.json", "c.ddd.json"]
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 3 ids\n"
+
+    def test_an_absolute_pattern_is_spelled_as_it_resolves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"a.ddd.json": "{ not json"})
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", str(tree / "*.ddd.json")]) == EXIT_FINDINGS
+        reason = loaders_reason("{ not json")
+        shown = (tree / "a.ddd.json").resolve()
+        assert f"{shown}: not readable as json ({reason}), skipped\n" in capsys.readouterr().err
+
+    def test_a_file_outside_the_directory_is_spelled_as_it_resolves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"shared/a.ddd.json": "{ not json"})
+        (tree / "work").mkdir()
+        monkeypatch.chdir(tree / "work")
+        assert main(["id", "--assign", "../shared/*.ddd.json"]) == EXIT_FINDINGS
+        shown = (tree / "shared" / "a.ddd.json").resolve()
+        assert f"{shown}: not readable as json" in capsys.readouterr().err
+
+    def test_a_pattern_matching_nothing_is_reported_as_such(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.two_components(tree)
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "components/*.nothing.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err == (
+            f"{Path('components/*.nothing.json')}: matches no file, skipped\nwrote 0 ids\n"
+        )
+
+    @pytest.mark.parametrize(
+        "refusal", [OSError("denied"), ValueError("bad"), NotImplementedError("no")]
+    )
+    def test_a_pattern_pathlib_refuses_is_reported_with_its_reason(
+        self,
+        refusal: Exception,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Which patterns pathlib refuses depends on its version, so the refusal is given."""
+
+        def refusing(*arguments: object) -> list[Path]:
+            raise refusal
+
+        monkeypatch.setattr(loading, "expand_include", refusing)
+        assert main(["id", "--assign", "a*.ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err == (
+            f"a*.ddd.json: not a pattern that can be expanded ({refusal}), skipped\nwrote 0 ids\n"
+        )
+
+    def test_a_name_that_is_a_file_is_the_file_whatever_it_holds(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """As an ``includes`` entry is: a directory named ``proj [v2]`` is not a character class."""
+        write_tree(
+            tree, {"a[1].ddd.json": component("A", declare("local", "X")), "a1.ddd.json": "{"}
+        )
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "a[1].ddd.json"]) == EXIT_OK
+        assert capsys.readouterr().err == "wrote 1 id\n"
+
+    def test_a_name_that_is_a_file_is_spelled_as_typed_not_as_it_resolves(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A file a pattern found is spelled as it resolves; one the command line named is not
+        read as a pattern at all, and prints as it was typed. Made with ``symlink_to``, as the
+        link test of this file is."""
+        write_tree(tree, {"real.ddd.json": "{ not json"})
+        (tree / "a[1].ddd.json").symlink_to("real.ddd.json")
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "a[1].ddd.json"]) == EXIT_FINDINGS
+        assert capsys.readouterr().err.startswith("a[1].ddd.json: not readable as json (")
+
+    def test_a_file_that_is_not_there_is_not_taken_for_a_pattern(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(tree)
+        assert main(["id", "--assign", "missing.ddd.json"]) == EXIT_FINDINGS
+        assert "missing.ddd.json: not readable as json (" in capsys.readouterr().err
 
 
 def test_assigning_ids_twice_changes_nothing(tree):
@@ -4130,12 +5266,21 @@ def test_assigning_ids_leaves_the_rest_of_the_file_alone(tree):
     assert added[0].startswith('          "id": "')
 
 
+def loaders_reason(text: str) -> str:
+    """What the loader says of ``text`` that is not json as it reads it: the reason ``ddd id``
+    gives for a file it skips."""
+    with pytest.raises(ValueError) as refused:
+        parse_json_text(text)
+    return str(refused.value)
+
+
 def test_assigning_ids_skips_a_file_it_cannot_parse(tree, capsys):
     write_tree(tree, {"a.ddd.json": "{ not json"})
     assert main(["id", "--assign", str(tree / "a.ddd.json")]) == EXIT_FINDINGS
     assert (tree / "a.ddd.json").read_text(encoding="utf-8") == "{ not json"
     captured = capsys.readouterr().err
-    assert "not readable as json, skipped" in captured
+    reason = loaders_reason("{ not json")
+    assert f"{tree / 'a.ddd.json'}: not readable as json ({reason}), skipped" in captured
     assert "wrote 0 ids" in captured
 
 
@@ -4222,7 +5367,7 @@ def test_assigning_ids_does_not_write_over_a_file_saved_while_it_worked(tree, mo
 
     monkeypatch.setattr(identity, "unstamped", saving)
     assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
-    assert f"{path}: cannot be written, skipped" in capsys.readouterr().err
+    assert f"{path}: changed while it was being stamped, skipped" in capsys.readouterr().err
     assert path.read_bytes() == saved
     assert list(tree.glob("*" + STAGING_SUFFIX)) == []
 
@@ -4294,7 +5439,10 @@ def test_assigning_ids_refuses_a_file_the_loader_refuses(tree, capsys, spelled):
     named = [str(tree / name) for name in files]
     assert main(["id", "--assign", *named]) == EXIT_FINDINGS
     captured = capsys.readouterr().err
-    assert f"{refusing}: not readable as json, skipped" in captured
+    assert (
+        f"{refusing}: not readable as json ({loaders_reason(refusing.read_text())}), skipped"
+        in captured
+    )
     assert "wrote 2 ids" in captured
     assert refusing.read_bytes() == before
     assert '"id"' in (tree / "first.ddd.json").read_text(encoding="utf-8")
@@ -4310,7 +5458,8 @@ def test_assigning_ids_reports_a_file_the_loader_refuses_even_with_nothing_to_st
     path.write_text(stamped.replace('"volatile": false', '"volatile": false, "init": NaN'))
     before = path.read_bytes()
     assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
-    assert f"{path}: not readable as json, skipped" in capsys.readouterr().err
+    said = f"{path}: not readable as json ({loaders_reason(path.read_text())}), skipped"
+    assert said in capsys.readouterr().err
     assert path.read_bytes() == before
 
 
@@ -4602,8 +5751,12 @@ def test_the_renames_file_is_written_with_the_line_endings_ddd_always_writes(tre
 
 
 def test_assigning_ids_to_a_missing_file_says_so(tree, capsys):
-    assert main(["id", "--assign", str(tree / "missing.ddd.json")]) == EXIT_FINDINGS
-    assert "not readable as json, skipped" in capsys.readouterr().err
+    missing = tree / "missing.ddd.json"
+    with pytest.raises(OSError) as absent:
+        missing.read_bytes()
+    assert main(["id", "--assign", str(missing)]) == EXIT_FINDINGS
+    said = f"{missing}: not readable as json ({absent.value.strerror}), skipped"
+    assert said in capsys.readouterr().err
 
 
 def test_assigning_ids_skips_a_definition_without_a_name(tree, capsys):
@@ -4657,6 +5810,72 @@ class TestDisplayedPath:
         created fails on ``build``, which is above the output directory, not under it."""
         outside = tmp_path.resolve() / "build"
         assert _displayed_path(outside, outside / "gen") == outside.as_posix()
+
+    def test_a_path_is_spelled_as_typed_when_the_directory_is_created_meanwhile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The output directory is resolved as the renderer resolves the files it measures,
+        through what exists of it (24:M1): a ``-o build/gen`` another process creates while it
+        is resolved is still the directory the written path is under."""
+        monkeypatch.chdir(tmp_path)
+        written = tmp_path.resolve() / "build" / "gen" / "x.h"
+        created_while_resolved(monkeypatch, tmp_path / "build" / "gen", at=1)
+        assert _displayed_path(written, Path("build/gen")) == "build/gen/x.h"
+        assert (tmp_path / "build" / "gen").is_dir()
+
+
+class TestTheDictionaryIsWeighedAsTheArtefactsAre:
+    """``--dictionary`` is held to the files the renderer resolved, and resolved as they are
+    (24:M1): a directory created while it is resolved cannot hide a clash with an artefact."""
+
+    def test_a_dictionary_over_an_artefact_is_refused_when_the_directory_is_created_meanwhile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = tmp_path / "gen"
+        artefact = GeneratedFile(tmp_path.resolve() / "gen" / "ddd_globals.c", "x\n", "c")
+        dictionary = read_dictionary(DEMO, DiagnosticBag())
+        assert dictionary is not None
+        created_while_resolved(monkeypatch, out, at=1)
+        with pytest.raises(ValueError, match=r"would both write 'ddd_globals\.c'"):
+            _dictionary_file(dictionary.dictionary, out / "ddd_globals.c", [artefact], out)
+        assert out.is_dir()
+
+    def test_a_dictionary_named_as_the_manifest_is_refused_when_the_directory_is_created_meanwhile(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The output directory resolved as the dictionary is, through what exists of it: here it
+        is created, its own directory with it, while it is resolved."""
+        out = tmp_path / "build" / "gen"
+        dictionary = read_dictionary(DEMO, DiagnosticBag())
+        assert dictionary is not None
+        created_while_resolved(monkeypatch, out, at=2)
+        with pytest.raises(ValueError, match="the name the manifest of this run is kept under"):
+            _dictionary_file(dictionary.dictionary, out / MANIFEST_NAME, [], out)
+        assert out.is_dir()
+
+    def test_a_dictionary_a_climb_leads_to_through_a_link_is_the_one_the_run_wrote(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``--dictionary gen/missing/../inside/d.json``, ``inside`` a link to ``gen/real``, names
+        ``gen/real/d.json`` on posix, where the run writes it: weighed as written, the link left
+        standing, it passed for another file, and the record of a run that had written
+        ``real/d.json`` before had this run delete the dictionary it had just written (24:M1).
+        The writer weighed it by its spelling too, which posix cannot look up through the missing
+        part: it reported the dictionary created, and made ``gen/missing`` on its way. It is the
+        file the first run wrote, found unchanged."""
+        write_tree(tree, TestATargetThatIsALinkOrNoFile.FILES)
+        out = tree / "gen"
+        (out / "real").mkdir(parents=True)
+        directory_link(out / "inside", out / "real")
+        arguments = ["generate", "a2l", str(tree / "project.ddd.json"), "-o", str(out)]
+        arguments += ["-W", "missing-id=ignore", "--dictionary"]
+        assert main([*arguments, str(out / "real" / "d.json")]) == EXIT_OK
+        capsys.readouterr()
+        climb = out / "missing" / ".." / "inside" / "d.json"
+        assert main([*arguments, str(climb)]) == EXIT_OK
+        assert f"unchanged   {climb.as_posix()}" in capsys.readouterr().err.splitlines()
+        assert not (out / "missing").exists()
+        assert json.loads((out / "real" / "d.json").read_text(encoding="utf-8"))["name"] == "P"
 
 
 class TestWhatOneRunReads:
@@ -4769,7 +5988,15 @@ class TestGui:
         monkeypatch.setattr("ddd.gui.server.run", run)
         return seen
 
-    def test_the_options_reach_the_server(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_the_options_reach_the_server(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The project and the build directories made absolute against the directory the
+        command started in, before the server runs any plugin of the project, which may change
+        the working directory (19:M6)."""
+        (tmp_path / "build").mkdir()
+        (tmp_path / "p.ddd.json").write_text("{}", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
         seen = self.recorder(monkeypatch)
         arguments = [
             "gui",
@@ -4784,8 +6011,8 @@ class TestGui:
         ]
         assert main(arguments) == EXIT_OK
         assert seen == {
-            "project": Path("p.ddd.json"),
-            "build_directories": [Path("build")],
+            "project": tmp_path / "p.ddd.json",
+            "build_directories": [tmp_path / "build"],
             "port": 8123,
             "host": "0.0.0.0",
             "open_browser": False,
@@ -5490,11 +6717,15 @@ class TestToolFromElf:
         )
 
     def test_a_missing_module_of_ddd_is_not_blamed_on_pyelftools(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """A defect of ddd's own, reported as the unexpected failure it is, by its type and
+        never as the advice to install a library that is installed."""
         monkeypatch.setitem(sys.modules, "ddd.elf", None)
-        with pytest.raises(ModuleNotFoundError):
-            main(["tool", "from-elf", str(X86), "Cal_Gain"])
+        assert main(["tool", "from-elf", str(X86), "Cal_Gain"]) == EXIT_USAGE
+        said = capsys.readouterr().err
+        assert said.startswith("ddd: unexpected ModuleNotFoundError: ")
+        assert "pip install" not in said
 
     def test_the_toolbox_without_a_tool_is_a_usage_error_listing_the_tools(
         self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
@@ -5925,6 +7156,19 @@ class TestGenerateFromAnImage:
             "ddd: --image belongs to the a2l artefact, left out by --without\n"
         )
 
+    def test_an_address_map_given_to_a_run_without_the_a2l_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Refused before anything is read, so that only a run writing the a2l reads a map."""
+        addresses = tmp_path / "addresses.json"
+        addresses.write_text("{}", encoding="utf-8")
+        arguments = ["generate", "all", str(ADDRESS_PROJECT), "-o", str(tmp_path / "gen")]
+        arguments += ["-t", str(TEMPLATES), "--without", "a2l", "--address-map", str(addresses)]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == (
+            "ddd: --address-map belongs to the a2l artefact, left out by --without\n"
+        )
+
     @pytest.mark.parametrize(
         ("image", "said"),
         [
@@ -5958,14 +7202,20 @@ class TestGenerateFromAnImage:
             "pip install 'pyelftools>=0.32,<1'\n"
         )
 
+    @pytest.mark.parametrize("typed", ["absolute", "relative"])
     def test_a_carried_address_beyond_32_bits_is_refused_naming_the_symbol_and_the_image(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self,
+        tmp_path: Path,
+        typed: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         """A 64 bit target may place its data above 4 GB, where no ``ECU_ADDRESS`` reaches.
         ``Speed`` is moved there in a copy of the x86_64 image: its DWARF locates it with an
         expression of nine bytes, ``DW_OP_addr`` (3) and the address, which the copy rewrites. An
         image is placed where its symbol table and its sections agree with the DWARF, so the copy
-        moves Speed's symbol too, and its section grows to hold both addresses."""
+        moves Speed's symbol too, and its section grows to hold both addresses. The image is
+        named as it was typed, relative where it was (19:M6)."""
         from elftools.elf.elffile import ELFFile
         from elftools.elf.sections import SymbolTableSection
 
@@ -5991,10 +7241,14 @@ class TestGenerateFromAnImage:
         data[size_at : size_at + 8] = (0x1_0000_0000 + holder["sh_size"]).to_bytes(8, "little")
         image = tmp_path / "above.elf"
         image.write_bytes(bytes(data))
-        assert main([*self.arguments(tmp_path), "--image", str(image)]) == EXIT_USAGE
+        shown = image.as_posix()
+        if typed == "relative":
+            monkeypatch.chdir(tmp_path)
+            shown = image.name
+        assert main([*self.arguments(tmp_path), "--image", shown]) == EXIT_USAGE
         assert capsys.readouterr().err == (
-            LOAD_RELATIVE_NOTE.format(image.as_posix())
-            + f"ddd: {image.as_posix()}: address of 'Speed' is {moved}, outside the range "
+            LOAD_RELATIVE_NOTE.format(shown)
+            + f"ddd: {shown}: address of 'Speed' is {moved}, outside the range "
             f"0 .. 0xFFFFFFFF that an a2l address can hold\n"
         )
 
@@ -6360,3 +7614,965 @@ class TestAnA2lWrittenWithNoAddressSource:
         assert head[1] == "ASAP2_VERSION 1 61", "the version is no longer on the second line"
         assert (head[2] == NO_ADDRESS_SOURCE) is said
         assert NO_ADDRESS_SOURCE not in head[3:]
+
+
+class TestTheLastResort:
+    """What no clause of ``main`` names ends the run at 2, in one line naming its type, rather
+    than in a traceback under the code 1 that reads as findings. Its traceback follows the line
+    under ``DDD_TRACEBACK`` alone, and no clause before it prints one, set or not."""
+
+    @staticmethod
+    def _raising(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
+        def handler(args: argparse.Namespace) -> int:
+            raise error
+
+        monkeypatch.setattr("ddd.cli._command_schema", handler)
+
+    @pytest.fixture(params=[None, "1"], ids=["unset", "DDD_TRACEBACK"])
+    def traced(self, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Each clause before the last resort, run with ``DDD_TRACEBACK`` unset and set: no
+        traceback is any of theirs to print."""
+        if request.param is not None:
+            monkeypatch.setenv("DDD_TRACEBACK", request.param)
+
+    def test_an_unexpected_exception_is_one_line_and_a_usage_error(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._raising(monkeypatch, RuntimeError("boom"))
+        assert main(["schema", "component"]) == EXIT_USAGE
+        captured = capsys.readouterr()
+        assert captured.err == "ddd: unexpected RuntimeError: boom\n"
+        assert captured.out == ""
+
+    @pytest.mark.parametrize("value", ["1", "0", "no"])
+    def test_under_ddd_traceback_its_traceback_follows_the_line(
+        self, value: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Any value but the empty one asks for it, ``0`` and ``no`` among them."""
+        monkeypatch.setenv("DDD_TRACEBACK", value)
+        self._raising(monkeypatch, RuntimeError("boom"))
+        assert main(["schema", "component"]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert err.startswith(
+            "ddd: unexpected RuntimeError: boom\nTraceback (most recent call last):\n"
+        )
+        assert ", in handler\n" in err
+        assert err.endswith("\nRuntimeError: boom\n")
+
+    def test_an_empty_ddd_traceback_asks_for_none(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "")
+        self._raising(monkeypatch, RuntimeError("boom"))
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: unexpected RuntimeError: boom\n"
+
+    def test_the_type_is_named_when_the_message_is_empty(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._raising(monkeypatch, KeyError())
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: unexpected KeyError\n"
+
+    @pytest.mark.usefixtures("traced")
+    def test_an_interrupt_is_still_130(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._raising(monkeypatch, KeyboardInterrupt())
+        assert main(["schema", "component"]) == EXIT_INTERRUPTED
+        assert capsys.readouterr().err == "ddd: interrupted\n"
+
+    @pytest.mark.usefixtures("traced")
+    def test_a_closed_pipe_is_still_the_verdict_and_silent(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._raising(monkeypatch, BrokenPipeError(errno.EPIPE, "Broken pipe"))
+        assert main(["schema", "component"]) == EXIT_OK
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.usefixtures("traced")
+    @pytest.mark.parametrize(
+        "error",
+        [OSError("no disk"), ValueError("no value"), UnknownCheckError("unknown check 'x'")],
+    )
+    def test_an_os_error_and_a_value_error_keep_their_wording(
+        self, error: Exception, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self._raising(monkeypatch, error)
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == f"ddd: {error}\n"
+
+    @pytest.mark.usefixtures("traced")
+    def test_an_exit_is_not_swallowed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._raising(monkeypatch, SystemExit(7))
+        with pytest.raises(SystemExit) as raised:
+            main(["schema", "component"])
+        assert raised.value.code == 7
+
+
+class TestAPrintThatFailsKeepsTheFindings:
+    """What ``list``, ``dump``, ``sources`` and ``artefacts`` print to stdout after their analysis
+    can fail: a stream that refuses the write, as a full disk does under a redirect, or text it
+    cannot encode, as a lone surrogate in a description is. The findings of the run went with
+    it, though a failed run is the one whose findings its reader needs; each print now reports
+    them first (19:M16). A reader gone is no such failure: the run ends at its verdict and says
+    nothing, as a closed pipe does elsewhere."""
+
+    COMMANDS: ClassVar[dict[str, tuple[list[str], str, int]]] = {
+        "list": (["list", "{inconsistent}"], "error[", EXIT_FINDINGS),
+        "dump": (["dump", "{inconsistent}"], "error[", EXIT_FINDINGS),
+        "sources": (["sources", "{gaps}"], "error[include-empty]", EXIT_OK),
+        "artefacts": (["artefacts", "{gaps}"], "error[include-empty]", EXIT_OK),
+    }
+    """Each command, a project it reports a finding of, the finding, and the run's verdict."""
+
+    class _Full:
+        """A stdout that refuses every write."""
+
+        def write(self, text: str) -> int:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def flush(self) -> None:
+            pass
+
+    @staticmethod
+    def _arguments(command: str, tree: Path) -> list[str]:
+        """The command line of ``command`` over a project with a finding of its own."""
+        write_tree(
+            tree,
+            {
+                "gaps.ddd.json": project("P", "a.ddd.json", "none/*.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        places = {"inconsistent": str(INCONSISTENT), "gaps": str(tree / "gaps.ddd.json")}
+        return [
+            argument.format(**places)
+            for argument in TestAPrintThatFailsKeepsTheFindings.COMMANDS[command][0]
+        ]
+
+    @pytest.mark.parametrize("command", sorted(COMMANDS))
+    def test_the_findings_are_reported_before_the_failure(
+        self,
+        command: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        arguments = self._arguments(command, tree)
+        monkeypatch.setattr("sys.stdout", self._Full())
+        assert main(arguments) == EXIT_USAGE
+        err = capsys.readouterr().err
+        finding = self.COMMANDS[command][1]
+        assert err.index(finding) < err.index("ddd: [Errno 28] No space left on device")
+
+    @pytest.mark.parametrize("command", sorted(COMMANDS))
+    def test_a_reader_gone_leaves_the_verdict_and_says_nothing(
+        self,
+        command: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        arguments = self._arguments(command, tree)
+        monkeypatch.setattr("sys.stdout", TestAClosedPipe._Closed())
+        assert main(arguments) == self.COMMANDS[command][2]
+        assert capsys.readouterr().err == ""
+
+
+class TestTheStandardStreams:
+    """What ``main`` makes of the two standard streams before it reads the command line.
+
+    stdout ends each line with a line feed alone on every system (decision 9.5): on Windows a
+    carriage return came before each, so a shell reading ``ddd sources`` line by line met every
+    path with a ``\\r`` on its end, and ``ddd dump > d.json`` wrote other bytes than ``ddd dump
+    -o d.json`` (9:M13). stderr writes what it cannot encode as its escape: turned to utf-8 it
+    turned strict too, so a finding quoting a lone surrogate ended the run at 2, a codec error in
+    place of the finding (17:M3), and a usage error quoting one escaped ``main`` (19:M12).
+
+    Each stream here is a ``TextIOWrapper``, as python's own are, in a code page: the one ending
+    its lines with ``\\r\\n`` is Windows' stdout, on every leg.
+    """
+
+    @staticmethod
+    def _handed(errors: str = "strict", newline: str | None = "\r\n") -> io.TextIOWrapper:
+        """A standard stream as Windows hands a redirected one over: in its code page, and each
+        line ended with a carriage return and a line feed."""
+        return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors=errors, newline=newline)
+
+    @staticmethod
+    def _written(stream: io.TextIOWrapper) -> bytes:
+        stream.flush()
+        buffer = stream.buffer
+        assert isinstance(buffer, io.BytesIO)
+        return buffer.getvalue()
+
+    def test_stdout_ends_each_line_with_a_line_feed_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stdout = self._handed()
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["sources", str(DEMO)]) == EXIT_OK
+        written = self._written(stdout)
+        assert len(written.splitlines()) > 1
+        assert written.endswith(b".ddd.json\n")
+        assert b"\r" not in written
+
+    def test_a_dump_to_stdout_is_the_file_dump_o_writes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``ddd dump p > d.json`` archives the bytes ``ddd dump p -o d.json`` writes."""
+        target = tmp_path / "d.json"
+        assert main(["dump", str(DEMO), "-o", str(target)]) == EXIT_OK
+        stdout = self._handed()
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["dump", str(DEMO)]) == EXIT_OK
+        assert self._written(stdout) == target.read_bytes()
+
+    def test_stdout_keeps_the_errors_it_was_handed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """What stdout cannot encode stays python's to decide, as it decided it for the system:
+        what stdout carries is read by a program, which would take an escape for the text."""
+        stdout = self._handed(errors="surrogateescape")
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["schema", "component"]) == EXIT_OK
+        assert (stdout.encoding, stdout.errors) == ("utf-8", "surrogateescape")
+
+    def test_a_finding_quoting_a_lone_surrogate_is_reported_with_its_escape(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An include naming one is the most ordinary such finding: the run reports it and ends
+        at 1, where it ended at 2 on a codec error, and said nothing of the include."""
+        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
+        stderr = self._handed(errors="backslashreplace", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert "#project.includes[0]: error[file-not-found]: " in said[0]
+        assert "\\ud800.ddd.json" in said[0]
+        assert said[1:] == ["1 error"]
+
+    def test_a_usage_error_quoting_a_lone_surrogate_is_said_with_its_escape(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A byte the system's encoding cannot decode reaches ``sys.argv`` as one, on Linux, and a
+        usage error says what was typed."""
+        stderr = self._handed(errors="backslashreplace", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(DEMO), "-W", "\udcff=ignore"]) == EXIT_USAGE
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert said == ["ddd: unknown check '\\udcff'"]
+
+    def test_what_argparse_refuses_is_said_with_its_escape(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """argparse prints its own refusal of a command line, before any command runs."""
+        stderr = self._handed(errors="backslashreplace", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        with pytest.raises(SystemExit) as refused:
+            main(["checks", "\udcff"])
+        assert refused.value.code == EXIT_USAGE
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert said[-1] == "ddd: error: unrecognized arguments: \\udcff"
+
+    def test_a_stderr_handed_strict_writes_the_escape_from_the_start(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Python's own stderr writes the escape already; one a host hands over strict - a test's
+        capture is one - is made to, and before argparse prints a refusal of its own."""
+        stderr = self._handed(errors="strict", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        with pytest.raises(SystemExit) as refused:
+            main(["checks", "\udcff"])
+        assert refused.value.code == EXIT_USAGE
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert said[-1] == "ddd: error: unrecognized arguments: \\udcff"
+
+    def test_a_finding_on_a_stderr_handed_strict_is_reported_with_its_escape(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
+        stderr = self._handed(errors="strict", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert "\\ud800.ddd.json" in said[0]
+        assert said[1:] == ["1 error"]
+
+    def test_stderr_keeps_the_line_ending_it_was_handed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A line feed alone is stdout's rule (decision 9.5): stderr, which a person reads, ends
+        its lines as the system it was handed by ends them."""
+        stderr = self._handed(errors="backslashreplace")
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(DEMO), "-W", "nosuch=ignore"]) == EXIT_USAGE
+        assert self._written(stderr) == b"ddd: unknown check 'nosuch'\r\n"
+
+
+class TestTheStandardStreamsInAProcessOfTheirOwn:
+    """What only a process of its own shows: the streams python made for the system it runs on,
+    and a command line that reached ``sys.argv`` as the system handed it over."""
+
+    @staticmethod
+    def _ran(*arguments: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            [sys.executable, "-m", "ddd", *arguments],
+            capture_output=True,
+            cwd=EXAMPLES.parent,
+            env=_from_these_sources(),
+            check=False,
+        )
+
+    @pytest.mark.parametrize("command", ["sources", "dump"])
+    def test_stdout_ends_each_line_with_a_line_feed_alone(self, command: str) -> None:
+        ran = self._ran(command, str(DEMO))
+        assert ran.returncode == EXIT_OK, ran.stderr
+        assert ran.stdout.endswith(b"\n")
+        assert b"\r" not in ran.stdout
+
+    def test_a_lone_surrogate_on_the_command_line_is_said_with_its_escape(self) -> None:
+        """It ended at 1, the codec error lost with the stderr it was printed to."""
+        ran = self._ran("check", str(DEMO), "-W", "\udcff=ignore")
+        said = ran.stderr.splitlines()
+        assert (ran.returncode, said) == (EXIT_USAGE, [b"ddd: unknown check '\\udcff'"])
+
+
+class TestAFindingIsOneLine:
+    """The text report writes each control character of a finding - C0, DEL and C1, the line
+    feed and the escape that opens a terminal sequence among them - as ``\\xNN``, the rule the
+    ELF reader writes an image's names by (17:M4). A key, a unit or an include holding a line
+    feed printed one finding as two lines, the second shaped as a finding of its own, and an
+    escape sequence in one reached the terminal. The json carries the text as it is, which a
+    json string escapes already."""
+
+    FORGED = "x\nforged.ddd.json: warning[made-up]: a finding of nobody's"
+    """A key whose second line reads as a finding of its own."""
+
+    def test_a_key_holding_a_line_feed_is_one_finding_on_one_line(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
+        assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert "#component.x\\x0aforged.ddd.json: warning[made-up]: a finding of " in said[0]
+        assert said[0].endswith("(got: 1)")
+        assert "error[schema]" in said[0]
+        assert said[1:] == ["1 error"]
+
+    def test_the_json_carries_the_key_as_it_is(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
+        assert main(["check", str(tree / "c.ddd.json"), "--format", "json"]) == EXIT_FINDINGS
+        (finding,) = json.loads(capsys.readouterr().out)["diagnostics"]
+        assert finding["location"]["pointer"] == f"component.{self.FORGED}"
+
+    def test_a_unit_holding_an_escape_sequence_reaches_no_terminal(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "units.ddd.json", "a.ddd.json"),
+                "units.ddd.json": {"units": ["Nm"]},
+                "a.ddd.json": component("A", declare("local", "X", unit="N\n\x1b[7mm")),
+            },
+        )
+        arguments = ["check", str(tree / "p.ddd.json"), "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(
+            "#component.interface[0].definition.unit: error[unknown-unit]: "
+            "'N\\x0a\\x1b[7mm' is not a unit this project declares"
+        )
+        assert said[1:] == ["1 error"]
+
+    def test_an_include_holding_an_escape_sequence_reaches_no_terminal(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"p.ddd.json": project("P", "c\n\x1b[1Aup.ddd.json")})
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(
+            "#project.includes[0]: error[include-empty]: "
+            "pattern 'c\\x0a\\x1b[1Aup.ddd.json' matches no file"
+        )
+        assert said[1:] == ["1 error"]
+
+    def test_every_control_character_of_a_message_a_pointer_and_a_note_is_written_out(
+        self,
+    ) -> None:
+        """A tab, a bell, DEL and a C1 character as much as a line feed; the text around them,
+        and a character that prints, are left as they are."""
+        diagnostic = Diagnostic(
+            "schema",
+            Severity.ERROR,
+            "tab\there, bell\x07, del\x7f, csi\x9b, 25°C",
+            Location(Path("/p/a.ddd.json"), "component.k\x1b"),
+            notes=(("first\nsecond\x85", Location(Path("/p/b.ddd.json"), "x\ry")), ("\x00", None)),
+        )
+        assert diagnostic.render(Path("/p")).split("\n") == [
+            "a.ddd.json#component.k\\x1b: error[schema]: "
+            "tab\\x09here, bell\\x07, del\\x7f, csi\\x9b, 25°C",
+            "    note: b.ddd.json#x\\x0dy: first\\x0asecond\\x85",
+            "    note: \\x00",
+        ]
+        assert diagnostic.to_dict()["message"] == "tab\there, bell\x07, del\x7f, csi\x9b, 25°C"
+        assert diagnostic.to_dict()["notes"][0]["message"] == "first\nsecond\x85"
+
+
+class TestTheJsonOfARunThatStoppedEarly:
+    """``list --format json`` and ``generate --format json`` carry their keys on every exit 1
+    (9:M3): a run that read no project carries the listing's keys with nothing in them, and a
+    ``generate`` stopped before it wrote carries ``generated`` empty. A script reading
+    ``doc["variables"]`` met a ``KeyError`` on an ordinary failing run, where ``sources`` and
+    ``artefacts`` always carried theirs."""
+
+    @staticmethod
+    def _roots(tmp_path: Path) -> dict[str, Path]:
+        """A root nothing can read: one that is not there, and one that is not json."""
+        (tmp_path / "broken.ddd.json").write_text("not json", encoding="utf-8")
+        return {"gone": tmp_path / "gone.ddd.json", "broken": tmp_path / "broken.ddd.json"}
+
+    @pytest.mark.parametrize("root", ["gone", "broken"])
+    def test_list_carries_no_project_and_empty_lists(
+        self, root: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["list", str(self._roots(tmp_path)[root]), "--format", "json"]
+        assert main(arguments) == EXIT_FINDINGS
+        payload = json.loads(capsys.readouterr().out)
+        assert list(payload) == ["project", "components", "variables", "diagnostics", "summary"]
+        assert (payload["project"], payload["components"], payload["variables"]) == (None, [], [])
+        assert payload["summary"]["error"] == 1
+
+    def test_a_listing_s_keys_are_the_same_on_a_run_that_read_its_project(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The control: the keys in the order a listing carries them."""
+        assert main(["list", str(DEMO), "--format", "json"]) == EXIT_OK
+        payload = json.loads(capsys.readouterr().out)
+        assert list(payload) == ["project", "components", "variables", "diagnostics", "summary"]
+
+    @pytest.mark.parametrize("root", ["gone", "broken", "inconsistent"])
+    def test_generate_carries_nothing_generated(
+        self, root: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A project it could not read, or one whose errors stop the run before it writes."""
+        project_file = {**self._roots(tmp_path), "inconsistent": INCONSISTENT}[root]
+        target = tmp_path / "gen"
+        arguments = ["generate", "c", str(project_file), "-t", str(TEMPLATES), "-o", str(target)]
+        assert main([*arguments, "--format", "json"]) == EXIT_FINDINGS
+        payload = json.loads(capsys.readouterr().out)
+        assert list(payload) == ["diagnostics", "summary", "generated"]
+        assert payload["generated"] == []
+        assert payload["summary"]["error"] > 0
+        assert not target.exists()
+
+    def test_the_text_report_of_such_a_run_is_as_it_was(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The findings on stderr and nothing else, stdout empty."""
+        arguments = ["generate", "c", str(INCONSISTENT), "-t", str(TEMPLATES)]
+        assert main([*arguments, "-o", str(tmp_path / "gen")]) == EXIT_FINDINGS
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert re.match(r"\d+ errors?\b", captured.err.splitlines()[-1])
+        assert "wrote" not in captured.err
+
+
+class TestALineToAClosedStderr:
+    """The line a clause of ``main`` ends a run with goes to stderr, whose reader may be gone: a
+    usage error's line then escaped ``main`` as the closed pipe it met, and the run ended at 1, the
+    code of findings, where the pages promise 2; an interrupt's ended there too, not at 130, and so
+    did the last resort's. The line is given up, and the run ends at the code the clause decided:
+    a usage error and the last resort at 2, and an interrupt at 130, since what stopped it is the
+    user's own stop whatever became of the line saying so. The closed pipe, which prints none, is
+    pinned beside them in the clauses' order."""
+
+    CLAUSES: ClassVar[dict[str, tuple[BaseException, int]]] = {
+        "an interrupt": (KeyboardInterrupt(), EXIT_INTERRUPTED),
+        "a closed pipe": (BrokenPipeError(errno.EPIPE, "Broken pipe"), EXIT_OK),
+        "an unknown check": (UnknownCheckError("unknown check 'x'"), EXIT_USAGE),
+        "an OSError": (OSError("no disk"), EXIT_USAGE),
+        "a ValueError": (ValueError("no value"), EXIT_USAGE),
+        "the last resort": (RuntimeError("boom"), EXIT_USAGE),
+    }
+    """Each clause of ``main``, in its order, by what reaches it, and the code it ends at."""
+
+    @pytest.mark.parametrize("clause", sorted(CLAUSES))
+    def test_the_line_is_given_up_and_the_code_stays(
+        self, clause: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        error, code = self.CLAUSES[clause]
+        TestTheLastResort._raising(monkeypatch, error)
+        stderr = TestAClosedPipe._Closed()
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["schema", "component"]) == code
+        assert sys.stderr is stderr
+        assert capsys.readouterr().out == ""
+
+    def test_a_usage_error_after_the_analysis_ends_at_2(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An override no loaded plugin registers, refused once the project is read: the
+        findings it prints first meet the closed pipe as well."""
+        monkeypatch.setattr("sys.stderr", TestAClosedPipe._Closed())
+        arguments = ["check", str(INCONSISTENT), "-W", "nosuch/check=ignore"]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+    def test_the_last_resort_s_traceback_is_given_up_with_its_line(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        TestTheLastResort._raising(monkeypatch, RuntimeError("boom"))
+        monkeypatch.setattr("sys.stderr", TestAClosedPipe._Closed())
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+
+class TestALineWhoseMessageCannotBeRead:
+    """An exception's message is what its own ``__str__`` answers, and an exception class of a
+    plugin's may have one that raises. Read where the clause built its line, outside the guard that
+    prints it, the message raised out of ``main``, which ended in a traceback at 1, the code of
+    findings. Each clause that says an exception's message now says, beside the type, what reading
+    it raised, and ends at its own code (19:M3)."""
+
+    UNREADABLE: ClassVar[str] = "Unreadable: <its message raised LookupError>"
+    """What a line says of the exception below in place of its message."""
+
+    CLAUSES: ClassVar[dict[str, tuple[type[Exception], str]]] = {
+        "an unknown check": (UnknownCheckError, f"ddd: {UNREADABLE}"),
+        "an OSError": (OSError, f"ddd: {UNREADABLE}"),
+        "a ValueError": (ValueError, f"ddd: {UNREADABLE}"),
+        "the last resort": (RuntimeError, f"ddd: unexpected {UNREADABLE}"),
+    }
+    """Each clause whose line says an exception's message, by the class it catches, and the line
+    it says of one whose message cannot be read."""
+
+    @pytest.mark.parametrize("clause", sorted(CLAUSES))
+    def test_the_line_names_the_type_and_the_code_stays(
+        self, clause: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        caught, said = self.CLAUSES[clause]
+
+        class Unreadable(caught):
+            def __str__(self) -> str:
+                raise LookupError("no message today")
+
+        TestTheLastResort._raising(monkeypatch, Unreadable())
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == f"{said}\n"
+
+
+class TestAClausesLineIsOneLine:
+    """The line a clause of ``main`` ends a run with is one line, whatever its message holds: a
+    control character in it is written as the text report writes one, ``\\xNN`` (19:M3). The last
+    resort printed an exception's message whole, a line feed in it starting a second line the
+    pages promise none of, and an escape sequence in it reached the terminal; a usage error
+    printed what was typed the same way."""
+
+    @pytest.mark.parametrize(
+        ("error", "said"),
+        [
+            (
+                RuntimeError("two\nlines\x1b[2K"),
+                "ddd: unexpected RuntimeError: two\\x0alines\\x1b[2K",
+            ),
+            (ValueError("a tab\there, a bell\x07"), "ddd: a tab\\x09here, a bell\\x07"),
+        ],
+        ids=["the last resort", "a usage error"],
+    )
+    def test_a_control_character_of_its_message_is_written_out(
+        self,
+        error: Exception,
+        said: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        TestTheLastResort._raising(monkeypatch, error)
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == f"{said}\n"
+
+    def test_a_check_typed_with_a_line_feed_is_named_on_one_line(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", str(DEMO), "-W", "a\nb=ignore"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: unknown check 'a\\x0ab'\n"
+
+    def test_a_command_line_the_parser_refuses_is_told_in_its_words(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The parser's refusal is no clause's line: argparse prints its usage and its error
+        itself, as it writes them, a line feed typed in an argument included."""
+        with pytest.raises(SystemExit) as refused:
+            main(["checks", "a\nb"])
+        assert refused.value.code == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert err.startswith("usage: ddd ")
+        assert err.endswith("ddd: error: unrecognized arguments: a\nb\n")
+
+
+class TestAStderrClosedBeforeTheRun:
+    """A descriptor closed before the interpreter started (``ddd check p 2>&-``) leaves
+    ``sys.stderr`` at ``None``, and a ``print`` handed ``None`` writes to stdout: the line a clause
+    of ``main`` ends a run with, and a traceback under ``DDD_TRACEBACK``, landed on the stream
+    that carries the run's document. They are given up, as to a stderr whose reader is gone."""
+
+    @pytest.mark.parametrize("traced", [None, "1"], ids=["unset", "DDD_TRACEBACK"])
+    def test_the_last_resort_s_line_and_traceback_go_nowhere(
+        self,
+        traced: str | None,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        if traced is not None:
+            monkeypatch.setenv("DDD_TRACEBACK", traced)
+        TestTheLastResort._raising(monkeypatch, RuntimeError("boom"))
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+    def test_a_usage_error_s_line_goes_nowhere(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["check", str(DEMO), "-W", "nosuch=ignore"]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+    @pytest.mark.parametrize("output_format", ["text", "json"])
+    def test_a_dump_to_stdout_carries_the_dictionary_alone(
+        self,
+        output_format: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd dump p 2>&-``: the findings report followed the dictionary onto stdout, in either
+        format, where the specification promises the dictionary alone."""
+        target = tmp_path / "d.json"
+        assert main(["dump", str(INCONSISTENT), "-o", str(target)]) == EXIT_FINDINGS
+        capsys.readouterr()
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["dump", str(INCONSISTENT), "--format", output_format]) == EXIT_FINDINGS
+        assert capsys.readouterr().out == target.read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("output_format", ["text", "json"])
+    def test_a_dump_into_a_file_leaves_stdout_empty(
+        self,
+        output_format: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd dump p -o d.json 2>&-``: the report of the file written, and the findings beside
+        it, went to the stdout the specification promises empty."""
+        monkeypatch.setattr("sys.stderr", None)
+        arguments = ["dump", str(INCONSISTENT), "-o", str(tmp_path / "d.json")]
+        assert main([*arguments, "--format", output_format]) == EXIT_FINDINGS
+        assert capsys.readouterr().out == ""
+
+    def test_the_artefacts_listing_stands_alone_on_stdout(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd artefacts --plugin quiet.py 2>&-``, the plugin providing no artefact: the note
+        saying so followed the listing onto stdout, one line more for a script reading the
+        listing to take for an artefact."""
+        module = tmp_path / "ddd_quiet.py"
+        module.write_text(
+            "from ddd.plugins import Plugin" + chr(10) + "PLUGIN = Plugin(name='quiet')" + chr(10),
+            encoding="utf-8",
+        )
+        arguments = ["artefacts", "--plugin", str(module)]
+        assert main(arguments) == EXIT_OK
+        listed = capsys.readouterr()
+        assert "no artefact of its own" in listed.err
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().out == listed.out
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            pytest.param(lambda out: ["check", str(DEMO)], id="check-ok"),
+            pytest.param(lambda out: ["compare", str(DEMO), str(DEMO)], id="compare-verdict"),
+            pytest.param(lambda out: ["generate", "a2l", str(DEMO), "-o", str(out)], id="generate"),
+            pytest.param(
+                lambda out: ["build-info", str(DEMO), "-o", str(out / "ddd-build.json")],
+                id="build-info",
+            ),
+            pytest.param(
+                lambda out: ["schema", "component", "-o", str(out / "c.json")], id="schema"
+            ),
+        ],
+    )
+    def test_what_a_command_says_of_its_run_leaves_stdout_empty(
+        self,
+        arguments: Callable[[Path], list[str]],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd check p 2>&-``: the line saying the project is consistent, a comparison's
+        verdict, and the line of each file ``generate``, ``build-info -o`` and ``schema -o``
+        wrote reached stdout, which these runs leave empty."""
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(arguments(tmp_path)) == EXIT_OK
+        assert capsys.readouterr().out == ""
+
+    @pytest.mark.parametrize("command", ["cmake-dir", "templates-dir"])
+    def test_a_directory_the_installation_lacks_is_refused_off_stdout(
+        self, command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd cmake-dir 2>&-`` where the installation holds no module: the refusal reached
+        stdout, the stream a build reads the directory from."""
+        from ddd import backends
+
+        monkeypatch.setattr(cli, "cmake_module_directory", lambda: None)
+        monkeypatch.setattr(backends, "example_template_directory", lambda: None)
+        monkeypatch.setattr("sys.stderr", None)
+        assert main([command]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+
+class TestTheRenamesFileIsWrittenLikeEveryOther:
+    """``compare --renames`` goes through the writer ``dump -o`` and ``build-info -o`` use: its
+    directory is made, the file staged and left alone when it would not change (9:M9)."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    def run(self, tree: Path, target: str) -> int:
+        write_tree(tree, self.FILES)
+        arguments = ["compare", str(tree / "p.ddd.json"), str(tree / "p.ddd.json")]
+        return main([*arguments, "--renames", target, "-W", "missing-id=ignore"])
+
+    def test_the_directory_it_goes_in_is_made(self, tree: Path) -> None:
+        target = tree / "nosub" / "deeper" / "r.json"
+        assert self.run(tree, str(target)) == EXIT_OK
+        assert target.read_text(encoding="utf-8") == "[]\n"
+
+    def test_it_is_written_by_the_staged_writer(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ddd import backends
+
+        seen: list[list[GeneratedFile]] = []
+        real = backends.write
+
+        def spy(files: Any, **keywords: Any) -> Any:
+            files = list(files)
+            seen.append(files)
+            return real(files, **keywords)
+
+        monkeypatch.setattr(backends, "write", spy)
+        target = tree / "r.json"
+        assert self.run(tree, str(target)) == EXIT_OK
+        assert [[file.path for file in files] for files in seen] == [[target]]
+        assert not list(tree.glob(f"*{STAGING_SUFFIX}"))
+
+    def test_an_unchanged_file_keeps_its_mtime(self, tree: Path) -> None:
+        target = tree / "r.json"
+        assert self.run(tree, str(target)) == EXIT_OK
+        os.utime(target, ns=(1_000_000_000, 1_000_000_000))
+        assert self.run(tree, str(target)) == EXIT_OK
+        assert target.stat().st_mtime_ns == 1_000_000_000
+
+    def test_a_target_that_is_a_directory_is_refused_in_the_tools_words(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "blocked").mkdir()
+        assert self.run(tree, str(tree / "blocked")) == EXIT_USAGE
+        assert f"--renames names a directory, '{(tree / 'blocked').as_posix()}'" in (
+            capsys.readouterr().err
+        )
+
+    def test_a_target_that_cannot_be_written_is_named(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "afile").write_text("", encoding="utf-8")
+        target = tree / "afile" / "r.json"
+        assert self.run(tree, str(target)) == EXIT_USAGE
+        assert f"cannot write the --renames file '{target.as_posix()}': " in (
+            capsys.readouterr().err
+        )
+
+
+class TestOverridesWithABaselineWhenTheRootWasNotRead:
+    """``check --baseline`` holds a ``-W`` naming a plugin's check to nothing when the project
+    could not be opened: what the run has to say is that, and no plugin ran to register
+    anything (9:M10)."""
+
+    def test_a_project_that_is_not_there_is_not_blamed_for_the_command_line(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "b.ddd.json": project("B", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        arguments = ["check", str(tree / "nosuch.ddd.json"), "-W", "tag/typo=ignore"]
+        assert main(arguments) == EXIT_FINDINGS
+        alone = capsys.readouterr().err
+        assert main([*arguments, "--baseline", str(tree / "b.ddd.json")]) == EXIT_FINDINGS
+        with_baseline = capsys.readouterr().err
+        assert with_baseline == alone
+        assert "no loaded plugin registers it" not in with_baseline
+
+    def test_a_project_read_with_errors_still_holds_them_to_what_loaded(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "b.ddd.json": project("B", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+                "bad.ddd.json": project("Bad", "one.ddd.json", "two.ddd.json"),
+                "one.ddd.json": component("First", declare("output", "Y")),
+                "two.ddd.json": component("Second", declare("output", "Y")),
+            },
+        )
+        arguments = ["check", str(tree / "bad.ddd.json"), "-W", "tag/typo=ignore"]
+        arguments += ["--baseline", str(tree / "b.ddd.json")]
+        assert main(arguments) == EXIT_USAGE
+        assert "unknown check 'tag/typo': no loaded plugin registers it" in capsys.readouterr().err
+
+
+class TestAnOutputPathNamingNothing:
+    """``-o ""`` is ``Path("")``, which is the working directory: ``generate`` wrote into it and
+    exited 0 where ``dump`` refused (19:M13). Refused for every path option, at parse."""
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ["generate", "c", "p.ddd.json", "-o", "", "-t", "t"],
+            ["dump", "p.ddd.json", "-o", ""],
+            ["schema", "component", "-o", ""],
+            ["compare", "p.ddd.json", "p.ddd.json", "--renames", ""],
+            ["build-info", "p.ddd.json", "-o", ""],
+            ["gui", "-b", ""],
+            ["check", ""],
+        ],
+        ids=["generate", "dump", "schema", "renames", "build-info", "gui", "positional"],
+    )
+    def test_it_is_a_usage_error_before_anything_runs(
+        self,
+        arguments: list[str],
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.chdir(tree)
+        # Never a server: a command that reaches it would serve until interrupted.
+        monkeypatch.setattr("ddd.gui.server.run", lambda *_a, **_k: EXIT_OK)
+        with pytest.raises(SystemExit) as exited:
+            main(arguments)
+        assert exited.value.code == EXIT_USAGE
+        assert "names no path" in capsys.readouterr().err
+        assert list(tree.iterdir()) == []
+
+    def test_the_dictionary_option_of_generate_is_held_too(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tree)
+        with pytest.raises(SystemExit) as exited:
+            main(["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary", ""])
+        assert exited.value.code == EXIT_USAGE
+
+
+class TestAnOutputPathNamingADirectory:
+    """``-o sub`` and ``-o ..`` name a directory that exists: refused in the tool's words, not left
+    to the system's refusal, which Windows words as a fault of permissions (19:M13)."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    @pytest.mark.parametrize("target", ["sub", "..", "sub/..", "."])
+    @pytest.mark.parametrize("command", ["dump", "build-info", "schema"])
+    def test_it_is_refused(
+        self,
+        command: str,
+        target: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        write_tree(tree, self.FILES)
+        (tree / "sub").mkdir()
+        monkeypatch.chdir(tree)
+        arguments = {
+            "dump": ["dump", "p.ddd.json", "-o", target],
+            "build-info": ["build-info", "p.ddd.json", "-o", target],
+            "schema": ["schema", "component", "-o", target],
+        }[command]
+        assert main(arguments) == EXIT_USAGE
+        said = capsys.readouterr().err
+        assert f"-o names a directory, '{target}'; give it a file to write" in said
+        assert "denied" not in said
+
+    def test_the_dictionary_of_a_generate_is_refused_the_same(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, self.FILES)
+        (tree / "sub").mkdir()
+        monkeypatch.chdir(tree)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary", "sub"]
+        assert main(arguments) == EXIT_USAGE
+        assert "--dictionary names a directory, 'sub'" in capsys.readouterr().err
+        assert not (tree / "gen").exists()
+
+
+class TestGuiRefusesWhatItCannotServe:
+    """``-b`` naming no directory or a file, and a project naming no file, are refused before
+    anything binds, spelled as typed and with forward slashes, as ``--host`` is (R106)."""
+
+    @staticmethod
+    def recorder(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+        called: list[object] = []
+
+        def run(*arguments: object, **keywords: object) -> int:
+            called.append(arguments)
+            return EXIT_OK
+
+        monkeypatch.setattr("ddd.gui.server.run", run)
+        return called
+
+    @pytest.mark.parametrize(
+        ("arguments", "said"),
+        [
+            (["gui", "-b", "nodir"], "ddd: -b names no directory, 'nodir'\n"),
+            (["gui", "-b", "sub/nodir"], "ddd: -b names no directory, 'sub/nodir'\n"),
+            (["gui", "-b", "afile"], "ddd: -b names a file, 'afile', and not a directory\n"),
+            (["gui", "p.ddd.json"], "ddd: the project 'p.ddd.json' names no file\n"),
+            (["gui", "sub"], "ddd: the project 'sub' names no file\n"),
+        ],
+    )
+    def test_each_is_a_usage_error_and_nothing_binds(
+        self,
+        arguments: list[str],
+        said: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        (tree / "sub").mkdir()
+        (tree / "afile").write_text("", encoding="utf-8")
+        monkeypatch.chdir(tree)
+        called = self.recorder(monkeypatch)
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == said
+        assert called == []
+
+    def test_what_is_there_is_handed_on(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (tree / "build").mkdir()
+        (tree / "p.ddd.json").write_text("{}", encoding="utf-8")
+        monkeypatch.chdir(tree)
+        called = self.recorder(monkeypatch)
+        assert main(["gui", "p.ddd.json", "-b", "build"]) == EXIT_OK
+        assert len(called) == 1

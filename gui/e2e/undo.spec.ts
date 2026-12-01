@@ -181,6 +181,107 @@ test("an edit whose file was saved from outside leaves the stack, and the strip 
   await expect(page.getByRole("button", { name: /^Undo / })).toHaveCount(0);
 });
 
+test("a revision landing while an edit's preview is on its way asks it no second time, and its going is said once", async ({
+  page,
+  gui,
+}) => {
+  // The newest revision the page has read of the state, from its own answers.
+  let newest = 0;
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname !== "/api/state") return;
+    response
+      .json()
+      .then((body: { revision: number }) => {
+        newest = Math.max(newest, body.revision);
+      })
+      .catch(() => undefined);
+  });
+  // Two edits, as above: ValueA's unit settled, then the vocabulary adopted.
+  await settledAndAnalysed(page, gui);
+  await page.getByRole("button", { name: "DemoDevice" }).click();
+  await page.getByRole("link", { name: "Units" }).click();
+  const banner = page.getByRole("status").filter({ hasText: "This project has no units file" });
+  await banner.getByRole("button", { name: /^Adopt \d+ units$/ }).click();
+  const undo = page.getByRole("button", { name: "Undo the vocabulary adopted" });
+  await expect(undo).toBeVisible();
+  await expect(page.locator(".updating-status")).toHaveText(/^Wrote 2 files for the vocabulary/);
+
+  // The first preview of edit 2 held on its way; any later one answered as the server answers an
+  // edit it has taken off already, refused as no longer on top - what CI's run of the journey
+  // above met, made to happen here on purpose.
+  const release = await held(page, "/api/undo");
+  let asked = 0;
+  await page.route(
+    (url) => url.pathname === "/api/undo" && url.searchParams.get("at") === "2",
+    async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      asked += 1;
+      if (asked === 1) {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "stale", message: "edit 2 is not the one to undo any more" }),
+      });
+    },
+  );
+  try {
+    await undo.click();
+    await expect(strip(page).getByText("Reading the files…", { exact: true })).toBeVisible();
+    // Saved from outside: the revision that reads the save lands while the preview is held.
+    const before = newest;
+    const description = join(gui.directory, "demo.ddd.json");
+    writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
+    await expect.poll(() => newest, { timeout: 15_000 }).toBeGreaterThan(before);
+  } finally {
+    release();
+  }
+  // The held preview, let through, takes edit 2 off; the edit before it is offered, and the
+  // strip says once why edit 2 went - in the take-off's words alone.
+  await expect(page.getByRole("button", { name: "Undo the unit of ValueA" })).toBeVisible();
+  await expect(strip(page).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
+  await expect(strip(page).getByRole("status").locator("p")).toHaveText([
+    "demo.ddd.json changed on disk since it was written, so the vocabulary adopted can no " +
+      "longer be undone. Nothing was put back; the page shows the files as they are.",
+  ]);
+  expect(asked).toBe(1);
+});
+
+test("an edit's preview on its way while the strip is closed and opened again, a revision between, is asked once", async ({
+  page,
+  gui,
+}) => {
+  await settledAndAnalysed(page, gui);
+  // Every preview the page asks, counted as it leaves.
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/undo") asked += 1;
+  });
+  const undo = page.getByRole("button", { name: "Undo the unit of ValueA" });
+  // The first preview held on its way while the reader closes the strip, a revision lands, and the
+  // reader opens it again: the strip asks the same edit under a new key, and gets that answer.
+  const release = await held(page, "/api/undo");
+  try {
+    await undo.click();
+    await expect(strip(page).getByText("Reading the files…", { exact: true })).toBeVisible();
+    await undo.click();
+    await expect(strip(page)).toHaveCount(0);
+    await revisionLanded(page, gui);
+    await undo.click();
+    await expect(strip(page)).toBeVisible();
+  } finally {
+    release();
+  }
+  // The one answer, let through, offers the edit whole; no second request left for it.
+  await expect(strip(page).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
+  expect(asked).toBe(1);
+});
+
 test("two edits of one file saved from outside both leave the stack, each said in the strip", async ({
   page,
   gui,
@@ -254,6 +355,75 @@ test("a window behind the server names the edit it asked to preview, once anothe
   }
 });
 
+test("an edit a newer one covered, back on top once another window undoes the newer, is offered whole", async ({
+  page,
+  gui,
+}) => {
+  // The first edit, in this window: ValueA's unit settled from Controller's panel.
+  await settledAndAnalysed(page, gui);
+  const other = await page.context().newPage();
+  const analysedThere = analysedEdits(other);
+  try {
+    // A second window, its strip open on that edit, its preview held on its way while this window
+    // makes a newer edit: the preview, let through then, is refused as no longer on top.
+    await other.goto(gui.address);
+    const theirs = other.getByRole("button", { name: "Undo the unit of ValueA" });
+    await expect(theirs).toBeVisible();
+    // Whether the second window ever draws that refusal, if only for a frame: covered, it goes
+    // unsaid, and back on top it no longer holds.
+    await other.evaluate(() => {
+      const seen = window as unknown as { untrue: boolean };
+      seen.untrue = false;
+      new MutationObserver(() => {
+        if (document.body.textContent?.includes("is not the one to undo any more")) {
+          seen.untrue = true;
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const release = await held(other, "/api/undo");
+    const refused = other.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/undo" && response.status() === 409,
+    );
+    try {
+      await theirs.click();
+      const panel = page.getByRole("complementary", { name: "ValueA" });
+      await panel.getByRole("row", { name: /^limits/ }).click();
+      await panel.getByLabel("Max").fill("50");
+      await panel.getByRole("button", { name: /^Apply to/ }).click();
+      await expect(page.getByRole("button", { name: "Undo the limits of ValueA" })).toBeVisible();
+      await expect(other.getByRole("button", { name: "Undo the limits of ValueA" })).toBeVisible();
+    } finally {
+      release();
+    }
+    // Refused before the newer edit goes, so that the strip holds that refusal as it comes back.
+    await refused;
+    await expect(strip(other).getByRole("button", { name: /^Put back/ })).toBeVisible();
+    // The newer edit, the session's second, analysed in both windows before this one undoes it:
+    // the second window's strip, open on it, asks it again under the revision that analysis
+    // brings, and asked after the undo, it is refused as no longer on top.
+    await expect(page.locator(".updating-status")).toHaveText(
+      "Wrote 2 files for the limits of ValueA: controller.ddd.json, sensor_hub.ddd.json.",
+    );
+    await expect.poll(analysedThere).toBeGreaterThanOrEqual(2);
+
+    // This window undoes the newer edit: the first is back on top, and the second window offers it
+    // whole - its preview and its Put back, nothing said of a refusal no longer true.
+    await page.getByRole("button", { name: "Undo the limits of ValueA" }).click();
+    await strip(page)
+      .getByRole("button", { name: /^Put back/ })
+      .click();
+    await expect(other.getByRole("button", { name: "Undo the unit of ValueA" })).toBeVisible();
+    await expect(strip(other).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
+    await expect(strip(other).getByRole("button", { name: "Put back 1 file" })).toBeVisible();
+    await expect(strip(other).getByRole("status")).toHaveCount(0);
+    expect(await other.evaluate(() => (window as unknown as { untrue: boolean }).untrue)).toBe(
+      false,
+    );
+  } finally {
+    await other.close();
+  }
+});
+
 test("a preview refused after the strip was closed leaves nothing standing beside the name", async ({
   page,
   gui,
@@ -292,16 +462,20 @@ test("a preview refused for a file that cannot be read is read again from the st
   await settledAndAnalysed(page, gui);
   // The server refuses the preview of a file it cannot read, and keeps the edit (R22). The route
   // answers this one preview as it does, word for word: a mode does not stop a read on Windows,
-  // and a journey runs there too. Every later request goes to the server.
-  let refused = 0;
+  // and a journey runs there too. Every later request goes to the server, each preview counted.
+  let asked = 0;
   await page.route(
     (url) => url.pathname === "/api/undo",
     async (route) => {
-      if (route.request().method() !== "GET" || refused > 0) {
+      if (route.request().method() !== "GET") {
         await route.fallback();
         return;
       }
-      refused += 1;
+      asked += 1;
+      if (asked > 1) {
+        await route.fallback();
+        return;
+      }
       await route.fulfill({
         status: 409,
         contentType: "application/json",
@@ -319,12 +493,74 @@ test("a preview refused for a file that cannot be read is read again from the st
   );
   await expect(strip(page).getByRole("button", { name: /^Put back/ })).toHaveCount(0);
 
+  // A revision landing asks the server nothing while the strip holds the refusal: the files are
+  // read again when the reader asks.
+  await revisionLanded(page, gui);
+  await expect(strip(page).getByRole("button", { name: "Read the files again" })).toBeVisible();
+  expect(asked).toBe(1);
+
   // The file mended, the strip reads it again, never closed, and offers the edit whole.
   await strip(page).getByRole("button", { name: "Read the files again" }).click();
   await expect(strip(page).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
   await expect(strip(page).getByRole("status")).toHaveCount(0);
   await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
   await expect.poll(() => unitOfValueA(gui)).toBe("rpm");
+  expect(asked).toBe(2);
+});
+
+test("an edit whose Put back meets a file it cannot read is offered again until a revision lands, then read again", async ({
+  page,
+  gui,
+}) => {
+  await settledAndAnalysed(page, gui);
+  // The server refuses the Put back of a file it cannot read, and keeps the edit (R22), answered
+  // here as it is, as the preview's refusal is above. Every preview is counted: the strip asks
+  // none while it holds this refusal, which leaves it no answer kept to give an ask instead.
+  let asked = 0;
+  let refused = 0;
+  await page.route(
+    (url) => url.pathname === "/api/undo",
+    async (route) => {
+      const method = route.request().method();
+      if (method === "GET") asked += 1;
+      if (method !== "POST" || refused > 0) {
+        await route.fallback();
+        return;
+      }
+      refused += 1;
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "stale",
+          message: "controller.ddd.json can no longer be read",
+        }),
+      });
+    },
+  );
+  await page.getByRole("button", { name: "Undo the unit of ValueA" }).click();
+  await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
+  // Said beside the edit, offered again as the strip read it (R22).
+  await expect(strip(page).getByRole("status")).toHaveText(
+    "controller.ddd.json can no longer be read. Nothing was put back; the page shows the files " +
+      "as they are.",
+  );
+  await expect(strip(page).getByRole("button", { name: "Put back 1 file" })).toBeVisible();
+
+  // A revision landing asks the server nothing: what the strip read is not that revision's, and
+  // it offers to read the files again in its place.
+  await revisionLanded(page, gui);
+  await expect(strip(page).getByRole("button", { name: "Read the files again" })).toBeVisible();
+  await expect(strip(page).getByRole("button", { name: /^Put back/ })).toHaveCount(0);
+  expect(asked).toBe(1);
+
+  // Read again, the edit is offered whole, and put back.
+  await strip(page).getByRole("button", { name: "Read the files again" }).click();
+  await expect(strip(page).getByText("Puts back 1 file: controller.ddd.json")).toBeVisible();
+  await expect(strip(page).getByRole("status")).toHaveCount(0);
+  await strip(page).getByRole("button", { name: "Put back 1 file" }).click();
+  await expect.poll(() => unitOfValueA(gui)).toBe("rpm");
+  expect(asked).toBe(2);
   expect(refused).toBe(1);
 });
 
@@ -366,6 +602,32 @@ async function settledAndAnalysed(page: Page, gui: Gui): Promise<void> {
   await expect(page.locator(".updating-status")).toHaveText(
     "Wrote 1 file for the unit of ValueA: controller.ddd.json.",
   );
+}
+
+/** The last edit `page` has read an analysis of, as its own state answers say (`State.edits`, once
+ * `analysing` is over): read as the journey goes. */
+function analysedEdits(page: Page): () => number {
+  let last = 0;
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname !== "/api/state") return;
+    response
+      .json()
+      .then((body: { analysing: boolean; edits: number }) => {
+        if (!body.analysing) last = Math.max(last, body.edits);
+      })
+      .catch(() => undefined);
+  });
+  return () => last;
+}
+
+/** Saves the project's description from outside, and waits until the page has drawn the revision
+ * that reads it: the component's page asks for that revision's types in the drawing the strip would
+ * ask its own preview in, and this waits on that request's answer. */
+async function revisionLanded(page: Page, gui: Gui): Promise<void> {
+  const asked = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/types");
+  const description = join(gui.directory, "demo.ddd.json");
+  writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
+  await (await asked).response();
 }
 
 /** The unit Controller's file states for ValueA. */

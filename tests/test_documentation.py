@@ -40,6 +40,7 @@ from pydantic import BaseModel, ValidationError
 from conftest import DEMO
 from ddd import __version__
 from ddd.analysis import _MAX_LEAVES
+from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
     CodeModel,
@@ -49,7 +50,7 @@ from ddd.backends.c.model import (
     ObjectView,
 )
 from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
-from ddd.diagnostics import CHECKS, Severity
+from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
@@ -10795,6 +10796,19 @@ def test_the_command_line_page_says_which_hosts_ddd_gui_takes() -> None:
     )
 
 
+def test_the_pages_say_what_the_options_refuse_and_how_a_renames_file_is_written() -> None:
+    """9:M9, 9:M10, 19:M13 and R106: the empty path, a directory as ``-o``, ``ddd gui``'s three
+    refusals, the staged ``--renames`` file and the overrides of a baseline run whose project
+    was not read."""
+    for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
+        assert "names no path and is refused by the parser" in text
+        assert f"is refused in the tool's own words, {tick}-o names a directory{tick}" in text
+        assert f"a {tick}-b{tick} naming no directory, a {tick}-b{tick} naming a file" in text
+        assert "a build directory the first configure has not made yet is left out" in text
+        assert "its directory is made, it is staged beside its target and renamed" in text
+        assert "whose project could not be opened" in text
+
+
 class TestAMultiFileEditIsPreviewed:
     """10:I11. An edit reaching two files or more is sent marked for confirmation to a client that
     announced both capabilities, so the reader sees it first and may leave a file out, which
@@ -11850,3 +11864,1535 @@ class TestAPluginChangedUnderDddGui:
         }
         missing = [name for name, phrase in phrases.items() if phrase not in said[name]]
         assert not missing, f"no longer said of plugin-changed by {missing}"
+
+
+class TestAModelReadsBackItsOwnDump:
+    """19:I1, decision 19.2. A block reaches the dictionary as its model's dump, by alias and for a
+    round trip, and a hook reading a block from the dictionary validates that dump again: the
+    pages say how a block is dumped, that a model reads its dump back, and that a hook reading a
+    block itself reads it by alias. The worked example, which a plugin is copied from, says so
+    where it reads one."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                'A block in resolved form is its model\'s dump, `model_dump(mode="json", '
+                "by_alias=True, round_trip=True)`: validated, with its defaults filled in, keyed "
+                "by alias as the file keys it, without the model's computed fields, and with a "
+                "`Json` field written back as json text.",
+                "A hook reading a block from the dictionary validates that dump, by alias as the "
+                "loader reads the file, so a plugin's model has to read back its own dump.",
+            ),
+            ("and without the model's computed fields.",),
+        ),
+        "docs/plugins.rst": (
+            PAGES["docs/plugins.rst"],
+            (
+                "A model reads back its own dump. A block is dumped with "
+                '``model_dump(mode="json", by_alias=True, round_trip=True)``: a field with an '
+                "alias is keyed by it, as the file and the published schema key it, and "
+                "``round_trip`` leaves every ``@computed_field`` out and writes a ``Json`` field "
+                "back as json text, so that a model forbidding extra keys reads the dump of a "
+                "block as it read the block.",
+                "A hook reading a block itself - ``Entry.model_validate(block)``, as the worked "
+                "example does - reads it by alias, as the loader reads a file.",
+            ),
+            (),
+        ),
+        "examples/plugins/ddd_layout.py": (
+            (ROOT / "examples" / "plugins" / "ddd_layout.py").read_text(encoding="utf-8"),
+            (
+                "A block in the dictionary is ``Entry``'s own dump - by alias, keyed as the file "
+                "keys it - and a model reads back its own dump, so ``model_validate`` reads the "
+                "block as the loader read the file.",
+            ),
+            (),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_a_model_reads_back_its_own_dump(self, page: str) -> None:
+        text, phrases, stale = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in stale:
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+
+class TestAHookIsHandedTheSettingsTheProjectStates:
+    """19:I1. A hook over a project is handed the settings validated from the block the project
+    states, and only a comparison of an archived dictionary validates the block it carries: the
+    pages say which block each hook's settings come from, and what a model that does not read
+    back its own dump meets where its dump is read: a failure where it cannot validate the dump,
+    and where the dump validates into another value, a value nobody stated and no failure."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "The settings a hook is handed are not read back from the dictionary: each hook "
+                "over a project is handed a shallow copy of the instance the block the project "
+                "states was validated into against the plugin's project model, once, while the "
+                "files were read - the instance the dictionary's dump of them is written from, so "
+                "that a default drawn afresh is drawn once - and only a comparison whose candidate "
+                "is an archived dump validates the block the dump carries,",
+                "so that the settings of a model which does not read back its own dump fail, or "
+                "differ, only there: one that cannot validate its dump is a usage error naming the "
+                "plugin, and one whose dump validates into another value - a validator changing "
+                "what it is given and taking what it handed back - reads a value nobody stated.",
+                "A hook **should not** change its settings: a field it assigns is its own copy's, "
+                "but a value it changes in place is the instance's, seen by the hooks after it "
+                "and, in `ddd gui`, by every comparison of the revision while the revision "
+                "stands.",
+            ),
+            (
+                "handed the block the project states, validated against the plugin's project "
+                "model once",
+                "does not read back its own dump fail only there, a usage error naming the plugin",
+                "and one whose validator changes what it is given reads a value nobody stated",
+                "validated against the plugin's project model, and only a comparison",
+            ),
+        ),
+        "docs/plugins.rst": (
+            PAGES["docs/plugins.rst"],
+            (
+                "``settings``, the block the project states, validated against ``project_model`` "
+                "(built from ``{}`` when the project states none, ``None`` for a plugin without "
+                "one);",
+                "``settings``, the candidate's, from the block its project states or the one an "
+                "archived candidate carries;",
+                "Over a project, the settings a hook is handed are never read back from the "
+                "dictionary: ``settings`` is validated from the block the project states, once, "
+                "while the files are read: the dictionary's dump of the settings is written from "
+                "that instance, and every hook of the run is handed a shallow copy of it "
+                "(``model_copy()``), so a default drawn afresh at each validation - a time, a uuid "
+                "- is drawn once.",
+                "A hook should not change its settings: a field it assigns is its own copy's, but "
+                "a value it changes in place - a list it appends to - is the instance's, and the "
+                "hooks after it see the change, as does every comparison ``ddd gui`` runs over the "
+                "revision while the revision stands.",
+                "Only an archived dictionary, under ``ddd compare --plugin``, has its settings "
+                "validated from the block it carries.",
+                "A model whose dump does not read back as its block did is handed its settings "
+                "in full over a project, and fails or differs wherever its dump is read: in a "
+                "hook reading a block from the dictionary, and in the settings of an archived "
+                "dictionary.",
+                "One that cannot validate its own dump fails there, the settings of an archive a "
+                "usage error naming the plugin: one requiring a field its dump leaves out "
+                "(``Field(exclude=True)``), one with a ``strict`` enum or date, which the dump "
+                "writes as a string, one whose serializer changes the shape of a value, and one "
+                "whose validator refuses what it hands back.",
+                "One whose dump validates into another value - its validator changes what it is "
+                "given, and takes what it handed back - reads a value nobody stated, and fails "
+                "nothing.",
+            ),
+            (
+                "what it is given, a ``strict``",
+                "``settings``, the project block validated against ``project_model``",
+                "and fails wherever its dump is read",
+                "``settings``, the candidate's; ``bag``",
+                "The settings a hook is handed are never read back",
+                "``settings`` is validated from the block the project states;",
+                "one whose validator does not hand back what it is given fails nothing",
+                "and a hook that assigns to it has changed it for the hooks after it",
+            ),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_which_block_a_hook_s_settings_come_from(self, page: str) -> None:
+        text, phrases, stale = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in stale:
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+
+class TestWhatIsRedirectedAndWhatIsNot:
+    """5:I4, 9:M2. What a plugin prints while its module is imported, or while one of its models
+    validates, goes to stderr as a hook's does, and the pages say what that covers: what is
+    redirected (``sys.stdout``), what stays the plugin's to keep off standard output (a child
+    process, ``os.write(1, ...)``, ``sys.__stdout__``, on the wire of ``ddd lsp`` too), that under
+    ``dump --format json`` a hook's print shares standard error with the findings document, and
+    that the redirect binds ``sys.stdout`` for every thread while it lasts."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "The same binding holds wherever DDD runs a plugin's own code: while its module "
+                "is imported, while a block or the settings are validated against, or copied "
+                "from, one of its models, and while the schema of its models is rendered.",
+                "What is bound is `sys.stdout`, and no more:",
+                "a child process the plugin starts without capturing its output, a write to "
+                "descriptor 1 (`os.write(1, ...)`) and a write to `sys.__stdout__` still reach "
+                "standard output, inside the document, and on the wire of `ddd lsp` between two "
+                "messages, and are the plugin's to keep off it.",
+                "so it holds for every thread of the process while it lasts,",
+                "Under `ddd dump --format json` standard error carries the findings document, so "
+                "what a hook prints shares it, ahead of the document.",
+            ),
+            (),
+        ),
+        "docs/plugins.rst": (
+            PAGES["docs/plugins.rst"],
+            (
+                "and so does everything else of the plugin's that DDD runs: the module while it "
+                "is imported, so a ``print`` at the top of it, or a banner an imported library "
+                "prints, is caught; every validation against, and copy of, one of its models, so "
+                "a ``print`` in a ``@field_validator`` or a ``@model_validator`` is too; and the "
+                "rendering of their schema by ``ddd schema --plugin``.",
+                "What is redirected is ``sys.stdout``: a ``print``, and anything else that "
+                "writes to it.",
+                "a child process that inherits the descriptor",
+                "(``subprocess.run(...)`` without ``capture_output=True`` or a ``stdout=`` of "
+                "its own), a write to the descriptor itself (``os.write(1, ...)``), and a write "
+                "to the interpreter's own handle (``sys.__stdout__``).",
+                "Under ``ddd dump --format json`` the findings document goes to standard error, "
+                "as the dictionary takes standard output, so what a hook prints shares standard "
+                "error with it, ahead of the document,",
+                "``sys.stdout`` is bound for every thread of the process while the plugin's code "
+                "runs, not only the one running it,",
+            ),
+            (),
+        ),
+        "docs/editor_integration.rst": (
+            EDITOR_INTEGRATION,
+            (
+                "A plugin's ``print`` is bound to standard error, so it never lands on the "
+                "wire, but a child process of its own or a write to descriptor 1 is not, and "
+                "corrupts the stream between two messages",
+            ),
+            (),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_is_redirected_and_what_is_not(self, page: str) -> None:
+        text, phrases, stale = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in stale:
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+
+class TestWhatTheRunReadIsNeverWrittenOver:
+    """What a run's reads hold, and the commands that refuse to write over them, is on both
+    pages: the files a run read, the artefacts held to them, a dry run included, and the two
+    commands that read no description and refuse the name of one."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "a path an artefact of the run is written to is refused, as is one the run read "
+                "- a description or a plugin, the image, the address map, the a2l module "
+                "fragment or any template under the template directory, at any depth - a dry run "
+                "refusing it as a run does",
+                "`ddd generate --dictionary` and an artefact of `ddd generate` each refuse one, "
+                "as `ddd build-info -o` refuses the description it names, and `ddd schema -o` "
+                "and `ddd build-info -o` refuse any path named `*.ddd.json`",
+            ),
+        ),
+        "docs/command_line_interface.rst": (
+            COMMAND_LINE_INTERFACE,
+            (
+                "``generate --dictionary`` and an artefact of ``generate`` each refuse one, "
+                "naming it, since nothing DDD writes is ever a file it read: a description or a "
+                "plugin, the image, the address map, the a2l module fragment, any template under "
+                "``-t`` at any depth, on a dry run as well; ``build-info -o`` refuses the "
+                "description it names, and it and ``schema -o`` any path named ``*.ddd.json``",
+            ),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        text, phrases = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestAnErrorOfTheFirstStageLeavesNoDictionary:
+    """Reading and validating the files is the first stage and the analysis the second: an
+    error of the first leaves nothing analysed and nothing for ``--force`` or ``dump``
+    to write, and each page that speaks of the dictionary or of ``--force`` says so."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "A run has two stages. The first stage reads every file and validates it "
+                "against its format and the vocabularies' entries; an error there stops the "
+                "second, so that nothing is analysed, no dictionary is resolved and `--force` "
+                "has nothing to write",
+                "left as it was where there is no dictionary to write: an error of the first "
+                "stage ([section 4](#4-consistency-checks)) leaves none. Past that stage "
+                "findings do not hold the dictionary back",
+                "unless `--force` asks for the outputs anyway, which it can only where the "
+                "analysis ran: an error of the first stage ([section 4](#4-consistency-checks)) "
+                "leaves no dictionary and nothing to write",
+            ),
+            (
+                "whatever was reported",
+                "that is where the root itself could not be read",
+            ),
+        ),
+        "docs/command_line_interface.rst": (
+            COMMAND_LINE_INTERFACE,
+            (
+                "``--force`` generates in spite of the errors of the analysis; a file that "
+                "cannot be read or does not fit its format leaves no dictionary, and nothing "
+                "to generate",
+                "the presence of the file - once the files were read and validated",
+                "An error in reading or validating a file leaves no dictionary and so no file",
+                "asks for them with ``--force``, which the errors of the analysis allow and "
+                "those of reading or validating a file do not",
+            ),
+            (
+                "generates in spite of errors",
+                "Only a root that cannot be read leaves the file as it was",
+            ),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        text, phrases, stale = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in stale:
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+
+class TestEveryPageSaysWhatForceCannotWrite:
+    """``--force`` writes what the analysis resolved; no page says it generates in spite of
+    errors without saying that a file that cannot be read or checked leaves nothing to write."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
+        "README.md": (
+            README,
+            (
+                "`--force` (generate despite the errors of the analysis - the files are "
+                "written using the producing component's definition, but the command still "
+                "reports every finding and still exits `1`; a file that cannot be read or does "
+                "not fit its format leaves no dictionary, and nothing to write)",
+            ),
+            ("`--force` (generate despite errors - ",),
+        ),
+        "docs/getting_started.rst": (
+            PAGES["docs/getting_started.rst"],
+            (
+                "``--force`` generates in spite of the errors of the analysis, using the "
+                "producer's definition wherever the components disagree, and still exits with "
+                "1; a file that cannot be read or does not fit its format leaves no "
+                "dictionary, and nothing to generate",
+            ),
+            ("``--force`` generates in spite of the errors, using",),
+        ),
+        "docs/generated_artefacts.rst": (
+            PAGES["docs/generated_artefacts.rst"],
+            (
+                "``--force`` overrides that refusal where the checks ran - a file that cannot "
+                "be read or does not fit its format leaves no dictionary to hand over - for "
+                "the case where somebody needs to look at the output",
+            ),
+            ("``--force`` overrides that refusal for the case",),
+        ),
+        "docs/consistency_checks.rst": (
+            CONSISTENCY_CHECKS,
+            (
+                "unless it is told to with ``--force``, which the errors of the checks allow "
+                "and those of reading or validating a file do not:",
+                "unless ``--force`` was given and the files were read and validated, an error "
+                "of that leaving nothing to write.",
+            ),
+            ("wrote nothing, unless ``--force`` was given.",),
+        ),
+        "docs/faq.rst": (
+            PAGES["docs/faq.rst"],
+            (
+                "writes the artefacts despite the errors of the analysis and still exits with "
+                "1; a file that cannot be read or does not fit its format leaves nothing to "
+                "write",
+            ),
+            ("writes the artefacts despite the errors and still",),
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        text, phrases, stale = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in stale:
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+
+class TestARunThatRunsNoPlugin:
+    """1:I15. ``--no-plugins`` imports no plugin a description names and reports each entry naming
+    one as ``plugin-skipped``: the specification, the check reference, the plugin page and the
+    README's table of checks say what such a run does, and the parser offers it where they say."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC,
+            (
+                "A run given `--no-plugins` ([section 7](#7-tool-interface)) runs none: no module "
+                "a description names is imported, and each entry of a `plugins` list is reported "
+                "as `plugin-skipped`, a warning, at the entry "
+                "([section 4](#4-consistency-checks)), so that plugin's checks do not run and its "
+                "blocks are not validated.",
+                "A read that skipped one - each side of a comparison being a read of its own - "
+                "carries a block naming no loaded plugin into the dictionary as written rather "
+                "than reporting it as `unknown-extension`, since which plugin owns a block is "
+                "known only once the plugins are imported, and the dictionary's `plugins` names "
+                "none that was skipped.",
+                "where a plugin the run names was skipped, which checks it registers is not known, "
+                "and the override is accepted unverified;",
+                "- `plugin-skipped`: a project names a plugin ([section 3.11](#311-plugins)) that "
+                "the run did not import, as `--no-plugins` asks, so its checks did not run and its "
+                "blocks were not validated: reported once for each entry of a `plugins` list, at "
+                "the entry. A read that skipped one carries a block naming no loaded plugin into "
+                "the dictionary as written rather than reporting it as `unknown-extension`.",
+                "under `--no-plugins`, one named as a module is listed only where its name holds "
+                "no dot, since the finder imports the packages above a dotted name to locate it;",
+                "`ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` "
+                "take `--no-plugins`, which imports none of the plugins a project names and "
+                "reports each as `plugin-skipped` ([section 3.11](#311-plugins)), on both sides of "
+                "a comparison: `ddd check --baseline` applies it to the baseline as to the "
+                "project, a baseline's finding prefixed as its carried errors are and graded as "
+                "the run grades its own, and `ddd compare` refuses `--plugin` beside it as a usage "
+                "error, before anything is read; `ddd lsp` applies it to every read it makes "
+                "([section 7.2](#72-editor-integration)). `ddd generate`, `ddd artefacts` and "
+                "`ddd gui` do not take it, each running what the project names as a build does.",
+                "Given `--no-plugins`, it imports no plugin a description names at any read it "
+                "makes - a build's project, a description read to find out whether it includes an "
+                "opened file, the opened file itself - and publishes each entry naming one as "
+                "`plugin-skipped` ([section 3.11](#311-plugins)).",
+                "the server runs the plugins of every project it analyses "
+                "([section 3.11](#311-plugins)), so opening a repository is running its python, "
+                "and that is a decision the reader makes, not the extension. A server started with "
+                "`--no-plugins` runs none of them.",
+                "which beside a project candidate is a usage error, because the project names its "
+                "own, and so is it beside `--no-plugins`, which runs none on either side;",
+                "a compared dictionary recording a plugin the run has not loaded is "
+                "`missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save one the "
+                "baseline records while the candidate's read skipped a plugin, which may be that "
+                "one.",
+                "A plugin the candidate names and its read skipped (`--no-plugins`) is not "
+                "missing: a plugin's name is known once it ran, so while the candidate's read "
+                "skipped one, none is reported for a plugin the baseline records, any of them "
+                "being possibly that one, and `plugin-skipped` says that it did not run.",
+                "The one exception is `plugin-skipped`, which a run given `--no-plugins` files for "
+                "a plugin the baseline names ([section 3.11](#311-plugins)): carried and prefixed "
+                "alike, it is graded as this run grades its own findings, since that the plugin "
+                "did not run is this run's doing rather than the baseline's.",
+            ),
+        ),
+        "docs/consistency_checks.rst": (
+            CONSISTENCY_CHECKS,
+            (
+                "* - ``plugin-skipped`` - warning - a project names a :doc:`plugin <plugins>` that "
+                "the run did not import, as ``--no-plugins`` asks, so its checks did not run and "
+                "its blocks were not validated: one finding for each entry of a ``plugins`` list, "
+                "at the entry. A read that skipped one carries a block naming no loaded plugin "
+                "into the dictionary as written rather than reporting it as "
+                "``unknown-extension``.",
+                "Where a plugin the run names was skipped (``--no-plugins``), which checks it "
+                "registers is not known, and an override naming a plugin's check is accepted "
+                "unverified.",
+            ),
+        ),
+        "docs/comparing_deliveries.rst": (
+            COMPARING_DELIVERIES,
+            (
+                "``missing-plugin`` - a compared dictionary records a plugin that is not among "
+                "the candidate's, so that plugin's comparison rules did not run; while the "
+                "candidate's read skipped a plugin (``--no-plugins``), none is reported for a "
+                "plugin the baseline records, which may be the one skipped",
+                "``ddd compare`` and ``ddd check --baseline`` take ``--no-plugins``, which runs "
+                "none of the plugins a description on either side names (:doc:`plugins`): each "
+                "entry naming one is reported as ``plugin-skipped``, a baseline's under the ``in "
+                "the baseline:`` prefix, and ``ddd compare`` refuses ``--plugin`` beside it, "
+                "before anything is read.",
+                "the ``plugin-skipped`` of a run given ``--no-plugins``, carried and prefixed "
+                "alike but graded as the run grades its own findings, since that the baseline's "
+                "plugin did not run is the run's doing.",
+            ),
+        ),
+        "docs/command_line_interface.rst": (
+            COMMAND_LINE_INTERFACE,
+            (
+                "a fixed check overridden, ``--plugin`` given to ``ddd compare`` beside "
+                "``--no-plugins``, or a missing ``-t`` where the c sources are part of the run - "
+                "raised before any analysis,",
+                "holding back the checks that need the rest of the project. With "
+                "``--no-plugins`` it runs none of the plugins the project names, nor, with "
+                "``--baseline``, the baseline's.",
+                "for migrating datasets and recordings. ``--no-plugins`` runs none of the plugins "
+                "a description on either side names, and is refused beside ``--plugin``.",
+                "held back as ``check --standalone`` holds them. ``--no-plugins`` runs none of the "
+                "plugins the project names, as it does for ``check``.",
+                "``--standalone`` dumps a component on its own, as it does for ``list``, and "
+                "``--no-plugins`` runs none of the plugins the project names.",
+                "It reports its findings without letting them change its exit code. With "
+                "``--no-plugins`` it imports none of the plugins the project names, and leaves "
+                "out a plugin named by a dotted module name, since locating its file imports the "
+                "packages above it.",
+                "see :doc:`editor_integration`. ``ddd lsp --no-plugins`` runs none of the plugins "
+                "the projects name, at any read the server makes.",
+            ),
+        ),
+        "docs/plugins.rst": (
+            PAGES["docs/plugins.rst"],
+            (
+                "Under ``--no-plugins``, which imports none of them, a module named without a dot "
+                "is listed by the file the finder locates for it, and a dotted name is left out, "
+                "since locating its file imports the packages above it.",
+                "While a plugin the run names was skipped (``--no-plugins``), which checks it "
+                "registers is not known, and an override naming a plugin's check is accepted "
+                "unverified.",
+                "Only ``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, "
+                "``ddd sources`` and ``ddd compare``, both sides of a comparison alike, and on "
+                "``ddd lsp``, at every read the server makes: no module a description names is "
+                "imported, each entry naming one is reported as "
+                "``plugin-skipped``, a warning, and its blocks are carried into the dictionary as "
+                "written, neither validated nor reported as ``unknown-extension``. ``ddd "
+                "generate``, ``ddd artefacts`` and ``ddd gui`` do not take it, each running what "
+                "the project names as a build does.",
+            ),
+        ),
+        "docs/editor_integration.rst": (
+            EDITOR_INTEGRATION,
+            (
+                "Started as ``ddd lsp --no-plugins``, the server runs none of them: no plugin a "
+                "description names is imported, at any read the server makes, and each entry "
+                "naming one is drawn as ``plugin-skipped``, a warning, its checks not run and its "
+                "blocks not validated.",
+                "usage: ddd lsp [-h] [-b DIR] [--no-plugins]",
+                "--no-plugins import none of the plugins the project names, reporting each as "
+                "plugin-skipped, a warning: its checks do not run and its blocks are not "
+                "validated; at every read the server makes",
+            ),
+        ),
+        "README.md": (
+            README,
+            (
+                "| warning | `plugin-skipped` | a project names a plugin that `--no-plugins` kept "
+                "from running, so its checks did not run and its blocks were not validated |",
+            ),
+        ),
+    }
+
+    STALE: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "unless it was started with `--no-plugins`, which runs none",
+            "Where one was skipped, a block naming no loaded plugin",
+        ),
+        "docs/consistency_checks.rst": ("Where one was skipped, a block naming no loaded plugin",),
+    }
+    """What a page said of the switch before it said it as above."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_a_run_given_no_plugins_does(self, page: str) -> None:
+        text, phrases = self.SAID[page]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in self.STALE.get(page, ()):
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+    def test_the_commands_that_take_it_are_those_the_pages_name(self) -> None:
+        """Decision M7: ``ddd generate``, ``ddd artefacts`` and ``ddd gui`` run what the project
+        names, as a build does."""
+        assert commands_with("--no-plugins") == [
+            "check",
+            "compare",
+            "dump",
+            "list",
+            "lsp",
+            "sources",
+        ]
+
+    HELP: ClassVar[str] = (
+        "import none of the plugins the project names, reporting each as plugin-skipped, a "
+        "warning: its checks do not run and its blocks are not validated"
+    )
+    """What ``--help`` says of the option on every command over a project."""
+
+    @pytest.mark.parametrize("command", ["dump", "list"])
+    def test_the_help_says_what_it_does(self, command: str) -> None:
+        assert option_help(command, "--no-plugins") == self.HELP
+
+    def test_the_help_of_check_says_it_reaches_the_baseline(self) -> None:
+        assert option_help("check", "--no-plugins") == (
+            f"{self.HELP}; with --baseline, the baseline's too, reported as the baseline's"
+        )
+
+    def test_the_help_of_the_server_says_it_reaches_every_read(self) -> None:
+        assert option_help("lsp", "--no-plugins") == f"{self.HELP}; at every read the server makes"
+
+    def test_the_help_of_compare_says_it_reaches_either_side_and_not_plugin(self) -> None:
+        assert option_help("compare", "--no-plugins") == (
+            f"{self.HELP}; a description on either side runs none, the baseline's reported as "
+            "the baseline's, and --plugin is refused beside it"
+        )
+
+    def test_the_help_of_sources_says_what_it_leaves_out(self) -> None:
+        assert option_help("sources", "--no-plugins") == (
+            f"{self.HELP}; a plugin named by a dotted module name is then left out of the "
+            "listing, since locating its file imports the packages above it"
+        )
+
+
+class TestWhereAReaderMeetsThatAProjectsPluginsRun:
+    """12:M6. Naming a plugin runs its module, and a reader meets that where the README
+    describes a plugin and its editor line, and where ``ddd check --help`` is read: with the
+    switch that keeps it from happening."""
+
+    README_SAID: ClassVar[tuple[str, ...]] = (
+        "Naming a plugin runs its module: every command over a project imports each plugin the "
+        "project names, as `ddd gui` and `ddd lsp` do, so a repository's plugins are its python "
+        "running on your machine. `--no-plugins` on `check`, `list`, `dump`, `sources`, "
+        "`compare` and `lsp` imports none of them and reports each as `plugin-skipped`.",
+        "Editors that launch a server themselves - Neovim, Helix, Emacs - need only that "
+        "command, which runs the plugins a project names: for a repository not yet trusted, "
+        "start it as `ddd lsp --no-plugins`.",
+    )
+
+    def test_the_readme_says_that_a_projects_plugins_run(self) -> None:
+        said = flattened(README)
+        for phrase in self.README_SAID:
+            assert phrase in said, f"the README no longer says: {phrase!r}"
+
+    def test_the_readme_no_longer_leaves_the_editor_line_at_the_command_alone(self) -> None:
+        assert "need only that command. VS Code" not in flattened(README)
+
+    def test_the_description_of_check_says_that_a_projects_plugins_run(self) -> None:
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        description = commands.choices["check"].description
+        assert description == (
+            "Verifies the consistency of the interfaces of a project. A project's plugins run: "
+            "every module the project names is imported, unless --no-plugins is given."
+        )
+
+
+class TestTheRulesOfAMissingPluginAfterTheSwitch:
+    """1:I15. A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
+    records, and every home of the rule, the registry's summary and the README's row, the check
+    reference, the plugin page and the comparison page, says so, and none says a plugin of the
+    run was loaded where ``--no-plugins`` skipped it."""
+
+    MISSING: ClassVar[str] = (
+        "a compared dictionary records a plugin this run has not loaded, so that plugin's "
+        "comparison rules did not run; none is filed while the candidate's read skipped a plugin"
+    )
+    """The registry's wording, as ``ddd checks`` prints it."""
+
+    def test_the_registry_says_when_no_missing_plugin_is_filed(self) -> None:
+        assert CHECKS["missing-plugin"].description == self.MISSING
+
+    def test_the_readme_table_says_it_as_the_registry_does(self) -> None:
+        assert f"| warning | `missing-plugin` | {self.MISSING} |" in README
+
+    PAGES_SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "docs/consistency_checks.rst": (
+            "a compared dictionary records a plugin that is not among the candidate's, so that "
+            "plugin's comparison rules did not run, save while the candidate's read skipped a "
+            "plugin (``--no-plugins``), which may be that one.",
+        ),
+        "docs/plugins.rst": (
+            "A compared dictionary that records a plugin that is not among the candidate's is "
+            "``missing-plugin``, a warning saying that plugin's rules did not run, so that a "
+            "comparison can never silently skip one, save while the candidate's read skipped a "
+            "plugin (``--no-plugins``), which may be that one;",
+            "Unless ``--no-plugins`` skipped it, a plugin only the baseline names is one the run "
+            "did load",
+        ),
+        "SPEC.md": (
+            "Each side given as a description runs the plugins it names for its own analysis "
+            "(a run given `--no-plugins` runs none);",
+        ),
+        "docs/comparing_deliveries.rst": (
+            "A promotion of this run does not make one of them an error, and a ``-W`` that "
+            "relaxes the check relaxes it. The one exception is the ``plugin-skipped`` of a run "
+            "given ``--no-plugins``, carried and prefixed alike but graded as the run grades its "
+            "own findings, since that the baseline's plugin did not run is the run's doing.",
+        ),
+        "docs/command_line_interface.rst": (
+            "``--no-plugins`` runs none of the plugins the project names.",
+            "With ``--no-plugins`` it imports none of the plugins the project names, and leaves "
+            "out a plugin named by a dotted module name",
+        ),
+    }
+
+    STALE: ClassVar[dict[str, tuple[str, ...]]] = {
+        "docs/consistency_checks.rst": (
+            "a compared dictionary records a plugin that is not among the candidate's, so that "
+            "plugin's comparison rules did not run. Once per plugin",
+        ),
+        "docs/plugins.rst": ("A plugin only the baseline names is one the run did load",),
+        "docs/comparing_deliveries.rst": (
+            "Beside them is carried the ``plugin-skipped``",
+            "the run's doing. A candidate given as a description",
+        ),
+        "docs/command_line_interface.rst": ("runs none of its plugins", "it imports none of them"),
+    }
+    """What a page said before it said it as above."""
+
+    @pytest.mark.parametrize("page", sorted(PAGES_SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(PAGES[page] if page != "SPEC.md" else SPEC)
+        for phrase in self.PAGES_SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        for phrase in self.STALE.get(page, ()):
+            assert phrase not in said, f"{page} still says: {phrase!r}"
+
+
+class TestWhatAClosedPipeEndsARunAt:
+    """19:I3 and 9:M1. A reader that stops reading takes nothing of the verdict with it, and a
+    standard error that loses its reader is never 0: SPEC 7 and the command line page say so, of
+    a reader gone before the first line too, and neither says any longer that a closed pipe ends
+    every run at 0."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A closed pipe is not this run's error, and it changes no verdict either: a reader of "
+            "the tool's standard output that stops reading - `ddd schema component | head -1` - "
+            "or is gone before the first line ends the run at the code it would have ended at had "
+            "the reader read on, so that a check of a project with errors still fails under `set "
+            "-o pipefail` however early its reader stopped, and a command with no verdict to keep "
+            "- `schema`, `checks`, `cmake-dir`, `--version` and `--help` among them - ends at 0.",
+            "A standard error whose reader has gone by the time the run writes its report there "
+            "is never 0, since that report was not made: the run ends at 1 where it would have, "
+            "and at 2 otherwise.",
+        ),
+        "docs/command_line_interface.rst": (
+            "A run that found no error ends at ``2`` as well when the report it owed on standard "
+            "error could not be written there, its reader gone (below).",
+            "A reader that stops reading is not an error either, and it takes nothing of the "
+            "verdict with it.",
+            "Whether the reader of standard output stops early - ``ddd check project.ddd.json "
+            "--format json | head -1`` - or is gone before the first line, the run ends at the "
+            "code it would have ended at had the reader read on: ``1`` for a project with errors, "
+            "so that a gate under ``set -o pipefail`` still fails it however early its reader "
+            "stopped, and ``0`` for a clean one and for a command with no verdict to keep, such as "
+            "``ddd schema component | head -1``.",
+            "A standard error whose reader has gone by the time the run writes its report there "
+            "is never ``0``, since that report was not made: the run ends at ``1`` where it would "
+            "have, and at ``2`` otherwise.",
+            "Windows reports a pipe nobody reads any more as an invalid argument, and the run "
+            "reads it there as the closed pipe it is.",
+        ),
+    }
+
+    STALE: ClassVar[dict[str, str]] = {
+        "SPEC.md": "ends the run at 0 and in silence",
+        "docs/command_line_interface.rst": "ends at ``0`` and in silence",
+    }
+    """What each said before: a closed pipe ended every run at 0."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_a_closed_pipe_ends_a_run_at(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"
+
+
+class TestWhatAPluginHandsBackIsStated:
+    """What the loader and the hooks refuse of what a plugin hands back is said where a plugin's
+    author reads it: the specification, the plugin page and, for the code the run ends at, the
+    command line page."""
+
+    STATED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "a name ending in a newline matching none",
+            "whatever it raises but the user's own interrupt",
+            "a `.py` path the system refuses to resolve, one holding a NUL for instance",
+            "The bag holds a finding to its shape where it is added",
+            "whose `path` is a `Path`, whose `pointer` is a string and whose `line` and `column` "
+            "are integers or `None`",
+            "A `check` or `compare` hook returns nothing",
+            "What the bag's `add` hands back is the one thing it may return",
+            "a finding the bag never recorded is still refused",
+            "An `Exception` that no command reports in words ends the run at 2 with one line, "
+            "`ddd: unexpected` and its type, followed by its traceback under `DDD_TRACEBACK` "
+            "alone ([section 3.11](#311-plugins)), rather than at 1",
+            "that cannot be found, or by a path the system refuses to resolve",
+            "or raises when its `PLUGIN` is read",
+            "`[a-z][a-z0-9]*(-[a-z0-9]+)*`, as a whole",
+            "The `name` and the `generate` of the backend a hook returns are read once",
+            "The files of a plugin's backend are recorded in the manifest of the output directory "
+            "([section 5](#5-generated-artefacts)) under the plugin's name, whatever name the "
+            "backend gives itself",
+        ),
+        "docs/plugins.rst": (
+            "A finding is held to its shape where the bag takes it",
+            "nor is a ``Location`` whose ``path`` is a string",
+            "A ``check`` or ``compare`` hook returns nothing",
+            "What ``add`` hands back is the one thing a hook may return",
+            "a finding the bag never recorded, made by hand or filed in another bag, is still "
+            "refused",
+            "a module-level ``__getattr__`` that raises",
+            "is ``plugin-not-found``, as a path to nothing is",
+            "a name ending in a newline is refused",
+            "An ``Exception`` that no command reports in words ends ``ddd`` at exit code ``2`` "
+            "with one line, ``ddd: unexpected`` and the type, rather than at ``1``",
+            "The ``name`` and the ``generate`` of the backend a ``backend`` hook returns are read "
+            "once",
+            "recorded in the output directory's manifest under the plugin's name, the one "
+            "``ddd generate`` takes, whatever its backend's own ``name`` says",
+        ),
+        "docs/command_line_interface.rst": (
+            "raised an ``Exception`` no command reports in words ends at ``2`` too, with one line, "
+            "``ddd: unexpected`` and the type of the exception, followed by its traceback where "
+            "``DDD_TRACEBACK`` is set (see :doc:`plugins`), rather than at ``1``",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(STATED))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.STATED[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestStandaloneHoldsBackAPluginsCheckToo:
+    """``--standalone`` holds back a registered check that needs every component, a plugin's
+    included (9:M12), and the pages that name what it holds back say so."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "and each check a plugin registers as needing every component "
+            "(`needs_every_component`, [section 3.11](#311-plugins)), are the checks held back "
+            "by `--standalone`",
+            "A plugin's check is held back whether or not its severity can be changed; a `-W` "
+            "naming one whose severity can be changed, on the same run, as one naming a built-in "
+            "check does, asks for it back, and one whose severity cannot be changed is held back "
+            "all the same.",
+            "and every plugin check registered as needing one ([section 4](#4-consistency-checks))",
+            "and a plugin's check registered as needing one, held back",
+        ),
+        "docs/consistency_checks.rst": (
+            "A check a plugin registers with ``needs_every_component`` is held back with them "
+            "(see :doc:`plugins`).",
+        ),
+        "docs/editor_integration.rst": (
+            "A plugin's check that declares it needs every component is held back with them.",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestCheckInfosFlagsAreStated:
+    """What ``overridable``, ``needs_every_component`` and ``comparison`` do for a plugin's
+    check is said on the plugin page (9:M12), and the registry's line for ``missing-producer``
+    says that a comparison files it as well."""
+
+    SAID: ClassVar[tuple[str, ...]] = (
+        "A ``CheckInfo`` is an identifier, a default severity and a description, then three flags",
+        "A check declared with ``overridable=False`` is reported at its default severity "
+        "whatever a ``-W`` says of it",
+        "``--strict`` still reports a fixed warning as an error",
+        "marks a check that reaches the wrong answer when it is not shown every component of a "
+        "project",
+        "A ``-W`` naming it on the same run asks for it back, and one declared "
+        "``overridable=False`` is held back all the same",
+        "marks a check that grades a difference between two deliveries, which a plugin's "
+        "``compare`` hook files, rather than one project",
+    )
+
+    def test_the_plugin_page_says_what_each_flag_does(self) -> None:
+        said = flattened(PAGES["docs/plugins.rst"])
+        for phrase in self.SAID:
+            assert phrase in said, f"docs/plugins.rst no longer says: {phrase!r}"
+
+    def test_a_fixed_plugin_check_is_what_the_page_says(self) -> None:
+        """The two sentences on ``overridable``, as the policy holds them."""
+        info = CheckInfo("p/c", Severity.WARNING, "d", overridable=False)
+        assert SeverityPolicy.from_strings(["p/c=ignore"]).resolve("p/c", info) is Severity.WARNING
+        assert SeverityPolicy(strict=True).resolve("p/c", info) is Severity.ERROR
+
+    def test_the_registry_says_a_comparison_files_missing_producer_too(self) -> None:
+        said = CHECKS["missing-producer"].description
+        assert said.startswith("an input variable is written by nobody, which a comparison also")
+        assert (
+            "an object whose producer the candidate lost while a component still reads it" in said
+        )
+
+
+class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
+    """A hook whose return is a list of the findings ``add`` gave it has filed them, and is
+    refused as any value but ``None`` is: the specification and the plugin page said that such a
+    hook ran none of what it was written to run, which is true of a generator and of an ``async``
+    hook."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "One that returns a generator, or the coroutine of an `async` hook, ran none of what "
+            "it was written to run, and one that returns its findings rather than filing them "
+            "reported none of them",
+            "as is any other value a hook returns, among them a list of what `add` handed back, "
+            "though the findings in it were filed and are reported",
+        ),
+        "docs/plugins.rst": (
+            "calling either only makes the generator or the coroutine - and one that hands its "
+            "findings back instead of filing them reports none of them",
+            "as is any other value a hook returns, among them a list of what ``add`` handed back, "
+            "though the findings in it were filed and are reported",
+        ),
+    }
+
+    STALE: ClassVar[dict[str, str]] = {
+        "SPEC.md": "one that returns its findings, a generator or the coroutine of an `async` hook "
+        "ran none of what it was written to run",
+        "docs/plugins.rst": "calling any of them only makes the list, the generator or the "
+        "coroutine",
+    }
+    """What each said before, of a list that is a hook's findings as of a generator."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_such_a_hook_ran(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+        assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"
+
+
+class TestAPluginsFailureIsSaidWithItsLine:
+    """A failure of a plugin's own code says the type of what it raised, its message and the last
+    line of the plugin's code it ran, where it said the message alone (19:M4): the specification
+    and the plugin page say what the line holds, and what it holds where none of that code ran."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A failure of a plugin's own code, at its import, in a hook or in one of its models, "
+            "is said as what the plugin was doing, where it failed and what it raised",
+            "Where is the last line of a plugin's own code the failure passed through - a module "
+            "loaded as a plugin, or a module of the package one is",
+            "where none of that code ran, as for a `SyntaxError` found before the module runs or a "
+            "hook that is another module's function, the line says what alone, and a "
+            "`SyntaxError` names its own file and line",
+            "What is the type of what was raised and its message, the type alone for an empty one, "
+            "and the code an exit carries",
+        ),
+        "docs/plugins.rst": (
+            "A failure of the plugin's own code - at its import, in a hook or in one of its "
+            "models - says where it failed and what it raised",
+            "Where is the last line of a plugin's own code the failure passed through, a module "
+            "loaded as a plugin or any module of the package one is",
+            "Where none of that code ran - a ``SyntaxError``, found before the module runs, or a "
+            "hook that is another module's function - the line says what alone, and a "
+            "``SyntaxError`` names its own file and line",
+            "What is the type of the exception and its message, the type alone for an empty one",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_the_line_holds(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestDddTracebackIsStated:
+    """``DDD_TRACEBACK`` prints the traceback of a plugin's failure, and of the last resort's
+    exception (decision 19.5): the specification and the plugin page say what sets it, what it
+    prints and where, and that the two servers print none."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Under `DDD_TRACEBACK`, set to any value but the empty one, a command prints the "
+            "traceback of each such failure on standard error at the end of its run, after the "
+            "line or the finding that reports it",
+            "`ddd lsp` and `ddd gui`, which report for as long as they run, print none",
+        ),
+        "docs/plugins.rst": (
+            "Set ``DDD_TRACEBACK`` to any value but the empty one, and a command prints the "
+            "traceback of each failure of a plugin's code on standard error, at the end of its "
+            "run, after the line or the finding that reports it",
+            "and so it does of the ``Exception`` behind a ``ddd: unexpected`` line",
+            "``ddd lsp`` and ``ddd gui``, which report for as long as they run, print none",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_it_prints(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestAPluginsImportIsSharedByTheThreadsThatMeetIt:
+    """A plugin file two threads meet at once is imported once, the second waiting for the
+    first's import (19:M7): the specification and the plugin page say so beside the import once
+    per process."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "A thread meeting a module while another imports it waits for that import to "
+        "end, so that it is handed the whole module, never one half run",
+        "docs/plugins.rst": "it is imported once per process, the threads that meet it meanwhile "
+        "waiting for that import and handed the whole module, and reused across every project",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_the_threads_share_one_import(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestTwoGenerateRunsAtOnceAreSaidUnsupported:
+    """Two ``generate`` runs into one directory at once are not supported (decision 19.4,
+    19:M11): whatever artefacts each writes, they share the manifest and its stage. The
+    specification and the page of the generated artefacts say so beside what they say of two runs
+    sharing a directory, and that the cmake module never starts its two runs at once."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Two `generate` runs into one directory at once are not supported, even of artefacts "
+            "that share no file",
+            "they share the manifest, which each may read before the other has written it, and "
+            "its stage, which both write under one name, so one of the two can fail, and the "
+            "record left behind can name the files of one run alone",
+            "The CMake module never starts its two runs at once: the A2L's step after the link "
+            "waits for the image",
+        ),
+        "docs/generated_artefacts.rst": (
+            "Two runs into one directory at once are not supported, even of artefacts that share "
+            "no file - ``ddd generate c`` and ``ddd generate a2l``, say, started together: they "
+            "share the manifest",
+            "they share the manifest, which each may read before the other has written it, and "
+            "its stage, which both write under one name, so one of the two can fail, and the "
+            "manifest left behind can name the files of one run alone",
+            "The cmake module never starts its two runs at once: the a2l's step after the link "
+            "waits for the image",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_two_runs_at_once_are_not_supported(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhatStandsAtATargetIsSaid:
+    """The writer follows a symbolic link at a target and writes the file it names, the link
+    kept, keeps the mode and the owner of a file that is there, and writes through a target that
+    is no regular file (19:M9, decision 19.3): the specification, the page of the generated
+    artefacts and the reference row of ``dump -o`` say so, and which commands write that way;
+    that a directory at a target refuses the write; and that what a run wrote through stays
+    written, beside a file it renamed over another, when a later file fails - in SPEC 5 too."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A target that is a symbolic link is followed: the file it names is the one written, "
+            "staged beside it and renamed onto it, and the link stays a link",
+            "A file that is there keeps its mode, and its owner and group where the run may give "
+            "them; on Windows a read-only one refuses the rename onto it, and the run fails "
+            "naming it",
+            "A target that is no regular file - a fifo, or a device such as `/dev/null` or "
+            "`NUL` - is written through, with no stage and no rename, and reported `updated`",
+            "A directory where a file is to go is no file to write through: the write is refused "
+            "at once, and the run stops there with an error naming it",
+            "These rules hold of every file written the way `generate` writes an artefact: its "
+            "`--dictionary`, and `ddd dump -o`, `ddd build-info -o` and `ddd tool from-elf -o`",
+            "except one this run had already renamed over a file that existed before it, which "
+            "keeps its new content, and a fifo or a device it had already written through, which "
+            "keeps what reached it",
+            "so a run that fails before its manifest is in place records nothing, removes no file "
+            "before every artefact is in place, and of what it wrote keeps only what a failure "
+            "cannot take back ([section 7](#7-tool-interface)): a file it had renamed over one "
+            "that existed, and a fifo or a device it had written through",
+        ),
+        "docs/generated_artefacts.rst": (
+            "A target that is a symbolic link is followed: the file it names is the one written, "
+            "staged beside it and renamed onto it, so that the link stays a link",
+            "A file that is there keeps its mode, and its owner and group where the run may give "
+            "them",
+            "a file kept read-only stays read-only, and one kept from all but its group stays so",
+            "On Windows a read-only file refuses the rename onto it, and the run fails naming it",
+            "A target that is no regular file - a fifo, or a device such as ``/dev/null`` or "
+            "``NUL`` - is written through, with no stage and no rename",
+            "it is reported ``updated``, what it held being nothing a run reads",
+            "A directory where a file is to go is no file to write through: the write is refused "
+            "at once, with nothing tried again, and the run stops there with an error naming it",
+            "except one the run had already renamed over a file that existed before it, which "
+            "keeps its new content, and a fifo or a device it had already written through, which "
+            "keeps what reached it",
+            "All of this holds of every file written the way an artefact is: the ``--dictionary`` "
+            "of a run, and what ``ddd dump -o``, ``ddd build-info -o`` and "
+            "``ddd tool from-elf -o`` write",
+        ),
+        "docs/command_line_interface.rst": (
+            "A file there keeps its mode, and its owner where the run may give it",
+            "a symbolic link there is followed, the file it names written and the link kept, and "
+            "a fifo or a device such as ``/dev/null`` is written through",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_a_target_is_written_as(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestAPathOfTheCommandLineIsSaidFixedBeforeAnyPlugin:
+    """A relative path on the command line is made absolute against the directory the command
+    started in before any plugin is imported, so that a plugin changing the working directory
+    moves none (19:M6): the specification and the command line reference say so, which lines
+    keep a path as it was typed, that a message about a file that could not be used may name it
+    in full, and the one command that reads its relative paths otherwise."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A relative path on the command line names a file in the directory the command was "
+            "started in, and is made absolute before any plugin is imported",
+            "a plugin that changes the working directory, at its import or in a hook, moves no "
+            "path the run reads or writes, a later `--plugin` included, nor the directory the "
+            "text report spells the findings' paths against",
+            "The lines DDD writes itself about such a path keep it as it was typed: a file "
+            "written, updated or removed, a path refused, the deliveries a comparison weighed",
+            "A message that a file named on the command line could not be read, or is not what it "
+            "should be, may also name that file in full, by its absolute path, beside the spelling "
+            "typed or in place of it",
+            "`ddd lsp` takes a relative `-b` against each workspace folder instead",
+        ),
+        "docs/command_line_interface.rst": (
+            "A relative path on the command line names a file in the directory the command was "
+            "started in, and DDD makes it absolute before it imports any plugin",
+            "a plugin that changes the working directory - at its import, or in a hook - moves "
+            "no path the run reads or writes, a later ``--plugin`` among them, nor the directory "
+            "the findings are spelled against",
+            "What DDD itself says of such a path keeps it as it was typed: a file written, "
+            "updated or removed, a path refused, the two deliveries a comparison weighed",
+            "A message that a file named on the command line could not be read, or is not what it "
+            "should be, may also name the file in full, by its absolute path, beside the spelling "
+            "typed or in place of it",
+            "``ddd lsp`` reads a relative ``-b`` against each workspace folder instead",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_where_a_relative_path_is_read(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhatTheRecordHoldsIsSaid:
+    """The manifest records a digest of the bytes each file was written with, and a run takes back
+    a recorded file only while it holds them: one that holds others, or cannot be read, is left
+    in place, named in a note that says what is known, and recorded no longer, and a record of
+    format 1, which holds no digests, has none of its files taken back (1:M5); a file the record
+    names that is, under another spelling, one the run writes is not taken back either (19:M10).
+    The specification, the page of the generated artefacts, the command line reference and the
+    README say so, and the json status naming a file left in place is listed beside the others."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "It records the files it wrote there, the artefact each of them came from and a "
+            "SHA-256 of the bytes written, in a manifest named `.ddd-manifest.json`",
+            "a file the manifest does not name is left alone, whatever it looks like",
+            "and so is a file it names that no longer holds the bytes recorded for it - edited or "
+            "replaced by hand, or renamed into place by a run that then failed - or that cannot be "
+            "read, which the run leaves in place, names in a note, and records no longer, so that "
+            "no later run takes it back",
+            "A manifest of `format` 1, which a DDD before this one wrote without digests, names "
+            "files the run has no bytes to weigh against: it removes none of them either, and "
+            "records what it wrote",
+            "`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last "
+            "two being files an earlier run wrote that this one no longer writes, `removed` taken "
+            "away and `kept` left in place because it no longer holds the bytes recorded for it, "
+            "or cannot be read, which the text report names in a note",
+        ),
+        "docs/generated_artefacts.rst": (
+            "The manifest also records a digest of the bytes each file was written with, and a "
+            "file it names that no longer holds those bytes - edited or replaced by hand, or "
+            "renamed into place by a run that then failed - or that cannot be read is not taken "
+            "back either: the run leaves it in place, says so in a note, and records it no longer, "
+            "so that no later run takes it back",
+            "note: 'build/gen/EventLogger.h' does not hold the bytes ddd recorded for it, or "
+            "cannot be read: it is left in place, and no longer recorded",
+            "one entry per file, naming the artefact that wrote it and the SHA-256 of the bytes "
+            "written, or found there unchanged",
+            "A manifest of ``format`` 1, which a DDD before this one kept without digests, is read "
+            "for its names alone: the run removes none of its files either, having no bytes to "
+            "weigh them against, and records what it wrote",
+        ),
+        "docs/command_line_interface.rst": (
+            "``removed`` - or ``kept``, where that file no longer holds the bytes recorded for it, "
+            "or cannot be read, and the run leaves it in place, which the text report says in a "
+            "note",
+        ),
+        "README.md": (
+            "it records its own files in `.ddd-manifest.json` beside them, with a digest of what "
+            "it wrote",
+            "nothing the tool did not write is ever touched, nor a recorded file that no longer "
+            "holds the bytes recorded for it, or cannot be read, which a note names instead",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_the_record_holds(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    SPELLINGS: ClassVar[dict[str, str]] = {
+        "SPEC.md": "A recorded file is weighed by what it is on the disk, not by its spelling "
+        "alone: one that is, under another name, a file the run writes - a disk that does not tell "
+        "case apart names one file both `Sensor.h` and `SENSOR.h` - is no file the run no longer "
+        "writes, and stays",
+        "docs/generated_artefacts.rst": "A recorded file is weighed by what it is on the disk "
+        "rather than by its spelling alone: a disk that does not tell case apart names one file "
+        "both ``Sensor.h`` and ``SENSOR.h``, and a run that writes it under one name does not "
+        "take it back under the other",
+    }
+    """A file the record names under one spelling and the run writes under another is one file,
+    and stays (19:M10)."""
+
+    @pytest.mark.parametrize("page", sorted(SPELLINGS))
+    def test_the_page_says_a_second_spelling_is_one_file(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SPELLINGS[page] in said, f"{page} no longer says: {self.SPELLINGS[page]!r}"
+
+    def test_the_manifest_shown_is_of_the_format_written(self) -> None:
+        """The page shows the document a run writes, in the format this version writes."""
+        page = PAGES["docs/generated_artefacts.rst"]
+        assert f'"format": {MANIFEST_FORMAT},' in page
+        assert '"format": 1,' not in page
+
+
+class TestWhatAStageIsIsSaid:
+    """A stage's name is DDD's own: what a killed run left there - a regular file or a link - is
+    taken away before the stage is made afresh, the link never followed, and nothing is written
+    through what stands there (19:M9, 19:M15). The specification and the page of the generated
+    artefacts say so beside the stage they describe."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "A stage is named after its target and `.ddd-staging`, a name only DDD gives a file, "
+            "and made afresh: a regular file there - the stage of a run killed before it was done "
+            "- or a symbolic link is taken away first, the link never followed, and whatever else "
+            "stands at that name fails the run at once, naming the artefact",
+        ),
+        "docs/generated_artefacts.rst": (
+            "so that a staging file a crashed run left behind is taken away rather than "
+            "accumulated",
+            "Since the name is DDD's own, what stands there is looked at first: a regular file or "
+            "a symbolic link there is taken away, the link never followed, and the stage is made "
+            "afresh, so that nothing is ever written through it; whatever else stands at that name "
+            "- a directory - fails the run at once, naming the artefact",
+        ),
+    }
+
+    SWEPT: ClassVar[dict[str, str]] = {
+        "SPEC.md": "Once its manifest is in place, a run that writes also takes away the stage "
+        "([section 7](#7-tool-interface)) a run killed before it was done left beside a file the "
+        "last manifest or the new one names, or beside the manifest itself. A run that fails "
+        "before then takes away no such stage but the one at the name of a stage it makes itself, "
+        "which every run that stages a file takes away first; a dry run takes none away",
+        "docs/generated_artefacts.rst": "Once its manifest is in place, a run that writes also "
+        "takes away the staging file a run killed before it was done left beside a file the "
+        "manifest names, or beside the manifest itself: such a file is DDD's by its name, and a "
+        "run that no longer writes the file beside it would otherwise never reach it. A run that "
+        "fails before then takes away no such file but the one at the name of a stage it makes "
+        "itself, which every run that stages a file takes away first; a dry run takes none away",
+    }
+    """A run that writes takes away, once it is whole, the stage a killed run left beside a
+    recorded file; a run that fails before then takes away only what stood at the names of the
+    stages it made, and a dry run nothing (19:M15's second half)."""
+
+    BY_ITS_NAME: ClassVar[str] = (
+        "Only files the tool itself wrote are ever removed: a file the manifest does not name is "
+        "left alone, whatever it looks like - but for the stage of a run, a file DDD itself wrote "
+        "under a name only DDD gives a file ([section 7](#7-tool-interface)) - and so is a file it "
+        "names"
+    )
+    """SPEC 5's rule of what a run removes makes room for the stage the sweep takes away, which
+    the manifest names nowhere (19:M15), as the page's sentence on the sweep does."""
+
+    def test_the_specification_s_rule_makes_room_for_a_stage(self) -> None:
+        assert self.BY_ITS_NAME in flattened(SPEC), f"SPEC.md no longer says: {self.BY_ITS_NAME!r}"
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_stands_at_a_stage_s_name(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    @pytest.mark.parametrize("page", sorted(SWEPT))
+    def test_the_page_says_what_a_run_takes_away_beside_a_recorded_file(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SWEPT[page] in said, f"{page} no longer says: {self.SWEPT[page]!r}"
+
+
+class TestARunWhoseRecordIsInPlaceIsSaidWhole:
+    """The record is renamed last of all, so a run whose record is in place is whole: an interrupt
+    arriving then takes nothing back, and the run still ends as interrupted (19:M15). The
+    specification and the page of the generated artefacts say so beside what a run that fails
+    before then records."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "so a run that fails before its manifest is in place records nothing",
+            "Once the manifest's rename is made the run is whole: an interrupt arriving then "
+            "leaves the manifest and the files in place, though the run still ends as interrupted",
+        ),
+        "docs/generated_artefacts.rst": (
+            "so a run that fails before its manifest is in place leaves the previous record "
+            "describing what is still on disk",
+            "Once the manifest's own rename is made, the run is whole: an interrupt arriving then "
+            "leaves the manifest and the files in place, though the run still ends as interrupted",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_a_run_whose_record_is_in_place_is_whole(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhatTheStandardStreamsCarryIsSaid:
+    """Both standard streams carry utf-8; standard output ends each line with a line feed alone on
+    every system (decision 9.5, 9:M13), and standard error writes what it cannot encode as its
+    escape (17:M3, 19:M12): the specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Both streams carry UTF-8 on every system, and standard output ends each line with a "
+            "line feed alone, on Windows as well, so that a listing read line by line carries no "
+            "carriage return and `ddd dump > d.json` writes the bytes `ddd dump -o d.json` writes.",
+            "Standard error writes a character it cannot encode as its escape, `\\ud800` for a "
+            "lone surrogate, so that a finding or a refusal of the command line quoting one is "
+            "still said.",
+        ),
+        "docs/command_line_interface.rst": (
+            "Both streams carry UTF-8 on every system. Standard output ends every line with a line "
+            "feed alone, on Windows as well, so that ``ddd sources`` read line by line in a shell "
+            "gives paths with no carriage return on their end, and ``ddd dump project.ddd.json > "
+            "baseline.json`` writes the very bytes ``-o baseline.json`` writes.",
+            "Standard error writes a character it cannot encode as its escape - ``\\ud800`` for a "
+            "lone surrogate - so that a finding or a refusal of the command line quoting one is "
+            "still reported.",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_the_streams_carry(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestThatAFindingIsOneLineIsSaid:
+    """The text report writes a control character a finding quotes as ``\\xNN``, so that each
+    finding and each note is one line, and the json carries the text as it is (17:M4): the
+    specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "its notes indented beneath it, each one line: a control character in either, a "
+        "line feed or the escape that opens a terminal sequence, is written `\\xNN`, where the "
+        "JSON carries the text as it is;",
+        "docs/command_line_interface.rst": "A finding is one line, and each of its notes another, "
+        "whatever it quotes: the text report writes a control character - a line feed, or the "
+        "escape that opens a terminal sequence - as ``\\xNN``, while ``--format json`` carries "
+        "the text as it is.",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_a_finding_is_one_line(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestTheJsonOfARunThatStoppedEarlyIsSaid:
+    """``list --format json`` carries ``project`` null and its two lists empty where it resolved no
+    project, and ``generate --format json`` carries ``generated`` empty where it stopped before it
+    wrote (9:M3): the specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "Where a run stops short - at a project it could not resolve, or, for "
+        "`generate`, at the errors that keep it from writing - `list` carries `project` null and "
+        "`components` and `variables` empty, and `generate` carries `generated` empty, so that a "
+        "script finds those keys on such a run too.",
+        "docs/command_line_interface.rst": "Where a run stops short - at a project it could not "
+        "resolve, or, for ``generate``, at the errors that keep it from writing - ``list`` answers "
+        "with the same keys, ``project`` null and ``components`` and ``variables`` empty, and "
+        "``generate`` with ``generated`` empty, so that a script reading one finds it on such a "
+        "run too.",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_such_a_run_carries(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
+    """The line a usage error, an interrupt or the last resort ends a run with is given up where
+    standard error's reader has gone, and the run ends at the code that line comes with, 130 or 2
+    (19:I3, 9:M1, 19:M3): the specification and the command line page say so, and the
+    specification's rule of a closed standard error speaks of the report a run owed there, as the
+    page's does, rather than of any write, which bound an interrupt to 2."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "The one line a usage error, an interrupt or an `Exception` no command reports "
+        "in words ends a run with is given up where that reader has gone, and the run ends at the "
+        "code it would have ended at: 130 for the interrupt, and 2 for the other two.",
+        "docs/command_line_interface.rst": "The one line a usage error, an interrupt or an "
+        "``Exception`` no command reports in words ends a run with is given up where that reader "
+        "has gone, and the run ends at the code it would have ended at: ``130`` for the interrupt, "
+        "and ``2`` for the other two.",
+    }
+
+    STALE: ClassVar[str] = "by the time the run writes to it is never 0"
+    """What the specification said before, of any write the run made there."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_such_a_run_ends_at(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+        assert self.STALE not in said, f"{page} still says: {self.STALE!r}"
+
+
+class TestThatAClausesLineIsOneLineIsSaid:
+    """The line a usage error, an interrupt or the last resort ends a run with is one line,
+    whatever its message holds, its control characters written as a finding's are (19:M3), while a
+    command line the parser refuses is answered in the parser's own words: the specification and
+    the command line page say so."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "That line is one line whatever its message holds, a control character in it "
+        "written `\\xNN` as in a finding; a command line the parser itself refuses is answered in "
+        "the parser's own words instead, its usage and then its error, printed as it writes them.",
+        "docs/command_line_interface.rst": "That line is one line whatever its message holds, a "
+        "control character in it written ``\\xNN`` as in a finding; a command line the parser "
+        "itself refuses is answered in the parser's own words instead, its usage and then its "
+        "error, printed as it writes them.",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_the_line_is_one_line(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestWhatAClosedStdoutLeavesToStderrIsSaid:
+    """A run whose reader of standard output has gone says nothing of that pipe, and the traceback
+    ``DDD_TRACEBACK`` asks for still follows on standard error (19:M4): the specification and the
+    command line page say so, where they said the run ended in silence, which that traceback
+    made untrue."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "The run says nothing of the pipe its reader left; the traceback of a plugin's "
+        "failure that `DDD_TRACEBACK` asks for still follows on standard error.",
+        "docs/command_line_interface.rst": "The run says nothing of the pipe its reader left; the "
+        "traceback of a plugin's failure that ``DDD_TRACEBACK`` asks for still follows on standard "
+        "error.",
+    }
+
+    STALE: ClassVar[dict[str, str]] = {
+        "SPEC.md": "ends the run in silence at the code",
+        "docs/command_line_interface.rst": "the run ends in silence at the code",
+    }
+    """What each said before, of a run that the traceback does not leave silent."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_follows_on_standard_error(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+        assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"
+
+
+def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_directory() -> None:
+    """9:M10 and 19:M13: ``ddd tool from-elf -o`` refuses a directory too, and the lists of
+    the commands that do say so, as the sentence reads as complete."""
+    for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
+        assert (
+            f"{tick}ddd compare --renames{tick}, {tick}ddd generate --dictionary{tick} and "
+            f"{tick}ddd tool from-elf -o{tick}"
+        ) in text
+
+
+def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override() -> None:
+    """9:M10: the usage errors that follow the analysis, in SPEC 7, leave out the override naming
+    a plugin's check when ``ddd check --baseline`` could not open its project, there being no
+    plugin to hold it to."""
+    assert (
+        "an override naming a plugin check that no loaded plugin registers, which is held until "
+        "the project is read ([section 3.11](#311-plugins)) and not held at all by a "
+        "`ddd check --baseline` run whose project could not be opened, which has no plugin to "
+        "hold it to"
+    ) in flattened(SPEC)
+
+
+def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs() -> None:
+    """4:I4: ``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
+    alone, and no page said its transcripts are bash. ``test_transcripts`` runs them through bash
+    on every system, so the four pages say so, and give the spelling PowerShell reads
+    differently."""
+    pages = (
+        ("README.md", "`", "in this readme"),
+        ("docs/getting_started.rst", "``", "on this page"),
+        ("docs/comparing_deliveries.rst", "``", "on this page"),
+        ("docs/command_line_interface.rst", "``", "on this page"),
+    )
+    for page, tick, where in pages:
+        assert (
+            f"The transcripts {where} are bash. The one spelling PowerShell reads differently, "
+            f"running the tool from a checkout as {tick}PYTHONPATH=src python -m ddd{tick}, is "
+            f'{tick}$env:PYTHONPATH = "src"; python -m ddd{tick} there.'
+        ) in flattened(PAGES[page]), page
+
+
+def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() -> None:
+    """4:I4 and branch 1's entry on what ``ddd id`` reports: a pattern the shell left alone is
+    read against the directory the run started in, each skipped file is worded by its reason, and
+    a read-only file is reported only where there is an id to write into it."""
+    for text, tick, zero, one in (
+        (flattened(SPEC), "`", "0", "1"),
+        (flattened(COMMAND_LINE_INTERFACE), "``", "``0``", "``1``"),
+    ):
+        assert (
+            f"an argument naming no file but holding one of {tick}*{tick}, {tick}?{tick} and "
+            f"{tick}[{tick} is read as a pattern, against the directory the run started in, as "
+            f"{tick}cmd{tick} and powershell, which leave it unexpanded, need it to be: its "
+            f"matches are sorted, {tick}**{tick} is read as an {tick}includes{tick} entry reads "
+            f"it, and a pattern matching no file is reported as such, the run exiting {one}"
+        ) in text.casefold()
+        assert (
+            f"the loader's own for a file that is not read as json, {tick}changed while it was "
+            f"being stamped{tick} for one saved while the command was at it, and "
+            f"{tick}cannot be written{tick} for the others, so that a read-only file is reported "
+            "where it has an id to write into it, and a read-only file with nothing to stamp is "
+            f"left alone, the run exiting {zero}"
+        ) in text
+    assert ("or a pattern it was given matched no file, and had to be skipped") in flattened(
+        COMMAND_LINE_INTERFACE
+    )
+    assert (
+        "a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and "
+        "PowerShell leave one"
+    ) in flattened(README)

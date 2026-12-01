@@ -8,14 +8,15 @@ would have had to copy it.
 
 What makes the copy dangerous is not the reading but the policy around it: a baseline is analysed
 in a bag of its own, without ``--strict`` however strict the run asking is, and only its errors
-are carried over. :func:`read_baseline` says why at length. A second implementation would have
+are carried over, with what the run did not run of it. :func:`read_baseline` says why at length.
+A second implementation would have
 drifted from that the first time either side changed.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
@@ -31,6 +32,8 @@ from ddd.diagnostics import (
 )
 
 if TYPE_CHECKING:
+    from pydantic import BaseModel
+
     from ddd.compare import Pairing
     from ddd.ir import DataDictionary
     from ddd.plugins import Plugin, PluginError
@@ -97,9 +100,10 @@ class Reading:
 class Resolved:
     """A dictionary and what a plugin's hook needs beside it.
 
-    A description resolved on the spot keeps its plugins and can point a finding at a
-    declaration; an archived dump has neither, so its plugins come from ``--plugin`` and a
-    finding points at the file.
+    A description resolved on the spot keeps its plugins and the settings it states, and can
+    point a finding at a declaration; an archived dump has neither plugins nor declarations,
+    so its plugins come from ``--plugin``, a finding points at the file, and its settings are
+    read back from the blocks it carries.
     """
 
     dictionary: DataDictionary
@@ -116,6 +120,18 @@ class Resolved:
     staleness makes a reading of this side stale, which is how :mod:`ddd.gui.compare` decides
     a cached baseline has to be read again."""
 
+    settings: Callable[[Plugin], BaseModel | None]
+    """The settings a hook of this side is handed for a plugin: for a description, a shallow
+    copy of the instance its project block was validated into while the files were read
+    (:meth:`~ddd.loading.Workspace.settings`), the one its dictionary's dump of the settings
+    was written from; for an archived dump, the block it carries validated against the
+    plugin's project model (:func:`~ddd.plugins.settings_of`), which is all there is of it.
+
+    Never the dictionary's dump of a block a description states, read back: a model reads its
+    dump back only as far as the dump keeps what it read - a field it excludes, a validator
+    that does not hand back what it is given, a strict field the dump writes as a string - and
+    a default drawn afresh would be drawn again."""
+
     alone: bool = False
     """Whether this side is one component file, read without a project around it.
 
@@ -125,6 +141,14 @@ class Resolved:
     though a ``dump --standalone`` of a component is partial: it carries no mark saying so, the
     mark is a change of the format, and a dump is compared as it always was."""
 
+    skipped: tuple[str, ...] = field(kw_only=True)
+    """The plugins a description given for this side names that its read did not run, as
+    ``--no-plugins`` asks (:attr:`~ddd.loading.Workspace.skipped`); none for an archived dump.
+
+    What a comparison has to know of its candidate: a plugin's name is known once it ran, so a
+    plugin the baseline records may be one the candidate names and its read skipped, and is then
+    not said to be missing from it (:func:`~ddd.plugins.run_compare_hooks`)."""
+
 
 def read_dictionary(
     path: Path,
@@ -132,6 +156,7 @@ def read_dictionary(
     reading: Reading | None = None,
     *,
     floor_when_alone: bool = False,
+    run_plugins: bool = True,
 ) -> Resolved | None:
     """A dumped dictionary, or a project/component description resolved into one.
 
@@ -149,9 +174,13 @@ def read_dictionary(
     since the loader reports some of what the floor silences, and set on ``bag`` itself: its
     policy is replaced by the floor under the overrides it held, and stays so after the read,
     so a caller hands it a bag of its own, as :func:`read_baseline` does.
+
+    ``run_plugins`` false reads a description as ``--no-plugins`` asks, importing no plugin it
+    names (:func:`~ddd.loading.load_workspace`); a dumped dictionary runs none either way.
     """
     from ddd.analysis import analyze
     from ddd.loading import load_dictionary, load_workspace, read_json_document
+    from ddd.plugins import settings_of
 
     account = Reading() if reading is None else reading
     document = read_json_document(path)
@@ -163,7 +192,7 @@ def read_dictionary(
         # analysed, so its own findings and its renames were withheld from a run that reports
         # a candidate's everything.
         held = bag.count(Severity.ERROR)
-        workspace = load_workspace(path, bag)
+        workspace = load_workspace(path, bag, run_plugins=run_plugins)
         if workspace is None or bag.count(Severity.ERROR) > held:
             account.refusal = Refusal.DESCRIPTION
             return None
@@ -173,7 +202,9 @@ def read_dictionary(
             workspace.locate,
             True,
             workspace.sources(),
+            workspace.settings,
             alone=not workspace.projects,
+            skipped=workspace.skipped,
         )
     if document is not None and not holds_a_dictionary(document):
         # Neither: ``format`` has a default, so a file stating only a name validates as an empty
@@ -195,7 +226,15 @@ def read_dictionary(
         account.refusal = _unread(document)
         return None
     archived = where(path)
-    return Resolved(dictionary, (), lambda _: archived, False, (archived.path,))
+    return Resolved(
+        dictionary,
+        (),
+        lambda _: archived,
+        False,
+        (archived.path,),
+        lambda plugin: settings_of(plugin, dictionary.extensions),
+        skipped=(),
+    )
 
 
 def _is_a_component(document: dict[str, Any] | None) -> bool:
@@ -238,7 +277,12 @@ def relaxations(policy: SeverityPolicy) -> dict[str, Severity]:
 
 
 def read_baseline(
-    path: Path, bag: DiagnosticBag, standalone: bool = False, reading: Reading | None = None
+    path: Path,
+    bag: DiagnosticBag,
+    standalone: bool = False,
+    reading: Reading | None = None,
+    *,
+    run_plugins: bool = True,
 ) -> Resolved | None:
     """Resolve the baseline side of a comparison, in a bag of its own.
 
@@ -268,6 +312,12 @@ def read_baseline(
     so - ``ddd compare`` has no flag to say it with - so that one file is read one way by every
     caller: against the floor, the component's own input nobody was shown the producer of was
     an error of the baseline.
+
+    ``run_plugins`` false reads it as ``--no-plugins`` asks, as the candidate is read. That a
+    plugin of the baseline did not run is this run's doing rather than the baseline's, so its
+    ``plugin-skipped`` is carried over beside the errors, prefixed as they are and graded as
+    the run grades its own, and the plugin is noted on ``bag`` as not run
+    (:meth:`~ddd.diagnostics.DiagnosticBag.skip`), which checks it registers being unknown.
     """
     floor = SeverityPolicy.from_strings(
         STANDALONE_POLICY if standalone else (), strict=False, standalone=standalone
@@ -275,7 +325,7 @@ def read_baseline(
     own = DiagnosticBag(
         SeverityPolicy({**floor.overrides, **relaxations(bag.policy)}, False, standalone)
     )
-    resolved = read_dictionary(path, own, reading, floor_when_alone=True)
+    resolved = read_dictionary(path, own, reading, floor_when_alone=True, run_plugins=run_plugins)
     for diagnostic in own.sorted:
         if diagnostic.severity is Severity.ERROR:
             bag.add(
@@ -289,6 +339,15 @@ def read_baseline(
                 # untrustworthy dictionary visible.
                 severity=diagnostic.severity,
             )
+        elif diagnostic.check == "plugin-skipped":
+            bag.add(
+                diagnostic.check,
+                f"{BASELINE_PREFIX}{diagnostic.message}",
+                diagnostic.location,
+                diagnostic.notes,
+            )
+    for spelling in own.skipped:
+        bag.skip(spelling)
     return resolved
 
 
@@ -376,10 +435,12 @@ def compare_deliveries(
             candidate.plugins if plugins is None else plugins,
             baseline.dictionary,
             candidate.dictionary,
+            candidate.settings,
             bag,
             candidate.locate,
             location,
             baseline_location,
+            skipped=candidate.skipped,
         )
     except PluginError as error:
         if on_plugin_error is None:

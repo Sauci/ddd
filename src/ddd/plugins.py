@@ -21,15 +21,19 @@ says the module has none of.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import hashlib
 import importlib
 import importlib.util
+import inspect
 import re
 import sys
+import threading
+import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 from pydantic import BaseModel, ValidationError
 
@@ -56,8 +60,12 @@ class CheckContext:
 
     dictionary: DataDictionary
     settings: BaseModel | None
-    """The project block validated against the plugin's ``project_model``; ``None`` for a
-    plugin that declares no project model."""
+    """The block the project states, validated against the plugin's ``project_model`` - not the
+    dictionary's dump of it read back - and built from ``{}`` where the project states none;
+    ``None`` for a plugin that declares no project model. Validated once, into the instance
+    the dictionary's dump of the settings is written from, of which every hook is handed a
+    shallow copy: a field a hook assigns is its own, a nested value it changes in place is
+    not, so a hook should change neither."""
     bag: DiagnosticBag
     locate: Callable[[str], Location | None]
     """Where a finding about the named object belongs: the producing declaration under
@@ -66,7 +74,8 @@ class CheckContext:
 
 @dataclass(frozen=True, slots=True)
 class CompareContext:
-    """What a compare hook receives. ``settings`` are the candidate's."""
+    """What a compare hook receives. ``settings`` are the candidate's: validated from the block a
+    candidate project states, and from the block an archived candidate carries."""
 
     baseline: DataDictionary
     candidate: DataDictionary
@@ -110,7 +119,7 @@ class Plugin:
     backend: Callable[[GenerateContext], Backend] | None = None
 
     def __post_init__(self) -> None:
-        if not _PLUGIN_NAME.match(self.name):
+        if not _PLUGIN_NAME.fullmatch(self.name):
             msg = f"plugin name '{self.name}' is not a lowercase identifier"
             raise ValueError(msg)
         if self.name in BUILT_IN_ARTEFACTS:
@@ -121,7 +130,7 @@ class Plugin:
         for info in self.checks:
             identifier = info.identifier
             rest = identifier.removeprefix(prefix)
-            if rest == identifier or not _CHECK_PATTERN.match(rest):
+            if rest == identifier or not _CHECK_PATTERN.fullmatch(rest):
                 msg = (
                     f"check '{identifier}' of plugin '{self.name}' is not spelled '{prefix}<check>'"
                 )
@@ -147,15 +156,29 @@ def load_plugin(spelling: str, base: Path) -> Plugin:
     to the description files, or installed as a distribution. Both go through ``importlib``,
     so nothing is added to the runtime dependencies.
     """
-    module = _load_from_path(spelling, base) if spelling.endswith(".py") else _import(spelling)
-    plugin = getattr(module, "PLUGIN", None)
+    if spelling.endswith(".py"):
+        module, name = _load_from_path(spelling, base)
+    else:
+        module, name = _import(spelling), spelling
+    try:
+        # A module may compute its attributes (`__getattr__`), and that is plugin code, run here
+        # as much as its body was at import: what it raises is the plugin's failure. An
+        # attribute it does not have is the default, as `getattr` gives it.
+        with _stdout_on_stderr():
+            plugin = getattr(module, "PLUGIN", None)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:
+        msg = f"plugin '{spelling}' failed to read PLUGIN{_failed(error, name)}"
+        raise PluginInvalidError(msg) from error
     if not isinstance(plugin, Plugin):
         msg = f"plugin '{spelling}' exposes no PLUGIN that is a ddd.plugins.Plugin"
         raise PluginInvalidError(msg)
+    _PLUGIN_MODULES.add(name)
     return plugin
 
 
-def plugin_files(spelling: str, base: Path) -> tuple[Path, ...]:
+def plugin_files(spelling: str, base: Path, *, run_plugins: bool = True) -> tuple[Path, ...]:
     """The files a plugin the project names is made of, for the dependency list of a build system.
 
     What the project names, whether or not the import went well: a path spelling names its
@@ -167,9 +190,19 @@ def plugin_files(spelling: str, base: Path) -> tuple[Path, ...]:
     directory, not its ``__init__.py`` alone: the module its ``PLUGIN`` comes from, and the
     shared code a plugin keeps beside it, are plugin code as much as the file that imports
     them. Nothing of the plugin is imported here.
+
+    ``run_plugins`` false is a run that runs no plugin (``--no-plugins``), where nothing may run
+    to find a file either: a module spelling is the file the finder locates for a top level
+    name, and nothing for a dotted one, whose packages the finder imports to locate it.
     """
     if spelling.endswith(".py"):
-        source: Path | None = _path_of(spelling, base)
+        try:
+            source: Path | None = _path_of(spelling, base)
+        except PluginNotFoundError:
+            source = None
+    elif not run_plugins:
+        located = None if "." in spelling else _located(spelling)
+        source = Path(located).resolve() if located else None
     else:
         recorded = getattr(sys.modules.get(spelling), "__file__", None) or _located(spelling)
         source = Path(recorded).resolve() if recorded else None
@@ -215,25 +248,107 @@ def changed_since_imported(path: Path) -> bool:
     return hashlib.sha256(held).hexdigest() != imported
 
 
+_PLUGIN_MODULES: Final[set[str]] = set()
+"""The names ``sys.modules`` holds the modules of the plugins :func:`load_plugin` loaded under:
+the modules whose code is a plugin's own, with the modules of a package one is (:func:`_failed`).
+Added to, never taken from, as ``sys.modules`` keeps a plugin's module for the process."""
+
+
+_HELD: Final[contextvars.ContextVar[list[BaseException] | None]] = contextvars.ContextVar(
+    "held", default=None
+)
+"""Where the failures of a plugin's own code are kept for their traceback, while a run asks for
+them (:func:`failures_held`); ``None``, keeping none, everywhere else."""
+
+
+@contextlib.contextmanager
+def failures_held(into: list[BaseException]) -> Iterator[None]:
+    """Keep in ``into`` every failure of a plugin's own code met while the block lasts, in the
+    order met, for the traceback a run prints of each once it has reported them
+    (``DDD_TRACEBACK``, :func:`ddd.cli.main`)."""
+    token = _HELD.set(into)
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
+def _failed(error: BaseException, *loading: str) -> str:
+    """What the line reporting a plugin's failure says after what the plugin was doing: where,
+    and what. The failure is kept for its traceback where a run holds them
+    (:func:`failures_held`), since every failure said here is one the run reports.
+
+    Where is the last line of the plugin's own code the failure passed through, ``at line 12 of
+    '/work/plug.py'``: the line its author can change, which a failure raised further down - in
+    the standard library, or by the bag refusing a finding - was called from. The plugin's own
+    code is a module a plugin was loaded from, ``loading`` the one being loaded now, or a module
+    of a package one of them is. Where no line of it ran - a ``SyntaxError`` found before its
+    module ran, or a hook that is another module's function - the line says what alone, and a
+    ``SyntaxError`` names its file and line in its own message.
+
+    What is the type of what was raised and its message, ``: KeyError: 'k'``, the type alone for
+    an empty one, ``: AssertionError``: the message alone said nothing of an ``assert``, an empty
+    ``RuntimeError`` or a ``StopIteration``, and only the key of a ``KeyError``. A ``SystemExit``
+    says the code it exited with (:func:`_exit_text`).
+    """
+    held = _HELD.get()
+    if held is not None:
+        held.append(error)
+    line = None
+    for frame, number in traceback.walk_tb(error.__traceback__):
+        if _of_a_plugin(frame.f_globals.get("__name__"), loading):
+            line = f" at line {number} of '{Path(frame.f_code.co_filename).as_posix()}'"
+    if isinstance(error, SystemExit):
+        return f"{line or ''}: {_exit_text(error)}"
+    message = str(error)
+    said = f"{type(error).__name__}: {message}" if message else type(error).__name__
+    return f"{line or ''}: {said}"
+
+
+def _of_a_plugin(module: object, loading: Sequence[str]) -> bool:
+    """Whether code running in the module named ``module`` is a plugin's own (:func:`_failed`):
+    the module itself, or a package above it, a plugin's module or one being loaded."""
+    parts = module.split(".") if isinstance(module, str) else []
+    named = (".".join(parts[:end]) for end in range(1, len(parts) + 1))
+    return any(name in _PLUGIN_MODULES or name in loading for name in named)
+
+
 def _located(spelling: str) -> str | None:
     """Where the finder says the module ``spelling`` is, without running it.
 
     A module that failed to import is in no ``sys.modules``, and the file it is in is what a
     build has to go on watching. A dotted name imports its parents to be located, which runs
-    their code, so whatever that raises - a parent that does not import either - is no
-    location: nothing is known of it.
+    their code, so whatever that raises, but the user's own interrupt - a parent that does not
+    import either - is no location: nothing is known of it. That code runs with stdout bound to
+    stderr, as the import of it did (:func:`_stdout_on_stderr`).
     """
     try:
-        found = importlib.util.find_spec(spelling)
-    except (Exception, SystemExit):
+        with _stdout_on_stderr():
+            found = importlib.util.find_spec(spelling)
+    except KeyboardInterrupt:
+        raise
+    except BaseException:
+        # Whatever else a parent raises, as the import of it was: a cancellation and an
+        # exception of the plugin's own included, which ended the run in a traceback.
         return None
     origin = None if found is None else found.origin
     return origin if origin is not None and origin.endswith(".py") else None
 
 
 def _path_of(spelling: str, base: Path) -> Path:
+    """The file a path spelling names, resolved; a path the system refuses to resolve - one
+    holding a NUL, or a loop of links - names none, as a path to nothing does."""
+    if "\0" in spelling:
+        # Asked of no system: python 3.13 and later on Windows hands such a path back from
+        # `resolve` unchanged, where every other platform and python refuses it.
+        msg = f"plugin '{spelling}' names a path that cannot be resolved: embedded null character"
+        raise PluginNotFoundError(msg)
     raw = Path(spelling)
-    return (raw if raw.is_absolute() else base / raw).resolve()
+    try:
+        return (raw if raw.is_absolute() else base / raw).resolve()
+    except (OSError, ValueError, RuntimeError) as error:
+        msg = f"plugin '{spelling}' names a path that cannot be resolved: {error}"
+        raise PluginNotFoundError(msg) from error
 
 
 def _exit_text(error: SystemExit) -> str:
@@ -255,7 +370,47 @@ def _module_name(path: Path) -> str:
     return f"ddd_plugin_{re.sub(r'\W', '_', path.stem)}_{digest}"
 
 
-def _load_from_path(spelling: str, base: Path) -> Any:
+@contextlib.contextmanager
+def _stdout_on_stderr() -> Iterator[None]:
+    """Bind ``sys.stdout`` to ``sys.stderr`` while a plugin's own code runs.
+
+    stdout is a document wherever DDD writes one there - the ``--format json`` report, the
+    dictionary ``dump`` prints, the list ``sources`` prints - and ``dump -o`` promises it empty,
+    so a ``print`` of the plugin's would otherwise be read as part of one. It is redirected
+    rather than swallowed: what a plugin says is still its author's to read, on the stream every
+    other word this tool writes about a run goes to. Every place DDD runs a plugin's code is
+    held to it: the import of the module, each validation against, and copy of, one of its
+    models, the rendering of their schema, and each hook (:func:`_call`). ``sys.stderr`` is read
+    on entry, so a caller that replaced either stream is followed rather than bypassed.
+
+    ``contextlib.redirect_stdout`` rebinds ``sys.stdout`` for every thread, not only the
+    caller's, for as long as it lasts, and rebinds no more: a child process, ``os.write(1, ...)``
+    and ``sys.__stdout__`` are the plugin's to keep off stdout.
+    """
+    with contextlib.redirect_stdout(sys.stderr):
+        yield
+
+
+_LOADING: Final = threading.RLock()
+"""Held by :func:`_load_from_path` from its look into ``sys.modules`` to the end of the run of
+the module it registers there, so that a second thread meeting the same plugin file meanwhile -
+``ddd gui`` answering a request while it analyses - waits, and is handed the whole module, or a
+module of a body that failed taken out again, which it then runs itself. Without it, the second
+was handed the module registered and not yet run, which exposes no ``PLUGIN``.
+
+A load in the same thread while it is held - a plugin whose body loads a plugin file - takes it
+again: a file not loaded yet is loaded then and there, and a file whose body is the one running
+is handed its module as far as it has run, as python's own import hands a module that imports
+itself, rather than waiting for an import that can only end once it has returned. Re-entrant for
+that, and one for every file rather than one each: two threads each running a body that loads
+the other's file would each hold one of two locks and wait for the other's for ever, where with
+one the second waits for the first to finish. A load is short and rare, and loads of two files
+wait on each other only while one of them runs a body."""
+
+
+def _load_from_path(spelling: str, base: Path) -> tuple[Any, str]:
+    """The module of the plugin file a path spelling names, and the name ``sys.modules`` holds it
+    under."""
     path = _path_of(spelling, base)
     if not path.is_file():
         msg = f"plugin '{spelling}' names '{path.as_posix()}', which does not exist"
@@ -266,50 +421,54 @@ def _load_from_path(spelling: str, base: Path) -> Any:
     # Keyed on a digest of the path rather than on a sanitised spelling of it, which folded
     # 'my-plugin.py' and 'my_plugin.py' into one name and handed the second the first's module.
     name = _module_name(path)
-    cached = sys.modules.get(name)
-    if cached is not None:
-        return cached
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    # Registered before it runs, as importlib's own recipe does: a module body that needs
-    # itself in sys.modules already - a dataclass under `from __future__ import annotations`
-    # resolving its own forward references, for one - would otherwise find nothing there.
-    sys.modules[name] = module
-    try:
-        # Read before the module runs, for the bytes it is kept as run from (`_RUN_FROM`): a
-        # save landing between this read and the loader's own is then told a change the module
-        # does not hold - a restart asked for in vain - and never a change it holds told as none.
-        # Inside the guard, so that a file that cannot be read fails to import as it always has.
-        source = path.read_bytes()
-        spec.loader.exec_module(module)
-    except (Exception, SystemExit) as error:
-        # Not left cached half-run: a second load must retry it and report again, rather than
-        # hand out a module whose body never finished. A plugin body that calls sys.exit(...)
-        # - deliberately, or by copying a script's own __main__ guard - is no less in need of
-        # that than one that raises: it is reported the same way, naming the code it exited
-        # with rather than the empty or misleading text str(SystemExit(...)) would give.
-        sys.modules.pop(name, None)
-        if isinstance(error, SystemExit):
-            msg = f"plugin '{spelling}' exited during import: {_exit_text(error)}"
-        else:
-            msg = f"plugin '{spelling}' failed to import: {error}"
-        raise PluginInvalidError(msg) from error
-    except BaseException:
-        # Anything else - KeyboardInterrupt above all - is not this plugin's error to own, and
-        # still has to interrupt. Only the cache is this function's business: left registered,
-        # a second load in the same process (the language server re-analysing after every
-        # keystroke) would find a module that never finished running and skip re-running its
-        # body at all, rather than trying again.
-        sys.modules.pop(name, None)
-        raise
-    _RUN_FROM[name] = hashlib.sha256(source).hexdigest()
-    return module
+    # The look into sys.modules, the registration, the read of the bytes, the run and what
+    # follows it are one step to every other thread (`_LOADING`).
+    with _LOADING:
+        cached = sys.modules.get(name)
+        if cached is not None:
+            return cached, name
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        # Registered before it runs, as importlib's own recipe does: a module body that needs
+        # itself in sys.modules already - a dataclass under `from __future__ import annotations`
+        # resolving its own forward references, for one - would otherwise find nothing there.
+        sys.modules[name] = module
+        try:
+            # Read before the module runs, for the bytes it is kept as run from (`_RUN_FROM`): a
+            # save landing between this read and the loader's own is then told a change the
+            # module does not hold - a restart asked for in vain - and never a change it holds
+            # told as none. Inside the guard, so that a file that cannot be read fails to import
+            # as it always has.
+            source = path.read_bytes()
+            with _stdout_on_stderr():
+                spec.loader.exec_module(module)
+        except KeyboardInterrupt:
+            # Not this plugin's error to own, and still has to interrupt. Only the cache is this
+            # function's business: left registered, a second load in the same process (the
+            # language server re-analysing after every keystroke) would find a module that never
+            # finished running and skip re-running its body at all, rather than trying again.
+            sys.modules.pop(name, None)
+            raise
+        except BaseException as error:
+            # Not left cached half-run: a second load must retry it and report again, rather
+            # than hand out a module whose body never finished. Everything else a body can
+            # raise, more than `Exception`, is the plugin's failure and is reported as one:
+            # `SystemExit`, from a body that calls sys.exit(...) - deliberately, or by copying a
+            # script's own __main__ guard - naming the code it exited with rather than the empty
+            # or misleading text str(SystemExit(...)) would give, and a `BaseException` of any
+            # other kind, an `asyncio.CancelledError` or one the plugin declared itself, which
+            # ended `ddd check` in a traceback under the findings exit code.
+            sys.modules.pop(name, None)
+            raise PluginInvalidError(_import_failure(spelling, error, name)) from error
+        _RUN_FROM[name] = hashlib.sha256(source).hexdigest()
+        return module, name
 
 
 def _import(spelling: str) -> Any:
     try:
-        return importlib.import_module(spelling)
+        with _stdout_on_stderr():
+            return importlib.import_module(spelling)
     except ModuleNotFoundError as error:
         # The module itself is missing, or something it imports is: the first is "not
         # found", the second is a plugin that exists and does not work. The boundary is the
@@ -319,21 +478,25 @@ def _import(spelling: str) -> Any:
         ):
             msg = f"plugin '{spelling}' is not an importable module"
             raise PluginNotFoundError(msg) from error
-        msg = f"plugin '{spelling}' failed to import: {error}"
+        msg = f"plugin '{spelling}' failed to import{_failed(error, spelling)}"
         raise PluginInvalidError(msg) from error
-    except (Exception, SystemExit) as error:
-        # SystemExit is not an Exception: a plugin package whose __init__ calls sys.exit(...)
-        # - deliberately, or by copying a script's own __main__ guard - is no less in need of
-        # this than one that raises, and is reported the same way, naming the code it exited
-        # with rather than the empty or misleading text str(SystemExit(...)) would give. Unlike
-        # _load_from_path, nothing here has registered the module into sys.modules by hand, so
-        # there is no cache to unwind on the way out - import_module leaves none behind itself,
-        # on a failure of either kind.
-        if isinstance(error, SystemExit):
-            msg = f"plugin '{spelling}' exited during import: {_exit_text(error)}"
-        else:
-            msg = f"plugin '{spelling}' failed to import: {error}"
-        raise PluginInvalidError(msg) from error
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:
+        # More than `Exception`, as in `_load_from_path`: a plugin package whose __init__ calls
+        # sys.exit(...), or raises a `BaseException` of its own, is reported as the plugin's
+        # failure and no other way. Unlike there, nothing here has registered the module into
+        # sys.modules by hand, so there is no cache to unwind on the way out - import_module
+        # leaves none behind itself, on a failure of either kind.
+        raise PluginInvalidError(_import_failure(spelling, error, spelling)) from error
+
+
+def _import_failure(spelling: str, error: BaseException, module: str) -> str:
+    """What an import that raised ``error`` is reported as, ``module`` being the name of the module
+    it ran: an exit, or a failure, said as :func:`_failed` says it."""
+    if isinstance(error, SystemExit):
+        return f"plugin '{spelling}' exited during import{_failed(error, module)}"
+    return f"plugin '{spelling}' failed to import{_failed(error, module)}"
 
 
 def resolve_blocks(
@@ -341,16 +504,29 @@ def resolve_blocks(
     blocks: Mapping[str, Mapping[str, Any]],
     *,
     on_project: bool,
+    validated: Mapping[str, BaseModel] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Every block in its resolved form, keyed by plugin name in sorted order.
 
     Validated against the plugin's model and dumped back to json, so defaults are filled in
-    and two dumps compare on one shape. A block no loaded plugin owns, or one the plugin
-    declares no model for, is carried as written: the loader has already reported it, and a
-    project that relaxed ``unknown-extension`` asked for exactly that. On the project, every
+    and two dumps compare on one shape. Dumped by alias, so that a block is keyed in the
+    dictionary as its file keys it, and for a round trip, which leaves a computed field out:
+    a hook reading a block from the dictionary, and a comparison reading an archived one back,
+    hand the model what it reads. A block no loaded plugin owns, or one the plugin
+    declares no model for, is carried as written: the loader has already reported it, or the
+    plugins a run did not run (``plugin-skipped``), one of which may own it, and a project that
+    relaxed ``unknown-extension`` asked for exactly that. On the project, every
     plugin that declares a project model appears, with its defaults, whether or not the
     project stated a block for it: the dictionary carries each plugin's settings.
+
+    ``validated`` are the instances the loader validated a project's blocks into, by plugin
+    name (:attr:`~ddd.loading.Workspace.project_settings`): a block one of them holds is dumped
+    from it rather than validated again, so that the dictionary holds the value every hook is
+    handed, a default drawn afresh included. Any other block is validated here: a definition's,
+    whose instance no hook is handed, and a project's that the loader holds none of, which only
+    a hover over a project that did not read cleanly meets.
     """
+    held: Mapping[str, BaseModel] = {} if validated is None else validated
     resolved: dict[str, dict[str, Any]] = {}
     try:
         for name in blocks:
@@ -360,13 +536,19 @@ def resolve_blocks(
                 resolved[name] = dict(blocks[name])
             else:
                 with guarding_plugin_model(name, "validating a block against its own model"):
-                    resolved[name] = model.model_validate(blocks[name]).model_dump(mode="json")
+                    instance = held[name] if name in held else model.model_validate(blocks[name])
+                    resolved[name] = instance.model_dump(
+                        mode="json", by_alias=True, round_trip=True
+                    )
         if on_project:
             for name, plugin in plugins.items():
                 if name not in resolved and plugin.project_model is not None:
                     with guarding_plugin_model(name, "building the defaults of its settings"):
-                        resolved[name] = plugin.project_model.model_validate({}).model_dump(
-                            mode="json"
+                        instance = (
+                            held[name] if name in held else plugin.project_model.model_validate({})
+                        )
+                        resolved[name] = instance.model_dump(
+                            mode="json", by_alias=True, round_trip=True
                         )
     except ValidationError as error:
         # The loader has validated every block a run of the checks reaches; a hover resolves
@@ -385,7 +567,14 @@ class PluginError(ValueError):
     """A hook raised, or a plugin's own data does not validate: a defect of the plugin.
 
     A ``ValueError`` so that the cli reports it the way it reports a template that does not
-    render - one line naming the plugin and the hook, exit code 2, no half-written output.
+    render - a message naming the plugin and what it was doing, exit code 2, no half-written
+    output. A failure of the plugin's own code says the type of what it raised, its message and
+    the last line of the plugin's code it ran (:func:`_failed`). Settings or a block that do not
+    validate are told in pydantic's own words - the settings of an archived dictionary
+    (:func:`settings_of`), and a block a hover resolves (:func:`resolve_blocks`) - which run over
+    several lines. The command line still ends such a run with one line: each line feed of the
+    message is written out there as ``\\x0a``, as every control character of that line is
+    (:func:`ddd.cli._say`).
     """
 
 
@@ -407,21 +596,26 @@ def guarding_plugin_model(name: str, what: str) -> Iterator[None]:
     ``KeyboardInterrupt`` is deliberately re-raised, exactly as in :func:`_call`.
     """
     try:
-        yield
+        with _stdout_on_stderr():
+            yield
     except (ValidationError, KeyboardInterrupt):
         raise
     except BaseException as error:
-        detail = _exit_text(error) if isinstance(error, SystemExit) else str(error)
-        msg = f"plugin '{name}' failed {what}: {detail}"
+        msg = f"plugin '{name}' failed {what}{_failed(error)}"
         raise PluginError(msg) from error
 
 
 def settings_of(plugin: Plugin, extensions: Mapping[str, Mapping[str, Any]]) -> BaseModel | None:
-    """The project block validated against the plugin's project model.
+    """The plugin's block in ``extensions`` validated against its project model.
 
-    Built from ``{}`` when the project states none, so that defaults apply; ``None`` for a
-    plugin that declares no project model. The loader has validated a stated block already,
-    so a failure here comes from a dump - one archived before the plugin required a setting.
+    ``extensions`` are the blocks an archived dictionary carries, by plugin name, which are all
+    there is of its settings: a project's blocks are validated once, by the loader, and every
+    hook over the project is handed a copy of that instance
+    (:meth:`~ddd.loading.Workspace.settings`).
+    Built from ``{}`` where the plugin has none there, so that defaults apply; ``None`` for a
+    plugin that declares no project model. A failure here therefore comes from an archive: one
+    dumped before the plugin required a setting, or by a model that does not read back its own
+    dump.
     """
     if plugin.project_model is None:
         return None
@@ -436,26 +630,40 @@ def settings_of(plugin: Plugin, extensions: Mapping[str, Mapping[str, Any]]) -> 
 def run_check_hooks(
     plugins: Sequence[Plugin],
     dictionary: DataDictionary,
+    settings: Callable[[Plugin], BaseModel | None],
     bag: DiagnosticBag,
     locate: Callable[[str], Location | None],
 ) -> None:
-    """Run every check hook over the dictionary, in the order the project lists the plugins."""
+    """Run every check hook over the dictionary, in the order the project lists the plugins.
+
+    ``settings`` is what each hook is handed for its plugin: a copy of the instance the
+    project's block was validated into, once (:meth:`~ddd.loading.Workspace.settings`),
+    never the dictionary's dump of it read back - a model reads its dump back only as far as
+    the dump keeps what it read, and the block the loader took is what the hook is owed.
+    """
     for plugin in plugins:
         if plugin.check is not None:
-            settings = settings_of(plugin, dictionary.extensions)
-            _call(plugin, "check", plugin.check, CheckContext(dictionary, settings, bag, locate))
+            context = CheckContext(dictionary, settings(plugin), bag, locate)
+            _returns_nothing(plugin, "check", _call(plugin, "check", plugin.check, context), bag)
 
 
 def run_compare_hooks(
     plugins: Sequence[Plugin],
     baseline: DataDictionary,
     candidate: DataDictionary,
+    settings: Callable[[Plugin], BaseModel | None],
     bag: DiagnosticBag,
     locate: Callable[[str], Location | None],
     location: Location | None,
     baseline_location: Location | None = None,
+    *,
+    skipped: Sequence[str] = (),
 ) -> None:
     """Run every compare hook, after saying which recorded plugin is not among ``plugins``.
+
+    ``settings`` is what each hook is handed for its plugin, the candidate's: a copy of the
+    instance its project's block was validated into, or, for an archived dictionary, the
+    block it carries validated against the plugin's project model (:func:`settings_of`).
 
     A comparison that silently skipped a rule would be a confident "can replace" with a hole
     in it; ``missing-plugin`` is what closes the hole, once per plugin and side. Each side's
@@ -469,6 +677,11 @@ def run_compare_hooks(
     baseline's own analysis - and whose comparison rules still did not run. That side's
     message says what is not in play rather than claiming the run never loaded it; the
     candidate's side, where the run really has not, says so.
+
+    ``skipped`` are the plugins the candidate names and its read did not run, as ``--no-plugins``
+    asks (:attr:`~ddd.deliveries.Resolved.skipped`). A plugin's name is known once it ran, so
+    while one was skipped any plugin the baseline records may be it, and none is said to be
+    missing from the candidate; ``plugin-skipped`` has said that it did not run.
     """
     loaded = {plugin.name for plugin in plugins}
     sides = (
@@ -486,6 +699,8 @@ def run_compare_hooks(
         ("candidate", candidate, location, "this run has not loaded"),
     )
     for side, dictionary, where, why in sides:
+        if side == "baseline" and skipped:
+            continue
         for name in dictionary.plugins:
             if name not in loaded:
                 bag.add(
@@ -496,14 +711,18 @@ def run_compare_hooks(
                 )
     for plugin in plugins:
         if plugin.compare is not None:
-            settings = settings_of(plugin, candidate.extensions)
-            context = CompareContext(baseline, candidate, settings, bag, locate)
-            _call(plugin, "compare", plugin.compare, context)
+            context = CompareContext(baseline, candidate, settings(plugin), bag, locate)
+            _returns_nothing(
+                plugin, "compare", _call(plugin, "compare", plugin.compare, context), bag
+            )
 
 
-def backend_of(plugin: Plugin, dictionary: DataDictionary, generator: str) -> Backend:
+def backend_of(plugin: Plugin, settings: BaseModel | None, generator: str) -> Backend:
     """The backend a plugin provides, or a usage error saying it provides none or provides one
     only in name.
+
+    The hook is handed ``settings``, a copy of the instance the project's block was validated
+    into, as a check hook is (:func:`run_check_hooks`).
 
     A hook's own signature says it returns a ``Backend``, but nothing stops it returning
     ``None`` - the shape a hook that only checks its settings and forgets to build one tends
@@ -517,30 +736,70 @@ def backend_of(plugin: Plugin, dictionary: DataDictionary, generator: str) -> Ba
     if plugin.backend is None:
         msg = f"plugin '{plugin.name}' provides no artefact"
         raise ValueError(msg)
-    context = GenerateContext(settings_of(plugin, dictionary.extensions), generator)
+    context = GenerateContext(settings, generator)
     backend = _call(plugin, "backend", plugin.backend, context)
     if backend is None:
         msg = f"plugin '{plugin.name}' returned no backend from its backend hook"
         raise PluginError(msg)
-    if not isinstance(getattr(backend, "name", None), str) or not callable(
-        getattr(backend, "generate", None)
-    ):
+    name = _read(plugin, backend, "name")
+    generate = _read(plugin, backend, "generate")
+    if not isinstance(name, str) or not callable(generate):
         msg = (
             f"plugin '{plugin.name}' returned something other than a backend from its "
             f"backend hook: {type(backend).__name__}"
         )
         raise PluginError(msg)
-    return _GuardedBackend(plugin, backend)
+    return _GuardedBackend(plugin, cast("Callable[..., object]", generate))
 
 
-def _has_the_shape_of_a_generated_file(item: object) -> bool:
-    """The ``GeneratedFile`` protocol check, written out by hand for the same reason
-    ``backend_of`` writes the ``Backend`` one out by hand: a ``path`` that is a real ``Path``
-    and a ``content`` that is a real ``str`` is everything the dataclass is, and everything
-    :func:`~ddd.backends.base.render` and :func:`~ddd.backends.base.write` go on to use."""
-    return isinstance(getattr(item, "path", None), Path) and isinstance(
-        getattr(item, "content", None), str
-    )
+def _read(plugin: Plugin, backend: object, attribute: str) -> object:
+    """``backend.attribute`` as ``getattr`` reads it, ``None`` for one it has not; a read is plugin
+    code too - a property runs - and what it raises is the plugin's failure, a
+    :class:`PluginError`, as the hook's own is. The interrupt still interrupts."""
+    try:
+        with _stdout_on_stderr():
+            return getattr(backend, attribute, None)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:
+        msg = (
+            f"plugin '{plugin.name}' failed reading the {attribute} of its backend{_failed(error)}"
+        )
+        raise PluginError(msg) from error
+
+
+@dataclass(frozen=True, slots=True)
+class _Generated:
+    """A file a plugin's backend generated, as it was read: its ``path`` and its ``content``,
+    each read once, inside the hook (:func:`_generated`)."""
+
+    path: Path
+    content: str
+
+
+def _generated(result: object) -> list[_Generated] | None:
+    """What a plugin's ``generate`` returned, as the files it is, or ``None`` for a return that
+    is no list of them.
+
+    The ``GeneratedFile`` protocol check, written out by hand for the same reason ``backend_of``
+    writes the ``Backend`` one out by hand: a ``path`` that is a real ``Path`` and a ``content``
+    that is a real ``str`` is everything the dataclass is, and everything
+    :func:`~ddd.backends.base.render` and :func:`~ddd.backends.base.write` go on to use. Each is
+    read here, once, and kept: a file the plugin made may compute either - a property is plugin
+    code - and read again by the renderer, outside any hook, what it raised named no plugin and
+    what it printed reached stdout. Called inside :func:`_call`, so that what a read raises is a
+    failure of the ``generate`` hook, and what it prints goes to stderr.
+    """
+    if not isinstance(result, list):
+        return None
+    files: list[_Generated] = []
+    for item in result:
+        path = getattr(item, "path", None)
+        content = getattr(item, "content", None)
+        if not isinstance(path, Path) or not isinstance(content, str):
+            return None
+        files.append(_Generated(path, content))
+    return files
 
 
 class _GuardedBackend:
@@ -552,32 +811,78 @@ class _GuardedBackend:
     a defect there is reported the same way, as a ``PluginError`` naming the plugin and the
     hook rather than a raw traceback. ``name`` and ``generate`` are exactly what the
     ``Backend`` protocol asks for, so this satisfies it structurally without naming it.
+
+    Its ``name`` is the plugin's, not the one the plugin's backend gives itself: the renderer
+    stamps every file with the name of the backend it came from, which a manifest then records
+    the file under, and a plugin's backend that called itself ``c`` would be recorded as the c
+    sources are, and take them back (9:M11). The plugin's name is the artefact a plugin is
+    asked for by, and a lowercase identifier no built-in artefact shares
+    (:class:`Plugin`); the backend's own name is read, and must be a string, and goes no
+    further.
     """
 
-    def __init__(self, plugin: Plugin, backend: Backend) -> None:
+    def __init__(self, plugin: Plugin, generate: Callable[..., object]) -> None:
         self._plugin = plugin
-        self._backend = backend
-        self.name = backend.name
+        self._generate = generate
+        self.name = plugin.name
 
     def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
-        result = _call(
+        files = _call(
             self._plugin,
             "generate",
-            lambda _: self._backend.generate(dictionary, output_dir),
+            lambda _: _generated(self._generate(dictionary, output_dir)),
             None,
         )
-        # Checked here, outside _call, rather than inside the lambda: raised from there, a
+        # Refused here, outside _call, rather than inside the lambda: raised from there, a
         # PluginError would be caught by _call's own except clause and rewrapped as "failed in
         # its generate hook", burying this message inside that one instead of standing alone.
-        if not isinstance(result, list) or not all(
-            _has_the_shape_of_a_generated_file(item) for item in result
-        ):
+        if files is None:
             msg = (
                 f"plugin '{self._plugin.name}' returned something other than a list of "
                 "generated files from its generate hook"
             )
             raise PluginError(msg)
-        return result
+        # The renderer reads a file's `path` and `content` and nothing else, and stamps a
+        # GeneratedFile of its own from them; this module names that class for the checker
+        # alone, so what it hands over has the shape and not the class.
+        return cast("list[GeneratedFile]", files)
+
+
+def _returns_nothing(plugin: Plugin, hook: str, returned: object, bag: DiagnosticBag) -> None:
+    """Refuse what a ``check`` or a ``compare`` hook returned, which is nothing: it reports through
+    the bag.
+
+    Python does not enforce a return type. A hook that is a generator or that is ``async`` ran
+    none of what it was written to run - calling one only makes the generator or the coroutine -
+    and one that returns its findings rather than filing them reported none of them, so the rule
+    it was meant to apply never did, and a run that passes reads as one the rule passed. Any
+    other value is refused as well, a list of what ``add`` handed back among them, whose findings
+    were filed: a hook reports through the bag and returns nothing. A coroutine is closed first,
+    so that no "never awaited" warning follows the failure that explains it.
+
+    What :meth:`~ddd.diagnostics.DiagnosticBag.add` hands back is the one thing a hook may return:
+    ``check=lambda context: context.bag.add(...)`` ran and filed, and the finding it returns is the
+    very one the bag holds, which is told by identity. A finding the bag never recorded - made by
+    hand, or recorded by another bag - is still the slip.
+    """
+    if returned is None or any(returned is recorded for recorded in bag):
+        return
+    reason = "a hook reports with context.bag.add, and returns nothing"
+    if inspect.iscoroutine(returned):
+        returned.close()
+        what = "a coroutine"
+        reason = "a hook is called and never awaited, so declare it with def, not async def"
+    elif inspect.isgenerator(returned):
+        what = "a generator"
+        reason = "a hook is called and never iterated, so its body does not run: do not yield"
+    else:
+        what = _article(type(returned).__name__)
+    msg = f"plugin '{plugin.name}' returned {what} from its {hook} hook: {reason}"
+    raise PluginError(msg)
+
+
+def _article(name: str) -> str:
+    return f"{'an' if name[:1] in 'aeiouAEIOU' else 'a'} {name}"
 
 
 def _call[C, R](plugin: Plugin, hook: str, function: Callable[[C], R], context: C) -> R:
@@ -590,7 +895,7 @@ def _call[C, R](plugin: Plugin, hook: str, function: Callable[[C], R], context: 
         # swallowed: what a plugin says is still its author's to read, on the stream every
         # other word this tool writes about a run goes to. `sys.stderr` is read here, at each
         # call, so a caller that replaced either stream is followed rather than bypassed.
-        with contextlib.redirect_stdout(sys.stderr):
+        with _stdout_on_stderr():
             return function(context)
     except KeyboardInterrupt:
         # The user's own Ctrl-C, and never the plugin's error to be blamed for: it has to
@@ -604,6 +909,5 @@ def _call[C, R](plugin: Plugin, hook: str, function: Callable[[C], R], context: 
         # kind, `asyncio.CancelledError` or one the plugin declared itself, escaped as a
         # traceback under the findings exit code. Both are a defect of the plugin like any
         # other here, and are reported as one.
-        detail = _exit_text(error) if isinstance(error, SystemExit) else str(error)
-        msg = f"plugin '{plugin.name}' failed in its {hook} hook: {detail}"
+        msg = f"plugin '{plugin.name}' failed in its {hook} hook{_failed(error)}"
         raise PluginError(msg) from error

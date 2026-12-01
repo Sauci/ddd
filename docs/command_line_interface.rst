@@ -14,13 +14,25 @@ files it wrote there, by which the next run takes back those it no longer writes
 language server and for ``ddd gui``, which both apply the severities of the build that names a
 project.
 
+The transcripts on this page are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as ``PYTHONPATH=src python -m ddd``, is
+``$env:PYTHONPATH = "src"; python -m ddd`` there.
+
 The same discipline governs the output. The findings - everything the tool has to say about
 a project - are written to standard error, one line per finding followed by a summary, while
 what a command actually produces (a listing, the dumped dictionary, a json schema, the list
 of source files) goes to standard output. The two never mix, so
 nothing has to be filtered out of a redirection: ``ddd dump project.ddd.json >
 baseline.json`` archives the dictionary and nothing else, even on a run that had something to
-say about it.
+say about it. Both streams carry UTF-8 on every system. Standard output ends every line with a
+line feed alone, on Windows as well, so that ``ddd sources`` read line by line in a shell gives
+paths with no carriage return on their end, and ``ddd dump project.ddd.json > baseline.json``
+writes the very bytes ``-o baseline.json`` writes. Standard error writes a character it cannot
+encode as its escape - ``\ud800`` for a lone surrogate - so that a finding or a refusal of the
+command line quoting one is still reported. A finding is one line, and each of its notes
+another, whatever it quotes: the text report writes a control character - a line feed, or the
+escape that opens a terminal sequence - as ``\xNN``, while ``--format json`` carries the text as
+it is.
 
 For a job that files findings rather than reads them, nine commands understand
 ``--format json``: ``check``, ``compare``, ``generate``, ``list``, ``dump``, ``sources``,
@@ -83,8 +95,9 @@ under the same ``generated`` key ``generate`` uses:
 
 A ``path`` is spelled as the run was asked for it - relative when ``-o`` was relative - and a
 ``status`` is ``created``, ``updated``, ``unchanged`` or, for a file an earlier ``generate``
-wrote into its output directory and this run no longer writes, ``removed`` (see
-:ref:`what-a-run-owns`).
+wrote into its output directory and this run no longer writes, ``removed`` - or ``kept``, where
+that file no longer holds the bytes recorded for it, or cannot be read, and the run leaves it in
+place, which the text report says in a note (see :ref:`what-a-run-owns`).
 
 ``ddd list --format json`` answers with the project, its components and one row per variable
 beside the diagnostics. A row is the record the :doc:`data dictionary <data_dictionary>`
@@ -115,6 +128,11 @@ answers what a row is about:
        "info": 0
      }
    }
+
+Where a run stops short - at a project it could not resolve, or, for ``generate``, at the errors
+that keep it from writing - ``list`` answers with the same keys, ``project`` null and
+``components`` and ``variables`` empty, and ``generate`` with ``generated`` empty, so that a
+script reading one finds it on such a run too.
 
 ``ddd artefacts --format json`` answers with ``artefacts``, one ``{"name", "kind"}`` per
 artefact with ``kind`` either ``built-in`` or ``plugin``, and ``plugins_without_artefact``,
@@ -164,24 +182,33 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
      - findings: at least one diagnostic of severity ``error`` survived the severity policy.
        ``ddd sources`` and ``ddd artefacts`` also exit ``1`` when the root file cannot be read
        at all, and ``ddd id`` when one of the files it was given was not readable as json, or
-       could not be written back, and had to be skipped - the others are stamped either way,
-       and it reports each skipped file without a diagnostic.
+       could not be written back, or a pattern it was given matched no file, and had to be
+       skipped - the others are stamped either way, and it reports each skipped file without a
+       diagnostic.
    * - ``2``
      - the command line itself was wrong: a missing or malformed argument, an unknown
        severity, or an unknown check that names no plugin, in ``-W``, a fixed check
-       overridden, or a missing ``-t`` where the c sources are part of the run - raised
-       before any analysis, so the project was never examined and nothing but the error
-       is printed. A usage error raised by a step that follows the analysis instead - a
+       overridden, ``--plugin`` given to ``ddd compare`` beside ``--no-plugins``, or a missing
+       ``-t`` where the c sources are part of the run - raised before any analysis, so the
+       project was never examined and nothing but the error is printed. A usage error raised
+       by a step that follows the analysis instead - a
        plugin hook that raises, an override naming a plugin check no loaded plugin
        registers, a ``--renames`` file, a dumped dictionary or an artefact that cannot be
        written, an output path naming a file the run itself read (``dump -o``,
-       ``compare --renames`` and ``generate --dictionary`` each refuse one, naming it, since
-       nothing DDD writes is ever a file it read), an address map that cannot be read,
+       ``compare --renames``, ``generate --dictionary`` and an artefact of ``generate`` each
+       refuse one, naming it, since nothing DDD writes is ever a file it read: a description or
+       a plugin, the image, the address map, the a2l module fragment, any template under ``-t``
+       at any depth, on a dry run as well; ``build-info -o`` refuses the description it names,
+       and it and ``schema -o`` any path named ``*.ddd.json``), an address map that cannot be read,
        ``ddd compare --plugin`` refused beside a project description on the *candidate*
        side, which names its own plugins, or a run that would write nothing - reports the
        findings of the run
        first, in the requested format, before the error follows; the exit code is still
-       ``2``.
+       ``2``. A run that found no error ends at ``2`` as well when the report it owed on
+       standard error could not be written there, its reader gone (below). A run that
+       raised an ``Exception`` no command reports in words ends at ``2`` too, with one line,
+       ``ddd: unexpected`` and the type of the exception, followed by its traceback where
+       ``DDD_TRACEBACK`` is set (see :doc:`plugins`), rather than at ``1``.
    * - ``130``
      - the run was interrupted: Ctrl-C, or anything else that raises ``KeyboardInterrupt``,
        inside DDD or inside a plugin's hook. It is the code a shell reports for a command
@@ -189,14 +216,53 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
        not read a run somebody stopped as a project with errors. The run prints one line,
        ``ddd: interrupted``, and no traceback.
 
-A reader of standard output that stops reading is not an error either: ``ddd schema component
-| head -1`` ends at ``0`` and in silence, where the broken pipe used to be reported as a usage
-error and failed a paging script under ``set -o pipefail``.
+A reader that stops reading is not an error either, and it takes nothing of the verdict with
+it. Whether the reader of standard output stops early - ``ddd check project.ddd.json --format
+json | head -1`` - or is gone before the first line, the run ends at the code it would have
+ended at had the reader read on: ``1`` for a project with errors, so that a gate under ``set
+-o pipefail`` still fails it however early its reader stopped, and ``0`` for a clean one and
+for a command with no verdict to keep, such as ``ddd schema component | head -1``. The run says
+nothing of the pipe its reader left; the traceback of a plugin's failure that
+``DDD_TRACEBACK`` asks for still follows on standard error. A standard error whose reader has
+gone by the time the run writes its report there is never ``0``, since that report was not
+made: the run ends at ``1`` where it would have, and at ``2`` otherwise. The one line a usage
+error, an interrupt or an ``Exception`` no command reports in words ends a run with is given up
+where that reader has gone, and the run ends at the code it would have ended at: ``130`` for the
+interrupt, and ``2`` for the other two. That line is one line whatever its message holds, a
+control character in it written ``\xNN`` as in a finding; a command line the parser itself
+refuses is answered in the parser's own words instead, its usage and then its error, printed as
+it writes them. Windows reports a pipe nobody reads any more as an invalid argument, and the run
+reads it there as the closed pipe it is.
 
 Every long option is spelled in full. ``argparse`` offers any unambiguous prefix by default,
 and DDD turns that off: ``--stand`` for ``--standalone`` would work until the day a second
 option begins with those letters, and the script that took the offer would then fail with
 "ambiguous option" and nothing else to go on.
+
+A relative path on the command line names a file in the directory the command was started in,
+and DDD makes it absolute before it imports any plugin: a plugin that changes the working
+directory - at its import, or in a hook - moves no path the run reads or writes, a later
+``--plugin`` among them, nor the directory the findings are spelled against. What DDD itself
+says of such a path keeps it as it was typed: a file written, updated or removed, a path
+refused, the two deliveries a comparison weighed. A message that a file named on the command
+line could not be read, or is not what it should be, may also name the file in full, by its
+absolute path, beside the spelling typed or in place of it. ``ddd lsp`` reads a relative ``-b``
+against each workspace folder instead (see :doc:`editor_integration`).
+
+A path option given the empty string, ``-o ""`` for one, names no path and is refused by the
+parser, a usage error and exit 2, before anything runs: ``Path("")`` is the working directory,
+which the empty spelling of an unset variable would otherwise have made the place the files are
+written. An output path that names a directory that is there, ``dump -o sub``, ``-o ..`` or
+``-o .``, is refused in the tool's own words, ``-o names a directory``, by ``ddd dump``,
+``ddd build-info``, ``ddd schema``, ``ddd compare --renames``, ``ddd generate --dictionary`` and
+``ddd tool from-elf -o``. ``ddd gui`` refuses, before it binds anything, a ``-b`` naming no
+directory, a ``-b`` naming a file and a project path naming no file, each with the path as it
+was typed, spelled with forward slashes, as it refuses a ``--host`` it cannot serve; a build
+directory the first configure has not made yet is left out of the command. A ``--renames`` file
+is written as ``ddd dump -o`` writes a dictionary: its directory is made, it is staged beside
+its target and renamed onto it, and it is left alone when it would not change. A
+``ddd check --baseline`` run whose project could not be opened holds no ``-W`` naming a
+plugin's check to anything, there being no plugin loaded to register one.
 
 The commands
 ------------
@@ -211,13 +277,16 @@ The commands
      - run every consistency check on a project or on a single component; with ``--baseline``
        also answer whether that project can still replace a published delivery, so that one
        command and one exit code cover both questions, and with ``--standalone`` judge a
-       component on its own, holding back the checks that need the rest of the project.
+       component on its own, holding back the checks that need the rest of the project. With
+       ``--no-plugins`` it runs none of the plugins the project names, nor, with
+       ``--baseline``, the baseline's.
    * - ``ddd compare BASELINE CANDIDATE``
      - report whether the candidate delivery can stand in for the baseline. Either side may be
        an archived dictionary or a project description; ``--plugin`` loads the plugins of an
        archived candidate, since only a project description names its own, and ``--renames``
        also writes the old-to-new name pairs the identities revealed, for migrating datasets
-       and recordings.
+       and recordings. ``--no-plugins`` runs none of the plugins a description on either side
+       names, and is refused beside ``--plugin``.
    * - ``ddd generate c|a2l|all|<plugin> FILE -o DIR``
      - check the project and, if it is consistent, write the named artefact into ``DIR``:
        ``c`` renders the c sources, ``a2l`` writes the a2l file, ``all`` produces both and
@@ -245,8 +314,10 @@ The commands
        ``--address-map`` or ``--a2l-module-fragment`` is refused rather than quietly ignored, and a run that has subtracted
        the c neither wants nor accepts ``-t``.
        ``--dry-run`` reports what would be written without writing anything, ``--force``
-       generates in spite of errors. Every artefact also takes ``--dictionary FILE``, which
-       writes the resolved data dictionary - the text ``ddd dump`` prints - in the same write as
+       generates in spite of the errors of the analysis; a file that cannot be read or does
+       not fit its format leaves no dictionary, and nothing to generate. Every artefact also
+       takes ``--dictionary FILE``, which writes the resolved data dictionary - the text
+       ``ddd dump`` prints - in the same write as
        the artefacts, so that all of them are written or none is; a path an artefact of the
        run is written to is refused, and so is ``.ddd-manifest.json`` in the output directory,
        the name the run's manifest is kept under. That is how a build keeps the dictionary
@@ -256,17 +327,22 @@ The commands
        with its physical reading, producer and consumers - the quickest answer to "who
        writes this?". With ``--standalone`` a component is listed on its own, the checks
        that need the rest of its project held back as ``check --standalone`` holds them.
+       ``--no-plugins`` runs none of the plugins the project names, as it does for ``check``.
    * - ``ddd dump FILE [-o FILE]``
      - print the resolved data dictionary, the contract every backend consumes. This is what
        gets archived next to a delivery and handed to ``ddd compare`` later. ``-o`` writes it
        into a file instead, the way ``generate`` writes an artefact: the same bytes on every
        platform, and a file whose content would not change is left untouched, which is what a
-       build depending on it needs and what a redirection cannot promise. Unlike ``generate``,
+       build depending on it needs and what a redirection cannot promise. A file there keeps its
+       mode, and its owner where the run may give it; a symbolic link there is followed, the
+       file it names written and the link kept, and a fifo or a device such as ``/dev/null`` is
+       written through (see :doc:`generated_artefacts`). Unlike ``generate``,
        a finding does not hold the dictionary back: errors and all, the dictionary is what the
        project resolved to and ``-o`` writes it, so a script archiving a delivery reads the
-       exit code rather than the presence of the file. Only a root that cannot be read leaves
-       the file as it was - there is then no dictionary at all. ``--standalone``
-       dumps a component on its own, as it does for ``list``.
+       exit code rather than the presence of the file - once the files were read and validated.
+       An error in reading or validating a file leaves no dictionary and so no file, and ``-o``
+       leaves the file as it was. ``--standalone`` dumps a component on its own, as it does for
+       ``list``, and ``--no-plugins`` runs none of the plugins the project names.
    * - ``ddd id --assign FILE...``
      - write an ``id`` into every producing declaration of the given description files that
        has none, as one added line each, right after the declaration's ``name``: the file keeps
@@ -274,10 +350,19 @@ The commands
        staged beside it, under a name of its own, and renamed onto it - onto the file a
        symbolic link names, which stays a link - so a run that dies leaves a hand-authored
        description as it was. A declaration that has one is left alone, so a second run changes
-       nothing. A file that is read-only, or that is not json as ``ddd check`` reads it - one
-       that spells a key twice in an object, or holds ``NaN`` - is reported and left as it is,
-       and the others are stamped. The identity is what lets ``ddd compare`` report a rename as
-       a rename, and what ``missing-id`` asks for.
+       nothing. A file that is read-only where it has an id to write into it, or that is not
+       json as ``ddd check`` reads it - one that spells a key twice in an object, or holds
+       ``NaN`` - is reported and left as it is, and the others are stamped, each with the reason
+       it was skipped: the loader's own for a file that is not read as json, ``changed while it
+       was being stamped`` for one saved while the command was at it, and ``cannot be written``
+       for the others, so that a read-only file is reported where it has an id to write into it,
+       and a read-only file with nothing to stamp is left alone, the run exiting ``0``. An
+       argument naming no file but holding one of ``*``, ``?`` and ``[`` is read as a pattern,
+       against the directory the run started in, as ``cmd`` and PowerShell, which leave it
+       unexpanded, need it to be: its matches are sorted, ``**`` is read as an ``includes``
+       entry reads it, and a pattern matching no file is reported as such, the run exiting
+       ``1``. The identity is what lets ``ddd compare`` report a rename as a rename, and what
+       ``missing-id`` asks for.
    * - ``ddd schema KIND``
      - print the json schema of ``component``, ``constants``, ``dictionary``, ``project``,
        ``rasters``, ``sections``, ``types`` or ``units``, for an editor that offers completion
@@ -288,7 +373,9 @@ The commands
    * - ``ddd sources FILE``
      - list every file the project is built out of - the description files and the modules of
        the plugins it names - for the dependency list of a build system. It reports its
-       findings without letting them change its exit code.
+       findings without letting them change its exit code. With ``--no-plugins`` it imports
+       none of the plugins the project names, and leaves out a plugin named by a dotted module
+       name, since locating its file imports the packages above it.
    * - ``ddd artefacts [FILE]``
      - list the artefacts ``generate`` accepts for this project: the built-in ``c`` and
        ``a2l``, and the name of every plugin it names that provides one. What each writes is
@@ -302,7 +389,8 @@ The commands
    * - ``ddd lsp``
      - run the language server, speaking the Language Server Protocol on stdin and stdout,
        so an editor reports the checks while a description file is being written; see
-       :doc:`editor_integration`.
+       :doc:`editor_integration`. ``ddd lsp --no-plugins`` runs none of the plugins the
+       projects name, at any read the server makes.
    * - ``ddd gui [PROJECT]``
      - preview: serve a browser interface over one project's description files, on this
        computer by default, and open the browser on it. The project opens on a graph
@@ -923,8 +1011,9 @@ of a component carries no mark of how it was read, and :doc:`comparing_deliverie
 that costs.
 ``ddd generate`` takes no ``--standalone``: generating from a component is generating the c
 and the a2l of a project of one, and the inputs nobody produces there are errors that stop
-the run. A supplier who wants the files anyway asks for them with ``--force``, or silences
-the checks it has decided about with ``-W``.
+the run. A supplier who wants the files anyway asks for them with ``--force``, which the errors of
+the analysis allow and those of reading or validating a file do not, or silences the checks it has
+decided about with ``-W``.
 
 The ``-t`` of the c-rendering artefacts has no default at all: an invocation that renders c
 without it is refused rather than falling back to templates of DDD's own.

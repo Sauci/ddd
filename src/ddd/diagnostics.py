@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -25,6 +25,24 @@ class Severity(StrEnum):
 
 
 _NOTE_INDENT: Final = "    note: "
+
+_CONTROL: Final = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+"""The control characters, C0, DEL and C1."""
+
+
+def escape_control_characters(text: str) -> str:
+    """``text`` with each control character - C0, DEL and C1, the line feed and the escape that
+    opens a terminal sequence among them - written out as ``\\xNN``.
+
+    How the text report prints what a finding quotes (:meth:`Diagnostic.render`): a key, a unit
+    or an include is anyone's text, and printed as it was, a line feed in it made two lines of
+    one finding, the second shaped as a finding of its own, while an escape sequence in it
+    reached the terminal. The line ``ddd`` ends a failed run with is written so too. The rule is
+    the one :mod:`ddd.elf` writes an image's names by, written again here since that module
+    imports nothing of ``ddd``.
+    """
+    return _CONTROL.sub(lambda control: f"\\x{ord(control.group()):02x}", text)
+
 
 PLUGIN_CHECK_SEPARATOR: Final = "/"
 """What separates a plugin's name from its check: ``layout/duplicate-key``.
@@ -177,7 +195,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "a declaration that reads a variable states a plugin's block for it"),
         _check("multiple-producers", Severity.ERROR,
                "a variable is written by more than one component"),
-        _check("missing-producer", Severity.ERROR, "an input variable is written by nobody",
+        _check("missing-producer", Severity.ERROR,
+               "an input variable is written by nobody, which a comparison also files for an "
+               "object whose producer the candidate lost while a component still reads it",
                needs_every_component=True),
         _check("local-conflict", Severity.ERROR,
                "a component local variable is also used by another component"),
@@ -196,6 +216,12 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "a string init breaks the rules for one"),
         _check("point-counts-unrepresentable", Severity.ERROR,
                "a table stores its point counts in a datatype that cannot hold them"),
+        # Filed by the loader (`ddd.loading`) at each entry of a `plugins` list that a run given
+        # `--no-plugins` did not import. A warning: the run did what it was asked, and what it
+        # says is what was left undone.
+        _check("plugin-skipped", Severity.WARNING,
+               "a project names a plugin that did not run, as --no-plugins asks, so its checks did "
+               "not run and its blocks were not validated"),
         _check("storage-mismatch", Severity.WARNING,
                "components disagree on how the a2l presents the object; the producer wins"),
         _check("condition-mismatch", Severity.WARNING,
@@ -328,7 +354,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                comparison=True),
         _check("missing-plugin", Severity.WARNING,
                "a compared dictionary records a plugin this run has not loaded, so that "
-               "plugin's comparison rules did not run",
+               "plugin's comparison rules did not run; none is filed while the candidate's "
+               "read skipped a plugin",
                comparison=True),
         _check("added-object", Severity.INFO, "the candidate declares an object the baseline "
                "did not",
@@ -470,6 +497,12 @@ class Diagnostic:
         )
 
     def render(self, root: Path | None = None) -> str:
+        """The finding as the text report prints it: one line, and one more for each note.
+
+        Every control character of either - of the place, the message or a note - is written out
+        (:func:`escape_control_characters`), so that each stays the one line it is, whatever a
+        key, a unit or an include holds; :meth:`to_dict` carries the text as it is, which a json
+        string escapes already."""
         # Not `where`: that is the name of the module-level function a few lines above, which
         # builds the very `Location` being rendered here, and a reader tracing it stopped at
         # this local instead.
@@ -477,12 +510,8 @@ class Diagnostic:
         lines = [f"{place}: {self.severity.value}[{self.check}]: {self.message}"]
         for text, location in self.notes:
             prefix = f"{location.render(root)}: " if location else ""
-            first, *rest = f"{prefix}{text}".splitlines() or [""]
-            lines.append(f"{_NOTE_INDENT}{first}")
-            # A note may run over several lines - an underlined name, for one - and the
-            # continuation has to keep the column, or the carets point at the wrong letters.
-            lines.extend(f"{' ' * len(_NOTE_INDENT)}{line}" for line in rest)
-        return "\n".join(lines)
+            lines.append(f"{_NOTE_INDENT}{prefix}{text}")
+        return "\n".join(escape_control_characters(line) for line in lines)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -589,23 +618,50 @@ class SeverityPolicy:
         """The overrides naming a plugin's check, sorted; nothing has confirmed them yet."""
         return tuple(sorted(name for name in self.overrides if PLUGIN_CHECK_SEPARATOR in name))
 
-    def verify(self, registered: Mapping[str, CheckInfo]) -> None:
+    def verify(self, registered: Mapping[str, CheckInfo], skipped: Sequence[str] = ()) -> None:
         """Hold every provisional override to the checks the loaded plugins registered.
 
         The same outcome an unknown built-in check gets, reached later: a usage error, not a
         finding, because the mistake is on the command line and not in the project.
+
+        ``skipped`` are the plugins the run names and did not run, as ``--no-plugins`` asks
+        (:attr:`DiagnosticBag.skipped`). Which checks a plugin registers is known once it ran, so
+        while one was skipped an override naming a plugin's check may name one of its checks, and
+        every such override is accepted unverified.
         """
+        if skipped:
+            return
         for name in self.provisional:
             if name not in registered:
                 msg = f"unknown check '{name}': no loaded plugin registers it"
                 raise UnknownCheckError(msg)
 
     def resolve(self, check: str, info: CheckInfo | None = None) -> Severity:
-        """The severity ``check`` is reported with; ``info`` is a plugin's entry for it."""
+        """The severity ``check`` is reported with; ``info`` is a plugin's entry for it.
+
+        Under :attr:`standalone`, a check that needs every component (``info`` or the built-in
+        entry of ``check``) is reported at ``ignore`` unless the caller's own override of it says
+        otherwise: for a built-in check that is what the floor does by writing
+        :data:`STANDALONE_POLICY` into :attr:`overrides`, and for a plugin's, which the floor
+        cannot name, it is this. A bare ``SeverityPolicy(standalone=True)``, whose overrides hold
+        no floor, therefore holds back the built-in checks that need every component as well.
+        """
         if info is None:
             info = CHECKS.get(check)
         if info is None:
             severity = Severity.ERROR
+        elif (
+            self.standalone
+            and info.needs_every_component
+            and (check not in self.overrides or not info.overridable)
+        ):
+            # A registered check that concludes from the components a run was not shown: held
+            # back by the run, as the floor holds the built-in ones back, which a plugin's
+            # identifier cannot be written into (it is known only once the plugin loaded). A
+            # caller's own ``-W`` on it keeps the last word, as it has on a built-in's; a check
+            # whose severity no ``-W`` changes has no word to keep, and is held back all the same
+            # for the answer it would give.
+            severity = Severity.IGNORE
         elif info.overridable:
             severity = self.overrides.get(check, info.default_severity)
         else:
@@ -615,6 +671,46 @@ class SeverityPolicy:
         return severity
 
 
+def _refused(what: str, wanted: str, given: object) -> str:
+    return f"{what} must be {wanted}, not {type(given).__name__}"
+
+
+def _held_location(what: str, location: object) -> None:
+    """Refuse a ``location`` that is no :class:`Location` or ``None``, or whose fields hold what
+    they do not declare: ``Location("file.json")`` is one, and fails where a finding is reported,
+    not where it is filed."""
+    if location is None:
+        return
+    if not isinstance(location, Location):
+        raise TypeError(_refused(what, "a Location or None", location))
+    if not isinstance(location.path, Path):
+        raise TypeError(_refused(f"{what} path", "a Path", location.path))
+    if not isinstance(location.pointer, str):
+        raise TypeError(_refused(f"{what} pointer", "a str", location.pointer))
+    for name in ("line", "column"):
+        value = getattr(location, name)
+        if value is not None and not isinstance(value, int):
+            raise TypeError(_refused(f"{what} {name}", "an int or None", value))
+
+
+def _pairs(notes: Any) -> tuple[tuple[str, Location | None], ...]:
+    """The notes of a finding as pairs of a ``str`` and a location or ``None``, each a tuple."""
+    try:
+        listed = tuple(notes)
+    except TypeError:
+        raise TypeError(_refused("notes", "an iterable of pairs", notes)) from None
+    pairs: list[tuple[str, Location | None]] = []
+    for note in listed:
+        if not (isinstance(note, tuple | list) and len(note) == 2):
+            raise TypeError(_refused("note", "a pair of a str and a Location or None", note))
+        text, where = note
+        if not isinstance(text, str):
+            raise TypeError(_refused("note text", "a str", text))
+        _held_location("note location", where)
+        pairs.append((text, where))
+    return tuple(pairs)
+
+
 class DiagnosticBag:
     """Collects diagnostics and applies the severity policy."""
 
@@ -622,6 +718,7 @@ class DiagnosticBag:
         self.policy = policy or SeverityPolicy()
         self._items: list[Diagnostic] = []
         self._registered: dict[str, CheckInfo] = {}
+        self._skipped: list[str] = []
 
     def register(self, checks: Iterable[CheckInfo]) -> None:
         """Make a plugin's checks resolvable through this bag.
@@ -637,6 +734,17 @@ class DiagnosticBag:
     def registered(self) -> Mapping[str, CheckInfo]:
         """The plugin checks registered on this bag, by identifier."""
         return self._registered
+
+    def skip(self, spelling: str) -> None:
+        """Note a plugin a description names that this run did not run, as ``--no-plugins`` asks:
+        whatever checks it registers, none is registered here (:meth:`SeverityPolicy.verify`)."""
+        self._skipped.append(spelling)
+
+    @property
+    def skipped(self) -> tuple[str, ...]:
+        """The plugins noted as not run (:meth:`skip`), by the spelling that names each, in the
+        order they were met: once for each entry naming one."""
+        return tuple(self._skipped)
 
     def add(
         self,
@@ -657,12 +765,31 @@ class DiagnosticBag:
         report no verdict and exit 0. And a producer the candidate lost under the floor of
         ``--standalone`` is filed by the comparison as the error its check is by default, since
         the floor's ``ignore`` is the policy's only word on it (:attr:`SeverityPolicy.floored`).
+
+        A finding is held to its shape here: a ``TypeError`` for a ``check`` or a ``message``
+        that is no ``str``, a ``location`` that is no :class:`Location` or ``None`` or that is
+        one whose fields hold what they do not declare - a ``path`` that is no ``Path``
+        (``Location("file.json")``), a ``pointer`` that is no ``str``, a ``line`` or a ``column``
+        that is no ``int`` or ``None`` - a ``severity`` that is no :class:`Severity` or ``None``
+        (``"warning"`` is not one), and a note that is no pair of a ``str`` and such a location.
+        Python checks none of it, and a finding that is none was kept until the report, where
+        it ended the run in a traceback with every other finding lost; raised here it is the
+        failure of the hook that filed it, which a plugin's hook is reported as
+        (:class:`~ddd.plugins.PluginError`).
         """
+        if not isinstance(check, str):
+            raise TypeError(_refused("check", "a str", check))
+        if not isinstance(message, str):
+            raise TypeError(_refused("message", "a str", message))
+        _held_location("location", location)
+        if severity is not None and not isinstance(severity, Severity):
+            raise TypeError(_refused("severity", "a Severity or None", severity))
+        notes = _pairs(notes)
         if severity is None:
             severity = self.policy.resolve(check, self._registered.get(check))
         if severity is Severity.IGNORE:
             return None
-        diagnostic = Diagnostic(check, severity, message, location, tuple(notes), len(self._items))
+        diagnostic = Diagnostic(check, severity, message, location, notes, len(self._items))
         self._items.append(diagnostic)
         return diagnostic
 

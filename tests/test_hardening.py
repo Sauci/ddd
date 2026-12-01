@@ -25,7 +25,7 @@ from conftest import (
     run_analysis,
     write_tree,
 )
-from ddd import loading
+from ddd import identity, loading
 from ddd.addresses import load_address_map
 from ddd.backends import weigh_addresses
 from ddd.backends.c.literals import c_literal
@@ -766,14 +766,53 @@ class TestInputTheToolMustSurvive:
     ) -> None:
         """``ddd id --assign`` delegates its parse to ``Document``, which used to catch
         only ``ValueError`` - so a ``RecursionError`` from a document nested this deeply
-        ended the run instead of being reported the way any other unparsable file is."""
+        ended the run instead of being reported the way any other unparsable file is.
+
+        Which reason the line gives is the interpreter's, as the loader's finding is above:
+        too deep to read where the parser gives up on the depth, and nowhere to point where
+        it reads the document and the scanner that locates positions gives up instead. Python
+        3.14 bounds its parser by the thread's stack alone, so a hundred thousand levels are
+        read on a machine whose stack holds them and refused on one whose stack does not. The
+        file is skipped with a reason, and no traceback, either way; the test below and the
+        scanner's own test after it pin each reason on every machine.
+        """
         (tree / "a.ddd.json").write_text("[" * 100_000 + "]" * 100_000, encoding="utf-8")
         code = main(["id", "--assign", str(tree / "a.ddd.json")])
         captured = capsys.readouterr()
         assert code == EXIT_FINDINGS
-        assert "not readable as json, skipped" in captured.err
+        skipped = {
+            f"{tree / 'a.ddd.json'}: not readable as json ({reason}), skipped"
+            for reason in (loading.NESTED_TOO_DEEPLY, identity.NOWHERE_TO_POINT)
+        }
+        assert captured.err.splitlines()[0] in skipped, captured.err
+        assert captured.err.splitlines()[1:] == ["wrote 0 ids"]
         assert "Traceback" not in captured.err
         assert "Traceback" not in captured.out
+
+    def test_assigning_ids_where_the_parser_gives_up_on_depth_says_so(
+        self,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The loader's reason, too deep to read, asked for rather than waited for, as the
+        loader's own finding is: what the parser does at a hundred thousand levels moves with
+        the interpreter and its stack, and what has to hold wherever it gives up is that
+        ``ddd id`` says so and leaves the file as it was, a declaration it would have stamped
+        included."""
+
+        def giving_up(*args: Any, **kwargs: Any) -> Any:
+            raise RecursionError
+
+        write_tree(tree, {"a.ddd.json": component("A", declare("output", "X"))})
+        before = (tree / "a.ddd.json").read_bytes()
+        monkeypatch.setattr(json, "loads", giving_up)
+        code = main(["id", "--assign", str(tree / "a.ddd.json")])
+        captured = capsys.readouterr()
+        assert code == EXIT_FINDINGS
+        said = f"not readable as json ({loading.NESTED_TOO_DEEPLY}), skipped"
+        assert captured.err.splitlines() == [f"{tree / 'a.ddd.json'}: {said}", "wrote 0 ids"]
+        assert (tree / "a.ddd.json").read_bytes() == before
 
     def test_a_document_python_can_read_but_the_scanner_cannot_has_no_spans(self) -> None:
         """The scan sat outside the guard, which covered ``json.loads`` alone - and the
@@ -798,7 +837,8 @@ class TestInputTheToolMustSurvive:
         code = main(["id", "--assign", str(tree / "a.ddd.json")])
         captured = capsys.readouterr()
         assert code == EXIT_FINDINGS
-        assert "not readable as json, skipped" in captured.err
+        said = f"not readable as json ({identity.NOWHERE_TO_POINT}), skipped"
+        assert f"{tree / 'a.ddd.json'}: {said}" in captured.err
         assert "Traceback" not in captured.err + captured.out
 
     def test_a_non_utf8_compare_candidate_is_a_finding_not_a_usage_error(

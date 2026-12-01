@@ -25,6 +25,7 @@ from ddd.diagnostics import (
     Severity,
     SeverityPolicy,
     UnknownCheckError,
+    escape_control_characters,
     where,
 )
 from ddd.names import (
@@ -411,9 +412,15 @@ def _say(line: str) -> None:
     run ended at 1, the code of findings, though it owes 2; an interrupt's ended there too, though
     it owes 130, and so did the last resort's. What a refused line leaves of the run is the null
     device's (:func:`_watching`).
+
+    The line is one line, whatever its message holds: each control character in it is written
+    out as the text report writes one (:func:`escape_control_characters`). An exception's message
+    is anyone's text - a plugin's, or what was typed on the command line - and printed whole, a
+    line feed in it made two lines of the one the pages promise, and an escape sequence in it
+    reached the terminal.
     """
     with contextlib.suppress(OSError, ValueError):
-        print(line, file=sys.stderr)
+        print(escape_control_characters(line), file=sys.stderr)
 
 
 _SERVING: Final = frozenset({"lsp", "gui"})

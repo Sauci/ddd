@@ -37,8 +37,9 @@ def escape_control_characters(text: str) -> str:
     How the text report prints what a finding quotes (:meth:`Diagnostic.render`): a key, a unit
     or an include is anyone's text, and printed as it was, a line feed in it made two lines of
     one finding, the second shaped as a finding of its own, while an escape sequence in it
-    reached the terminal. The rule is the one :mod:`ddd.elf` writes an image's names by, written
-    again here since that module imports nothing of ``ddd``.
+    reached the terminal. The line ``ddd`` ends a failed run with is written so too. The rule is
+    the one :mod:`ddd.elf` writes an image's names by, written again here since that module
+    imports nothing of ``ddd``.
     """
     return _CONTROL.sub(lambda control: f"\\x{ord(control.group()):02x}", text)
 

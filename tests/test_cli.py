@@ -7843,3 +7843,39 @@ class TestALineToAClosedStderr:
         monkeypatch.setattr("sys.stderr", TestAClosedPipe._Closed())
         assert main(["schema", "component"]) == EXIT_USAGE
         assert capsys.readouterr().out == ""
+
+
+class TestAClausesLineIsOneLine:
+    """The line a clause of ``main`` ends a run with is one line, whatever its message holds: a
+    control character in it is written as the text report writes one, ``\\xNN`` (19:M3). The last
+    resort printed an exception's message whole, a line feed in it starting a second line the
+    pages promise none of, and an escape sequence in it reached the terminal; a usage error
+    printed what was typed the same way."""
+
+    @pytest.mark.parametrize(
+        ("error", "said"),
+        [
+            (
+                RuntimeError("two\nlines\x1b[2K"),
+                "ddd: unexpected RuntimeError: two\\x0alines\\x1b[2K",
+            ),
+            (ValueError("a tab\there, a bell\x07"), "ddd: a tab\\x09here, a bell\\x07"),
+        ],
+        ids=["the last resort", "a usage error"],
+    )
+    def test_a_control_character_of_its_message_is_written_out(
+        self,
+        error: Exception,
+        said: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        TestTheLastResort._raising(monkeypatch, error)
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == f"{said}\n"
+
+    def test_a_check_typed_with_a_line_feed_is_named_on_one_line(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", str(DEMO), "-W", "a\nb=ignore"]) == EXIT_USAGE
+        assert capsys.readouterr().err == "ddd: unknown check 'a\\x0ab'\n"

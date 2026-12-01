@@ -13189,3 +13189,21 @@ class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
         assert self.STALE not in said, f"{page} still says: {self.STALE!r}"
+
+
+class TestThatAClausesLineIsOneLineIsSaid:
+    """The line a usage error, an interrupt or the last resort ends a run with is one line,
+    whatever its message holds, its control characters written as a finding's are (19:M3): the
+    specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "That line is one line whatever its message holds, a control character in it "
+        "written `\\xNN` as in a finding.",
+        "docs/command_line_interface.rst": "That line is one line whatever its message holds, a "
+        "control character in it written ``\\xNN`` as in a finding.",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_the_line_is_one_line(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"

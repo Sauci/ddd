@@ -5175,6 +5175,26 @@ class TestATracebackUnderDddTraceback:
         assert err.count("Traceback (most recent call last):\n") == 1
         assert err.endswith("\nRuntimeError: at import\n")
 
+    def test_a_failure_the_last_resort_s_traceback_holds_is_printed_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A hook's failure, held, and then an exception nobody expected, raised while the run
+        reported it: the last resort's traceback prints the hook's with its own, as what it was
+        raised while handling, and the hold does not print it a second time after it."""
+
+        def failing(*arguments: object, **keywords: object) -> None:
+            raise LookupError("the report failed")
+
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        source = FAILING_HOOK.replace("STATEMENT", 'raise RuntimeError("deep")')
+        root = self._project(tree, source.replace("HOOK", "helper()"))
+        monkeypatch.setattr("ddd.cli._report", failing)
+        assert main(["check", root]) == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert err.startswith("ddd: unexpected LookupError: the report failed\n")
+        assert err.splitlines().count("RuntimeError: deep") == 1
+        assert err.endswith("\nLookupError: the report failed\n")
+
     def test_a_stderr_closed_before_the_run_leaves_stdout_its_document(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

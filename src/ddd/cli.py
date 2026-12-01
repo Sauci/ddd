@@ -396,6 +396,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             detail = str(error)
             _say(f"ddd: unexpected {type(error).__name__}" + (f": {detail}" if detail else ""))
             _print_tracebacks(error)
+            # A plugin's failure the run held, and this traceback has just printed as part of its
+            # chain - raised while the run reported it, say - is not printed a second time below.
+            printed = _chained(error)
+            failures[:] = [held for held in failures if all(held is not seen for seen in printed)]
             return EXIT_USAGE
         finally:
             # Each after the line or the finding that reported it: the run's own report, and the
@@ -437,6 +441,19 @@ def _to_stderr(text: str) -> None:
         return
     with contextlib.suppress(OSError, ValueError):
         stream.write(text)
+
+
+def _chained(error: BaseException) -> list[BaseException]:
+    """``error`` and every exception its traceback prints with it, as :mod:`traceback` walks them:
+    the one it was raised from, or else the one it was raised while handling unless that was
+    suppressed, and theirs in turn."""
+    chain: list[BaseException] = []
+    link: BaseException | None = error
+    while link is not None and all(link is not seen for seen in chain):
+        chain.append(link)
+        cause = link.__cause__
+        link = cause if cause is not None or link.__suppress_context__ else link.__context__
+    return chain
 
 
 _SERVING: Final = frozenset({"lsp", "gui"})

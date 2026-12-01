@@ -14550,3 +14550,59 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
             walk
         )
         assert "and arrays of them at three levels were billions of paths" in walk
+
+
+class TestEveryHomeOfTheMixedShapeRuleSaysIt:
+    """Branch 1's entry, pinned by claim in each home: the models refuse a shape whose numbers
+    alone pass the cap, each constant it names counted as one, in the sentence the analysis files
+    whatever the constant comes to."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_the_models_say_it(self) -> None:
+        problem = self.said(definition_problem.__doc__)
+        assert "and a shape past the caps by its numbers alone, each constant it names" in problem
+        assert "the number a constant a shape names comes to, the leaves of a structure" in problem
+        refused = self.said(objects_module._refused_by_the_analysis.__doc__)
+        assert "the dimensions its shape states and the elements its numbers come to, each" in (
+            refused
+        )
+        assert "constant counted as one, which a constant of any value can only multiply" in (
+            refused
+        )
+        assert "the number a constant comes to, the leaves of a structure" in refused
+        written = self.said(objects_module.written_elements_problem.__doc__)
+        assert "A constant that dimensions anything is a whole number of at least 1, so it can" in (
+            written
+        )
+        assert "only multiply what the numbers of a shape come to" in written
+        assert "a shape whose numbers alone pass the cap is past it whatever the constant is" in (
+            written
+        )
+        assert "and is the definition's to refuse before the project says what the constant" in (
+            written
+        )
+        assert "A shape of numbers alone is said in :func:`elements_problem`'s sentence" in written
+        assert "and one naming a constant in a sentence of the least it comes to" in written
+
+    def test_the_analysis_says_it(self) -> None:
+        fits = self.said(_Analysis._shape_fits.__doc__)
+        assert "the dimensions it states, and the elements its numbers come to, each constant" in (
+            fits
+        )
+        assert "a shape whose numbers alone pass the cap is said in the models' sentence" in fits
+        assert "whatever its constants come to" in fits
+        assert "only a shape within it by its numbers is weighed as its constants resolve" in fits
+
+    def test_the_pages_say_it(self) -> None:
+        developer = flattened(PAGES["docs/developer_documentation.rst"])
+        assert "a shape past the caps by its numbers alone, each constant it names counted as" in (
+            developer
+        )
+        assert "a shape of numbers past the caps" not in developer
+        editor = flattened(EDITOR_INTEGRATION)
+        assert "a shape stays within the caps on its dimensions and on the elements its" in editor
+        assert "numbers come to, a constant it names counted as one" in editor
+        assert "a shape written in numbers stays within the caps" not in editor

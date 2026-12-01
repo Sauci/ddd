@@ -1482,7 +1482,8 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
 
     The loader's own checks are not all the file's: the analysis refuses two more things from a
     definition alone - a datatype and conversion whose derived limits are not finite where it
-    states none, and a shape of numbers past the caps - and files them as ``schema`` as well, which
+    states none, and a shape past the caps by its numbers alone - and files them as ``schema`` as
+    well, which
     no severity turns down and which ``ddd gui`` counts as a file that did not load.
     ``definition_problem`` says them after the models, in the analysis's own sentence, so that
     nothing that writes a definition offers one the analysis would then refuse.
@@ -1605,13 +1606,28 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
     def test_a_shape_naming_a_constant_has_a_number_of_elements_only_the_project_knows(
         self,
     ) -> None:
-        """The constant's value is the project's to say, and so is the product it makes: the
-        number of dimensions is the definition's, and is asked all the same."""
-        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 100_000, 100_000]}) is (
-            None
-        )
+        """The constant's value is the project's to say, and so is the product it makes where the
+        numbers alone are within the cap: the number of dimensions is the definition's, and is
+        asked all the same."""
+        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 4_000]}) is None
+        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 10_000, 1_000]}) is None
         assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", *[1] * 64]}) == (
             "'X' has 65 dimensions; DDD carries at most 64"
+        )
+
+    def test_a_shape_whose_numbers_alone_pass_the_cap_is_refused_whatever_its_constants(
+        self,
+    ) -> None:
+        """A constant that dimensions anything is a whole number of at least 1, so the numbers of
+        a shape are the least it comes to: past the cap they are refused whatever the constants
+        are, as the analysis refuses them, in its sentence."""
+        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 100_000, 100_000]}) == (
+            "'X' has at least 10000000000 elements, each constant of its shape counted as one; "
+            "DDD carries at most 10000000"
+        )
+        assert definition_problem({**self.WRITTEN, "dimensions": [10_001, "A", 1_000, "B"]}) == (
+            "'X' has at least 10001000 elements, each constant of its shape counted as one; "
+            "DDD carries at most 10000000"
         )
 
     def test_a_curve_is_shaped_by_its_axis_and_a_map_by_its_two(self) -> None:

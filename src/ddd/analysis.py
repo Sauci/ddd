@@ -87,6 +87,7 @@ from ddd.models import (
     spelled_dimensions,
     stored_counts,
     string_type_problem,
+    written_elements_problem,
 )
 from ddd.models.reserved import (
     C_KEYWORDS,
@@ -2463,10 +2464,12 @@ class _Analysis:
         Reported where the shape is written, which is ``size`` on an axis and ``dimensions``
         everywhere else, and routed through :meth:`_refuse` so that the declaration is
         dropped and the objects referring to it follow it out. The two limits that need only
-        the definition - the dimensions it states, and its elements where it states every one
-        as a number - are the models' to say as well (:func:`ddd.models.definition_problem`),
-        in these sentences, so that nothing writing a definition offers one that is refused
-        here.
+        the definition - the dimensions it states, and the elements its numbers come to, each
+        constant it names counted as one - are the models' to say as well
+        (:func:`ddd.models.definition_problem`), in these sentences, so that nothing writing a
+        definition offers one that is refused here: a shape whose numbers alone pass the cap is
+        said in the models' sentence whatever its constants come to, and only a shape within it
+        by its numbers is weighed as its constants resolve.
         """
         definition = ref.definition
         spelled = definition.declared_shape
@@ -2499,7 +2502,9 @@ class _Analysis:
                     ref,
                 )
                 return False
-        problem = elements_problem(f"'{ref.name}'", elements)
+        problem = written_elements_problem(f"'{ref.name}'", spelled) or elements_problem(
+            f"'{ref.name}'", elements
+        )
         if problem is not None:
             self._refuse("schema", problem, location, ref)
             return False

@@ -272,8 +272,9 @@ type it names can say. Some rules hold between keys, and the models say them: an
 an integer datatype, and a string a byte datatype, one dimension, no unit and no limits. Three
 more are the analysis's, and need no more of the project to be asked: the limits a datatype and a
 conversion derive have to stay finite where the declaration states none, which a ``float64`` under
-a factor of two does not; a shape written in numbers stays within the caps on its dimensions and
-elements; and a declaration naming a string type states exactly one dimension and no display
+a factor of two does not; a shape stays within the caps on its dimensions and on the elements its
+numbers come to, a constant it names counted as one; and a declaration naming a string type
+states exactly one dimension and no display
 format, which only the type says. A fix that would write a ``float32`` under an enumeration, a
 unit beside a string, or a ``float64`` under a factor of two into a declaration stating no
 limits, or take the one dimension out of a declaration naming a string type, would leave a file

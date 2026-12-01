@@ -167,6 +167,29 @@ def elements_problem(named: str, elements: int) -> str | None:
     return f"{named} has {elements} elements; DDD carries at most {MAX_ELEMENTS}"
 
 
+def written_elements_problem(named: str, shape: WrittenShape) -> str | None:
+    """Why the elements a shape is written to hold are more than DDD carries, each constant it
+    names counted as one, or ``None`` where they are not.
+
+    A constant that dimensions anything is a whole number of at least 1, so it can only multiply
+    what the numbers of a shape come to: a shape whose numbers alone pass the cap is past it
+    whatever the constant is, and is the definition's to refuse before the project says what the
+    constant is. A shape of numbers alone is said in :func:`elements_problem`'s sentence, and one
+    naming a constant in a sentence of the least it comes to, ``named`` as
+    :func:`dimensions_problem` names it.
+    """
+    numbers = [dimension for dimension in shape if isinstance(dimension, int)]
+    elements = math.prod(numbers)
+    if len(numbers) == len(shape):
+        return elements_problem(named, elements)
+    if elements <= MAX_ELEMENTS:
+        return None
+    return (
+        f"{named} has at least {elements} elements, each constant of its shape counted as one; "
+        f"DDD carries at most {MAX_ELEMENTS}"
+    )
+
+
 class ObjectKind(StrEnum):
     """What sort of data object a definition describes."""
 
@@ -1083,9 +1106,10 @@ def definition_problem(
     beside a unit - is a ``schema`` error, which no severity setting turns down and which stops
     the project being analysed at all. So is what the analysis files as ``schema`` from the
     definition alone: a datatype and conversion whose derived limits run past the largest float
-    where the definition states none, and a shape of numbers past the caps
-    (:func:`dimensions_problem`, :func:`elements_problem`)
-    - which the models take, because they derive no limit and count no element. And so is what
+    where the definition states none, and a shape past the caps by its numbers alone, each
+    constant it names counted as one (:func:`dimensions_problem`,
+    :func:`written_elements_problem`) - which the models take, because they derive no limit and
+    count no element. And so is what
     the type a declaration names asks of it, when that type is a string: exactly one dimension,
     no display format (:func:`string_type_problem`) - which no definition holds, the type being
     another entry. ``types`` is how it is told (:data:`TypeConversions`); a caller that does not
@@ -1093,8 +1117,8 @@ def definition_problem(
     counts a file with one of them as a file that did not load, and settles nothing further
     until it is mended. What these do not hold, because they need more of the project than the
     declaration and the type it names - a ``typename`` naming a type nobody declares, an axis
-    that is not there, a shape naming a constant, the leaves of a structure - is no answer of
-    theirs, and stays a finding the analysis reports.
+    that is not there, the number a constant a shape names comes to, the leaves of a structure -
+    is no answer of theirs, and stays a finding the analysis reports.
 
     A rule crossing keys raises one english sentence, which pydantic wraps as ``"Value error,
     <that sentence>"``: unwrapped here, rather than shown wrapped, since it is what a person can
@@ -1158,12 +1182,13 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     In the order the analysis files them: the limits of a declaration that states its own
     datatype and conversion and no limits, or what the type a declaration names asks of it when
     that type is a string - either resolves the declaration, and one that is refused is dropped
-    and its shape never weighed - and then the dimensions its shape states and, where it states
-    every one as a number, the elements they come to.
+    and its shape never weighed - and then the dimensions its shape states and the elements its
+    numbers come to, each constant counted as one, which a constant of any value can only
+    multiply.
 
     What the analysis weighs with more of the project beside it is left out, because neither the
-    definition nor its type holds it: a shape naming a constant, the leaves of a structure, the
-    elements a map's two axes come to. ``ddd check`` reports those, and nothing that writes a
+    definition nor its type holds it: the number a constant comes to, the leaves of a structure,
+    the elements a map's two axes come to. ``ddd check`` reports those, and nothing that writes a
     definition can say them first.
     """
     datatype, conversion = definition.datatype, definition.conversion
@@ -1183,11 +1208,7 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     if shape is None:
         return None
     named = f"'{definition.name}'"
-    problem = dimensions_problem(named, shape)
-    numbers = [dimension for dimension in shape if isinstance(dimension, int)]
-    if problem is None and len(numbers) == len(shape):
-        problem = elements_problem(named, math.prod(numbers))
-    return problem
+    return dimensions_problem(named, shape) or written_elements_problem(named, shape)
 
 
 def discriminator_tags(*unions: Any) -> frozenset[str]:

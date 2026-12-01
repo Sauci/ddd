@@ -5837,6 +5837,39 @@ class TestSettle:
             "'V' has 16000000 elements; DDD carries at most 10000000",
         ]
 
+    def test_a_shape_naming_a_constant_past_the_cap_by_its_numbers_is_planned_with_a_sentence(
+        self, tmp_path: Path
+    ) -> None:
+        """The panel's judge asks the models, which refuse a shape whose numbers alone pass the
+        cap whatever the constant it names comes to, in the sentence the analysis files once the
+        shape is written."""
+        files = {
+            "p.ddd.json": project("P", "w.ddd.json", "r.ddd.json"),
+            "w.ddd.json": component(
+                "W",
+                declare("output", "V", "uint8", dimensions=[8]),
+                constants=[{"name": "CELLS", "value": 2}],
+            ),
+            "r.ddd.json": component("R", declare("input", "V", "uint8", dimensions=[8])),
+        }
+        api = opened(tmp_path, files)
+        reply = get(api, "/api/settle", name="V", key="dimensions", raw='["CELLS", 4000, 4000]')
+        assert reply.status == 200
+        said = (
+            "'V' has at least 16000000 elements, each constant of its shape counted as one; DDD "
+            "carries at most 10000000"
+        )
+        assert reply.body["unloadable"] == [
+            f"the declaration of 'V' in r.ddd.json would not load with that dimensions: {said}",
+            f"the declaration of 'V' in w.ddd.json would not load with that dimensions: {said}",
+        ]
+        assert applied(api, reply.body).status == 200
+        bag = DiagnosticBag()
+        workspace = load_workspace(tmp_path / "p.ddd.json", bag)
+        assert workspace is not None
+        analyze(workspace, bag)
+        assert messages(bag).count(said) == 2
+
     def test_taking_a_key_out_that_a_declaration_cannot_do_without_is_planned_with_a_sentence(
         self, tmp_path: Path
     ) -> None:

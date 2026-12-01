@@ -71,6 +71,7 @@ from ddd.models.objects import (
     spelled_dimensions,
     stored_counts,
     string_type_problem,
+    written_elements_problem,
 )
 from ddd.models.project import Project, ProjectFile
 from ddd.models.rasters import RasterDeclaration, RastersFile
@@ -191,4 +192,5 @@ __all__ = [
     "stored_counts",
     "string_type_problem",
     "type_problem",
+    "written_elements_problem",
 ]

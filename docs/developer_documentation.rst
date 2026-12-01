@@ -1380,8 +1380,9 @@ the declaration and the type it names can say it. A rule between keys - an enume
 integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
 list of keys, and the analysis files three more ``schema`` findings from the declaration and its
 type: limits derived from a datatype and a conversion that are not finite on a declaration stating
-none of its own, a shape of numbers past the caps, and, for a declaration naming a string type,
-anything but one dimension and no display format. ``settled_at`` asks all of them, of the
+none of its own, a shape past the caps by its numbers alone, each constant it names counted as
+one, and, for a declaration naming a string type, anything but one dimension and no display
+format. ``settled_at`` asks all of them, of the
 definition as the key would leave it
 (``ddd.lsp.edits.loading_problem``, over ``ddd.models.definition_problem``, which
 ``ddd.declaration_plans`` asks of a declared object too), told what the project's types fix by

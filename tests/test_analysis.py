@@ -13,6 +13,7 @@ import pytest
 from conftest import (
     bits_member,
     checks,
+    compiled,
     component,
     declare,
     messages,
@@ -1985,6 +1986,144 @@ class TestEnums:
         assert checks(bag) == ["init-invalid"]
         assert "do not fit into sint32" in messages(bag)
         assert "c 'int'" not in messages(bag)
+
+
+class TestAnEnumNamedLikeAnEnumerator:
+    """5:M8. An enum's name and an enumerator's are one c namespace's: the types header makes the
+    enum a typedef name beside the enumerators, so an enumerator spelling an enum's name, of that
+    enum or another, is a header gcc refuses ("redeclared as different kind of symbol"). Filed as
+    ``name-collision`` at the enum stating the enumerator, with a note at the enum it names."""
+
+    @staticmethod
+    def enum(name: str, *enumerators: str) -> dict[str, object]:
+        return {
+            "kind": "enum",
+            "name": name,
+            "enumerators": [
+                {"name": each, "value": value} for value, each in enumerate(enumerators)
+            ],
+        }
+
+    def files(self, *declarations: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", *declarations),
+        }
+
+    def test_an_enumerator_of_the_enum_s_own_name_is_a_collision(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(declare("local", "G", conversion=self.enum("Gear_t", "Gear_t", "GEAR_ONE"))),
+        )
+        assert checks(bag) == ["name-collision"]
+        assert messages(bag).splitlines() == [
+            f"{tree / 'a.ddd.json'}#component.interface[0].definition.conversion: "
+            "error[name-collision]: enumerator 'Gear_t' of enum 'Gear_t' is also the name of an "
+            "enum; the types header makes that a typedef name, which c keeps in the same "
+            "namespace as the enumerator",
+            f"    note: {tree / 'a.ddd.json'}#component.interface[0].definition.conversion: enum "
+            "declared here",
+        ]
+
+    def test_an_enumerator_named_like_another_enum_is_a_collision(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "H", conversion=self.enum("Mode_t", "MODE_OFF")),
+                declare("local", "K", conversion=self.enum("Other_t", "Mode_t")),
+            ),
+        )
+        assert checks(bag) == ["name-collision"]
+        rendered = messages(bag)
+        assert (
+            "interface[1].definition.conversion: error[name-collision]: enumerator 'Mode_t' of"
+            in (rendered)
+        )
+        assert "enum 'Other_t' is also the name of an enum" in rendered
+        assert "interface[0].definition.conversion: enum declared here" in rendered
+
+    def test_the_enum_of_a_type_meets_the_enumerator_of_a_declaration(self, tree: Path) -> None:
+        """Every home of an enum puts it in the one types header: a scalar type's included."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": {
+                    "types": [
+                        scalar_type("Level_t", "uint8", conversion=self.enum("Level_e", "LOW"))
+                    ]
+                },
+                "a.ddd.json": component(
+                    "A", declare("local", "K", conversion=self.enum("Other_t", "Level_e"))
+                ),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        rendered = messages(bag)
+        assert "enumerator 'Level_e' of enum 'Other_t' is also the name of an enum" in rendered
+        assert "t.ddd.json#types[0].conversion: enum declared here" in rendered
+
+    def test_two_copies_of_the_enum_are_one_finding(self, tree: Path) -> None:
+        """A writer and a reader stating the one enum declare one typedef: one finding."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "G", conversion=self.enum("Gear_t", "Gear_t"))],
+                b=[declare("input", "G", conversion=self.enum("Gear_t", "Gear_t"))],
+            ),
+        )
+        assert checks(bag) == ["name-collision"]
+
+    def test_the_findings_come_in_the_order_of_the_enums_names(self, tree: Path) -> None:
+        """Filed in name order, not in the order the enums were read in."""
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "Z", conversion=self.enum("Zeta_t", "Zeta_t")),
+                declare("local", "A", conversion=self.enum("Alpha_t", "Alpha_t")),
+            ),
+        )
+        assert [finding.message.split("'")[1] for finding in bag] == ["Alpha_t", "Zeta_t"]
+
+    def test_distinct_names_are_clean(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "H", conversion=self.enum("Mode_t", "MODE_OFF")),
+                declare("local", "K", conversion=self.enum("Other_t", "OTHER_OFF")),
+            ),
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize(
+        ("enums", "refused"),
+        [
+            ([("Gear_t", "Gear_t")], True),
+            ([("Mode_t", "MODE_OFF"), ("Other_t", "Mode_t")], True),
+            ([("Gear_t", "GEAR_ONE")], False),
+        ],
+        ids=["its-own", "another-s", "distinct"],
+    )
+    def test_the_compiler_refuses_what_the_check_refuses(
+        self, tree: Path, enums: list[tuple[str, str]], refused: bool
+    ) -> None:
+        """The rule's premise, held by the compiler the suite builds with: the types header of a
+        run relaxing the check does not compile, and one of distinct names does."""
+        files = self.files(
+            *(
+                declare("local", f"V{index}", conversion=self.enum(name, enumerator))
+                for index, (name, enumerator) in enumerate(enums)
+            )
+        )
+        dictionary, bag = run_analysis(tree, files, severities=["name-collision=ignore"])
+        assert dictionary is not None, messages(bag)
+        directory = tree / "gen"
+        directory.mkdir()
+        for generated in render_files(dictionary, directory):
+            (directory / generated.path.name).write_text(generated.content, encoding="utf-8")
+        done = compiled(directory, '#include "ddd_types.h"\n')
+        assert ("redeclared as different kind of symbol" in done.stderr) is refused, done.stderr
+        assert (done.returncode != 0) is refused
 
 
 class TestLimitsDeference:

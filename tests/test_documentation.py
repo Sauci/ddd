@@ -14296,3 +14296,46 @@ class TestEveryHomeOfTheSharedSectionRuleSaysIt:
         assert "A project whose templates spell the qualifier otherwise relaxes the check." in (
             check
         )
+
+
+class TestEveryHomeOfTheEnumNameRuleSaysIt:
+    """5:M8, pinned by claim in each home: an enum and an enumerator of one name, of that enum or
+    of another, are ``name-collision``, the typedef name and the enumerator sharing the types
+    header's namespace."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_4_lists_the_pair_among_those_compared(self) -> None:
+        entry = self.said(SPEC.split("- `name-collision`:")[1].split("\n- `")[0])
+        assert "an enum and an enumerator of one name, of that enum or of another, whose" in entry
+        assert "typedef name and enumerator share the namespace of the types header" in entry
+
+    def test_the_reference_row_lists_the_pair(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0])
+        assert "an enum and an enumerator of one name, of that enum or of another" in row
+        assert "(the enum's typedef name and the enumerator share that namespace in the types" in (
+            row
+        )
+
+    def test_the_faq_says_an_enum_is_not_named_like_an_enumerator(self) -> None:
+        faq = self.said(PAGES["docs/faq.rst"])
+        assert "no variable may be named like an enumerator, and no enum either, of its own" in faq
+        assert "since the ``typedef enum`` makes the enum's name an identifier beside them" in faq
+        assert "each is reported as ``name-collision``" in faq
+
+    def test_the_docstring_says_it(self) -> None:
+        check = self.said(_Analysis._check_enumerator_collisions.__doc__)
+        assert "and an enum cannot share one with an enumerator" in check
+        assert "The types header makes an enum's name a typedef name beside the enumerators" in (
+            check
+        )
+        assert "so an enumerator spelling it, of that enum or of another, is the same clash" in (
+            check
+        )
+        assert "which gcc refuses as a symbol redeclared as another kind" in check
+        assert "Filed at the enum that states the enumerator, with a note at the enum it names" in (
+            check
+        )
+        assert "an enum stated twice is one typedef, and one finding" in check

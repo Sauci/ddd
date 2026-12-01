@@ -551,7 +551,9 @@ or an a2l file that does not do what the description says - or that does not com
        already on the include path, or a system, keeps: an enumerator and a variable, a
        variable and the name of an enum or of a declared type (both of which the types header
        makes typedef names, in the same file scope namespace as the variables), an enumerator
-       claimed by two enums (all enumerators share one c namespace), a declared constant and
+       claimed by two enums (all enumerators share one c namespace), an enum and an
+       enumerator of one name, of that enum or of another (the enum's typedef name and the
+       enumerator share that namespace in the types header itself), a declared constant and
        a variable, an enum, an enumerator or a declared type (the constant reaches the
        generated code as an identifier of its own, in that same namespace), a declared
        constant and the member of a structure (a member has a namespace of its own, but the

@@ -1651,8 +1651,10 @@ Errors:
 - `name-collision`: two names that are distinct in the description files become the same
   C identifier or the same generated file, or a generated file's name is one that a header
   already on the include path, or a system, keeps. Exactly these pairs are compared: enumerators of
-  different enums, an enumerator and a data object, a data object and the name of an enum
-  or of a declared type, a declared constant and a data object, an enum, an enumerator or
+  different enums, an enumerator and a data object, an enum and an enumerator of one name, of
+  that enum or of another, whose typedef name and enumerator share the namespace of the types
+  header, a data object and the name of an enum or of a declared type, a declared constant and
+  a data object, an enum, an enumerator or
   a declared type, a declared constant and the member of a structure, two component
   names differing only in case, a component's header, `<name>.h`, and a header of the C
   library or the bare name of a header an external type is included from (no directory, a

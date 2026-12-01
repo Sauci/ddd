@@ -411,8 +411,9 @@ which a source including the library's header beside the generated one meets dec
 name holding a double underscore further in is refused as well, as DDD's own rule rather than
 c's, which reserves only a name that starts with two: the names DDD generates beside a
 project's, the example templates' ``<name>__FACTOR`` among them, rely on it. Beyond that, two
-enums may not contribute the same enumerator, and no variable may be named like an enumerator;
-both are reported as ``name-collision``:
+enums may not contribute the same enumerator, no variable may be named like an enumerator, and
+no enum either, of its own enumerators or another's, since the ``typedef enum`` makes the enum's
+name an identifier beside them; each is reported as ``name-collision``:
 
 .. code-block:: text
 

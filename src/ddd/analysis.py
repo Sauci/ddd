@@ -2143,12 +2143,19 @@ class _Analysis:
             )
 
     def _check_enumerator_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
-        """A variable cannot share a name with anything else the generated headers declare.
+        """A variable cannot share a name with anything else the generated headers declare, and
+        an enum cannot share one with an enumerator.
 
         At file scope c keeps variables, enumerators and typedef names in one namespace, and
         both of the others come out of the types header the globals header includes. Either
         clash produces a translation unit that does not compile, which is a message about a
         generated file somebody then has to trace back to the description that caused it.
+
+        The types header makes an enum's name a typedef name beside the enumerators, so an
+        enumerator spelling it, of that enum or of another, is the same clash inside the header
+        itself, which gcc refuses as a symbol redeclared as another kind. Filed at the enum that
+        states the enumerator, with a note at the enum it names; an enum stated twice is one
+        typedef, and one finding.
         """
         for name, refs in ordered:
             where = refs[0].location("definition.name")
@@ -2172,6 +2179,19 @@ class _Analysis:
                     where,
                     notes=[("enum declared here", declared[1])],
                 )
+        for name in sorted(self._enums.by_name):
+            known = self._enums.enumerators.get(name)
+            if known is None:
+                continue
+            enum_name, location = known
+            self._bag.add(
+                "name-collision",
+                f"enumerator '{name}' of enum '{enum_name}' is also the name of an enum; the "
+                f"types header makes that a typedef name, which c keeps in the same namespace as "
+                f"the enumerator",
+                location,
+                notes=[("enum declared here", self._enums.by_name[name][1])],
+            )
 
     def _check_constant_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
         """A declared constant cannot share a name with anything else the headers declare.

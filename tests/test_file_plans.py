@@ -3,6 +3,7 @@ creating, adding and removing a file of it, and what a change of the list would 
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import subprocess
@@ -1648,7 +1649,8 @@ class TestCreate:
         )
 
     @pytest.mark.parametrize(
-        ("called", "header"), [("driver", "driver.h"), ("Driver", "<DRIVER.h>")]
+        ("called", "header"),
+        [("driver", "driver.h"), ("Driver", "<DRIVER.h>"), ("driver", "././driver.h")],
     )
     def test_a_name_of_an_external_types_header_is_refused_where_the_project_is_read(
         self, tmp_path: Path, called: str, header: str
@@ -1684,7 +1686,14 @@ class TestCreate:
     def test_a_name_of_an_external_types_header_is_left_to_the_check_where_no_index_is_at_hand(
         self, tmp_path: Path
     ) -> None:
-        _, root = built_of(tmp_path, **{"a.ddd.json": component("A")})
+        built, root = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Dr_t", "header": "driver.h"}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        assert built.externals == {"Dr_t": "driver.h"}
         units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
         planned = create_plan(
             root / "p.ddd.json",
@@ -1704,7 +1713,8 @@ class TestCreate:
         for judge in ("names_a_c_library_header", "external_header_key", "device_named"):
             assert judge in said
         assert "``built`` is ``None``" in said
-        assert "which the check alone refuses" in said
+        assert "the names of the external types' headers, which the check alone refuses" in said
+        assert "a bare name" in said
 
     def test_a_header_in_a_directory_is_no_name_of_a_component(self, tmp_path: Path) -> None:
         built, root = built_of(
@@ -2376,3 +2386,39 @@ def test_the_module_imports_nothing_of_the_gui() -> None:
     loaded = finished.stdout.split()
     assert "ddd.file_plans" in loaded
     assert [name for name in loaded if name == "ddd.gui" or name.startswith("ddd.gui.")] == []
+
+
+REFUSED_NAMES: Final = [None, "2Motor", "int", "Pump", "pump", "Signal", "driver", "Con"]
+"""One name for each refusal of :func:`_component_name`, in the order it asks them."""
+
+
+class TestTheReferencePageSaysEveryRefusalOfANewComponentsName:
+    """``docs/command_line_interface.rst`` lists the server's refusals of a new component's name
+    in the server's own words: one for each ``raise`` of :func:`_component_name`, so that a new
+    refusal left off the page is noticed."""
+
+    PAGE = " ".join(
+        (Path(__file__).resolve().parents[1] / "docs" / "command_line_interface.rst")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+
+    @pytest.mark.parametrize("name", REFUSED_NAMES)
+    def test_each_refusal_is_on_the_page_in_its_own_words(
+        self, tmp_path: Path, name: str | None
+    ) -> None:
+        built, _ = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Drv_t", "header": "driver.h"}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        with pytest.raises(PlanRefusalError) as refused:
+            _component_name(name, ("Pump",), built)
+        assert refused.value.message in self.PAGE
+
+    def test_the_names_cover_every_refusal_of_the_plan(self) -> None:
+        assert len(REFUSED_NAMES) == inspect.getsource(_component_name).count(
+            "raise PlanRefusalError"
+        )

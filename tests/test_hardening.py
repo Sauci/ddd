@@ -359,11 +359,40 @@ class TestNamesThatWouldNotCompile:
         assert pointers(bag) == ["component.name"]
 
     def test_the_c11_headers_are_the_29_of_its_clause_7_1_2(self) -> None:
+        """Spelled out from the clause, so that a misspelling of one leaves it free to take."""
+        clause = {
+            "assert",
+            "complex",
+            "ctype",
+            "errno",
+            "fenv",
+            "float",
+            "inttypes",
+            "iso646",
+            "limits",
+            "locale",
+            "math",
+            "setjmp",
+            "signal",
+            "stdalign",
+            "stdarg",
+            "stdatomic",
+            "stdbool",
+            "stddef",
+            "stdint",
+            "stdio",
+            "stdlib",
+            "stdnoreturn",
+            "string",
+            "tgmath",
+            "threads",
+            "time",
+            "uchar",
+            "wchar",
+            "wctype",
+        }
+        assert clause == C11_HEADER_NAMES
         assert len(C11_HEADER_NAMES) == 29
-        assert all(name == name.lower() and "." not in name for name in C11_HEADER_NAMES)
-        assert {"stdint", "stdbool", "stddef", "signal", "math", "time", "limits"} <= (
-            C11_HEADER_NAMES
-        )
 
     def test_a_component_named_after_a_header_that_is_not_the_librarys_is_free(
         self, tree: Path
@@ -380,7 +409,13 @@ class TestNamesThatWouldNotCompile:
 
     @pytest.mark.parametrize(
         ("header", "name"),
-        [("driver.h", "driver"), ("<driver.h>", "Driver"), ("Driver.H", "driver")],
+        [
+            ("driver.h", "driver"),
+            ("<driver.h>", "Driver"),
+            ("Driver.H", "driver"),
+            ("./driver.h", "driver"),
+            ("<././Driver.h>", "DRIVER"),
+        ],
     )
     def test_a_component_named_after_an_external_header_takes_its_place(
         self, tree: Path, header: str, name: str
@@ -400,6 +435,10 @@ class TestNamesThatWouldNotCompile:
         assert f"component '{name}' generates the header '{name}.h'" in messages(bag)
         assert f"the header external type 'Dr_t' is included from ({header})" in messages(bag)
         assert [note for d in bag for note, _ in d.notes] == ["external type declared here"]
+        assert [where.pointer for d in bag for _, where in d.notes if where is not None] == [
+            "types[0].header"
+        ]
+        assert "ahead of the system's" in messages(bag)
 
     def test_an_external_header_in_a_directory_is_no_bare_name(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -446,6 +485,20 @@ class TestNamesThatWouldNotCompile:
             messages(bag)
         )
         assert pointers(bag) == ["project.name"]
+
+    def test_a_sub_project_named_after_a_windows_device_is_refused_too(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Main", "sub/project.ddd.json"),
+                "sub/project.ddd.json": project("NUL", "a.ddd.json"),
+                "sub/a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert "project 'NUL' is named after the Windows device NUL" in messages(bag)
+        assert [d.location.path.name for d in bag if d.location is not None] == ["project.ddd.json"]
+        assert [d.location.path.parent.name for d in bag if d.location is not None] == ["sub"]
 
     def test_a_name_merely_like_a_device_is_free(self, tree: Path) -> None:
         _, bag = run_analysis(

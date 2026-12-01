@@ -456,8 +456,8 @@ def _component_name(component: str | None, taken: Collection[str], built: Index 
       grouping components under :meth:`str.lower`, as this compares them. The sentence names
       the component already there, whose name the reader did not type;
     * a name whose header, ``<name>.h``, is one of the C library's, without regard to case
-      (:func:`~ddd.models.reserved.names_a_c_library_header`), or the bare name of the header an
-      external type is included from, as ``built`` holds them (:attr:`Index.externals`, read as
+      (:func:`~ddd.models.reserved.names_a_c_library_header`), or the header an external type is
+      included from, a bare name, as ``built`` holds them (:attr:`Index.externals`, read as
       :func:`~ddd.models.reserved.external_header_key` reads them): the analysis's
       ``name-collision`` of a component's header, asked of the same two functions;
     * a name Windows keeps for a device (:func:`~ddd.file_names.device_named`), which the analysis
@@ -467,12 +467,12 @@ def _component_name(component: str | None, taken: Collection[str], built: Index 
 
     So a name refused is exactly one those checks reject - read with ``taken`` the name of every
     component the project loads, and under the default severities, where each of those checks is
-    an error - but for one name, which the check alone refuses: where no index of the project is
-    at hand (``built`` is ``None``, the project did not load), the external types' headers are
-    not known. A build lowering ``reserved-identifier`` or ``name-collision`` still has such a
-    name refused here, which is the safe way. ``taken`` is read in sorted order, so that of two
-    names differing only in case - a project failing ``name-collision`` already - the one named
-    is the same on every run.
+    an error - but for the names of the external types' headers, which the check alone refuses
+    where no index of the project is at hand (``built`` is ``None``, the project did not load):
+    the headers are not known then. A build lowering ``reserved-identifier`` or ``name-collision``
+    still has such a name refused here, which is the safe way. ``taken`` is read in sorted order,
+    so that of two names differing only in case - a project failing ``name-collision`` already -
+    the one named is the same on every run.
     """
     if component is None:
         raise PlanRefusalError("invalid", "a new component needs a name, besides its file's")

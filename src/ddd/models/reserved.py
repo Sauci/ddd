@@ -52,7 +52,7 @@ C11_HEADER_NAMES: Final[frozenset[str]] = frozenset(
 A component's generated header is ``<name>.h``, written into the directory the components'
 compiles put on the include path ahead of the system's, so a component of one of these names is
 included where the library's header was meant. All lower case, since a case insensitive file
-system - MinGW's, macOS's by default - takes the generated ``Signal.h`` for ``<signal.h>`` and
+system - Windows's, macOS's by default - takes the generated ``Signal.h`` for ``<signal.h>`` and
 compares without regard to case.
 """
 
@@ -93,10 +93,14 @@ def names_a_c_library_header(component: str) -> bool:
 
 def external_header_key(spelling: str) -> str:
     """What an external type's header ``spelling`` is compared by, without regard to case: the
-    spelling without the angle brackets of its angle form. A header in a directory keeps its
-    slash, and so equals no component's ``<name>.h``. The one reading of the analysis's
-    ``name-collision`` and of the plan that creates a component."""
-    return spelling.removeprefix("<").removesuffix(">").lower()
+    spelling without the angle brackets of its angle form, and without a leading ``./``, as often
+    as it is written, which an include reads as the same file. Any other path keeps its slash, and
+    so equals no component's ``<name>.h``: a bare name is one with no directory. The one reading
+    of the analysis's ``name-collision`` and of the plan that creates a component."""
+    bare = spelling.removeprefix("<").removesuffix(">")
+    while bare.startswith("./"):
+        bare = bare.removeprefix("./")
+    return bare.lower()
 
 
 def is_reserved_identifier(name: str) -> bool:

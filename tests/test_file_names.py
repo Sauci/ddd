@@ -115,11 +115,14 @@ def test_a_name_is_created_up_to_the_longest_its_stage_leaves_room_for() -> None
     )
 
 
-def test_the_module_says_what_holds_of_a_device_s_name() -> None:
-    """Windows 11 opens a plain file under ``NUL``, and a Windows that still reads the name as
-    the device is the one that loses the file: the sentence says both, and never that no file can
-    be created under the name "on any system"."""
+def test_the_module_says_what_was_measured_of_a_device_s_name() -> None:
+    """Windows 11 makes a plain file of a device's name followed by an extension, where an older
+    Windows opens the device; the bare name was not measured, and the module says nothing of it
+    beyond that, nor that no file can be created under a name "on any system"."""
     text = " ".join(Path(file_names.__file__).read_text(encoding="utf-8").split())
-    assert "Windows 11 makes a plain file of it" in text
-    assert "on a Windows that still reads it so" in text
+    assert "followed by an extension" in text
+    assert "``NUL.h``, ``CON.a2l``" in text
+    assert "is a plain file there, where an older Windows opens the device" in text
+    assert "which no run measured" in text
     assert "on any system" not in text
+    assert "Windows 11 makes a plain file of it" not in text

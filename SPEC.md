@@ -296,10 +296,12 @@ The top level key `"component"` is required, and it contains the following eleme
 
 - `"name"` (required): the name of the component. It is a C identifier, because it becomes
   the name of a generated header and of an A2L group, and every component of a project
-  needs a distinct one. The header is `<name>.h`, in a directory the components compile
+  needs a distinct one. The header is `<name>.h` with the example templates (a template may
+  name it otherwise, [section 5.1](#51-c-code)), in a directory the components compile
   with as an include path, ahead of the system's: the name is neither that of a header of
-  the C library nor the bare name of a header an external type is included from, compared
-  without regard to case, and not a name Windows keeps for a device (`NUL`, `CON`, `AUX`,
+  the C library nor the bare name of a header an external type is included from - no
+  directory, a leading `./` ignored - compared without regard to case, and not a name
+  Windows keeps for a device (`NUL`, `CON`, `AUX`,
   `COM1`, `LPT1` and the rest), all of them `name-collision`
   ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
@@ -1586,14 +1588,16 @@ Errors:
   half of `reserved-identifier`: a name can be fine for the compiler and forbidden by the A2L,
   and the reverse.
 - `name-collision`: two names that are distinct in the description files become the same
-  C identifier or the same generated file. Exactly these pairs are compared: enumerators of
+  C identifier or the same generated file, or a generated file's name is one that a header
+  already on the include path, or a system, keeps. Exactly these pairs are compared: enumerators of
   different enums, an enumerator and a data object, a data object and the name of an enum
   or of a declared type, a declared constant and a data object, an enum, an enumerator or
   a declared type, a declared constant and the member of a structure, two component
   names differing only in case, a component's header, `<name>.h`, and a header of the C
-  library or the bare name of a header an external type is included from, without regard
-  to case, and the name of a component or of a project and the names Windows keeps for its
-  devices. The member is the one pair that is not a clash of
+  library or the bare name of a header an external type is included from (no directory, a
+  leading `./` ignored), without regard to case, and the name of a component or of a project
+  and the names Windows keeps for its devices. Of the pairs of identifiers, the member is
+  the one that is not a clash of
   identifiers - a member has a namespace of its own in C - but of a macro with the text it
   replaces: a constant is emitted as a preprocessor definition in the same types header, so
   it rewrites the member where the structure declares it. Two pairs that share
@@ -2226,8 +2230,8 @@ The component name replaces every occurrence of the placeholder verbatim, so a c
 file is the case of the component's name. A component's header, `<name>.h`, takes the place
 of a header of the C library or of an external type's wherever the include path finds it
 first, so `name-collision` refuses a component named after either, without regard to case,
-and after a Windows device ([section 4](#4-consistency-checks)). A template in a subdirectory of the template
-directory is importable but never rendered. A project template receives two variables:
+and after a Windows device ([section 4](#4-consistency-checks)). A template in a
+subdirectory of the template directory is importable but never rendered. A project template receives two variables:
 `filename`, the name of the file being rendered, and `model`, the resolved view of the
 dictionary; a `{component}` template additionally receives `header`, the view of its
 component. The rendering is strict: a name a template misspells, or a template that does

@@ -39,7 +39,8 @@ from pydantic import BaseModel, ValidationError
 
 from conftest import DEMO
 from ddd import __version__
-from ddd.analysis import _MAX_LEAVES
+from ddd import file_names as file_names_module
+from ddd.analysis import _MAX_LEAVES, _Analysis
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -57,6 +58,8 @@ from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.loading import FILE_KINDS
 from ddd.models import MAX_ELEMENTS, Component, DataObject, Datatype, ObjectKind, ScalarType
+from ddd.models import reserved as reserved_module
+from ddd.models.reserved import external_header_key, names_a_c_library_header
 from ddd.toolbox.findings import FINDINGS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13522,6 +13525,12 @@ _DEVICE = re.compile(r"Windows\s+(?:keeps\s+for|device)")
 _TEMPLATES = re.compile(
     r"asks\s+of\s+``<name>\.h``,\s+the\s+name\s+the\s+example\s+templates\s+give"
 )
+_EXTERNAL_TYPES = re.compile(r"external\s+type's")
+_DOT_SLASH = re.compile(r"leading\s+(?:``|`)\./(?:``|`)\s+ignored")
+_LEAD = re.compile(r"generated\s+file's\s+name\s+is\s+one\s+that")
+_MEMBER = re.compile(r"Of\s+the\s+pairs\s+of\s+identifiers,\s+the\s+member\s+is\s+the\s+one")
+_A_TEMPLATE_MAY = re.compile(r"with\s+the\s+example\s+templates\s+\(a\s+template\s+may\s+name\s+it")
+_EVERY_PAIR = re.compile(r"relaxes\s+every\s+other\s+pair")
 
 
 def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
@@ -13530,14 +13539,26 @@ def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]
     everything = (_LIBRARY, _EXTERNAL, _CASE, _DEVICE)
     return {
         "SPEC 3.1": (_between(SPEC, "### 3.1 ", "### 3.2 "), (_DEVICE,)),
-        "SPEC 3.2": (_between(SPEC, "### 3.2 ", "### 3.3 "), everything),
-        "SPEC 4": (_between(SPEC, "## 4 Consistency checks", "### 4.1 "), everything),
-        "SPEC 5.1": (_between(SPEC, "### 5.1 ", "### 5.2 "), (_LIBRARY, _CASE, _DEVICE)),
-        "README.md": (flattened(README), (_LIBRARY, _DEVICE)),
-        "docs/consistency_checks.rst": (flattened(CONSISTENCY_CHECKS), everything),
+        "SPEC 3.2": (
+            _between(SPEC, "### 3.2 ", "### 3.3 "),
+            (*everything, _DOT_SLASH, _A_TEMPLATE_MAY),
+        ),
+        "SPEC 4": (
+            _between(SPEC, "## 4 Consistency checks", "### 4.1 "),
+            (*everything, _DOT_SLASH, _LEAD, _MEMBER),
+        ),
+        "SPEC 5.1": (
+            _between(SPEC, "### 5.1 ", "### 5.2 "),
+            (_LIBRARY, _EXTERNAL_TYPES, _CASE, _DEVICE),
+        ),
+        "README.md": (flattened(README), (_LIBRARY, _EXTERNAL_TYPES, _DEVICE)),
+        "docs/consistency_checks.rst": (
+            flattened(CONSISTENCY_CHECKS),
+            (*everything, _DOT_SLASH, _LEAD),
+        ),
         "docs/generated_artefacts.rst": (
             flattened(PAGES["docs/generated_artefacts.rst"]),
-            (*everything, _TEMPLATES),
+            (*everything, _TEMPLATES, _DOT_SLASH, _EVERY_PAIR),
         ),
         "docs/file_formats/component.rst": (
             flattened(PAGES["docs/file_formats/component.rst"]),
@@ -13566,3 +13587,48 @@ class TestWhatNameCollisionAsksOfAGeneratedFilesName:
         description = CHECKS["name-collision"].description
         assert "collide in the same c namespace or file name" in description
         assert description.endswith("or a generated file's name is one a system keeps")
+
+
+class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:
+    """Each sentence of a docstring that states what ``name-collision`` asks of a generated file's
+    name, pinned by its claim: the analysis's, the judges' and the module's of the device names."""
+
+    @staticmethod
+    def said(doc: str | None) -> str:
+        return flattened(doc or "")
+
+    def test_the_check_of_a_components_name_says_what_it_asks(self) -> None:
+        said = self.said(_Analysis._check_component_names.__doc__)
+        assert "C11_HEADER_NAMES" in said
+        assert re.search(r"external\s+type\s+is\s+included\s+from", said)
+        assert re.search(r"leading\s+``\./``\s+ignored", said)
+        assert "device_named" in said
+        assert "``<name>.h``" in said
+
+    def test_the_device_check_says_which_files_are_named_after_the_name(self) -> None:
+        said = self.said(_Analysis._device_name.__doc__)
+        assert "header of a component, and the a2l of a project" in said
+        assert "Windows 11 makes a plain file of it" in said
+        assert "an older Windows does not" in said
+
+    def test_the_judges_of_the_headers_say_what_they_judge(self) -> None:
+        library = self.said(names_a_c_library_header.__doc__)
+        assert "without regard to case" in library
+        assert "C11_HEADER_NAMES" in library
+        key = self.said(external_header_key.__doc__)
+        assert re.search(r"leading\s+``\./``", key)
+        assert "a bare name is one with no directory" in key
+        assert "angle brackets" in key
+        module = self.said(reserved_module.__doc__)
+        assert "C11_HEADER_NAMES" in module
+
+    def test_the_header_names_say_what_they_are(self) -> None:
+        source = flattened(Path(reserved_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "The 29 standard headers of C11 (its clause 7.1.2)" in source
+        assert "takes the generated ``Signal.h`` for ``<signal.h>``" in source
+        assert "Windows's, macOS's by default" in source
+
+    def test_the_module_of_the_names_files_cannot_hold_lists_its_users(self) -> None:
+        source = flattened(Path(file_names_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "by the check of a component's and a project's name (``name-collision``)" in source
+        assert "of the name of a component and of a project, whose headers and a2l file" in source

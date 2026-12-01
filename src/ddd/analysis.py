@@ -1863,9 +1863,10 @@ class _Analysis:
           that are the same file on a case insensitive filesystem and for the same include guard
           everywhere;
         * the name of a header of the C library (:data:`~ddd.models.reserved.C11_HEADER_NAMES`),
-          nor of one an external type is included from, a bare name, both apart from the case
-          too: the generated header would be found where the other was meant, and ``Signal``
-          takes ``<signal.h>``'s place on a disk that compares without regard to case;
+          nor of one an external type is included from, a bare name (one with no directory, a
+          leading ``./`` ignored), both apart from the case too: the generated header would be
+          found where the other was meant, and ``Signal`` takes ``<signal.h>``'s place on a disk
+          that compares without regard to case;
         * the name of a Windows device (:func:`~ddd.file_names.device_named`), which a system
           reading it as one opens in place of the file.
 
@@ -1912,8 +1913,9 @@ class _Analysis:
                     "name-collision",
                     f"component '{loaded.name}' generates the header '{header}', which is also "
                     f"the header external type '{entry.name}' is included from ({spelling}): "
-                    f"the generated one is found first, beside the types header that includes "
-                    f"it and on the include path ahead of any other directory",
+                    f"the generated one is found first by an include beside the types header, "
+                    f"and the generated headers' directory is on the include path ahead of the "
+                    f"system's",
                     location,
                     notes=[("external type declared here", entry.location("header"))],
                 )

@@ -58,8 +58,11 @@ DEVICE_NAMES: Final = frozenset(
 the null device, the console's own input and output, and the serial and parallel ports, ``COM``
 and ``LPT`` followed by a digit, the superscripts one, two and three among them. Windows reads
 such a name as the device in whatever directory it is written, so that opening it opens the
-device rather than a file (:func:`device_named`) - on a Windows that still reads it so. Windows
-11 makes a plain file of it, and a project checked out on both is refused alike. Python's own
+device rather than a file (:func:`device_named`). Measured on Windows 11, a device's name
+followed by an extension - ``NUL.h``, ``CON.a2l``, which a component's header and a project's a2l
+file are - is a plain file there, where an older Windows opens the device; nothing here says
+what Windows 11 makes of the bare name, which no run measured. A project checked out on both is
+refused alike. Python's own
 ``ntpath.isreserved``, from 3.13, counts ``CONIN$`` and ``CONOUT$`` among them too. Asked of a
 page's path by ``ddd gui``'s server, of every name of a path a request names where Windows opens
 a device for it (``ddd.gui.queries``), of the name of every file an edit or the plan of a new

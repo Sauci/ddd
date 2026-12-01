@@ -2844,8 +2844,8 @@ def _reported_on_failure(
     with it. A step added to one of them later belongs inside a block of its own.
 
     A reader gone is none of these: a closed pipe is no usage error, it ends the run at the
-    verdict its command decided and in silence (``main``), and is let through unreported - the
-    findings of a run whose reader stopped reading are not this block's to print.
+    verdict its command decided, saying nothing of the pipe (``main``), and is let through
+    unreported - the findings of a run whose reader stopped reading are not this block's to print.
     """
     try:
         yield

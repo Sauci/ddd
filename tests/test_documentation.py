@@ -12558,11 +12558,10 @@ class TestWhatAClosedPipeEndsARunAt:
         "SPEC.md": (
             "A closed pipe is not this run's error, and it changes no verdict either: a reader of "
             "the tool's standard output that stops reading - `ddd schema component | head -1` - "
-            "or is gone before the first line ends the run in silence at the code it would have "
-            "ended at had the reader read on, so that a check of a project with errors still "
-            "fails under `set -o pipefail` however early its reader stopped, and a command with "
-            "no verdict to keep - `schema`, `checks`, `cmake-dir`, `--version` and `--help` among "
-            "them - ends at 0.",
+            "or is gone before the first line ends the run at the code it would have ended at had "
+            "the reader read on, so that a check of a project with errors still fails under `set "
+            "-o pipefail` however early its reader stopped, and a command with no verdict to keep "
+            "- `schema`, `checks`, `cmake-dir`, `--version` and `--help` among them - ends at 0.",
             "A standard error whose reader has gone by the time the run writes its report there "
             "is never 0, since that report was not made: the run ends at 1 where it would have, "
             "and at 2 otherwise.",
@@ -12573,11 +12572,11 @@ class TestWhatAClosedPipeEndsARunAt:
             "A reader that stops reading is not an error either, and it takes nothing of the "
             "verdict with it.",
             "Whether the reader of standard output stops early - ``ddd check project.ddd.json "
-            "--format json | head -1`` - or is gone before the first line, the run ends in "
-            "silence at the code it would have ended at had the reader read on: ``1`` for a "
-            "project with errors, so that a gate under ``set -o pipefail`` still fails it however "
-            "early its reader stopped, and ``0`` for a clean one and for a command with no "
-            "verdict to keep, such as ``ddd schema component | head -1``.",
+            "--format json | head -1`` - or is gone before the first line, the run ends at the "
+            "code it would have ended at had the reader read on: ``1`` for a project with errors, "
+            "so that a gate under ``set -o pipefail`` still fails it however early its reader "
+            "stopped, and ``0`` for a clean one and for a command with no verdict to keep, such as "
+            "``ddd schema component | head -1``.",
             "A standard error whose reader has gone by the time the run writes its report there "
             "is never ``0``, since that report was not made: the run ends at ``1`` where it would "
             "have, and at ``2`` otherwise.",
@@ -13211,3 +13210,30 @@ class TestThatAClausesLineIsOneLineIsSaid:
     def test_the_page_says_the_line_is_one_line(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestWhatAClosedStdoutLeavesToStderrIsSaid:
+    """A run whose reader of standard output has gone says nothing of that pipe, and the traceback
+    ``DDD_TRACEBACK`` asks for still follows on standard error (19:M4): the specification and the
+    command line page say so, where they said the run ended in silence, which that traceback
+    made untrue."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "The run says nothing of the pipe its reader left; the traceback of a plugin's "
+        "failure that `DDD_TRACEBACK` asks for still follows on standard error.",
+        "docs/command_line_interface.rst": "The run says nothing of the pipe its reader left; the "
+        "traceback of a plugin's failure that ``DDD_TRACEBACK`` asks for still follows on standard "
+        "error.",
+    }
+
+    STALE: ClassVar[dict[str, str]] = {
+        "SPEC.md": "ends the run in silence at the code",
+        "docs/command_line_interface.rst": "the run ends in silence at the code",
+    }
+    """What each said before, of a run that the traceback does not leave silent."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_follows_on_standard_error(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+        assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"

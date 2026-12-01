@@ -213,19 +213,21 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
 
 A reader that stops reading is not an error either, and it takes nothing of the verdict with
 it. Whether the reader of standard output stops early - ``ddd check project.ddd.json --format
-json | head -1`` - or is gone before the first line, the run ends in silence at the code it
-would have ended at had the reader read on: ``1`` for a project with errors, so that a gate
-under ``set -o pipefail`` still fails it however early its reader stopped, and ``0`` for a
-clean one and for a command with no verdict to keep, such as ``ddd schema component | head
--1``. A standard error whose reader has gone by the time the run writes its report there is
-never ``0``, since that report was not made: the run ends at ``1`` where it would have, and
-at ``2`` otherwise. The one line a usage error, an interrupt or an ``Exception`` no command
-reports in words ends a run with is given up where that reader has gone, and the run ends at the
-code it would have ended at: ``130`` for the interrupt, and ``2`` for the other two. That line
-is one line whatever its message holds, a control character in it written ``\xNN`` as in a
-finding; a command line the parser itself refuses is answered in the parser's own words instead,
-its usage and then its error, printed as it writes them. Windows reports a pipe nobody reads any
-more as an invalid argument, and the run reads it there as the closed pipe it is.
+json | head -1`` - or is gone before the first line, the run ends at the code it would have
+ended at had the reader read on: ``1`` for a project with errors, so that a gate under ``set
+-o pipefail`` still fails it however early its reader stopped, and ``0`` for a clean one and
+for a command with no verdict to keep, such as ``ddd schema component | head -1``. The run says
+nothing of the pipe its reader left; the traceback of a plugin's failure that
+``DDD_TRACEBACK`` asks for still follows on standard error. A standard error whose reader has
+gone by the time the run writes its report there is never ``0``, since that report was not
+made: the run ends at ``1`` where it would have, and at ``2`` otherwise. The one line a usage
+error, an interrupt or an ``Exception`` no command reports in words ends a run with is given up
+where that reader has gone, and the run ends at the code it would have ended at: ``130`` for the
+interrupt, and ``2`` for the other two. That line is one line whatever its message holds, a
+control character in it written ``\xNN`` as in a finding; a command line the parser itself
+refuses is answered in the parser's own words instead, its usage and then its error, printed as
+it writes them. Windows reports a pipe nobody reads any more as an invalid argument, and the run
+reads it there as the closed pipe it is.
 
 Every long option is spelled in full. ``argparse`` offers any unambiguous prefix by default,
 and DDD turns that off: ``--stand`` for ``--standalone`` would work until the day a second

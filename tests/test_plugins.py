@@ -5151,6 +5151,30 @@ class TestATracebackUnderDddTraceback:
         assert main(["check", root, "--format", "json"]) == EXIT_FINDINGS
         assert json.loads(capsys.readouterr().out)["summary"]["error"] == 1
 
+    def test_a_stdout_gone_leaves_the_traceback_to_stderr(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A reader of stdout that stopped reading takes the report with it, and nothing else:
+        the run ends at the code its findings decided, and the traceback asked for still follows
+        on stderr, whose reader is another one, still there. The run says nothing of the closed
+        pipe itself, there or anywhere."""
+
+        class Closed:
+            def write(self, text: str) -> int:
+                raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+            def flush(self) -> None:
+                raise BrokenPipeError(errno.EPIPE, "Broken pipe")
+
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        root = self._project(tree, "raise RuntimeError('at import')\n")
+        monkeypatch.setattr("sys.stdout", Closed())
+        assert main(["check", root, "--format", "json"]) == EXIT_FINDINGS
+        err = capsys.readouterr().err
+        assert err.startswith("Traceback (most recent call last):\n")
+        assert err.count("Traceback (most recent call last):\n") == 1
+        assert err.endswith("\nRuntimeError: at import\n")
+
     def test_a_stderr_closed_before_the_run_leaves_stdout_its_document(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:

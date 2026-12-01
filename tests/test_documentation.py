@@ -13597,7 +13597,8 @@ _RELIED_ON = re.compile(r"scale macros[^.]*?include guard")
 _EXTERNAL_KEYWORD = re.compile(r"external type's name[^.]*?keyword")
 _SIZE_T = re.compile(r"size_t`{1,2} from `{1,2}<stddef\.h>")
 _OWN_SCOPE = re.compile(
-    r"structure member, a component and a project are held to what [cC] reserves wherever"
+    r"structure member, a scalar type, a component and a project are held to what [cC] reserves "
+    r"wherever"
 )
 _FUTURE = re.compile(r"future directions")
 _ANY_USE = re.compile(
@@ -13633,6 +13634,8 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FUTURE,
                 _OWN_SCOPE,
                 re.compile(r"no identifier at the file scope of the generated C"),
+                re.compile(r"a scalar type reaches no generated header \(\[section 3\.3\.1\.1\]"),
+                re.compile(r"Data objects, structures, enums, enumerators and constants share"),
                 _DDDS_OWN,
                 _NOT_CS,
                 _RELIED_ON,
@@ -13645,7 +13648,15 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
         ),
         "README.md": (
             flattened(README),
-            (_ANY_USE, _FILE_SCOPE_UNDERSCORE, _C_LIBRARY, _DDDS_OWN, _NOT_CS, _EXTERNAL_KEYWORD),
+            (
+                _ANY_USE,
+                _FILE_SCOPE_UNDERSCORE,
+                re.compile(r"at file scope - a variable, a structure, an enum"),
+                _C_LIBRARY,
+                _DDDS_OWN,
+                _NOT_CS,
+                _EXTERNAL_KEYWORD,
+            ),
         ),
         "docs/consistency_checks.rst": (
             flattened(CONSISTENCY_CHECKS),
@@ -13653,6 +13664,7 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 re.compile(r"by the scopes of C11 7\.1\.3, or one DDD keeps for itself"),
                 _ANY_USE,
                 _FILE_SCOPE_UNDERSCORE,
+                re.compile(r"which a variable, a structure, an enum, an enumerator and a constant"),
                 _C_LIBRARY,
                 _FUTURE,
                 _OWN_SCOPE,
@@ -13682,7 +13694,8 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FILE_SCOPE_UNDERSCORE,
                 _C_LIBRARY,
                 _DDDS_OWN,
-                re.compile(r"already applied to variable and enum names"),
+                re.compile(r"already applied to variable and enum names applies to it unchanged"),
+                re.compile(r"A scalar type is no typedef, so it is held to the rest alone"),
                 _EXTERNAL_KEYWORD,
             ),
         ),
@@ -13754,7 +13767,7 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
     def test_the_module_says_c11_reserves_by_scope_and_ddd_keeps_one_family(self) -> None:
         said = self.said(reserved_module.__doc__)
         assert "as C11 7.1.3 reserves by scope" in said
-        assert re.search(r"at file scope, which a project's objects, declared types", said)
+        assert re.search(r"at file scope, which a project's objects, structures, enums", said)
         assert "which C11 reserves for any use" in said
         assert "DDD keeps one family of its own wherever a name is written" in said
 
@@ -13770,7 +13783,8 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
     def test_the_judges_say_who_keeps_a_name_and_where(self) -> None:
         by_c = self.said(reserved_module.reserved_by_c.__doc__)
         assert "At file scope, unless ``file_scope`` is false" in by_c
-        assert "A structure member, a component and a project are at no file scope" in by_c
+        assert "A structure member, a scalar type, a component and a project are at no" in by_c
+        assert "a scalar type's name reaches no generated c" in by_c
         either = self.said(reserved_module.is_reserved_identifier.__doc__)
         assert "The double underscore is DDD's own rule, not c's" in either
         assert "``Valve__Hub`` would share the guard of ``Valve_Hub``" in either

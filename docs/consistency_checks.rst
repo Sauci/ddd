@@ -508,13 +508,13 @@ or an a2l file that does not do what the description says - or that does not com
        declared by one of the headers the generated code includes (everything ``<stdint.h>``
        and ``<stdbool.h>`` bring in, so ``uint16_t`` is out), or one starting with two
        underscores, or with one underscore and a capital letter. At file scope, which a
-       variable, a type, an enum, an enumerator and a constant share: also a name starting with
-       an underscore (``_speed``), and a name the C library declares with external linkage
+       variable, a structure, an enum, an enumerator and a constant share: also a name starting
+       with an underscore (``_speed``), and a name the C library declares with external linkage
        (``time``, ``log``, ``errno``), but not its future directions, which would take
-       ``total``. A structure member, a component and a project are held to what c reserves
-       wherever a name is written. A double underscore anywhere in a name (``Speed__raw``) is
-       refused as DDD's own rule and not c's: the example templates' scale macros
-       (``<name>__FACTOR``) and the include guard of a component's header rely on it. An
+       ``total``. A structure member, a scalar type, a component and a project are held to what
+       c reserves wherever a name is written. A double underscore anywhere in a name
+       (``Speed__raw``) is refused as DDD's own rule and not c's: the example templates' scale
+       macros (``<name>__FACTOR``) and the include guard of a component's header rely on it. An
        external type's name is refused only as a keyword, its header declaring it, so
        ``size_t`` from ``<stddef.h>`` is one.
    * - ``a2l-keyword``

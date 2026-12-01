@@ -1567,7 +1567,7 @@ Errors:
   name is refused that is a C keyword, that `<stdint.h>` or `<stdbool.h>` declares or brings
   in with it - `<stddef.h>`'s `size_t`, `ptrdiff_t`, `wchar_t`, `max_align_t`, `NULL` and
   `offsetof` among them - or that begins with two underscores, or with one and a capital
-  letter, which C reserves for any use. Data objects, declared types, enums, enumerators and
+  letter, which C reserves for any use. Data objects, structures, enums, enumerators and
   constants share the file scope of the generated C, where C reserves two families more,
   both refused there: a name beginning with an underscore, such as `_speed`, and a name the
   C library declares with external linkage, which a source including the library's header
@@ -1577,19 +1577,20 @@ Errors:
   `math_errhandling` and the generic functions of `<stdatomic.h>`. Neither the functions of
   Annex K nor the library's future directions are refused, the prefixes of the latter (`str`,
   `mem`, `is` or `to` and a lowercase letter, among others) taking `total` and `strength`. A
-  structure member, a component and a project are held to what C reserves wherever a name
-  is written: a member is declared inside its structure, and the name of a component or of
-  a project names files and the A2L, no identifier at the file scope of the generated C. A
-  double underscore anywhere in a name is refused too, as DDD's own rule and not C's, which
-  reserves only a name beginning with one: the names DDD generates beside a project's rely
-  on it, the example templates' scale macros `<name>__FACTOR` and `<name>__OFFSET` and the
-  include guard of a component's header, which joins a run of underscores into one. So
-  `Speed__raw` is refused, for that reason. An external type's name is refused only as a C
-  keyword: its header declares it and DDD declares nothing of that name, so an entry may name
-  `size_t` from `<stddef.h>`, or a vendor's type whose name begins with two underscores. The
-  sets are fixed by the standard rather than read out of any header, so the verdict does not
-  depend on a toolchain. It applies to the names that reach the generated C, as above; not
-  to `display_identifier`, which reaches only the A2L.
+  structure member, a scalar type, a component and a project are held to what C reserves
+  wherever a name is written: a member is declared inside its structure, a scalar type
+  reaches no generated header ([section 3.3.1.1](#3311-interface)), and the name of a
+  component or of a project names files and the A2L, no identifier at the file scope of the
+  generated C. A double underscore anywhere in a name is refused too, as DDD's own rule and
+  not C's, which reserves only a name beginning with one: the names DDD generates beside a
+  project's rely on it, the example templates' scale macros `<name>__FACTOR` and
+  `<name>__OFFSET` and the include guard of a component's header, which joins a run of
+  underscores into one. So `Speed__raw` is refused, for that reason. An external type's name
+  is refused only as a C keyword: its header declares it and DDD declares nothing of that
+  name, so an entry may name `size_t` from `<stddef.h>`, or a vendor's type whose name
+  begins with two underscores. The sets are fixed by the standard rather than read out of
+  any header, so the verdict does not depend on a toolchain. It applies to the names that
+  reach the generated C, as above; not to `display_identifier`, which reaches only the A2L.
 - `a2l-keyword`: a name that reaches the A2L as an identifier, or as a part of one, is a
   keyword or an enumeration value of ASAP2 1.6.1, which the standard keeps identifiers off
   (table 5, the index of keywords): `MAP`, `VALUE`, `IDENTICAL`, `ROOT` and `MODULE` are

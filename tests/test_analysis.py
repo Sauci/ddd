@@ -827,12 +827,12 @@ def _named(place: str, name: str) -> dict[str, Any]:
     return files
 
 
-_FILE_SCOPE: Final = ("variable", "scalar type", "structure", "enum", "enumerator", "constant")
+_FILE_SCOPE: Final = ("variable", "structure", "enum", "enumerator", "constant")
 """What shares the file scope of the generated c, where C11 7.1.3 reserves the most."""
 
-_OWN_SCOPE: Final = ("member", "component", "project")
-"""A member is declared inside its structure, and a component's and a project's name name files and
-the a2l: none of them is at file scope."""
+_OWN_SCOPE: Final = ("member", "scalar type", "component", "project")
+"""A member is declared inside its structure, a scalar type's name reaches no generated c, and a
+component's and a project's name name files and the a2l: none of them is at file scope."""
 
 _SAID: Final = {
     "variable": "variable name '{}'",
@@ -859,6 +859,7 @@ _KEPT: Final = {
     "_speed": {"file": _BY_C, "own": None, "external": None},
     "time": {"file": _BY_C, "own": None, "external": None},
     "log": {"file": _BY_C, "own": None, "external": None},
+    "round": {"file": _BY_C, "own": None, "external": None},
     "Speed__raw": {"file": _BY_DDD, "own": _BY_DDD, "external": None},
     "Speed_raw": {"file": None, "own": None, "external": None},
 }

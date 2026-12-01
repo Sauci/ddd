@@ -597,12 +597,13 @@ well. All six are errors.
        remove.
    * - ``reserved-identifier``
      - a type name is a c keyword, is declared by one of the headers the generated code
-       includes, is one c reserves at file scope - a name starting with an underscore, or a
-       name of the C library such as ``time`` - or holds a double underscore, which DDD keeps
-       for the names it generates. A structure becomes a typedef in ``ddd_types.h``, at file
-       scope, so the rule that already applied to variable and enum names applies here
-       unchanged. An external type's name is refused only as a keyword, its header declaring
-       it.
+       includes, starts with two underscores or with one underscore and a capital letter, or
+       holds a double underscore, which DDD keeps for the names it generates. A structure
+       becomes a typedef in ``ddd_types.h``, at file scope, so the rule that already applied to
+       variable and enum names applies to it unchanged: a name starting with an underscore, or
+       a name of the C library such as ``time``, is refused too. A scalar type is no typedef,
+       so it is held to the rest alone. An external type's name is refused only as a keyword,
+       its header declaring it.
    * - ``name-collision``
      - a type name and a variable name are the same. C keeps a typedef name at file scope in the
        same namespace as the variables, so ``uint16_t Sample_t;`` beside

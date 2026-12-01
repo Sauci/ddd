@@ -16,8 +16,8 @@ scope:
   toolchains, which are refused for the same reason and were reaching the compiler as
   ``size_t size_t;``; and a name beginning with two underscores, or with one and a capital,
   which C11 reserves for any use;
-* at file scope, which a project's objects, declared types, enums, enumerators and constants
-  share in the generated c: also a name beginning with an underscore, and a name the C library
+* at file scope, which a project's objects, structures, enums, enumerators and constants share
+  in the generated c: also a name beginning with an underscore, and a name the C library
   declares with external linkage (:data:`C11_LIBRARY_NAMES`).
 
 Beside c's, DDD keeps one family of its own wherever a name is written, a double underscore
@@ -225,9 +225,10 @@ def reserved_by_c(name: str, *, file_scope: bool = True) -> bool:
     Everywhere: a keyword (:data:`C_KEYWORDS`), a name ``<stdint.h>`` declares or brings in, and a
     name beginning with two underscores, or with one and a capital. At file scope, unless
     ``file_scope`` is false, also a name beginning with an underscore, and a name of the C library
-    (:data:`C11_LIBRARY_NAMES`). A structure member, a component and a project are at no file
-    scope of the generated c: a member is declared inside its structure, and a component's or a
-    project's name names files and the a2l.
+    (:data:`C11_LIBRARY_NAMES`). A structure member, a scalar type, a component and a project are
+    at no file scope of the generated c: a member is declared inside its structure, a scalar
+    type's name reaches no generated c, and a component's or a project's name names files and
+    the a2l.
     """
     if name in C_KEYWORDS or name in STDDEF_NAMES:
         return True

@@ -486,12 +486,14 @@ Kind specific attributes:
   conversion: a value the storage holds whose reading lies outside the limits the object
   resolves to - stated by the declaration, by another declaration of the object or by the
   scalar type it names - is `init-outside-limits`, a warning, since the value can be stored
-  and the limits are the range a calibration tool offers. The reading is weighed as
-  `limits-out-of-range` weighs an end, exactly where it is a whole number and with its
-  tolerance where a conversion computed it, so a reading at a limit is no finding for
-  rounding; limits nobody states are derived from the storage and hold every value it does,
-  and an object stating no `init` states nothing to weigh. It is not compared against the
-  enumerators of an enum conversion.
+  and the limits are the range a calibration tool offers. The reading is weighed exactly
+  where it is a whole number, and where a conversion computed it with the relative tolerance
+  of `limits-out-of-range` taken of the magnitudes that produced it - the count times the
+  factor, the offset - and of the limit, so a reading at a limit is no finding for rounding,
+  a limit of 0 among them: 3 counts of 0.7 less 2.1 compute -4.4e-16, and are on it; limits
+  nobody states are derived from the storage and hold every value it does, and an object
+  stating no `init` states nothing to weigh. It is not compared against the enumerators of an
+  enum conversion.
   On an `axis` the points the `init` states **must** rise strictly, each above the one before
   (`init-invalid`): ASAP2 describes an axis by rising points, and a calibration tool and the
   software's interpolation search them in that order. They are weighed raw, as written, so
@@ -1699,12 +1701,13 @@ Warnings:
   ([section 3.3](#33-data-object-definition)). The value can be stored, so it is no
   `init-invalid`, but the limits are the range the A2L gives a calibration tool, which then
   offers no value the object starts at; a warning, so a `--strict` build stops at it, and
-  `-W init-outside-limits=ignore` relaxes it. The reading is weighed as an end is weighed by
-  `limits-out-of-range`: exactly where it is a whole number, an integer under a conversion
-  that computes nothing, and with the relative tolerance where it was computed, so a reading
-  at a limit, `32767` counts of `0.1` against a `max` of `3276.7`, is no finding. A value
-  the storage does not hold is `init-invalid` alone, and limits nobody states hold every
-  value the storage does.
+  `-W init-outside-limits=ignore` relaxes it. The reading is weighed exactly where it is a
+  whole number, an integer under a conversion that computes nothing, and otherwise with the
+  relative tolerance of `limits-out-of-range` taken of the magnitudes that produced it and of
+  the limit, not of the reading alone, so a reading at a limit is no finding: `32767` counts
+  of `0.1` against a `max` of `3276.7`, or 3 counts of `0.7` less `2.1`, which compute
+  `-4.4e-16`, against a `min` of 0. A value the storage does not hold is `init-invalid`
+  alone, and limits nobody states hold every value the storage does.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully

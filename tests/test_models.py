@@ -32,7 +32,8 @@ from ddd.models import (
     round_physical,
     type_problem,
 )
-from ddd.models.conversion import TAIL_ULPS, is_above, is_below
+from ddd.models import conversion as conversion_module
+from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
 FLT_MAX = 3.4028234663852886e38
@@ -474,6 +475,61 @@ class TestLimits:
     def test_inverted_limits_are_rejected(self) -> None:
         with pytest.raises(ValidationError, match="greater than max"):
             definition(limits={"min": 10, "max": 0})
+
+
+class TestTheReadingOfAnInitAgainstALimit:
+    """1:M4. ``reads_outside``: an init's reading weighed against limits with the tolerance of
+    the magnitudes that produce it, the count times the factor, the offset and the limit."""
+
+    @pytest.mark.parametrize(
+        ("factor", "offset", "count", "low", "high"),
+        [(0.7, -2.1, 3, 0, 10), (0.01, -273.15, 27315, -273.15, 0), (0.1, -0.3, 3, -0.3, 0)],
+    )
+    def test_a_reading_that_cancels_to_a_limit_of_zero_is_on_it(
+        self, factor: float, offset: float, count: int, low: float, high: float
+    ) -> None:
+        """The sums are -4.44e-16, 5.68e-14 and 5.55e-17: the tails of terms near 2.1, 273.15 and
+        0.3, which a tolerance relative to the sum alone, as ``is_below`` takes it, misses."""
+        conversion = LinearConversion(factor=factor, offset=offset)
+        reading = conversion.to_physical(count)
+        assert reading != 0
+        assert is_below(reading, low) or is_above(reading, high)
+        assert not reads_outside(conversion, count, low, high)
+
+    def test_a_reading_past_a_limit_by_more_than_the_tail_is_outside(self) -> None:
+        conversion = LinearConversion(factor=0.7, offset=-2.1)
+        assert reads_outside(conversion, 2, 0, 10)
+        assert reads_outside(conversion, 18, 0, 10)
+        assert not reads_outside(conversion, 17, 0, 10)
+
+    def test_a_whole_reading_nothing_computed_is_weighed_exactly(self) -> None:
+        """Four counts past at the top of a ``uint32``, which a relative tolerance spans."""
+        identity = IdentityConversion()
+        assert reads_outside(identity, 4294967295, 0, 4294967291)
+        assert not reads_outside(identity, 4294967291, 0, 4294967291)
+        assert reads_outside(identity, True, 0, 0)
+
+    def test_a_value_the_identity_reads_as_written_is_weighed_on_its_own_magnitude(self) -> None:
+        """Nothing cancelled, so nothing larger than the value and the limit is in play."""
+        identity = IdentityConversion()
+        assert reads_outside(identity, 1e-12, -1, 0)
+        assert not reads_outside(identity, 3276.7000000000003, 0, 3276.7)
+
+    def test_the_limits_own_magnitude_is_one_of_them(self) -> None:
+        """1 count of 1 above 1 reads 2: a limit one and a half tolerances under it is past the
+        tolerance of the terms, each 1, and inside that of the limit's own magnitude, about 2."""
+        conversion = LinearConversion(factor=1.0, offset=1.0)
+        tolerance = conversion_module.RELATIVE_TOLERANCE
+        assert not reads_outside(conversion, 1, 0, 2.0 - 1.5 * tolerance)
+        assert reads_outside(conversion, 1, 0, 2.0 - 2.5 * tolerance)
+
+    def test_the_tolerance_is_the_one_relative_tolerance(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Read at the call, so a narrower constant narrows this weighing as well."""
+        conversion = LinearConversion(factor=0.7, offset=-2.1)
+        monkeypatch.setattr(conversion_module, "RELATIVE_TOLERANCE", 0.0)
+        assert reads_outside(conversion, 3, 0, 10)
 
 
 class TestArraysAndInit:

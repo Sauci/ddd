@@ -46,7 +46,6 @@ from ddd.analysis import (
     _MAX_LEAVES,
     _Analysis,
     _as_written,
-    _beyond,
     _init_by_fault,
     _is_truth_value,
 )
@@ -78,7 +77,7 @@ from ddd.models import (
 )
 from ddd.models import objects as objects_module
 from ddd.models import reserved as reserved_module
-from ddd.models.conversion import derived_range_is_finite, is_below
+from ddd.models.conversion import derived_range_is_finite, is_below, reads_outside
 from ddd.models.reserved import external_header_key, names_a_c_library_header
 from ddd.toolbox.findings import FINDINGS
 
@@ -14057,7 +14056,10 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "is `init-outside-limits`, a warning" in bullet
         assert "by another declaration of the object or by the scalar type it names" in bullet
         assert "the value can be stored and the limits are the range a calibration tool" in bullet
-        assert "exactly where it is a whole number and with its tolerance where a" in bullet
+        assert "The reading is weighed exactly where it is a whole number" in bullet
+        assert "taken of the magnitudes that produced it - the count times the factor" in bullet
+        assert "so a reading at a limit is no finding for rounding, a limit of 0 among" in bullet
+        assert "3 counts of 0.7 less 2.1 compute -4.4e-16, and are on it" in bullet
         assert "limits nobody states are derived from the storage and hold every value" in bullet
         assert "an object stating no `init` states nothing to weigh" in bullet
         assert "It is not compared against the enumerators of an enum conversion" in bullet
@@ -14071,7 +14073,9 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "a `--strict` build stops at it" in entry
         assert "`-W init-outside-limits=ignore` relaxes it" in entry
         assert "exactly where it is a whole number" in entry
-        assert "`32767` counts of `0.1` against a `max` of `3276.7`, is no finding" in entry
+        assert "taken of the magnitudes that produced it and of the limit, not of the" in entry
+        assert "`32767` counts of `0.1` against a `max` of `3276.7`, or 3 counts of" in entry
+        assert "less `2.1`, which compute `-4.4e-16`, against a `min` of 0" in entry
         assert "A value the storage does not hold is `init-invalid` alone" in entry
         assert "limits nobody states hold every value the storage does" in entry
 
@@ -14082,6 +14086,8 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "named in a note, another declaration's or those of the scalar type" in said
         assert "so the object starts where the tool would not set it" in said
         assert "exactly where it is a whole number" in said
+        assert "taken of the magnitudes that produced it - the count times the factor" in said
+        assert "a limit of 0 that a count and an offset cancel to among them" in said
         assert "``init-invalid`` alone" in said
         assert "``-W init-outside-limits=ignore`` relaxes it" in said
 
@@ -14101,8 +14107,9 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         check = self.said(_Analysis._check_init_within_limits.__doc__)
         assert "The storage holds the value, so it is no ``init-invalid``" in check
         assert "the declaration, another declaration of the object, or the scalar type" in check
-        assert "as ``limits-out-of-range`` weighs a limit against an end" in check
-        assert "compared exactly, and a computed one with the tolerance the arithmetic" in check
+        assert "an integer's count under a conversion that computes nothing, is compared" in check
+        assert "the relative tolerance taken of the magnitudes that produced it and of the" in check
+        assert "a limit of 0 that the count and the offset cancel to among them" in check
         assert "Only the values the storage holds are weighed" in check
         assert "``init-invalid``, unless ``check`` names another" in self.said(
             _Analysis._report_init.__doc__
@@ -14110,12 +14117,15 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         sorting = self.said(_init_by_fault.__doc__)
         assert "for the check that refuses the rest and for ``init-outside-limits``" in sorting
         assert "a value is wrong in the first way that holds of it" in sorting
-        assert "exactly where it is a whole number, which nothing computed" in self.said(
-            _beyond.__doc__
-        )
+        reading = self.said(reads_outside.__doc__)
+        assert "taken of the magnitudes that produce the reading" in reading
+        assert "the count times the factor, the offset - and of the limit" in reading
+        assert "``-4.440892098500626e-16``, the tail of terms near 2.1" in reading
+        assert "which nothing computed - is compared exactly" in reading
+        assert "weighed on its own magnitude and the limit's" in reading
         tolerance = self.said(is_below.__doc__)
-        assert "and whether the reading of an init lies outside them" in tolerance
-        assert "as it does the reading of an integer's count" in tolerance
+        assert "in the two places that weigh one" in tolerance
+        assert ":func:`reads_outside` takes the same tolerance of the magnitudes" in tolerance
 
     def test_the_grid_says_the_analysis_only_warns(self) -> None:
         grid = self.said(object_values_module._acceptable.__doc__)

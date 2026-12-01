@@ -29,6 +29,7 @@ from ddd.models.conversion import (
     is_below,
     physical_range,
     raw_reading,
+    reads_outside,
     round_physical,
 )
 from ddd.models.objects import (
@@ -181,6 +182,7 @@ __all__ = [
     "is_reserved_identifier",
     "physical_range",
     "raw_reading",
+    "reads_outside",
     "refuse_string_misuse",
     "resolve_export",
     "round_physical",

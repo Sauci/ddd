@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Final
 
@@ -1156,6 +1157,29 @@ class TestTheInitOfAnAxisRises:
         assert checks(bag) == []
 
 
+def _zero_readings() -> list[tuple[float, float, int]]:
+    """Common factors and offsets, each with the ``uint16`` count whose decimal reading is 0.
+
+    Worked out in decimal, as the description is written, so the count is the one whose reading
+    is exactly 0 however the float sum comes out: 3 counts of 0.7 less 2.1 are 0, and compute
+    -4.440892098500626e-16. At most half the counts a ``uint16`` holds, so that the opposite of
+    the offset is a limit the storage reaches.
+    """
+    factors = (0.1, 0.2, 0.3, 0.7, 0.01, 0.02, 0.03, 0.05, 0.001, 0.003, 0.25, 0.5, 0.125, 0.4)
+    offsets = (-0.3, -0.6, -0.7, -0.9, -2.1, -1.5, -3.3, -6.3, -12.3, -40, -50, -273.15)
+    found = []
+    for factor in factors:
+        for offset in offsets:
+            count = -Decimal(str(offset)) / Decimal(str(factor))
+            if count == count.to_integral_value() and count <= 32767:
+                found.append((factor, offset, int(count)))
+    return found
+
+
+ZERO_READINGS: Final = _zero_readings()
+ZERO_READING_IDS: Final = [f"{count}x{factor}{offset:+}" for factor, offset, count in ZERO_READINGS]
+
+
 class TestAnInitAgainstTheLimitsOfItsObject:
     """1:M4. An init the storage holds, whose reading lies outside the limits its object states:
     ``init-outside-limits``, a warning, weighed on the reading ``ddd list`` and the hover already
@@ -1211,6 +1235,68 @@ class TestAnInitAgainstTheLimitsOfItsObject:
     ) -> None:
         bag = self.initialised(tree, datatype, init, limits, conversion={"factor": factor})
         assert checks(bag) == []
+
+    @pytest.mark.parametrize(
+        ("datatype", "conversion", "init", "limits"),
+        [
+            ("uint8", {"factor": 0.7, "offset": -2.1}, 3, {"min": 0, "max": 10}),
+            ("uint16", {"factor": 0.01, "offset": -273.15}, 27315, {"min": -273.15, "max": 0}),
+            ("uint8", {"factor": 0.1, "offset": -0.3}, 3, {"min": -0.3, "max": 0}),
+        ],
+        ids=["-4.440892098500626e-16", "5.684341886080802e-14", "5.551115123125783e-17"],
+    )
+    def test_a_reading_that_cancels_to_a_limit_of_0_is_no_finding_for_rounding(
+        self,
+        tree: Path,
+        datatype: str,
+        conversion: dict[str, float],
+        init: int,
+        limits: dict[str, Any],
+    ) -> None:
+        """A reading that cancels to zero carries the tail of the terms that cancelled, which a
+        tolerance taken of the zero it lands near absorbs none of: 3 counts of 0.7 less 2.1
+        compute -4.440892098500626e-16, exactly 0 in decimal and on a limit of 0."""
+        bag = self.initialised(tree, datatype, init, limits, conversion=conversion)
+        assert checks(bag) == [], messages(bag)
+
+    @pytest.mark.parametrize(("factor", "offset", "count"), ZERO_READINGS, ids=ZERO_READING_IDS)
+    def test_a_count_reading_zero_is_on_a_limit_of_zero(
+        self, tree: Path, factor: float, offset: float, count: int
+    ) -> None:
+        """A sweep of common factors and offsets, with the count whose decimal reading is 0: on
+        a limit of 0 from below and from above, it is no finding, whatever float the sum came to.
+        The other ends are the offset, the reading of count 0, and its opposite."""
+        conversion = {"factor": factor, "offset": offset}
+        for limits in ({"min": offset, "max": 0}, {"min": 0, "max": -offset}):
+            bag = self.initialised(tree, "uint16", count, limits, conversion=conversion)
+            assert checks(bag) == [], messages(bag)
+
+    def test_a_reading_past_a_limit_of_zero_is_still_outside_it(self, tree: Path) -> None:
+        """The tolerance is the arithmetic's, not a margin: 2 counts of 0.7 less 2.1 read -0.7,
+        and an identity reads a value as written, 1e-12 past a limit of 0."""
+        scaled = {"unit": "bar", "conversion": {"factor": 0.7, "offset": -2.1}}
+        bag = self.initialised(tree, "uint8", 2, {"min": 0, "max": 10}, **scaled)
+        assert "init value 2 (= -0.7 bar) is outside the limits [0, 10] of 'X'" in messages(bag)
+        exact = self.initialised(tree, "float64", 1e-12, {"min": -1, "max": 0})
+        assert checks(exact) == ["init-outside-limits"], messages(exact)
+
+    def test_a_reading_under_a_negative_factor_is_weighed_as_any_other(self, tree: Path) -> None:
+        """-128 counts of -0.25 above 10 read 42, and 127 read -21.75: inside limits of exactly
+        those ends, and past both of a narrower range."""
+        swapped = {
+            "kind": "value_block",
+            "dimensions": [2],
+            "conversion": {"factor": -0.25, "offset": 10},
+        }
+        inside = self.initialised(tree, "sint8", [-128, 127], {"min": -21.75, "max": 42}, **swapped)
+        assert checks(inside) == [], messages(inside)
+        past = self.initialised(tree, "sint8", [-128, 127], {"min": -20, "max": 40}, **swapped)
+        assert checks(past) == ["init-outside-limits"]
+        assert (
+            "init value -128 (= 42) is outside the limits [-20, 40] of 'X', the range a "
+            "calibration tool offers; 2 of the 2 init values are wrong this way, the others: "
+            "127 (= -21.75)" in messages(past)
+        ), messages(past)
 
     def test_the_variable_pages_example_reads_outside_its_limits(self, tree: Path) -> None:
         """The note of the variable page: under 0.1 degC per count and limits of -40 .. 150, an

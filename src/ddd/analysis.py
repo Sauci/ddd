@@ -81,6 +81,7 @@ from ddd.models import (
     is_reserved_identifier,
     physical_range,
     raw_reading,
+    reads_outside,
     refuse_string_misuse,
     resolve_export,
     spelled_dimensions,
@@ -313,14 +314,6 @@ def _init_by_fault(
         )
     )
     return faults, held
-
-
-def _beyond(reading: float, limits: Limits) -> bool:
-    """Whether a reading lies outside the limits: exactly where it is a whole number, which
-    nothing computed, and by more than the arithmetic could account for where it is a float."""
-    if isinstance(reading, int):
-        return reading < limits.min or reading > limits.max
-    return is_below(reading, limits.min) or is_above(reading, limits.max)
 
 
 def _conversion_value(definition: DataObject) -> object:
@@ -2867,11 +2860,12 @@ class _Analysis:
         object to what it starts as. They are the limits the object resolves to, whoever states
         them: the declaration, another declaration of the object, or the scalar type it names.
         Each value is weighed on its reading, the physical value ``ddd list`` and the hover state
-        beside the raw one, as ``limits-out-of-range`` weighs a limit against an end: a reading
-        that is a whole number, an integer's count under a conversion that computes nothing, is
-        compared exactly, and a computed one with the tolerance the arithmetic needs, so that a
-        reading at a limit is no finding for rounding. Only the values the storage holds are
-        weighed; one it does not is ``init-invalid``'s alone.
+        beside the raw one, by :func:`~ddd.models.reads_outside`: a reading that is a whole number,
+        an integer's count under a conversion that computes nothing, is compared exactly, and a
+        computed one with the relative tolerance taken of the magnitudes that produced it and of
+        the limit, so that a reading at a limit is no finding for rounding, a limit of 0 that the
+        count and the offset cancel to among them. Only the values the storage holds are weighed;
+        one it does not is ``init-invalid``'s alone.
         """
         definition = ref.definition
         if definition.init is None:
@@ -2882,7 +2876,9 @@ class _Analysis:
         assert conversion is not None  # every plain definition has one once its type resolved
         values = definition.scalar_values()
         _, held = _init_by_fault(definition, values)
-        outside = [value for value in held if _beyond(conversion.to_physical(value), limits)]
+        outside = [
+            value for value in held if reads_outside(conversion, value, limits.min, limits.max)
+        ]
 
         def spell(value: float | int | bool) -> str:
             reading = raw_reading(conversion, value, definition.unit)

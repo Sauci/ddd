@@ -377,17 +377,17 @@ enough that a limit anybody stated on purpose is still a different number."""
 def is_below(value: float, limit: float) -> bool:
     """Whether ``value`` is under ``limit`` by more than the arithmetic could account for.
 
-    The one tolerance the tool weighs a derived limit with, in the places that weigh one:
+    The one tolerance the tool weighs a derived limit with, in the two places that weigh one:
     :mod:`ddd.analysis`, deciding whether stated limits exceed what a datatype and conversion
-    can represent and whether the reading of an init lies outside them, and :mod:`ddd.compare`,
-    deciding whether a candidate narrowed them. Each compares a number somebody wrote against a
-    number a conversion computed, and computing it goes through a float: ``7.65`` typed by hand
-    is not bit for bit the ``7.65`` that 255 counts of 0.03 produce, however each of them is
-    rounded. A relative tolerance is what makes the two the same number, and having one
-    spelling of it is what keeps the check that reports narrowing and the check that reports an
-    impossible limit from disagreeing about which computed values are equal. An integer's raw
-    end under the identity computed nothing, and the analysis holds a limit to it exactly, as it
-    does the reading of an integer's count.
+    can represent, and :mod:`ddd.compare`, deciding whether a candidate narrowed them. Each
+    compares a number somebody wrote against a number a conversion computed, and computing it
+    goes through a float: ``7.65`` typed by hand is not bit for bit the ``7.65`` that 255
+    counts of 0.03 produce, however each of them is rounded. A relative tolerance is what makes
+    the two the same number, and having one spelling of it is what keeps the check that reports
+    narrowing and the check that reports an impossible limit from disagreeing about which
+    computed values are equal. An integer's raw end under the identity computed nothing, and the
+    analysis holds a limit to it exactly. :func:`reads_outside` takes the same tolerance of the
+    magnitudes that produce an init's reading, which a sum that cancels needs.
     """
     return value < limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
 
@@ -395,6 +395,37 @@ def is_below(value: float, limit: float) -> bool:
 def is_above(value: float, limit: float) -> bool:
     """Whether ``value`` is over ``limit`` by more than the arithmetic could account for."""
     return value > limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
+
+
+def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -> bool:
+    """Whether the reading of the raw value ``raw`` lies outside ``low .. high`` by more than the
+    arithmetic that produced it could account for: what ``init-outside-limits`` asks of an init.
+
+    Weighed with :data:`RELATIVE_TOLERANCE`, as :func:`is_below` and :func:`is_above` weigh a
+    derived limit, but taken of the magnitudes that produce the reading - the count times the
+    factor, the offset - and of the limit, not of the reading alone. A reading that cancels is
+    why: 3 counts of 0.7 less 2.1 compute ``-4.440892098500626e-16``, the tail of terms near 2.1,
+    and a tolerance taken of a sum near zero absorbs none of it, so a reading exactly on a limit
+    of 0 was reported for rounding. A reading that is a whole number - an integer's count under
+    the identity or an enumeration, which nothing computed - is compared exactly, as
+    ``limits-out-of-range`` compares a whole end; a value the identity reads as written is
+    weighed on its own magnitude and the limit's, nothing larger being in play.
+    """
+    magnitudes: tuple[float, ...]
+    if isinstance(conversion, LinearConversion):
+        product = raw * conversion.factor
+        reading = product + conversion.offset
+        magnitudes = (abs(product), abs(conversion.offset))
+    else:
+        reading = conversion.to_physical(raw)
+        if isinstance(reading, int):
+            return reading < low or reading > high
+        magnitudes = (abs(reading),)
+
+    def beyond(limit: float) -> bool:
+        return abs(reading - limit) > RELATIVE_TOLERANCE * max(*magnitudes, abs(limit))
+
+    return (reading < low and beyond(low)) or (reading > high and beyond(high))
 
 
 TAIL_ULPS: Final = 4

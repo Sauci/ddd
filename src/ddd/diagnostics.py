@@ -643,7 +643,8 @@ class SeverityPolicy:
         entry of ``check``) is reported at ``ignore`` unless the caller's own override of it says
         otherwise: for a built-in check that is what the floor does by writing
         :data:`STANDALONE_POLICY` into :attr:`overrides`, and for a plugin's, which the floor
-        cannot name, it is this.
+        cannot name, it is this. A bare ``SeverityPolicy(standalone=True)``, whose overrides hold
+        no floor, therefore holds back the built-in checks that need every component as well.
         """
         if info is None:
             info = CHECKS.get(check)

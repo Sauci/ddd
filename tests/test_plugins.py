@@ -4777,6 +4777,18 @@ class TestAPluginCheckThatNeedsEveryComponent:
         assert alone.resolve("p/c", info) is Severity.IGNORE
         assert SeverityPolicy().resolve("p/c", info) is Severity.ERROR
 
+    def test_a_bare_standalone_policy_holds_back_the_built_in_checks_that_need_everything(
+        self,
+    ) -> None:
+        """No floor in the overrides, as ``from_strings`` writes one: the policy itself, which
+        ``SeverityPolicy.resolve`` documents, holds a built-in check of that kind back."""
+        needing = sorted(name for name, info in CHECKS.items() if info.needs_every_component)
+        assert needing
+        assert {SeverityPolicy(standalone=True).resolve(name) for name in needing} == {
+            Severity.IGNORE
+        }
+        assert {SeverityPolicy().resolve(name) for name in needing} != {Severity.IGNORE}
+
     def test_a_fixed_check_that_needs_every_component_is_held_back_too(self) -> None:
         """Held back by what it concludes from, not by the policy's say over its grade."""
         info = CheckInfo("p/c", Severity.ERROR, "d", overridable=False, needs_every_component=True)

@@ -85,7 +85,9 @@ components - ``component.interface[0]`` is the first entry of the ``interface`` 
 and ``component.interface[0].definition`` narrows it further to the definition object inside
 it. A finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key or the
 value it refuses as well. One about text that is no json at all carries a line and a column
-instead, the place the parser stopped at, because there is no document to give a pointer into:
+instead, the place the parser stopped at, because there is no document to give a pointer into;
+or neither, at the file, where the text is not utf-8, nests deeper than the parser reads, or is no
+json past a refusal, which then has no place to point at:
 
 .. code-block:: text
 
@@ -331,7 +333,9 @@ or an a2l file that does not do what the description says - or that does not com
        utf-8; or it is json DDD refuses: an object spelling one key twice, ``NaN``,
        ``Infinity``, a number no double holds, or a second byte order mark. The finding carries
        the line and the column the parser stopped at, or the pointer of the key or the value it
-       refuses.
+       refuses; or neither, at the file, where the text is not utf-8 (the message names the
+       byte), nests too deeply to read, or is no json past a refusal, which then has no place to
+       point at.
    * - ``file-kind``
      - error (fixed)
      - the top level of the document is not a json object, or names none of the description

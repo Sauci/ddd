@@ -12,6 +12,8 @@ import pytest
 
 from conftest import (
     LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     TOO_MANY_DIGITS,
     checks,
     component,
@@ -25,6 +27,7 @@ from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.loading import (
+    NESTED_TOO_DEEPLY,
     FileRead,
     _pattern_anchor,
     fingerprint,
@@ -436,10 +439,16 @@ class TestASecondByteOrderMark:
         (found,) = bag.sorted
         assert found.location is not None
         assert (found.check, found.location.line, found.location.column) == ("json-syntax", 1, 1)
-        assert found.message == (
-            "the file starts with two byte order marks, and DDD reads past only one: delete "
-            "the other"
-        )
+        assert found.message == MARK_SAID
+
+    def test_every_reader_of_the_text_is_refused_in_the_loaders_words(self) -> None:
+        """``ddd id``, ``ddd gui`` and the editor read past the one mark a file may begin with,
+        and a value typed with one is read as it is typed: each hands ``parse_json_text`` a text
+        beginning with a mark, which python's reader refused in advice on the codec to decode
+        with. Said as the loader says it, at the start of the text."""
+        with pytest.raises(json.JSONDecodeError) as refused:
+            parse_json_text(MARK + "{}")
+        assert (refused.value.msg, refused.value.lineno, refused.value.colno) == (MARK_SAID, 1, 1)
 
     def test_one_mark_is_read_past(self, tree: Path) -> None:
         path = tree / "a.ddd.json"
@@ -489,6 +498,84 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
             parse_json_text('{"init": [0, ' + LONG_WHOLE + "]}")
         assert str(refused.value) == TOO_MANY_DIGITS
         assert not isinstance(refused.value, json.JSONDecodeError)
+
+    def test_a_foreign_refusal_of_the_reader_keeps_its_words(self) -> None:
+        """A refusal the reading did not make is never said to be one of a long number: the bytes
+        of no utf-8 text, which python's reader refuses in its own words."""
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(b'{"a": "\xff"}')  # type: ignore[arg-type]
+        assert "can't decode byte 0xff" in str(refused.value)
+        assert TOO_MANY_DIGITS not in str(refused.value)
+
+    @pytest.mark.parametrize("sign", ["", "-"], ids=["positive", "negative"])
+    def test_its_digits_are_counted_and_its_sign_is_not(self, sign: str) -> None:
+        """As python counts them, before ``int()`` is asked: as many as it converts are read."""
+        bound = sys.get_int_max_str_digits()
+        assert parse_json_text(sign + "7" * bound) == int(sign + "7" * bound)
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(sign + "7" * (bound + 1))
+        assert str(refused.value) == TOO_MANY_DIGITS
+
+    def test_no_bound_is_none_counted(self) -> None:
+        """A bound of 0 is python's for none: every number is read, however long, as ``int()``
+        reads it, and the model that reads one past 64 bits refuses it as such."""
+        bound = sys.get_int_max_str_digits()
+        sys.set_int_max_str_digits(0)
+        try:
+            assert parse_json_text(LONG_WHOLE) == int(LONG_WHOLE)
+        finally:
+            sys.set_int_max_str_digits(bound)
+
+    def test_a_number_before_text_that_is_no_json_leaves_the_text_refused(self, tree: Path) -> None:
+        """Text after the number that is no json leaves the second parse nothing to point into:
+        the text is refused where it stops being json, never the number as ``json-syntax`` at the
+        file, which SPEC 3 has ``schema`` where it is written."""
+        text = '{"component": {"name": "A", "interface": [], "init": ' + LONG_WHOLE + ", }}"
+        found = refused_alone(tree / "a.ddd.json", text)
+        # Python's own words and place for the comma, which are the interpreter's to choose: 3.14
+        # names the comma itself, at the comma.
+        with pytest.raises(json.JSONDecodeError) as stopped:
+            json.loads(text, parse_int=str)
+        line, column = stopped.value.lineno, stopped.value.colno
+        assert (found.check, found.message, found.location) == (
+            "json-syntax",
+            stopped.value.msg,
+            Location(resolve_path(tree / "a.ddd.json"), line=line, column=column),
+        )
+
+    def test_a_number_before_nesting_deeper_than_the_parse_goes(self, tree: Path) -> None:
+        """Which the interpreter decides: past its depth the text is refused for its nesting, and
+        where it reads it, the number is placed. Never the number at the file."""
+        nested = "[" * 200_000 + "]" * 200_000
+        text = '{"component": {"name": "A", "x": ' + LONG_WHOLE + ', "y": ' + nested + "}}"
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.message, found.location.pointer) in (
+            ("json-syntax", NESTED_TOO_DEEPLY, ""),
+            ("schema", TOO_MANY_DIGITS, "component.x"),
+        )
+
+    def test_a_number_whose_second_parse_gives_up_on_depth_leaves_the_nesting_refused(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The case above asked for rather than waited for: the second parse gives up."""
+        reads = []
+        loads = json.loads
+
+        def deeper_the_second_time(*args: Any, **kwargs: Any) -> Any:
+            reads.append(args)
+            if len(reads) > 1:
+                raise RecursionError
+            return loads(*args, **kwargs)
+
+        monkeypatch.setattr(json, "loads", deeper_the_second_time)
+        text = '{"component": {"name": "A", "init": ' + LONG_WHOLE + "}}"
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert len(reads) == 2
+        assert (found.check, found.message, found.location) == (
+            "json-syntax",
+            NESTED_TOO_DEEPLY,
+            Location(resolve_path(tree / "a.ddd.json")),
+        )
 
     def test_its_digits_are_not_quoted(self, tree: Path) -> None:
         text = json.dumps(component("A", declare("local", "X"))).replace(

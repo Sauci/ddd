@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import ddd.editing as editing
-from conftest import LONG_WHOLE, TOO_MANY_DIGITS
+from conftest import LONG_WHOLE, MARK, MARK_SAID, TOO_MANY_DIGITS
 from ddd.backends.base import STAGING_SUFFIX as ARTEFACT_STAGING_SUFFIX
 from ddd.editing import (
     INVALID,
@@ -638,6 +638,23 @@ class TestRefusals:
         assert (refused.value.code, str(refused.value)) == (
             INVALID,
             f"{LONG_WHOLE!r} is not one json value: {TOO_MANY_DIGITS}",
+        )
+
+    def test_a_byte_order_mark_the_json_begins_with_is_refused_in_the_loaders_words(self):
+        """6:M3. A file's text, the one mark it may begin with read past, and a value typed with
+        one: python's words were advice on the codec to decode with."""
+        with pytest.raises(EditError) as refused:
+            edited(MARK + '{"a": 1}', Operation("set", "a", "2"))
+        assert (refused.value.code, str(refused.value)) == (
+            UNREADABLE,
+            "the file is not json DDD reads, so no pointer names a place in it: "
+            f"{MARK_SAID}: line 1 column 1 (char 0)",
+        )
+        with pytest.raises(EditError) as refused:
+            edited('{"a": 1}', Operation("set", "a", MARK + "2"))
+        assert (refused.value.code, str(refused.value)) == (
+            INVALID,
+            f"{MARK + '2'!r} is not one json value: {MARK_SAID}: line 1 column 1 (char 0)",
         )
 
     def test_an_edit_that_would_spell_a_key_twice_is_unverified(self, monkeypatch):

@@ -98,13 +98,6 @@ _UNION_TAGS = discriminator_tags(AnyDataObject, Conversion, AnyType)
 """Discriminator values pydantic inserts into the error location of a tagged union."""
 
 
-class _RefusalError(ValueError):
-    """A refusal of the reading's own, raised by one of its hooks: a ``ValueError`` to every
-    reader of :func:`parse_json_text`, and to that function the mark of a refusal it says as
-    raised, where the one ``ValueError`` python's reader words itself is said in DDD's words
-    (:func:`_too_many_digits`)."""
-
-
 def _reject_constant(name: str) -> float:
     """Refuse ``NaN``, ``Infinity`` and ``-Infinity``, which python's json reader accepts.
 
@@ -113,7 +106,7 @@ def _reject_constant(name: str) -> float:
     and the a2l would end up with a token no calibration tool can parse.
     """
     msg = f"'{name}' is not valid json; DDD has no representation for it"
-    raise _RefusalError(msg)
+    raise ValueError(msg)
 
 
 def _read_float(literal: str) -> float:
@@ -132,8 +125,25 @@ def _read_float(literal: str) -> float:
     mantissa = literal.lower().partition("e")[0]
     if value == 0.0 and any(digit in mantissa for digit in "123456789"):
         msg = f"'{literal}' is not a number a float holds; DDD has no representation for it"
-        raise _RefusalError(msg)
+        raise ValueError(msg)
     return value
+
+
+class _TooManyDigitsError(ValueError):
+    """The refusal of a whole number of more digits than python converts (:func:`_read_whole`):
+    told apart from the reading's other refusals by the loader, since SPEC 3 has such a number
+    ``schema`` where it is written (:func:`_refused_where`)."""
+
+
+def _read_whole(literal: str) -> int:
+    """A json number with neither a fraction nor an exponent, refused where it has more digits
+    than python converts to an integer (:func:`sys.get_int_max_str_digits`): counted here, its
+    sign apart as python counts them, before ``int()`` is asked, which refuses such a number with
+    advice to raise the bound. Refused in DDD's sentence (:func:`_too_many_digits`) instead."""
+    bound = sys.get_int_max_str_digits()
+    if bound and len(literal) - literal.startswith("-") > bound:
+        raise _TooManyDigitsError(_too_many_digits())
+    return int(literal)
 
 
 def parse_json_text(text: str) -> Any:
@@ -146,28 +156,29 @@ def parse_json_text(text: str) -> Any:
     same rule, and a file ``ddd check`` refuses is never shown as data or edited as json.
 
     Every refusal is a ``ValueError``: a ``json.JSONDecodeError``, which carries the line and
-    column, for text that is not json at all, and one saying why for the rest. A whole number of
-    more digits than python converts is refused in DDD's sentence (:func:`_too_many_digits`), the
-    loader's, where python's reader said advice to raise the interpreter's bound: every reader
-    says of it what ``ddd check`` says.
+    column, for text that is not json at all, and one saying why for the rest. Two refusals python's
+    reader words for a programmer are said in DDD's sentences, the loader's, so every reader says of
+    them what ``ddd check`` says: a whole number of more digits than python converts
+    (:func:`_read_whole`), and a byte order mark the text begins with (:data:`_BYTE_ORDER_MARK`).
     """
     try:
         return json.loads(
             text,
             parse_constant=_reject_constant,
             parse_float=_read_float,
+            parse_int=_read_whole,
             object_pairs_hook=_reject_duplicate_keys,
         )
     except RecursionError:
         # A document nested thousands of levels deep. Python gives up on it, and it has to
         # give up as a refusal like any other rather than as a traceback.
         raise ValueError(NESTED_TOO_DEEPLY) from None
-    except (json.JSONDecodeError, _RefusalError):
+    except json.JSONDecodeError as error:
+        # Python's reader refuses a text beginning with a byte order mark before reading any of
+        # it, in words naming the codec to decode with: said in DDD's, at the same place.
+        if error.doc.startswith("\N{BYTE ORDER MARK}"):
+            raise json.JSONDecodeError(_BYTE_ORDER_MARK, error.doc, 0) from None
         raise
-    except ValueError:
-        # The one refusal python's reader words itself past the hooks: a whole number of more
-        # digits than the interpreter converts, which it refuses with advice to raise that bound.
-        raise ValueError(_too_many_digits()) from None
 
 
 def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
@@ -184,23 +195,17 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
     (:func:`_first_refusal`), in the words every reader of :func:`parse_json_text` is given; at
     the file, where there is no document past it to point into. So is a whole number of more
     digits than python converts, as ``schema`` and in the loader's own words: no datatype holds
-    it, as SPEC 3 refuses a number past 64 bits, and none of its digits is read to say so.
+    it, as SPEC 3 refuses a number past 64 bits, and none of its digits is read to say so. Where
+    there is no document past it to point into, the text is refused as it stands, never the
+    number at the file (:func:`_refused_where`).
     """
     try:
         data = parse_json_text(text)
     except json.JSONDecodeError as error:
-        # The byte order mark a file may begin with is read past with the bytes' encoding
-        # (`_text_of`), so one left at the head of the text is a second.
-        message = _TWO_BYTE_ORDER_MARKS if text.startswith("\N{BYTE ORDER MARK}") else error.msg
-        bag.add("json-syntax", message, Location(path, line=error.lineno, column=error.colno))
+        bag.add("json-syntax", error.msg, Location(path, line=error.lineno, column=error.colno))
         return None
     except ValueError as error:
-        first = _first_refusal(text)
-        if first is None:
-            bag.add("json-syntax", str(error), Location(path))
-        else:
-            refused, trail = first
-            bag.add(refused.check, refused.reason, Location(path, _pointer(_unwound(trail))))
+        bag.add(*_refused_where(text, error, path))
         return None
 
     if not isinstance(data, dict):
@@ -211,6 +216,34 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
         )
         return None
     return data
+
+
+def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, Location]:
+    """The check, the words and the place of ``error``, :func:`parse_json_text`'s refusal of the
+    text of the file ``path``: where it is written, which a second parse finds
+    (:func:`_first_refusal`).
+
+    Where that parse ends before the document does, there is no document to point into, and the
+    refusal is said at the file. Not a whole number of more digits than python converts, which
+    SPEC 3 has ``schema`` where it is written: what ended the second parse is said instead - the
+    text past the number, which is no json, at the line and the column it stops being json, or
+    its nesting, deeper than the parse goes.
+    """
+    try:
+        first = _first_refusal(text)
+    except json.JSONDecodeError as stopped:
+        if isinstance(error, _TooManyDigitsError):
+            where = Location(path, line=stopped.lineno, column=stopped.colno)
+            return "json-syntax", stopped.msg, where
+        first = None
+    except RecursionError:
+        if isinstance(error, _TooManyDigitsError):
+            return "json-syntax", NESTED_TOO_DEEPLY, Location(path)
+        first = None
+    if first is None:
+        return "json-syntax", str(error), Location(path)
+    refused, trail = first
+    return refused.check, refused.reason, Location(path, _pointer(_unwound(trail)))
 
 
 def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
@@ -225,7 +258,7 @@ def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
     return "format" in data and isinstance(data.get("objects"), list)
 
 
-class _RefusedKeyError(_RefusalError):
+class _RefusedKeyError(ValueError):
     """A key of an object the reading refuses: a ``ValueError`` to every reader of
     :func:`parse_json_text`, and the key it is about to the loader's second parse, which places
     the refusal at that key (:func:`_first_refusal`)."""
@@ -254,18 +287,21 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-_TWO_BYTE_ORDER_MARKS = (
-    "the file starts with two byte order marks, and DDD reads past only one: delete the other"
+_BYTE_ORDER_MARK = (
+    "the json begins with a byte order mark, and DDD reads past only the one a file may start "
+    "with: delete this one"
 )
-"""What the loader says of a file whose text, the byte order mark it may begin with read past,
-begins with another: python's reader named the codec a programmer would decode it with."""
+"""What every reader of a description says of a text that begins with a byte order mark, once
+the one a file may begin with is read past (:func:`_text_of`): a file that begins with two, and a
+value typed with one, which no reader reads past. Python's reader names the codec a programmer
+would decode it with."""
 
 
 def _too_many_digits() -> str:
     """What DDD says of a whole number of more digits than python converts to an integer, a bound
     the interpreter is run with (:func:`sys.get_int_max_str_digits`, 4300 by default): the loader
-    at the number, and :func:`parse_json_text` to every other reader. Python's reader refuses one
-    with advice to raise the bound, for a number no datatype holds."""
+    at the number, and :func:`parse_json_text` to every other reader (:func:`_read_whole`).
+    Python's reader refuses one with advice to raise the bound, for a number no datatype holds."""
     return (
         f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does "
         "not read; no datatype holds more than 64 bits"
@@ -296,13 +332,10 @@ class _Holding:
     """The hooks of the second parse: each wraps the hook the reading itself is made with, and
     holds the refusal it raises where the value would go, in the order the parse meets them,
     rather than raising it. So the second parse refuses what the first refused, in its words,
-    and the first refusal it holds is the one the first raised: what :func:`_reject_constant`
-    and :func:`_read_float` raise is held in place of the value, and a
-    :class:`_RefusedKeyError` of :func:`_reject_duplicate_keys` at the key it names.
-
-    The whole numbers are the exception, read here and not by the reading: python's reader
-    converts them itself, and :func:`parse_json_text` words its refusal of one of more digits
-    than the interpreter converts as this parse does (:func:`_too_many_digits`)."""
+    and the first refusal it holds is the one the first raised: what :func:`_reject_constant`,
+    :func:`_read_float` and :func:`_read_whole` raise is held in place of the value - a whole
+    number's as ``schema``, which SPEC 3 has for it - and a :class:`_RefusedKeyError` of
+    :func:`_reject_duplicate_keys` at the key it names."""
 
     def __init__(self) -> None:
         self._met = 0
@@ -311,11 +344,13 @@ class _Holding:
         self._met += 1
         return _Refused(self._met, check, reason)
 
-    def _read(self, hook: Callable[[str], float], literal: str) -> float | _Refused:
+    def _read[Read](
+        self, hook: Callable[[str], Read], literal: str, check: str = "json-syntax"
+    ) -> Read | _Refused:
         try:
             return hook(literal)
         except ValueError as refusal:
-            return self._held("json-syntax", str(refusal))
+            return self._held(check, str(refusal))
 
     def constant(self, name: str) -> float | _Refused:
         """``NaN``, ``Infinity`` or ``-Infinity``, as :func:`_reject_constant` reads it."""
@@ -326,13 +361,8 @@ class _Holding:
         return self._read(_read_float, literal)
 
     def whole(self, literal: str) -> int | _Refused:
-        """A whole number, as python's reader reads it. The first parse leaves every one to
-        python, and a hook on every whole number of every document is paid here only, where
-        something was refused."""
-        try:
-            return int(literal)
-        except ValueError:
-            return self._held("schema", _too_many_digits())
+        """A whole number, as :func:`_read_whole` reads it."""
+        return self._read(_read_whole, literal, "schema")
 
     def members(self, pairs: list[tuple[str, Any]]) -> _Members:
         """An object, as :func:`_reject_duplicate_keys` reads it, every spelling kept."""
@@ -372,19 +402,17 @@ def _first_refusal(text: str) -> tuple[_Refused, _Trail] | None:
     and the way down to where it is written: found by a second parse that holds each refusal
     where it meets it rather than raising it (:class:`_Holding`).
 
-    ``None`` where that parse ends before the document does - text past the refusal that is no
-    json, or nested deeper than the parse goes - and there is no document to point into."""
+    What ends that parse before the document does is raised, there being no document to point
+    into: a ``json.JSONDecodeError`` where the text past the refusal is no json, and
+    ``RecursionError`` where it nests deeper than the parse goes (:func:`_refused_where`)."""
     holding = _Holding()
-    try:
-        document = json.loads(
-            text,
-            parse_constant=holding.constant,
-            parse_float=holding.number,
-            parse_int=holding.whole,
-            object_pairs_hook=holding.members,
-        )
-    except (ValueError, RecursionError):
-        return None
+    document = json.loads(
+        text,
+        parse_constant=holding.constant,
+        parse_float=holding.number,
+        parse_int=holding.whole,
+        object_pairs_hook=holding.members,
+    )
     return min(_refusals(document), key=lambda found: found[0].order, default=None)
 
 

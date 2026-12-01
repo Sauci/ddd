@@ -104,6 +104,16 @@ TOO_MANY_DIGITS: Final = (
 every other reader of ``parse_json_text`` in its refusal - never python's advice to raise its
 bound."""
 
+MARK: Final = "\N{BYTE ORDER MARK}"
+"""A byte order mark, as a text holds it once decoded."""
+
+MARK_SAID: Final = (
+    "the json begins with a byte order mark, and DDD reads past only the one a file may start "
+    "with: delete this one"
+)
+"""What every reader of a description says of a text that begins with :data:`MARK`: a file of two,
+one read past, and a value typed with one - never python's advice on the codec to decode with."""
+
 
 MODE_T: Final = {
     "kind": "enum",

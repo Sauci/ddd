@@ -218,7 +218,10 @@ such as `1e-400`, is refused by name where it is written (`json-syntax`). A whol
 more digits than the parser converts (4300 by default) is refused as `schema` where it is
 written, wherever it stands: no datatype holds it ([section 3.3](#33-data-object-definition)),
 and none of its digits is read. Nothing else of its file is read either, so the file's other
-findings wait for the next run.
+findings wait for the next run. Where the text after one of these refusals is not JSON, or nests
+deeper than the parser reads, there is no place to point at: the refusal is reported at the file,
+except a whole number past the parser's digits, for which the file is refused as its text stands -
+at the line and column where it stops being JSON, or for its nesting.
 A file whose top level is not an object is `file-kind`. Unknown keys are rejected, with one
 exception: a top level `$schema` key **shall** be accepted and ignored, because it is the
 standard way an editor binds a JSON file to its schema and thereby turns the published

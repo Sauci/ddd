@@ -10144,11 +10144,20 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
     def test_spec_3_refuses_a_number_of_more_digits_than_the_parser_converts(self) -> None:
         for claim in (
             "A whole number of more digits than the parser converts (4300 by default) is refused "
-            "as `schema` where it is written, wherever it stands: no datatype holds it",
+            "as `schema` where it is written, wherever it stands: no datatype holds it "
+            "([section 3.3](#33-data-object-definition)), and none of its digits is read.",
             "Nothing else of its file is read either, so the file's other findings wait for the "
             "next run.",
         ):
             assert claim in self.SPEC_TEXT, claim
+
+    def test_spec_3_says_where_a_refusal_has_no_place_to_point_at(self) -> None:
+        assert (
+            "Where the text after one of these refusals is not JSON, or nests deeper than the "
+            "parser reads, there is no place to point at: the refusal is reported at the file, "
+            "except a whole number past the parser's digits, for which the file is refused as its "
+            "text stands - at the line and column where it stops being JSON, or for its nesting."
+        ) in self.SPEC_TEXT
 
     def test_the_file_format_page_says_it(self) -> None:
         page = flattened(PAGES["docs/file_formats/index.rst"])
@@ -10161,6 +10170,10 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "where it is written, since no datatype holds it, and nothing else of its file is "
             "read.",
             "A second mark after it is no json, and is refused at the start of the file.",
+            "Where the text after one of these is itself not json, or nests too deeply to read, "
+            "there is no place to point at, and the refusal is said of the file; for such a whole "
+            "number it is the text that is refused then, where it stops being json, or for its "
+            "nesting.",
         ):
             assert claim in page, claim
 
@@ -10170,11 +10183,15 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "A finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key "
             "or the value it refuses as well. One about text that is no json at all carries a "
             "line and a column instead, the place the parser stopped at, because there is no "
-            "document to give a pointer into:",
+            "document to give a pointer into; or neither, at the file, where the text is not "
+            "utf-8, nests deeper than the parser reads, or is no json past a refusal, which then "
+            "has no place to point at:",
             "or it is json DDD refuses: an object spelling one key twice, ``NaN``, ``Infinity``, "
             "a number no double holds, or a second byte order mark. The finding carries the line "
             "and the column the parser stopped at, or the pointer of the key or the value it "
-            "refuses.",
+            "refuses; or neither, at the file, where the text is not utf-8 (the message names the "
+            "byte), nests too deeply to read, or is no json past a refusal, which then has no "
+            "place to point at.",
             "and on a whole number of more digits than python converts, at the number, the rest "
             "of its file not read.",
         ):
@@ -10209,9 +10226,10 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
     def test_the_reading_says_every_reader_is_refused_in_the_loaders_words(self) -> None:
         said = flattened(loading_module.parse_json_text.__doc__ or "")
         assert (
-            "A whole number of more digits than python converts is refused in DDD's sentence "
-            "(:func:`_too_many_digits`), the loader's, where python's reader said advice to raise "
-            "the interpreter's bound: every reader says of it what ``ddd check`` says."
+            "Two refusals python's reader words for a programmer are said in DDD's sentences, the "
+            "loader's, so every reader says of them what ``ddd check`` says: a whole number of "
+            "more digits than python converts (:func:`_read_whole`), and a byte order mark the "
+            "text begins with (:data:`_BYTE_ORDER_MARK`)."
         ) in said
 
     def test_the_loader_says_it(self) -> None:
@@ -10221,6 +10239,8 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "in the words every reader of :func:`parse_json_text` is given;",
             "So is a whole number of more digits than python converts, as ``schema`` and in the "
             "loader's own words:",
+            "Where there is no document past it to point into, the text is refused as it stands, "
+            "never the number at the file (:func:`_refused_where`).",
         ):
             assert claim in said, claim
 

@@ -26,6 +26,8 @@ from conftest import (
     FLOAT_BESIDE_ENUM,
     LOCAL_BESIDE_OUTPUT,
     LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TEXT,
@@ -2675,6 +2677,7 @@ class TestFiles:
             ('{"component": {"name": "B", "limit": NaN}}', "'NaN' is not valid json"),
             ('{"component": {"name": "B", "name": "C"}}', "key 'name' appears twice"),
             ('{"component": {"name": "B", "limit": ' + LONG_WHOLE + "}}", TOO_MANY_DIGITS),
+            (MARK * 2 + '{"component": {"name": "B"}}', MARK_SAID),
         ],
     )
     def test_a_file_the_loader_does_not_read_as_json_is_answered_as_its_reason(
@@ -2690,6 +2693,7 @@ class TestFiles:
         assert body["data"] is None
         assert reason in body["error"]
         assert "set_int_max_str_digits" not in body["error"]
+        assert "utf-8-sig" not in body["error"]
         assert json.loads(json.dumps(body, allow_nan=False)) == body
 
     def test_a_file_outside_the_project_is_not_found(self, api: Api, root: Path) -> None:

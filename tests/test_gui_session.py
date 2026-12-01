@@ -21,6 +21,8 @@ import ddd.gui.session as session_module
 from conftest import (
     EXAMPLES,
     LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     TOO_MANY_DIGITS,
     Gated,
     begun,
@@ -300,6 +302,19 @@ class TestFindingProjects:
         ((path, reason),) = find_projects(tmp_path).unreadable
         assert path == (tmp_path / "long" / "q.ddd.json").resolve()
         assert reason == f"does not parse: {TOO_MANY_DIGITS}"
+
+    def test_a_file_of_two_byte_order_marks_is_listed_in_the_loaders_words(
+        self, tmp_path: Path
+    ) -> None:
+        """Python's words for the second mark were advice on the codec to decode with."""
+        write_tree(tmp_path, {"good/p.ddd.json": project("P")})
+        (tmp_path / "marked").mkdir()
+        (tmp_path / "marked" / "q.ddd.json").write_text(
+            MARK * 2 + '{"project": {"name": "Q"}}', encoding="utf-8"
+        )
+        ((path, reason),) = find_projects(tmp_path).unreadable
+        assert path == (tmp_path / "marked" / "q.ddd.json").resolve()
+        assert reason == f"does not parse: {MARK_SAID}: line 1 column 1 (char 0)"
 
     def test_a_file_that_parses_and_states_no_project_is_not_listed_as_unreadable(
         self, shared: Path, tmp_path: Path
@@ -3028,6 +3043,7 @@ class TestReadingAndEditing:
             (UNPARSED[1], "'NaN' is not valid json"),
             (UNPARSED[2], "key 'name' appears twice"),
             ('{"component": {"name": "B", "limit": ' + LONG_WHOLE + "}}", TOO_MANY_DIGITS),
+            (MARK * 2 + '{"component": {"name": "B"}}', MARK_SAID),
         ],
     )
     def test_a_file_that_is_not_json_is_read_as_the_loaders_reason(
@@ -3044,6 +3060,7 @@ class TestReadingAndEditing:
         assert read.data is None
         assert read.error is not None and "is not json" in read.error and reason in read.error
         assert "set_int_max_str_digits" not in read.error
+        assert "utf-8-sig" not in read.error
 
     @pytest.mark.parametrize("content", UNPARSED)
     def test_an_edit_of_a_file_that_is_not_json_is_unreadable(

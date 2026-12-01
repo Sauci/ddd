@@ -8,6 +8,8 @@ import pytest
 
 from conftest import (
     LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     TOO_MANY_DIGITS,
     component,
     declare,
@@ -192,6 +194,16 @@ class TestSettingAKey:
             "invalid",
             "the type 'Temperature_t' in types.ddd.json would not load with that limits: "
             + TOO_MANY_DIGITS,
+        )
+
+    def test_a_byte_order_mark_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
+        """6:M3. Python's words for it were advice on the codec to decode with."""
+        with pytest.raises(PlanRefusalError) as refused:
+            set_key(built, "Temperature_t", "limits", MARK + '{"min": 0, "max": 5}', cache)
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            "the type 'Temperature_t' in types.ddd.json would not load with that limits: "
+            f"{MARK_SAID}: line 1 column 1 (char 0)",
         )
 
     def test_a_type_its_file_no_longer_holds_where_the_index_found_it_is_stale(

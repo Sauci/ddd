@@ -28,6 +28,8 @@ from conftest import (
     EXAMPLES,
     INCONSISTENT,
     LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     TEMPLATES,
     TOO_MANY_DIGITS,
     component,
@@ -5466,6 +5468,25 @@ def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_w
     said = capsys.readouterr().err
     assert f"{path}: not readable as json ({TOO_MANY_DIGITS}), skipped" in said
     assert "set_int_max_str_digits" not in said
+    assert path.read_bytes() == before
+
+
+def test_assigning_ids_skips_a_file_of_two_byte_order_marks_in_the_loaders_words(tree, capsys):
+    """6:M3. ``ddd id`` reads past the one mark a file may begin with, as the loader does, and the
+    second was refused in python's words, advice on the codec to decode with: the reason is the
+    loader's own finding, as SPEC 7 has it."""
+    path = tree / "a.ddd.json"
+    text = json.dumps(component("A", declare("local", "X")), indent=2)
+    path.write_text(MARK * 2 + text, encoding="utf-8")
+    before = path.read_bytes()
+    bag = DiagnosticBag()
+    assert loading.load_workspace(path, bag) is None
+    ((check, message),) = [(found.check, found.message) for found in bag]
+    assert (check, message) == ("json-syntax", MARK_SAID)
+    assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
+    said = capsys.readouterr().err
+    assert f"{path}: not readable as json ({message}: line 1 column 1 (char 0)), skipped" in said
+    assert "utf-8-sig" not in said
     assert path.read_bytes() == before
 
 

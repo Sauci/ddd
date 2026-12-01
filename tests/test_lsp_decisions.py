@@ -12,6 +12,8 @@ from conftest import (
     DOUBLE_BESIDE_SCALED,
     FLOAT_BESIDE_ENUM,
     LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TEXT,
@@ -419,6 +421,16 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         document = read(root / "r.ddd.json", {})
         limits = '{"min": 0, "max": ' + LONG_WHOLE + "}"
         assert loading_problem(document, DEFINITION, "limits", limits) == TOO_MANY_DIGITS
+
+    def test_a_byte_order_mark_the_value_begins_with_is_said_in_the_loaders_words(
+        self, tmp_path: Path
+    ) -> None:
+        """6:M3. Python's words for it were advice on the codec to decode with."""
+        _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
+        document = read(root / "r.ddd.json", {})
+        limits = MARK + '{"min": 0, "max": 5}'
+        problem = loading_problem(document, DEFINITION, "limits", limits)
+        assert problem == f"{MARK_SAID}: line 1 column 1 (char 0)"
 
     def test_a_declaration_is_refused_the_value_with_the_reason_load(self, tmp_path: Path) -> None:
         built, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)

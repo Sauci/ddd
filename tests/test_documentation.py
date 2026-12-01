@@ -12926,11 +12926,11 @@ class TestWhatTheRecordHoldsIsSaid:
         "SPEC.md": (
             "It records the files it wrote there, the artefact each of them came from and a "
             "SHA-256 of the bytes written, in a manifest named `.ddd-manifest.json`",
-            "a file the manifest does not name is left alone, whatever it looks like, and so is a "
-            "file it names that no longer holds the bytes recorded for it - edited or replaced by "
-            "hand, or renamed into place by a run that then failed - or that cannot be read, which "
-            "the run leaves in place, names in a note, and records no longer, so that no later run "
-            "takes it back",
+            "a file the manifest does not name is left alone, whatever it looks like",
+            "and so is a file it names that no longer holds the bytes recorded for it - edited or "
+            "replaced by hand, or renamed into place by a run that then failed - or that cannot be "
+            "read, which the run leaves in place, names in a note, and records no longer, so that "
+            "no later run takes it back",
             "A manifest of `format` 1, which a DDD before this one wrote without digests, names "
             "files the run has no bytes to weigh against: it removes none of them either, and "
             "records what it wrote",
@@ -13023,16 +13023,31 @@ class TestWhatAStageIsIsSaid:
     SWEPT: ClassVar[dict[str, str]] = {
         "SPEC.md": "Once its manifest is in place, a run that writes also takes away the stage "
         "([section 7](#7-tool-interface)) a run killed before it was done left beside a file the "
-        "last manifest or the new one names, or beside the manifest itself; a dry run, and a run "
-        "that fails, take none away",
+        "last manifest or the new one names, or beside the manifest itself. A run that fails "
+        "before then takes away no such stage but the one at the name of a stage it makes itself, "
+        "which every run that stages a file takes away first; a dry run takes none away",
         "docs/generated_artefacts.rst": "Once its manifest is in place, a run that writes also "
         "takes away the staging file a run killed before it was done left beside a file the "
         "manifest names, or beside the manifest itself: such a file is DDD's by its name, and a "
-        "run that no longer writes the file beside it would otherwise never reach it. A dry run, "
-        "and a run that fails, take none away",
+        "run that no longer writes the file beside it would otherwise never reach it. A run that "
+        "fails before then takes away no such file but the one at the name of a stage it makes "
+        "itself, which every run that stages a file takes away first; a dry run takes none away",
     }
-    """A run that writes takes away the stage a killed run left beside a recorded file, a dry run
-    and a failed one none (19:M15's second half)."""
+    """A run that writes takes away, once it is whole, the stage a killed run left beside a
+    recorded file; a run that fails before then takes away only what stood at the names of the
+    stages it made, and a dry run nothing (19:M15's second half)."""
+
+    BY_ITS_NAME: ClassVar[str] = (
+        "Only files the tool itself wrote are ever removed: a file the manifest does not name is "
+        "left alone, whatever it looks like - but for the stage of a run, a file DDD itself wrote "
+        "under a name only DDD gives a file ([section 7](#7-tool-interface)) - and so is a file it "
+        "names"
+    )
+    """SPEC 5's rule of what a run removes makes room for the stage the sweep takes away, which
+    the manifest names nowhere (19:M15), as the page's sentence on the sweep does."""
+
+    def test_the_specification_s_rule_makes_room_for_a_stage(self) -> None:
+        assert self.BY_ITS_NAME in flattened(SPEC), f"SPEC.md no longer says: {self.BY_ITS_NAME!r}"
 
     @pytest.mark.parametrize("page", sorted(SAID))
     def test_the_page_says_what_stands_at_a_stage_s_name(self, page: str) -> None:

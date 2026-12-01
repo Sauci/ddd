@@ -39,17 +39,17 @@ from ddd.ir import DataDictionary
 STAGING_SUFFIX: Final = ".ddd-staging"
 """What :func:`write` appends to a target's name to stage that target's bytes beside it.
 
-A staging file is overwritten and deleted without asking, so the name has to be one no
-artefact would ever carry: ``.tmp`` is a name people give real files, and a project keeping a
-hand-written ``ddd_globals.c.tmp`` beside the generated ``ddd_globals.c`` - or a backend
-emitting an ``x.h.tmp`` of its own beside ``x.h`` - would have watched a plain run overwrite
-it and then delete it. This spelling nobody else picks is what makes the reservation logic
-that would otherwise be needed unnecessary; a leftover of a crashed earlier run still carries
-it, and taking that one away is right, because it is ours by construction. What stands at the
-name is looked at first, and taken away where it is a regular file or a link, the link never
-followed, before the stage is made afresh: nothing is ever written through what stands there.
-A run that writes takes away, too, the leftover it finds beside each file its record names,
-which no run that stopped writing that file would otherwise reach (19:M15)."""
+A file or a link standing at a staging name is taken away without asking, so the name has to
+be one no artefact would ever carry: ``.tmp`` is a name people give real files, and a project
+keeping a hand-written ``ddd_globals.c.tmp`` beside the generated ``ddd_globals.c`` - or a
+backend emitting an ``x.h.tmp`` of its own beside ``x.h`` - would have watched a plain run take
+it away. This spelling nobody else picks is what makes the reservation logic that would
+otherwise be needed unnecessary; a leftover of a crashed earlier run still carries it, and
+taking that one away is right, because it is ours by construction. What stands at the name is
+looked at first, and taken away where it is a regular file or a link, the link never followed,
+before the stage is made afresh: nothing is ever written through what stands there. A run that
+writes takes away, too, the leftover it finds beside each file its record names, which no run
+that stopped writing that file would otherwise reach (19:M15)."""
 
 REPLACE_TRIES: Final = 50
 """How many times :func:`write` renames a file into place, or takes one away, before a refusal
@@ -653,8 +653,8 @@ def write(
             # ' -> None' - so it is removed outright.
             del error.filename2
         raise
-    # Once the record is in place, and only by a run that writes: a dry run, and a run that
-    # failed, take nothing away that they did not make.
+    # Once the record is in place, and only by a run that writes. A dry run takes nothing away,
+    # and a run that failed took away only the leftovers at the names of the stages it made.
     for leftover in leftovers:
         _clear(leftover)
     return results

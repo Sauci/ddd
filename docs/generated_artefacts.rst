@@ -679,7 +679,8 @@ interrupted. ``--dry-run`` says what it would remove and removes nothing. Once i
 in place, a run that writes also takes away the staging file a run killed before it was done
 left beside a file the manifest names, or beside the manifest itself: such a file is DDD's by
 its name, and a run that no longer writes the file beside it would otherwise never reach it. A
-dry run, and a run that fails, take none away.
+run that fails before then takes away no such file but the one at the name of a stage it makes
+itself, which every run that stages a file takes away first; a dry run takes none away.
 
 The manifest is a small json document, one entry per file, naming the artefact that wrote it
 and the SHA-256 of the bytes written, or found there unchanged (shortened here):

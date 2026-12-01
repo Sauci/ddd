@@ -1389,7 +1389,7 @@ class TestAStageAKilledRunLeftIsTakenAway:
         assert all(stage.is_file() for stage in stages)
         assert all(not result.path.name.endswith(base.STAGING_SUFFIX) for result in results)
 
-    def test_a_run_that_fails_takes_none_away(
+    def test_a_run_that_fails_leaves_the_stages_beside_the_files_it_did_not_stage(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """It takes back what it made, and nothing else: the stages beside the files it did not

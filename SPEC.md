@@ -2135,10 +2135,12 @@ longer writes: a component dropped from a project stops being rendered, and its 
 no build system can declare, its name coming out of a description file rather than out of the
 template directory ([section 7.1](#71-build-system-integration)) - must not stay on every
 component's include path. Two rules bound this. Only files the tool itself wrote are ever
-removed: a file the manifest does not name is left alone, whatever it looks like, and so is a
-file it names that no longer holds the bytes recorded for it - edited or replaced by hand, or
-renamed into place by a run that then failed - or that cannot be read, which the run leaves in
-place, names in a note, and records no longer, so that no later run takes it back. A recorded
+removed: a file the manifest does not name is left alone, whatever it looks like - but for the
+stage of a run, a file DDD itself wrote under a name only DDD gives a file
+([section 7](#7-tool-interface)) - and so is a file it names that no longer holds the bytes
+recorded for it - edited or replaced by hand, or renamed into place by a run that then failed -
+or that cannot be read, which the run leaves in place, names in a note, and records no longer,
+so that no later run takes it back. A recorded
 file is weighed by what it is on the disk, not by its spelling alone: one that is, under another
 name, a file the run writes - a disk that does not tell case apart names one file both
 `Sensor.h` and `SENSOR.h` - is no file the run no longer writes, and stays. And only the
@@ -2156,17 +2158,19 @@ interrupted. A run whose output has not changed rewrites nothing, the manifest i
 `--dry-run` reports what it would remove without removing it. Once its manifest is in place, a
 run that writes also takes away the stage ([section 7](#7-tool-interface)) a run killed before it
 was done left beside a file the last manifest or the new one names, or beside the manifest
-itself; a dry run, and a run that fails, take none away. A manifest whose `format` this version
-does not know is one it declines rather than misreads ([section 3.6](#36-build-record)): it
-removes nothing that run and records what it wrote. A manifest of `format` 1, which a DDD
-before this one wrote without digests, names files the run has no bytes to weigh against: it
-removes none of them either, and records what it wrote. Two `generate` runs into one directory
-at once are not supported, even of artefacts that share no file: they share the manifest, which
-each may read before the other has written it, and its stage, which both write under one name,
-so one of the two can fail, and the record left behind can name the files of one run alone - a
-file it leaves out is one no later run removes. The CMake module never starts its two runs at
-once: the A2L's step after the link waits for the image, which is built from what the generation
-before the link wrote ([section 7.1](#71-build-system-integration)).
+itself. A run that fails before then takes away no such stage but the one at the name of a stage
+it makes itself, which every run that stages a file takes away first; a dry run takes none away.
+A manifest whose `format` this version does not know is one it declines rather than misreads
+([section 3.6](#36-build-record)): it removes nothing that run and records what it wrote. A
+manifest of `format` 1, which a DDD before this one wrote without digests, names files the run
+has no bytes to weigh against: it removes none of them either, and records what it wrote. Two
+`generate` runs into one directory at once are not supported, even of artefacts that share no
+file: they share the manifest, which each may read before the other has written it, and its
+stage, which both write under one name, so one of the two can fail, and the record left behind
+can name the files of one run alone - a file it leaves out is one no later run removes. The
+CMake module never starts its two runs at once: the A2L's step after the link waits for the
+image, which is built from what the generation before the link wrote
+([section 7.1](#71-build-system-integration)).
 
 ### 5.1 C code
 

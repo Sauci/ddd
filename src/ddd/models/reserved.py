@@ -75,7 +75,10 @@ these through ``<crtdefs.h>``, and glibc's through ``__need_size_t``. A measurem
 ``size_t`` passed every check and then stopped the build with ``'size_t' redeclared as a
 different kind of symbol``, which is the compiler saying what belongs here instead.
 ``errno`` is ``<errno.h>``'s, and refused at file scope with the C library's names
-(:data:`C11_LIBRARY_NAMES`).
+(:data:`C11_LIBRARY_NAMES`). As a member's name it stays a project's own risk, as does every macro
+of the C library that takes no arguments - ``EOF``, or ``math_errhandling`` where the library
+makes it a macro, as glibc does: a source that includes the macro's header ahead of the generated
+one breaks, the macro expanding where the member is declared.
 """
 
 # Read-only, as the frozensets beside it are: _LIBRARY below is made of it once, and a table that

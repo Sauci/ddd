@@ -13601,6 +13601,13 @@ _OWN_SCOPE = re.compile(
     r"wherever"
 )
 _FUTURE = re.compile(r"future directions")
+_DECLARED_TWICE = re.compile(
+    r"a source including (?:the library's|its) header beside (?:a|the) "
+    r"generated one meets declared twice"
+)
+_MEMBER_MACRO = re.compile(
+    r"macro of the C library that takes no arguments[^.]*?left to the project"
+)
 _ANY_USE = re.compile(
     r"(?:begins|beginning|starting) with two underscores, or with one(?: underscore)? and a "
     r"capital"
@@ -13634,6 +13641,8 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FUTURE,
                 _OWN_SCOPE,
                 re.compile(r"no identifier at the file scope of the generated C"),
+                _MEMBER_MACRO,
+                re.compile(r"C reserves it only where the macro's header is included"),
                 re.compile(r"a scalar type reaches no generated header \(\[section 3\.3\.1\.1\]"),
                 re.compile(r"Data objects, structures, enums, enumerators and constants share"),
                 _DDDS_OWN,
@@ -13653,6 +13662,7 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FILE_SCOPE_UNDERSCORE,
                 re.compile(r"at file scope - a variable, a structure, an enum"),
                 _C_LIBRARY,
+                _DECLARED_TWICE,
                 _DDDS_OWN,
                 _NOT_CS,
                 _EXTERNAL_KEYWORD,
@@ -13666,8 +13676,10 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FILE_SCOPE_UNDERSCORE,
                 re.compile(r"which a variable, a structure, an enum, an enumerator and a constant"),
                 _C_LIBRARY,
+                _DECLARED_TWICE,
                 _FUTURE,
                 _OWN_SCOPE,
+                _MEMBER_MACRO,
                 _DDDS_OWN,
                 _NOT_CS,
                 _RELIED_ON,
@@ -13681,6 +13693,7 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 re.compile(r"nor one DDD keeps for itself"),
                 _FILE_SCOPE_UNDERSCORE,
                 _C_LIBRARY,
+                _DECLARED_TWICE,
                 _DDDS_OWN,
                 _NOT_CS,
                 re.compile(r"``<name>__FACTOR`` among them, rely on it"),
@@ -13778,7 +13791,10 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
         assert "Neither Annex K's functions" in source
         assert "redeclared as different kind of symbol" in source
         assert "refused at file scope with the C library's names" in source
-        assert "stays a project's own risk" not in source
+        assert "``errno`` is ``<errno.h>``'s and stays a project's own risk" not in source
+        assert "As a member's name it stays a project's own risk" in source
+        assert "as does every macro of the C library that takes no arguments" in source
+        assert "the macro expanding where the member is declared" in source
 
     def test_the_judges_say_who_keeps_a_name_and_where(self) -> None:
         by_c = self.said(reserved_module.reserved_by_c.__doc__)
@@ -13796,6 +13812,8 @@ class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
         member = self.said(_Analysis._check_member_names.__doc__)
         assert "but away from file scope" in member
         assert "``_speed`` and ``time`` are a member's to take" in member
+        assert "c reserves in every scope once its header is included" in member
+        assert "as a member's name it is left to the project" in member
 
 
 class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:

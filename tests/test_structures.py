@@ -14,6 +14,7 @@ import pytest
 
 from conftest import (
     checks,
+    compiled,
     component,
     declare,
     messages,
@@ -1628,6 +1629,41 @@ class TestGeneratingAStructure:
         """
         files = self.render(tree, struct_type("S_t", value_member("v", "uint16")))
         assert "#include <stdint.h>" in files["ddd_types.h"]
+
+
+class TestAMemberNamedAfterAMacroOfTheCLibrary:
+    """1:M3: a member is held to what c reserves wherever a name is written, so the check lets it
+    take the name of a macro of the C library. One that takes no arguments breaks a source
+    including its header ahead of the generated one, which DDD leaves to the project; one taking
+    arguments expands only where it is called."""
+
+    @pytest.mark.parametrize(
+        ("name", "header", "breaks"),
+        [("errno", "errno.h", True), ("EOF", "stdio.h", True), ("assert", "assert.h", False)],
+    )
+    def test_the_check_lets_it_through_and_only_a_macro_without_arguments_breaks_a_source(
+        self, tree: Path, name: str, header: str, breaks: bool
+    ) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(struct_type("S_t", value_member(name, "sint16"))),
+                "a.ddd.json": component("A", declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        directory = tree / "gen"
+        directory.mkdir()
+        for file in render_files(dictionary, directory, emit_a2l=False):
+            (directory / file.path.name).write_text(file.content, encoding="utf-8")
+        alone = compiled(directory, '#include "ddd_types.h"\nint probe(void);\n')
+        assert alone.returncode == 0, alone.stderr
+        ahead = compiled(
+            directory, f'#include <{header}>\n#include "ddd_types.h"\nint probe(void);\n'
+        )
+        assert (ahead.returncode != 0) is breaks, ahead.stderr
 
 
 class TestTypeNamesInTheCNamespace:

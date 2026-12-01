@@ -97,7 +97,9 @@ far more often it means a file that was started and never finished:
 What is
 checked about a component name is that two of them cannot end up asking for the same generated
 file, which on
-a case insensitive file system means names differing only in case:
+a case insensitive file system means names differing only in case, and that its header, ``<name>.h``,
+is no header of the C library, none an external type is included from (both without regard to case)
+and no name Windows keeps for a device, ``NUL`` and ``CON`` among them:
 
 .. code-block:: text
 

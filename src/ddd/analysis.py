@@ -24,6 +24,7 @@ from ddd.compare import (
 )
 from ddd.diagnostics import CHECKS, DiagnosticBag, Location, index_order
 from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
+from ddd.file_names import device_named
 from ddd.ir import (
     ComponentDeclaration,
     DataDictionary,
@@ -85,6 +86,7 @@ from ddd.models import (
     stored_counts,
     string_type_problem,
 )
+from ddd.models.reserved import C11_HEADER_NAMES
 from ddd.plugins import resolve_blocks, run_check_hooks
 
 _A2L_MAX_DIMENSIONS = 3
@@ -1838,6 +1840,7 @@ class _Analysis:
                     f"project name '{loaded.name}' is reserved by the c language",
                     Location(loaded.path, "project.name"),
                 )
+            self._device_name("project", loaded.name, Location(loaded.path, "project.name"))
         # The a2l is written for the root: its name is the file's PROJECT and MODULE, and its
         # description their text. A project it includes reaches no a2l.
         if self._workspace.projects:
@@ -1851,12 +1854,23 @@ class _Analysis:
             )
 
     def _check_component_names(self) -> None:
-        """Component names that differ only in case cannot both be generated.
+        """What a component's name asks of the files DDD writes, which must not be another's.
 
-        Each component gets a header named after it, so 'Sensor' and 'SENSOR' ask for two
-        files that are the same file on a case insensitive filesystem and for the same
-        include guard everywhere. Reporting it here gives the author a located finding
-        instead of letting the generator fail late with a message about a path.
+        Each component gets a header named after it, ``<name>.h``, written into the directory the
+        components' compiles put on the include path ahead of the system's. So the name cannot be:
+
+        * one of another component, apart from its case: 'Sensor' and 'SENSOR' ask for two files
+          that are the same file on a case insensitive filesystem and for the same include guard
+          everywhere;
+        * the name of a header of the C library (:data:`~ddd.models.reserved.C11_HEADER_NAMES`),
+          nor of one an external type is included from, a bare name, both apart from the case
+          too: the generated header would be found where the other was meant, and ``Signal``
+          takes ``<signal.h>``'s place on a disk that compares without regard to case;
+        * the name of a Windows device (:func:`~ddd.file_names.device_named`), which a system
+          reading it as one opens in place of the file.
+
+        Reporting it here gives the author a located finding instead of letting the generator
+        fail late with a message about a path, or the compiler with one about a type.
         """
         by_lowercase: dict[str, list[LoadedComponent]] = defaultdict(list)
         for loaded in self._workspace.components:
@@ -1871,6 +1885,59 @@ class _Analysis:
                     other.location("component.name"),
                     notes=[("other component", first.location("component.name"))],
                 )
+        included_from: dict[str, tuple[LoadedType, str]] = {}
+        for entry in self._types.values():
+            external = entry.external
+            if external is not None:
+                spelling = external.header
+                bare = spelling.removeprefix("<").removesuffix(">")
+                included_from.setdefault(bare.lower(), (entry, spelling))
+        for loaded in self._workspace.components:
+            lowercase = loaded.name.lower()
+            location = loaded.location("component.name")
+            header = f"{loaded.name}.h"
+            if lowercase in C11_HEADER_NAMES:
+                self._bag.add(
+                    "name-collision",
+                    f"component '{loaded.name}' generates the header '{header}', which an "
+                    f"include of the C library's <{lowercase}.h> would find first: the "
+                    f"generated headers' directory is on the include path ahead of the "
+                    f"system's, and a case insensitive file system takes either case for the "
+                    f"other",
+                    location,
+                )
+            holder = included_from.get(f"{lowercase}.h")
+            if holder is not None:
+                entry, spelling = holder
+                self._bag.add(
+                    "name-collision",
+                    f"component '{loaded.name}' generates the header '{header}', which is also "
+                    f"the header external type '{entry.name}' is included from ({spelling}): "
+                    f"the generated one is found first, beside the types header that includes "
+                    f"it and on the include path ahead of any other directory",
+                    location,
+                    notes=[("external type declared here", entry.location("header"))],
+                )
+            self._device_name("component", loaded.name, location)
+
+    def _device_name(self, kind: str, name: str, location: Location) -> None:
+        """Refuses the ``name`` of a component or a project that Windows keeps for a device.
+
+        The header of a component, and the a2l of a project, are files named after the name, and
+        a system that reads the name as the device opens that rather than the file: the file is
+        lost and the include reads nothing. Windows 11 makes a plain file of it, and an older
+        Windows does not, so a project checked out on both is refused on both
+        (:mod:`ddd.file_names`).
+        """
+        device = device_named(name)
+        if device is not None:
+            self._bag.add(
+                "name-collision",
+                f"{kind} '{name}' is named after the Windows device {device}, so a Windows that "
+                f"opens the device for a file of that name loses the file the {kind}'s name "
+                f"gives it",
+                location,
+            )
 
     def _check_type_name_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
         """A type name and a variable name cannot both be had.

@@ -607,7 +607,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | error | `reference-kind` | a reference points at an object of the wrong kind |
 | error | `reserved-identifier` | a name is a c keyword, one of the names `<stdint.h>` or `<stdbool.h>` declares or brings in (`<stddef.h>`'s `size_t` among them), or one C11 7.1.3 reserves for the implementation - any name containing a double underscore, or starting with an underscore followed by a capital letter |
 | error | `a2l-keyword` | a name reaching the a2l, as an identifier or a part of one, is a keyword or an enumeration value of ASAP2 1.6.1 (`MAP`, `VALUE`, `IDENTICAL`, `ROOT` and `MODULE` among them) |
-| error | `name-collision` | two generated names would be the same c identifier or the same header |
+| error | `name-collision` | two generated names would be the same c identifier or the same header, a component's header is a header of the C library or an external type's, or a name is one Windows keeps for a device |
 | error | `consumer-storage` | an `input` declaration states `init` or `section`, which only the producing component decides |
 | error | `consumer-raster` | an input declaration states a measurement raster only the producer decides |
 | error | `consumer-identity` | an `input` declaration states an `id`, which only the producing component decides |

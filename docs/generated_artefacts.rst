@@ -114,6 +114,15 @@ does not spell out, since ``{component}`` is filled in from the description file
 that template to ``{component}_if.h.jinja2`` yields ``Controller_if.h`` and the rest without
 listing a single component anywhere.
 
+A component's name decides its file, so it cannot be one the include path already holds. The
+directory of the generated headers comes ahead of the system's, and a case insensitive file
+system - MinGW's, and macOS's by default - takes ``Signal.h`` for ``<signal.h>``: so
+``name-collision`` refuses a component whose ``<name>.h`` is a header of the C library or the
+bare name of the header an external type is included from, without regard to case, and a
+component or a project named after a Windows device (``NUL``, ``CON``, ``AUX``, ``COM1``,
+``LPT1`` and the rest). It asks of ``<name>.h``, the name the example templates give, and a
+project whose templates spell the header otherwise can relax it with ``-W``.
+
 .. note::
    ``ddd generate`` accepts a single component description as well as a project. In that
    case the component name is used where a project name would be, so a component called

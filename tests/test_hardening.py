@@ -23,6 +23,9 @@ from conftest import (
     project,
     render_files,
     run_analysis,
+    struct_type,
+    types,
+    value_member,
     write_tree,
 )
 from ddd import identity, loading
@@ -34,6 +37,12 @@ from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, index
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace, resolve_path
 from ddd.models import Datatype
+from ddd.models.reserved import C11_HEADER_NAMES
+
+
+def pointers(bag: DiagnosticBag) -> list[str]:
+    """Where each finding of ``bag`` points inside its file."""
+    return [d.location.pointer for d in bag if d.location is not None]
 
 
 def enum_declaration(name: str, enum: str, **enumerators: int) -> dict[str, object]:
@@ -330,6 +339,135 @@ class TestNamesThatWouldNotCompile:
         )
         assert "name-collision" in checks(bag)
         assert "same generated header" in messages(bag)
+
+    @pytest.mark.parametrize("name", ["stdint", "StdBool", "Signal", "MATH", "time", "Assert"])
+    def test_a_component_named_after_a_c_library_header_takes_its_place(
+        self, tree: Path, name: str
+    ) -> None:
+        """``<name>.h`` is generated into a directory ahead of the system's on the include
+        path, and a case insensitive disk reads it for the library's header whatever the case."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(name, declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"component '{name}' generates the header '{name}.h'" in messages(bag)
+        assert f"the C library's <{name.lower()}.h>" in messages(bag)
+        assert pointers(bag) == ["component.name"]
+
+    def test_the_c11_headers_are_the_29_of_its_clause_7_1_2(self) -> None:
+        assert len(C11_HEADER_NAMES) == 29
+        assert all(name == name.lower() and "." not in name for name in C11_HEADER_NAMES)
+        assert {"stdint", "stdbool", "stddef", "signal", "math", "time", "limits"} <= (
+            C11_HEADER_NAMES
+        )
+
+    def test_a_component_named_after_a_header_that_is_not_the_librarys_is_free(
+        self, tree: Path
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("Com", declare("local", "X")),
+                "b.ddd.json": component("Timer", declare("local", "Y")),
+            },
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize(
+        ("header", "name"),
+        [("driver.h", "driver"), ("<driver.h>", "Driver"), ("Driver.H", "driver")],
+    )
+    def test_a_component_named_after_an_external_header_takes_its_place(
+        self, tree: Path, header: str, name: str
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Dr_t", "header": header},
+                    struct_type("S_t", value_member("raw", typename="Dr_t")),
+                ),
+                "a.ddd.json": component(name, declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"component '{name}' generates the header '{name}.h'" in messages(bag)
+        assert f"the header external type 'Dr_t' is included from ({header})" in messages(bag)
+        assert [note for d in bag for note, _ in d.notes] == ["external type declared here"]
+
+    def test_an_external_header_in_a_directory_is_no_bare_name(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Dr_t", "header": "vendor/driver.h"},
+                    struct_type("S_t", value_member("raw", typename="Dr_t")),
+                ),
+                "a.ddd.json": component("driver", declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize("name", ["NUL", "Con", "aux", "COM1", "lpt9", "PRN"])
+    def test_a_component_named_after_a_windows_device_is_refused(
+        self, tree: Path, name: str
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(name, declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"component '{name}' is named after the Windows device {name.upper()}" in (
+            messages(bag)
+        )
+        assert pointers(bag) == ["component.name"]
+
+    @pytest.mark.parametrize("name", ["NUL", "com2"])
+    def test_a_project_named_after_a_windows_device_is_refused(self, tree: Path, name: str) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(name, "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"project '{name}' is named after the Windows device {name.upper()}" in (
+            messages(bag)
+        )
+        assert pointers(bag) == ["project.name"]
+
+    def test_a_name_merely_like_a_device_is_free(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Console", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("com10", declare("local", "X")),
+                "b.ddd.json": component("Null", declare("local", "Y")),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_a_project_can_relax_the_name_of_a_device(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("NUL", declare("local", "X")),
+            },
+            severities=["name-collision=warning"],
+        )
+        assert [d.severity.value for d in bag] == ["warning"]
 
     def test_an_enumerator_has_to_fit_into_an_int(self, tree: Path) -> None:
         _, bag = run_analysis(

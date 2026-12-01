@@ -13507,3 +13507,62 @@ def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() 
         "a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and "
         "PowerShell leave one"
     ) in flattened(README)
+
+
+def _between(text: str, start: str, end: str) -> str:
+    """The part of ``text`` from the line ``start`` begins to the line ``end`` begins."""
+    first = text.index(start)
+    return flattened(text[first : text.index(end, first)])
+
+
+_LIBRARY = re.compile(r"header of the C\s+library")
+_EXTERNAL = re.compile(r"external\s+type\s+is\s+included\s+from")
+_CASE = re.compile(r"without\s+regard\s+to\s+case")
+_DEVICE = re.compile(r"Windows\s+(?:keeps\s+for|device)")
+_TEMPLATES = re.compile(
+    r"asks\s+of\s+``<name>\.h``,\s+the\s+name\s+the\s+example\s+templates\s+give"
+)
+
+
+def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
+    """Each home of what ``name-collision`` asks of a generated file's name, with the text it
+    says it in and the claims it is the home of."""
+    everything = (_LIBRARY, _EXTERNAL, _CASE, _DEVICE)
+    return {
+        "SPEC 3.1": (_between(SPEC, "### 3.1 ", "### 3.2 "), (_DEVICE,)),
+        "SPEC 3.2": (_between(SPEC, "### 3.2 ", "### 3.3 "), everything),
+        "SPEC 4": (_between(SPEC, "## 4 Consistency checks", "### 4.1 "), everything),
+        "SPEC 5.1": (_between(SPEC, "### 5.1 ", "### 5.2 "), (_LIBRARY, _CASE, _DEVICE)),
+        "README.md": (flattened(README), (_LIBRARY, _DEVICE)),
+        "docs/consistency_checks.rst": (flattened(CONSISTENCY_CHECKS), everything),
+        "docs/generated_artefacts.rst": (
+            flattened(PAGES["docs/generated_artefacts.rst"]),
+            (*everything, _TEMPLATES),
+        ),
+        "docs/file_formats/component.rst": (
+            flattened(PAGES["docs/file_formats/component.rst"]),
+            everything,
+        ),
+        "docs/file_formats/project.rst": (
+            flattened(PAGES["docs/file_formats/project.rst"]),
+            (_DEVICE,),
+        ),
+    }
+
+
+class TestWhatNameCollisionAsksOfAGeneratedFilesName:
+    """8:I2 and 17:M9: a component's header, ``<name>.h``, stands in for a header of the C library
+    or an external type's wherever the include path finds it first, and a name Windows keeps for
+    a device is one a system may not hold a file under. Each home says the half it is the home
+    of, so a reader of one is not left to find the other in another."""
+
+    @pytest.mark.parametrize("home", sorted(_name_collision_homes()))
+    def test_each_home_says_what_it_is_the_home_of(self, home: str) -> None:
+        text, claims = _name_collision_homes()[home]
+        for claim in claims:
+            assert claim.search(text), f"{home} no longer says {claim.pattern!r}"
+
+    def test_the_registry_says_a_file_name_may_be_one_a_system_keeps(self) -> None:
+        description = CHECKS["name-collision"].description
+        assert "collide in the same c namespace or file name" in description
+        assert description.endswith("or a generated file's name is one a system keeps")

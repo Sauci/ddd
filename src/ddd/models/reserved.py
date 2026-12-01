@@ -6,7 +6,7 @@ property of the *input contract*, checked before any backend runs, rather than s
 c backend discovers while rendering. Keeping the spellings in a module of their own means
 the rest of the contract stays free of any output format, and the layering test can say so.
 
-Three families are covered:
+Three families of identifiers are covered:
 
 * the keywords of C11 and C23, plus what ``<stdbool.h>`` defines,
 * everything ``<stdint.h>`` declares, because a project's types header may include it - the
@@ -14,7 +14,10 @@ Three families are covered:
   definition ``uint16_t uint16_t;``; with it the handful of ``<stddef.h>`` names it pulls in
   on the common toolchains, which are refused for the same reason and were reaching the
   compiler as ``size_t size_t;``,
-* the identifiers C11 7.1.3 reserves for the implementation.
+* the identifiers C11 7.1.3 reserves for the implementation,
+
+and, apart from the identifiers, the names of the headers of the C library
+(:data:`C11_HEADER_NAMES`), which a component's generated header can take the place of.
 """
 
 from __future__ import annotations
@@ -35,6 +38,23 @@ C_KEYWORDS: Final[frozenset[str]] = frozenset(
         "_Static_assert", "_Thread_local",
     }
 )  # fmt: skip
+
+C11_HEADER_NAMES: Final[frozenset[str]] = frozenset(
+    {
+        "assert", "complex", "ctype", "errno", "fenv", "float", "inttypes", "iso646", "limits",
+        "locale", "math", "setjmp", "signal", "stdalign", "stdarg", "stdatomic", "stdbool",
+        "stddef", "stdint", "stdio", "stdlib", "stdnoreturn", "string", "tgmath", "threads",
+        "time", "uchar", "wchar", "wctype",
+    }
+)  # fmt: skip
+"""The 29 standard headers of C11 (its clause 7.1.2), each without its ``.h``.
+
+A component's generated header is ``<name>.h``, written into the directory the components'
+compiles put on the include path ahead of the system's, so a component of one of these names is
+included where the library's header was meant. All lower case, since a case insensitive file
+system - MinGW's, macOS's by default - takes the generated ``Signal.h`` for ``<signal.h>`` and
+compares without regard to case.
+"""
 
 STDDEF_NAMES: Final[frozenset[str]] = frozenset(
     {"NULL", "max_align_t", "offsetof", "ptrdiff_t", "size_t", "wchar_t"}

@@ -46,7 +46,8 @@ The keys
        ``<name>.a2l`` and the ``PROJECT`` and ``MODULE`` inside it are called ``<name>`` too,
        so this is the name the calibration engineer sees in the measurement tool. It has to be
        usable as an identifier - letters, digits and underscore, not starting with a digit,
-       at most 128 characters.
+       at most 128 characters, and not a name Windows keeps for a device, ``NUL``, ``CON``
+       and ``AUX`` among them.
    * - ``description``
      - ``""``
      - Free text. It becomes the long identifier of the a2l ``PROJECT``, its ``HEADER`` and

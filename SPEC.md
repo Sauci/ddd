@@ -241,7 +241,9 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
 ```
 
 - `"name"` (required): the C identifier of the project, also used as the A2L project and
-  module name.
+  module name. It is not a name Windows keeps for a device (`NUL`, `CON`, `AUX`, `COM1`,
+  `LPT1` and the rest), the name of its a2l file being its own: `name-collision`
+  ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
 - `"includes"` (optional): paths to component, types, units, sections, constants, rasters
   or sub-project files,
@@ -294,7 +296,12 @@ The top level key `"component"` is required, and it contains the following eleme
 
 - `"name"` (required): the name of the component. It is a C identifier, because it becomes
   the name of a generated header and of an A2L group, and every component of a project
-  needs a distinct one.
+  needs a distinct one. The header is `<name>.h`, in a directory the components compile
+  with as an include path, ahead of the system's: the name is neither that of a header of
+  the C library nor the bare name of a header an external type is included from, compared
+  without regard to case, and not a name Windows keeps for a device (`NUL`, `CON`, `AUX`,
+  `COM1`, `LPT1` and the rest), all of them `name-collision`
+  ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
 - `"raster"` (optional): the measurement raster every measurement this component produces
   is updated in, unless its definition states one of its own
@@ -1582,8 +1589,11 @@ Errors:
   C identifier or the same generated file. Exactly these pairs are compared: enumerators of
   different enums, an enumerator and a data object, a data object and the name of an enum
   or of a declared type, a declared constant and a data object, an enum, an enumerator or
-  a declared type, a declared constant and the member of a structure, and two component
-  names differing only in case. The member is the one pair that is not a clash of
+  a declared type, a declared constant and the member of a structure, two component
+  names differing only in case, a component's header, `<name>.h`, and a header of the C
+  library or the bare name of a header an external type is included from, without regard
+  to case, and the name of a component or of a project and the names Windows keeps for its
+  devices. The member is the one pair that is not a clash of
   identifiers - a member has a namespace of its own in C - but of a macro with the text it
   replaces: a constant is emitted as a preprocessor definition in the same types header, so
   it rewrites the member where the structure declares it. Two pairs that share
@@ -2213,7 +2223,10 @@ build system can declare its outputs without running the generator first:
 
 The component name replaces every occurrence of the placeholder verbatim, so a component
 `SensorHub` renders `{component}.h.jinja2` to `SensorHub.h`, and the case of a generated
-file is the case of the component's name. A template in a subdirectory of the template
+file is the case of the component's name. A component's header, `<name>.h`, takes the place
+of a header of the C library or of an external type's wherever the include path finds it
+first, so `name-collision` refuses a component named after either, without regard to case,
+and after a Windows device ([section 4](#4-consistency-checks)). A template in a subdirectory of the template
 directory is importable but never rendered. A project template receives two variables:
 `filename`, the name of the file being rendered, and `model`, the resolved view of the
 dictionary; a `{component}` template additionally receives `header`, the view of its

@@ -1,9 +1,12 @@
-"""The names no file can be created under, on any system: each rule, and the sentence it says."""
+"""The names a file is not created under: each rule, and the sentence it says."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from ddd import file_names
 from ddd.file_names import (
     CREATED_NAME_MAX,
     NAME_MAX,
@@ -110,3 +113,13 @@ def test_a_name_is_created_up_to_the_longest_its_stage_leaves_room_for() -> None
         "name of at most 255 bytes, NTFS one of at most 255 UTF-16 units, which 255 bytes never "
         "exceed"
     )
+
+
+def test_the_module_says_what_holds_of_a_device_s_name() -> None:
+    """Windows 11 opens a plain file under ``NUL``, and a Windows that still reads the name as
+    the device is the one that loses the file: the sentence says both, and never that no file can
+    be created under the name "on any system"."""
+    text = " ".join(Path(file_names.__file__).read_text(encoding="utf-8").split())
+    assert "Windows 11 makes a plain file of it" in text
+    assert "on a Windows that still reads it so" in text
+    assert "on any system" not in text

@@ -4218,6 +4218,7 @@ class TestAClosedPipeInAProcessOfItsOwn:
             (["dump", str(INCONSISTENT)], "stdout", EXIT_FINDINGS),
             (["check", str(INCONSISTENT)], "stderr", EXIT_FINDINGS),
             (["check", str(DEMO)], "stderr", EXIT_USAGE),
+            (["check", str(INCONSISTENT), "-W", "nosuch/check=ignore"], "stderr", EXIT_USAGE),
         ],
         ids=[
             "--version",
@@ -4231,6 +4232,7 @@ class TestAClosedPipeInAProcessOfItsOwn:
             "dump",
             "a failing check's report",
             "a clean check's report",
+            "a usage error's line",
         ],
     )
     def test_a_reader_gone_before_the_first_line_leaves_the_code_to_the_run(
@@ -7790,3 +7792,42 @@ class TestTheJsonOfARunThatStoppedEarly:
         assert captured.out == ""
         assert re.match(r"\d+ errors?\b", captured.err.splitlines()[-1])
         assert "wrote" not in captured.err
+
+
+class TestALineToAClosedStderr:
+    """The line a clause of ``main`` ends a run with goes to stderr, whose reader may be gone: a
+    usage error's line then escaped ``main`` as the closed pipe it met, and the run ended at 1, the
+    code of findings, where the pages promise 2; an interrupt's ended there too, not at 130. The
+    line is given up, and the run ends at the code the clause decided: a usage error at 2, and an
+    interrupt at 130, since what stopped it is the user's own stop whatever became of the line
+    saying so."""
+
+    CLAUSES: ClassVar[dict[str, tuple[BaseException, int]]] = {
+        "an interrupt": (KeyboardInterrupt(), EXIT_INTERRUPTED),
+        "an unknown check": (UnknownCheckError("unknown check 'x'"), EXIT_USAGE),
+        "an OSError": (OSError("no disk"), EXIT_USAGE),
+        "a ValueError": (ValueError("no value"), EXIT_USAGE),
+    }
+    """Each clause that ends a run with a line of its own, by what reaches it, and its code."""
+
+    @pytest.mark.parametrize("clause", sorted(CLAUSES))
+    def test_the_line_is_given_up_and_the_code_stays(
+        self, clause: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        error, code = self.CLAUSES[clause]
+        TestTheLastResort._raising(monkeypatch, error)
+        stderr = TestAClosedPipe._Closed()
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["schema", "component"]) == code
+        assert sys.stderr is stderr
+        assert capsys.readouterr().out == ""
+
+    def test_a_usage_error_after_the_analysis_ends_at_2(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An override no loaded plugin registers, refused once the project is read: the
+        findings it prints first meet the closed pipe as well."""
+        monkeypatch.setattr("sys.stderr", TestAClosedPipe._Closed())
+        arguments = ["check", str(INCONSISTENT), "-W", "nosuch/check=ignore"]
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().out == ""

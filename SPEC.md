@@ -2836,9 +2836,11 @@ component | head -1` - or is gone before the first line ends the run in silence 
 it would have ended at had the reader read on, so that a check of a project with errors
 still fails under `set -o pipefail` however early its reader stopped, and a command with no
 verdict to keep - `schema`, `checks`, `cmake-dir`, `--version` and `--help` among them - ends
-at 0. A standard error whose reader has gone by the time the run writes to it is never
-0, since what the run owed there was not said: the run ends at 1 where it would have, and at
-2 otherwise.
+at 0. A standard error whose reader has gone by the time the run writes its report there is
+never 0, since that report was not made: the run ends at 1 where it would have, and at 2
+otherwise. The one line a usage error or an interrupt ends a run with is given up where that
+reader has gone, and the run ends at the code it would have ended at: 130 for the interrupt,
+and 2 for a usage error.
 Every long option **must** be spelled in full; no abbreviation of one
 is accepted, so that adding an option cannot change what an existing command line means. A
 usage error raised by a step that follows the analysis - a plugin hook

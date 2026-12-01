@@ -358,8 +358,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         except KeyboardInterrupt:
             # Ctrl-C during a long run, or during a plugin's hook, which re-raises it rather than
             # blaming the plugin for it. One line instead of the thirty a traceback costs, and a
-            # code of its own so that a caller does not read a stopped run as a failed check.
-            print("ddd: interrupted", file=sys.stderr)
+            # code of its own so that a caller does not read a stopped run as a failed check -
+            # whatever became of that line (`_say`): the run was stopped all the same.
+            _say("ddd: interrupted")
             return EXIT_INTERRUPTED
         except BrokenPipeError:
             # `ddd schema component | head -1`: the reader stopped reading, which is what a pager
@@ -378,10 +379,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         except UnknownCheckError as error:
             # UnknownCheckError is a ValueError, listed first only to keep its own wording apart
             # from the clause below; being one, `_reported_on_failure` already covers it too.
-            print(f"ddd: {error}", file=sys.stderr)
+            _say(f"ddd: {error}")
             return EXIT_USAGE
         except (OSError, ValueError) as error:
-            print(f"ddd: {error}", file=sys.stderr)
+            _say(f"ddd: {error}")
             return EXIT_USAGE
         except Exception as error:
             # Last, so that every clause above keeps what it names: the interrupt, the closed
@@ -402,6 +403,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Each after the line or the finding that reported it: the run's own report, and the
             # line of a clause above, are printed by now.
             _print_tracebacks(*failures)
+
+
+def _say(line: str) -> None:
+    """Print ``line`` on stderr, the line a clause of :func:`main` ends a run with, and raise
+    nothing: the clause has decided the run's code by then, and its line must not undo that.
+
+    A stderr that refuses the line - its reader gone, as a closed pipe's is - gives it up. Printed
+    into a closed pipe, a usage error's line escaped ``main`` as the closed pipe it met, so the
+    run ended at 1, the code of findings, though it owes 2; an interrupt's ended there too, though
+    it owes 130. What a refused line leaves of the run is the null device's (:func:`_watching`).
+    """
+    with contextlib.suppress(OSError, ValueError):
+        print(line, file=sys.stderr)
 
 
 _SERVING: Final = frozenset({"lsp", "gui"})

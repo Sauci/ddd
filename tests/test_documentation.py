@@ -12563,8 +12563,8 @@ class TestWhatAClosedPipeEndsARunAt:
             "fails under `set -o pipefail` however early its reader stopped, and a command with "
             "no verdict to keep - `schema`, `checks`, `cmake-dir`, `--version` and `--help` among "
             "them - ends at 0.",
-            "A standard error whose reader has gone by the time the run writes to it is never 0, "
-            "since what the run owed there was not said: the run ends at 1 where it would have, "
+            "A standard error whose reader has gone by the time the run writes its report there "
+            "is never 0, since that report was not made: the run ends at 1 where it would have, "
             "and at 2 otherwise.",
         ),
         "docs/command_line_interface.rst": (
@@ -13162,3 +13162,29 @@ class TestTheJsonOfARunThatStoppedEarlyIsSaid:
     def test_the_page_says_what_such_a_run_carries(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
+    """The line a usage error or an interrupt ends a run with is given up where standard error's
+    reader has gone, and the run ends at the code that line comes with, 2 or 130 (19:I3, 9:M1): the
+    specification and the command line page say so, and the specification's rule of a closed
+    standard error speaks of the report a run owed there, as the page's does, rather than of any
+    write, which bound an interrupt to 2."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "The one line a usage error or an interrupt ends a run with is given up where "
+        "that reader has gone, and the run ends at the code it would have ended at: 130 for the "
+        "interrupt, and 2 for a usage error.",
+        "docs/command_line_interface.rst": "The one line a usage error or an interrupt ends a run "
+        "with is given up where that reader has gone, and the run ends at the code it would have "
+        "ended at: ``130`` for the interrupt, and ``2`` for a usage error.",
+    }
+
+    STALE: ClassVar[str] = "by the time the run writes to it is never 0"
+    """What the specification said before, of any write the run made there."""
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_such_a_run_ends_at(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+        assert self.STALE not in said, f"{page} still says: {self.STALE!r}"

@@ -6,7 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from conftest import component, declare, project, scalar_type, types, write_tree
+from conftest import (
+    LONG_WHOLE,
+    TOO_MANY_DIGITS,
+    component,
+    declare,
+    project,
+    scalar_type,
+    types,
+    write_tree,
+)
 from ddd.diagnostics import DiagnosticBag
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
@@ -168,6 +177,21 @@ class TestSettingAKey:
             "the type 'Temperature_t' in types.ddd.json would not load with that limits: key "
             "'min' appears twice in one object; json would silently keep the last spelling, so "
             "decide which one stays",
+        )
+
+    def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(
+        self, built, cache
+    ) -> None:
+        """6:M3. Said as the loader says it, where python's words were advice to raise its
+        bound."""
+        with pytest.raises(PlanRefusalError) as refused:
+            set_key(
+                built, "Temperature_t", "limits", '{"min": 0, "max": ' + LONG_WHOLE + "}", cache
+            )
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            "the type 'Temperature_t' in types.ddd.json would not load with that limits: "
+            + TOO_MANY_DIGITS,
         )
 
     def test_a_type_its_file_no_longer_holds_where_the_index_found_it_is_stale(

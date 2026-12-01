@@ -10,6 +10,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field, RootModel, ValidationError, model_validator
 
 import ddd.gui.queries as queries_module
+from conftest import LONG_WHOLE, TOO_MANY_DIGITS
 from ddd.editing import EditError
 from ddd.gui.api import ROUTES, Api, Reply, _query_message
 from ddd.gui.queries import (
@@ -468,6 +469,7 @@ class Raw(BaseModel):
             f"{nested(MAX_DEPTH + 1)!r} is not one json value: the json is nested too deeply to "
             "read",
         ),
+        (LONG_WHOLE, f"{LONG_WHOLE!r} is not one json value: {TOO_MANY_DIGITS}"),
     ],
     ids=[
         "not json",
@@ -476,6 +478,7 @@ class Raw(BaseModel):
         "too large a number",
         "too large a number inside",
         "too deep",
+        "more digits than python converts, in the loader's words and not python's",
     ],
 )
 def test_without_a_sentence_json_is_refused_in_parse_raws_own_words(text, sentence) -> None:

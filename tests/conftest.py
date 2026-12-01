@@ -10,6 +10,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import threading
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -90,6 +91,18 @@ def declare(
     if condition is not None:
         entry["condition"] = condition
     return entry
+
+
+LONG_WHOLE: Final = "1" * 5000
+"""A whole number of more digits than python converts to an integer by default, 4,300."""
+
+TOO_MANY_DIGITS: Final = (
+    f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does not "
+    "read; no datatype holds more than 64 bits"
+)
+"""What every reader of a description says of :data:`LONG_WHOLE`: the loader at the number, and
+every other reader of ``parse_json_text`` in its refusal - never python's advice to raise its
+bound."""
 
 
 MODE_T: Final = {

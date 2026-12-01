@@ -27,7 +27,9 @@ from conftest import (
     DEMO,
     EXAMPLES,
     INCONSISTENT,
+    LONG_WHOLE,
     TEMPLATES,
+    TOO_MANY_DIGITS,
     component,
     created_while_resolved,
     declare,
@@ -5448,6 +5450,23 @@ def test_assigning_ids_refuses_a_file_the_loader_refuses(tree, capsys, spelled):
     assert '"id"' in (tree / "first.ddd.json").read_text(encoding="utf-8")
     assert '"id"' in (tree / "last.ddd.json").read_text(encoding="utf-8")
     assert list(tree.glob("*" + STAGING_SUFFIX)) == []
+
+
+def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_words(tree, capsys):
+    """6:M3. The reason a file is skipped is the loader's own (SPEC 7), and ``parse_json_text``,
+    which ``ddd id`` reads with, gave python's advice to raise its bound for a whole number of more
+    digits than it converts, where ``ddd check`` says the loader's sentence."""
+    path = tree / "a.ddd.json"
+    text = json.dumps(component("A", declare("local", "X")), indent=2)
+    path.write_text(text.replace('"volatile": false', '"volatile": false, "init": ' + LONG_WHOLE))
+    before = path.read_bytes()
+    assert main(["check", str(path), "--standalone"]) == EXIT_FINDINGS
+    assert f": error[schema]: {TOO_MANY_DIGITS}" in capsys.readouterr().err
+    assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
+    said = capsys.readouterr().err
+    assert f"{path}: not readable as json ({TOO_MANY_DIGITS}), skipped" in said
+    assert "set_int_max_str_digits" not in said
+    assert path.read_bytes() == before
 
 
 def test_assigning_ids_reports_a_file_the_loader_refuses_even_with_nothing_to_stamp(tree, capsys):

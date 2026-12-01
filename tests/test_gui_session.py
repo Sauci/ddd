@@ -20,6 +20,8 @@ import pytest
 import ddd.gui.session as session_module
 from conftest import (
     EXAMPLES,
+    LONG_WHOLE,
+    TOO_MANY_DIGITS,
     Gated,
     begun,
     build_record,
@@ -288,6 +290,16 @@ class TestFindingProjects:
         ((path, reason),) = found.unreadable
         assert path == (tmp_path / "brokenone" / "broken.ddd.json").resolve()
         assert reason.startswith("does not parse: Expecting property name")
+
+    def test_a_whole_number_past_pythons_digits_is_listed_in_the_loaders_words(
+        self, tmp_path: Path
+    ) -> None:
+        """The start page says why a file did not parse as every other reader says it."""
+        broken = '{"project": {"name": "P", "limit": ' + LONG_WHOLE + "}}"
+        write_tree(tmp_path, {"good/p.ddd.json": project("P"), "long/q.ddd.json": broken})
+        ((path, reason),) = find_projects(tmp_path).unreadable
+        assert path == (tmp_path / "long" / "q.ddd.json").resolve()
+        assert reason == f"does not parse: {TOO_MANY_DIGITS}"
 
     def test_a_file_that_parses_and_states_no_project_is_not_listed_as_unreadable(
         self, shared: Path, tmp_path: Path
@@ -3015,6 +3027,7 @@ class TestReadingAndEditing:
             ("{", "Expecting property name"),
             (UNPARSED[1], "'NaN' is not valid json"),
             (UNPARSED[2], "key 'name' appears twice"),
+            ('{"component": {"name": "B", "limit": ' + LONG_WHOLE + "}}", TOO_MANY_DIGITS),
         ],
     )
     def test_a_file_that_is_not_json_is_read_as_the_loaders_reason(
@@ -3022,13 +3035,15 @@ class TestReadingAndEditing:
     ) -> None:
         """Read by the loader's rule: python's parser handed the page a ``NaN`` the page's own
         parser cannot read, and showed it a file the loader refuses under the last of its two
-        names."""
+        names. A whole number of more digits than python converts is said in the loader's words,
+        where python's were advice to raise its bound."""
         (shared.parent / "b.ddd.json").write_text(content, encoding="utf-8")
         session = Session(shared.parent)
         session.open(shared)
         read = session.read_file(shared.parent / "b.ddd.json")
         assert read.data is None
         assert read.error is not None and "is not json" in read.error and reason in read.error
+        assert "set_int_max_str_digits" not in read.error
 
     @pytest.mark.parametrize("content", UNPARSED)
     def test_an_edit_of_a_file_that_is_not_json_is_unreadable(

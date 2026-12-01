@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import ddd.editing as editing
+from conftest import LONG_WHOLE, TOO_MANY_DIGITS
 from ddd.backends.base import STAGING_SUFFIX as ARTEFACT_STAGING_SUFFIX
 from ddd.editing import (
     INVALID,
@@ -622,6 +623,22 @@ class TestRefusals:
         with pytest.raises(EditError) as refused:
             edited(text, Operation("set", "a.b", "1"))
         assert refused.value.code == UNREADABLE
+
+    def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(self):
+        """6:M3. A file holding one, and a value that is one, are refused as the loader refuses
+        the number: python's words were advice to raise its bound."""
+        with pytest.raises(EditError) as refused:
+            edited('{"a": ' + LONG_WHOLE + "}", Operation("set", "a", "1"))
+        assert (refused.value.code, str(refused.value)) == (
+            UNREADABLE,
+            f"the file is not json DDD reads, so no pointer names a place in it: {TOO_MANY_DIGITS}",
+        )
+        with pytest.raises(EditError) as refused:
+            edited('{"a": 1}', Operation("set", "a", LONG_WHOLE))
+        assert (refused.value.code, str(refused.value)) == (
+            INVALID,
+            f"{LONG_WHOLE!r} is not one json value: {TOO_MANY_DIGITS}",
+        )
 
     def test_an_edit_that_would_spell_a_key_twice_is_unverified(self, monkeypatch):
         """Read back by python's parser, the text kept the last spelling of the key and compared

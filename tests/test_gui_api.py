@@ -25,9 +25,11 @@ from conftest import (
     EXAMPLES,
     FLOAT_BESIDE_ENUM,
     LOCAL_BESIDE_OUTPUT,
+    LONG_WHOLE,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TEXT,
+    TOO_MANY_DIGITS,
     Gated,
     begun,
     build_record,
@@ -2672,19 +2674,22 @@ class TestFiles:
         [
             ('{"component": {"name": "B", "limit": NaN}}', "'NaN' is not valid json"),
             ('{"component": {"name": "B", "name": "C"}}', "key 'name' appears twice"),
+            ('{"component": {"name": "B", "limit": ' + LONG_WHOLE + "}}", TOO_MANY_DIGITS),
         ],
     )
     def test_a_file_the_loader_does_not_read_as_json_is_answered_as_its_reason(
         self, root: Path, content: str, reason: str
     ) -> None:
         """Parsed by python's own reader, the first was answered with a ``NaN`` that the page's
-        parser turned into nothing at all, and the page went blank."""
+        parser turned into nothing at all, and the page went blank. The last was answered with
+        python's advice to raise its bound."""
         (root / "b.ddd.json").write_text(content, encoding="utf-8")
         session = Session(root)
         session.open(root / "p.ddd.json")
         body = get(Api(session), "/api/file", path=(root / "b.ddd.json").as_posix()).body
         assert body["data"] is None
         assert reason in body["error"]
+        assert "set_int_max_str_digits" not in body["error"]
         assert json.loads(json.dumps(body, allow_nan=False)) == body
 
     def test_a_file_outside_the_project_is_not_found(self, api: Api, root: Path) -> None:

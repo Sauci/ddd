@@ -11,6 +11,8 @@ from typing import Any
 import pytest
 
 from conftest import (
+    LONG_WHOLE,
+    TOO_MANY_DIGITS,
     checks,
     component,
     declare,
@@ -448,13 +450,6 @@ class TestASecondByteOrderMark:
         assert checks(bag) == []
 
 
-TOO_MANY_DIGITS: str = (
-    f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does not "
-    "read; no datatype holds more than 64 bits"
-)
-"""What the loader says of a whole number python will not convert from its digits."""
-
-
 class TestAWholeNumberOfMoreDigitsThanPythonReads:
     """6:M3. python converts at most 4,300 digits to an integer by default, and its reader refused
     a longer whole number with advice for a programmer: ``json-syntax`` at the file alone. Such a
@@ -485,6 +480,15 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
             TOO_MANY_DIGITS,
             pointer,
         )
+
+    def test_every_reader_of_the_text_is_refused_in_the_loaders_sentence(self) -> None:
+        """``ddd id``, ``ddd gui`` and the editor read a description through ``parse_json_text``,
+        whose refusal of such a number was python's advice to raise the interpreter's bound: each
+        now says what the loader says of it."""
+        with pytest.raises(ValueError) as refused:
+            parse_json_text('{"init": [0, ' + LONG_WHOLE + "]}")
+        assert str(refused.value) == TOO_MANY_DIGITS
+        assert not isinstance(refused.value, json.JSONDecodeError)
 
     def test_its_digits_are_not_quoted(self, tree: Path) -> None:
         text = json.dumps(component("A", declare("local", "X"))).replace(

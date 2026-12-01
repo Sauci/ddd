@@ -11,10 +11,12 @@ import pytest
 from conftest import (
     DOUBLE_BESIDE_SCALED,
     FLOAT_BESIDE_ENUM,
+    LONG_WHOLE,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TEXT,
     TEXT_TYPE,
+    TOO_MANY_DIGITS,
     UNIT_BESIDE_TEXT,
     built_of,
     component,
@@ -408,6 +410,15 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         document = read(root / "r.ddd.json", {})
         problem = loading_problem(document, DEFINITION, "limits", '{"min": 0, "max": NaN}')
         assert problem == "'NaN' is not valid json; DDD has no representation for it"
+
+    def test_a_whole_number_past_pythons_digits_is_said_in_the_loaders_words(
+        self, tmp_path: Path
+    ) -> None:
+        """6:M3. Python's words for it were advice to raise its bound."""
+        _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
+        document = read(root / "r.ddd.json", {})
+        limits = '{"min": 0, "max": ' + LONG_WHOLE + "}"
+        assert loading_problem(document, DEFINITION, "limits", limits) == TOO_MANY_DIGITS
 
     def test_a_declaration_is_refused_the_value_with_the_reason_load(self, tmp_path: Path) -> None:
         built, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)

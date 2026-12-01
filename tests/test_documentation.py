@@ -10206,6 +10206,14 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         assert main(["check", "infinity.ddd.json"]) == 1
         assert capsys.readouterr().err.splitlines()[0] == shown
 
+    def test_the_reading_says_every_reader_is_refused_in_the_loaders_words(self) -> None:
+        said = flattened(loading_module.parse_json_text.__doc__ or "")
+        assert (
+            "A whole number of more digits than python converts is refused in DDD's sentence "
+            "(:func:`_too_many_digits`), the loader's, where python's reader said advice to raise "
+            "the interpreter's bound: every reader says of it what ``ddd check`` says."
+        ) in said
+
     def test_the_loader_says_it(self) -> None:
         said = flattened(loading_module._parse_json.__doc__ or "")
         for claim in (

@@ -98,6 +98,13 @@ _UNION_TAGS = discriminator_tags(AnyDataObject, Conversion, AnyType)
 """Discriminator values pydantic inserts into the error location of a tagged union."""
 
 
+class _RefusalError(ValueError):
+    """A refusal of the reading's own, raised by one of its hooks: a ``ValueError`` to every
+    reader of :func:`parse_json_text`, and to that function the mark of a refusal it says as
+    raised, where the one ``ValueError`` python's reader words itself is said in DDD's words
+    (:func:`_too_many_digits`)."""
+
+
 def _reject_constant(name: str) -> float:
     """Refuse ``NaN``, ``Infinity`` and ``-Infinity``, which python's json reader accepts.
 
@@ -106,7 +113,7 @@ def _reject_constant(name: str) -> float:
     and the a2l would end up with a token no calibration tool can parse.
     """
     msg = f"'{name}' is not valid json; DDD has no representation for it"
-    raise ValueError(msg)
+    raise _RefusalError(msg)
 
 
 def _read_float(literal: str) -> float:
@@ -125,7 +132,7 @@ def _read_float(literal: str) -> float:
     mantissa = literal.lower().partition("e")[0]
     if value == 0.0 and any(digit in mantissa for digit in "123456789"):
         msg = f"'{literal}' is not a number a float holds; DDD has no representation for it"
-        raise ValueError(msg)
+        raise _RefusalError(msg)
     return value
 
 
@@ -139,7 +146,10 @@ def parse_json_text(text: str) -> Any:
     same rule, and a file ``ddd check`` refuses is never shown as data or edited as json.
 
     Every refusal is a ``ValueError``: a ``json.JSONDecodeError``, which carries the line and
-    column, for text that is not json at all, and one saying why for the rest.
+    column, for text that is not json at all, and one saying why for the rest. A whole number of
+    more digits than python converts is refused in DDD's sentence (:func:`_too_many_digits`), the
+    loader's, where python's reader said advice to raise the interpreter's bound: every reader
+    says of it what ``ddd check`` says.
     """
     try:
         return json.loads(
@@ -152,6 +162,12 @@ def parse_json_text(text: str) -> Any:
         # A document nested thousands of levels deep. Python gives up on it, and it has to
         # give up as a refusal like any other rather than as a traceback.
         raise ValueError(NESTED_TOO_DEEPLY) from None
+    except (json.JSONDecodeError, _RefusalError):
+        raise
+    except ValueError:
+        # The one refusal python's reader words itself past the hooks: a whole number of more
+        # digits than the interpreter converts, which it refuses with advice to raise that bound.
+        raise ValueError(_too_many_digits()) from None
 
 
 def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
@@ -209,7 +225,7 @@ def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
     return "format" in data and isinstance(data.get("objects"), list)
 
 
-class _RefusedKeyError(ValueError):
+class _RefusedKeyError(_RefusalError):
     """A key of an object the reading refuses: a ``ValueError`` to every reader of
     :func:`parse_json_text`, and the key it is about to the loader's second parse, which places
     the refusal at that key (:func:`_first_refusal`)."""
@@ -246,9 +262,10 @@ begins with another: python's reader named the codec a programmer would decode i
 
 
 def _too_many_digits() -> str:
-    """What the loader says of a whole number of more digits than python converts to an integer,
-    a bound the interpreter is run with (:func:`sys.get_int_max_str_digits`, 4300 by default):
-    its reader refused one with advice to raise the bound, for a number no datatype holds."""
+    """What DDD says of a whole number of more digits than python converts to an integer, a bound
+    the interpreter is run with (:func:`sys.get_int_max_str_digits`, 4300 by default): the loader
+    at the number, and :func:`parse_json_text` to every other reader. Python's reader refuses one
+    with advice to raise the bound, for a number no datatype holds."""
     return (
         f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does "
         "not read; no datatype holds more than 64 bits"
@@ -284,8 +301,8 @@ class _Holding:
     :class:`_RefusedKeyError` of :func:`_reject_duplicate_keys` at the key it names.
 
     The whole numbers are the exception, read here and not by the reading: python's reader
-    converts them itself, and refuses one of more digits than the interpreter converts in its
-    own words, which the loader does not repeat (:func:`_too_many_digits`)."""
+    converts them itself, and :func:`parse_json_text` words its refusal of one of more digits
+    than the interpreter converts as this parse does (:func:`_too_many_digits`)."""
 
     def __init__(self) -> None:
         self._met = 0

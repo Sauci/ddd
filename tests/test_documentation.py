@@ -13332,3 +13332,15 @@ def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_director
             f"{tick}ddd compare --renames{tick}, {tick}ddd generate --dictionary{tick} and "
             f"{tick}ddd tool from-elf -o{tick}"
         ) in text
+
+
+def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override() -> None:
+    """9:M10: the usage errors that follow the analysis, in SPEC 7, leave out the override naming
+    a plugin's check when ``ddd check --baseline`` could not open its project, there being no
+    plugin to hold it to."""
+    assert (
+        "an override naming a plugin check that no loaded plugin registers, which is held until "
+        "the project is read ([section 3.11](#311-plugins)) and not held at all by a "
+        "`ddd check --baseline` run whose project could not be opened, which has no plugin to "
+        "hold it to"
+    ) in flattened(SPEC)

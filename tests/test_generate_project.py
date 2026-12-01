@@ -3,6 +3,7 @@ same bytes every time it is asked for the same one."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -259,14 +260,20 @@ def test_the_types_and_constants_asked_for_are_written_and_add_no_finding(tmp_pa
     ] == []
 
 
-def test_without_types_or_constants_no_file_for_them_is_written(tmp_path: Path) -> None:
-    made = generate(tmp_path / "p", 120, "many")
+def test_without_types_or_constants_the_same_bytes_are_written_as_before(tmp_path: Path) -> None:
+    """The options default to none, so a project the generator wrote before them is the same
+    bytes: a digest of every file a "mixed" project of 240 declarations is, taken of what the
+    generator wrote before they existed, and the project's includes spelled out."""
+    made = generate(tmp_path / "p", 240, "mixed")
     assert (made.types, made.constants) == (0, 0)
-    assert sorted(path.name for path in (tmp_path / "p").iterdir()) == [
-        "components",
-        "project.ddd.json",
-        "units.ddd.json",
-    ]
+    project = json.loads(made.project.read_text(encoding="utf-8"))["project"]
+    assert project["includes"] == ["units.ddd.json", "components/*.ddd.json"]
+    digest = hashlib.sha256()
+    for path in sorted(made.project.parent.rglob("*")):
+        if path.is_file():
+            relative = path.relative_to(made.project.parent).as_posix().encode()
+            digest.update(relative + b"\0" + path.read_bytes() + b"\0")
+    assert digest.hexdigest() == "d0d6d8bf4e6c3bdd65d80137a64fa12f48dc5b418672bb219d55f31c24760e39"
 
 
 def test_the_command_line_takes_the_types_and_constants(tmp_path: Path) -> None:
@@ -285,7 +292,19 @@ def test_the_command_line_takes_the_types_and_constants(tmp_path: Path) -> None:
     assert len(written[0]["members"]) == 3
 
 
-@pytest.mark.parametrize("options", [{"types": -1}, {"constants": -1}, {"members": 0}], ids=str)
-def test_a_negative_count_is_refused(tmp_path: Path, options: dict[str, int]) -> None:
-    with pytest.raises(ValueError, match="no fewer than 0 types and constants"):
-        generate(tmp_path / "p", 120, "many", **options)
+@pytest.mark.parametrize(
+    ("option", "sentence"),
+    [
+        ("--types", "a count of types or constants is not negative, not -1, 0"),
+        ("--constants", "a count of types or constants is not negative, not 0, -1"),
+        ("--members", "a structure has at least 1 member, not 0"),
+    ],
+)
+def test_a_count_a_structure_cannot_have_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], option: str, sentence: str
+) -> None:
+    value = "0" if option == "--members" else "-1"
+    with pytest.raises(SystemExit) as stopped:
+        main([str(tmp_path / "p"), "--declarations", "120", option, value])
+    assert stopped.value.code == 2
+    assert capsys.readouterr().err.splitlines()[-1] == f"generate_project.py: error: {sentence}"

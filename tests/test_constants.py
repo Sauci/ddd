@@ -28,6 +28,7 @@ from conftest import (
     value_member,
     write_tree,
 )
+from ddd.analysis import _Analysis
 from ddd.diagnostics import DiagnosticBag, Severity
 from ddd.ir import (
     DICTIONARY_FORMAT,
@@ -767,31 +768,39 @@ class TestNameChecks:
         assert "member declared here" in rendered
         assert "types.ddd.json#types[0].members[0].name" in rendered
 
-    def test_every_structure_is_read_once_however_many_constants_there_are(
+    def test_the_members_are_indexed_once_whatever_the_constants(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The members are indexed once per analysis, not walked again for each constant.
 
-        A constant against the members of every structure was constants times
-        members: with thousands of each, a clean project paid seconds for no finding.
-        Counted rather than timed, as the number of reads of a type's structure: thirty
-        constants read each of them as often as three do, and a name two structures share
-        still names both, in type name order.
+        A constant against the members of every structure was constants times members: with
+        thousands of each, a clean project paid seconds for no finding. Counted rather than
+        timed: the index is built once, and so a type's structure is read as often for thirty
+        constants as for three. A name two structures share still names both, in type name
+        order.
         """
+        builds = 0
         reads = 0
+        build = _Analysis._members_by_name
         structure = LoadedType.structure
+
+        def counting_build(self: _Analysis) -> object:
+            nonlocal builds
+            builds += 1
+            return build(self)
 
         def counting(self: LoadedType) -> object:
             nonlocal reads
             reads += 1
             return structure.fget(self)  # type: ignore[attr-defined]
 
+        monkeypatch.setattr(_Analysis, "_members_by_name", counting_build)
         monkeypatch.setattr(LoadedType, "structure", property(counting))
         shared = [struct_type(f"S{n}", value_member("raw"), value_member(f"m{n}")) for n in (1, 0)]
 
-        def analysed(count: int) -> tuple[int, list[str]]:
-            nonlocal reads
-            reads = 0
+        def analysed(count: int) -> tuple[int, int, list[str]]:
+            nonlocal builds, reads
+            builds = reads = 0
             _, bag = run_analysis(
                 tree / str(count),
                 {
@@ -802,10 +811,12 @@ class TestNameChecks:
                     "types.ddd.json": types(*shared),
                 },
             )
-            return reads, [m for m in messages(bag).splitlines() if "member of structure" in m]
+            found = [m for m in messages(bag).splitlines() if "member of structure" in m]
+            return builds, reads, found
 
-        few, found = analysed(3)
-        many, _ = analysed(30)
+        one, few, found = analysed(3)
+        thirty, many, _ = analysed(30)
+        assert (one, thirty) == (1, 1)
         assert many == few
         assert [m.split("structure ")[1].split(";")[0] for m in found] == ["'S0'", "'S1'"]
 

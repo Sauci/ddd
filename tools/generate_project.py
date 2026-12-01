@@ -105,11 +105,10 @@ def generate(
     ``directory``, which must not exist yet - and ``types`` structures of ``members`` members
     each and ``constants`` constants beside them, whose names no declaration, member or
     constant shares, so that they add no finding."""
-    if min(types, constants) < 0 or members < 1:
-        raise ValueError(
-            "a generated project has no fewer than 0 types and constants, "
-            f"and at least 1 member to a type, not {types}, {constants} and {members}"
-        )
+    if types < 0 or constants < 0:
+        raise ValueError(f"a count of types or constants is not negative, not {types}, {constants}")
+    if members < 1:
+        raise ValueError(f"a structure has at least 1 member, not {members}")
     if shape not in SHAPES:
         raise ValueError(f"a shape is one of many, large, mixed or chain, not {shape!r}")
     if declarations < FEWEST:

@@ -1102,6 +1102,11 @@ class TestInputTheToolMustSurvive:
             "defined(A) /* c */",
             "defined(A) // c",
             "defined(A) ??/",
+            "A &&",
+            "1 +",
+            "(A",
+            "defined(A) defined(B)",
+            "defined(",
         ],
     )
     def test_a_condition_cannot_carry_more_than_an_expression(

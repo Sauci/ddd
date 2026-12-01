@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -30,6 +31,217 @@ class Scope(StrEnum):
         return self is Scope.OUTPUT or self is Scope.LOCAL
 
 
+_TRIGRAPHS: Final = {
+    "=": "#",
+    "(": "[",
+    "/": "\\",
+    ")": "]",
+    "'": "^",
+    "<": "{",
+    "!": "|",
+    ">": "}",
+    "-": "~",
+}
+"""C11's nine trigraphs: what a compiler reading them puts for ``??`` and each of these, before it
+joins any lines."""
+
+_TRIGRAPH: Final = re.compile(r"\?\?([=(/)'<!>-])")
+
+_IDENTIFIER_CHARACTER: Final = r"[0-9A-Za-z_$]|[^\x00-\x7f]|\\u[0-9A-Fa-f]{4}|\\U[0-9A-Fa-f]{8}"
+"""A character of an identifier: a letter, a digit, an underscore, the dollar sign gcc takes, a
+universal character name, or any character past ASCII, of which a compiler refuses what is no
+letter."""
+
+_TOKEN: Final = re.compile(
+    r"(?P<space>[ \t\v\f]+)"
+    rf"|(?P<number>[0-9](?:'[0-9A-Za-z_]|{_IDENTIFIER_CHARACTER})*)"
+    r"|(?P<character>(?:u8|[LuU])?'(?:\\.|[^'\\])*')"
+    r'|(?P<string>"(?:\\.|[^"\\])*")'
+    rf"|(?P<identifier>(?:{_IDENTIFIER_CHARACTER})+)"
+    r"|(?P<punctuator>\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||.)",
+    re.DOTALL,
+)
+"""One token of a condition, or the spaces between two. A number runs through the letters and
+digits after its first, and through C23's digit separators; a quote nothing closes is a
+punctuator of its own, as is any other character."""
+
+_HEADER_OPERATORS: Final = frozenset({"__has_include", "__has_include_next", "__has_embed"})
+"""The operators whose parenthesis holds a header name, which runs to its ``>`` or its closing
+``"`` whatever it holds between."""
+
+_UNARY: Final = frozenset({"+", "-", "~", "!"})
+_BINARY: Final = frozenset(
+    {"*", "/", "%", "+", "-", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&", "^", "|"}
+    | {"&&", "||", "?", ":", ","}
+)
+_OPERANDS: Final = frozenset({"number", "character", "identifier"})
+_OPERAND_STARTS: Final = frozenset({"(", "!", "~"})
+"""The punctuators that can only start an operand: before one, an operator is missing."""
+
+
+class _Token(NamedTuple):
+    kind: str
+    spelling: str
+
+
+_OPEN: Final = _Token("punctuator", "(")
+_CLOSE: Final = _Token("punctuator", ")")
+
+
+def _tokens(text: str) -> tuple[list[_Token], str | None]:
+    """The tokens of ``text``, up to a quote or a header name nothing closes, which no
+    preprocessor reads past: the problem then, beside the tokens before it.
+
+    A header name is read where a preprocessor reads one, in the parenthesis of
+    ``__has_include`` and its kin, but not in a macro's arguments - any other identifier's
+    parenthesis - which are read as the rest of the line is.
+    """
+    tokens: list[_Token] = []
+    arguments = 0
+    position = 0
+    while position < len(text):
+        if (
+            not arguments
+            and text[position] in '<"'
+            and len(tokens) > 1
+            and tokens[-1] == _OPEN
+            and tokens[-2].spelling in _HEADER_OPERATORS
+        ):
+            end = text.find(">" if text[position] == "<" else '"', position + 1)
+            if end < 0:
+                return tokens, "a header name is never closed"
+            tokens.append(_Token("header", text[position : end + 1]))
+            position = end + 1
+            continue
+        match = _TOKEN.match(text, position)
+        assert match is not None
+        assert match.lastgroup is not None
+        token = _Token(match.lastgroup, match.group())
+        position = match.end()
+        if token.kind == "space":
+            continue
+        if token.kind == "punctuator" and token.spelling in {"'", '"'}:
+            literal = "a character constant" if token.spelling == "'" else "a string literal"
+            return tokens, f"{literal} is never closed"
+        if token == _OPEN and (
+            arguments
+            or (
+                tokens
+                and tokens[-1].kind == "identifier"
+                and tokens[-1].spelling not in _HEADER_OPERATORS
+            )
+        ):
+            arguments += 1
+        elif token == _CLOSE and arguments:
+            arguments -= 1
+        tokens.append(token)
+    return tokens, None
+
+
+def _after_defined(tokens: list[_Token], at: int) -> int | None:
+    """Where the operand ``defined`` at ``at`` opens ends: after its identifier, bare or in
+    parentheses, or nowhere."""
+    after = tokens[at + 1 : at + 4]
+    if after[:1] and after[0].kind == "identifier":
+        return at + 2
+    if len(after) == 3 and after[0] == _OPEN and after[1].kind == "identifier":
+        return at + 4 if after[2] == _CLOSE else None
+    return None
+
+
+def _after_call(tokens: list[_Token], at: int) -> int | None:
+    """Where the arguments the parenthesis at ``at`` opens end, or nowhere: a macro takes any
+    tokens that balance their parentheses."""
+    depth = 0
+    for index in range(at, len(tokens)):
+        if tokens[index] == _OPEN:
+            depth += 1
+        elif tokens[index] == _CLOSE:
+            depth -= 1
+            if not depth:
+                return index + 1
+    return None
+
+
+def _expression_problem(text: str) -> str | None:
+    """What a preprocessor refuses in ``text``, read as written, or ``None``.
+
+    A small reading rather than a grammar: the parentheses balance, an operand stands at either
+    end and on either side of every binary operator, ``defined`` takes one identifier, no two
+    operands stand side by side, every token outside a macro's arguments is one an ``#if``
+    expression holds, and nothing is left open. No macro is expanded, so an identifier is an
+    operand, as it is to a preprocessor that defines no macro of its name, and one followed by
+    ``(`` is a function-like macro's call. What it does not weigh - a ``?`` without its ``:``,
+    a number no integer constant spells, as ``1e5`` or ``08``, an empty character constant, the
+    call of a name no build defines - a compiler still stops on.
+    """
+    tokens, problem = _tokens(text)
+    if problem is not None:
+        return problem
+    opened = 0
+    awaited = True
+    previous: _Token | None = None
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        punctuator = token.kind == "punctuator"
+        if token == _CLOSE and not opened:
+            return "')' closes no '('"
+        if awaited:
+            if token.kind == "identifier" and token.spelling == "defined":
+                after = _after_defined(tokens, index)
+                if after is None:
+                    return "'defined' takes one identifier, bare or in parentheses"
+                index, awaited = after, False
+                continue
+            if token.kind == "identifier" and tokens[index + 1 : index + 2] == [_OPEN]:
+                after = _after_call(tokens, index + 1)
+                if after is None:
+                    return "'(' is never closed"
+                index, awaited = after, False
+                continue
+            if token.kind in _OPERANDS:
+                awaited = False
+            elif token == _OPEN:
+                opened += 1
+            elif token == _CLOSE or (punctuator and token.spelling in _BINARY - _UNARY):
+                if previous is None:
+                    return f"'{token.spelling}' has no operand before it"
+                return f"'{previous.spelling}' has no operand after it"
+            elif not (punctuator and token.spelling in _UNARY):
+                return f"'{token.spelling}' is not valid in an '#if' expression"
+        elif punctuator and token.spelling in _BINARY:
+            awaited = True
+        elif token == _CLOSE:
+            opened -= 1
+        elif token.kind in _OPERANDS or (punctuator and token.spelling in _OPERAND_STARTS):
+            return f"an operator is missing before '{token.spelling}'"
+        else:
+            return f"'{token.spelling}' is not valid in an '#if' expression"
+        previous = token
+        index += 1
+    if awaited:
+        return f"'{tokens[-1].spelling}' has no operand after it"
+    if opened:
+        return "'(' is never closed"
+    return None
+
+
+def _condition_problem(condition: str) -> str | None:
+    """What a preprocessor refuses in ``condition``, or ``None`` if it is an expression.
+
+    A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do not - so the
+    condition is read both ways and refused only where neither reading is an expression:
+    ``A ??! B`` is ``A | B`` to the one, and ``'??/'`` a character constant to the other. The
+    problem said is the one of the condition as written.
+    """
+    problem = _expression_problem(condition)
+    translated = _TRIGRAPH.sub(lambda match: _TRIGRAPHS[match[1]], condition)
+    if problem is not None and _expression_problem(translated) is None:
+        return None
+    return problem
+
+
 class Declaration(BaseModel):
     """One entry of the ``interface`` list of a component."""
 
@@ -50,7 +262,12 @@ class Declaration(BaseModel):
     generated files, so it cannot span lines, cannot end in ``\\`` or in ``??/``, a backslash to
     a compiler that reads trigraphs, and cannot contain ``#``, ``//``, ``/*`` or ``*/`` - each
     of which would let a description file put arbitrary directives, or live code, into
-    somebody else's build.
+    somebody else's build. It has to be an expression a preprocessor takes, as well: its
+    parentheses balance, an operand stands on either side of every binary operator,
+    ``defined`` takes one identifier and no two operands stand side by side. No macro is
+    expanded, so an identifier is an operand and one followed by ``(`` the call of a
+    function-like macro, and a character constant and ``__has_include(<x.h>)`` are taken as
+    written.
     """
 
     definition: AnyDataObject
@@ -68,6 +285,9 @@ class Declaration(BaseModel):
         trailing backslash splices the line after the ``#if`` into the directive - and so does a
         trailing ``??/``, the trigraph C11 reads as a backslash before anything else - none of
         which the author of a description file should be able to do to somebody else's build.
+
+        What is left has to be an expression a preprocessor takes, as :func:`_condition_problem`
+        reads one, or the compiler stops on it in a generated header, at a line nobody wrote.
         """
         if value is None:
             return None
@@ -92,6 +312,10 @@ class Declaration(BaseModel):
                 "a condition cannot end in '??/', a backslash to a compiler that reads "
                 "trigraphs, which would splice the line after the '#if' into it"
             )
+            raise ValueError(msg)
+        problem = _condition_problem(stripped)
+        if problem is not None:
+            msg = f"a preprocessor refuses this condition: {problem}"
             raise ValueError(msg)
         return stripped
 

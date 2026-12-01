@@ -81,6 +81,7 @@ from ddd.models import (
     definition_problem,
     type_problem,
 )
+from ddd.models import component as component_module
 from ddd.models import objects as objects_module
 from ddd.models import reserved as reserved_module
 from ddd.models.conversion import (
@@ -14676,13 +14677,35 @@ class TestEveryHomeOfTheMixedShapeRuleSaysIt:
 
 
 class TestEveryHomeOfTheConditionRulesSaysThem:
-    """6:M6, pinned by claim in each home: a condition may end neither in a backslash nor in
-    ``??/``, which a compiler reading trigraphs takes for one, since either splices the line
-    after the ``#if`` into it."""
+    """6:M6 and 7:M14, pinned by claim in each home: a condition may end neither in a backslash
+    nor in ``??/``, which a compiler reading trigraphs takes for one, since either splices the
+    line after the ``#if`` into it; and it has to be an expression a preprocessor takes, read
+    without its macros and both ways a build may read a trigraph."""
 
     @staticmethod
     def said(text: str | None) -> str:
         return flattened(text or "")
+
+    @staticmethod
+    def taken(condition: str) -> bool:
+        """Whether a declaration may state ``condition``."""
+        try:
+            Declaration.model_validate(
+                {
+                    "scope": "output",
+                    "condition": condition,
+                    "definition": {
+                        "name": "Value",
+                        "kind": "measurement",
+                        "datatype": "uint8",
+                        "conversion": {},
+                        "volatile": False,
+                    },
+                }
+            )
+        except ValidationError:
+            return False
+        return True
 
     def condition_bullet(self) -> str:
         return self.said(SPEC.split('- `"condition"` (optional):')[1].split('\n- `"')[0])
@@ -14693,19 +14716,103 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         )
         assert "takes for one (`schema`)" in self.condition_bullet()
 
+    def test_spec_3_holds_a_condition_to_an_expression_a_preprocessor_takes(self) -> None:
+        bullet = self.condition_bullet()
+        assert "It **must** also be an expression a preprocessor takes (`schema`), or the" in (
+            bullet
+        )
+        assert "compiler stops in a generated file: its parentheses balance, an operand stands" in (
+            bullet
+        )
+        assert "at either end and on either side of every binary operator, no two operands" in (
+            bullet
+        )
+        assert "stand side by side, `defined` takes one identifier, bare or in parentheses," in (
+            bullet
+        )
+        assert "every token outside a macro's arguments is one an `#if` expression holds, and" in (
+            bullet
+        )
+        assert "no character constant, string literal or header name is left open." in bullet
+        assert (
+            "DDD expands no macro, so an identifier is an operand and one followed by `(` the"
+            in (bullet)
+        )
+        assert "call of a function-like macro, whose arguments may be any tokens that balance" in (
+            bullet
+        )
+        assert (
+            "their parentheses; a character constant and `__has_include(<x.h>)` are taken as"
+            in (bullet)
+        )
+        assert "The condition is read as written and with its trigraphs replaced, as a build" in (
+            bullet
+        )
+        assert (
+            "reads one or the other, and refused only where neither reading is an expression."
+            in (bullet)
+        )
+
     def test_the_component_page_refuses_a_trailing_trigraph(self) -> None:
         page = self.said(PAGES["docs/file_formats/component.rst"])
-        assert "and so are ``#`` and a trailing ``\\`` or ``??/``:" in page
+        assert "and so are ``#``, a trailing ``\\`` or ``??/``, and an expression no" in page
         assert "``??/`` is the same backslash to a compiler that reads trigraphs, as one does" in (
             page
         )
         assert "under ``-std=c11``, which replaces it before it joins any lines." in page
+
+    def test_the_component_page_says_what_a_preprocessor_refuses(self) -> None:
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert "and an expression no preprocessor takes:" in page
+        assert "An expression no preprocessor takes is refused because the compiler would" in page
+        assert "otherwise stop on it in a generated header, at a line nobody wrote" in page
+        assert (
+            "parentheses that do not balance, an operator missing an operand on either side,"
+            in (page)
+        )
+        assert (
+            "``defined`` without its one identifier, two operands with nothing between them,"
+            in (page)
+        )
+        assert "as in the last line above, a quote or a header name left open, or, outside a" in (
+            page
+        )
+        assert "macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a" in page
+        assert "DDD expands no macro: an identifier is an operand, ``FEATURE(2)`` is the call" in (
+            page
+        )
+        assert "of a function-like macro whose arguments may be anything that balances its" in page
+        assert (
+            "and a character constant and ``__has_include(<sensor.h>)`` are taken as written"
+            in (page)
+        )
+        assert "A macro standing for an operator, as ``and`` does once ``<iso646.h>`` is" in page
+        assert "is read as the operand it is spelled like, so ``defined(A) and defined(B)`` is" in (
+            page
+        )
+        assert "refused: write ``&&``." in page
+        assert "A trigraph is read both ways, replaced and as written, since a build reads" in page
+        assert "and the condition is taken if either reading is an expression." in page
+
+    def test_the_component_page_s_examples_are_what_it_says(self) -> None:
+        for condition in (
+            "defined(FEATURE_X) && !defined(NO_FEATURE_X)",
+            "FEATURE(2)",
+            "__has_include(<sensor.h>)",
+            "'A' == 65",
+            "A ??! B",
+            "'??/' != 0",
+        ):
+            assert self.taken(condition), condition
+        for condition in ("defined(A) and defined(B)", "A = 1", '"x" == A', "defined(FEAT_X) \\"):
+            assert not self.taken(condition), condition
 
     ILLUSTRATED: ClassVar[list[str]] = [
         "defined(FEATURE_X)",
         "defined(A)\n#undef NDEBUG",
         "defined(B) /* sneaky */",
         "defined(C) ??/",
+        "defined(D) defined(E)",
     ]
     """The conditions of the component page's ``cond.ddd.json``, one a build takes and then one
     of each refusal the page shows."""
@@ -14748,12 +14855,121 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             page
         )
 
+    def test_the_data_contracts_page_says_a_preprocessor_has_to_take_it(self) -> None:
+        page = self.said(PAGES["docs/data_contracts.rst"])
+        assert "It has to be an expression a preprocessor takes, too, so that a mistake in it" in (
+            page
+        )
+        assert "is reported where it is written rather than by a compiler, in a generated" in page
+
     def test_the_model_says_it(self) -> None:
         field = self.said(Declaration.model_fields["condition"].description)
         assert "cannot end in ``\\`` or in ``??/``, a backslash to a compiler that reads" in field
         assert "trigraphs, and cannot contain ``#``" in field
+        assert "It has to be an expression a preprocessor takes, as well: its parentheses" in (
+            field
+        )
+        assert "balance, an operand stands on either side of every binary operator," in field
+        assert "``defined`` takes one identifier and no two operands stand side by side." in field
+        assert "No macro is expanded, so an identifier is an operand and one followed by ``(``" in (
+            field
+        )
+        assert "the call of a function-like macro, and a character constant and" in field
+        assert "``__has_include(<x.h>)`` are taken as written." in field
         validator = self.said(Declaration._condition_is_a_single_expression.__doc__)
         assert (
             "and so does a trailing ``??/``, the trigraph C11 reads as a backslash before "
             "anything else"
         ) in validator
+        assert "What is left has to be an expression a preprocessor takes, as" in validator
+        assert ":func:`_condition_problem` reads one, or the compiler stops on it in a" in (
+            validator
+        )
+        assert "generated header, at a line nobody wrote." in validator
+
+    def test_the_reading_says_it(self) -> None:
+        problem = self.said(component_module._condition_problem.__doc__)
+        assert "What a preprocessor refuses in ``condition``, or ``None`` if it is an" in problem
+        assert "A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do" in (
+            problem
+        )
+        assert "so the condition is read both ways and refused only where neither reading is" in (
+            problem
+        )
+        assert "``A ??! B`` is ``A | B`` to the one, and ``'??/'`` a character constant to" in (
+            problem
+        )
+        assert "The problem said is the one of the condition as written." in problem
+        expression = self.said(component_module._expression_problem.__doc__)
+        assert "What a preprocessor refuses in ``text``, read as written, or ``None``." in (
+            expression
+        )
+        assert "A small reading rather than a grammar: the parentheses balance, an operand" in (
+            expression
+        )
+        assert "stands at either end and on either side of every binary operator, ``defined``" in (
+            expression
+        )
+        assert "takes one identifier, no two operands stand side by side, every token outside" in (
+            expression
+        )
+        assert "a macro's arguments is one an ``#if`` expression holds, and nothing is left" in (
+            expression
+        )
+        assert "No macro is expanded, so an identifier is an operand, as it is to a" in expression
+        assert "preprocessor that defines no macro of its name, and one followed by ``(`` is a" in (
+            expression
+        )
+        assert "What it does not weigh - a ``?`` without its ``:``, a number no integer" in (
+            expression
+        )
+        assert (
+            "constant spells, as ``1e5`` or ``08``, an empty character constant, the call of"
+            in (expression)
+        )
+        assert "a name no build defines - a compiler still stops on." in expression
+        tokens = self.said(component_module._tokens.__doc__)
+        assert "up to a quote or a header name nothing closes, which no preprocessor reads" in (
+            tokens
+        )
+        assert "A header name is read where a preprocessor reads one, in the parenthesis of" in (
+            tokens
+        )
+        assert "but not in a macro's arguments - any other identifier's parenthesis - which" in (
+            tokens
+        )
+        assert "are read as the rest of the line is." in tokens
+        defined = self.said(component_module._after_defined.__doc__)
+        assert "after its identifier, bare or in parentheses, or nowhere." in defined
+        call = self.said(component_module._after_call.__doc__)
+        assert "a macro takes any tokens that balance their parentheses." in call
+
+    def test_the_reading_s_vocabulary_says_it(self) -> None:
+        source = flattened(Path(component_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "C11's nine trigraphs: what a compiler reading them puts for ``??`` and each of" in (
+            source
+        )
+        assert "these, before it joins any lines." in source
+        assert "A character of an identifier: a letter, a digit, an underscore, the dollar" in (
+            source
+        )
+        assert "sign gcc takes, a universal character name, or any character past ASCII, of" in (
+            source
+        )
+        assert "which a compiler refuses what is no letter." in source
+        assert "One token of a condition, or the spaces between two. A number runs through the" in (
+            source
+        )
+        assert "letters and digits after its first, and through C23's digit separators; a" in (
+            source
+        )
+        assert "quote nothing closes is a punctuator of its own, as is any other character." in (
+            source
+        )
+        assert "The operators whose parenthesis holds a header name, which runs to its ``>``" in (
+            source
+        )
+        assert 'or its closing ``"`` whatever it holds between.' in source
+        assert "The punctuators that can only start an operand: before one, an operator is" in (
+            source
+        )

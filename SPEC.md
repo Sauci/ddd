@@ -340,7 +340,17 @@ Each declaration contains:
   **must not** end in `\`, or in `??/`, which a compiler reading trigraphs takes for one
   (`schema`): the text is emitted verbatim behind `#if`, where any of them could change the
   meaning of the generated file - a trailing backslash splices the line after the directive
-  into it. A condition consisting only of whitespace counts as no condition.
+  into it. It **must** also be an expression a preprocessor takes (`schema`), or the compiler
+  stops in a generated file: its parentheses balance, an operand stands at either end and on
+  either side of every binary operator, no two operands stand side by side, `defined` takes
+  one identifier, bare or in parentheses, every token outside a macro's arguments is one an
+  `#if` expression holds, and no character constant, string literal or header name is left
+  open. DDD expands no macro, so an identifier is an operand and one followed by `(` the
+  call of a function-like macro, whose arguments may be any tokens that balance their
+  parentheses; a character constant and `__has_include(<x.h>)` are taken as written. The
+  condition is read as written and with its trigraphs replaced, as a build reads one or the
+  other, and refused only where neither reading is an expression. A condition consisting only
+  of whitespace counts as no condition.
 - `"definition"` (required): a definition object
   ([section 3.3](#33-data-object-definition)).
 

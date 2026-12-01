@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import shutil
+import subprocess
 import sys
 from fractions import Fraction
 from math import ulp
@@ -11,7 +16,16 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
-from conftest import checks, compiled, component, declare, messages, project, run_analysis
+from conftest import (
+    EXAMPLES,
+    checks,
+    compiled,
+    component,
+    declare,
+    messages,
+    project,
+    run_analysis,
+)
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     ComponentFile,
@@ -32,6 +46,7 @@ from ddd.models import (
     round_physical,
     type_problem,
 )
+from ddd.models import component as component_module
 from ddd.models import conversion as conversion_module
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
@@ -772,6 +787,278 @@ class TestContractStrictness:
             schema = model.model_json_schema()
             assert schema["type"] == "object"
             assert schema["additionalProperties"] is False
+
+
+PREPROCESSOR_PRELUDE = "#define F(...) 1\n"
+"""What the conditions below take a build to define: ``F``, a function-like macro of any
+arguments, and no other macro, so that any other identifier is an operand of value 0."""
+
+REFUSED_CONDITIONS = [
+    # 7:M14's five, each of which stopped gcc in a generated header.
+    pytest.param(
+        "defined(", "'defined' takes one identifier, bare or in parentheses", id="defined-open"
+    ),
+    pytest.param("A &&", "'&&' has no operand after it", id="trailing-and"),
+    pytest.param("(A", "'(' is never closed", id="unclosed"),
+    pytest.param("1 +", "'+' has no operand after it", id="trailing-plus"),
+    pytest.param(
+        "defined(A) defined(B)", "an operator is missing before 'defined'", id="two-defined"
+    ),
+    # The parentheses balance.
+    pytest.param("(A))", "')' closes no '('", id="one-close-too-many"),
+    pytest.param(") A", "')' closes no '('", id="close-first"),
+    pytest.param("F(A", "'(' is never closed", id="call-unclosed"),
+    pytest.param("()", "'(' has no operand after it", id="empty-parentheses"),
+    pytest.param("(< 2)", "'(' has no operand after it", id="no-header-in-a-group"),
+    # An operand at either end, and on either side of every binary operator.
+    pytest.param("&& A", "'&&' has no operand before it", id="leading-and"),
+    pytest.param("A && || B", "'&&' has no operand after it", id="two-operators"),
+    pytest.param("(A &&)", "'&&' has no operand after it", id="operator-then-close"),
+    pytest.param("!", "'!' has no operand after it", id="unary-alone"),
+    pytest.param("A ?: B", "'?' has no operand after it", id="no-middle"),
+    # defined takes one identifier.
+    pytest.param(
+        "defined", "'defined' takes one identifier, bare or in parentheses", id="defined-alone"
+    ),
+    pytest.param(
+        "defined()", "'defined' takes one identifier, bare or in parentheses", id="defined-empty"
+    ),
+    pytest.param(
+        "defined(1)", "'defined' takes one identifier, bare or in parentheses", id="defined-number"
+    ),
+    pytest.param(
+        "defined(A B)", "'defined' takes one identifier, bare or in parentheses", id="defined-two"
+    ),
+    pytest.param(
+        "defined(F(A))", "'defined' takes one identifier, bare or in parentheses", id="defined-call"
+    ),
+    pytest.param(
+        "defined[A)", "'defined' takes one identifier, bare or in parentheses", id="defined-bracket"
+    ),
+    # No two operands side by side.
+    pytest.param("A B", "an operator is missing before 'B'", id="two-identifiers"),
+    pytest.param("1 (A)", "an operator is missing before '('", id="number-then-group"),
+    pytest.param("(A)(B)", "an operator is missing before '('", id="two-groups"),
+    pytest.param("F(1) 'a'", "an operator is missing before ''a''", id="call-then-character"),
+    pytest.param("A !B", "an operator is missing before '!'", id="operand-then-not"),
+    pytest.param("A ~B", "an operator is missing before '~'", id="operand-then-tilde"),
+    pytest.param(
+        "defined(A) and defined(B)", "an operator is missing before 'and'", id="iso646-and"
+    ),
+    # Every token outside a macro's arguments one an #if expression holds.
+    pytest.param("A = 1", "'=' is not valid in an '#if' expression", id="assignment"),
+    pytest.param("A++ > 0", "'++' is not valid in an '#if' expression", id="increment"),
+    pytest.param("--A", "'--' is not valid in an '#if' expression", id="decrement"),
+    pytest.param('"x" == A', "'\"x\"' is not valid in an '#if' expression", id="string-first"),
+    pytest.param('A == "x"', "'\"x\"' is not valid in an '#if' expression", id="string-after"),
+    pytest.param("A.B", "'.' is not valid in an '#if' expression", id="member"),
+    pytest.param("1.0", "'.' is not valid in an '#if' expression", id="fraction"),
+    pytest.param("A[0]", "'[' is not valid in an '#if' expression", id="subscript"),
+    pytest.param("A \\ B", "'\\' is not valid in an '#if' expression", id="stray-backslash"),
+    # Nothing left open, a macro's arguments included.
+    pytest.param("'A' == 'B", "a character constant is never closed", id="character-unclosed"),
+    pytest.param("F(')", "a character constant is never closed", id="character-unclosed-in-call"),
+    pytest.param('F(")', "a string literal is never closed", id="string-unclosed-in-call"),
+    pytest.param("__has_include(<sensor.h", "a header name is never closed", id="header-unclosed"),
+    pytest.param(
+        '__has_include("sensor.h', "a header name is never closed", id="quoted-header-unclosed"
+    ),
+    pytest.param(
+        "F(__has_include(<a'b.h>))",
+        "a character constant is never closed",
+        id="no-header-in-arguments",
+    ),
+    # Neither reading of a trigraph an expression.
+    pytest.param("A ??= B", "'?' has no operand after it", id="trigraph-either-way"),
+]
+"""Each with the problem its refusal names, and each one gcc refuses whether it reads trigraphs or
+not."""
+
+TAKEN_CONDITIONS = [
+    pytest.param("defined(FEATURE_X)", id="defined"),
+    pytest.param("defined FEATURE_X", id="defined-bare"),
+    pytest.param("defined ( FEATURE_X )", id="defined-spaced"),
+    pytest.param("defined(FEATURE_X) && !defined(NO_FEATURE_X)", id="the-page"),
+    pytest.param("!(defined(A) || defined(B))", id="not-either"),
+    pytest.param("VERSION >= 0x0200UL", id="version"),
+    pytest.param("-1 < 0 && ~0U != +0", id="unary"),
+    pytest.param("A ? B : C", id="conditional"),
+    pytest.param("(A, B)", id="comma"),
+    pytest.param(
+        "A * 2 / 2 % 3 + 1 - 1 << 1 >> 1 < 9 > 0 <= 1 >= 0 == 1 != 0 & 1 ^ 0 | A", id="binary"
+    ),
+    pytest.param("A\t&&\vB\f|| C", id="spaces"),
+    pytest.param("F(1)", id="call"),
+    pytest.param("F (A, B)", id="call-spaced"),
+    pytest.param('F(&&) || F(= "x\\"" \'(\' @)', id="call-of-anything"),
+    pytest.param("F((1), __has_include(< 1))", id="arguments-hold-no-header"),
+    pytest.param("defined(__has_include) < 2 > 0", id="no-header-after-a-name"),
+    pytest.param("'A' == 65", id="character"),
+    pytest.param("L'A' + u'A' + U'A' > '\\''", id="prefixed-characters"),
+    pytest.param("__has_include(<stdio.h>)", id="has-include"),
+    pytest.param('__has_include("stdio.h")', id="has-include-quoted"),
+    pytest.param("F(1) || (__has_include(<a'b.h>) && __has_include(<a)b.h>))", id="headers"),
+    pytest.param('__has_include("a\\")', id="quoted-header-backslash"),
+    pytest.param("__has_include_next(<a'b.h>)", id="has-include-next"),
+    pytest.param("defined(defined)", id="defined-defined"),
+    pytest.param("$A || caf\\u00e9 || caf\\U000000e9 || café", id="identifiers"),
+    pytest.param("A ??! B", id="trigraph-bar"),
+    pytest.param("A ??' B && ??-A", id="trigraph-caret-tilde"),
+    pytest.param("'??/'' == 39", id="trigraph-backslash-escape"),
+    pytest.param("F(??()", id="trigraph-bracket"),
+    pytest.param("F(??))", id="trigraph-closing-bracket"),
+    pytest.param("'??/' != 0", id="trigraph-unread"),
+]
+"""Each one gcc takes under ``-std=c11``, which reads trigraphs, or ``-std=gnu11``, which does
+not."""
+
+TAKEN_IN_C23 = [
+    pytest.param("u8'A' == 65", id="u8"),
+    pytest.param("1'000 > 2", id="digit-separators"),
+    pytest.param("__has_embed(<a'b.h>)", id="has-embed"),
+]
+"""Taken by a C23 preprocessor - and ``__has_embed`` by gcc 15 under every dialect - which the
+compilers the suite runs on need not be."""
+
+LEFT_TO_THE_COMPILER = [
+    pytest.param("A ? B", id="no-colon"),
+    pytest.param("1e5 > 0", id="exponent"),
+    pytest.param("08", id="octal-eight"),
+    pytest.param("'' == 0", id="empty-character"),
+    pytest.param("G(1)", id="call-of-no-macro"),
+]
+"""What the reading does not weigh: taken, and refused by gcc all the same."""
+
+
+def condition_refusal(condition: str) -> str | None:
+    """The message refusing a declaration under ``condition``, or ``None`` if it is taken."""
+    try:
+        ComponentFile.model_validate(component("C", declare("output", "X", condition=condition)))
+    except ValidationError as refused:
+        return str(refused.errors()[0]["msg"])
+    return None
+
+
+def preprocessor_takes(directory: Path, condition: str, dialect: str) -> bool:
+    """Whether gcc's preprocessor, under ``-std=<dialect>``, takes ``condition`` where the
+    example templates write one: behind ``#if``, a declaration on the line after it, and in the
+    trailer."""
+    gcc = shutil.which("gcc")
+    assert gcc, "no gcc on the path: what a preprocessor takes is proved by running one"
+    unit = directory / f"{dialect}.c"
+    unit.write_text(
+        f"{PREPROCESSOR_PRELUDE}#if {condition}\nextern int Value;\n#endif /* {condition} */\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    done = subprocess.run(
+        [gcc, "-E", f"-std={dialect}", str(unit), "-o", os.devnull],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def written_conditions() -> dict[str, str]:
+    """Every condition the examples and the pages write, each with the first place it is
+    written: a ``condition`` key in a json file or block, an ``#if`` in a block of c, and the
+    condition a finding or an a2l comment a page shows quotes."""
+    root = EXAMPLES.parent
+    pages = [
+        *(
+            page
+            for page in sorted((root / "docs").rglob("*.rst"))
+            if "superpowers" not in page.parts
+        ),
+        root / "SPEC.md",
+        root / "README.md",
+    ]
+    patterns = [
+        re.compile(r"^\s*#if (.+)$", re.MULTILINE),
+        re.compile(r"uses condition '([^']+)' while '[^']+' uses '([^']+)'"),
+        re.compile(r"only present in the build when '([^']+)'"),
+        re.compile(r"only present in the build when: (.+?) \*/"),
+    ]
+    written: dict[str, str] = {}
+    for path in [*sorted(EXAMPLES.rglob("*.json")), *pages]:
+        text = path.read_text(encoding="utf-8")
+        where = path.relative_to(root).as_posix()
+        for found in re.findall(r'"condition"\s*:\s*("(?:\\.|[^"\\])*")', text):
+            written.setdefault(json.loads(found), where)
+        for pattern in patterns:
+            for found in pattern.findall(text):
+                for condition in (found,) if isinstance(found, str) else found:
+                    written.setdefault(condition, where)
+    return written
+
+
+class TestAConditionAPreprocessorRefuses:
+    """7:M14. A condition is written behind ``#if``, so one no preprocessor takes passed every
+    check and stopped the compiler in a generated header, at a line nobody wrote."""
+
+    @pytest.mark.parametrize(("condition", "problem"), REFUSED_CONDITIONS)
+    def test_it_is_refused_naming_the_problem(self, condition: str, problem: str) -> None:
+        assert condition_refusal(condition) == (
+            f"Value error, a preprocessor refuses this condition: {problem}"
+        )
+
+    @pytest.mark.parametrize("condition", [*TAKEN_CONDITIONS, *TAKEN_IN_C23])
+    def test_what_an_if_takes_is_taken(self, condition: str) -> None:
+        assert condition_refusal(condition) is None
+
+    @pytest.mark.parametrize("condition", LEFT_TO_THE_COMPILER)
+    def test_what_it_does_not_weigh_is_taken_and_left_to_the_compiler(
+        self, tmp_path: Path, condition: str
+    ) -> None:
+        assert condition_refusal(condition) is None
+        assert not any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    @pytest.mark.parametrize(
+        "condition",
+        [*(case.values[0] for case in REFUSED_CONDITIONS), "defined(FEAT_X) ??/"],
+    )
+    def test_a_preprocessor_refuses_each_refused_one(self, tmp_path: Path, condition: str) -> None:
+        for dialect in ("c11", "gnu11"):
+            assert not preprocessor_takes(tmp_path, condition, dialect), dialect
+
+    @pytest.mark.parametrize("condition", TAKEN_CONDITIONS)
+    def test_a_preprocessor_takes_each_taken_one(self, tmp_path: Path, condition: str) -> None:
+        assert any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    def test_the_trigraphs_are_the_ones_a_preprocessor_replaces(self, tmp_path: Path) -> None:
+        """Each of the nine, read by gcc under ``-std=c11`` in a string literal, where nothing
+        but the replacement happens to it - ``??/`` twice, so that it escapes itself."""
+        gcc = shutil.which("gcc")
+        assert gcc, "no gcc on the path: what a preprocessor replaces is proved by running one"
+        written = "??=??(??/??/??)??'??<??!??>??-"
+        unit = tmp_path / "trigraphs.c"
+        unit.write_text(f'const char *text = "{written}";\n', encoding="utf-8", newline="\n")
+        done = subprocess.run(
+            [gcc, "-E", "-P", "-std=c11", str(unit)], capture_output=True, text=True, check=False
+        )
+        replaced = component_module._TRIGRAPH.sub(
+            lambda match: component_module._TRIGRAPHS[match[1]], written
+        )
+        assert replaced == "#[\\\\]^{|}~"
+        assert f'const char *text = "{replaced}";' in done.stdout
+
+    def test_the_condition_read_is_the_one_written_out(self) -> None:
+        """Stripped first, of whitespace a preprocessor would refuse among its tokens."""
+        parsed = ComponentFile.model_validate(
+            component("C", declare("output", "X", condition="defined(A)\u3000"))
+        )
+        assert parsed.component.interface[0].condition == "defined(A)"
+
+    def test_every_condition_the_examples_and_the_pages_write_is_taken(self) -> None:
+        written = written_conditions()
+        assert {"defined(FEATURE_X)", "defined(FEATURE_Y)"} <= set(written), written
+        refused = {
+            condition: where
+            for condition, where in written.items()
+            if condition_refusal(condition) is not None
+        }
+        assert refused == {}
 
 
 class TestConversionInterface:

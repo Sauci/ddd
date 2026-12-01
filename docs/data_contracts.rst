@@ -125,7 +125,9 @@ reason a preprocessor ``condition`` may not contain a line break, ``/*``, ``*/``
 ``#``: it is emitted verbatim into ``#if`` and into the trailing ``#endif`` comment of every
 generated file, and a comment marker there would close that trailer early and leave whatever
 follows it as live code. Nor may it end in ``\``, or in ``??/``, which a compiler reading
-trigraphs takes for one: either splices the line after the ``#if`` into the condition.
+trigraphs takes for one: either splices the line after the ``#if`` into the condition. It has
+to be an expression a preprocessor takes, too, so that a mistake in it is reported where it is
+written rather than by a compiler, in a generated header.
 
 Numbers must be finite
 ----------------------

@@ -313,7 +313,7 @@ One expression, and nothing else
 A condition has to be a **single** preprocessor expression. Surrounding whitespace is
 stripped, and a condition that is empty or only whitespace is the same as no condition at all;
 but a line break and the comment markers ``/*``, ``*/`` and ``//`` are refused, and so are
-``#`` and a trailing ``\`` or ``??/``:
+``#``, a trailing ``\`` or ``??/``, and an expression no preprocessor takes:
 
 .. code-block:: text
 
@@ -321,7 +321,8 @@ but a line break and the comment markers ``/*``, ``*/`` and ``//`` are refused, 
    cond.ddd.json#component.interface[1].condition: error[schema]: Value error, a condition is a single expression and cannot contain a line break (got: 'defined(A)\n#undef NDEBUG')
    cond.ddd.json#component.interface[2].condition: error[schema]: Value error, a condition cannot contain '/*' (got: 'defined(B) /* sneaky */')
    cond.ddd.json#component.interface[3].condition: error[schema]: Value error, a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: 'defined(C) ??/')
-   3 errors
+   cond.ddd.json#component.interface[4].condition: error[schema]: Value error, a preprocessor refuses this condition: an operator is missing before 'defined' (got: 'defined(D) defined(E)')
+   4 errors
 
 The reason is that the text goes into somebody else's translation unit unchanged. A line break
 would let a description file put arbitrary preprocessor directives - an ``#undef``, an
@@ -337,6 +338,19 @@ else's build, and none of them has
 any legitimate use in an expression that is only ever meant to say *when* a variable exists.
 Everything a real condition needs is still there: ``defined(FEATURE_X) && !defined(NO_FEATURE_X)``
 is accepted as written.
+
+An expression no preprocessor takes is refused because the compiler would otherwise stop on it
+in a generated header, at a line nobody wrote: parentheses that do not balance, an operator
+missing an operand on either side, ``defined`` without its one identifier, two operands with
+nothing between them, as in the last line above, a quote or a header name left open, or,
+outside a macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a string.
+DDD expands no macro: an identifier is an operand, ``FEATURE(2)`` is the call of a
+function-like macro whose arguments may be anything that balances its parentheses, and a
+character constant and ``__has_include(<sensor.h>)`` are taken as written. A macro standing
+for an operator, as ``and`` does once ``<iso646.h>`` is included, is read as the operand it is
+spelled like, so ``defined(A) and defined(B)`` is refused: write ``&&``. A trigraph is read
+both ways, replaced and as written, since a build reads trigraphs or does not, and the
+condition is taken if either reading is an expression.
 
 When the components disagree about the condition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

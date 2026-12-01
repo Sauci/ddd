@@ -113,7 +113,7 @@ the editor: a language server that runs the same loader, the same analysis and t
 severity policy as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, so the editor never disagrees with the build about what is
 wrong.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd lsp --help
-usage: ddd lsp [-h] [-b DIR]
+usage: ddd lsp [-h] [-b DIR] [--no-plugins]
 
 Speaks the Language Server Protocol on stdin and stdout. It reports the
 consistency checks while a description file is being written, which a json
@@ -131,12 +131,18 @@ options:
                         searched in each, the directory the server is started
                         in standing for the folders while the editor names
                         none
+  --no-plugins          import none of the plugins the project names,
+                        reporting each as plugin-skipped, a warning: its
+                        checks do not run and its blocks are not validated; at
+                        every read the server makes
 </pre></div>
 </div>
 <p>The command is not meant to be run by hand: it speaks the Language Server Protocol on stdin
-and stdout and expects an editor on the other end. Editors that launch language servers
-themselves - Neovim, Helix, Emacs - need only the command; VS Code needs the extension
-described at the bottom of this page.</p>
+and stdout and expects an editor on the other end. A plugin’s <code class="docutils literal notranslate"><span class="pre">print</span></code> is bound to standard
+error, so it never lands on the wire, but a child process of its own or a write to descriptor 1
+is not, and corrupts the stream between two messages (<a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>). Editors that launch
+language servers themselves - Neovim, Helix, Emacs - need only the command; VS Code needs the
+extension described at the bottom of this page.</p>
 <p>A request the server fails on, through a defect of its own rather than anything in the files,
 is answered with the protocol’s internal error, and the session goes on with every finding on
 screen. A client shows such a request as a failed request - VS Code with a notification - and
@@ -442,7 +448,8 @@ has inputs nobody produces and outputs nobody reads by construction rather than 
 A declaration one of them drops is dropped in silence too: <code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code> says that
 the dictionary is a variable short, and the file that declares the constant, the raster or
 the type is simply one this server was not shown. Each check declares whether it needs the
-whole project, so the two modes cannot drift apart.</p></li>
+whole project, so the two modes cannot drift apart. A plugin’s check that declares it needs
+every component is held back with them.</p></li>
 </ul>
 <p>The workspace folders are those the editor names when it starts the server, and those it adds
 and removes afterwards, which the server says it follows: a folder added is searched as one
@@ -462,7 +469,10 @@ repository ships, exactly as <code class="docutils literal notranslate"><span cl
 the command. Open a repository in the editor only when you would run its build. The VS Code
 extension declines a workspace that has not been trusted (VS Code’s <em>Restricted Mode</em>), so
 the server starts only once you have said so; an editor that launches the server itself has
-to make the same decision.</p>
+to make the same decision. Started as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span> <span class="pre">--no-plugins</span></code>, the server runs none of them:
+no plugin a description names is imported, at any read the server makes, and each entry
+naming one is drawn as <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code>, a warning, its checks not run and its blocks not
+validated.</p>
 </section>
 <section id="vs-code">
 <h2>VS Code<a class="headerlink" href="#vs-code" title="Link to this heading"></a></h2>

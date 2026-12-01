@@ -120,13 +120,24 @@ files it wrote there, by which the next run takes back those it no longer writes
 <a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>), and the <code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">build-info</span></code> writes for the
 language server and for <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>, which both apply the severities of the build that names a
 project.</p>
+<p>The transcripts on this page are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as <code class="docutils literal notranslate"><span class="pre">PYTHONPATH=src</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">ddd</span></code>, is
+<code class="docutils literal notranslate"><span class="pre">$env:PYTHONPATH</span> <span class="pre">=</span> <span class="pre">&quot;src&quot;;</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">ddd</span></code> there.</p>
 <p>The same discipline governs the output. The findings - everything the tool has to say about
 a project - are written to standard error, one line per finding followed by a summary, while
 what a command actually produces (a listing, the dumped dictionary, a json schema, the list
 of source files) goes to standard output. The two never mix, so
 nothing has to be filtered out of a redirection: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">project.ddd.json</span> <span class="pre">&gt;</span>
 <span class="pre">baseline.json</span></code> archives the dictionary and nothing else, even on a run that had something to
-say about it.</p>
+say about it. Both streams carry UTF-8 on every system. Standard output ends every line with a
+line feed alone, on Windows as well, so that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> read line by line in a shell gives
+paths with no carriage return on their end, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">project.ddd.json</span> <span class="pre">&gt;</span> <span class="pre">baseline.json</span></code>
+writes the very bytes <code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">baseline.json</span></code> writes. Standard error writes a character it cannot
+encode as its escape - <code class="docutils literal notranslate"><span class="pre">\ud800</span></code> for a lone surrogate - so that a finding or a refusal of the
+command line quoting one is still reported. A finding is one line, and each of its notes
+another, whatever it quotes: the text report writes a control character - a line feed, or the
+escape that opens a terminal sequence - as <code class="docutils literal notranslate"><span class="pre">\xNN</span></code>, while <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code> carries the text as
+it is.</p>
 <p>For a job that files findings rather than reads them, nine commands understand
 <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code>: <code class="docutils literal notranslate"><span class="pre">check</span></code>, <code class="docutils literal notranslate"><span class="pre">compare</span></code>, <code class="docutils literal notranslate"><span class="pre">generate</span></code>, <code class="docutils literal notranslate"><span class="pre">list</span></code>, <code class="docutils literal notranslate"><span class="pre">dump</span></code>, <code class="docutils literal notranslate"><span class="pre">sources</span></code>,
 <code class="docutils literal notranslate"><span class="pre">artefacts</span></code>, <code class="docutils literal notranslate"><span class="pre">checks</span></code> and <code class="docutils literal notranslate"><span class="pre">tool</span></code>. That leaves out <code class="docutils literal notranslate"><span class="pre">schema</span></code> and <code class="docutils literal notranslate"><span class="pre">build-info</span></code>, whose
@@ -184,8 +195,9 @@ under the same <code class="docutils literal notranslate"><span class="pre">gene
 </div>
 <p>A <code class="docutils literal notranslate"><span class="pre">path</span></code> is spelled as the run was asked for it - relative when <code class="docutils literal notranslate"><span class="pre">-o</span></code> was relative - and a
 <code class="docutils literal notranslate"><span class="pre">status</span></code> is <code class="docutils literal notranslate"><span class="pre">created</span></code>, <code class="docutils literal notranslate"><span class="pre">updated</span></code>, <code class="docutils literal notranslate"><span class="pre">unchanged</span></code> or, for a file an earlier <code class="docutils literal notranslate"><span class="pre">generate</span></code>
-wrote into its output directory and this run no longer writes, <code class="docutils literal notranslate"><span class="pre">removed</span></code> (see
-<a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>).</p>
+wrote into its output directory and this run no longer writes, <code class="docutils literal notranslate"><span class="pre">removed</span></code> - or <code class="docutils literal notranslate"><span class="pre">kept</span></code>, where
+that file no longer holds the bytes recorded for it, or cannot be read, and the run leaves it in
+place, which the text report says in a note (see <a class="reference internal" href="generated_artefacts.html#what-a-run-owns"><span class="std std-ref">What a run owns</span></a>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span> <span class="pre">--format</span> <span class="pre">json</span></code> answers with the project, its components and one row per variable
 beside the diagnostics. A row is the record the <a class="reference internal" href="data_dictionary.html"><span class="doc">data dictionary</span></a>
 carries for that object, so the rows come in two shapes: a member of a structured variable
@@ -214,6 +226,10 @@ answers what a row is about:</p>
 }
 </pre></div>
 </div>
+<p>Where a run stops short - at a project it could not resolve, or, for <code class="docutils literal notranslate"><span class="pre">generate</span></code>, at the errors
+that keep it from writing - <code class="docutils literal notranslate"><span class="pre">list</span></code> answers with the same keys, <code class="docutils literal notranslate"><span class="pre">project</span></code> null and
+<code class="docutils literal notranslate"><span class="pre">components</span></code> and <code class="docutils literal notranslate"><span class="pre">variables</span></code> empty, and <code class="docutils literal notranslate"><span class="pre">generate</span></code> with <code class="docutils literal notranslate"><span class="pre">generated</span></code> empty, so that a
+script reading one finds it on such a run too.</p>
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span> <span class="pre">--format</span> <span class="pre">json</span></code> answers with <code class="docutils literal notranslate"><span class="pre">artefacts</span></code>, one <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;,</span> <span class="pre">&quot;kind&quot;}</span></code> per
 artefact with <code class="docutils literal notranslate"><span class="pre">kind</span></code> either <code class="docutils literal notranslate"><span class="pre">built-in</span></code> or <code class="docutils literal notranslate"><span class="pre">plugin</span></code>, and <code class="docutils literal notranslate"><span class="pre">plugins_without_artefact</span></code>,
 the names the text format puts in a note:</p>
@@ -264,25 +280,34 @@ carries its listing as <code class="docutils literal notranslate"><span class="p
 <td><p>findings: at least one diagnostic of severity <code class="docutils literal notranslate"><span class="pre">error</span></code> survived the severity policy.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code> also exit <code class="docutils literal notranslate"><span class="pre">1</span></code> when the root file cannot be read
 at all, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code> when one of the files it was given was not readable as json, or
-could not be written back, and had to be skipped - the others are stamped either way,
-and it reports each skipped file without a diagnostic.</p></td>
+could not be written back, or a pattern it was given matched no file, and had to be
+skipped - the others are stamped either way, and it reports each skipped file without a
+diagnostic.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">2</span></code></p></td>
 <td><p>the command line itself was wrong: a missing or malformed argument, an unknown
 severity, or an unknown check that names no plugin, in <code class="docutils literal notranslate"><span class="pre">-W</span></code>, a fixed check
-overridden, or a missing <code class="docutils literal notranslate"><span class="pre">-t</span></code> where the c sources are part of the run - raised
-before any analysis, so the project was never examined and nothing but the error
-is printed. A usage error raised by a step that follows the analysis instead - a
+overridden, <code class="docutils literal notranslate"><span class="pre">--plugin</span></code> given to <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> beside <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, or a missing
+<code class="docutils literal notranslate"><span class="pre">-t</span></code> where the c sources are part of the run - raised before any analysis, so the
+project was never examined and nothing but the error is printed. A usage error raised
+by a step that follows the analysis instead - a
 plugin hook that raises, an override naming a plugin check no loaded plugin
 registers, a <code class="docutils literal notranslate"><span class="pre">--renames</span></code> file, a dumped dictionary or an artefact that cannot be
 written, an output path naming a file the run itself read (<code class="docutils literal notranslate"><span class="pre">dump</span> <span class="pre">-o</span></code>,
-<code class="docutils literal notranslate"><span class="pre">compare</span> <span class="pre">--renames</span></code> and <code class="docutils literal notranslate"><span class="pre">generate</span> <span class="pre">--dictionary</span></code> each refuse one, naming it, since
-nothing DDD writes is ever a file it read), an address map that cannot be read,
+<code class="docutils literal notranslate"><span class="pre">compare</span> <span class="pre">--renames</span></code>, <code class="docutils literal notranslate"><span class="pre">generate</span> <span class="pre">--dictionary</span></code> and an artefact of <code class="docutils literal notranslate"><span class="pre">generate</span></code> each
+refuse one, naming it, since nothing DDD writes is ever a file it read: a description or
+a plugin, the image, the address map, the a2l module fragment, any template under <code class="docutils literal notranslate"><span class="pre">-t</span></code>
+at any depth, on a dry run as well; <code class="docutils literal notranslate"><span class="pre">build-info</span> <span class="pre">-o</span></code> refuses the description it names,
+and it and <code class="docutils literal notranslate"><span class="pre">schema</span> <span class="pre">-o</span></code> any path named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>), an address map that cannot be read,
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">--plugin</span></code> refused beside a project description on the <em>candidate</em>
 side, which names its own plugins, or a run that would write nothing - reports the
 findings of the run
 first, in the requested format, before the error follows; the exit code is still
-<code class="docutils literal notranslate"><span class="pre">2</span></code>.</p></td>
+<code class="docutils literal notranslate"><span class="pre">2</span></code>. A run that found no error ends at <code class="docutils literal notranslate"><span class="pre">2</span></code> as well when the report it owed on
+standard error could not be written there, its reader gone (below). A run that
+raised an <code class="docutils literal notranslate"><span class="pre">Exception</span></code> no command reports in words ends at <code class="docutils literal notranslate"><span class="pre">2</span></code> too, with one line,
+<code class="docutils literal notranslate"><span class="pre">ddd:</span> <span class="pre">unexpected</span></code> and the type of the exception, followed by its traceback where
+<code class="docutils literal notranslate"><span class="pre">DDD_TRACEBACK</span></code> is set (see <a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>), rather than at <code class="docutils literal notranslate"><span class="pre">1</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">130</span></code></p></td>
 <td><p>the run was interrupted: Ctrl-C, or anything else that raises <code class="docutils literal notranslate"><span class="pre">KeyboardInterrupt</span></code>,
@@ -293,13 +318,50 @@ not read a run somebody stopped as a project with errors. The run prints one lin
 </tr>
 </tbody>
 </table>
-<p>A reader of standard output that stops reading is not an error either: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">component</span>
-<span class="pre">|</span> <span class="pre">head</span> <span class="pre">-1</span></code> ends at <code class="docutils literal notranslate"><span class="pre">0</span></code> and in silence, where the broken pipe used to be reported as a usage
-error and failed a paging script under <code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">-o</span> <span class="pre">pipefail</span></code>.</p>
+<p>A reader that stops reading is not an error either, and it takes nothing of the verdict with
+it. Whether the reader of standard output stops early - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">project.ddd.json</span> <span class="pre">--format</span>
+<span class="pre">json</span> <span class="pre">|</span> <span class="pre">head</span> <span class="pre">-1</span></code> - or is gone before the first line, the run ends at the code it would have
+ended at had the reader read on: <code class="docutils literal notranslate"><span class="pre">1</span></code> for a project with errors, so that a gate under <code class="docutils literal notranslate"><span class="pre">set</span>
+<span class="pre">-o</span> <span class="pre">pipefail</span></code> still fails it however early its reader stopped, and <code class="docutils literal notranslate"><span class="pre">0</span></code> for a clean one and
+for a command with no verdict to keep, such as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">component</span> <span class="pre">|</span> <span class="pre">head</span> <span class="pre">-1</span></code>. The run says
+nothing of the pipe its reader left; the traceback of a plugin’s failure that
+<code class="docutils literal notranslate"><span class="pre">DDD_TRACEBACK</span></code> asks for still follows on standard error. A standard error whose reader has
+gone by the time the run writes its report there is never <code class="docutils literal notranslate"><span class="pre">0</span></code>, since that report was not
+made: the run ends at <code class="docutils literal notranslate"><span class="pre">1</span></code> where it would have, and at <code class="docutils literal notranslate"><span class="pre">2</span></code> otherwise. The one line a usage
+error, an interrupt or an <code class="docutils literal notranslate"><span class="pre">Exception</span></code> no command reports in words ends a run with is given up
+where that reader has gone, and the run ends at the code it would have ended at: <code class="docutils literal notranslate"><span class="pre">130</span></code> for the
+interrupt, and <code class="docutils literal notranslate"><span class="pre">2</span></code> for the other two. That line is one line whatever its message holds, a
+control character in it written <code class="docutils literal notranslate"><span class="pre">\xNN</span></code> as in a finding; a command line the parser itself
+refuses is answered in the parser’s own words instead, its usage and then its error, printed as
+it writes them. Windows reports a pipe nobody reads any more as an invalid argument, and the run
+reads it there as the closed pipe it is.</p>
 <p>Every long option is spelled in full. <code class="docutils literal notranslate"><span class="pre">argparse</span></code> offers any unambiguous prefix by default,
 and DDD turns that off: <code class="docutils literal notranslate"><span class="pre">--stand</span></code> for <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> would work until the day a second
 option begins with those letters, and the script that took the offer would then fail with
 “ambiguous option” and nothing else to go on.</p>
+<p>A relative path on the command line names a file in the directory the command was started in,
+and DDD makes it absolute before it imports any plugin: a plugin that changes the working
+directory - at its import, or in a hook - moves no path the run reads or writes, a later
+<code class="docutils literal notranslate"><span class="pre">--plugin</span></code> among them, nor the directory the findings are spelled against. What DDD itself
+says of such a path keeps it as it was typed: a file written, updated or removed, a path
+refused, the two deliveries a comparison weighed. A message that a file named on the command
+line could not be read, or is not what it should be, may also name the file in full, by its
+absolute path, beside the spelling typed or in place of it. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code> reads a relative <code class="docutils literal notranslate"><span class="pre">-b</span></code>
+against each workspace folder instead (see <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>).</p>
+<p>A path option given the empty string, <code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">&quot;&quot;</span></code> for one, names no path and is refused by the
+parser, a usage error and exit 2, before anything runs: <code class="docutils literal notranslate"><span class="pre">Path(&quot;&quot;)</span></code> is the working directory,
+which the empty spelling of an unset variable would otherwise have made the place the files are
+written. An output path that names a directory that is there, <code class="docutils literal notranslate"><span class="pre">dump</span> <span class="pre">-o</span> <span class="pre">sub</span></code>, <code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">..</span></code> or
+<code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">.</span></code>, is refused in the tool’s own words, <code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">names</span> <span class="pre">a</span> <span class="pre">directory</span></code>, by <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">build-info</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">--renames</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">--dictionary</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">tool</span> <span class="pre">from-elf</span> <span class="pre">-o</span></code>. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> refuses, before it binds anything, a <code class="docutils literal notranslate"><span class="pre">-b</span></code> naming no
+directory, a <code class="docutils literal notranslate"><span class="pre">-b</span></code> naming a file and a project path naming no file, each with the path as it
+was typed, spelled with forward slashes, as it refuses a <code class="docutils literal notranslate"><span class="pre">--host</span></code> it cannot serve; a build
+directory the first configure has not made yet is left out of the command. A <code class="docutils literal notranslate"><span class="pre">--renames</span></code> file
+is written as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">-o</span></code> writes a dictionary: its directory is made, it is staged beside
+its target and renamed onto it, and it is left alone when it would not change. A
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> run whose project could not be opened holds no <code class="docutils literal notranslate"><span class="pre">-W</span></code> naming a
+plugin’s check to anything, there being no plugin loaded to register one.</p>
 <section id="the-commands">
 <h2>The commands<a class="headerlink" href="#the-commands" title="Link to this heading"></a></h2>
 <table class="docutils align-default">
@@ -317,14 +379,17 @@ option begins with those letters, and the script that took the offer would then 
 <td><p>run every consistency check on a project or on a single component; with <code class="docutils literal notranslate"><span class="pre">--baseline</span></code>
 also answer whether that project can still replace a published delivery, so that one
 command and one exit code cover both questions, and with <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> judge a
-component on its own, holding back the checks that need the rest of the project.</p></td>
+component on its own, holding back the checks that need the rest of the project. With
+<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> it runs none of the plugins the project names, nor, with
+<code class="docutils literal notranslate"><span class="pre">--baseline</span></code>, the baseline’s.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">BASELINE</span> <span class="pre">CANDIDATE</span></code></p></td>
 <td><p>report whether the candidate delivery can stand in for the baseline. Either side may be
 an archived dictionary or a project description; <code class="docutils literal notranslate"><span class="pre">--plugin</span></code> loads the plugins of an
 archived candidate, since only a project description names its own, and <code class="docutils literal notranslate"><span class="pre">--renames</span></code>
 also writes the old-to-new name pairs the identities revealed, for migrating datasets
-and recordings.</p></td>
+and recordings. <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> runs none of the plugins a description on either side
+names, and is refused beside <code class="docutils literal notranslate"><span class="pre">--plugin</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">c|a2l|all|&lt;plugin&gt;</span> <span class="pre">FILE</span> <span class="pre">-o</span> <span class="pre">DIR</span></code></p></td>
 <td><p>check the project and, if it is consistent, write the named artefact into <code class="docutils literal notranslate"><span class="pre">DIR</span></code>:
@@ -353,8 +418,10 @@ Subtracting an artefact takes its options with it, so <code class="docutils lite
 <code class="docutils literal notranslate"><span class="pre">--address-map</span></code> or <code class="docutils literal notranslate"><span class="pre">--a2l-module-fragment</span></code> is refused rather than quietly ignored, and a run that has subtracted
 the c neither wants nor accepts <code class="docutils literal notranslate"><span class="pre">-t</span></code>.
 <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> reports what would be written without writing anything, <code class="docutils literal notranslate"><span class="pre">--force</span></code>
-generates in spite of errors. Every artefact also takes <code class="docutils literal notranslate"><span class="pre">--dictionary</span> <span class="pre">FILE</span></code>, which
-writes the resolved data dictionary - the text <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> prints - in the same write as
+generates in spite of the errors of the analysis; a file that cannot be read or does
+not fit its format leaves no dictionary, and nothing to generate. Every artefact also
+takes <code class="docutils literal notranslate"><span class="pre">--dictionary</span> <span class="pre">FILE</span></code>, which writes the resolved data dictionary - the text
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> prints - in the same write as
 the artefacts, so that all of them are written or none is; a path an artefact of the
 run is written to is refused, and so is <code class="docutils literal notranslate"><span class="pre">.ddd-manifest.json</span></code> in the output directory,
 the name the run’s manifest is kept under. That is how a build keeps the dictionary
@@ -364,19 +431,24 @@ beside what it generated, in one analysis and one report of its findings.</p></t
 <td><p>print the table of variables with their kind, datatype, unit, shape, initial value
 with its physical reading, producer and consumers - the quickest answer to “who
 writes this?”. With <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> a component is listed on its own, the checks
-that need the rest of its project held back as <code class="docutils literal notranslate"><span class="pre">check</span> <span class="pre">--standalone</span></code> holds them.</p></td>
+that need the rest of its project held back as <code class="docutils literal notranslate"><span class="pre">check</span> <span class="pre">--standalone</span></code> holds them.
+<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> runs none of the plugins the project names, as it does for <code class="docutils literal notranslate"><span class="pre">check</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">FILE</span> <span class="pre">[-o</span> <span class="pre">FILE]</span></code></p></td>
 <td><p>print the resolved data dictionary, the contract every backend consumes. This is what
 gets archived next to a delivery and handed to <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> later. <code class="docutils literal notranslate"><span class="pre">-o</span></code> writes it
 into a file instead, the way <code class="docutils literal notranslate"><span class="pre">generate</span></code> writes an artefact: the same bytes on every
 platform, and a file whose content would not change is left untouched, which is what a
-build depending on it needs and what a redirection cannot promise. Unlike <code class="docutils literal notranslate"><span class="pre">generate</span></code>,
+build depending on it needs and what a redirection cannot promise. A file there keeps its
+mode, and its owner where the run may give it; a symbolic link there is followed, the
+file it names written and the link kept, and a fifo or a device such as <code class="docutils literal notranslate"><span class="pre">/dev/null</span></code> is
+written through (see <a class="reference internal" href="generated_artefacts.html"><span class="doc">Generated artefacts</span></a>). Unlike <code class="docutils literal notranslate"><span class="pre">generate</span></code>,
 a finding does not hold the dictionary back: errors and all, the dictionary is what the
 project resolved to and <code class="docutils literal notranslate"><span class="pre">-o</span></code> writes it, so a script archiving a delivery reads the
-exit code rather than the presence of the file. Only a root that cannot be read leaves
-the file as it was - there is then no dictionary at all. <code class="docutils literal notranslate"><span class="pre">--standalone</span></code>
-dumps a component on its own, as it does for <code class="docutils literal notranslate"><span class="pre">list</span></code>.</p></td>
+exit code rather than the presence of the file - once the files were read and validated.
+An error in reading or validating a file leaves no dictionary and so no file, and <code class="docutils literal notranslate"><span class="pre">-o</span></code>
+leaves the file as it was. <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> dumps a component on its own, as it does for
+<code class="docutils literal notranslate"><span class="pre">list</span></code>, and <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> runs none of the plugins the project names.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span> <span class="pre">--assign</span> <span class="pre">FILE...</span></code></p></td>
 <td><p>write an <code class="docutils literal notranslate"><span class="pre">id</span></code> into every producing declaration of the given description files that
@@ -385,10 +457,19 @@ its byte order mark, its line endings, its formatting and its mode, and the new 
 staged beside it, under a name of its own, and renamed onto it - onto the file a
 symbolic link names, which stays a link - so a run that dies leaves a hand-authored
 description as it was. A declaration that has one is left alone, so a second run changes
-nothing. A file that is read-only, or that is not json as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reads it - one
-that spells a key twice in an object, or holds <code class="docutils literal notranslate"><span class="pre">NaN</span></code> - is reported and left as it is,
-and the others are stamped. The identity is what lets <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> report a rename as
-a rename, and what <code class="docutils literal notranslate"><span class="pre">missing-id</span></code> asks for.</p></td>
+nothing. A file that is read-only where it has an id to write into it, or that is not
+json as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reads it - one that spells a key twice in an object, or holds
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code> - is reported and left as it is, and the others are stamped, each with the reason
+it was skipped: the loader’s own for a file that is not read as json, <code class="docutils literal notranslate"><span class="pre">changed</span> <span class="pre">while</span> <span class="pre">it</span>
+<span class="pre">was</span> <span class="pre">being</span> <span class="pre">stamped</span></code> for one saved while the command was at it, and <code class="docutils literal notranslate"><span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">written</span></code>
+for the others, so that a read-only file is reported where it has an id to write into it,
+and a read-only file with nothing to stamp is left alone, the run exiting <code class="docutils literal notranslate"><span class="pre">0</span></code>. An
+argument naming no file but holding one of <code class="docutils literal notranslate"><span class="pre">*</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code> and <code class="docutils literal notranslate"><span class="pre">[</span></code> is read as a pattern,
+against the directory the run started in, as <code class="docutils literal notranslate"><span class="pre">cmd</span></code> and PowerShell, which leave it
+unexpanded, need it to be: its matches are sorted, <code class="docutils literal notranslate"><span class="pre">**</span></code> is read as an <code class="docutils literal notranslate"><span class="pre">includes</span></code>
+entry reads it, and a pattern matching no file is reported as such, the run exiting
+<code class="docutils literal notranslate"><span class="pre">1</span></code>. The identity is what lets <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> report a rename as a rename, and what
+<code class="docutils literal notranslate"><span class="pre">missing-id</span></code> asks for.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">KIND</span></code></p></td>
 <td><p>print the json schema of <code class="docutils literal notranslate"><span class="pre">component</span></code>, <code class="docutils literal notranslate"><span class="pre">constants</span></code>, <code class="docutils literal notranslate"><span class="pre">dictionary</span></code>, <code class="docutils literal notranslate"><span class="pre">project</span></code>,
@@ -401,7 +482,9 @@ a directory; <code class="docutils literal notranslate"><span class="pre">--plug
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span> <span class="pre">FILE</span></code></p></td>
 <td><p>list every file the project is built out of - the description files and the modules of
 the plugins it names - for the dependency list of a build system. It reports its
-findings without letting them change its exit code.</p></td>
+findings without letting them change its exit code. With <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> it imports
+none of the plugins the project names, and leaves out a plugin named by a dotted module
+name, since locating its file imports the packages above it.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span> <span class="pre">[FILE]</span></code></p></td>
 <td><p>list the artefacts <code class="docutils literal notranslate"><span class="pre">generate</span></code> accepts for this project: the built-in <code class="docutils literal notranslate"><span class="pre">c</span></code> and
@@ -417,7 +500,8 @@ build that has not assembled its project description yet.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code></p></td>
 <td><p>run the language server, speaking the Language Server Protocol on stdin and stdout,
 so an editor reports the checks while a description file is being written; see
-<a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>.</p></td>
+<a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span> <span class="pre">--no-plugins</span></code> runs none of the plugins the
+projects name, at any read the server makes.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span> <span class="pre">[PROJECT]</span></code></p></td>
 <td><p>preview: serve a browser interface over one project’s description files, on this
@@ -1046,8 +1130,9 @@ of a component carries no mark of how it was read, and <a class="reference inter
 that costs.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> takes no <code class="docutils literal notranslate"><span class="pre">--standalone</span></code>: generating from a component is generating the c
 and the a2l of a project of one, and the inputs nobody produces there are errors that stop
-the run. A supplier who wants the files anyway asks for them with <code class="docutils literal notranslate"><span class="pre">--force</span></code>, or silences
-the checks it has decided about with <code class="docutils literal notranslate"><span class="pre">-W</span></code>.</p>
+the run. A supplier who wants the files anyway asks for them with <code class="docutils literal notranslate"><span class="pre">--force</span></code>, which the errors of
+the analysis allow and those of reading or validating a file do not, or silences the checks it has
+decided about with <code class="docutils literal notranslate"><span class="pre">-W</span></code>.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">-t</span></code> of the c-rendering artefacts has no default at all: an invocation that renders c
 without it is refused rather than falling back to templates of DDD’s own.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/demo/demo.ddd.json -o build/gen
@@ -1280,8 +1365,9 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 </section>
 <section id="ddd-check">
 <h4>ddd check<a class="headerlink" href="#ddd-check" title="Link to this heading"></a></h4>
+<p>Verifies the consistency of the interfaces of a project. A project’s plugins run: every module the project names is imported, unless –no-plugins is given.</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd check [-h] [-W CHECK=SEVERITY] [--strict] [--format {text,json}]</span>
-<span class="go">                 [--baseline BASELINE] [--standalone]</span>
+<span class="go">                 [--baseline BASELINE] [--standalone] [--no-plugins]</span>
 <span class="go">                 project</span>
 </pre></div>
 </div>
@@ -1327,6 +1413,12 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dd><p>check a component on its own: hold back the checks that need every component of a project, as the editor does for a file no build claims; -W still applies</p>
 </dd></dl>
 
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-ddd-check-no-plugins">
+<span class="sig-name descname"><span class="pre">--no-plugins</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-check-no-plugins" title="Link to this definition"></a></dt>
+<dd><p>import none of the plugins the project names, reporting each as plugin-skipped, a warning: its checks do not run and its blocks are not validated; with –baseline, the baseline’s too, reported as the baseline’s</p>
+</dd></dl>
+
 </section>
 <section id="ddd-checks">
 <h4>ddd checks<a class="headerlink" href="#ddd-checks" title="Link to this heading"></a></h4>
@@ -1367,7 +1459,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <section id="ddd-compare">
 <h4>ddd compare<a class="headerlink" href="#ddd-compare" title="Link to this heading"></a></h4>
 <p>Compares two data dictionaries, or two project descriptions, or one of each. The question is directional: can CANDIDATE stand in for BASELINE?</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd compare [-h] [--renames RENAMES] [--plugin MODULE]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd compare [-h] [--renames RENAMES] [--plugin MODULE] [--no-plugins]</span>
 <span class="go">                   [-W CHECK=SEVERITY] [--strict] [--format {text,json}]</span>
 <span class="go">                   baseline candidate</span>
 </pre></div>
@@ -1403,6 +1495,12 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 </dd></dl>
 
 <dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-ddd-compare-no-plugins">
+<span class="sig-name descname"><span class="pre">--no-plugins</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-compare-no-plugins" title="Link to this definition"></a></dt>
+<dd><p>import none of the plugins the project names, reporting each as plugin-skipped, a warning: its checks do not run and its blocks are not validated; a description on either side runs none, the baseline’s reported as the baseline’s, and –plugin is refused beside it</p>
+</dd></dl>
+
+<dl class="std option">
 <dt class="sig sig-object std" id="cmdoption-ddd-compare-W">
 <span id="cmdoption-ddd-compare-severity"></span><span class="sig-name descname"><span class="pre">-W</span></span><span class="sig-prename descclassname"> <span class="pre">&lt;check=severity&gt;</span></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">--severity</span></span><span class="sig-prename descclassname"> <span class="pre">&lt;check=severity&gt;</span></span><a class="headerlink" href="#cmdoption-ddd-compare-W" title="Link to this definition"></a></dt>
 <dd><p>change the severity of a check (error, warning, info, ignore); repeatable</p>
@@ -1424,7 +1522,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <section id="ddd-dump">
 <h4>ddd dump<a class="headerlink" href="#ddd-dump" title="Link to this heading"></a></h4>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd dump [-h] [-W CHECK=SEVERITY] [--strict] [--format {text,json}]</span>
-<span class="go">                [-o OUTPUT] [--standalone]</span>
+<span class="go">                [-o OUTPUT] [--standalone] [--no-plugins]</span>
 <span class="go">                project</span>
 </pre></div>
 </div>
@@ -1468,6 +1566,12 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dt class="sig sig-object std" id="cmdoption-ddd-dump-standalone">
 <span class="sig-name descname"><span class="pre">--standalone</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-dump-standalone" title="Link to this definition"></a></dt>
 <dd><p>dump a component on its own: hold back the checks that need every component of a project, as the editor does for a file no build claims; -W still applies</p>
+</dd></dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-ddd-dump-no-plugins">
+<span class="sig-name descname"><span class="pre">--no-plugins</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-dump-no-plugins" title="Link to this definition"></a></dt>
+<dd><p>import none of the plugins the project names, reporting each as plugin-skipped, a warning: its checks do not run and its blocks are not validated</p>
 </dd></dl>
 
 </section>
@@ -1570,7 +1674,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dl class="std option">
 <dt class="sig sig-object std" id="cmdoption-ddd-generate-a2l-force">
 <span class="sig-name descname"><span class="pre">--force</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-generate-a2l-force" title="Link to this definition"></a></dt>
-<dd><p>generate even if the consistency check fails</p>
+<dd><p>generate in spite of the errors of the analysis; a file that cannot be read or checked against its format leaves nothing to generate</p>
 </dd></dl>
 
 </section>
@@ -1672,7 +1776,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dl class="std option">
 <dt class="sig sig-object std" id="cmdoption-ddd-generate-all-force">
 <span class="sig-name descname"><span class="pre">--force</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-generate-all-force" title="Link to this definition"></a></dt>
-<dd><p>generate even if the consistency check fails</p>
+<dd><p>generate in spite of the errors of the analysis; a file that cannot be read or checked against its format leaves nothing to generate</p>
 </dd></dl>
 
 </section>
@@ -1741,7 +1845,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dl class="std option">
 <dt class="sig sig-object std" id="cmdoption-ddd-generate-c-force">
 <span class="sig-name descname"><span class="pre">--force</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-generate-c-force" title="Link to this definition"></a></dt>
-<dd><p>generate even if the consistency check fails</p>
+<dd><p>generate in spite of the errors of the analysis; a file that cannot be read or checked against its format leaves nothing to generate</p>
 </dd></dl>
 
 </section>
@@ -1817,7 +1921,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <section id="ddd-list">
 <h4>ddd list<a class="headerlink" href="#ddd-list" title="Link to this heading"></a></h4>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd list [-h] [-W CHECK=SEVERITY] [--strict] [--format {text,json}]</span>
-<span class="go">                [--standalone]</span>
+<span class="go">                [--standalone] [--no-plugins]</span>
 <span class="go">                project</span>
 </pre></div>
 </div>
@@ -1857,11 +1961,17 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dd><p>list a component on its own: hold back the checks that need every component of a project, as the editor does for a file no build claims; -W still applies</p>
 </dd></dl>
 
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-ddd-list-no-plugins">
+<span class="sig-name descname"><span class="pre">--no-plugins</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-list-no-plugins" title="Link to this definition"></a></dt>
+<dd><p>import none of the plugins the project names, reporting each as plugin-skipped, a warning: its checks do not run and its blocks are not validated</p>
+</dd></dl>
+
 </section>
 <section id="ddd-lsp">
 <h4>ddd lsp<a class="headerlink" href="#ddd-lsp" title="Link to this heading"></a></h4>
 <p>Speaks the Language Server Protocol on stdin and stdout. It reports the consistency checks while a description file is being written, which a json schema cannot do: whether an axis names a declared axis, whether exactly one component produces a name, whether two components agree on a unit. Which project a file belongs to is read from the ‘ddd-build.json’ that ddd_generate writes, so the editor and the build apply the same severities.</p>
-<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd lsp [-h] [-b DIR]</span>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd lsp [-h] [-b DIR] [--no-plugins]</span>
 </pre></div>
 </div>
 <dl class="std option">
@@ -1874,6 +1984,12 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dt class="sig sig-object std" id="cmdoption-ddd-lsp-b">
 <span id="cmdoption-ddd-lsp-build-directory"></span><span class="sig-name descname"><span class="pre">-b</span></span><span class="sig-prename descclassname"> <span class="pre">&lt;dir&gt;</span></span><span class="sig-prename descclassname"><span class="pre">,</span> </span><span class="sig-name descname"><span class="pre">--build-directory</span></span><span class="sig-prename descclassname"> <span class="pre">&lt;dir&gt;</span></span><a class="headerlink" href="#cmdoption-ddd-lsp-b" title="Link to this definition"></a></dt>
 <dd><p>directory holding a build of this project; repeatable. A relative one is read against each workspace folder, and without one the usual build directory names are searched in each, the directory the server is started in standing for the folders while the editor names none</p>
+</dd></dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-ddd-lsp-no-plugins">
+<span class="sig-name descname"><span class="pre">--no-plugins</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-lsp-no-plugins" title="Link to this definition"></a></dt>
+<dd><p>import none of the plugins the project names, reporting each as plugin-skipped, a warning: its checks do not run and its blocks are not validated; at every read the server makes</p>
 </dd></dl>
 
 </section>
@@ -1912,6 +2028,7 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <h4>ddd sources<a class="headerlink" href="#ddd-sources" title="Link to this heading"></a></h4>
 <p>Prints one absolute path per line: the project file, every file it includes however deeply, and the module of every plugin those files name. A build system needs exactly this to know when the generated files are out of date, because a project pulls its components in through ‘includes’ and names its plugins under ‘plugins’, and none of them is named on the command line.</p>
 <div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">usage: ddd sources [-h] [--format {text,json}] [-W CHECK=SEVERITY] [--strict]</span>
+<span class="go">                   [--no-plugins]</span>
 <span class="go">                   project</span>
 </pre></div>
 </div>
@@ -1943,6 +2060,12 @@ that is added, renamed or removed cannot leave its documentation behind.</p>
 <dt class="sig sig-object std" id="cmdoption-ddd-sources-strict">
 <span class="sig-name descname"><span class="pre">--strict</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-sources-strict" title="Link to this definition"></a></dt>
 <dd><p>report warnings as errors, as the build does</p>
+</dd></dl>
+
+<dl class="std option">
+<dt class="sig sig-object std" id="cmdoption-ddd-sources-no-plugins">
+<span class="sig-name descname"><span class="pre">--no-plugins</span></span><span class="sig-prename descclassname"></span><a class="headerlink" href="#cmdoption-ddd-sources-no-plugins" title="Link to this definition"></a></dt>
+<dd><p>import none of the plugins the project names, reporting each as plugin-skipped, a warning: its checks do not run and its blocks are not validated; a plugin named by a dotted module name is then left out of the listing, since locating its file imports the packages above it</p>
 </dd></dl>
 
 </section>

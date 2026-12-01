@@ -141,7 +141,9 @@ installed. A sub-project may name plugins too, and the set in play is the union.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> lists each plugin’s file beside the description files - every <code class="docutils literal notranslate"><span class="pre">.py</span></code> file of
 one that is a package, and a <code class="docutils literal notranslate"><span class="pre">.py</span></code> path whether or not it imports - so that a build re-runs
 the generation when a plugin changes exactly as it does when a component does, and when its
-repair follows a defect.</p>
+repair follows a defect. Under <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, which imports none of them, a module named
+without a dot is listed by the file the finder locates for it, and a dotted name is left out,
+since locating its file imports the packages above it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">extensions</span></code> on the project holds each plugin’s settings, keyed by the plugin’s name and
 validated against its project model with defaults filled in. The key is spelled the way a
 plugin’s <code class="docutils literal notranslate"><span class="pre">name</span></code> is - <code class="docutils literal notranslate"><span class="pre">[a-z][a-z0-9_]*</span></code> - so a block keyed <code class="docutils literal notranslate"><span class="pre">my-plugin</span></code> or <code class="docutils literal notranslate"><span class="pre">Layout</span></code>,
@@ -212,7 +214,30 @@ one exactly as it targets a built-in check - <code class="docutils literal notra
 override naming one is accepted first and verified once the project is read - whether or not
 the read reported findings of its own - and one that no loaded plugin registered is a usage
 error, the same outcome an unknown built-in check gets. A run given a baseline is held to the
-baseline’s plugins as well, which it loaded to analyse it.</p>
+baseline’s plugins as well, which it loaded to analyse it. While a plugin the run names was
+skipped (<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>), which checks it registers is not known, and an override naming a
+plugin’s check is accepted unverified.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">CheckInfo</span></code> is an identifier, a default severity and a description, then three flags, each
+of which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> lists beside the check and <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code> carries by name:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">overridable</span></code>, <code class="docutils literal notranslate"><span class="pre">True</span></code> unless stated, says whether a <code class="docutils literal notranslate"><span class="pre">-W</span></code> can change the severity the
+check is reported with. A check declared with <code class="docutils literal notranslate"><span class="pre">overridable=False</span></code> is reported at its
+default severity whatever a <code class="docutils literal notranslate"><span class="pre">-W</span></code> says of it - one naming it is accepted, and changes
+nothing - and <code class="docutils literal notranslate"><span class="pre">--strict</span></code> still reports a fixed warning as an error. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> marks it
+<code class="docutils literal notranslate"><span class="pre">(fixed)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">needs_every_component</span></code>, <code class="docutils literal notranslate"><span class="pre">False</span></code> unless stated, marks a check that reaches the wrong
+answer when it is not shown every component of a project: one that concludes from the absence
+of a declaration, such as an object no component produces or a name no component declares.
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--standalone</span></code>, which a build’s per-component target runs, holds such a check
+back as it holds back the built-in ones that need the whole project, and so do <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> given <code class="docutils literal notranslate"><span class="pre">--standalone</span></code> and the language server for a file belonging to no
+project. A <code class="docutils literal notranslate"><span class="pre">-W</span></code> naming it on the same run asks for it back, and one declared
+<code class="docutils literal notranslate"><span class="pre">overridable=False</span></code> is held back all the same. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code> marks it <code class="docutils literal notranslate"><span class="pre">(project)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">comparison</span></code>, <code class="docutils literal notranslate"><span class="pre">False</span></code> unless stated, marks a check that grades a difference between two
+deliveries, which a plugin’s <code class="docutils literal notranslate"><span class="pre">compare</span></code> hook files, rather than one project. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code>
+lists it apart as <code class="docutils literal notranslate"><span class="pre">(comparison)</span></code>, and the Compare tab of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> grades its findings as
+the builds of the project grade them.</p></li>
+</ul>
 <section id="the-hooks">
 <h3>The hooks<a class="headerlink" href="#the-hooks" title="Link to this heading"></a></h3>
 <p>Each hook receives one context object rather than positional arguments, so that a field can
@@ -230,12 +255,13 @@ be added without breaking a plugin written against the previous version.</p>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CheckContext</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dictionary</span></code>, the resolved <a class="reference internal" href="data_dictionary.html"><span class="doc">data dictionary</span></a>; <code class="docutils literal notranslate"><span class="pre">settings</span></code>,
-the project block validated against <code class="docutils literal notranslate"><span class="pre">project_model</span></code> (built from <code class="docutils literal notranslate"><span class="pre">{}</span></code> when the
-project states none, <code class="docutils literal notranslate"><span class="pre">None</span></code> for a plugin without one); <code class="docutils literal notranslate"><span class="pre">bag</span></code>, the diagnostic bag;
-<code class="docutils literal notranslate"><span class="pre">locate(name)</span></code>, where a finding about the object <code class="docutils literal notranslate"><span class="pre">name</span></code> belongs.</p></td>
+the block the project states, validated against <code class="docutils literal notranslate"><span class="pre">project_model</span></code> (built from <code class="docutils literal notranslate"><span class="pre">{}</span></code>
+when the project states none, <code class="docutils literal notranslate"><span class="pre">None</span></code> for a plugin without one); <code class="docutils literal notranslate"><span class="pre">bag</span></code>, the
+diagnostic bag; <code class="docutils literal notranslate"><span class="pre">locate(name)</span></code>, where a finding about the object <code class="docutils literal notranslate"><span class="pre">name</span></code> belongs.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CompareContext</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">baseline</span></code> and <code class="docutils literal notranslate"><span class="pre">candidate</span></code>; <code class="docutils literal notranslate"><span class="pre">settings</span></code>, the candidate’s; <code class="docutils literal notranslate"><span class="pre">bag</span></code>; <code class="docutils literal notranslate"><span class="pre">locate</span></code>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseline</span></code> and <code class="docutils literal notranslate"><span class="pre">candidate</span></code>; <code class="docutils literal notranslate"><span class="pre">settings</span></code>, the candidate’s, from the block its
+project states or the one an archived candidate carries; <code class="docutils literal notranslate"><span class="pre">bag</span></code>; <code class="docutils literal notranslate"><span class="pre">locate</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GenerateContext</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">settings</span></code>; <code class="docutils literal notranslate"><span class="pre">generator</span></code>, the tool name and version the built-in backends put into
@@ -261,8 +287,10 @@ steps would take the value with it. The blocks are not offered as a channel betw
 project description names its own, and an archived dump has <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">--plugin</span></code>. A
 compared dictionary that records a plugin that is not among the candidate’s is
 <code class="docutils literal notranslate"><span class="pre">missing-plugin</span></code>, a warning saying that plugin’s rules did not run, so that a comparison
-can never silently skip one; it is reported at the file that records the plugin. A plugin
-only the baseline names is one the run did load - for the baseline’s own analysis - and
+can never silently skip one, save while the candidate’s read skipped a plugin
+(<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>), which may be that one; it is reported at the file that records the
+plugin. Unless <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> skipped it, a plugin only the baseline names is one the run
+did load - for the baseline’s own analysis - and
 whose comparison rules still did not run, which is why the warning says what is not in play
 rather than what was never loaded, and why a <code class="docutils literal notranslate"><span class="pre">-W</span></code> naming one of its checks is accepted.</p>
 <p><code class="docutils literal notranslate"><span class="pre">backend</span></code> returns an object satisfying the <code class="docutils literal notranslate"><span class="pre">Backend</span></code> protocol - a <code class="docutils literal notranslate"><span class="pre">name</span></code> and a
@@ -275,9 +303,13 @@ A plugin’s artefact takes no option of its own, and none of the built-in artef
 <code class="docutils literal notranslate"><span class="pre">-t</span></code> names the templates the c sources are rendered from, and <code class="docutils literal notranslate"><span class="pre">--address-map</span></code> and
 <code class="docutils literal notranslate"><span class="pre">--byte-order</span></code> belong to the a2l, so each is refused here as an unrecognized argument. It
 runs under the same writer as the built-in artefacts, so two artefacts claiming one path are
-refused exactly as between the c and the a2l backends. <code class="docutils literal notranslate"><span class="pre">all</span></code> runs them after the built-in
-pair, in the order the project names the plugins, so a build gets a plugin’s artefact without
-naming it; <code class="docutils literal notranslate"><span class="pre">ddd_generate</span></code> names the plugins with <code class="docutils literal notranslate"><span class="pre">PLUGINS</span></code> (see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
+refused exactly as between the c and the a2l backends. The files of a plugin’s artefact are
+recorded in the output directory’s manifest under the plugin’s name, the one <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code>
+takes, whatever its backend’s own <code class="docutils literal notranslate"><span class="pre">name</span></code> says: a backend that calls itself <code class="docutils literal notranslate"><span class="pre">c</span></code> keeps nothing
+under <code class="docutils literal notranslate"><span class="pre">c</span></code>, and a run that produces the plugin removes none of the c sources. <code class="docutils literal notranslate"><span class="pre">all</span></code> runs
+them after the built-in pair, in the order the project names the plugins, so a build gets a
+plugin’s artefact without naming it; <code class="docutils literal notranslate"><span class="pre">ddd_generate</span></code> names the plugins with <code class="docutils literal notranslate"><span class="pre">PLUGINS</span></code> (see
+<a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
 <p>Both returns are checked where they are made: <code class="docutils literal notranslate"><span class="pre">backend</span></code> returns a backend - a <code class="docutils literal notranslate"><span class="pre">name</span></code> that
 is a string and a callable <code class="docutils literal notranslate"><span class="pre">generate</span></code> - and <code class="docutils literal notranslate"><span class="pre">generate</span></code> returns a list of
 <code class="docutils literal notranslate"><span class="pre">GeneratedFile</span></code>, each a <code class="docutils literal notranslate"><span class="pre">Path</span></code> and the <code class="docutils literal notranslate"><span class="pre">str</span></code> to write to it. Anything else is a usage
@@ -297,6 +329,24 @@ that only compiles after something else has been included first, which is not a 
 generated file can make. The example plugin’s table includes <code class="docutils literal notranslate"><span class="pre">ddd_globals.h</span></code>, the header
 the shipped c templates write; templates of another shape spell that declaration differently,
 and the rule is the same.</p>
+<p>A finding is held to its shape where the bag takes it: <code class="docutils literal notranslate"><span class="pre">check</span></code> and <code class="docutils literal notranslate"><span class="pre">message</span></code> are strings,
+<code class="docutils literal notranslate"><span class="pre">location</span></code> is a <code class="docutils literal notranslate"><span class="pre">Location</span></code> or <code class="docutils literal notranslate"><span class="pre">None</span></code> (a <code class="docutils literal notranslate"><span class="pre">Path</span></code> is not one, nor is a <code class="docutils literal notranslate"><span class="pre">Location</span></code> whose
+<code class="docutils literal notranslate"><span class="pre">path</span></code> is a string: its <code class="docutils literal notranslate"><span class="pre">path</span></code> is a <code class="docutils literal notranslate"><span class="pre">Path</span></code>, its <code class="docutils literal notranslate"><span class="pre">pointer</span></code> a string, its <code class="docutils literal notranslate"><span class="pre">line</span></code> and
+<code class="docutils literal notranslate"><span class="pre">column</span></code> integers or <code class="docutils literal notranslate"><span class="pre">None</span></code>), <code class="docutils literal notranslate"><span class="pre">severity</span></code> is a
+<code class="docutils literal notranslate"><span class="pre">Severity</span></code> or <code class="docutils literal notranslate"><span class="pre">None</span></code> (the string <code class="docutils literal notranslate"><span class="pre">&quot;warning&quot;</span></code> is not one), and <code class="docutils literal notranslate"><span class="pre">notes</span></code> are pairs of a
+string and such a location. A call that gets one wrong raises a <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> naming the
+argument, inside the hook, so that it is reported as the hook’s failure below, rather than
+ending the run at the report with the findings lost.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">check</span></code> or <code class="docutils literal notranslate"><span class="pre">compare</span></code> hook returns nothing. One that yields and one declared <code class="docutils literal notranslate"><span class="pre">async</span></code> run
+none of what they were written to run - calling either only makes the generator or the
+coroutine - and one that hands its findings back instead of filing them reports none of them,
+so that a rule that never applied would read as a rule that passed. Each is refused, as a
+failure of the hook that names what it returned, as is any other value a hook returns, among
+them a list of what <code class="docutils literal notranslate"><span class="pre">add</span></code> handed back, though the findings in it were filed and are reported.
+Report with <code class="docutils literal notranslate"><span class="pre">context.bag.add</span></code>, in a plain <code class="docutils literal notranslate"><span class="pre">def</span></code>. What <code class="docutils literal notranslate"><span class="pre">add</span></code> hands back is the
+one thing a hook may return: <code class="docutils literal notranslate"><span class="pre">check=lambda</span> <span class="pre">context:</span> <span class="pre">context.bag.add(...)</span></code> ran and filed, and
+the finding it returns is the very one its bag recorded, which passes; a finding the bag never
+recorded, made by hand or filed in another bag, is still refused.</p>
 <p>A hook that raises is a defect of the plugin, not a finding about the project: the exception
 is reported as a usage error naming the plugin and the hook, with exit code 2, after the
 findings the run had already gathered. A hook, or a validator on a plugin’s own model,
@@ -304,15 +354,62 @@ returns; one that calls <code class="docutils literal notranslate"><span class="
 rather than ending the run with that code and printing nothing. The language server, which has
 no usage error to give, reports either of them as a <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code> finding and keeps
 serving the workspace; and a module body that exits while it is imported is <code class="docutils literal notranslate"><span class="pre">plugin-invalid</span></code>
-exactly as one that raises there.</p>
+exactly as one that raises there, whatever it raises but <code class="docutils literal notranslate"><span class="pre">KeyboardInterrupt</span></code>, which still
+interrupts: an <code class="docutils literal notranslate"><span class="pre">asyncio.CancelledError</span></code> or an exception class of the plugin’s own that
+derives from <code class="docutils literal notranslate"><span class="pre">BaseException</span></code>, and a module-level <code class="docutils literal notranslate"><span class="pre">__getattr__</span></code> that raises when <code class="docutils literal notranslate"><span class="pre">PLUGIN</span></code>
+is asked for. A plugin named by a <code class="docutils literal notranslate"><span class="pre">.py</span></code> path the system refuses to resolve - one holding a
+NUL - is <code class="docutils literal notranslate"><span class="pre">plugin-not-found</span></code>, as a path to nothing is. A plugin’s name, and each check it
+registers, must match its grammar whole: a name ending in a newline is refused. The
+<code class="docutils literal notranslate"><span class="pre">name</span></code> and the <code class="docutils literal notranslate"><span class="pre">generate</span></code> of the backend a <code class="docutils literal notranslate"><span class="pre">backend</span></code> hook returns are read once, as
+plugin code, and one that raises is a failure of that hook. An <code class="docutils literal notranslate"><span class="pre">Exception</span></code> that no command
+reports in words ends <code class="docutils literal notranslate"><span class="pre">ddd</span></code> at exit code <code class="docutils literal notranslate"><span class="pre">2</span></code> with one line, <code class="docutils literal notranslate"><span class="pre">ddd:</span> <span class="pre">unexpected</span></code> and the
+type, rather than at <code class="docutils literal notranslate"><span class="pre">1</span></code>.</p>
+<p>A failure of the plugin’s own code - at its import, in a hook or in one of its models - says
+where it failed and what it raised:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ddd: plugin 'layout' failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'
+</pre></div>
+</div>
+<p>Where is the last line of a plugin’s own code the failure passed through, a module loaded as
+a plugin or any module of the package one is: a raise from deeper down, in the standard
+library or in the bag refusing a finding, is placed at the plugin’s line that called it. Where
+none of that code ran - a <code class="docutils literal notranslate"><span class="pre">SyntaxError</span></code>, found before the module runs, or a hook that is
+another module’s function - the line says what alone, and a <code class="docutils literal notranslate"><span class="pre">SyntaxError</span></code> names its own file
+and line. What is the type of the exception and its message, the type alone for an empty one,
+so that an <code class="docutils literal notranslate"><span class="pre">assert</span></code> says <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code>, and an exit says the code it exited with,
+<code class="docutils literal notranslate"><span class="pre">SystemExit(3)</span></code>.</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">DDD_TRACEBACK</span></code> to any value but the empty one, and a command prints the traceback of
+each failure of a plugin’s code on standard error, at the end of its run, after the line or the
+finding that reports it, and so it does of the <code class="docutils literal notranslate"><span class="pre">Exception</span></code> behind a <code class="docutils literal notranslate"><span class="pre">ddd:</span> <span class="pre">unexpected</span></code> line:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">DDD_TRACEBACK</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>ddd<span class="w"> </span>check<span class="w"> </span>project.ddd.json
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>, which report for as long as they run, print none.</p>
 <p>A hook, and the backend a <code class="docutils literal notranslate"><span class="pre">backend</span></code> hook returns, runs with <code class="docutils literal notranslate"><span class="pre">sys.stdout</span></code> bound to
-<code class="docutils literal notranslate"><span class="pre">sys.stderr</span></code>. Standard output is a document wherever DDD writes one there - the
-<code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code> report, the dictionary <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> prints, the json-rpc wire of the
-language server - and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">-o</span></code> promises it empty, so a <code class="docutils literal notranslate"><span class="pre">print</span></code> left in a hook would
-otherwise be read as part of one of them and a build’s <code class="docutils literal notranslate"><span class="pre">json.loads</span></code> would fail on it. It is
-redirected rather than silenced: what a plugin prints is still its author’s to read, on the
-stream every other word DDD says about a run goes to. A plugin that wants to write a file of
-its own writes one; a plugin that wants to be quiet prints nothing.</p>
+<code class="docutils literal notranslate"><span class="pre">sys.stderr</span></code>, and so does everything else of the plugin’s that DDD runs: the module while it
+is imported, so a <code class="docutils literal notranslate"><span class="pre">print</span></code> at the top of it, or a banner an imported library prints, is
+caught; every validation against, and copy of, one of its models, so a <code class="docutils literal notranslate"><span class="pre">print</span></code> in a
+<code class="docutils literal notranslate"><span class="pre">&#64;field_validator</span></code> or a <code class="docutils literal notranslate"><span class="pre">&#64;model_validator</span></code> is too; and the rendering of their schema by
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">--plugin</span></code>. Standard output is a document wherever DDD writes one there - the
+<code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">json</span></code> report, the dictionary <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> prints, the list <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> prints,
+the json-rpc wire of the language server - and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">-o</span></code> promises it empty, so a
+<code class="docutils literal notranslate"><span class="pre">print</span></code> left in a plugin would otherwise be read as part of one of them and a build’s
+<code class="docutils literal notranslate"><span class="pre">json.loads</span></code> would fail on it. It is redirected rather than silenced: what a plugin prints is
+still its author’s to read, on the stream every other word DDD says about a run goes to. A
+plugin that wants to write a file of its own writes one; a plugin that wants to be quiet prints
+nothing.</p>
+<p>What is redirected is <code class="docutils literal notranslate"><span class="pre">sys.stdout</span></code>: a <code class="docutils literal notranslate"><span class="pre">print</span></code>, and anything else that writes to it. Three
+things reach standard output all the same, inside a document or, under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, between two
+messages of the wire, and are the plugin’s to keep off it: a child process that inherits the
+descriptor (<code class="docutils literal notranslate"><span class="pre">subprocess.run(...)</span></code> without <code class="docutils literal notranslate"><span class="pre">capture_output=True</span></code> or a <code class="docutils literal notranslate"><span class="pre">stdout=</span></code> of its
+own), a write to the descriptor itself (<code class="docutils literal notranslate"><span class="pre">os.write(1,</span> <span class="pre">...)</span></code>), and a write to the interpreter’s
+own handle (<code class="docutils literal notranslate"><span class="pre">sys.__stdout__</span></code>).</p>
+<p>Two more things are worth knowing. Under <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span> <span class="pre">--format</span> <span class="pre">json</span></code> the findings document goes
+to standard error, as the dictionary takes standard output, so what a hook prints shares
+standard error with it, ahead of the document, and a consumer reading the findings from there
+has to keep a plugin from printing. And the redirect is the interpreter’s: <code class="docutils literal notranslate"><span class="pre">sys.stdout</span></code> is
+bound for every thread of the process while the plugin’s code runs, not only the one running
+it, so a thread that writes to <code class="docutils literal notranslate"><span class="pre">sys.stdout</span></code> meanwhile - a thread of the plugin’s own, or
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s - writes to standard error for as long as that lasts.</p>
 <p>The models are the one place where raising is part of the contract. A <code class="docutils literal notranslate"><span class="pre">&#64;field_validator</span></code> on
 <code class="docutils literal notranslate"><span class="pre">object_model</span></code> or <code class="docutils literal notranslate"><span class="pre">project_model</span></code> runs on every block written against it, and the
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> pydantic turns into a <code class="docutils literal notranslate"><span class="pre">ValidationError</span></code> is how a model
@@ -325,7 +422,8 @@ beside the listing of <code class="docutils literal notranslate"><span class="pr
 <h3>Writing a well-behaved plugin<a class="headerlink" href="#writing-a-well-behaved-plugin" title="Link to this heading"></a></h3>
 <p>Every identifier a hook reports belongs in <code class="docutils literal notranslate"><span class="pre">checks</span></code>: an undeclared one resolves to a fixed
 <code class="docutils literal notranslate"><span class="pre">unknown</span> <span class="pre">check</span></code> error and cannot be overridden, the same as a typo in a built-in check’s
-name. Keep the module itself stateless - it is imported once per process and reused across
+name. Keep the module itself stateless - it is imported once per process, the threads that
+meet it meanwhile waiting for that import and handed the whole module, and reused across
 every project and every run of the language server, so anything it accumulates in a global
 leaks between projects that have nothing to do with each other; editing the plugin file only
 takes effect the next time a process starts. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> says so, with <code class="docutils literal notranslate"><span class="pre">plugin-changed</span></code> on
@@ -349,7 +447,13 @@ or saved; the <a class="reference internal" href="editor_integration.html"><span
 you did not write, and why the server will not run there until you trust the workspace. It
 is true of the cmake integration too: <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code> runs <code class="docutils literal notranslate"><span class="pre">ddd</span></code> at configure time, so
 the plugins a project names are imported when CMake runs, not only when the generation does
-(see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>).</p>
+(see <a class="reference internal" href="build_integration.html"><span class="doc">Build integration</span></a>). Only <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> runs none, on <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span>
+<span class="pre">list</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>, both sides of a comparison alike, and
+on <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">lsp</span></code>, at every read the server makes: no module a description names is imported,
+each entry naming one is reported as
+<code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code>, a warning, and its blocks are carried into the dictionary as written,
+neither validated nor reported as <code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code>. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> do not take it, each running what the project names as a build does.</p>
 <p>The templates a run renders from are code in the same sense, and easier to overlook because
 a template looks like data: they are jinja2, rendered in an ordinary unsandboxed
 environment, so <code class="docutils literal notranslate"><span class="pre">-t</span></code> names a directory whose contents run with the privileges of the run.
@@ -367,6 +471,30 @@ the database, and <code class="docutils literal notranslate"><span class="pre">d
 block; its instance carries one for the whole structure, and a plugin reaches it through the
 leaf’s <code class="docutils literal notranslate"><span class="pre">instance</span></code>. The c templates receive the block on every object view, so a table the
 project derives from a block renders from its own templates without a hook.</p>
+<p>A model reads back its own dump. A block is dumped with <code class="docutils literal notranslate"><span class="pre">model_dump(mode=&quot;json&quot;,</span>
+<span class="pre">by_alias=True,</span> <span class="pre">round_trip=True)</span></code>: a field with an alias is keyed by it, as the file and the
+published schema key it, and <code class="docutils literal notranslate"><span class="pre">round_trip</span></code> leaves every <code class="docutils literal notranslate"><span class="pre">&#64;computed_field</span></code> out and writes a
+<code class="docutils literal notranslate"><span class="pre">Json</span></code> field back as json text, so that a model forbidding extra keys reads the dump of a
+block as it read the block. A hook reading a block itself - <code class="docutils literal notranslate"><span class="pre">Entry.model_validate(block)</span></code>, as
+the worked example does - reads it by alias, as the loader reads a file.</p>
+<p>Over a project, the settings a hook is handed are never read back from the dictionary:
+<code class="docutils literal notranslate"><span class="pre">settings</span></code> is validated from the block the project states, once, while the files are read:
+the dictionary’s dump of the settings is written from that instance, and every hook of the run
+is handed a shallow copy of it (<code class="docutils literal notranslate"><span class="pre">model_copy()</span></code>), so a default drawn afresh at each
+validation - a time, a uuid - is drawn once. A hook should not change its settings: a field it
+assigns is its own copy’s, but a value it changes in place - a list it appends to - is the
+instance’s, and the hooks after it see the change, as does every comparison <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> runs
+over the revision while the revision stands. Only an archived dictionary, under
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span> <span class="pre">--plugin</span></code>, has its settings validated from the block it carries. A model whose
+dump does not read back as its block did is handed its settings in full over a project, and
+fails or differs wherever its dump is read: in a hook reading a block from the dictionary, and
+in the settings of an archived dictionary. One that cannot validate its own dump fails there,
+the settings of an archive a usage error naming the plugin: one requiring a field its dump
+leaves out (<code class="docutils literal notranslate"><span class="pre">Field(exclude=True)</span></code>), one with a <code class="docutils literal notranslate"><span class="pre">strict</span></code> enum or date, which the dump
+writes as a string, one whose serializer changes the shape of a value, and one whose validator
+refuses what it hands back. One whose dump validates into another value - its validator
+changes what it is given, and takes what it handed back - reads a value nobody stated, and
+fails nothing.</p>
 </section>
 <section id="the-editor">
 <h2>The editor<a class="headerlink" href="#the-editor" title="Link to this heading"></a></h2>

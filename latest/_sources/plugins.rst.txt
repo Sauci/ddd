@@ -36,7 +36,9 @@ installed. A sub-project may name plugins too, and the set in play is the union.
 ``ddd sources`` lists each plugin's file beside the description files - every ``.py`` file of
 one that is a package, and a ``.py`` path whether or not it imports - so that a build re-runs
 the generation when a plugin changes exactly as it does when a component does, and when its
-repair follows a defect.
+repair follows a defect. Under ``--no-plugins``, which imports none of them, a module named
+without a dot is listed by the file the finder locates for it, and a dotted name is left out,
+since locating its file imports the packages above it.
 
 ``extensions`` on the project holds each plugin's settings, keyed by the plugin's name and
 validated against its project model with defaults filled in. The key is spelled the way a
@@ -114,7 +116,30 @@ one exactly as it targets a built-in check - ``-W layout/duplicate-key=warning``
 override naming one is accepted first and verified once the project is read - whether or not
 the read reported findings of its own - and one that no loaded plugin registered is a usage
 error, the same outcome an unknown built-in check gets. A run given a baseline is held to the
-baseline's plugins as well, which it loaded to analyse it.
+baseline's plugins as well, which it loaded to analyse it. While a plugin the run names was
+skipped (``--no-plugins``), which checks it registers is not known, and an override naming a
+plugin's check is accepted unverified.
+
+A ``CheckInfo`` is an identifier, a default severity and a description, then three flags, each
+of which ``ddd checks`` lists beside the check and ``--format json`` carries by name:
+
+* ``overridable``, ``True`` unless stated, says whether a ``-W`` can change the severity the
+  check is reported with. A check declared with ``overridable=False`` is reported at its
+  default severity whatever a ``-W`` says of it - one naming it is accepted, and changes
+  nothing - and ``--strict`` still reports a fixed warning as an error. ``ddd checks`` marks it
+  ``(fixed)``.
+* ``needs_every_component``, ``False`` unless stated, marks a check that reaches the wrong
+  answer when it is not shown every component of a project: one that concludes from the absence
+  of a declaration, such as an object no component produces or a name no component declares.
+  ``ddd check --standalone``, which a build's per-component target runs, holds such a check
+  back as it holds back the built-in ones that need the whole project, and so do ``ddd list``
+  and ``ddd dump`` given ``--standalone`` and the language server for a file belonging to no
+  project. A ``-W`` naming it on the same run asks for it back, and one declared
+  ``overridable=False`` is held back all the same. ``ddd checks`` marks it ``(project)``.
+* ``comparison``, ``False`` unless stated, marks a check that grades a difference between two
+  deliveries, which a plugin's ``compare`` hook files, rather than one project. ``ddd checks``
+  lists it apart as ``(comparison)``, and the Compare tab of ``ddd gui`` grades its findings as
+  the builds of the project grade them.
 
 The hooks
 ~~~~~~~~~
@@ -130,11 +155,12 @@ be added without breaking a plugin written against the previous version.
      - fields
    * - ``CheckContext``
      - ``dictionary``, the resolved :doc:`data dictionary <data_dictionary>`; ``settings``,
-       the project block validated against ``project_model`` (built from ``{}`` when the
-       project states none, ``None`` for a plugin without one); ``bag``, the diagnostic bag;
-       ``locate(name)``, where a finding about the object ``name`` belongs.
+       the block the project states, validated against ``project_model`` (built from ``{}``
+       when the project states none, ``None`` for a plugin without one); ``bag``, the
+       diagnostic bag; ``locate(name)``, where a finding about the object ``name`` belongs.
    * - ``CompareContext``
-     - ``baseline`` and ``candidate``; ``settings``, the candidate's; ``bag``; ``locate``.
+     - ``baseline`` and ``candidate``; ``settings``, the candidate's, from the block its
+       project states or the one an archived candidate carries; ``bag``; ``locate``.
    * - ``GenerateContext``
      - ``settings``; ``generator``, the tool name and version the built-in backends put into
        their banners.
@@ -159,8 +185,10 @@ steps would take the value with it. The blocks are not offered as a channel betw
 project description names its own, and an archived dump has ``ddd compare --plugin``. A
 compared dictionary that records a plugin that is not among the candidate's is
 ``missing-plugin``, a warning saying that plugin's rules did not run, so that a comparison
-can never silently skip one; it is reported at the file that records the plugin. A plugin
-only the baseline names is one the run did load - for the baseline's own analysis - and
+can never silently skip one, save while the candidate's read skipped a plugin
+(``--no-plugins``), which may be that one; it is reported at the file that records the
+plugin. Unless ``--no-plugins`` skipped it, a plugin only the baseline names is one the run
+did load - for the baseline's own analysis - and
 whose comparison rules still did not run, which is why the warning says what is not in play
 rather than what was never loaded, and why a ``-W`` naming one of its checks is accepted.
 
@@ -174,9 +202,13 @@ A plugin's artefact takes no option of its own, and none of the built-in artefac
 ``-t`` names the templates the c sources are rendered from, and ``--address-map`` and
 ``--byte-order`` belong to the a2l, so each is refused here as an unrecognized argument. It
 runs under the same writer as the built-in artefacts, so two artefacts claiming one path are
-refused exactly as between the c and the a2l backends. ``all`` runs them after the built-in
-pair, in the order the project names the plugins, so a build gets a plugin's artefact without
-naming it; ``ddd_generate`` names the plugins with ``PLUGINS`` (see :doc:`build_integration`).
+refused exactly as between the c and the a2l backends. The files of a plugin's artefact are
+recorded in the output directory's manifest under the plugin's name, the one ``ddd generate``
+takes, whatever its backend's own ``name`` says: a backend that calls itself ``c`` keeps nothing
+under ``c``, and a run that produces the plugin removes none of the c sources. ``all`` runs
+them after the built-in pair, in the order the project names the plugins, so a build gets a
+plugin's artefact without naming it; ``ddd_generate`` names the plugins with ``PLUGINS`` (see
+:doc:`build_integration`).
 
 Both returns are checked where they are made: ``backend`` returns a backend - a ``name`` that
 is a string and a callable ``generate`` - and ``generate`` returns a list of
@@ -199,6 +231,26 @@ generated file can make. The example plugin's table includes ``ddd_globals.h``, 
 the shipped c templates write; templates of another shape spell that declaration differently,
 and the rule is the same.
 
+A finding is held to its shape where the bag takes it: ``check`` and ``message`` are strings,
+``location`` is a ``Location`` or ``None`` (a ``Path`` is not one, nor is a ``Location`` whose
+``path`` is a string: its ``path`` is a ``Path``, its ``pointer`` a string, its ``line`` and
+``column`` integers or ``None``), ``severity`` is a
+``Severity`` or ``None`` (the string ``"warning"`` is not one), and ``notes`` are pairs of a
+string and such a location. A call that gets one wrong raises a ``TypeError`` naming the
+argument, inside the hook, so that it is reported as the hook's failure below, rather than
+ending the run at the report with the findings lost.
+
+A ``check`` or ``compare`` hook returns nothing. One that yields and one declared ``async`` run
+none of what they were written to run - calling either only makes the generator or the
+coroutine - and one that hands its findings back instead of filing them reports none of them,
+so that a rule that never applied would read as a rule that passed. Each is refused, as a
+failure of the hook that names what it returned, as is any other value a hook returns, among
+them a list of what ``add`` handed back, though the findings in it were filed and are reported.
+Report with ``context.bag.add``, in a plain ``def``. What ``add`` hands back is the
+one thing a hook may return: ``check=lambda context: context.bag.add(...)`` ran and filed, and
+the finding it returns is the very one its bag recorded, which passes; a finding the bag never
+recorded, made by hand or filed in another bag, is still refused.
+
 A hook that raises is a defect of the plugin, not a finding about the project: the exception
 is reported as a usage error naming the plugin and the hook, with exit code 2, after the
 findings the run had already gathered. A hook, or a validator on a plugin's own model,
@@ -206,16 +258,71 @@ returns; one that calls ``sys.exit`` is reported the same way, naming the code i
 rather than ending the run with that code and printing nothing. The language server, which has
 no usage error to give, reports either of them as a ``plugin-invalid`` finding and keeps
 serving the workspace; and a module body that exits while it is imported is ``plugin-invalid``
-exactly as one that raises there.
+exactly as one that raises there, whatever it raises but ``KeyboardInterrupt``, which still
+interrupts: an ``asyncio.CancelledError`` or an exception class of the plugin's own that
+derives from ``BaseException``, and a module-level ``__getattr__`` that raises when ``PLUGIN``
+is asked for. A plugin named by a ``.py`` path the system refuses to resolve - one holding a
+NUL - is ``plugin-not-found``, as a path to nothing is. A plugin's name, and each check it
+registers, must match its grammar whole: a name ending in a newline is refused. The
+``name`` and the ``generate`` of the backend a ``backend`` hook returns are read once, as
+plugin code, and one that raises is a failure of that hook. An ``Exception`` that no command
+reports in words ends ``ddd`` at exit code ``2`` with one line, ``ddd: unexpected`` and the
+type, rather than at ``1``.
+
+A failure of the plugin's own code - at its import, in a hook or in one of its models - says
+where it failed and what it raised:
+
+.. code-block:: text
+
+   ddd: plugin 'layout' failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'
+
+Where is the last line of a plugin's own code the failure passed through, a module loaded as
+a plugin or any module of the package one is: a raise from deeper down, in the standard
+library or in the bag refusing a finding, is placed at the plugin's line that called it. Where
+none of that code ran - a ``SyntaxError``, found before the module runs, or a hook that is
+another module's function - the line says what alone, and a ``SyntaxError`` names its own file
+and line. What is the type of the exception and its message, the type alone for an empty one,
+so that an ``assert`` says ``AssertionError``, and an exit says the code it exited with,
+``SystemExit(3)``.
+
+Set ``DDD_TRACEBACK`` to any value but the empty one, and a command prints the traceback of
+each failure of a plugin's code on standard error, at the end of its run, after the line or the
+finding that reports it, and so it does of the ``Exception`` behind a ``ddd: unexpected`` line:
+
+.. code-block:: bash
+
+   DDD_TRACEBACK=1 ddd check project.ddd.json
+
+``ddd lsp`` and ``ddd gui``, which report for as long as they run, print none.
 
 A hook, and the backend a ``backend`` hook returns, runs with ``sys.stdout`` bound to
-``sys.stderr``. Standard output is a document wherever DDD writes one there - the
-``--format json`` report, the dictionary ``ddd dump`` prints, the json-rpc wire of the
-language server - and ``ddd dump -o`` promises it empty, so a ``print`` left in a hook would
-otherwise be read as part of one of them and a build's ``json.loads`` would fail on it. It is
-redirected rather than silenced: what a plugin prints is still its author's to read, on the
-stream every other word DDD says about a run goes to. A plugin that wants to write a file of
-its own writes one; a plugin that wants to be quiet prints nothing.
+``sys.stderr``, and so does everything else of the plugin's that DDD runs: the module while it
+is imported, so a ``print`` at the top of it, or a banner an imported library prints, is
+caught; every validation against, and copy of, one of its models, so a ``print`` in a
+``@field_validator`` or a ``@model_validator`` is too; and the rendering of their schema by
+``ddd schema --plugin``. Standard output is a document wherever DDD writes one there - the
+``--format json`` report, the dictionary ``ddd dump`` prints, the list ``ddd sources`` prints,
+the json-rpc wire of the language server - and ``ddd dump -o`` promises it empty, so a
+``print`` left in a plugin would otherwise be read as part of one of them and a build's
+``json.loads`` would fail on it. It is redirected rather than silenced: what a plugin prints is
+still its author's to read, on the stream every other word DDD says about a run goes to. A
+plugin that wants to write a file of its own writes one; a plugin that wants to be quiet prints
+nothing.
+
+What is redirected is ``sys.stdout``: a ``print``, and anything else that writes to it. Three
+things reach standard output all the same, inside a document or, under ``ddd lsp``, between two
+messages of the wire, and are the plugin's to keep off it: a child process that inherits the
+descriptor (``subprocess.run(...)`` without ``capture_output=True`` or a ``stdout=`` of its
+own), a write to the descriptor itself (``os.write(1, ...)``), and a write to the interpreter's
+own handle (``sys.__stdout__``).
+
+Two more things are worth knowing. Under ``ddd dump --format json`` the findings document goes
+to standard error, as the dictionary takes standard output, so what a hook prints shares
+standard error with it, ahead of the document, and a consumer reading the findings from there
+has to keep a plugin from printing. And the redirect is the interpreter's: ``sys.stdout`` is
+bound for every thread of the process while the plugin's code runs, not only the one running
+it, so a thread that writes to ``sys.stdout`` meanwhile - a thread of the plugin's own, or
+``ddd gui``'s - writes to standard error for as long as that lasts.
 
 The models are the one place where raising is part of the contract. A ``@field_validator`` on
 ``object_model`` or ``project_model`` runs on every block written against it, and the
@@ -230,7 +337,8 @@ Writing a well-behaved plugin
 
 Every identifier a hook reports belongs in ``checks``: an undeclared one resolves to a fixed
 ``unknown check`` error and cannot be overridden, the same as a typo in a built-in check's
-name. Keep the module itself stateless - it is imported once per process and reused across
+name. Keep the module itself stateless - it is imported once per process, the threads that
+meet it meanwhile waiting for that import and handed the whole module, and reused across
 every project and every run of the language server, so anything it accumulates in a global
 leaks between projects that have nothing to do with each other; editing the plugin file only
 takes effect the next time a process starts. ``ddd gui`` says so, with ``plugin-changed`` on
@@ -255,7 +363,13 @@ or saved; the :doc:`editor page <editor_integration>` says what that means for a
 you did not write, and why the server will not run there until you trust the workspace. It
 is true of the cmake integration too: ``ddd_generate()`` runs ``ddd`` at configure time, so
 the plugins a project names are imported when CMake runs, not only when the generation does
-(see :doc:`build_integration`).
+(see :doc:`build_integration`). Only ``--no-plugins`` runs none, on ``ddd check``, ``ddd
+list``, ``ddd dump``, ``ddd sources`` and ``ddd compare``, both sides of a comparison alike, and
+on ``ddd lsp``, at every read the server makes: no module a description names is imported,
+each entry naming one is reported as
+``plugin-skipped``, a warning, and its blocks are carried into the dictionary as written,
+neither validated nor reported as ``unknown-extension``. ``ddd generate``, ``ddd artefacts``
+and ``ddd gui`` do not take it, each running what the project names as a build does.
 
 The templates a run renders from are code in the same sense, and easier to overlook because
 a template looks like data: they are jinja2, rendered in an ordinary unsandboxed
@@ -274,6 +388,32 @@ the database, and ``ddd compare`` is the query. A leaf of a structured variable 
 block; its instance carries one for the whole structure, and a plugin reaches it through the
 leaf's ``instance``. The c templates receive the block on every object view, so a table the
 project derives from a block renders from its own templates without a hook.
+
+A model reads back its own dump. A block is dumped with ``model_dump(mode="json",
+by_alias=True, round_trip=True)``: a field with an alias is keyed by it, as the file and the
+published schema key it, and ``round_trip`` leaves every ``@computed_field`` out and writes a
+``Json`` field back as json text, so that a model forbidding extra keys reads the dump of a
+block as it read the block. A hook reading a block itself - ``Entry.model_validate(block)``, as
+the worked example does - reads it by alias, as the loader reads a file.
+
+Over a project, the settings a hook is handed are never read back from the dictionary:
+``settings`` is validated from the block the project states, once, while the files are read:
+the dictionary's dump of the settings is written from that instance, and every hook of the run
+is handed a shallow copy of it (``model_copy()``), so a default drawn afresh at each
+validation - a time, a uuid - is drawn once. A hook should not change its settings: a field it
+assigns is its own copy's, but a value it changes in place - a list it appends to - is the
+instance's, and the hooks after it see the change, as does every comparison ``ddd gui`` runs
+over the revision while the revision stands. Only an archived dictionary, under
+``ddd compare --plugin``, has its settings validated from the block it carries. A model whose
+dump does not read back as its block did is handed its settings in full over a project, and
+fails or differs wherever its dump is read: in a hook reading a block from the dictionary, and
+in the settings of an archived dictionary. One that cannot validate its own dump fails there,
+the settings of an archive a usage error naming the plugin: one requiring a field its dump
+leaves out (``Field(exclude=True)``), one with a ``strict`` enum or date, which the dump
+writes as a string, one whose serializer changes the shape of a value, and one whose validator
+refuses what it hands back. One whose dump validates into another value - its validator
+changes what it is given, and takes what it handed back - reads a value nobody stated, and
+fails nothing.
 
 The editor
 ----------

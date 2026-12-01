@@ -321,7 +321,8 @@ controller.ddd.json#component.interface[0].definition: warning[storage-mismatch]
 </div>
 <p>If the disagreement is real and the project needs to see the generated files anyway - to
 compare them, or to get an image out of the door while two teams argue - the <code class="docutils literal notranslate"><span class="pre">--force</span></code>
-option of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> writes the artefacts despite the errors and still exits with 1.
+option of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> writes the artefacts despite the errors of the analysis and still
+exits with 1; a file that cannot be read or does not fit its format leaves nothing to write.
 Without it nothing at all is written, so a failed check can never leave a half generated
 directory behind.</p>
 </section>

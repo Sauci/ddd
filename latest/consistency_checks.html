@@ -134,7 +134,8 @@ at link time or in the calibration lab.</p>
 <p>The same checks run on every command that resolves a project - <code class="docutils literal notranslate"><span class="pre">check</span></code>, <code class="docutils literal notranslate"><span class="pre">generate</span></code>, <code class="docutils literal notranslate"><span class="pre">list</span></code>
 and <code class="docutils literal notranslate"><span class="pre">dump</span></code> - so the artefacts can never be generated from inputs that were not checked.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> refuses to write anything while an error is outstanding, unless it is told to
-with <code class="docutils literal notranslate"><span class="pre">--force</span></code>:</p>
+with <code class="docutils literal notranslate"><span class="pre">--force</span></code>, which the errors of the checks allow and those of reading or validating a file
+do not:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd generate all examples/inconsistent/project.ddd.json -o build/gen -t examples/templates
 ...
 4 errors, 1 warning, 1 info
@@ -271,7 +272,9 @@ one naming a check no loaded plugin registered is then the same usage error an u
 built-in check is. It is verified whether or not the read found anything - the plugins are
 loaded before the rest of the project, so a typo does not wait for the first run that happens
 to load cleanly - and a run given a baseline as well is held to the baseline’s plugins too,
-which it loaded to analyse it.</p>
+which it loaded to analyse it. Where a plugin the run names was skipped (<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>),
+which checks it registers is not known, and an override naming a plugin’s check is accepted
+unverified.</p>
 <section id="checking-a-component-on-its-own">
 <h3>Checking a component on its own<a class="headerlink" href="#checking-a-component-on-its-own" title="Link to this heading"></a></h3>
 <p>Checking a single component before it is integrated is the one case where a relaxed policy is
@@ -293,7 +296,9 @@ ok: 14 variables in 1 component are consistent
 every component of a project - <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, <code class="docutils literal notranslate"><span class="pre">unknown-constant</span></code>,
 <code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code>, <code class="docutils literal notranslate"><span class="pre">unknown-raster</span></code>, <code class="docutils literal notranslate"><span class="pre">unknown-reference</span></code>, <code class="docutils literal notranslate"><span class="pre">unknown-section</span></code>,
 <code class="docutils literal notranslate"><span class="pre">unknown-type</span></code>, <code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code> and <code class="docutils literal notranslate"><span class="pre">unused-output</span></code> - and touches nothing else of the
-analysis, so everything DDD can decide from the file in front of it is still reported. Beside
+analysis, so everything DDD can decide from the file in front of it is still reported. A check a
+plugin registers with <code class="docutils literal notranslate"><span class="pre">needs_every_component</span></code> is held back with them (see <a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>).
+Beside
 <code class="docutils literal notranslate"><span class="pre">--baseline</span></code>, a producer the candidate lost is said by the comparison instead, as an error the
 floor does not reach (<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> below). A declaration one of the nine drops is left
 out of the dictionary in silence as well, because
@@ -793,14 +798,22 @@ it is either a smell or a decision somebody should have taken consciously.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">storage-mismatch</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>a project names a <a class="reference internal" href="plugins.html"><span class="doc">plugin</span></a> that the run did not import, as
+<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code> asks, so its checks did not run and its blocks were not validated: one
+finding for each entry of a <code class="docutils literal notranslate"><span class="pre">plugins</span></code> list, at the entry. A read that skipped one
+carries a block naming no loaded plugin into the dictionary as written rather than
+reporting it as <code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">storage-mismatch</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>two components describe the same variable differently in a property that shapes how
 the a2l presents it - a <code class="docutils literal notranslate"><span class="pre">format</span></code> string, a <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code> - rather than the
 meaning of the value. This is a warning and not an error because the outcome is
 defined: the producer’s value is the one that is generated, and the message says so.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the declarations of one variable carry different preprocessor conditions, so the
 components do not agree on when the variable exists at all. The producer’s condition is
@@ -811,36 +824,36 @@ a2l of that build, written from an image or a map that shows the object compiled
 leaves a curve or a map out with its axis (<code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code>), and writes an axis
 whose input it left out with no input quantity.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unused-output</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unused-output</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a variable is declared <code class="docutils literal notranslate"><span class="pre">output</span></code> by its producer and read by no component. Either a
 consumer forgot to declare it, or the variable exists for measurement only, in which
 case <code class="docutils literal notranslate"><span class="pre">local</span></code> says so more honestly. A consumer whose own declaration could not resolve
 still counts as a reader, so the producer is not told that nobody reads it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">enum-duplicate-value</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">enum-duplicate-value</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>two enumerators of one enum share the same numeric value. Legal c, and occasionally
 intended as an alias, but a calibration tool can no longer display the raw value
 unambiguously.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the declared physical limits are wider than what the datatype can represent through the
 conversion, so part of the declared range is unreachable.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">section-alignment</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">section-alignment</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object needs stricter alignment than its section guarantees. A warning rather than
 an error because for a structure the need is an estimate - the strictest of its
 members’ datatypes - and the compiler’s word on the real layout is final.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name-similar</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name-similar</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>two variables differ only in upper and lower case. They are distinct in c, and confusing
 everywhere else.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object the a2l carries cannot be fully described by the version DDD writes, or the a2l
 carries a string, an identifier or a part of one past what the format holds. An array of
@@ -869,12 +882,12 @@ reads neither the image nor the map, so an object a run drops because its
 build holds none of it (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>) is reported all the same, and stops a
 <code class="docutils literal notranslate"><span class="pre">--strict</span></code> run; <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-unrepresentable=ignore</span></code> relaxes it for that run.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">point-counts-mismatch</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">point-counts-mismatch</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a curve or a map stores its point counts one way and one of its axes the other. The a2l
 describes each as resolved; the interpolation routine is unlikely to read both.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a curve or a map is left out of the a2l because its axis was (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>),
 while the build holds the curve or the map. One finding per axis names the axis and its
@@ -882,7 +895,7 @@ condition beside what goes with it. A warning where the left-out axis is only
 information, since the a2l lacks what the build has; <code class="docutils literal notranslate"><span class="pre">--strict</span></code> stops a build for it
 even where <code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code>, which reports the cause in <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code>, is ignored.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">address-missing</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">address-missing</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object that reaches the a2l has no entry in the map <code class="docutils literal notranslate"><span class="pre">--address-map</span></code> was given, or
 the image <code class="docutils literal notranslate"><span class="pre">--image</span></code> was given does not place it, so its <code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> stays 0; with
@@ -896,7 +909,7 @@ What the a2l leaves out with it is not reported here either: a curve or a map ov
 so left out, which <code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code> names, and a measurement that asked to stay out
 of the file and was in it only as the input of such an axis, which no finding names.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elf-mismatch</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the image <code class="docutils literal notranslate"><span class="pre">--image</span></code> was given holds a variable it places otherwise than its description
 states: the size of one element, its encoding (a signed or an unsigned integer, a
@@ -1124,8 +1137,9 @@ probably not the predecessor of this candidate.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing-plugin</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a compared dictionary records a plugin that is not among the candidate’s, so that
-plugin’s comparison rules did not run. Once per plugin and side, reported at the file
-that records it, because a comparison that silently skipped a rule would be a
+plugin’s comparison rules did not run, save while the candidate’s read skipped a plugin
+(<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>), which may be that one. Once per plugin and side, reported at the
+file that records it, because a comparison that silently skipped a rule would be a
 confident verdict with a hole in it.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">added-object</span></code></p></td>
@@ -1311,7 +1325,8 @@ that.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
 <td><p>At least one finding was reported with the severity <code class="docutils literal notranslate"><span class="pre">error</span></code>, whatever its default
-severity was. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> additionally wrote nothing, unless <code class="docutils literal notranslate"><span class="pre">--force</span></code> was given.</p></td>
+severity was. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> additionally wrote nothing, unless <code class="docutils literal notranslate"><span class="pre">--force</span></code> was given and
+the files were read and validated, an error of that leaving nothing to write.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">2</span></code></p></td>
 <td><p>The command was used wrongly: an unknown severity, or an unknown check that names

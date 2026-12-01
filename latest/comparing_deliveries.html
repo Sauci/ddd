@@ -127,6 +127,9 @@ resolves. That verdict says nothing at all about the software already running in
 in a test bench or in somebody else’s integration, and about whether the delivery being
 prepared can be dropped in where that one sits today. The two are different questions, they
 are wrong in different ways, and DDD answers them with two different commands.</p>
+<p>The transcripts on this page are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as <code class="docutils literal notranslate"><span class="pre">PYTHONPATH=src</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">ddd</span></code>, is
+<code class="docutils literal notranslate"><span class="pre">$env:PYTHONPATH</span> <span class="pre">=</span> <span class="pre">&quot;src&quot;;</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">ddd</span></code> there.</p>
 <section id="two-questions-not-one">
 <h2>Two questions, not one<a class="headerlink" href="#two-questions-not-one" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> answers <strong>do these components fit together</strong>. It reads the description files of
@@ -256,6 +259,10 @@ below on the baseline says; a component file given as the candidate it reads as 
 is read, so that an input nobody in the file produces is an error of the candidate. A supplier
 comparing two versions of a component with inputs therefore uses
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span> <span class="pre">--standalone</span></code>, the command that takes the option.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> take <code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, which runs none of the
+plugins a description on either side names (<a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>): each entry naming one is reported
+as <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code>, a baseline’s under the <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">baseline:</span></code> prefix, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>
+refuses <code class="docutils literal notranslate"><span class="pre">--plugin</span></code> beside it, before anything is read.</p>
 </section>
 <section id="renames">
 <h2>Renames<a class="headerlink" href="#renames" title="Link to this heading"></a></h2>
@@ -405,7 +412,9 @@ instead</p></td>
 <tr class="row-odd"><td><p>warning</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">missing-plugin</span></code></p></td>
 <td><p>a compared dictionary records a plugin that is not among the candidate’s, so that
-plugin’s comparison rules did not run</p></td>
+plugin’s comparison rules did not run; while the candidate’s read skipped a plugin
+(<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>), none is reported for a plugin the baseline records, which may be the
+one skipped</p></td>
 </tr>
 <tr class="row-even"><td><p>info</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">added-object</span></code></p></td>
@@ -927,14 +936,18 @@ component file itself.</p>
 can be trusted, so every error it produces is carried over under the <code class="docutils literal notranslate"><span class="pre">in</span> <span class="pre">the</span> <span class="pre">baseline:</span></code>
 prefix, at the severity its own analysis gave it, and the run fails on them: the comparison is
 made, the errors are reported beside it and the verdict is a refusal, whether the candidate is a
-dump or a description. A candidate given as a description is analysed all the same, and all its
+dump or a description.
+A candidate given as a description is analysed all the same, and all its
 findings and its renames are reported - a broken baseline withholds nothing of the candidate’s,
 as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span> <span class="pre">--baseline</span></code> never withheld it. A baseline that could not be read at all, as in the
 missing-file example above, is carried over in the same way, but has no dictionary to compare
 with: no verdict is printed and no renames file is written, while the candidate’s own findings are
 still reported. A promotion of this run does not make one of them an error, and a <code class="docutils literal notranslate"><span class="pre">-W</span></code> that
-relaxes the check relaxes it. A baseline that is to be compared against has to be one that checks
-clean of errors on its own, under the project’s own policy.</p>
+relaxes the check relaxes it. The one exception is the <code class="docutils literal notranslate"><span class="pre">plugin-skipped</span></code> of a run given
+<code class="docutils literal notranslate"><span class="pre">--no-plugins</span></code>, carried and prefixed alike but graded as the run grades its own findings,
+since that the baseline’s plugin did not run is the run’s doing. A baseline that is to be
+compared against has to be one that checks clean of errors on its own, under the project’s own
+policy.</p>
 <p>A dictionary dumped from a project that failed holds what the analysis left it: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> exits
 1 on an input nobody produces and writes the file. Given as the candidate, an object that lost its
 producer while a component still reads it is <code class="docutils literal notranslate"><span class="pre">missing-producer</span></code>, an error, as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> says

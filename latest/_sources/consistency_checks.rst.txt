@@ -16,7 +16,8 @@ at link time or in the calibration lab.
 The same checks run on every command that resolves a project - ``check``, ``generate``, ``list``
 and ``dump`` - so the artefacts can never be generated from inputs that were not checked.
 ``ddd generate`` refuses to write anything while an error is outstanding, unless it is told to
-with ``--force``:
+with ``--force``, which the errors of the checks allow and those of reading or validating a file
+do not:
 
 .. code-block:: text
 
@@ -176,7 +177,9 @@ one naming a check no loaded plugin registered is then the same usage error an u
 built-in check is. It is verified whether or not the read found anything - the plugins are
 loaded before the rest of the project, so a typo does not wait for the first run that happens
 to load cleanly - and a run given a baseline as well is held to the baseline's plugins too,
-which it loaded to analyse it.
+which it loaded to analyse it. Where a plugin the run names was skipped (``--no-plugins``),
+which checks it registers is not known, and an override naming a plugin's check is accepted
+unverified.
 
 Checking a component on its own
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -202,7 +205,9 @@ definition not part of the file:
 every component of a project - ``missing-producer``, ``unknown-constant``,
 ``unknown-extension``, ``unknown-raster``, ``unknown-reference``, ``unknown-section``,
 ``unknown-type``, ``unknown-unit`` and ``unused-output`` - and touches nothing else of the
-analysis, so everything DDD can decide from the file in front of it is still reported. Beside
+analysis, so everything DDD can decide from the file in front of it is still reported. A check a
+plugin registers with ``needs_every_component`` is held back with them (see :doc:`plugins`).
+Beside
 ``--baseline``, a producer the candidate lost is said by the comparison instead, as an error the
 floor does not reach (``missing-producer`` below). A declaration one of the nine drops is left
 out of the dictionary in silence as well, because
@@ -652,6 +657,13 @@ it is either a smell or a decision somebody should have taken consciously.
    * - Check
      - Default
      - Fires when
+   * - ``plugin-skipped``
+     - warning
+     - a project names a :doc:`plugin <plugins>` that the run did not import, as
+       ``--no-plugins`` asks, so its checks did not run and its blocks were not validated: one
+       finding for each entry of a ``plugins`` list, at the entry. A read that skipped one
+       carries a block naming no loaded plugin into the dictionary as written rather than
+       reporting it as ``unknown-extension``.
    * - ``storage-mismatch``
      - warning
      - two components describe the same variable differently in a property that shapes how
@@ -936,8 +948,9 @@ registry can be read in one place.
    * - ``missing-plugin``
      - warning
      - a compared dictionary records a plugin that is not among the candidate's, so that
-       plugin's comparison rules did not run. Once per plugin and side, reported at the file
-       that records it, because a comparison that silently skipped a rule would be a
+       plugin's comparison rules did not run, save while the candidate's read skipped a plugin
+       (``--no-plugins``), which may be that one. Once per plugin and side, reported at the
+       file that records it, because a comparison that silently skipped a rule would be a
        confident verdict with a hole in it.
    * - ``added-object``
      - info
@@ -1135,7 +1148,8 @@ DDD is meant to be a build step, so the verdict is in the exit code and not only
        that.
    * - ``1``
      - At least one finding was reported with the severity ``error``, whatever its default
-       severity was. ``ddd generate`` additionally wrote nothing, unless ``--force`` was given.
+       severity was. ``ddd generate`` additionally wrote nothing, unless ``--force`` was given and
+       the files were read and validated, an error of that leaving nothing to write.
    * - ``2``
      - The command was used wrongly: an unknown severity, or an unknown check that names
        no plugin, in ``-W``, an attempt to change one of the fixed checks, a missing or

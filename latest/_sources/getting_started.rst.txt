@@ -68,9 +68,11 @@ Without them, the version and the help still answer, and ``check`` fails, naming
 ``pydantic`` it cannot import. With them, ``PYTHONPATH=src python -m ddd`` and ``ddd`` are the
 same program invoked in two ways, and every command shown below works with either. The
 transcripts use the installed form for readability; if you follow along in a checkout, put
-``PYTHONPATH=src python -m`` in front of each of them. A checkout also gives you a bigger project
-to look at than the one built on this page - ``examples/demo/demo.ddd.json`` exercises every
-kind of data object DDD knows:
+``PYTHONPATH=src python -m`` in front of each of them. The transcripts on this page are bash. The
+one spelling PowerShell reads differently, running the tool from a checkout as
+``PYTHONPATH=src python -m ddd``, is ``$env:PYTHONPATH = "src"; python -m ddd`` there. A checkout
+also gives you a bigger project to look at than the one built on this page -
+``examples/demo/demo.ddd.json`` exercises every kind of data object DDD knows:
 
 .. code-block:: text
 
@@ -613,11 +615,12 @@ agreed on are worse than no sources:
    1 error, 1 warning, 1 info
 
 .. warning::
-   ``--force`` generates in spite of the errors, using the producer's definition
-   wherever the components disagree, and still exits with 1. It exists for the case where a
-   developer needs the headers to keep working while a disagreement is being sorted out
-   between teams, and it is the wrong thing to put in a ci job: the exit code stays 1 precisely
-   so that a pipeline which ignores it has to say so explicitly.
+   ``--force`` generates in spite of the errors of the analysis, using the producer's
+   definition wherever the components disagree, and still exits with 1; a file that cannot be
+   read or does not fit its format leaves no dictionary, and nothing to generate. It exists for the
+   case where a developer needs the headers to keep working while a disagreement is being sorted out
+   between teams, and it is the wrong thing to put in a ci job: the exit code stays 1 precisely so
+   that a pipeline which ignores it has to say so explicitly.
 
 Put ``sint16`` back and the project is clean again. That loop - describe, check, generate - is
 the whole daily workflow; everything else DDD offers is either a different question about the

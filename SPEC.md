@@ -461,12 +461,15 @@ Kind specific attributes:
   for example `[3, 4]` or `["PRESSURE_CELLS", 4]`; the `size` of an axis follows the same
   rule, and a value block, which is an array, states at least one size (`schema`). An array,
   or a map over its two axes, holds at most 10 000 000 elements, the product of its
-  dimensions, because the dictionary, the A2L and the generated code carry every element; a
+  dimensions: an array of values is one A2L record and one `MATRIX_DIM` however long it is,
+  but the generated C writes one literal per element of an `init` a scalar fills, and the
+  dictionary and the A2L carry an entry per member per element of an array of structures; a
   larger one is `schema` where the shape is written, at `dimensions`, at the `size` of an axis
   or, for a map, at the whole declaration, and the declaration is dropped. A shape states at
   most 64 dimensions, a limit on the list and not on what it multiplies out to, because the
   walks that expand a shape descend once per dimension; a longer one is `schema` at
-  `dimensions`, and the declaration is dropped. In the A2L the same
+  `dimensions`, and the declaration is dropped. A structure member's shape is held to the
+  same two limits, over the member alone ([section 3.7](#37-type-description)). In the A2L the same
   object is described by a
   `MATRIX_DIM` listing the fastest running index first, that is in the reverse order,
   because describing it in C order would state a transposed object; the list is padded with
@@ -1001,6 +1004,15 @@ member. A structure of more leaves than the limit is `schema` where it is declar
 innermost type that is already over it and with every type nesting it unusable for the same
 reason, exactly as a structure nesting too deep is; a declaration whose elements times the
 leaves of its structure are more is `schema` at its `dimensions`, and is dropped.
+
+A member's shape is held to the limits of a declaration's
+([section 3.3](#33-data-object-definition)), at most 64 dimensions and 10 000 000 elements,
+counted over the member alone and not over the variables of its structure, which their own
+shapes and the leaves bound. A longer or a larger one is `schema` at the member's
+`dimensions`, whether or not anything declares a variable of the structure, and the structure
+is unusable, as is every type nesting it, so a declaration naming any of them is dropped. A
+member nesting a structure that has no leaf, every member below it opaque, is not spread out
+at all: it would add nothing at any of its elements.
 
 A member naming an external type is opaque bytes: it **must not** state `unit`,
 `conversion`, `limits` or an `a2l` block (`schema`), because DDD does not check meaning it

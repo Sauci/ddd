@@ -175,9 +175,9 @@ class Member(BaseModel):
 
     ``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.
     Each dimension is an integer of at least 1, or the name of a constant the project
-    declares, exactly as on a declaration - the spelling, that is, since the 10 000 000
-    element cap is a declaration's and a map's alone: an array here is weighed in the leaves
-    its structure may hold, and a member holding a value is one leaf however long its array.
+    declares, exactly as on a declaration, and the shape is held to a declaration's caps: at
+    most 64 dimensions and 10 000 000 elements, counted over the member alone and not over the
+    variables of its structure.
 
     A whole number written without a decimal point: ``4``, not ``4.0``, which the published
     schema accepts and the loader refuses.

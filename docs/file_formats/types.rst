@@ -642,6 +642,14 @@ generated code carry every leaf; a wider structure is ``schema`` at the innermos
 over the limit, a wider array is ``schema`` at the ``dimensions`` of the declaration, and both
 are dropped the way a chain too deep is.
 
+A member's own shape is held to the caps of a declaration's - at most 64 dimensions and
+10 000 000 elements - counted over the member alone and not over the variables of its
+structure. A longer or a larger one is ``schema`` at the member's ``dimensions``, whether or
+not anything declares a variable of the structure, and the structure is unusable, a
+declaration naming it dropped as for a chain too deep. A member nesting a structure that has
+no leaf, its members opaque all the way down, adds nothing to a variable at any of its elements
+and is not spread out.
+
 ``type-kind`` is reported against the declaration and not against the type, because the type is
 usually perfectly good and the use made of it is not; the note points at the declaration of the
 type so that both ends are on screen:

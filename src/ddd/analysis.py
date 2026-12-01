@@ -1900,16 +1900,26 @@ class _Analysis:
                 self._poisoned_types.setdefault(entry.name, _Cause("schema", reported, location))
 
     def _check_member_dimensions(self, entry: LoadedType) -> None:
-        """Every constant a member's shape names is declared, or the type is unusable.
+        """Every constant a member's shape names is declared, and the shape is one DDD carries,
+        or the type is unusable.
 
         Reported at the dimension entry that names it, exactly as on a declaration, and the
         structure is poisoned the way one nesting an unknown type is: a member of no known
         length leaves the structure without a size, so no variable can resolve as it.
+
+        A shape that resolves is held to the caps a declaration's is
+        (:func:`~ddd.models.dimensions_problem`, :func:`~ddd.models.elements_problem`), over the
+        member alone and not times the variables of the structure, which their own shapes and
+        the leaves bound: ``schema`` at the member's ``dimensions``, and the structure poisoned
+        as for a constant nobody declares. Weighed here, before the leaves are counted, since the
+        count multiplies the member's elements, and a member of three hundred dimensions of the
+        largest count was a number of leaves python refuses to print.
         """
         structure = entry.structure
         if structure is None:
             return
         for position, member in enumerate(structure.members):
+            resolves = True
             for index, dimension in enumerate(member.dimensions):
                 if not isinstance(dimension, str):
                     continue
@@ -1928,9 +1938,21 @@ class _Analysis:
                     )
                 else:
                     continue
+                resolves = False
                 location = entry.location(f"members[{position}].dimensions[{index}]")
                 reported = self._bag.add(check, message, location) is not None
                 self._poisoned_types.setdefault(entry.name, _Cause(check, reported, location))
+            if not resolves:
+                continue
+            named = f"member '{member.name}' of structure '{entry.name}'"
+            problem = dimensions_problem(named, member.dimensions) or elements_problem(
+                named, math.prod(self._numeric_shape(member.dimensions))
+            )
+            if problem is None:
+                continue
+            location = entry.location(f"members[{position}].dimensions")
+            reported = self._bag.add("schema", problem, location) is not None
+            self._poisoned_types.setdefault(entry.name, _Cause("schema", reported, location))
 
     def _check_opaque_members(self, entry: LoadedType) -> None:
         """A member naming an external type is opaque storage, so its ``a2l`` block is refused.
@@ -2458,7 +2480,7 @@ class _Analysis:
         location = ref.location(
             "definition.size" if isinstance(definition, Axis) else "definition.dimensions"
         )
-        problem = dimensions_problem(ref.name, spelled)
+        problem = dimensions_problem(f"'{ref.name}'", spelled)
         if problem is not None:
             self._refuse("schema", problem, location, ref)
             return False
@@ -2477,7 +2499,7 @@ class _Analysis:
                     ref,
                 )
                 return False
-        problem = elements_problem(ref.name, elements)
+        problem = elements_problem(f"'{ref.name}'", elements)
         if problem is not None:
             self._refuse("schema", problem, location, ref)
             return False
@@ -3665,6 +3687,11 @@ class _Analysis:
         declares it: what the a2l's name of a leaf is made of, and so where a finding about a
         part of that name is written. ``scope`` is what those members' ``a2l`` blocks ask for
         everything below them.
+
+        A member nesting a structure that counts no leaf, every member below it opaque, is
+        passed over: it adds nothing at any of its elements, and walking them was the whole cost,
+        since neither leaf cap weighs a structure of none - two such members a level doubled the
+        walk at every level, and arrays of them at three levels were billions of paths.
         """
         structure = entry.structure
         assert structure is not None
@@ -3715,6 +3742,8 @@ class _Analysis:
                 )
                 continue
             assert member.typename is not None  # it names the structure found above
+            if not self._type_leaves[member.typename]:
+                continue
             below = self._scope_below(member, path, len(chain), scope)
             for suffix in _element_paths(self._numeric_shape(member.dimensions)):
                 self._flatten(

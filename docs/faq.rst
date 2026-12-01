@@ -663,10 +663,10 @@ they multiply out to - five places in all:
    * - what
      - at most
      - reported at
-   * - the dimensions of one shape
+   * - the dimensions of one shape, a structure member's as well
      - 64
      - ``dimensions``
-   * - the elements of an array
+   * - the elements of an array, a member's counted over the member alone
      - 10 000 000
      - ``dimensions``, or the ``size`` of an axis
    * - the elements of a map, over its two axes
@@ -692,8 +692,9 @@ narrower still and says so where it matters - ``MATRIX_DIM`` in ASAP2 1.6.1 carr
 and a shape longer than that is ``a2l-unrepresentable``, a warning rather than a refusal.
 
 Past any of the five, the shape is ``schema`` where it is written - ``'Huge' has 10000001
-elements; DDD carries at most 10000000`` - and the declaration is dropped, so the run is one
-finding rather than an expansion nobody waits for. The limits sit well past any array a
+elements; DDD carries at most 10000000`` - and the declaration is dropped, or, past a cap at a
+structure member, the structure is unusable and every declaration naming it dropped, so the run
+is one finding rather than an expansion nobody waits for. The limits sit well past any array a
 description means to state: a shape larger than one of them is usually a constant that
 resolved to the wrong number, and one that is meant needs splitting into objects a
 calibration tool can carry.

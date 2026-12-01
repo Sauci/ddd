@@ -2268,10 +2268,10 @@ class TestSeverityPolicy:
 class TestArraysTooLarge:
     """An array of more elements than the outputs could carry is refused where it is written.
 
-    The dictionary, the a2l and the generated code carry every element: a scalar ``init`` on
-    a billion element array is a billion initialisers to render, which is what ``ddd generate
-    c`` used to sit down and try to do - no output, no finding, no end. The array is refused
-    at its dimensions instead, and the declaration is dropped like any other that cannot
+    The generated code writes one literal per element of an ``init`` a scalar fills: a scalar
+    ``init`` on a billion element array is a billion initialisers to render, which is what
+    ``ddd generate c`` used to sit down and try to do - no output, no finding, no end. The array
+    is refused at its dimensions instead, and the declaration is dropped like any other that cannot
     resolve, so nothing downstream ever sees the shape. A map states no ``dimensions`` of its
     own - its shape is the product of the two axes it is interpolated over, only known once
     both have resolved - so it is weighed then, and refused at its whole declaration instead.

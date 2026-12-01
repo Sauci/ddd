@@ -117,21 +117,22 @@ of a definition that names one (:func:`definition_problem`) is handed this, by w
 project in front of it."""
 
 MAX_ELEMENTS: Final = 10_000_000
-"""How many elements one array holds.
+"""How many elements one array holds, a structure member's as well as a declaration's.
 
-The dictionary, the a2l and the generated code carry every element, so a shape is not a
-number DDD can hold at arm's length: the c backend broadcasts a scalar ``init`` into one
-literal per element, and every element of an array of structures is spread out into leaves of
-its own. An array of a billion is a run that writes no file and reports no finding for as
+A shape is not a number DDD can hold at arm's length, although an array of values is one
+record and one ``MATRIX_DIM`` however long it is: the c backend broadcasts a scalar ``init``
+into one literal per element, and every element of an array of structures is spread out into
+leaves of its own. An array of a billion is a run that writes no file and reports no finding for as
 long as anybody cares to wait, so the shape is refused where it is written instead. The limit
 sits well past any array a description means to state, and already past what a build would
 enjoy - ten million literals is a generated file no compiler is happy with - because a shape
 larger than this is a constant that resolved to the wrong number rather than storage anybody
-planned.
+planned. A member's shape is held to it over the member alone: a variable of its structure is
+weighed by its own shape, and in the leaves it contributes.
 """
 
 MAX_DIMENSIONS: Final = 64
-"""How many dimensions one shape states.
+"""How many dimensions one shape states, a structure member's as well as a declaration's.
 
 Nothing about the storage: sixty-four dimensions of one element each are one element, so
 :data:`MAX_ELEMENTS` never sees them. What the number bounds is the descent - the walks that
@@ -143,24 +144,27 @@ that it carries three.
 """
 
 
-def dimensions_problem(name: str, shape: WrittenShape) -> str | None:
+def dimensions_problem(named: str, shape: WrittenShape) -> str | None:
     """Why a shape states more dimensions than DDD carries, or ``None`` where it does not.
 
     Said of the shape as it is written - a name counts as one dimension, whatever it comes to -
-    so that it is the definition's to say, before anything is known of the project.
+    so that it is the definition's to say, before anything is known of the project. ``named`` is
+    how the sentence names the array: ``'V'`` for a declaration, ``member 'm' of structure 'T'``
+    for a structure member, whose shape is held to the same caps.
     """
     if len(shape) <= MAX_DIMENSIONS:
         return None
-    return f"'{name}' has {len(shape)} dimensions; DDD carries at most {MAX_DIMENSIONS}"
+    return f"{named} has {len(shape)} dimensions; DDD carries at most {MAX_DIMENSIONS}"
 
 
-def elements_problem(name: str, elements: int) -> str | None:
+def elements_problem(named: str, elements: int) -> str | None:
     """Why an array of that many elements is more than DDD carries, or ``None`` where it is
     not: one spelling for a shape the definition spells in numbers and one the analysis has
-    resolved."""
+    resolved, of a declaration or of a member, ``named`` as :func:`dimensions_problem` names
+    it."""
     if elements <= MAX_ELEMENTS:
         return None
-    return f"'{name}' has {elements} elements; DDD carries at most {MAX_ELEMENTS}"
+    return f"{named} has {elements} elements; DDD carries at most {MAX_ELEMENTS}"
 
 
 class ObjectKind(StrEnum):
@@ -1178,10 +1182,11 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     shape = definition.declared_shape
     if shape is None:
         return None
-    problem = dimensions_problem(definition.name, shape)
+    named = f"'{definition.name}'"
+    problem = dimensions_problem(named, shape)
     numbers = [dimension for dimension in shape if isinstance(dimension, int)]
     if problem is None and len(numbers) == len(shape):
-        problem = elements_problem(definition.name, math.prod(numbers))
+        problem = elements_problem(named, math.prod(numbers))
     return problem
 
 

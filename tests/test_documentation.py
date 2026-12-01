@@ -73,6 +73,7 @@ from ddd.models import (
     Component,
     DataObject,
     Datatype,
+    Member,
     ObjectKind,
     ScalarType,
     definition_problem,
@@ -14399,3 +14400,153 @@ class TestEveryHomeOfTheScalarInputRuleSaysIt:
         assert "Refused before the units of the two are compared, so a refused input is one" in (
             check
         )
+
+
+class TestEveryHomeOfTheMemberCapsSaysThem:
+    """Decision 18.1 (5:M16, 18:M1), pinned by claim in each home: a member's shape is held to a
+    declaration's caps over the member alone, and a structure of no leaf is not spread out; the
+    element cap's reason is the one that holds of an array of values."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_3_gives_the_cap_its_reason_and_names_the_member(self) -> None:
+        bullet = self.said(SPEC.split("- `dimensions` is a list of sizes")[1].split("\n- `")[0])
+        assert "an array of values is one A2L record and one `MATRIX_DIM` however long it is" in (
+            bullet
+        )
+        assert "but the generated C writes one literal per element of an `init` a scalar fills" in (
+            bullet
+        )
+        assert (
+            "the dictionary and the A2L carry an entry per member per element of an array of"
+            in (bullet)
+        )
+        assert "because the dictionary, the A2L and the generated code carry every element" not in (
+            bullet
+        )
+        assert "A structure member's shape is held to the same two limits, over the member" in (
+            bullet
+        )
+
+    def test_spec_3_7_holds_the_member_to_the_caps(self) -> None:
+        paragraph = self.said(SPEC.split("A member's shape is held to the limits of a")[1])
+        paragraph = paragraph.split("A member naming an external type is opaque bytes")[0]
+        assert "at most 64 dimensions and 10 000 000 elements, counted over the member alone" in (
+            paragraph
+        )
+        assert "not over the variables of its structure, which their own shapes and the leaves" in (
+            paragraph
+        )
+        assert "A longer or a larger one is `schema` at the member's `dimensions`, whether or" in (
+            paragraph
+        )
+        assert "the structure is unusable, as is every type nesting it, so a declaration" in (
+            paragraph
+        )
+        assert (
+            "A member nesting a structure that has no leaf, every member below it opaque, is"
+            in (paragraph)
+        )
+        assert "not spread out at all: it would add nothing at any of its elements" in paragraph
+
+    def test_the_faq_counts_the_member_in_its_five_places(self) -> None:
+        answer = self.said(PAGES["docs/faq.rst"].split("How large may an array be?")[1])
+        assert "the dimensions of one shape, a structure member's as well" in answer
+        assert "the elements of an array, a member's counted over the member alone" in answer
+        assert "or, past a cap at a structure member, the structure is unusable and every" in (
+            answer
+        )
+
+    def test_the_types_page_holds_the_member_to_the_caps(self) -> None:
+        page = self.said(PAGES["docs/file_formats/types.rst"])
+        assert "A member's own shape is held to the caps of a declaration's - at most 64" in page
+        assert "counted over the member alone and not over the variables of its structure" in page
+        assert "A longer or a larger one is ``schema`` at the member's ``dimensions``, whether" in (
+            page
+        )
+        assert "and the structure is unusable, a declaration naming it dropped as for a chain" in (
+            page
+        )
+        assert "A member nesting a structure that has no leaf, its members opaque all the way" in (
+            page
+        )
+        assert "adds nothing to a variable at any of its elements and is not spread out" in page
+
+    def test_the_variable_page_gives_the_cap_its_reason(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "an array of values is one a2l record and one ``MATRIX_DIM`` however long it is" in (
+            page
+        )
+        assert "but the generated c writes one literal per element of an ``init`` a scalar" in (
+            page
+        )
+        assert "and an array of structures is spread out into an entry per member per element" in (
+            page
+        )
+        assert (
+            "because the dictionary, the a2l and the generated code carry every one of them"
+            not in (page)
+        )
+
+    def test_the_member_s_docstring_says_it(self) -> None:
+        field = self.said(Member.model_fields["dimensions"].description)
+        assert "and the shape is held to a declaration's caps: at most 64 dimensions and" in field
+        assert "counted over the member alone and not over the variables of its structure" in (
+            field
+        )
+        assert "the 10 000 000 element cap is a declaration's and a map's alone" not in field
+
+    def test_the_caps_docstrings_say_it(self) -> None:
+        source = flattened(Path(objects_module.__file__ or "").read_text(encoding="utf-8"))
+        assert '"""How many elements one array holds, a structure member\'s as well as a' in source
+        assert "although an array of values is one record and one ``MATRIX_DIM`` however long" in (
+            source
+        )
+        assert "A member's shape is held to it over the member alone: a variable of its" in source
+        assert "structure is weighed by its own shape, and in the leaves it contributes" in source
+        assert "The dictionary, the a2l and the generated code carry every element" not in source
+        assert '"""How many dimensions one shape states, a structure member\'s as well as a' in (
+            source
+        )
+        named = self.said(objects_module.dimensions_problem.__doc__)
+        assert "``named`` is how the sentence names the array: ``'V'`` for a declaration," in named
+        assert "``member 'm' of structure 'T'`` for a structure member, whose shape is held to" in (
+            named
+        )
+        counted = self.said(objects_module.elements_problem.__doc__)
+        assert "of a declaration or of a member, ``named`` as :func:`dimensions_problem` names" in (
+            counted
+        )
+
+    def test_the_analysis_docstrings_say_it(self) -> None:
+        member = self.said(_Analysis._check_member_dimensions.__doc__)
+        assert "Every constant a member's shape names is declared, and the shape is one DDD" in (
+            member
+        )
+        assert "A shape that resolves is held to the caps a declaration's is" in member
+        assert "over the member alone and not times the variables of the structure, which" in (
+            member
+        )
+        assert "``schema`` at the member's ``dimensions``, and the structure poisoned as for a" in (
+            member
+        )
+        assert "Weighed here, before the leaves are counted, since the count multiplies the" in (
+            member
+        )
+        assert "a member of three hundred dimensions of the largest count was a number of" in (
+            member
+        )
+        walk = self.said(_Analysis._flatten.__doc__)
+        assert (
+            "A member nesting a structure that counts no leaf, every member below it opaque,"
+            in (walk)
+        )
+        assert "is passed over: it adds nothing at any of its elements, and walking them was" in (
+            walk
+        )
+        assert "since neither leaf cap weighs a structure of none - two such members a level" in (
+            walk
+        )
+        assert "and arrays of them at three levels were billions of paths" in walk

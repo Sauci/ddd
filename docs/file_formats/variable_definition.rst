@@ -520,8 +520,10 @@ array dimensions that is empty for a scalar - each an integer of at least 1, or 
 :doc:`declared constant <constants>` of the project, mixed freely, so
 ``[4]`` and ``["PRESSURE_CELLS", 4]`` are both shapes. The ``size`` of an axis follows the
 same rule. An array holds at most 10 000 000 elements, the product of its dimensions, and a
-map the same over its two axes, because the dictionary, the a2l and the generated code carry
-every one of them; a larger one is ``schema`` - at ``dimensions``, at an axis's ``size``, or
+map the same over its two axes: an array of values is one a2l record and one ``MATRIX_DIM``
+however long it is, but the generated c writes one literal per element of an ``init`` a scalar
+fills, and an array of structures is spread out into an entry per member per element; a larger
+one is ``schema`` - at ``dimensions``, at an axis's ``size``, or
 at the whole declaration for a map, which writes neither - and the declaration is dropped. A
 shape states at most 64 dimensions, a cap on the list rather than on its product, because the
 walks that expand a shape descend once per dimension; a longer one is ``schema`` at

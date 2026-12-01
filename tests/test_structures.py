@@ -763,6 +763,242 @@ class TestTooManyLeaves:
         assert not dictionary.instances
 
 
+class TestAMembersShapeIsCappedAsADeclarationsIs:
+    """Decision 18.1 (5:M16, 18:M1): a member's shape is held to the caps a declaration's is.
+
+    At most 64 dimensions and 10 000 000 elements, counted over the member alone and not over
+    the variables of its structure, and refused where the shape is written: ``schema`` at the
+    member's ``dimensions``, the structure unusable, so a declaration naming it is dropped. A
+    member of 300 dimensions of the largest count ended the run in python's refusal to print a
+    number of more than 4300 digits, the leaves the structure would contribute.
+    """
+
+    def files(self, *members: dict[str, Any], declared: bool = True) -> dict[str, Any]:
+        """``Big_t`` of these members, and a variable of it where ``declared``, else of a
+        datatype."""
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(
+                {"type": "external", "name": "Ext_t", "header": "ext.h"},
+                struct_type("Big_t", *members),
+            ),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "V", typename="Big_t") if declared else declare("local", "Other"),
+            ),
+        }
+
+    def test_a_member_of_more_elements_than_an_array_holds_is_refused(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[4000, 4000]))
+        )
+        assert checks(bag) == ["schema"]
+        assert messages(bag).splitlines() == [
+            f"{tree / 'types.ddd.json'}#types[1].members[0].dimensions: error[schema]: member 'm' "
+            "of structure 'Big_t' has 16000000 elements; DDD carries at most 10000000"
+        ]
+        assert dictionary is not None
+        assert not dictionary.instances
+
+    def test_a_member_at_the_element_cap_is_kept(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[2500, 4000]))
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.shape for leaf in dictionary.leaves] == [(2500, 4000)]
+
+    def test_a_member_of_more_dimensions_than_a_shape_states_is_refused(self, tree: Path) -> None:
+        """Before, the a2l's note on three dimensions was all it met, a warning."""
+        _, bag = run_analysis(tree, self.files(value_member("m", "uint8", dimensions=[1] * 65)))
+        assert checks(bag) == ["schema"]
+        assert (
+            "types.ddd.json#types[1].members[0].dimensions: error[schema]: member 'm' of structure "
+            "'Big_t' has 65 dimensions; DDD carries at most 64"
+        ) in messages(bag)
+
+    def test_a_member_at_the_dimension_cap_is_kept(self, tree: Path) -> None:
+        """Sixty-four of them, one element: the a2l says what it says past three, as for a
+        declaration."""
+        dictionary, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[1] * 64))
+        )
+        assert checks(bag) == ["a2l-unrepresentable"]
+        assert dictionary is not None
+        assert [leaf.shape for leaf in dictionary.leaves] == [(1,) * 64]
+
+    def test_three_hundred_dimensions_of_the_largest_count_end_at_the_cap(self, tree: Path) -> None:
+        """Over a structure of one leaf: the leaves were counted, and their number could not be
+        said, before the member's shape was weighed at all."""
+        _, bag = run_analysis(
+            tree,
+            {
+                **self.files(nest("m", "Leaf_t") | {"dimensions": [2**64 - 1] * 300}),
+                "types.ddd.json": types(
+                    struct_type("Leaf_t", value_member("v", "uint8")),
+                    struct_type("Big_t", nest("m", "Leaf_t") | {"dimensions": [2**64 - 1] * 300}),
+                ),
+            },
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'm' of structure 'Big_t' has 300 dimensions; DDD carries at most 64" in (
+            messages(bag)
+        )
+
+    def test_a_shape_naming_constants_is_weighed_as_they_resolve(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                **self.files(value_member("m", "uint8", dimensions=["ROWS", "COLS"])),
+                "project.ddd.json": project(
+                    "P", "constants.ddd.json", "types.ddd.json", "a.ddd.json"
+                ),
+                "constants.ddd.json": {
+                    "constants": [{"name": "ROWS", "value": 4000}, {"name": "COLS", "value": 4000}]
+                },
+            },
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'm' of structure 'Big_t' has 16000000 elements" in messages(bag)
+        assert dictionary is not None
+        assert not dictionary.instances
+
+    def test_a_shape_naming_a_constant_nobody_declares_is_not_weighed(self, tree: Path) -> None:
+        """The constant is the finding, as on a declaration: a shape of no known size."""
+        _, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=["NOPE", *[4000] * 65]))
+        )
+        assert checks(bag) == ["unknown-constant"]
+
+    def test_the_member_s_own_shape_is_weighed_not_times_its_instances(self, tree: Path) -> None:
+        """Three thousand variables' worth of a nine million element member: each is one leaf, and
+        within the cap, as a declaration of nine million is."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                **self.files(value_member("m", "uint8", dimensions=[3000, 3000])),
+                "a.ddd.json": component(
+                    "A", declare("local", "V", typename="Big_t", dimensions=[3000])
+                ),
+            },
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert len(dictionary.leaves) == 3000
+
+    def test_the_structure_is_refused_whether_or_not_a_variable_names_it(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[1] * 65), declared=False)
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'm' of structure 'Big_t' has 65 dimensions" in messages(bag)
+
+    def test_an_opaque_member_is_held_to_the_caps_as_well(self, tree: Path) -> None:
+        """Opaque storage still has a shape, written where the member is."""
+        _, bag = run_analysis(
+            tree, self.files(nest("held", "Ext_t") | {"dimensions": [4000, 4000]})
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'held' of structure 'Big_t' has 16000000 elements" in messages(bag)
+
+    def test_a_structure_nesting_the_refused_one_goes_with_it(self, tree: Path) -> None:
+        """One mistake, one finding: the type over it is unusable for the same reason."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                **self.files(value_member("m", "uint8", dimensions=[4000, 4000])),
+                "types.ddd.json": types(
+                    struct_type("Big_t", value_member("m", "uint8", dimensions=[4000, 4000])),
+                    struct_type("Wrap_t", nest("held", "Big_t")),
+                ),
+                "a.ddd.json": component("A", declare("local", "W", typename="Wrap_t")),
+            },
+        )
+        assert checks(bag) == ["schema"]
+        assert dictionary is not None
+        assert not dictionary.instances
+
+
+class TestAStructureOfNoLeafIsNotSpreadOut:
+    """18:M1. A structure whose members are opaque all the way down counts no leaf, so neither
+    leaf cap sees it, and spreading a variable of it out walked every element of every level of
+    it all the same, for nothing: a ladder of two such members a rung doubled the walk at every
+    rung, and arrays of three thousand at three levels never returned. A member nesting a
+    structure of no leaf is passed over now."""
+
+    @staticmethod
+    def ladder(rungs: int) -> list[dict[str, Any]]:
+        """``R{i}_t`` nests ``R{i+1}_t`` twice; the last rung's two members are external."""
+        entries: list[dict[str, Any]] = [{"type": "external", "name": "Ext_t", "header": "ext.h"}]
+        for index in range(rungs):
+            below = f"R{index + 1}_t" if index + 1 < rungs else "Ext_t"
+            entries.append(struct_type(f"R{index}_t", nest("a", below), nest("b", below)))
+        return entries
+
+    def files(self, entries: list[dict[str, Any]], typename: str) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(*entries),
+            "a.ddd.json": component("A", declare("local", "V", typename=typename)),
+        }
+
+    def test_the_walk_stops_at_the_variable(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Twelve rungs: once for the variable's own structure, where the walk was 8191 visits."""
+        from ddd.analysis import _Analysis
+
+        walked: list[str] = []
+        flatten = _Analysis._flatten
+
+        def counted(self: Any, instance: Any, entry: Any, path: str, *rest: Any) -> None:
+            walked.append(path)
+            flatten(self, instance, entry, path, *rest)
+
+        monkeypatch.setattr(_Analysis, "_flatten", counted)
+        dictionary, bag = run_analysis(tree, self.files(self.ladder(12), "R0_t"))
+        assert checks(bag) == []
+        assert walked == ["V"]
+        assert dictionary is not None
+        assert [instance.name for instance in dictionary.instances] == ["V"]
+        assert not dictionary.leaves
+
+    def test_a_ladder_of_forty_rungs_is_answered(self, tree: Path) -> None:
+        """Forty rungs of the ladder the leaf cap answers in a fraction of a second over a value,
+        here over an external type, whose walk doubled per rung and did not return."""
+        dictionary, bag = run_analysis(tree, self.files(self.ladder(40), "R0_t"))
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert not dictionary.leaves
+
+    def test_arrays_of_it_are_not_spread_out(self, tree: Path) -> None:
+        """Three levels of three thousand over a structure holding an external type alone."""
+        entries = [
+            {"type": "external", "name": "Ext_t", "header": "ext.h"},
+            struct_type("Inner_t", nest("e", "Ext_t")),
+            struct_type("Mid_t", nest("i", "Inner_t") | {"dimensions": [3000]}),
+            struct_type("Outer_t", nest("m", "Mid_t") | {"dimensions": [3000]}),
+            struct_type("Top_t", nest("o", "Outer_t") | {"dimensions": [3000]}),
+        ]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t"))
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [instance.name for instance in dictionary.instances] == ["V"]
+        assert not dictionary.leaves
+
+    def test_a_leaf_beside_it_is_still_reached(self, tree: Path) -> None:
+        """Only what counts no leaf is passed over: the value beside it is a leaf, as ever."""
+        entries = [
+            {"type": "external", "name": "Ext_t", "header": "ext.h"},
+            struct_type("Inner_t", nest("e", "Ext_t")),
+            struct_type("Top_t", nest("o", "Inner_t") | {"dimensions": [3000]}, value_member("v")),
+        ]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t"))
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == ["V.v"]
+
+
 class TestInfiniteDerivedLimits:
     """A datatype and conversion pair whose derived limits are not finite is refused.
 

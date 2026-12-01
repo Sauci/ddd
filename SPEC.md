@@ -824,7 +824,8 @@ beside a measurement: the example templates define calibration data `const` and 
 without it, and gcc and clang refuse a `const` and a writable object in one section, a section
 type conflict. So a calibration object placed in a `read-write` section that also holds a
 measurement is `section-access` too, at its `section`, naming that measurement; a project
-whose templates spell the qualifier otherwise relaxes the check. An object whose
+whose templates spell the qualifier otherwise relaxes the check. A reader's `section`, which
+`consumer-storage` refuses, places nothing, so it is not weighed in the pair. An object whose
 datatype needs stricter alignment than its section guarantees is `section-alignment`. The
 need of a base datatype is its size in bytes, `boolean` counting one; an array needs what
 its element needs; a structure the strictest of its members, nested structures included. A

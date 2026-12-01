@@ -411,7 +411,8 @@ or an a2l file that does not do what the description says - or that does not com
        a writable object in one section, a section type conflict, so a calibration object in
        a ``read-write`` section that also holds a measurement is reported at its ``section``,
        with a note at the measurement's. A project whose templates spell the qualifier
-       otherwise relaxes it.
+       otherwise relaxes it. A reader's ``section``, refused as ``consumer-storage``, places
+       nothing and is not weighed in the pair.
    * - ``raster-kind``
      - error
      - a raster is stated on a calibration object (see the

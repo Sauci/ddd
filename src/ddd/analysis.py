@@ -1370,7 +1370,9 @@ class _Analysis:
         file. So each calibration object placed beside a measurement is ``section-access``, at
         its ``section``, naming the measurement there that is first by name, so that the order
         the files are read in decides nothing, with a note at its placement. A project whose
-        templates spell the qualifier otherwise relaxes the check.
+        templates spell the qualifier otherwise relaxes the check. A reader's ``section`` places
+        nothing - ``consumer-storage`` refuses the claim, and the object lies where its producer
+        puts it - so it is not weighed in the pair.
         """
         declared = {entry.section: entry.declared for entry in self._workspace.sections}
         measured: dict[str, dict[str, Location]] = defaultdict(dict)
@@ -1400,12 +1402,13 @@ class _Analysis:
                         f"but '{named}' is read-only",
                         where,
                     )
-                elif definition.kind is ObjectKind.MEASUREMENT:
-                    measured[named].setdefault(definition.name, where)
-                else:
-                    # Weighed below against the measurements of its section, which hold only
-                    # those of a read-write one: a read-only section is calibration data's.
-                    calibrated.append((definition.name, named, where))
+                elif declaration.scope is not Scope.INPUT:
+                    # Weighed below, the measurements of a read-write section against its
+                    # calibration data: a read-only section is calibration data's.
+                    if definition.kind is ObjectKind.MEASUREMENT:
+                        measured[named].setdefault(definition.name, where)
+                    else:
+                        calibrated.append((definition.name, named, where))
                 needed = self._alignment_of(definition)
                 if needed is not None and needed > entry.alignment:
                     self._bag.add(

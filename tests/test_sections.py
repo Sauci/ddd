@@ -512,13 +512,19 @@ class TestCalibrationDataBesideAMeasurement:
         assert rendered.count("also holds the measurement 'Alpha'") == 2
         assert rendered.count("interface[2].definition.section: the measurement is placed") == 2
 
-    def test_the_note_is_at_the_first_placement_of_the_measurement(self, tree: Path) -> None:
-        """A reader restating the writer's ``section`` is ``consumer-storage``; the note stays at
-        the first placement read, the writer's here."""
+    @pytest.mark.parametrize("first", ["a.ddd.json", "b.ddd.json"])
+    def test_the_note_is_at_the_writer_s_placement_whichever_file_is_read_first(
+        self, tree: Path, first: str
+    ) -> None:
+        """A reader restating the writer's ``section`` is ``consumer-storage``, a claim that places
+        nothing: the note is at the writer's placement, whichever of the two is read first."""
+        files = (
+            ["a.ddd.json", "b.ddd.json"] if first == "a.ddd.json" else ["b.ddd.json", "a.ddd.json"]
+        )
         _, bag = run_analysis(
             tree,
             {
-                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "project.ddd.json": project("P", "sections.ddd.json", *files),
                 "sections.ddd.json": sections(self.RAM),
                 "a.ddd.json": component(
                     "A",
@@ -529,6 +535,74 @@ class TestCalibrationDataBesideAMeasurement:
             },
         )
         assert sorted(checks(bag)) == ["consumer-storage", "section-access"]
+        rendered = messages(bag)
+        assert "a.ddd.json#component.interface[0].definition.section: the measurement" in rendered
+        assert "b.ddd.json#component.interface[0].definition.section: the measurement" not in (
+            rendered
+        )
+
+    def test_a_reader_s_claim_alone_places_nothing(self, tree: Path) -> None:
+        """The writer places its measurement nowhere and a reader states ``.ram`` for it: the
+        claim is ``consumer-storage``, the object is not in ``.ram``, and the parameter there is
+        alone in it - the generated c holds no conflict to refuse."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "sections.ddd.json": sections(self.RAM),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Count"),
+                    declare("local", "Learned", kind="parameter", init=1, section=".ram"),
+                ),
+                "b.ddd.json": component("B", declare("input", "Count", section=".ram")),
+            },
+        )
+        assert checks(bag) == ["consumer-storage"]
+
+    def test_a_reader_restating_a_parameter_s_section_is_not_filed_again(self, tree: Path) -> None:
+        """The parameter's writer places it beside a measurement, and its reader restates the
+        claim: one ``section-access``, at the writer's, and the reader's ``consumer-storage``."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "sections.ddd.json": sections(self.RAM),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Count", section=".ram"),
+                    declare("output", "Learned", kind="parameter", init=1, section=".ram"),
+                ),
+                "b.ddd.json": component(
+                    "B", declare("input", "Learned", kind="parameter", section=".ram")
+                ),
+            },
+        )
+        assert sorted(checks(bag)) == ["consumer-storage", "section-access"]
+        assert "a.ddd.json#component.interface[1].definition.section: error[section-access]" in (
+            messages(bag)
+        )
+
+    def test_two_writers_of_one_measurement_are_noted_at_the_first_read(self, tree: Path) -> None:
+        """Two producers of one object are ``multiple-producers``; the note goes to the placement
+        read first, a measurement being noted once."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P", "sections.ddd.json", "a.ddd.json", "b.ddd.json", "c.ddd.json"
+                ),
+                "sections.ddd.json": sections(self.RAM),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Count", section=".ram"),
+                    declare("local", "Learned", kind="parameter", init=1, section=".ram"),
+                ),
+                "b.ddd.json": component("B", declare("output", "Count", section=".ram")),
+                "c.ddd.json": component("C", declare("input", "Count")),
+            },
+        )
+        assert sorted(checks(bag)) == ["multiple-producers", "section-access"]
         rendered = messages(bag)
         assert "a.ddd.json#component.interface[0].definition.section: the measurement" in rendered
         assert "b.ddd.json#component.interface[0].definition.section: the measurement" not in (

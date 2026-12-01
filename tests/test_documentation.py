@@ -14235,6 +14235,25 @@ class TestEveryHomeOfTheSharedSectionRuleSaysIt:
         assert "is reported at its ``section``, with a note at the measurement's" in row
         assert "A project whose templates spell the qualifier otherwise relaxes it." in row
 
+    def test_every_home_says_a_reader_s_claim_places_nothing(self) -> None:
+        placement = self.said(SPEC.split("Two checks tie placement")[1].split("\n\n")[0])
+        assert "A reader's `section`, which `consumer-storage` refuses, places nothing, so it" in (
+            placement
+        )
+        assert "is not weighed in the pair" in placement
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``section-access``")[1].split("\n   * - ")[0])
+        assert "A reader's ``section``, refused as ``consumer-storage``, places nothing and is" in (
+            row
+        )
+        assert "not weighed in the pair." in row
+        check = self.said(_Analysis._check_sections.__doc__)
+        assert "A reader's ``section`` places nothing - ``consumer-storage`` refuses the claim" in (
+            check
+        )
+        assert "and the object lies where its producer puts it - so it is not weighed in the" in (
+            check
+        )
+
     def test_the_readme_row_and_the_registry_say_it(self) -> None:
         (row,) = [line for line in README.splitlines() if line.startswith("| error | `section-a")]
         shares = (

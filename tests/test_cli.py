@@ -7926,6 +7926,40 @@ class TestALineToAClosedStderr:
         assert capsys.readouterr().out == ""
 
 
+class TestALineWhoseMessageCannotBeRead:
+    """An exception's message is what its own ``__str__`` answers, and an exception class of a
+    plugin's may have one that raises. Read where the clause built its line, outside the guard that
+    prints it, the message raised out of ``main``, which ended in a traceback at 1, the code of
+    findings. Each clause that says an exception's message now says, beside the type, what reading
+    it raised, and ends at its own code (19:M3)."""
+
+    UNREADABLE: ClassVar[str] = "Unreadable: <its message raised LookupError>"
+    """What a line says of the exception below in place of its message."""
+
+    CLAUSES: ClassVar[dict[str, tuple[type[Exception], str]]] = {
+        "an unknown check": (UnknownCheckError, f"ddd: {UNREADABLE}"),
+        "an OSError": (OSError, f"ddd: {UNREADABLE}"),
+        "a ValueError": (ValueError, f"ddd: {UNREADABLE}"),
+        "the last resort": (RuntimeError, f"ddd: unexpected {UNREADABLE}"),
+    }
+    """Each clause whose line says an exception's message, by the class it catches, and the line
+    it says of one whose message cannot be read."""
+
+    @pytest.mark.parametrize("clause", sorted(CLAUSES))
+    def test_the_line_names_the_type_and_the_code_stays(
+        self, clause: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        caught, said = self.CLAUSES[clause]
+
+        class Unreadable(caught):
+            def __str__(self) -> str:
+                raise LookupError("no message today")
+
+        TestTheLastResort._raising(monkeypatch, Unreadable())
+        assert main(["schema", "component"]) == EXIT_USAGE
+        assert capsys.readouterr().err == f"{said}\n"
+
+
 class TestAClausesLineIsOneLine:
     """The line a clause of ``main`` ends a run with is one line, whatever its message holds: a
     control character in it is written as the text report writes one, ``\\xNN`` (19:M3). The last

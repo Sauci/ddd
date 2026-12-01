@@ -399,10 +399,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         except UnknownCheckError as error:
             # UnknownCheckError is a ValueError, listed first only to keep its own wording apart
             # from the clause below; being one, `_reported_on_failure` already covers it too.
-            _say(f"ddd: {error}")
+            _say(_line_about(error))
             return EXIT_USAGE
         except (OSError, ValueError) as error:
-            _say(f"ddd: {error}")
+            _say(_line_about(error))
             return EXIT_USAGE
         except Exception as error:
             # Last, so that every clause above keeps what it names: the interrupt, the closed
@@ -412,8 +412,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # exit code 1 of a traceback reads as. One line naming the type, so that a caller
             # can tell it from a usage error, and its traceback after it under DDD_TRACEBACK
             # alone; a stderr that cannot take them gives both up (`_to_stderr`).
-            detail = str(error)
-            _say(f"ddd: unexpected {type(error).__name__}" + (f": {detail}" if detail else ""))
+            _say(_line_about(error, unexpected=True))
             _print_tracebacks(error)
             # A plugin's failure the run held, and this traceback has just printed as part of its
             # chain - raised while the run reported it, say - is not printed a second time below.
@@ -424,6 +423,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Each after the line or the finding that reported it: the run's own report, and the
             # line of a clause above, are printed by now.
             _print_tracebacks(*failures)
+
+
+def _line_about(error: BaseException, *, unexpected: bool = False) -> str:
+    """The line a clause of :func:`main` ends a run with for ``error``: ``ddd:`` and its message,
+    or, from the last resort, ``ddd: unexpected``, its type, and its message where it has one.
+
+    The message is what the exception's own ``__str__`` answers, and an exception class of a
+    plugin's may have one that raises: read in the clause, outside the guard :func:`_say` prints
+    under, it raised out of :func:`main`, which ended in a traceback at 1, the code of findings.
+    Such a message is said by what reading it raised, beside the type it belongs to, so the line
+    is said and the clause keeps its code.
+    """
+    kind = type(error).__name__
+    try:
+        message = str(error)
+    except Exception as failure:
+        message = f"{kind}: <its message raised {type(failure).__name__}>"
+        return f"ddd: unexpected {message}" if unexpected else f"ddd: {message}"
+    if not unexpected:
+        return f"ddd: {message}"
+    return f"ddd: unexpected {kind}: {message}" if message else f"ddd: unexpected {kind}"
 
 
 def _say(line: str) -> None:

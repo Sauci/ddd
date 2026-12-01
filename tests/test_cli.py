@@ -6,6 +6,7 @@ import argparse
 import codecs
 import errno
 import functools
+import io
 import json
 import os
 import re
@@ -7516,3 +7517,126 @@ class TestAPrintThatFailsKeepsTheFindings:
         monkeypatch.setattr("sys.stdout", TestAClosedPipe._Closed())
         assert main(arguments) == self.COMMANDS[command][2]
         assert capsys.readouterr().err == ""
+
+
+class TestTheStandardStreams:
+    """What ``main`` makes of the two standard streams before it reads the command line.
+
+    stdout ends each line with a line feed alone on every system (decision 9.5): on Windows a
+    carriage return came before each, so a shell reading ``ddd sources`` line by line met every
+    path with a ``\\r`` on its end, and ``ddd dump > d.json`` wrote other bytes than ``ddd dump
+    -o d.json`` (9:M13). stderr writes what it cannot encode as its escape: turned to utf-8 it
+    turned strict too, so a finding quoting a lone surrogate ended the run at 2, a codec error in
+    place of the finding (17:M3), and a usage error quoting one escaped ``main`` (19:M12).
+
+    Each stream here is a ``TextIOWrapper``, as python's own are, in a code page: the one ending
+    its lines with ``\\r\\n`` is Windows' stdout, on every leg.
+    """
+
+    @staticmethod
+    def _handed(errors: str = "strict", newline: str | None = "\r\n") -> io.TextIOWrapper:
+        """A standard stream as Windows hands a redirected one over: in its code page, and each
+        line ended with a carriage return and a line feed."""
+        return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors=errors, newline=newline)
+
+    @staticmethod
+    def _written(stream: io.TextIOWrapper) -> bytes:
+        stream.flush()
+        buffer = stream.buffer
+        assert isinstance(buffer, io.BytesIO)
+        return buffer.getvalue()
+
+    def test_stdout_ends_each_line_with_a_line_feed_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stdout = self._handed()
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["sources", str(DEMO)]) == EXIT_OK
+        written = self._written(stdout)
+        assert len(written.splitlines()) > 1
+        assert written.endswith(b".ddd.json\n")
+        assert b"\r" not in written
+
+    def test_a_dump_to_stdout_is_the_file_dump_o_writes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``ddd dump p > d.json`` archives the bytes ``ddd dump p -o d.json`` writes."""
+        target = tmp_path / "d.json"
+        assert main(["dump", str(DEMO), "-o", str(target)]) == EXIT_OK
+        stdout = self._handed()
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["dump", str(DEMO)]) == EXIT_OK
+        assert self._written(stdout) == target.read_bytes()
+
+    def test_stdout_keeps_the_errors_it_was_handed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """What stdout cannot encode stays python's to decide, as it decided it for the system:
+        what stdout carries is read by a program, which would take an escape for the text."""
+        stdout = self._handed(errors="surrogateescape")
+        monkeypatch.setattr("sys.stdout", stdout)
+        assert main(["schema", "component"]) == EXIT_OK
+        assert (stdout.encoding, stdout.errors) == ("utf-8", "surrogateescape")
+
+    def test_a_finding_quoting_a_lone_surrogate_is_reported_with_its_escape(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An include naming one is the most ordinary such finding: the run reports it and ends
+        at 1, where it ended at 2 on a codec error, and said nothing of the include."""
+        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
+        stderr = self._handed(errors="backslashreplace", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert "#project.includes[0]: error[file-not-found]: " in said[0]
+        assert "\\ud800.ddd.json" in said[0]
+        assert said[1:] == ["1 error"]
+
+    def test_a_usage_error_quoting_a_lone_surrogate_is_said_with_its_escape(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A byte the system's encoding cannot decode reaches ``sys.argv`` as one, on Linux, and a
+        usage error says what was typed."""
+        stderr = self._handed(errors="backslashreplace", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(DEMO), "-W", "\udcff=ignore"]) == EXIT_USAGE
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert said == ["ddd: unknown check '\\udcff'"]
+
+    def test_what_argparse_refuses_is_said_with_its_escape(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """argparse prints its own refusal of a command line, before any command runs."""
+        stderr = self._handed(errors="backslashreplace", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        with pytest.raises(SystemExit) as refused:
+            main(["checks", "\udcff"])
+        assert refused.value.code == EXIT_USAGE
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert said[-1] == "ddd: error: unrecognized arguments: \\udcff"
+
+
+class TestTheStandardStreamsInAProcessOfTheirOwn:
+    """What only a process of its own shows: the streams python made for the system it runs on,
+    and a command line that reached ``sys.argv`` as the system handed it over."""
+
+    @staticmethod
+    def _ran(*arguments: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            [sys.executable, "-m", "ddd", *arguments],
+            capture_output=True,
+            cwd=EXAMPLES.parent,
+            env=_from_these_sources(),
+            check=False,
+        )
+
+    @pytest.mark.parametrize("command", ["sources", "dump"])
+    def test_stdout_ends_each_line_with_a_line_feed_alone(self, command: str) -> None:
+        ran = self._ran(command, str(DEMO))
+        assert ran.returncode == EXIT_OK, ran.stderr
+        assert ran.stdout.endswith(b"\n")
+        assert b"\r" not in ran.stdout
+
+    def test_a_lone_surrogate_on_the_command_line_is_said_with_its_escape(self) -> None:
+        """It ended at 1, the codec error lost with the stderr it was printed to."""
+        ran = self._ran("check", str(DEMO), "-W", "\udcff=ignore")
+        said = ran.stderr.splitlines()
+        assert (ran.returncode, said) == (EXIT_USAGE, [b"ddd: unknown check '\\udcff'"])

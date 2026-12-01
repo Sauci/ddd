@@ -13086,3 +13086,35 @@ class TestARunWhoseRecordIsInPlaceIsSaidWhole:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestWhatTheStandardStreamsCarryIsSaid:
+    """Both standard streams carry utf-8; standard output ends each line with a line feed alone on
+    every system (decision 9.5, 9:M13), and standard error writes what it cannot encode as its
+    escape (17:M3, 19:M12): the specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Both streams carry UTF-8 on every system, and standard output ends each line with a "
+            "line feed alone, on Windows as well, so that a listing read line by line carries no "
+            "carriage return and `ddd dump > d.json` writes the bytes `ddd dump -o d.json` writes.",
+            "Standard error writes a character it cannot encode as its escape, `\\ud800` for a "
+            "lone surrogate, so that a finding or a refusal of the command line quoting one is "
+            "still said.",
+        ),
+        "docs/command_line_interface.rst": (
+            "Both streams carry UTF-8 on every system. Standard output ends every line with a line "
+            "feed alone, on Windows as well, so that ``ddd sources`` read line by line in a shell "
+            "gives paths with no carriage return on their end, and ``ddd dump project.ddd.json > "
+            "baseline.json`` writes the very bytes ``-o baseline.json`` writes.",
+            "Standard error writes a character it cannot encode as its escape - ``\\ud800`` for a "
+            "lone surrogate - so that a finding or a refusal of the command line quoting one is "
+            "still reported.",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_the_streams_carry(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"

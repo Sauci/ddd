@@ -2813,7 +2813,12 @@ alone in both formats; given `-o`, stdout stays empty and the report on stderr a
 written under the same `generated` key, as `generate`'s does. What a command prints to
 stdout is flushed before its findings reach stderr, so that a run redirecting both into one
 file shows its listing, its dictionary or its source list ahead of the findings about it
-rather than behind them. The exit code distinguishes clean runs (0),
+rather than behind them. Both streams carry UTF-8 on every system, and standard output ends
+each line with a line feed alone, on Windows as well, so that a listing read line by line
+carries no carriage return and `ddd dump > d.json` writes the bytes `ddd dump -o d.json`
+writes. Standard error writes a character it cannot encode as its escape, `\ud800` for a lone
+surrogate, so that a finding or a refusal of the command line quoting one is still said. The
+exit code distinguishes clean runs (0),
 findings (1), usage
 errors (2) and a run stopped by the user (130, the code a shell reports for a command killed
 by SIGINT: an interrupt ends the run with `ddd: interrupted` on stderr rather than with a

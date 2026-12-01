@@ -112,18 +112,50 @@ def cmake_module_directory() -> Path | None:
     return next((path for path in candidates if (path / "Ddd.cmake").is_file()), None)
 
 
-def _write_utf8(stream: Any) -> None:
+def _write_utf8(stream: Any, *, errors: str | None = None, newline: str | None = None) -> None:
     """Make a stream carry utf-8, whatever the console happens to be set to.
 
     A description may hold any unit or any language, and on Windows a redirected stdout
     defaults to the ANSI codepage: a degree sign in a unit would end the run with a codec
     error instead of a listing. The generated files are utf-8 too, so this only makes the
     terminal agree with them.
+
+    ``errors`` says what becomes of a character the stream cannot encode, a lone surrogate the
+    one utf-8 cannot, and ``None`` keeps the stream's own: a change of encoding alone resets it
+    to ``strict``. ``newline`` says how a line ends; ``None`` keeps that as it was too.
     """
     reconfigure = getattr(stream, "reconfigure", None)
-    if reconfigure is not None:
-        with contextlib.suppress(OSError, ValueError):
-            reconfigure(encoding="utf-8")
+    if reconfigure is None:
+        return
+    settings = {"encoding": "utf-8", "errors": errors or getattr(stream, "errors", None)}
+    if newline is not None:
+        settings["newline"] = newline
+    with contextlib.suppress(OSError, ValueError):
+        reconfigure(**settings)
+
+
+def _settle_the_streams() -> None:
+    """Both standard streams as a run writes them: utf-8, stdout ending each line with a line
+    feed alone, and stderr writing what it cannot encode as its escape.
+
+    stdout ends a line with a line feed on every system (decision 9.5), as every file DDD writes
+    does: on Windows each line it printed ended with a carriage return as well, so a shell
+    reading ``ddd sources`` line by line met every path with a ``\\r`` on its end, and ``ddd
+    dump > d.json`` wrote other bytes than ``ddd dump -o d.json``. What it cannot encode stays
+    as python decided for the system: what stdout carries - a json document, the dictionary, a
+    listing - is read by a program, which would take an escape for the text itself, so a print
+    that cannot be encoded fails, and the run says so after its findings.
+
+    stderr writes a character it cannot encode as its escape, ``\\ud800``, as python's own
+    stderr always does. Turned to utf-8 it turned strict as well, so a finding quoting a lone
+    surrogate - a unit, an include, a key spelled with one - ended the run at 2 on a codec error
+    in place of the finding, and a usage error quoting one escaped :func:`main` altogether.
+    Settled before the command line is read: argparse prints its own refusals, and what it
+    refuses is what was typed, which on Linux holds a lone surrogate for each byte the system's
+    encoding could not decode.
+    """
+    _write_utf8(sys.stdout, newline="\n")
+    _write_utf8(sys.stderr, errors="backslashreplace")
 
 
 class _Watched:
@@ -302,8 +334,7 @@ def _as_typed(path: Path) -> Path:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point of the ``ddd`` command; returns the process exit code."""
-    _write_utf8(sys.stdout)
-    _write_utf8(sys.stderr)
+    _settle_the_streams()
     arguments = list(sys.argv[1:] if argv is None else argv)
     parser = _build_parser(_plugin_artefact(arguments))
     _VERDICT.set(EXIT_OK)

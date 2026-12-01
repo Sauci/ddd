@@ -20,7 +20,12 @@ what a command actually produces (a listing, the dumped dictionary, a json schem
 of source files) goes to standard output. The two never mix, so
 nothing has to be filtered out of a redirection: ``ddd dump project.ddd.json >
 baseline.json`` archives the dictionary and nothing else, even on a run that had something to
-say about it.
+say about it. Both streams carry UTF-8 on every system. Standard output ends every line with a
+line feed alone, on Windows as well, so that ``ddd sources`` read line by line in a shell gives
+paths with no carriage return on their end, and ``ddd dump project.ddd.json > baseline.json``
+writes the very bytes ``-o baseline.json`` writes. Standard error writes a character it cannot
+encode as its escape - ``\ud800`` for a lone surrogate - so that a finding or a refusal of the
+command line quoting one is still reported.
 
 For a job that files findings rather than reads them, nine commands understand
 ``--format json``: ``check``, ``compare``, ``generate``, ``list``, ``dump``, ``sources``,

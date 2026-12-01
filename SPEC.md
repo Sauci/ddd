@@ -1011,8 +1011,8 @@ counted over the member alone and not over the variables of its structure, which
 shapes and the leaves bound. A longer or a larger one is `schema` at the member's
 `dimensions`, whether or not anything declares a variable of the structure, and the structure
 is unusable, as is every type nesting it, so a declaration naming any of them is dropped. A
-member nesting a structure that has no leaf, every member below it opaque, is not spread out
-at all: it would add nothing at any of its elements.
+structure that has no leaf, every member below it opaque, is not spread out at all, whether a
+member nests it or a declaration names it: it would add nothing at any of its elements.
 
 A member naming an external type is opaque bytes: it **must not** state `unit`,
 `conversion`, `limits` or an `a2l` block (`schema`), because DDD does not check meaning it

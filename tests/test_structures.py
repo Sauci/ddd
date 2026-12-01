@@ -693,7 +693,7 @@ class TestTooManyLeaves:
     def test_a_structure_with_no_leaves_of_its_own_is_still_capped_by_its_elements(
         self, tree: Path
     ) -> None:
-        """Every member opaque: no leaf to count, and one element path each all the same.
+        """Every member opaque: no leaf to count, and no element spread out.
 
         The leaf cap says nothing about an array of these - it contributes none - so the cap
         that answers is the one every array has.
@@ -923,8 +923,8 @@ class TestAStructureOfNoLeafIsNotSpreadOut:
     """18:M1. A structure whose members are opaque all the way down counts no leaf, so neither
     leaf cap sees it, and spreading a variable of it out walked every element of every level of
     it all the same, for nothing: a ladder of two such members a rung doubled the walk at every
-    rung, and arrays of three thousand at three levels never returned. A member nesting a
-    structure of no leaf is passed over now."""
+    rung, and arrays of three thousand at three levels never returned. Such a structure is not
+    spread out now, whether a member or a variable names it."""
 
     @staticmethod
     def ladder(rungs: int) -> list[dict[str, Any]]:
@@ -942,10 +942,9 @@ class TestAStructureOfNoLeafIsNotSpreadOut:
             "a.ddd.json": component("A", declare("local", "V", typename=typename)),
         }
 
-    def test_the_walk_stops_at_the_variable(
-        self, tree: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Twelve rungs: once for the variable's own structure, where the walk was 4095 visits."""
+    @staticmethod
+    def counting(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """The path of every visit ``_flatten`` makes from here on, in the order made."""
         from ddd.analysis import _Analysis
 
         walked: list[str] = []
@@ -956,9 +955,33 @@ class TestAStructureOfNoLeafIsNotSpreadOut:
             flatten(self, instance, entry, path, *rest)
 
         monkeypatch.setattr(_Analysis, "_flatten", counted)
-        dictionary, bag = run_analysis(tree, self.files(self.ladder(12), "R0_t"))
+        return walked
+
+    def test_a_member_of_no_leaf_is_not_walked(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Twelve rungs below a structure holding a value besides: one visit, for the value,
+        where the rungs were 4095 visits more."""
+        walked = self.counting(monkeypatch)
+        entries = [*self.ladder(12), struct_type("Top_t", nest("down", "R0_t"), value_member("v"))]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t"))
         assert checks(bag) == []
         assert walked == ["V"]
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == ["V.v"]
+
+    def test_a_variable_of_no_leaf_is_not_walked_either(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Ten of the ladder's top: not one element walked, where each was."""
+        walked = self.counting(monkeypatch)
+        files = self.files(self.ladder(12), "R0_t")
+        files["a.ddd.json"] = component(
+            "A", declare("local", "V", typename="R0_t", dimensions=[10])
+        )
+        dictionary, bag = run_analysis(tree, files)
+        assert checks(bag) == []
+        assert walked == []
         assert dictionary is not None
         assert [instance.name for instance in dictionary.instances] == ["V"]
         assert not dictionary.leaves

@@ -646,9 +646,9 @@ A member's own shape is held to the caps of a declaration's - at most 64 dimensi
 10 000 000 elements - counted over the member alone and not over the variables of its
 structure. A longer or a larger one is ``schema`` at the member's ``dimensions``, whether or
 not anything declares a variable of the structure, and the structure is unusable, a
-declaration naming it dropped as for a chain too deep. A member nesting a structure that has
-no leaf, its members opaque all the way down, adds nothing to a variable at any of its elements
-and is not spread out.
+declaration naming it dropped as for a chain too deep. A structure that has no leaf, its
+members opaque all the way down, adds nothing at any of its elements, and is not spread out,
+whether a member nests it or a declaration names it.
 
 ``type-kind`` is reported against the declaration and not against the type, because the type is
 usually perfectly good and the use made of it is not; the note points at the declaration of the

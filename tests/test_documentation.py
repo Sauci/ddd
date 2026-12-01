@@ -14445,11 +14445,12 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
         assert "the structure is unusable, as is every type nesting it, so a declaration" in (
             paragraph
         )
-        assert (
-            "A member nesting a structure that has no leaf, every member below it opaque, is"
-            in (paragraph)
+        assert "A structure that has no leaf, every member below it opaque, is not spread out" in (
+            paragraph
         )
-        assert "not spread out at all: it would add nothing at any of its elements" in paragraph
+        assert "whether a member nests it or a declaration names it: it would add nothing" in (
+            paragraph
+        )
 
     def test_the_faq_counts_the_member_in_its_five_places(self) -> None:
         answer = self.said(PAGES["docs/faq.rst"].split("How large may an array be?")[1])
@@ -14469,10 +14470,12 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
         assert "and the structure is unusable, a declaration naming it dropped as for a chain" in (
             page
         )
-        assert "A member nesting a structure that has no leaf, its members opaque all the way" in (
-            page
+        assert "A structure that has no leaf, its members opaque all the way down, adds" in page
+        assert (
+            "nothing at any of its elements, and is not spread out, whether a member nests it"
+            in (page)
         )
-        assert "adds nothing to a variable at any of its elements and is not spread out" in page
+        assert "or a declaration names it" in page
 
     def test_the_variable_page_gives_the_cap_its_reason(self) -> None:
         page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
@@ -14519,6 +14522,23 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
         assert "of a declaration or of a member, ``named`` as :func:`dimensions_problem` names" in (
             counted
         )
+
+    def test_the_analysis_docstrings_say_a_variable_of_no_leaf_is_not_spread_out(self) -> None:
+        instance = self.said(_Analysis._build_instance.__doc__)
+        assert (
+            "A structure that counts no leaf, every member below it opaque, is not spread out"
+            in (instance)
+        )
+        assert "as a member nesting one is not (:meth:`_flatten`)" in instance
+        assert "it has no member the a2l describes, and walking its elements, as many as the" in (
+            instance
+        )
+        assert "element cap lets an array hold, was the whole cost" in instance
+        fits = self.said(_Analysis._shape_fits.__doc__)
+        assert "and by its elements after, the cap every array has, which alone answers for a" in (
+            fits
+        )
+        assert "what still bounds the element paths" not in fits
 
     def test_the_analysis_docstrings_say_it(self) -> None:
         member = self.said(_Analysis._check_member_dimensions.__doc__)

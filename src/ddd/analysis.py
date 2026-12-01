@@ -2455,7 +2455,7 @@ class _Analysis:
         declaration and one ``MATRIX_DIM`` however long it is, so only
         :data:`~ddd.models.MAX_ELEMENTS` speaks about it; an array of structures is spread out,
         so it is weighed in leaves first - the tighter and the more telling of the two answers -
-        and by its elements after, which is what still bounds the element paths of a structure
+        and by its elements after, the cap every array has, which alone answers for a structure
         whose members are every one of them opaque and so contributes no leaf at all.
         :data:`~ddd.models.MAX_DIMENSIONS` is about neither: it bounds how far the walks that
         expand a shape descend, and it comes first because a shape of a thousand dimensions of
@@ -3628,6 +3628,10 @@ class _Analysis:
         this: who produces it, who reads it, whether the declarations agree. What is left here
         is the shape of the answer, which is two answers - the c declares one variable, and the
         a2l describes one object per member.
+
+        A structure that counts no leaf, every member below it opaque, is not spread out, as a
+        member nesting one is not (:meth:`_flatten`): it has no member the a2l describes, and
+        walking its elements, as many as the element cap lets an array hold, was the whole cost.
         """
         reference = producer or refs[0]
         for ref in refs:
@@ -3666,8 +3670,9 @@ class _Analysis:
             ),
         )
         leaves: list[ResolvedLeaf] = []
-        for suffix in _element_paths(instance.shape):
-            self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, reference)
+        if self._type_leaves[named]:
+            for suffix in _element_paths(instance.shape):
+                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, reference)
         self._check_a2l_instance(instance, leaves, reference)
         return instance, leaves
 

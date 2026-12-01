@@ -195,7 +195,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "a declaration that reads a variable states a plugin's block for it"),
         _check("multiple-producers", Severity.ERROR,
                "a variable is written by more than one component"),
-        _check("missing-producer", Severity.ERROR, "an input variable is written by nobody",
+        _check("missing-producer", Severity.ERROR,
+               "an input variable is written by nobody, which a comparison also files for an "
+               "object whose producer the candidate lost while a component still reads it",
                needs_every_component=True),
         _check("local-conflict", Severity.ERROR,
                "a component local variable is also used by another component"),

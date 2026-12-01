@@ -120,6 +120,27 @@ baseline's plugins as well, which it loaded to analyse it. While a plugin the ru
 skipped (``--no-plugins``), which checks it registers is not known, and an override naming a
 plugin's check is accepted unverified.
 
+A ``CheckInfo`` is an identifier, a default severity and a description, then three flags, each
+of which ``ddd checks`` lists beside the check and ``--format json`` carries by name:
+
+* ``overridable``, ``True`` unless stated, says whether a ``-W`` can change the severity the
+  check is reported with. A check declared with ``overridable=False`` is reported at its
+  default severity whatever a ``-W`` says of it - one naming it is accepted, and changes
+  nothing - and ``--strict`` still reports a fixed warning as an error. ``ddd checks`` marks it
+  ``(fixed)``.
+* ``needs_every_component``, ``False`` unless stated, marks a check that reaches the wrong
+  answer when it is not shown every component of a project: one that concludes from the absence
+  of a declaration, such as an object no component produces or a name no component declares.
+  ``ddd check --standalone``, which a build's per-component target runs, holds such a check
+  back as it holds back the built-in ones that need the whole project, and so do ``ddd list``
+  and ``ddd dump`` given ``--standalone`` and the language server for a file belonging to no
+  project. A ``-W`` naming it on the same run asks for it back, and one declared
+  ``overridable=False`` is held back all the same. ``ddd checks`` marks it ``(project)``.
+* ``comparison``, ``False`` unless stated, marks a check that grades a difference between two
+  deliveries, which a plugin's ``compare`` hook files, rather than one project. ``ddd checks``
+  lists it apart as ``(comparison)``, and the Compare tab of ``ddd gui`` grades its findings as
+  the builds of the project grade them.
+
 The hooks
 ~~~~~~~~~
 

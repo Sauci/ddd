@@ -50,7 +50,7 @@ from ddd.backends.c.model import (
     ObjectView,
 )
 from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
-from ddd.diagnostics import CHECKS, Severity
+from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
@@ -12698,6 +12698,43 @@ class TestStandaloneHoldsBackAPluginsCheckToo:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestCheckInfosFlagsAreStated:
+    """What ``overridable``, ``needs_every_component`` and ``comparison`` do for a plugin's
+    check is said on the plugin page (9:M12), and the registry's line for ``missing-producer``
+    says that a comparison files it as well."""
+
+    SAID: ClassVar[tuple[str, ...]] = (
+        "A ``CheckInfo`` is an identifier, a default severity and a description, then three flags",
+        "A check declared with ``overridable=False`` is reported at its default severity "
+        "whatever a ``-W`` says of it",
+        "``--strict`` still reports a fixed warning as an error",
+        "marks a check that reaches the wrong answer when it is not shown every component of a "
+        "project",
+        "A ``-W`` naming it on the same run asks for it back, and one declared "
+        "``overridable=False`` is held back all the same",
+        "marks a check that grades a difference between two deliveries, which a plugin's "
+        "``compare`` hook files, rather than one project",
+    )
+
+    def test_the_plugin_page_says_what_each_flag_does(self) -> None:
+        said = flattened(PAGES["docs/plugins.rst"])
+        for phrase in self.SAID:
+            assert phrase in said, f"docs/plugins.rst no longer says: {phrase!r}"
+
+    def test_a_fixed_plugin_check_is_what_the_page_says(self) -> None:
+        """The two sentences on ``overridable``, as the policy holds them."""
+        info = CheckInfo("p/c", Severity.WARNING, "d", overridable=False)
+        assert SeverityPolicy.from_strings(["p/c=ignore"]).resolve("p/c", info) is Severity.WARNING
+        assert SeverityPolicy(strict=True).resolve("p/c", info) is Severity.ERROR
+
+    def test_the_registry_says_a_comparison_files_missing_producer_too(self) -> None:
+        said = CHECKS["missing-producer"].description
+        assert said.startswith("an input variable is written by nobody, which a comparison also")
+        assert (
+            "an object whose producer the candidate lost while a component still reads it" in said
+        )
 
 
 class TestAListOfWhatAddHandedBackIsSaidToBeFiled:

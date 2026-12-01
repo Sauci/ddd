@@ -14480,6 +14480,17 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
             paragraph
         )
 
+    def test_spec_3_7_and_the_types_page_give_the_leaf_cap_its_reason(self) -> None:
+        """The generated c declares an array of structures once: the dictionary and the a2l are
+        what carry an entry for every leaf."""
+        paragraph = self.said(
+            SPEC.split("An array of structures contributes at most 100 000 leaves")[1]
+        ).split(" A leaf is one value member")[0]
+        assert paragraph == ", because the dictionary and the A2L carry an entry for every leaf."
+        page = self.said(PAGES["docs/file_formats/types.rst"])
+        assert "because the dictionary and the a2l carry an entry for every leaf; a wider" in page
+        assert "the a2l and the generated code carry every leaf" not in page
+
     def test_the_faq_counts_the_member_in_its_five_places(self) -> None:
         answer = self.said(PAGES["docs/faq.rst"].split("How large may an array be?")[1])
         assert "the dimensions of one shape, a structure member's as well" in answer
@@ -14640,9 +14651,16 @@ class TestEveryHomeOfTheMixedShapeRuleSaysIt:
         assert "the dimensions it states, and the elements its numbers come to, each constant" in (
             fits
         )
-        assert "a shape whose numbers alone pass the cap is said in the models' sentence" in fits
-        assert "whatever its constants come to" in fits
-        assert "only a shape within it by its numbers is weighed as its constants resolve" in fits
+        assert "an array of values whose numbers alone pass the cap is said in the models'" in fits
+        assert "sentence whatever its constants come to" in fits
+        assert "and only one within it by its numbers is weighed as its constants resolve" in fits
+        assert "An array of structures is weighed in leaves first, which the models cannot do" in (
+            fits
+        )
+        assert "the structure being another entry: they refuse it too, where its numbers pass" in (
+            fits
+        )
+        assert "the cap, in the sentence of its elements" in fits
 
     def test_the_pages_say_it(self) -> None:
         developer = flattened(PAGES["docs/developer_documentation.rst"])

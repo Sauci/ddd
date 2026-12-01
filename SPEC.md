@@ -996,8 +996,8 @@ external type adding none. The type the finding sits at is the innermost one tha
 already over the limit, and every type nesting it is unusable for the same reason, so a
 declaration naming any of them is dropped.
 
-An array of structures contributes at most 100 000 leaves, because the dictionary, the A2L
-and the generated code carry every element. A leaf is one value member of one element: a
+An array of structures contributes at most 100 000 leaves, because the dictionary and the A2L
+carry an entry for every leaf. A leaf is one value member of one element: a
 member holding a value is one leaf however many dimensions it has, since an array of values
 is described by a single `MATRIX_DIM`, a member naming an external type is none, and a
 member nesting a structure contributes that structure's leaves once per element of the

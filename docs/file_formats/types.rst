@@ -637,8 +637,8 @@ rather than one per level, and a declaration naming any of them is dropped exact
 naming a recursive structure is.
 
 A structure carries at most 100 000 leaves, and a variable that is an array of structures the
-same in total - its elements times the leaves of one - because the dictionary, the a2l and the
-generated code carry every leaf; a wider structure is ``schema`` at the innermost type already
+same in total - its elements times the leaves of one - because the dictionary and the a2l carry
+an entry for every leaf; a wider structure is ``schema`` at the innermost type already
 over the limit, a wider array is ``schema`` at the ``dimensions`` of the declaration, and both
 are dropped the way a chain too deep is.
 

@@ -2470,9 +2470,11 @@ class _Analysis:
         the definition - the dimensions it states, and the elements its numbers come to, each
         constant it names counted as one - are the models' to say as well
         (:func:`ddd.models.definition_problem`), in these sentences, so that nothing writing a
-        definition offers one that is refused here: a shape whose numbers alone pass the cap is
-        said in the models' sentence whatever its constants come to, and only a shape within it
-        by its numbers is weighed as its constants resolve.
+        definition offers one that is refused here: an array of values whose numbers alone pass
+        the cap is said in the models' sentence whatever its constants come to, and only one within
+        it by its numbers is weighed as its constants resolve. An array of structures is weighed
+        in leaves first, which the models cannot do, the structure being another entry: they
+        refuse it too, where its numbers pass the cap, in the sentence of its elements.
         """
         definition = ref.definition
         spelled = definition.declared_shape

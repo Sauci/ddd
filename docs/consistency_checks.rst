@@ -83,11 +83,13 @@ the working directory when it lies below it, followed by ``#`` and a dotted json
 the document. The pointer is what makes a finding actionable in a project of a hundred
 components - ``component.interface[0]`` is the first entry of the ``interface`` array,
 and ``component.interface[0].definition`` narrows it further to the definition object inside
-it. A finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key or the
-value it refuses as well. One about text that is no json at all carries a line and a column
-instead, the place the parser stopped at, because there is no document to give a pointer into;
-or neither, at the file, where the text is not utf-8, nests deeper than the parser reads, or is no
-json past a refusal, which then has no place to point at:
+it. A key no pointer can spell, holding a ``.`` or a bracket, is named in the message of a
+finding at or under it, which points at the object holding the key. A finding about json DDD
+refuses - a key spelled twice, ``NaN`` - points at the key or the value it refuses as well. One
+about text that is no json at all carries a line and a column instead, the place the parser
+stopped at, because there is no document to give a pointer into; or neither, at the file, where
+the text is not utf-8, nests deeper than the parser reads, or is no json past a refusal, which
+then has no place to point at:
 
 .. code-block:: text
 

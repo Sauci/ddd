@@ -227,9 +227,10 @@ exception: a top level `$schema` key **shall** be accepted and ignored, because 
 standard way an editor binds a JSON file to its schema and thereby turns the published
 contract into completion, hover documentation and validation while typing. The key carries
 a string or `null`; any other value is `schema`. A finding of the contract points at the key it
-is about, a missing one included; a key a pointer cannot spell - one holding a `.`, a `[` or a
-`]`, or no character at all - is named in its message, and the finding points at the object
-holding it. The formal contract is published by the tool itself as a JSON schema
+is about, a missing one included. A key a pointer cannot spell - one holding a `.`, a `[` or a
+`]`, or no character at all - is named in the message of a finding at or under it, of the
+contract or of the reader, and the finding points at the object holding it. The formal contract
+is published by the tool itself as a JSON schema
 (`ddd schema`), in one file per format, covering project, component, types, units, sections,
 constants, rasters and the data dictionary, and every authored field of it **shall** carry its
 documentation. The binding is per file rather than per directory because the kind of a

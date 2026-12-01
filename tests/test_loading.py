@@ -443,6 +443,56 @@ class TestARefusalOfTheReaderIsWhereItIsWritten:
         assert found.message.startswith("key 'name' appears twice in one object")
 
 
+class TestARefusalOfTheReaderUnderAKeyNoPointerSpells:
+    """17:M7, of the reader's refusals: a key holding a ``.`` or a bracket is no step of a pointer,
+    which reads ``a.b`` as two keys and ``c[1]`` as an index into ``c``, so a refusal at or under
+    such a key is located at the object holding it, and its message names the key."""
+
+    @pytest.mark.parametrize(
+        ("text", "pointer", "message"),
+        [
+            (
+                '{"component": {"name": "A", "interface": [], "a.b": 1, "a.b": 2}}',
+                "component",
+                "the key \"a.b\": key 'a.b' appears twice in one object; json would silently "
+                "keep the last spelling, so decide which one stays",
+            ),
+            (
+                '{"component": {"name": "A", "interface": [], "c[1]": {"d": NaN}}}',
+                "component",
+                "the key \"c[1]\": 'NaN' is not valid json; DDD has no representation for it",
+            ),
+            (
+                '{"component": {"name": "A", "interface": [], "x": {"": 1e-400}}}',
+                "component.x",
+                "the key \"\": '1e-400' is not a number a float holds; DDD has no "
+                "representation for it",
+            ),
+        ],
+        ids=["a-key-twice", "a-value-under-it", "a-key-of-nothing"],
+    )
+    def test_a_refusal_under_such_a_key_is_located_at_the_object_holding_it(
+        self, tree: Path, text: str, pointer: str, message: str
+    ) -> None:
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.location.pointer, found.message) == (
+            "json-syntax",
+            pointer,
+            message,
+        )
+
+    def test_a_number_past_python_s_digits_under_such_a_key_is_located_the_same_way(
+        self, tree: Path
+    ) -> None:
+        text = '{"component": {"name": "A", "interface": [], "y.z": [' + LONG_WHOLE + "]}}"
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.location.pointer, found.message) == (
+            "schema",
+            "component",
+            f'the key "y.z": {TOO_MANY_DIGITS}',
+        )
+
+
 class TestASecondByteOrderMark:
     """6:M3. One byte order mark is read past, as Windows editors write one; a second is left at
     the head of the text, where python's reader refused it with advice on which codec to decode

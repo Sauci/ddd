@@ -10304,11 +10304,25 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
     SPEC_TEXT = flattened(SPEC)
 
     def test_spec_3_says_where_a_finding_of_the_contract_points(self) -> None:
+        for claim in (
+            "A finding of the contract points at the key it is about, a missing one included.",
+            "A key a pointer cannot spell - one holding a `.`, a `[` or a `]`, or no character at "
+            "all - is named in the message of a finding at or under it, of the contract or of the "
+            "reader, and the finding points at the object holding it.",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_the_check_reference_says_where_a_key_no_pointer_spells_is_named(self) -> None:
         assert (
-            "A finding of the contract points at the key it is about, a missing one included; a "
-            "key a pointer cannot spell - one holding a `.`, a `[` or a `]`, or no character at "
-            "all - is named in its message, and the finding points at the object holding it."
-        ) in self.SPEC_TEXT
+            "A key no pointer can spell, holding a ``.`` or a bracket, is named in the message of "
+            "a finding at or under it, which points at the object holding the key."
+        ) in flattened(PAGES["docs/consistency_checks.rst"])
+
+    def test_the_reader_says_where_a_key_no_pointer_spells_is_named(self) -> None:
+        assert (
+            "A refusal at or under a key no pointer spells is located at the object holding the "
+            "key, and names it, as a refusal of the models is (:func:`_located`)."
+        ) in flattened(loading_module._refused_where.__doc__ or "")
 
     def test_the_check_reference_says_it(self) -> None:
         page = flattened(PAGES["docs/consistency_checks.rst"])

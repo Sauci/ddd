@@ -242,6 +242,9 @@ def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, 
     SPEC 3 has ``schema`` where it is written: what ended the second parse is said instead - the
     text past the number, which is no json, at the line and the column it stops being json, or
     its nesting, deeper than the parse goes.
+
+    A refusal at or under a key no pointer spells is located at the object holding the key, and
+    names it, as a refusal of the models is (:func:`_located`).
     """
     try:
         first = _first_refusal(text)
@@ -257,7 +260,8 @@ def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, 
     if first is None:
         return "json-syntax", str(error), Location(path)
     refused, trail = first
-    return refused.check, refused.reason, Location(path, _pointer(_unwound(trail)))
+    pointer, key = _located(_unwound(trail))
+    return refused.check, f"{key}{refused.reason}", Location(path, pointer)
 
 
 def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:

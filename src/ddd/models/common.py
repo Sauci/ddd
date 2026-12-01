@@ -63,10 +63,10 @@ PluginName = Annotated[str, StringConstraints(pattern=PLUGIN_NAME_PATTERN)]
 
 The same spelling :mod:`ddd.plugins` holds a plugin's own name to: a key no plugin could be
 called is a block no plugin will ever claim, and saying so where it is written beats an
-``unknown-extension`` the reader goes looking for a declaration of. It also keeps the key out
-of the pointer a finding about the block is located at - ``definition.extensions.a.b`` reads
-as two keys and ``c[1]`` as an index, so a punctuated name left an editor underlining
-something else.
+``unknown-extension`` the reader goes looking for a declaration of. A key it refuses is no step of
+a pointer either - ``definition.extensions.a.b`` reads as two keys and ``c[1]`` as an index - so
+the finding refusing one is located at the ``extensions`` holding it, and names the key in its
+message.
 """
 
 OBJECT_ID_ALPHABET: Final = "abcdefghjkmnpqrstvwxyz0123456789"

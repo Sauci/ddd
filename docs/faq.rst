@@ -283,7 +283,7 @@ identity is an answer to state rather than a default to fall into:
 .. code-block:: text
 
    $ ddd check a.ddd.json
-   a.ddd.json#component.interface[0].definition: error[schema]: Value error, a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {'name': 'Speed', 'kind': 'measurement', 'datatype': 'uin...)
+   a.ddd.json#component.interface[0].definition: error[schema]: a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {"name": "Speed", "kind": "measurement", "datatype": "uin...)
    1 error
 
 ``{}`` and ``{ "kind": "identity" }`` both state it. A declaration naming a ``typename``

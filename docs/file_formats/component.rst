@@ -318,10 +318,10 @@ but a line break and the comment markers ``/*``, ``*/`` and ``//`` are refused, 
 .. code-block:: text
 
    $ ddd check cond.ddd.json
-   cond.ddd.json#component.interface[1].condition: error[schema]: Value error, a condition is a single expression and cannot contain a line break (got: 'defined(A)\n#undef NDEBUG')
-   cond.ddd.json#component.interface[2].condition: error[schema]: Value error, a condition cannot contain '/*' (got: 'defined(B) /* sneaky */')
-   cond.ddd.json#component.interface[3].condition: error[schema]: Value error, a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: 'defined(C) ??/')
-   cond.ddd.json#component.interface[4].condition: error[schema]: Value error, a preprocessor refuses this condition: an operator is missing before 'defined' (got: 'defined(D) defined(E)')
+   cond.ddd.json#component.interface[1].condition: error[schema]: a condition is a single expression and cannot contain a line break (got: "defined(A)\n#undef NDEBUG")
+   cond.ddd.json#component.interface[2].condition: error[schema]: a condition cannot contain '/*' (got: "defined(B) /* sneaky */")
+   cond.ddd.json#component.interface[3].condition: error[schema]: a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: "defined(C) ??/")
+   cond.ddd.json#component.interface[4].condition: error[schema]: a preprocessor refuses this condition: an operator is missing before 'defined' (got: "defined(D) defined(E)")
    4 errors
 
 The reason is that the text goes into somebody else's translation unit unchanged. A line break
@@ -463,7 +463,7 @@ appear inside a component:
 .. code-block:: text
 
    $ ddd check own_units.ddd.json
-   own_units.ddd.json#component.units: error[schema]: Extra inputs are not permitted (got: ['rpm'])
+   own_units.ddd.json#component.units: error[schema]: Extra inputs are not permitted (got: ["rpm"])
    1 error
 
 A name declared twice is refused wherever the second declaration lives, embedded or

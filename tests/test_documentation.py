@@ -83,6 +83,7 @@ from ddd.models import (
     definition_problem,
     type_problem,
 )
+from ddd.models import common as common_module
 from ddd.models import component as component_module
 from ddd.models import objects as objects_module
 from ddd.models import reserved as reserved_module
@@ -8726,7 +8727,7 @@ WHOLE_NUMBER_KEYS = [
 """Every key the loader reads as a strict integer, which no json schema can say.
 
 ``integer`` in json schema admits a zero fraction, so an editor bound to the schema accepts
-``4.0`` where ``ddd check`` says "Input should be a valid integer". The file formats index
+``4.0`` where ``ddd check`` refuses it. The file formats index
 says a rule a constraint cannot carry is written into the description of the key it hangs
 off instead; these are the keys it hangs off.
 """
@@ -10243,6 +10244,176 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "never the number at the file (:func:`_refused_where`).",
         ):
             assert claim in said, claim
+
+
+PYTHON_SPELLINGS = (
+    "Value error, ",
+    "(got: '",
+    "(got: {'",
+    "(got: ['",
+    "(got: None",
+    "(got: True",
+    "(got: False",
+    "(got: inf",
+    "Unable to extract tag",
+    "Input tag",
+    "instance of",
+    "valid tuple",
+    "valid list",
+    "valid dictionary",
+    "after validation",
+    "Recursion error",
+    "NoneType",
+    "found list",
+)
+"""What a finding of the models said in python's and pydantic's words (6:M2): a rule's sentence
+behind ``Value error,``, python's spelling of a value, a tagged union's account of its tag, a python
+type's name, a bound checked after validation, and a nesting called a cyclic reference."""
+
+
+def check_printed(
+    directory: Path,
+    files: dict[str, Any],
+    root: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> list[str]:
+    """What ``ddd check root`` prints of ``files``, written into ``directory`` and checked from
+    there."""
+    for name, document in files.items():
+        (directory / name).write_text(json.dumps(document, indent=2), encoding="utf-8")
+    monkeypatch.chdir(directory)
+    main(["check", root])
+    printed = capsys.readouterr()
+    return (printed.out + printed.err).splitlines()
+
+
+def shown_after(page: str, opening: str) -> list[str]:
+    """The lines of the transcript that follows ``opening`` on ``page``, its command among them,
+    as the page shows them."""
+    block = PAGES[page].split(opening, 1)[1].split(".. code-block:: text\n\n", 1)[1]
+    return [line.strip() for line in block.split("\n\n", 1)[0].splitlines()]
+
+
+class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
+    """6:M1, 6:M2, 17:M7: a finding of the models points at the key it is about, a missing one
+    included, or names a key no pointer spells at the object holding it, and says what it refuses
+    in DDD's words, the value quoted as the file spells it."""
+
+    SPEC_TEXT = flattened(SPEC)
+
+    def test_spec_3_says_where_a_finding_of_the_contract_points(self) -> None:
+        assert (
+            "A finding of the contract points at the key it is about, a missing one included; a "
+            "key a pointer cannot spell - one holding a `.`, a `[` or a `]`, or no character at "
+            "all - is named in its message, and the finding points at the object holding it."
+        ) in self.SPEC_TEXT
+
+    def test_the_check_reference_says_it(self) -> None:
+        page = flattened(PAGES["docs/consistency_checks.rst"])
+        assert (
+            "One finding per violated constraint, each pointing at the offending key, a missing "
+            "one included; a key no pointer can spell, holding a ``.`` or a bracket, is named in "
+            "the message, and the finding points at the object holding it."
+        ) in page
+
+    def test_the_file_format_page_shows_what_the_check_prints_of_a_misspelt_key(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's illustration, run over the file it describes: ``definition`` spelt
+        ``definiton``, which is two findings, each at its key."""
+        page = flattened(PAGES["docs/file_formats/index.rst"])
+        for claim in (
+            "Closing the objects turns every one of those into a finding that names the offending "
+            "key and points at it:",
+            "A key no such path can spell - one holding a ``.`` or a bracket, which a path reads "
+            "as two keys or as an index - is named in the message instead, and the finding points "
+            "at the object holding it.",
+        ):
+            assert claim in page, claim
+        definiton = {"scope": "output", "definiton": {"name": "ValueA", "datatype": "uint8"}}
+        files = {"typo.ddd.json": {"component": {"name": "A", "interface": [definiton]}}}
+        printed = check_printed(tmp_path, files, "typo.ddd.json", monkeypatch, capsys)
+        shown = shown_after("docs/file_formats/index.rst", "names the offending key and points")
+        assert shown == ["$ ddd check typo.ddd.json", *printed]
+
+    def test_the_faq_shows_what_the_check_prints_of_a_datatype_with_no_conversion(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The rule's own sentence, which pydantic prefixed with ``Value error,``."""
+        speed = {"name": "Speed", "kind": "measurement", "datatype": "uint16", "volatile": False}
+        files = {
+            "a.ddd.json": {
+                "component": {"name": "A", "interface": [{"scope": "output", "definition": speed}]}
+            }
+        }
+        printed = check_printed(tmp_path, files, "a.ddd.json", monkeypatch, capsys)
+        shown = shown_after("docs/faq.rst", "an answer to state rather than a default to fall into")
+        assert shown == ["$ ddd check a.ddd.json", *printed]
+
+    def test_the_types_page_shows_what_the_check_prints_of_an_entry_with_no_type(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """At the ``type`` the entry lacks, which a tagged union refused at the entry, saying it
+        was unable to extract a tag using a discriminator."""
+        page = flattened(PAGES["docs/file_formats/types.rst"])
+        assert "An entry with no ``type`` is therefore refused at the ``type`` it lacks," in page
+        member = {
+            "name": "a",
+            "member": "value",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+        }
+        files = {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["types.ddd.json"]}},
+            "types.ddd.json": {"types": [{"name": "S_t", "members": [member]}]},
+        }
+        printed = check_printed(tmp_path, files, "project.ddd.json", monkeypatch, capsys)
+        shown = shown_after("docs/file_formats/types.rst", "whichever\none it came closest to")
+        assert shown == ["$ ddd check project.ddd.json", *printed]
+
+    @pytest.mark.parametrize("page", sorted(PAGES))
+    def test_no_page_shows_a_finding_in_python_s_words(self, page: str) -> None:
+        shown = [
+            line
+            for line in PAGES[page].splitlines()
+            if re.search(r"\b(error|warning|info)\[[a-z0-9/-]+\]", line)
+        ]
+        spoken = [line for line in shown if any(word in line for word in PYTHON_SPELLINGS)]
+        assert spoken == []
+
+    def test_the_loader_says_where_and_how(self) -> None:
+        reported = flattened(loading_module._report_validation_error.__doc__ or "")
+        assert "One ``schema`` finding per place, in DDD's words" in reported
+
+    def test_the_question_an_edit_asks_says_it_in_the_loader_s_words(self) -> None:
+        said = flattened(objects_module.first_refused.__doc__ or "")
+        assert (
+            "in the words ``ddd check`` files it in (:func:`ddd.models.refusals.refusals`) - a "
+            "rule crossing keys in the english sentence it raised, and a key of the wrong shape in "
+            "DDD's words rather than pydantic's - less the value it was, which the question has "
+            "just been handed."
+        ) in said
+
+    def test_an_init_says_the_order_of_its_arms_decides_nothing(self) -> None:
+        """17:M8: it was listed first so that a whole number past 64 bits would be refused by its
+        bound, which answers before any arm is tried."""
+        source = flattened(Path(objects_module.__file__ or "").read_text(encoding="utf-8"))
+        assert (
+            "own datatype is known - by :func:`~ddd.models.common.within_64_bits`, before any arm "
+            "is tried, so that it is told it does not fit 64 bits whatever the object's datatype. "
+            "The order of the arms decides nothing a reader is told: each arm takes a value of "
+            "its own kind alone, a json ``true`` the boolean's and a ``1`` the integer's, and a "
+            "value no arm takes is told what each arm takes (:func:`ddd.models.refusals.said`)."
+        ) in source
+
+    def test_the_name_of_a_block_says_where_a_key_it_refuses_is_refused(self) -> None:
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        assert (
+            "A key it refuses is no step of a pointer either - ``definition.extensions.a.b`` "
+            "reads as two keys and ``c[1]`` as an index - so the finding refusing one is located "
+            "at the ``extensions`` holding it, and names the key in its message."
+        ) in source
 
 
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:

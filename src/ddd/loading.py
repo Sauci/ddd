@@ -37,6 +37,7 @@ from ddd.models import (
     UnitsFile,
     discriminator_tags,
 )
+from ddd.models.refusals import Place, refusals, written
 from ddd.plugins import (
     Plugin,
     PluginError,
@@ -46,6 +47,7 @@ from ddd.plugins import (
     load_plugin,
     plugin_files,
 )
+from ddd.pointers import segments
 
 DDD_SUFFIX = ".ddd.json"
 """Every project and component description file carries this extension.
@@ -211,11 +213,23 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
     if not isinstance(data, dict):
         bag.add(
             "file-kind",
-            f"expected a json object at the top level, found {type(data).__name__}",
+            f"expected a json object at the top level, found {_JSON_KINDS[type(data)]}",
             Location(path),
         )
         return None
     return data
+
+
+_JSON_KINDS: dict[type, str] = {
+    list: "an array",
+    str: "a string",
+    int: "a number",
+    float: "a number",
+    bool: "true or false",
+    type(None): "null",
+}
+"""What json calls each kind of value a document's top level can be that is no object, which python
+names by its own type: ``list``, ``str``, ``NoneType``."""
 
 
 def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, Location]:
@@ -1797,77 +1811,16 @@ def _report_validation_error(
     prefix: str = "",
     document: Any = None,
 ) -> None:
-    """One ``schema`` finding per place; ``prefix`` is the pointer of a nested document.
+    """One ``schema`` finding per place, in DDD's words (:func:`ddd.models.refusals.refusals`);
+    ``prefix`` is the pointer of a nested document.
 
-    ``document`` is the data that was validated, so that the pointer can tell a key of it
-    from the name of a union branch; without it the shape of each segment decides.
+    ``document`` is the data that was validated, so that the pointer can tell a key of it from the
+    name of a union branch; without it the shape of each segment decides.
     """
-    placed = [(_place(item["loc"], document), item) for item in error.errors(include_url=False)]
-    for place, item in _one_per_place(_meaningful(placed)):
-        message = item["msg"]
-        if item["type"] != "missing":
-            message = f"{message} (got: {_short(item.get('input'))})"
-        pointer = ".".join(part for part in (prefix, _pointer(place)) if part)
-        bag.add("schema", message, Location(path, pointer))
-
-
-type _Placed = tuple[tuple[int | str, ...], Any]
-"""One validation error beside the place of the document it is about.
-
-The place is computed once, where the document that was validated is still at hand, and
-both filters below then work in it: what counts as one place, and what counts as a deeper
-finding, are the same question asked twice.
-"""
-
-
-def _one_per_place(items: list[_Placed]) -> list[_Placed]:
-    """One finding per place, however many ways the value failed to be what was wanted.
-
-    A union that is not discriminated fails once per branch, so a mistyped ``datatype`` arrives
-    as two errors about one key: it is not one of the eleven base datatypes, *and* it does not
-    look like a type name. Both are true and the reader needs neither of them twice.
-
-    The first is kept, because pydantic reports the branches in the order they are declared and
-    that order is chosen to put the likely reading first - for ``datatype``, "one of these
-    eleven" says far more than a regular expression does.
-    """
-    kept: dict[tuple[int | str, ...], Any] = {}
-    for place, item in items:
-        kept.setdefault(place, item)
-    return list(kept.items())
-
-
-def _meaningful(items: list[_Placed]) -> list[_Placed]:
-    """Drop the findings that are only consequences of another finding in the same run.
-
-    Two shapes of that, and one rule. A list whose single entry fails validation is dropped
-    by pydantic and then reported as too short as well, so one mistake arrives as two
-    errors: the useful one about the entry, and 'Tuple should have at least 1 item after
-    validation, not 0' about the list holding it. And a value nested inside lists fails
-    again at every level above it, because a list is not a number either: ``[[1, 2], [3,
-    null]]`` on a map said three times that something should be a valid integer, twice
-    about a list nobody had asked to be one, and the count told the reader to go looking for
-    two more problems that are not there. Reporting either invites that.
-
-    So a place that holds something - a list or an object, or a list pydantic emptied - is
-    dropped as soon as a finding sits strictly under it: whatever is wrong down there is
-    what is wrong here. A ``missing`` key is kept whatever its input holds, because the key
-    that is not there is the mistake itself and nothing can be reported under it.
-    """
-    places = {place for place, _ in items}
-
-    def explained_by_a_deeper_finding(place: tuple[int | str, ...]) -> bool:
-        # Strictly deeper: a list that is empty because it was written empty has no finding
-        # under it, and has to keep reporting itself.
-        return any(len(other) > len(place) and other[: len(place)] == place for other in places)
-
-    def is_only_a_consequence(place: tuple[int | str, ...], item: Any) -> bool:
-        if item["type"] == "missing":
-            return False
-        holds_something = item["type"] == "too_short" or isinstance(item.get("input"), list | dict)
-        return holds_something and explained_by_a_deeper_finding(place)
-
-    return [(place, item) for place, item in items if not is_only_a_consequence(place, item)]
+    for place, sentence in refusals(error, document, _UNION_TAGS):
+        pointer, key = _located(place)
+        located = ".".join(part for part in (prefix, pointer) if part)
+        bag.add("schema", f"{key}{sentence}", Location(path, located))
 
 
 def expand_include(
@@ -1985,58 +1938,16 @@ def resolve_path(path: Path) -> Path:
         return Path(path)
 
 
-def _place(loc: tuple[int | str, ...], document: Any = None) -> tuple[int | str, ...]:
-    """The segments of a validation error's location that name a place in the document.
-
-    Walked against the document where one is given: a segment that is a key of the object
-    reached so far, or an index into the list reached so far, is part of the path however it
-    is spelled - ``my-plugin`` is a key, not a branch tag - and only a segment the document
-    does not have is judged by its shape.
-
-    The walk stays where it was on a segment the document does not have, rather than
-    following it into nothing: a tag is not a step down the document, and a definition is a
-    tagged union, so dropping the document on the first one left every key below it judged
-    by shape alone - a punctuated plugin name under ``extensions``, or one spelled like
-    another variant of that union, was taken for a tag of its own and the finding lost the
-    key it was about.
+def _located(place: Place) -> tuple[str, str]:
+    """The pointer of a place, and the key it stops short of: a key the grammar of a pointer
+    cannot spell (:func:`ddd.pointers.segments`) - one holding a ``.`` or a bracket, or none at
+    all - is no step of a pointer, which would read ``a.b`` as two keys and ``c[1]`` as an index
+    into ``c``. The finding is then at the object holding the key, and says which key it means.
     """
-    parts: list[int | str] = []
-    node = document
-    for item in loc:
-        present, child = _child(node, item)
-        if present:
-            node = child
-        else:
-            key = _mapping_key(node, item)
-            if key is not None:
-                # The file holds a mapping where the model holds a list, so everything below
-                # this belongs to the shape the model built and none of it to the document.
-                parts.append(key)
-                return tuple(parts)
-            if isinstance(item, str) and (item in _UNION_TAGS or _is_branch_tag(item)):
-                # pydantic reports the selected variant of a tagged union as a path segment,
-                # and the tried branch of a plain one the same way;
-                # 'definition.measurement.datatype' and 'datatype.str-enum[Datatype]' would
-                # both only confuse the reader. An index is never one of those, and asking
-                # here rather than inside the test is what keeps that from being a branch
-                # nothing can reach.
-                continue
-        parts.append(item)
-    return tuple(parts)
-
-
-def _mapping_key(node: Any, item: int | str) -> str | None:
-    """The key an index names, where the document holds a mapping and the model read a list.
-
-    ``enumerators`` accepts ``{"MODE_OFF": 0}`` and rewrites it into the list of objects the
-    model holds before pydantic ever sees it, so a mistake inside it arrives located in that
-    list - ``enumerators, 0, value`` - and the file has neither an ``[0]`` nor a ``value``.
-    A mapping keeps the order it was written in, so the i-th key is the entry the index means
-    and the file does have that.
-    """
-    if isinstance(node, dict) and isinstance(item, int) and item < len(node):
-        return str(list(node)[item])
-    return None
+    for position, segment in enumerate(place):
+        if isinstance(segment, str) and segments(segment) != [segment]:
+            return _pointer(place[:position]), f"the key {written(segment)}: "
+    return _pointer(place), ""
 
 
 def _pointer(place: tuple[int | str, ...]) -> str:
@@ -2050,38 +1961,3 @@ def _pointer(place: tuple[int | str, ...]) -> str:
         else:
             parts.append(str(item))
     return "".join(parts)
-
-
-_BARE_TYPE_TAGS = frozenset({"bool", "int", "float", "str", "none", "bytes"})
-"""How pydantic names the branch of a union that is a plain python type.
-
-The branches of an ``init`` value are spelled ``bool``, ``int`` and ``float``, which look like
-keys and are not: no key of any file format is called that, while a finding located at
-``init.bool`` names a place the document does not have.
-"""
-
-
-def _child(node: Any, item: int | str) -> tuple[bool, Any]:
-    """The child ``item`` names in ``node`` - a key of an object or an index into a list -
-    and whether there is one; nothing is a child of a node that is neither."""
-    if isinstance(node, dict) and isinstance(item, str) and item in node:
-        return True, node[item]
-    if isinstance(node, list) and isinstance(item, int) and 0 <= item < len(node):
-        return True, node[item]
-    return False, None
-
-
-def _is_branch_tag(item: str) -> bool:
-    """Whether a path segment names a union branch rather than a key of the document.
-
-    pydantic spells most of those as ``str-enum[Datatype]`` or ``constrained-str``, neither of
-    which can be a key: a key is an identifier, and these are not. Recognised by shape rather
-    than by a list of names, so a new branch needs nothing added here - except a branch that
-    is a bare python type, which is spelled as one word and listed above.
-    """
-    return item in _BARE_TYPE_TAGS or not item.replace("_", "").replace("$", "").isalnum()
-
-
-def _short(value: Any, limit: int = 60) -> str:
-    text = repr(value)
-    return text if len(text) <= limit else text[: limit - 3] + "..."

@@ -41,6 +41,7 @@ from ddd.models.conversion import (
     derived_range_is_finite,
     infinite_limits_message,
 )
+from ddd.models.refusals import refusals
 
 type InitScalar = (
     Annotated[int, Field(strict=True, ge=-(2**63), le=2**64 - 1)]
@@ -76,11 +77,11 @@ type InitValue = Annotated[
 The integer arm is bounded to what 64 bits can hold, the same bound every other integer a
 description states carries: no datatype DDD offers stores more, so a value past that is
 refused here rather than compared against a raw range it could never fit once the object's
-own datatype is known. Listed before ``bool`` so that an out of range whole number is
-reported against that bound rather than as "not a valid boolean": pydantic still tells a
-json ``true``/``false`` from a ``1``/``0`` by their own type regardless of this order, so
-moving the integer arm first changes only which of several failing branches a wildly wrong
-value is reported against.
+own datatype is known - by :func:`~ddd.models.common.within_64_bits`, before any arm is tried,
+so that it is told it does not fit 64 bits whatever the object's datatype. The order of the arms
+decides nothing a reader is told: each arm takes a value of its own kind alone, a json ``true``
+the boolean's and a ``1`` the integer's, and a value no arm takes is told what each arm takes
+(:func:`ddd.models.refusals.said`).
 
 The ``str`` arm is for a string object, whose init is its text; the analysis refuses it on
 any other object (``init-invalid``), because only there is the conversion known - a
@@ -1136,15 +1137,15 @@ def definition_problem(
 
 def first_refused(error: ValidationError) -> str:
     """The first thing a validation error refuses, in one sentence, as :func:`definition_problem`
-    says it: a rule crossing keys in the english sentence it raised, unwrapped from pydantic's
-    ``"Value error, ..."``, and a key of the wrong shape as pydantic says it.
+    says it: in the words ``ddd check`` files it in (:func:`ddd.models.refusals.refusals`) - a rule
+    crossing keys in the english sentence it raised, and a key of the wrong shape in DDD's words
+    rather than pydantic's - less the value it was, which the question has just been handed.
 
     One reading for every question an edit asks the models of what it would leave - a definition,
     and a type's entry (:func:`ddd.models.types.type_problem`) - so that the two cannot come to say
     one refusal in two ways."""
-    first = error.errors(include_url=False)[0]
-    cause = first.get("ctx", {}).get("error")
-    return str(cause) if isinstance(cause, Exception) else first["msg"]
+    _, sentence = refusals(error, quoting=False)[0]
+    return sentence
 
 
 def string_type_problem(

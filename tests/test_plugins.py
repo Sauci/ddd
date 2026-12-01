@@ -917,7 +917,7 @@ class TestLoadingAProject:
             },
         )
         assert checks(bag) == ["schema"]
-        assert "project.extensions.a.b: error[schema]" in messages(bag), messages(bag)
+        assert 'project.extensions: error[schema]: the key "a.b": ' in messages(bag), messages(bag)
 
     def test_a_block_naming_no_loaded_plugin_is_unknown(self, tree: Path) -> None:
         _, bag = run_analysis(

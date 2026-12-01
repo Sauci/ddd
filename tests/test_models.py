@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from fractions import Fraction
-from math import ulp
+from math import inf, ulp
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -49,6 +49,7 @@ from ddd.models import (
 from ddd.models import component as component_module
 from ddd.models import conversion as conversion_module
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
+from ddd.models.refusals import TOO_LARGE, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
 FLT_MAX = 3.4028234663852886e38
@@ -595,21 +596,8 @@ class TestInitIsWrittenAsItIsMeant:
     schema all say text does not belong.
     """
 
-    @pytest.mark.parametrize(
-        ("written", "spelled"),
-        [
-            ("1", "Input should be a valid integer"),
-            (" 1 ", "Input should be a valid integer"),
-            ("1_0", "Input should be a valid integer"),
-            ("on", "Input should be a valid integer"),
-            ("true", "Input should be a valid integer"),
-            ("1.5", "Input should be a valid integer"),
-            ("1e2", "Input should be a valid integer"),
-        ],
-    )
-    def test_a_quoted_value_in_a_list_is_refused(
-        self, tree: Path, written: str, spelled: str
-    ) -> None:
+    @pytest.mark.parametrize("written", ["1", " 1 ", "1_0", "on", "true", "1.5", "1e2"])
+    def test_a_quoted_value_in_a_list_is_refused(self, tree: Path, written: str) -> None:
         dictionary, bag = run_analysis(
             tree,
             {
@@ -621,7 +609,10 @@ class TestInitIsWrittenAsItIsMeant:
         )
         assert dictionary is None
         assert set(checks(bag)) == {"schema"}
-        expected = f"definition.init[0]: error[schema]: {spelled} (got: {written!r})"
+        expected = (
+            "definition.init[0]: error[schema]: Input should be a number, a boolean or an array "
+            f"(got: {json.dumps(written)})"
+        )
         assert expected in messages(bag), messages(bag)
 
     def test_a_word_in_a_list_is_not_read_as_a_truth_value(self, tree: Path) -> None:
@@ -637,7 +628,7 @@ class TestInitIsWrittenAsItIsMeant:
         )
         assert dictionary is None
         assert "definition.init[1]: error[schema]:" in messages(bag), messages(bag)
-        assert "'off'" in messages(bag), messages(bag)
+        assert '"off"' in messages(bag), messages(bag)
 
     def test_a_quoted_number_is_still_text_at_the_top_level(self) -> None:
         assert definition(init="12").init == "12"
@@ -1546,10 +1537,10 @@ class TestSixtyFourBitBound:
     def test_a_huge_init_value_is_a_schema_finding(self, tree: Path) -> None:
         """``init`` is bounded too, listed as one of the fields the plan calls out by name.
 
-        Unlike the fields above, ``init`` shares its union with ``Real``: before the integer
-        arm was moved ahead of ``bool`` (see ``InitValue``), the reported error was "Input
-        should be a valid boolean", which is technically a ``schema`` finding but a
-        confusing one for a value the author plainly wrote as a whole number.
+        Unlike the fields above, ``init`` shares its union with ``Real`` and ``bool``: the
+        reported error was once "Input should be a valid boolean", which is technically a
+        ``schema`` finding but a confusing one for a value the author plainly wrote as a whole
+        number. The bound answers before any arm of the union is tried (see ``InitValue``).
         """
         dictionary, bag = run_analysis(
             tree,
@@ -1563,6 +1554,24 @@ class TestSixtyFourBitBound:
         assert "definition.init" in messages(bag), messages(bag)
         assert "valid boolean" not in messages(bag), messages(bag)
         assert "does not fit 64 bits" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize("datatype", ["boolean", "uint8", "float64"])
+    def test_an_init_past_64_bits_is_told_so_whatever_the_datatype(
+        self, tree: Path, datatype: str
+    ) -> None:
+        """17:M8: the order of the union's arms decides nothing here, the bound answering before
+        any of them is tried."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X", datatype, init=2**64)),
+            },
+        )
+        assert dictionary is None
+        assert [finding.message for finding in bag] == [
+            "does not fit 64 bits (got: 18446744073709551616)"
+        ]
 
     def test_an_init_one_past_64_bits_is_a_schema_finding(self, tree: Path) -> None:
         """The same silent-widening band as the limit above, for ``init``.
@@ -1905,14 +1914,45 @@ class TestWhatTheLoaderWouldRefuseOfADefinition:
         )
 
     def test_a_kind_nobody_declares_is_refused_as_the_loader_refuses_it(self) -> None:
-        problem = definition_problem({**self.WRITTEN, "kind": "measuremen"})
+        """In the loader's words, without the value: python's spelling of an enumeration's
+        members, the tag, the discriminator and the expected tags, was pydantic's."""
+        assert definition_problem({**self.WRITTEN, "kind": "measuremen"}) == (
+            "Input should be 'measurement', 'parameter', 'value_block', 'curve', 'map' or 'axis'"
+        )
+
+    def test_a_kind_left_out_is_said_to_be_required(self) -> None:
+        written = {key: value for key, value in self.WRITTEN.items() if key != "kind"}
+        assert definition_problem(written) == "Field required"
+
+    @pytest.mark.parametrize(
+        ("changed", "says"),
+        [
+            ({"dimensions": 4}, "Input should be an array"),
+            ({"limits": [0, 1]}, "Input should be an object"),
+            ({"limits": {"min": "x", "max": 1}}, "Input should be a number"),
+            ({"limits": {"min": 0, "max": inf}}, TOO_LARGE),
+            ({"datatype": "uint8", "conversion": None}, "a 'datatype' comes with a 'conversion'"),
+        ],
+        ids=["an-array", "an-object", "every-branch", "too-large", "a-rule"],
+    )
+    def test_a_refusal_is_said_in_the_loader_s_words(
+        self, changed: dict[str, Any], says: str
+    ) -> None:
+        """One table for both: what an edit is refused for is what ``ddd check`` would file."""
+        problem = definition_problem({**self.WRITTEN, **changed})
         assert problem is not None
-        assert problem.startswith("Input tag 'measuremen' found using 'kind'")
+        assert problem.startswith(says)
 
     def test_what_is_said_is_the_first_thing_wrong_in_the_order_the_loader_files_it(self) -> None:
         problem = definition_problem({**self.WRITTEN, "datatype": "uint7", "unit": 5})
         assert problem is not None
         assert problem.startswith("Input should be 'boolean'")
+
+    def test_what_is_said_is_what_the_first_key_refused_is_refused_for(self) -> None:
+        """Each key's refusals apart: a name of the wrong kind, and a datatype nobody declares."""
+        assert definition_problem({**self.WRITTEN, "name": 5, "datatype": "uint7"}) == (
+            "Input should be a valid string"
+        )
 
     def test_a_definition_is_not_changed_by_being_asked_about(self) -> None:
         written = {**self.WRITTEN, "dimensions": [3]}
@@ -2282,6 +2322,15 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
             "'uint64', 'sint64', 'float32' or 'float64'"
         )
 
+    def test_an_entry_stating_no_type_is_said_to_need_one(self) -> None:
+        written = {key: value for key, value in self.SCALAR.items() if key != "type"}
+        assert type_problem(written) == "Field required"
+
+    def test_a_type_nobody_declares_is_refused_as_the_loader_refuses_it(self) -> None:
+        assert type_problem({**self.SCALAR, "type": "scaler"}) == (
+            "Input should be 'struct', 'scalar' or 'external'"
+        )
+
     def test_a_header_the_inclusion_cannot_spell_is_refused_in_its_own_sentence(self) -> None:
         external = {"type": "external", "name": "Os_t", "header": "os types.h"}
         assert type_problem(external) == "a header spelling cannot contain whitespace"
@@ -2315,3 +2364,80 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
         before = {**written}
         type_problem(written)
         assert written == before
+
+
+class TestTheValueARefusalQuotes:
+    """A finding quotes what the value was as the file spells it, json's ``null``, ``true`` and
+    double quotes where python's spelling was ``None``, ``True`` and single quotes."""
+
+    @pytest.mark.parametrize(
+        ("value", "spelled"),
+        [
+            (None, "null"),
+            (True, "true"),
+            (False, "false"),
+            ("a b", '"a b"'),
+            ({"name": "V", "volatile": False}, '{"name": "V", "volatile": false}'),
+            ([1, None, 1.5], "[1, null, 1.5]"),
+            ((1, 2), "[1, 2]"),
+            ({1: 2}, '{"1": 2}'),
+            (inf, "Infinity"),
+            ("25°C", '"25°C"'),
+        ],
+    )
+    def test_a_value_is_spelled_as_json_spells_it(self, value: Any, spelled: str) -> None:
+        assert written(value) == spelled
+
+    def test_a_character_that_does_not_print_is_escaped(self) -> None:
+        """As python's spelling escaped it, so that a line feed does not end a finding's line and
+        an escape code does not reach a terminal: a line feed, an escape, a right-to-left
+        override and DEL."""
+        assert written(["a\nb", "\x1b[7m", "\u202e", "\x7f"]) == (
+            '["a\\nb", "\\u001b[7m", "\\u202e", "\\u007f"]'
+        )
+
+    def test_a_value_longer_than_is_shown_is_cut(self) -> None:
+        assert written("x" * 100) == '"' + "x" * 56 + "..."
+        assert (
+            written(list(range(10**6)))
+            == "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16..."
+        )
+
+    def test_a_value_deeper_than_python_s_stack_is_spelled(self) -> None:
+        """An ``init`` fifty thousand levels deep ended ``ddd check`` in python's
+        ``RecursionError``, spelling all of it to quote sixty characters."""
+        value: Any = 1
+        for _ in range(100_000):
+            value = [value]
+        assert written(value) == "[" * 57 + "..."
+
+    def test_what_no_json_holds_is_spelled_as_python_spells_it_quoted(self) -> None:
+        """A model's own validator may hand on what no document holds."""
+
+        class Odd:
+            def __repr__(self) -> str:
+                return "odd"
+
+        assert written({"k": Odd()}) == '{"k": "odd"}'
+
+
+class TestWhichOfTwoRefusalsStands:
+    """A refusal of a whole object, which a rule of its model raises, and one at a key of it: the
+    key's stands, and the object's is left out as explained by a finding under it - a ``missing``
+    key's among them, since 6:M1 places one at its key rather than at the object."""
+
+    def test_the_refusal_at_the_key_stands(self) -> None:
+        document = {"x": {"y": 1}}
+        error = ValidationError.from_exception_data(
+            "X",
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("x",),
+                    "input": document["x"],
+                    "ctx": {"error": ValueError("the whole of it")},
+                },
+                {"type": "missing", "loc": ("x", "axis"), "input": document["x"]},
+            ],
+        )
+        assert refusals(error, document) == [(("x", "axis"), "Field required")]

@@ -101,14 +101,14 @@ All three carry a ``name`` and an optional ``description``, and nothing else is 
 nothing else means the same thing to each. Which of the three an entry is, is stated rather than
 inferred from the keys that happen to be present, for the reason the member shapes below give
 as well: a file that omits a key by mistake should be told which shape it failed to describe
-instead of silently becoming another one. An entry with no ``type`` is therefore refused where
-it sits, rather than tried against each shape in turn and reported against whichever one it
-came closest to:
+instead of silently becoming another one. An entry with no ``type`` is therefore refused at the
+``type`` it lacks, rather than tried against each shape in turn and reported against whichever
+one it came closest to:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0]: error[schema]: Unable to extract tag using discriminator 'type' (got: {'name': 'S_t', 'members': [{'name': 'a', 'member': 'valu...)
+   types.ddd.json#types[0].type: error[schema]: Field required
    1 error
 
 Two keys name the storage
@@ -123,7 +123,7 @@ both, never neither:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   a.ddd.json#component.interface[0].definition: error[schema]: Value error, storage is named exactly once: 'datatype' for a base datatype, 'typename' for a type the project declares (got: {'name': 'Count', 'kind': 'measurement', 'volatile': Fals...)
+   a.ddd.json#component.interface[0].definition: error[schema]: storage is named exactly once: 'datatype' for a base datatype, 'typename' for a type the project declares (got: {"name": "Count", "kind": "measurement", "volatile": fals...)
    1 error
 
 Two keys rather than one union, so that each stays what it says. The published schema keeps
@@ -140,7 +140,7 @@ read like a typo:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].name: error[schema]: Value error, 'UINT16' spells a base datatype; a declared type carries a name of its own, so that reading a declaration tells the two apart (got: 'UINT16')
+   types.ddd.json#types[0].name: error[schema]: 'UINT16' spells a base datatype; a declared type carries a name of its own, so that reading a declaration tells the two apart (got: "UINT16")
    1 error
 
 A ``typename`` that names no type any file of the project declares is answered by the
@@ -212,8 +212,8 @@ same one:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   sensing.ddd.json#component.interface[0].definition: error[schema]: Value error, 'Temperature_t' is a declared type and already fixes what this value means, so 'limits' may not be stated here as well (got: {'name': 'Inlet', 'kind': 'measurement', 'typename': 'Tem...)
-   types.ddd.json#types[1].members[0]: error[schema]: Value error, 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {'name': 'value', 'member': 'value', 'typename': 'Tempera...)
+   sensing.ddd.json#component.interface[0].definition: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'limits' may not be stated here as well (got: {"name": "Inlet", "kind": "measurement", "typename": "Tem...)
+   types.ddd.json#types[1].members[0]: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "value", "member": "value", "typename": "Tempera...)
    2 errors
 
 The ``datatype`` of a scalar type is a base datatype and not another declared name, so a scalar
@@ -256,8 +256,8 @@ into a full width member and move every offset after it.
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].members[0]: error[schema]: Value error, a 'bits' member needs a 'bits' (got: {'name': 'ready', 'member': 'bits', 'datatype': 'uint16',...)
-   types.ddd.json#types[0].members[1]: error[schema]: Value error, a 'value' member has no 'bits' (got: {'name': 'history', 'member': 'value', 'datatype': 'uint1...)
+   types.ddd.json#types[0].members[0]: error[schema]: a 'bits' member needs a 'bits' (got: {"name": "ready", "member": "bits", "datatype": "uint16",...)
+   types.ddd.json#types[0].members[1]: error[schema]: a 'value' member has no 'bits' (got: {"name": "history", "member": "value", "datatype": "uint1...)
    2 errors
 
 A member says what its bytes *mean* as well as where they are, because once a structure is
@@ -316,9 +316,9 @@ contradicts:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].members[0]: error[schema]: Value error, a bitfield of 17 bits does not fit in 'uint16', which holds 16 (got: {'name': 'wide', 'member': 'bits', 'datatype': 'uint16', ...)
-   types.ddd.json#types[0].members[1]: error[schema]: Value error, a bitfield needs an integer datatype, got 'float32'; only an integer can carry one in c (got: {'name': 'counted', 'member': 'bits', 'datatype': 'float3...)
-   types.ddd.json#types[0].members[2]: error[schema]: Value error, a 'bits' member has no 'dimensions' (got: {'name': 'flags', 'member': 'bits', 'datatype': 'uint8', ...)
+   types.ddd.json#types[0].members[0]: error[schema]: a bitfield of 17 bits does not fit in 'uint16', which holds 16 (got: {"name": "wide", "member": "bits", "datatype": "uint16", ...)
+   types.ddd.json#types[0].members[1]: error[schema]: a bitfield needs an integer datatype, got 'float32'; only an integer can carry one in c (got: {"name": "counted", "member": "bits", "datatype": "float3...)
+   types.ddd.json#types[0].members[2]: error[schema]: a 'bits' member has no 'dimensions' (got: {"name": "flags", "member": "bits", "datatype": "uint8", ...)
    3 errors
 
 The limits of a bitfield are derived from its **width** and not from the datatype carrying it.
@@ -390,7 +390,7 @@ refused too, because no a2l record exists for it to shape:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[1].members[0]: error[schema]: Value error, 'DriverStatus_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {'name': 'status', 'member': 'value', 'typename': 'Driver...)
+   types.ddd.json#types[1].members[0]: error[schema]: 'DriverStatus_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "status", "member": "value", "typename": "Driver...)
    1 error
 
 .. code-block:: text

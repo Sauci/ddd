@@ -40,6 +40,7 @@ from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace, resolve_path
 from ddd.lsp.diagnostics import group_findings
 from ddd.models import Datatype
+from ddd.models.refusals import TOO_LARGE
 from ddd.models.reserved import C11_HEADER_NAMES
 
 
@@ -856,10 +857,10 @@ class TestInputTheToolMustSurvive:
 
         Everything the definition needs is written out - `kind` and `volatile` included -
         because a definition missing either fails on the discriminator before a number is
-        read at all, and the finding is then `Unable to extract tag using discriminator
-        'kind'` at `definition`. That is a `schema` finding too, so a test asserting the
-        identifier alone on an incomplete payload stays green with the infinity refusal
-        deleted. The pointer and the phrase below are what only the refusal produces.
+        read at all, and the finding is then `Field required` at `definition.kind`. That is a
+        `schema` finding too, so a test asserting the identifier alone on an incomplete payload
+        stays green with the infinity refusal deleted. The pointer and the phrase below are what
+        only the refusal produces.
         """
         (tree / "a.ddd.json").write_text(
             '{"component": {"name": "A", "interface": [{"scope": "local", "definition": '
@@ -873,7 +874,7 @@ class TestInputTheToolMustSurvive:
         assert [d.location.pointer for d in bag.sorted if d.location] == [
             "component.interface[0].definition.conversion.factor"
         ]
-        assert "finite number" in messages(bag)
+        assert [d.message for d in bag] == [TOO_LARGE]
 
     def test_a_file_that_is_not_utf8(self, tree: Path) -> None:
         (tree / "a.ddd.json").write_bytes(b"\xff\xfe{ not utf 8")
@@ -1107,23 +1108,24 @@ class TestInputTheToolMustSurvive:
         """17:M2. The pointer of the key read the bracketed run as an index, and sorting the
         findings by it handed the run to ``int()``, whose refusal - advice to raise python's own
         limit - ended the run as a usage error, exit 2 with nothing on stdout. A run longer than
-        any index is text, and the key is the unknown key it is."""
+        any index is text, and the key is the unknown key it is: named in the message, quoted
+        and cut as a value is, at the object holding it, since no pointer spells it (17:M7)."""
         document = {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}
         write_tree(tree, {"a.ddd.json": document})
         code = main(["check", str(tree / "a.ddd.json"), "--standalone", *report])
         captured = capsys.readouterr()
         assert code == EXIT_FINDINGS
         assert "set_int_max_str_digits" not in captured.err + captured.out
+        named = f'the key "{self.LONG_KEY[:56]}...: Extra inputs are not permitted (got: 1)'
         if report:
             (found,) = json.loads(captured.out)["diagnostics"]
-            assert (found["check"], found["location"]["pointer"]) == (
+            assert (found["check"], found["location"]["pointer"], found["message"]) == (
                 "schema",
-                f"component.{self.LONG_KEY}",
+                "component",
+                named,
             )
         else:
-            assert (
-                f"#component.{self.LONG_KEY}: error[schema]: Extra inputs are not permitted"
-            ) in captured.err
+            assert f"#component: error[schema]: {named}" in captured.err
 
     def test_the_editor_files_a_finding_at_such_a_key(self, tree: Path) -> None:
         """``ddd lsp`` sorts a run's findings onto their files by the same key, and the file it
@@ -1400,9 +1402,9 @@ class TestOneMistakeIsOneFinding:
     @pytest.mark.parametrize(
         ("written", "spelled"),
         [
-            (None, "Input should be a valid integer (got: None)"),
-            ("x", "Input should be a valid integer (got: 'x')"),
-            ({}, "Input should be a valid integer (got: {})"),
+            (None, "Input should be a number, a boolean or an array (got: null)"),
+            ("x", 'Input should be a number, a boolean or an array (got: "x")'),
+            ({}, "Input should be a number, a boolean or an array (got: {})"),
         ],
     )
     def test_a_mistake_inside_a_nested_init_is_one_finding_at_the_value(

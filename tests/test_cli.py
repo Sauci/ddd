@@ -7988,24 +7988,44 @@ class TestAFindingIsOneLine:
     FORGED = "x\nforged.ddd.json: warning[made-up]: a finding of nobody's"
     """A key whose second line reads as a finding of its own."""
 
+    NAMED = 'the key "x\\nforged.ddd.json: warning[made-up]: a finding of nobod...: '
+    """How a finding names :data:`FORGED`, which no pointer spells: quoted, and cut, as a value."""
+
+    UNKNOWN = "Extra inputs are not permitted (got: 1)"
+    """What the finding of an unknown key holding ``1`` says of it."""
+
     def test_a_key_holding_a_line_feed_is_one_finding_on_one_line(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """The key holds a ``.`` and brackets as well, which no pointer spells: it is named in the
+        message, quoted as a value is, its line feed written ``\\n`` and cut where a value is
+        (17:M7)."""
         write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
         assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
         said = capsys.readouterr().err.splitlines()
-        assert "#component.x\\x0aforged.ddd.json: warning[made-up]: a finding of " in said[0]
-        assert said[0].endswith("(got: 1)")
-        assert "error[schema]" in said[0]
+        assert said[0].endswith(f"#component: error[schema]: {self.NAMED}{self.UNKNOWN}")
+        assert said[1:] == ["1 error"]
+
+    def test_a_key_holding_a_line_feed_in_the_pointer_is_written_out(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A key a pointer spells, line feed and all, stays in the pointer, where the line feed is
+        written out as every control character of a finding is."""
+        write_tree(tree, {"c.ddd.json": component("C", **{"x\nforged": 1})})
+        assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(f"#component.x\\x0aforged: error[schema]: {self.UNKNOWN}")
         assert said[1:] == ["1 error"]
 
     def test_the_json_carries_the_key_as_it_is(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """In the message, quoted as a value is, where no pointer can carry it."""
         write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
         assert main(["check", str(tree / "c.ddd.json"), "--format", "json"]) == EXIT_FINDINGS
         (finding,) = json.loads(capsys.readouterr().out)["diagnostics"]
-        assert finding["location"]["pointer"] == f"component.{self.FORGED}"
+        assert finding["location"]["pointer"] == "component"
+        assert finding["message"] == f"{self.NAMED}{self.UNKNOWN}"
 
     def test_a_unit_holding_an_escape_sequence_reaches_no_terminal(
         self, tree: Path, capsys: pytest.CaptureFixture[str]

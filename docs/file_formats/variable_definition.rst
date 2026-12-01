@@ -349,7 +349,7 @@ the software will silently wrap. Limits are also checked for being the right way
 .. code-block:: text
 
    $ ddd check misc.ddd.json  # a component whose limits are the wrong way round
-   misc.ddd.json#component.interface[0].definition.limits: error[schema]: Value error, min (10) is greater than max (5) (got: {'min': 10, 'max': 5})
+   misc.ddd.json#component.interface[0].definition.limits: error[schema]: min (10) is greater than max (5) (got: {"min": 10, "max": 5})
    1 error
 
 The a2l block
@@ -444,7 +444,7 @@ match is refused when the file is read:
 .. code-block:: text
 
    $ ddd check badfmt.ddd.json  # an a2l format string of '%8'
-   badfmt.ddd.json#component.interface[0].definition.a2l.format: error[schema]: String should match pattern '^%\d*\.\d+$' (got: '%8')
+   badfmt.ddd.json#component.interface[0].definition.a2l.format: error[schema]: String should match pattern '^%[0-9]*\.[0-9]+$' (got: "%8")
    1 error
 
 The reason is that the value ends up inside a quoted a2l string literal. A quote or a backslash

@@ -351,7 +351,9 @@ or an a2l file that does not do what the description says - or that does not com
      - error (fixed)
      - the document does not match the DDD contract: a missing or unknown key, a value of the
        wrong type, a datatype that does not exist, a shape or a nesting beyond what DDD
-       carries. One finding per violated constraint, each pointing at the offending key. It
+       carries. One finding per violated constraint, each pointing at the offending key, a
+       missing one included; a key no pointer can spell, holding a ``.`` or a bracket, is named
+       in the message, and the finding points at the object holding it. It
        also fires on an archived dictionary written by a newer DDD than the one reading it, and
        on a whole number of more digits than python converts, at the number, the rest of its
        file not read.

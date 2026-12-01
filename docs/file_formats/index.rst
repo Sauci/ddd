@@ -81,14 +81,16 @@ finding that names the offending key and points at it:
 
    $ ddd check typo.ddd.json
    typo.ddd.json#component.interface[0].definition: error[schema]: Field required
-   typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are not permitted (got: {'name': 'ValueA', 'datatype': 'uint8'})
+   typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are not permitted (got: {"name": "ValueA", "datatype": "uint8"})
    2 errors
 
 The location after the ``#`` is a path into the json document rather than a line number,
 because a line number in a file that is often generated or reformatted means very little,
 whereas ``component.interface[0].definiton`` is exactly where the key sits whatever the
 formatting. Both halves of the mistake are reported: the key that should not be there, and the
-key that is now missing because of it.
+key that is now missing because of it. A key no such path can spell - one holding a ``.`` or a
+bracket, which a path reads as two keys or as an index - is named in the message instead, and
+the finding points at the object holding it.
 
 Those two halves are also why a key like ``volatile`` is required and has no default. A
 misspelled ``volatille`` is caught twice over - the key that was written is not one DDD knows,

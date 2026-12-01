@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import codecs
+import copy
 import json
+import math
 import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, ValidationError
 
 from conftest import (
+    EXAMPLES,
     LONG_WHOLE,
     MARK,
     MARK_SAID,
@@ -21,22 +25,35 @@ from conftest import (
     messages,
     project,
     run_analysis,
+    value_member,
     write_tree,
 )
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.loading import (
+    FILE_KINDS,
     NESTED_TOO_DEEPLY,
     FileRead,
     _pattern_anchor,
+    _report_validation_error,
     fingerprint,
     load_dictionary,
     load_workspace,
     parse_json_text,
     resolve_path,
 )
-from test_plugins import naming_the_marker, ran
+from ddd.models import (
+    ComponentFile,
+    ConstantsFile,
+    ProjectFile,
+    RastersFile,
+    SectionsFile,
+    TypesFile,
+    UnitsFile,
+)
+from ddd.pointers import parent_pointer, segments
+from test_plugins import naming_the_marker, ran, write_plugin
 
 
 def test_project_with_components(tree: Path) -> None:
@@ -1095,6 +1112,606 @@ class TestPointersWithPunctuation:
         assert len(bag) == 2, messages(bag)
         assert "project.extensions.a-b: error[schema]" in messages(bag), messages(bag)
         assert "project.extensions.c-d: error[schema]" in messages(bag), messages(bag)
+
+
+SHAPED_PLUGIN = '''
+"""A plugin whose object model requires keys spelled like the tags of DDD's unions, takes a list
+of at most two numbers, and holds itself as deep as a block nests."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ddd.plugins import Plugin
+
+
+class Nested(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    inner: Nested | None = None
+
+
+class First(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    map: Literal["first"]
+
+
+class Second(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    map: Literal["second"]
+
+
+class Shaped(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    axis: int
+    string: int
+    map: int
+    int_: int = Field(alias="int")
+    other: int
+    listed: list[int] = Field(default_factory=list, max_length=2)
+    nested: Nested | None = None
+    picked: Annotated[First | Second, Field(discriminator="map")] | None = None
+
+
+PLUGIN = Plugin(name="pl", object_model=Shaped)
+'''
+"""A plugin of one object model, :class:`Shaped`, whose required keys are spelled as ``axis`` and
+``map`` are, variants of a definition, as ``string`` is, a kind of conversion, and as ``int`` is,
+the branch pydantic names a whole number by; and a tagged union of its own, tagged by a key
+spelled ``map``."""
+
+SHAPED = {"axis": 1, "string": 2, "map": 3, "int": 4, "other": 5}
+"""A block :data:`SHAPED_PLUGIN` takes."""
+
+
+def refused(tree: Path, files: dict[str, Any], root: str = "project.ddd.json") -> list[str]:
+    """Each finding loading ``root`` of ``files`` reports, as ``pointer: message``."""
+    write_tree(tree, files)
+    bag = DiagnosticBag(SeverityPolicy.from_strings(["missing-id=ignore"]))
+    load_workspace(tree / root, bag)
+    return [f"{finding.location.pointer}: {finding.message}" for finding in bag if finding.location]
+
+
+def declared(tree: Path, definition: dict[str, Any], **component_keys: Any) -> list[str]:
+    """What loading a project of one component, declaring ``definition`` alone, reports."""
+    files = {
+        "project.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": {
+            "component": {
+                "name": "A",
+                "interface": [{"scope": "local", "definition": definition}],
+                **component_keys,
+            }
+        },
+    }
+    return refused(tree, files)
+
+
+def written_out(**definition: Any) -> dict[str, Any]:
+    """A measurement's definition as :func:`declare` writes it, each key in ``definition`` written
+    over it, and each given as ``...`` left out."""
+    written = {**declare("local", "X")["definition"], **definition}
+    return {key: value for key, value in written.items() if value is not ...}
+
+
+def has(document: Any, pointer: str) -> bool:
+    """Whether ``document`` holds a value at ``pointer``, read by the grammar every reader of a
+    pointer reads it with (:func:`ddd.pointers.segments`)."""
+    node = document
+    for segment in segments(pointer):
+        keyed = isinstance(node, dict) and isinstance(segment, str) and segment in node
+        if not keyed and not (isinstance(node, list) and isinstance(segment, int)):
+            return False
+        if not keyed and segment >= len(node):
+            return False
+        node = node[segment]
+    return True
+
+
+DEFINITION = "component.interface[0].definition"
+
+
+class TestARefusalOfTheModelsIsWhereTheFileHasIt:
+    """6:M1, 17:M7. A finding of the models is located at a place of the document, the key it is
+    about: not at the object above it because the key that is missing is spelled like the variant
+    of a union, not under a string the model read as an object, and not at a pointer that cannot
+    spell the key."""
+
+    @pytest.mark.parametrize(
+        ("kind", "missing", "stated"),
+        [
+            ("curve", "axis", {"dimensions": ..., "axis": ...}),
+            ("map", "x_axis", {"dimensions": ..., "y_axis": "Y"}),
+            ("axis", "size", {"dimensions": ...}),
+            ("value_block", "dimensions", {}),
+            ("measurement", "volatile", {"volatile": ...}),
+        ],
+    )
+    def test_a_missing_key_is_refused_at_that_key_however_it_is_spelled(
+        self, tree: Path, kind: str, missing: str, stated: dict[str, Any]
+    ) -> None:
+        """``axis`` is a key of a curve and the tag of a variant of the definition as well, and a
+        missing key was judged by its spelling: a curve with no ``axis`` was told ``Field
+        required`` of the whole definition, where a map was told it at its ``x_axis``."""
+        said = declared(tree, written_out(kind=kind, **stated))
+        assert said == [f"{DEFINITION}.{missing}: Field required"], said
+
+    def test_every_key_a_plugin_requires_is_refused_at_its_key(self, tree: Path) -> None:
+        """Keys spelled like the tags of a union, and like the branch pydantic names a whole number
+        by, arrived as one finding at the block, the others kept by the one per place."""
+        write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/shaped.py"]),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": {}})),
+        }
+        said = refused(tree, files)
+        block = f"{DEFINITION}.extensions.pl"
+        assert sorted(said) == sorted(f"{block}.{key}: Field required" for key in SHAPED), said
+
+    def test_a_tag_spelled_like_a_variant_is_missing_at_its_key(self, tree: Path) -> None:
+        """A plugin's tagged union, tagged by a key spelled as a variant of DDD's own unions is."""
+        write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/shaped.py"]),
+            "a.ddd.json": component(
+                "A", declare("local", "X", extensions={"pl": {**SHAPED, "picked": {}}})
+            ),
+        }
+        assert refused(tree, files) == [f"{DEFINITION}.extensions.pl.picked.map: Field required"]
+
+    def test_a_kind_missing_is_refused_at_its_key(self, tree: Path) -> None:
+        said = declared(tree, written_out(kind=...))
+        assert said == [f"{DEFINITION}.kind: Field required"], said
+
+    def test_a_type_stating_no_type_is_refused_at_its_key(self, tree: Path) -> None:
+        files = {
+            "project.ddd.json": project("P", "t.ddd.json"),
+            "t.ddd.json": {"types": [{"name": "S_t", "members": [value_member()]}]},
+        }
+        assert refused(tree, files) == ["types[0].type: Field required"]
+
+    def test_a_kind_nobody_declares_is_refused_at_its_key(self, tree: Path) -> None:
+        said = declared(tree, written_out(kind="signal"))
+        assert said == [
+            f"{DEFINITION}.kind: Input should be 'measurement', 'parameter', 'value_block', "
+            "'curve', 'map' or 'axis' (got: \"signal\")"
+        ], said
+
+    def test_a_unit_written_as_a_string_is_refused_where_the_string_is(self, tree: Path) -> None:
+        """The spelling on its own is read as ``{"unit": ...}``, and its finding was located at a
+        ``unit`` the file does not have."""
+        files = {"project.ddd.json": project("P", "u.ddd.json"), "u.ddd.json": {"units": [""]}}
+        assert refused(tree, files) == [
+            'units[0]: String should have at least 1 character (got: "")'
+        ]
+
+    def test_a_unit_written_as_an_object_is_refused_at_its_key(self, tree: Path) -> None:
+        """The control: written as an object, the file has the key to point at."""
+        files = {
+            "project.ddd.json": project("P", "u.ddd.json"),
+            "u.ddd.json": {"units": [{"unit": ""}]},
+        }
+        assert refused(tree, files) == [
+            'units[0].unit: String should have at least 1 character (got: "")'
+        ]
+
+    @pytest.mark.parametrize(
+        ("definition", "holding", "key"),
+        [
+            ({"extensions": {"c[1]": {}}}, "extensions", "c[1]"),
+            ({"extensions": {"a.b": {}}}, "extensions", "a.b"),
+            ({"extensions": {"": {}}}, "extensions", ""),
+            ({"x[0]": 1}, "", "x[0]"),
+            ({"y.z": 2}, "", "y.z"),
+        ],
+        ids=["an-index", "a-dot", "nothing", "an-unknown-index", "an-unknown-dot"],
+    )
+    def test_a_key_a_pointer_cannot_spell_is_refused_at_the_object_holding_it(
+        self, tree: Path, definition: dict[str, Any], holding: str, key: str
+    ) -> None:
+        """``extensions.a.b`` is two keys to every reader of a pointer, and ``extensions.c[1]`` an
+        index into ``c``: both named what the file does not have, so an editor underlined the
+        object above them, and nothing said which key of it was meant."""
+        (said,) = declared(tree, written_out(**definition))
+        at = ".".join(part for part in (DEFINITION, holding) if part)
+        assert said.startswith(f'{at}: the key "{key}": '), said
+
+    def test_two_keys_a_pointer_cannot_spell_are_two_findings(self, tree: Path) -> None:
+        """Both at the object holding them, and each naming its own."""
+        said = declared(tree, written_out(extensions={"c[1]": {}, "a.b": {}}))
+        assert [line.split(": ")[1] for line in said] == ['the key "c[1]"', 'the key "a.b"']
+
+    def test_a_project_block_a_pointer_cannot_spell_is_refused_on_the_project(
+        self, tree: Path
+    ) -> None:
+        files = {"project.ddd.json": {"project": {"name": "P", "extensions": {"a.b": {}}}}}
+        (said,) = refused(tree, files)
+        assert said.startswith('project.extensions: the key "a.b": String should match'), said
+
+    @pytest.mark.parametrize(
+        "definition",
+        [
+            written_out(kind="curve", dimensions=..., axis=...),
+            written_out(extensions={"c[1]": {}, "a.b": {}, "": {}}),
+            written_out(**{"x[0]": 1, "y.z": 2}),
+            written_out(kind="signal"),
+            written_out(kind=...),
+        ],
+        ids=["a-curve-with-no-axis", "block-keys", "unknown-keys", "an-unknown-kind", "no-kind"],
+    )
+    def test_every_finding_points_at_what_the_file_has(
+        self, tree: Path, definition: dict[str, Any]
+    ) -> None:
+        """Read by the grammar every reader of a pointer reads it with: a missing key is had by
+        the object it is missing from, which is as far as a pointer to it resolves."""
+        document = component("A", {"scope": "local", "definition": definition})
+        for line in declared(tree, definition):
+            pointer = line.split(": ")[0]
+            assert has(document, pointer) or (
+                line.endswith("Field required") and has(document, parent_pointer(pointer))
+            ), line
+
+
+PYTHON_SPELLINGS = (
+    "Value error",
+    "valid tuple",
+    "valid list",
+    "valid dictionary",
+    "instance of",
+    "object to extract",
+    "Input tag",
+    "Unable to extract",
+    "discriminator",
+    "after validation",
+    "Recursion error",
+    "cyclic",
+    "NoneType",
+    "<ObjectKind",
+    "(got: None",
+    "(got: True",
+    "(got: False",
+    "(got: inf",
+    "(got: -inf",
+    "(got: '",
+    "(got: {'",
+    "(got: ['",
+    ": None",
+    ": True",
+    ": False",
+)
+"""What python and pydantic say that a reader of a json file was told: the name of a python type,
+python's spelling of ``null``, ``true``, ``false``, a string and an infinity, an enumeration's
+``repr``, and how pydantic went about refusing."""
+
+
+class TestARefusalOfTheModelsIsSaidInDDDsWords:
+    """6:M2, 6:M3. What a model refuses is said in words for the reader of a json file, the value
+    quoted as the file spells it: not python's names for an object and an array, its spelling of
+    ``null`` and ``true``, an enumeration's ``repr``, a rule's sentence behind ``Value error,``, or
+    whichever branch of a union pydantic tried first."""
+
+    @pytest.mark.parametrize(
+        ("definition", "said"),
+        [
+            (
+                written_out(dimensions=4),
+                f"{DEFINITION}.dimensions: Input should be an array (got: 4)",
+            ),
+            (
+                written_out(kind="value_block", dimensions=[]),
+                f"{DEFINITION}.dimensions: Input should have at least 1 item, not 0 (got: [])",
+            ),
+            (
+                written_out(extensions=5),
+                f"{DEFINITION}.extensions: Input should be an object (got: 5)",
+            ),
+            (
+                written_out(limits=[0, 1]),
+                f"{DEFINITION}.limits: Input should be an object (got: [0, 1])",
+            ),
+            (
+                written_out(volatile=None),
+                f"{DEFINITION}.volatile: Input should be a valid boolean (got: null)",
+            ),
+            (
+                written_out(name=True),
+                f"{DEFINITION}.name: Input should be a valid string (got: true)",
+            ),
+            (
+                written_out(unit=["rpm", None, False]),
+                f'{DEFINITION}.unit: Input should be a valid string (got: ["rpm", null, false])',
+            ),
+        ],
+        ids=["an-array", "too-short", "an-object", "a-model", "null", "true", "inside-a-list"],
+    )
+    def test_a_value_of_the_wrong_kind_is_named_as_json_names_it(
+        self, tree: Path, definition: dict[str, Any], said: str
+    ) -> None:
+        assert declared(tree, definition) == [said]
+
+    def test_a_definition_that_is_no_object_is_told_so(self, tree: Path) -> None:
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", {"scope": "local", "definition": None}),
+        }
+        assert refused(tree, files) == [f"{DEFINITION}: Input should be an object (got: null)"]
+
+    @pytest.mark.parametrize(
+        ("document", "said"),
+        [
+            ({"project": []}, "project: Input should be an object (got: [])"),
+            ({"component": None}, "component: Input should be an object (got: null)"),
+            (
+                {"component": {"name": "A", "interface": {}}},
+                "component.interface: Input should be an array (got: {})",
+            ),
+            (
+                {"component": {"name": "A", "interface": [], "constants": []}},
+                "component.constants: Input should have at least 1 item, not 0 (got: [])",
+            ),
+        ],
+        ids=["a-project", "a-component", "an-interface", "constants"],
+    )
+    def test_a_file_s_own_keys_are_named_as_json_names_them(
+        self, tree: Path, document: dict[str, Any], said: str
+    ) -> None:
+        assert refused(tree, {"a.ddd.json": document}, "a.ddd.json") == [said]
+
+    @pytest.mark.parametrize(
+        ("definition", "said"),
+        [
+            (
+                written_out(limits={"min": "x", "max": 1}),
+                f'{DEFINITION}.limits.min: Input should be a number (got: "x")',
+            ),
+            (
+                written_out(limits={"min": None, "max": 1}),
+                f"{DEFINITION}.limits.min: Input should be a number (got: null)",
+            ),
+            (
+                written_out(kind="value_block", dimensions=[1.5]),
+                f"{DEFINITION}.dimensions[0]: Input should be a whole number or a string "
+                "(got: 1.5)",
+            ),
+            (
+                written_out(kind="value_block", dimensions=[2], init=[1, "x"]),
+                f'{DEFINITION}.init[1]: Input should be a number, a boolean or an array (got: "x")',
+            ),
+            (
+                written_out(kind="value_block", dimensions=[2], init={}),
+                f"{DEFINITION}.init: Input should be a number, a boolean, a string or an array "
+                "(got: {})",
+            ),
+        ],
+        ids=["text-limit", "null-limit", "fractional-dimension", "text-in-an-init", "an-object"],
+    )
+    def test_a_union_refusing_a_value_of_no_branch_s_kind_names_every_branch(
+        self, tree: Path, definition: dict[str, Any], said: str
+    ) -> None:
+        """A limit may be a fractional number, and was told it should be a valid integer: the
+        first branch's words, kept as one per place."""
+        assert declared(tree, definition) == [said]
+
+    @pytest.mark.parametrize(
+        ("definition", "said"),
+        [
+            (
+                written_out(kind="value_block", dimensions=["a b"]),
+                f"{DEFINITION}.dimensions[0]: String should match pattern "
+                "'^[A-Za-z_][A-Za-z0-9_]*$' (got: \"a b\")",
+            ),
+            (
+                written_out(kind="value_block", dimensions=[0]),
+                f"{DEFINITION}.dimensions[0]: Input should be greater than or equal to 1 (got: 0)",
+            ),
+            (
+                written_out(kind="value_block", dimensions=["N" * 129]),
+                f"{DEFINITION}.dimensions[0]: String should have at most 128 characters "
+                f'(got: "{"N" * 56}...)',
+            ),
+        ],
+        ids=["a-name-misspelt", "a-zero", "a-name-too-long"],
+    )
+    def test_a_union_refusing_a_value_of_one_branch_s_kind_says_that_branch(
+        self, tree: Path, definition: dict[str, Any], said: str
+    ) -> None:
+        """A dimension misspelling a constant's name was told it should be a valid integer, with
+        no word of the name it may also be."""
+        assert declared(tree, definition) == [said]
+
+    def test_a_union_refusing_a_value_in_a_rule_of_its_own_says_its_first_branch(
+        self, tree: Path
+    ) -> None:
+        """A constant's fractional branch refuses a whole number in a sentence of its own, which a
+        json ``true`` is to python: no branch's kind and no branch's bound, so the first branch
+        says it, as it did."""
+        said = declared(tree, written_out(), constants=[{"name": "K", "value": True}])
+        assert said == ["component.constants[0].value: Input should be a valid integer (got: true)"]
+
+    def test_a_constant_too_large_says_its_bound(self, tree: Path) -> None:
+        said = declared(tree, written_out(), constants=[{"name": "K", "value": 2**64}])
+        assert said == [
+            "component.constants[0].value: Input should be less than or equal to "
+            "18446744073709551615 (got: 18446744073709551616)"
+        ]
+
+    def test_a_rule_of_the_model_is_said_in_its_own_sentence(self, tree: Path) -> None:
+        (said,) = declared(tree, written_out(conversion=...))
+        assert said.startswith(
+            f"{DEFINITION}: a 'datatype' comes with a 'conversion': the identity "
+            '({"kind": "identity"}) is an answer to state, not a default to fall into (got: '
+            '{"name": "X", "datatype": "uint8", "kind": "measurement",'
+        ), said
+
+    @pytest.mark.parametrize(
+        ("where", "definition", "constants"),
+        [
+            ("component.constants[0].value", {}, [{"name": "K", "value": "@@"}]),
+            (f"{DEFINITION}.init", {"init": "@@"}, None),
+            (f"{DEFINITION}.init[1]", {"init": [1, "-@@"]}, None),
+            (f"{DEFINITION}.limits.max", {"limits": {"min": 0, "max": "@@"}}, None),
+            (f"{DEFINITION}.conversion.factor", {"conversion": {"factor": "@@"}}, None),
+        ],
+        ids=["a-constant", "an-init", "in-an-init", "a-limit", "a-factor"],
+    )
+    def test_a_number_no_double_holds_is_said_so_where_it_is_written(
+        self,
+        tree: Path,
+        where: str,
+        definition: dict[str, Any],
+        constants: list[dict[str, Any]] | None,
+    ) -> None:
+        """6:M3(a). Read as infinity, it was refused in the words of the first branch of a union -
+        a valid integer, of a constant and of an ``init`` - quoting python's ``inf``."""
+        stated = written_out(kind="value_block", dimensions=[2], **definition)
+        extra = {} if constants is None else {"constants": constants}
+        text = json.dumps(component("A", {"scope": "local", "definition": stated}, **extra))
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": text.replace('"-@@"', "-1e400").replace('"@@"', "1e400"),
+        }
+        assert refused(tree, files) == [
+            f"{where}: a number of a magnitude no float64 holds, which reads as infinity; DDD has "
+            "no representation for it"
+        ]
+
+    def test_an_unknown_key_holding_one_is_unknown_first(self, tree: Path) -> None:
+        """The key is the mistake, whatever it holds."""
+        text = json.dumps(component("A", {"scope": "local", "definition": written_out()}))
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": text.replace('"volatile": false', '"volatile": false, "colour": 1e400'),
+        }
+        assert refused(tree, files) == [
+            f"{DEFINITION}.colour: Extra inputs are not permitted (got: Infinity)"
+        ]
+
+    @pytest.mark.parametrize(
+        ("text", "found"),
+        [
+            ("[]", "an array"),
+            ('"x"', "a string"),
+            ("1", "a number"),
+            ("1.5", "a number"),
+            ("true", "true or false"),
+            ("null", "null"),
+        ],
+    )
+    def test_a_top_level_that_is_no_object_is_named_as_json_names_it(
+        self, tree: Path, text: str, found: str
+    ) -> None:
+        """python's own type was named: ``found list``, ``found NoneType``."""
+        (tree / "a.ddd.json").write_text(text, encoding="utf-8")
+        bag = DiagnosticBag()
+        assert load_workspace(tree / "a.ddd.json", bag) is None
+        assert [(finding.check, finding.message) for finding in bag] == [
+            ("file-kind", f"expected a json object at the top level, found {found}")
+        ]
+
+    def test_a_plugin_s_list_is_an_array(self, tree: Path) -> None:
+        write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/shaped.py"]),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", extensions={"pl": {**SHAPED, "listed": "x"}}),
+                declare("local", "Y", extensions={"pl": {**SHAPED, "listed": [1, 2, 3]}}),
+            ),
+        }
+        assert refused(tree, files) == [
+            f'{DEFINITION}.extensions.pl.listed: Input should be an array (got: "x")',
+            "component.interface[1].definition.extensions.pl.listed: Input should have at most "
+            "2 items, not 3 (got: [1, 2, 3])",
+        ]
+
+    def test_a_block_nested_deeper_than_a_model_reads_is_said_so(self, tree: Path) -> None:
+        """pydantic gives up on a model holding itself as deep as its guard against recursion
+        lets it, which is set per platform, and says it found a cycle."""
+        write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
+        nested: dict[str, Any] = {}
+        for _ in range(300):
+            nested = {"inner": nested}
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/shaped.py"]),
+            "a.ddd.json": component(
+                "A", declare("local", "X", extensions={"pl": {**SHAPED, "nested": nested}})
+            ),
+        }
+        (said,) = refused(tree, files)
+        pointer, _, message = said.partition(": ")
+        assert pointer.startswith(f"{DEFINITION}.extensions.pl.nested.inner.inner"), said
+        assert message.startswith(
+            'this value is nested too deeply to read (got: {"inner": {"inner": '
+        ), said
+
+    def test_no_finding_speaks_python(self) -> None:
+        """Every key of the demo's files, and of the vocabularies the examples ship, written as
+        each kind of value json has, and as a number no double holds, or left out."""
+        files = [
+            *sorted((EXAMPLES / "demo").rglob("*.ddd.json")),
+            *sorted((EXAMPLES / "vocabulary").glob("*.ddd.json")),
+            EXAMPLES / "structures" / "types.ddd.json",
+        ]
+        wrong: list[Any] = [None, True, False, -1, 1.5, "x", "a b", [], {}, [1], math.inf]
+        told: list[str] = []
+        for file in files:
+            original = json.loads(file.read_text(encoding="utf-8"))
+            (kind,) = [key for key in FILE_KINDS if key in original]
+            for path in keys_of(original):
+                for value in [..., *wrong]:
+                    told.extend(told_of(file, kind, replaced(original, path, value)))
+        assert len(told) > 1000
+        spoken = [line for line in told if any(word in line for word in PYTHON_SPELLINGS)]
+        assert spoken == []
+
+
+def keys_of(node: Any, here: tuple[int | str, ...] = ()) -> list[tuple[int | str, ...]]:
+    """The way to every value ``node`` holds, but the third and later entries of a list."""
+    found = [here] if here else []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            found += keys_of(value, (*here, key))
+    elif isinstance(node, list):
+        for index, value in enumerate(node[:2]):
+            found += keys_of(value, (*here, index))
+    return found
+
+
+def replaced(document: Any, path: tuple[int | str, ...], value: Any) -> Any:
+    """``document`` with ``value`` at ``path``, or what is there left out where ``value`` is
+    ``...``."""
+    copied = copy.deepcopy(document)
+    node = copied
+    for step in path[:-1]:
+        node = node[step]
+    if value is ...:
+        del node[path[-1]]
+    else:
+        node[path[-1]] = value
+    return copied
+
+
+MODELS: dict[str, type[BaseModel]] = {
+    "project": ProjectFile,
+    "component": ComponentFile,
+    "types": TypesFile,
+    "units": UnitsFile,
+    "sections": SectionsFile,
+    "constants": ConstantsFile,
+    "rasters": RastersFile,
+}
+"""The model of each kind of description file, by the key that makes a file one of the kind."""
+
+
+def told_of(file: Path, kind: str, document: Any) -> list[str]:
+    """What the loader tells of ``document``, read as the description ``file`` of ``kind`` is."""
+    bag = DiagnosticBag()
+    try:
+        MODELS[kind].model_validate(document)
+    except ValidationError as error:
+        _report_validation_error(file, error, bag, document=document)
+    return [finding.message for finding in bag]
 
 
 class TestPathsAsWritten:

@@ -119,7 +119,7 @@ real project. ``factor`` defaults to ``1.0`` and ``offset`` to ``0.0``, so
 .. code-block:: text
 
    $ ddd check zerofactor.ddd.json  # a component whose conversion states a factor of zero
-   zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: Value error, factor must not be zero (got: {'kind': 'linear', 'factor': 0})
+   zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: factor must not be zero (got: {"kind": "linear", "factor": 0})
    1 error
 
 A factor of zero would map every raw value in the image onto the same physical value, which
@@ -166,7 +166,7 @@ machine cannot be in state 2.5 and no calibration tool would know what to displa
 .. code-block:: text
 
    $ ddd check enumfloat.ddd.json  # an enum conversion on a float32 object
-   enumfloat.ddd.json#component.interface[0].definition: error[schema]: Value error, enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {'name': 'EnumOnFloat', 'datatype': 'float32', 'conversio...)
+   enumfloat.ddd.json#component.interface[0].definition: error[schema]: enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {"name": "EnumOnFloat", "datatype": "float32", "conversio...)
    1 error
 
 .. list-table::

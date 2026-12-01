@@ -78,8 +78,8 @@ offending value, and carries on reading whatever else it can:
 .. code-block:: text
 
    $ ddd check misnamed.ddd.json  # a component whose first two objects are misnamed
-   misnamed.ddd.json#component.interface[0].definition.name: error[schema]: String should match pattern '^[A-Za-z_][A-Za-z0-9_]*$' (got: '2Value')
-   misnamed.ddd.json#component.interface[1].definition.name: error[schema]: String should have at most 128 characters (got: 'ValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...)
+   misnamed.ddd.json#component.interface[0].definition.name: error[schema]: String should match pattern '^[A-Za-z_][A-Za-z0-9_]*$' (got: "2Value")
+   misnamed.ddd.json#component.interface[1].definition.name: error[schema]: String should have at most 128 characters (got: "ValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...)
    2 errors
 
 Both problems are in one file and both are reported by one run, because an author who has to

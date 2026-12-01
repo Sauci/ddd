@@ -1512,7 +1512,8 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
         self, changed: dict[str, Any], datatype: str
     ) -> None:
         assert definition_problem({**self.WRITTEN, **changed}) == (
-            f"the limits derived from '{datatype}' and this conversion are not finite"
+            f"the limits derived from '{datatype}' and this conversion are not finite; state "
+            "finite limits beside it"
         )
 
     @pytest.mark.parametrize(("changed", "datatype"), NOT_FINITE)
@@ -1553,7 +1554,8 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
         }
         assert definition_problem(written) == "String should match pattern '^%[0-9]*\\.[0-9]+$'"
         assert definition_problem({**written, "a2l": {"format": "%8.3"}}) == (
-            "the limits derived from 'float64' and this conversion are not finite"
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         )
 
     def test_the_limits_are_said_before_the_shape(self) -> None:
@@ -1566,7 +1568,8 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
             "dimensions": [1] * 65,
         }
         assert definition_problem(written) == (
-            "the limits derived from 'float64' and this conversion are not finite"
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         )
         assert definition_problem({**written, "datatype": "uint16"}) == (
             "'X' has 65 dimensions; DDD carries at most 64"
@@ -1820,7 +1823,10 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
         where the type states no limits, as it holds every declaration's datatype and
         conversion."""
         doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
-        says = "the limits derived from 'float64' and this conversion are not finite"
+        says = (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
+        )
         assert type_problem(doubled) == says
         assert type_problem({**doubled, "conversion": {"factor": 0.5}}) is None
 

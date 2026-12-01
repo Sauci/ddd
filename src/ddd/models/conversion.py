@@ -497,8 +497,14 @@ def derived_range_is_finite(conversion: Conversion, raw_min: float, raw_max: flo
 
 def infinite_limits_message(datatype: Datatype) -> str:
     """One spelling for the three places a datatype and conversion pair can be written - a
-    declaration, a scalar type, a member of a structure - and for whatever says it beforehand."""
-    return f"the limits derived from '{datatype.value}' and this conversion are not finite"
+    declaration, a scalar type, a member of a structure - and for whatever says it beforehand.
+
+    It names the remedy, since there is one: limits stated beside the pair are what the object
+    resolves to, and take it (:func:`derived_range_is_finite`)."""
+    return (
+        f"the limits derived from '{datatype.value}' and this conversion are not finite; "
+        f"state finite limits beside it"
+    )
 
 
 def raw_reading(conversion: Conversion, raw: float, unit: str = "") -> str | None:

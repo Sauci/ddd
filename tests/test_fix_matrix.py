@@ -135,7 +135,8 @@ def test_the_oracle_refuses_what_the_analysis_alone_refuses(tmp_path: Path) -> N
     )
     ComponentFile.model_validate(refused)
     assert not_loaded(json.dumps(refused), tmp_path) == [
-        "the limits derived from 'float64' and this conversion are not finite"
+        "the limits derived from 'float64' and this conversion are not finite; state finite "
+        "limits beside it"
     ]
 
 
@@ -180,7 +181,10 @@ def test_the_limits_are_said_before_the_shape_as_the_analysis_files_them(tmp_pat
         "output", "V", "float64", conversion={"kind": "linear", "factor": 2}, dimensions=[1] * 65
     )
     said = definition_problem(entry["definition"])
-    assert said == "the limits derived from 'float64' and this conversion are not finite"
+    assert said == (
+        "the limits derived from 'float64' and this conversion are not finite; state finite "
+        "limits beside it"
+    )
     assert not_loaded(json.dumps(component("C", entry)), tmp_path) == [said]
 
 

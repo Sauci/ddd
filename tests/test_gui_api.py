@@ -5763,7 +5763,8 @@ class TestSettle:
         ]
         assert reply.body["unloadable"] == [
             "the declaration of 'V' in r.ddd.json would not load with that datatype: "
-            "the limits derived from 'float64' and this conversion are not finite"
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         ]
 
     def test_that_sentence_is_what_the_analysis_says_once_the_value_is_written(
@@ -5777,8 +5778,9 @@ class TestSettle:
         workspace = load_workspace(tmp_path / "p.ddd.json", bag)
         assert workspace is not None
         analyze(workspace, bag)
-        assert "the limits derived from 'float64' and this conversion are not finite" in (
-            messages(bag)
+        assert (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it" in messages(bag)
         )
         assert "schema" in [diagnostic.check for diagnostic in bag]
 

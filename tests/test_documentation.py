@@ -79,7 +79,12 @@ from ddd.models import (
 )
 from ddd.models import objects as objects_module
 from ddd.models import reserved as reserved_module
-from ddd.models.conversion import derived_range_is_finite, is_below, reads_outside
+from ddd.models.conversion import (
+    derived_range_is_finite,
+    infinite_limits_message,
+    is_below,
+    reads_outside,
+)
 from ddd.models.reserved import external_header_key, names_a_c_library_header
 from ddd.toolbox.findings import FINDINGS
 
@@ -13965,6 +13970,10 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         assert "unless the place writing it states limits" in self.said(
             derived_range_is_finite.__doc__
         )
+        assert "It names the remedy, since there is one: limits stated beside the pair" in (
+            self.said(infinite_limits_message.__doc__)
+        )
+        assert infinite_limits_message(Datatype.FLOAT64).endswith("; state finite limits beside it")
         assert "stating no limits, loads and is refused at its conversion" in self.said(
             type_plans_module.set_key.__doc__
         )

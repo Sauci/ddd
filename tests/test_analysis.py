@@ -696,8 +696,11 @@ class TestValueChecks:
             ),
         )
         assert checks(bag) == ["schema"]
-        assert "the limits derived from 'float64' and this conversion are not finite" in (
-            messages(bag)
+        (refused,) = bag
+        # The remedy named: stated limits take the pair (8:M8).
+        assert refused.message == (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         )
         assert "definition.conversion" in messages(bag)
         assert dictionary is not None

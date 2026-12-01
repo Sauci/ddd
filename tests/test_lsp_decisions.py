@@ -228,7 +228,10 @@ class TestWhatTheAnalysisSays:
     it as ``schema`` all the same - from the definition alone. A declaration does not take the
     value that leaves it so, and the sentence is the analysis's own."""
 
-    LIMITS = "the limits derived from 'float64' and this conversion are not finite"
+    LIMITS = (
+        "the limits derived from 'float64' and this conversion are not finite; state finite "
+        "limits beside it"
+    )
 
     def test_a_datatype_that_makes_the_limits_infinite_is_refused(self, tmp_path: Path) -> None:
         """The first fix of the reader: the writer's double under the reader's factor of two."""

@@ -134,7 +134,8 @@ class TestSettingAKey:
         assert (refused.value.code, refused.value.message) == (
             "invalid",
             "the type 'Wide_t' in types.ddd.json would not load with that conversion: the limits "
-            "derived from 'float64' and this conversion are not finite",
+            "derived from 'float64' and this conversion are not finite; state finite limits "
+            "beside it",
         )
         assert set_key(built, "Wide_t", "conversion", '{"factor": 0.5}', cache).edits
 

@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from conftest import directory_link
+from conftest import directory_link, first_revision, write_tree
 from ddd.diagnostics import Diagnostic, Location, Severity
 from ddd.gui.derived import derived, key_of
 from ddd.gui.session import Filed, Revision, SourceFile
+from ddd.pointers import INDEX_DIGITS
 
 
 def described(path: Path, kind: str = "component") -> SourceFile:
@@ -111,6 +112,8 @@ class TestTheFindingsAtEachEntry:
             "project.includes[\N{ARABIC-INDIC DIGIT TWO}]",
             "project.includes[2]\n",
             "project.includes",
+            "project.includes[" + "1" * (INDEX_DIGITS + 1) + "]",
+            "project.includes[" + "1" * 4301 + "]",
         ],
     )
     def test_a_place_that_is_not_an_entry_s_own_pointer_is_no_entry_s(
@@ -122,6 +125,24 @@ class TestTheFindingsAtEachEntry:
         findings = (filed(project, Location(project, pointer)),)
         made = derived(revision_of(project, (described(project, "project"),), findings))
         assert made.at_entry == {}
+
+    def test_an_index_of_as_many_digits_as_one_can_need_is_an_entry(self, tmp_path: Path) -> None:
+        project = tmp_path / "p.ddd.json"
+        longest = "9" * INDEX_DIGITS
+        findings = (filed(project, Location(project, f"project.includes[{longest}]")),)
+        made = derived(revision_of(project, (described(project, "project"),), findings))
+        assert made.at_entry == {int(longest): 1}
+
+    def test_a_key_holding_a_long_bracketed_number_is_no_entry(self, tmp_path: Path) -> None:
+        """17:M2. The unknown key is the ordinary finding it is: read as an entry's index, its run
+        of digits went to ``int()``, which refuses one of more than 4,300 with advice to raise
+        python's limit, and ``GET /api/state`` could answer nothing for the project."""
+        long_key = "includes[" + "1" * 4301 + "]"
+        description = {"project": {"name": "P", "includes": [], long_key: 1}}
+        write_tree(tmp_path, {"p.ddd.json": description})
+        made = derived(first_revision(tmp_path, tmp_path / "p.ddd.json"))
+        assert made.at_entry == {}
+        assert made.counts == (1, 0, 0)
 
     def test_a_sub_project_s_entry_of_the_same_index_is_not_the_root_s(
         self, tmp_path: Path

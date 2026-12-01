@@ -8272,6 +8272,68 @@ class TestAStderrClosedBeforeTheRun:
         assert main([*arguments, "--format", output_format]) == EXIT_FINDINGS
         assert capsys.readouterr().out == ""
 
+    def test_the_artefacts_listing_stands_alone_on_stdout(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd artefacts --plugin quiet.py 2>&-``, the plugin providing no artefact: the note
+        saying so followed the listing onto stdout, one line more for a script reading the
+        listing to take for an artefact."""
+        module = tmp_path / "ddd_quiet.py"
+        module.write_text(
+            "from ddd.plugins import Plugin" + chr(10) + "PLUGIN = Plugin(name='quiet')" + chr(10),
+            encoding="utf-8",
+        )
+        arguments = ["artefacts", "--plugin", str(module)]
+        assert main(arguments) == EXIT_OK
+        listed = capsys.readouterr()
+        assert "no artefact of its own" in listed.err
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(arguments) == EXIT_OK
+        assert capsys.readouterr().out == listed.out
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            pytest.param(lambda out: ["check", str(DEMO)], id="check-ok"),
+            pytest.param(lambda out: ["compare", str(DEMO), str(DEMO)], id="compare-verdict"),
+            pytest.param(lambda out: ["generate", "a2l", str(DEMO), "-o", str(out)], id="generate"),
+            pytest.param(
+                lambda out: ["build-info", str(DEMO), "-o", str(out / "ddd-build.json")],
+                id="build-info",
+            ),
+            pytest.param(
+                lambda out: ["schema", "component", "-o", str(out / "c.json")], id="schema"
+            ),
+        ],
+    )
+    def test_what_a_command_says_of_its_run_leaves_stdout_empty(
+        self,
+        arguments: Callable[[Path], list[str]],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd check p 2>&-``: the line saying the project is consistent, a comparison's
+        verdict, and the line of each file ``generate``, ``build-info -o`` and ``schema -o``
+        wrote reached stdout, which these runs leave empty."""
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(arguments(tmp_path)) == EXIT_OK
+        assert capsys.readouterr().out == ""
+
+    @pytest.mark.parametrize("command", ["cmake-dir", "templates-dir"])
+    def test_a_directory_the_installation_lacks_is_refused_off_stdout(
+        self, command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``ddd cmake-dir 2>&-`` where the installation holds no module: the refusal reached
+        stdout, the stream a build reads the directory from."""
+        from ddd import backends
+
+        monkeypatch.setattr(cli, "cmake_module_directory", lambda: None)
+        monkeypatch.setattr(backends, "example_template_directory", lambda: None)
+        monkeypatch.setattr("sys.stderr", None)
+        assert main([command]) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
 
 class TestTheRenamesFileIsWrittenLikeEveryOther:
     """``compare --renames`` goes through the writer ``dump -o`` and ``build-info -o`` use: its

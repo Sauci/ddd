@@ -216,7 +216,7 @@ def _watching() -> Iterator[tuple[_Watched, _Watched]]:
     the recipe python's own documentation gives, and what they still hold goes nowhere. A stream
     that is ``None`` stays ``None``. A ``print`` writes nothing to a stdout that is ``None``, but
     handed a stderr that is ``None`` it writes to stdout, which is why what :func:`main` says
-    itself goes through :func:`_to_stderr`.
+    itself, and every line a command writes on stderr, goes through :func:`_to_stderr`.
     """
     given = sys.stdout, sys.stderr
     watched = _Watched(given[0]), _Watched(given[1])
@@ -475,6 +475,12 @@ def _to_stderr(text: str) -> None:
     as a descriptor closed before the interpreter started leaves it. A ``print`` reads ``None`` as
     stdout, where the line and the traceback landed in the document the run printed there - after
     the json a ``--format json`` run had written, which no ``json.loads`` then read.
+
+    Every other line a command writes on stderr goes through it as well: the findings report
+    (:func:`_report`), and what a command says of its own run - a file written, a comparison's
+    verdict, the line saying a project is consistent, a note beside a listing, a refusal.
+    Printed, each of those reached the stdout of ``2>&-`` too, where a listing or a directory is
+    read, or where nothing is promised (9:M13).
     """
     stream = sys.stderr
     if stream is None:
@@ -1341,11 +1347,10 @@ def _command_check(args: argparse.Namespace) -> int:
     if dictionary is not None and not len(bag):
         count = len(dictionary.listed)
         components = len(dictionary.components)
-        print(
+        _to_stderr(
             f"ok: {count} variable{'s' if count != 1 else ''} in "
             f"{components} component{'s' if components != 1 else ''} "
-            f"{'is' if count == 1 else 'are'} consistent",
-            file=sys.stderr,
+            f"{'is' if count == 1 else 'are'} consistent\n"
         )
     return code
 
@@ -1423,7 +1428,7 @@ def _command_compare(args: argparse.Namespace) -> int:
         new, old = candidate_path.name, baseline_path.name
         if new == old:
             new, old = candidate_path.as_posix(), baseline_path.as_posix()
-        print(f"{new} {verdict} replace {old}", file=sys.stderr)
+        _to_stderr(f"{new} {verdict} replace {old}\n")
     return code
 
 
@@ -2013,7 +2018,7 @@ def _report_generated(
     prefix = "would write" if args.dry_run else "wrote"
     for result in results:
         shown = _displayed_path(result.path, args.output_dir)
-        print(_written(result.status, shown, prefix), file=sys.stderr)
+        _to_stderr(f"{_written(result.status, shown, prefix)}\n")
 
 
 def _command_list(args: argparse.Namespace) -> int:
@@ -2488,7 +2493,7 @@ def _command_build_info(args: argparse.Namespace) -> int:
         (result,) = write([GeneratedFile(args.output, build_info_text(info))])
     except OSError as error:
         raise OSError(describe_write_failure(error, _as_typed(args.output).as_posix())) from None
-    print(_written(result.status, _as_typed(args.output).as_posix()), file=sys.stderr)
+    _to_stderr(f"{_written(result.status, _as_typed(args.output).as_posix())}\n")
     return EXIT_OK
 
 
@@ -2508,7 +2513,7 @@ def _write_schema(path: Path, typed: Path, kind: str, plugins: Sequence[Plugin] 
         path.write_text(schema_text(kind, plugins), encoding="utf-8", newline="")
     except OSError as error:
         raise OSError(describe_write_failure(error, typed.as_posix())) from None
-    print(f"wrote {typed.as_posix()}", file=sys.stderr)
+    _to_stderr(f"wrote {typed.as_posix()}\n")
 
 
 def _command_schema(args: argparse.Namespace) -> int:
@@ -2537,7 +2542,7 @@ def _command_cmake_dir(args: argparse.Namespace) -> int:
     """Print the directory to add to CMAKE_MODULE_PATH before ``include(Ddd)``."""
     directory = cmake_module_directory()
     if directory is None:
-        print("ddd: the cmake integration module is not part of this installation", file=sys.stderr)
+        _to_stderr("ddd: the cmake integration module is not part of this installation\n")
         return EXIT_USAGE
     print(directory.as_posix())
     return EXIT_OK
@@ -2549,7 +2554,7 @@ def _command_templates_dir(args: argparse.Namespace) -> int:
 
     directory = example_template_directory()
     if directory is None:
-        print("ddd: the example templates are not part of this installation", file=sys.stderr)
+        _to_stderr("ddd: the example templates are not part of this installation\n")
         return EXIT_USAGE
     print(directory.as_posix())
     return EXIT_OK
@@ -2623,11 +2628,10 @@ def _command_artefacts(args: argparse.Namespace) -> int:
         # After the listing, which goes to stdout: the note is commentary, like every other
         # line this tool writes about what it did, and the two must not interleave.
         sys.stdout.flush()
-        print(
+        _to_stderr(
             f"note: the project also names {_listed(silent)}, which "
             f"{'provides' if one else 'provide'} no artefact of its own; the c artefact "
-            f"renders any template reading such a plugin's block",
-            file=sys.stderr,
+            f"renders any template reading such a plugin's block\n"
         )
     # Flushed again unconditionally: the note above only flushes when it is printed, and the
     # listing (stdout) must not interleave with the findings (stderr) that follow it either way,

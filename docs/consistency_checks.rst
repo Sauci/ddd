@@ -205,7 +205,9 @@ definition not part of the file:
 every component of a project - ``missing-producer``, ``unknown-constant``,
 ``unknown-extension``, ``unknown-raster``, ``unknown-reference``, ``unknown-section``,
 ``unknown-type``, ``unknown-unit`` and ``unused-output`` - and touches nothing else of the
-analysis, so everything DDD can decide from the file in front of it is still reported. Beside
+analysis, so everything DDD can decide from the file in front of it is still reported. A check a
+plugin registers with ``needs_every_component`` is held back with them (see :doc:`plugins`).
+Beside
 ``--baseline``, a producer the candidate lost is said by the comparison instead, as an error the
 floor does not reach (``missing-producer`` below). A declaration one of the nine drops is left
 out of the dictionary in silence as well, because

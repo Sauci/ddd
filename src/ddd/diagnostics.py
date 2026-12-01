@@ -635,11 +635,30 @@ class SeverityPolicy:
                 raise UnknownCheckError(msg)
 
     def resolve(self, check: str, info: CheckInfo | None = None) -> Severity:
-        """The severity ``check`` is reported with; ``info`` is a plugin's entry for it."""
+        """The severity ``check`` is reported with; ``info`` is a plugin's entry for it.
+
+        Under :attr:`standalone`, a check that needs every component (``info`` or the built-in
+        entry of ``check``) is reported at ``ignore`` unless the caller's own override of it says
+        otherwise: for a built-in check that is what the floor does by writing
+        :data:`STANDALONE_POLICY` into :attr:`overrides`, and for a plugin's, which the floor
+        cannot name, it is this.
+        """
         if info is None:
             info = CHECKS.get(check)
         if info is None:
             severity = Severity.ERROR
+        elif (
+            self.standalone
+            and info.needs_every_component
+            and (check not in self.overrides or not info.overridable)
+        ):
+            # A registered check that concludes from the components a run was not shown: held
+            # back by the run, as the floor holds the built-in ones back, which a plugin's
+            # identifier cannot be written into (it is known only once the plugin loaded). A
+            # caller's own ``-W`` on it keeps the last word, as it has on a built-in's; a check
+            # whose severity no ``-W`` changes has no word to keep, and is held back all the same
+            # for the answer it would give.
+            severity = Severity.IGNORE
         elif info.overridable:
             severity = self.overrides.get(check, info.default_severity)
         else:

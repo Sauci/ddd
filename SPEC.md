@@ -1383,11 +1383,14 @@ error rather than a finding, as is naming an unknown check or severity.
 
 Nine checks need every component of a project to mean anything: `unknown-type`,
 `unknown-unit`, `unknown-section`, `unknown-constant`, `unknown-raster`, `unknown-extension`,
-`missing-producer`, `unknown-reference` and `unused-output`. Exactly these are the checks
-held back by `--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the CMake
-module's per-component target, which runs `ddd check --standalone`
+`missing-producer`, `unknown-reference` and `unused-output`. Exactly these, and each check a
+plugin registers as needing every component (`needs_every_component`, [section 3.11](#311-plugins)),
+are the checks held back by `--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the
+CMake module's per-component target, which runs `ddd check --standalone`
 ([section 7](#7-tool-interface)), and by the language server for a file belonging to no
-project ([section 7.2](#72-editor-integration)).
+project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
+severity can be changed; a `-W` naming it on the same run, as one naming a built-in check does,
+asks for it back.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back weighs the cause instead, and reports nothing where it is itself the
@@ -2770,7 +2773,8 @@ a pre-commit hook, `ddd-id`, that runs `ddd id --assign` on the staged descripti
 The root handed to a command is a project or a single component file; a component alone is
 checked, listed and dumped with every check unless `--standalone` is given to `ddd check`,
 `ddd list` or `ddd dump`, which holds back the nine checks that need every component of a
-project ([section 4](#4-consistency-checks)), the
+project, and every plugin check registered as needing one
+([section 4](#4-consistency-checks)), the
 same set the editor holds back ([section 7.2](#72-editor-integration)); an explicit `-W` on
 the same run still wins. Given a project root, `--standalone` holds the same checks back
 project-wide, which is rarely wanted.
@@ -3263,7 +3267,8 @@ needs, and the checks that need the whole project are exactly the ones somebody 
 project file is asking about. A file
 belonging to no build, to no such project and declaring no project of its own is still
 checked, on its own, with the nine checks that
-need every component of a project ([section 4](#4-consistency-checks)) held back: a
+need every component of a project ([section 4](#4-consistency-checks)), and a plugin's check
+registered as needing one, held back: a
 component read alone has inputs nobody produces and outputs nobody reads by construction
 rather than by mistake, and reporting those buries the findings that are about the file in
 front of the reader. Each check declares whether it needs the whole project, so the two

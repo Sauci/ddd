@@ -365,7 +365,8 @@ three stages:
   A declaration one of them drops is dropped in silence too: ``incomplete-project`` says that
   the dictionary is a variable short, and the file that declares the constant, the raster or
   the type is simply one this server was not shown. Each check declares whether it needs the
-  whole project, so the two modes cannot drift apart.
+  whole project, so the two modes cannot drift apart. A plugin's check that declares it needs
+  every component is held back with them.
 
 The workspace folders are those the editor names when it starts the server, and those it adds
 and removes afterwards, which the server says it follows: a folder added is searched as one

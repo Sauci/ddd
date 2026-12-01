@@ -4702,6 +4702,88 @@ class TestABackendThatRaisesWhenRead:
         assert reads == {"name": 1, "generate": 1}
 
 
+class TestAPluginCheckThatNeedsEveryComponent:
+    """``--standalone`` holds back every registered check that needs every component of a
+    project, a plugin's among them (9:M12), not only the built-in ones of ``STANDALONE_POLICY``;
+    a caller's own ``-W`` still has the last word."""
+
+    SOURCE = TAG_PLUGIN.replace(
+        'CheckInfo("tag/retagged", Severity.ERROR, "the tag of an object changed"),',
+        'CheckInfo("tag/retagged", Severity.ERROR, "the tag of an object changed"),\n'
+        '        CheckInfo("tag/unclaimed", Severity.ERROR, "nobody claims it",\n'
+        "                  needs_every_component=True),",
+    ).replace(
+        "def check(context: CheckContext) -> None:\n",
+        "def check(context: CheckContext) -> None:\n"
+        '    context.bag.add("tag/unclaimed", "nobody claims it")\n',
+    )
+
+    def project_root(self, tree: Path) -> str:
+        write_plugin(tree / "tools", source=self.SOURCE)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/tag_plugin.py"]),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        return str(tree / "project.ddd.json")
+
+    def test_a_run_of_the_whole_project_reports_it(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.project_root(tree)
+        assert main(["check", root, "-W", "missing-id=ignore"]) == EXIT_FINDINGS
+        assert "tag/unclaimed" in capsys.readouterr().err
+
+    def test_standalone_holds_it_back(self, tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        root = self.project_root(tree)
+        assert main(["check", root, "--standalone", "-W", "missing-id=ignore"]) == EXIT_OK
+        assert "tag/unclaimed" not in capsys.readouterr().err
+
+    def test_a_caller_who_asks_for_it_back_has_it(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.project_root(tree)
+        arguments = ["check", root, "--standalone", "-W", "missing-id=ignore"]
+        assert main([*arguments, "-W", "tag/unclaimed=warning"]) == EXIT_OK
+        assert "warning[tag/unclaimed]" in capsys.readouterr().err
+
+    def test_a_check_that_needs_no_other_component_is_not_held_back(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_plugin(tree / "tools", source=self.SOURCE)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project(
+                    "P",
+                    "a.ddd.json",
+                    plugins=["tools/tag_plugin.py"],
+                    extensions={"tag": {"prefix": "p"}},
+                ),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", extensions={"tag": {"tag": "t"}})
+                ),
+            },
+        )
+        arguments = ["check", str(tree / "project.ddd.json"), "--standalone"]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_OK
+        assert "tag/bad-prefix" in capsys.readouterr().err
+
+    def test_a_policy_holds_back_a_registered_check_only_while_standalone(self) -> None:
+        info = CheckInfo("p/c", Severity.ERROR, "d", needs_every_component=True)
+        alone = SeverityPolicy.from_strings([], standalone=True)
+        assert alone.resolve("p/c", info) is Severity.IGNORE
+        assert SeverityPolicy().resolve("p/c", info) is Severity.ERROR
+
+    def test_a_fixed_check_that_needs_every_component_is_held_back_too(self) -> None:
+        """Held back by what it concludes from, not by the policy's say over its grade."""
+        info = CheckInfo("p/c", Severity.ERROR, "d", overridable=False, needs_every_component=True)
+        alone = SeverityPolicy.from_strings([], standalone=True)
+        assert alone.resolve("p/c", info) is Severity.IGNORE
+
+
 class TestAPluginsFilesAreRecordedUnderItsName:
     """A plugin's files are stamped with the plugin's name, whatever its backend calls itself
     (9:M11): a backend that calls itself ``c`` keys nothing under ``c``, the artefact the c

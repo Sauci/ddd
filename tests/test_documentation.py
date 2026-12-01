@@ -12670,6 +12670,36 @@ class TestWhatAPluginHandsBackIsStated:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
 
 
+class TestStandaloneHoldsBackAPluginsCheckToo:
+    """``--standalone`` holds back a registered check that needs every component, a plugin's
+    included (9:M12), and the pages that name what it holds back say so."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "and each check a plugin registers as needing every component "
+            "(`needs_every_component`, [section 3.11](#311-plugins)), are the checks held back "
+            "by `--standalone`",
+            "A plugin's check is held back whether or not its severity can be changed; a `-W` "
+            "naming it on the same run, as one naming a built-in check does, asks for it back.",
+            "and every plugin check registered as needing one ([section 4](#4-consistency-checks))",
+            "and a plugin's check registered as needing one, held back",
+        ),
+        "docs/consistency_checks.rst": (
+            "A check a plugin registers with ``needs_every_component`` is held back with them "
+            "(see :doc:`plugins`).",
+        ),
+        "docs/editor_integration.rst": (
+            "A plugin's check that declares it needs every component is held back with them.",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
 class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
     """A hook whose return is a list of the findings ``add`` gave it has filed them, and is
     refused as any value but ``None`` is: the specification and the plugin page said that such a

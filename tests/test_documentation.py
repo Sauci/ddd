@@ -74,6 +74,7 @@ from ddd.models import (
     Component,
     DataObject,
     Datatype,
+    Declaration,
     Member,
     ObjectKind,
     ScalarType,
@@ -14672,3 +14673,87 @@ class TestEveryHomeOfTheMixedShapeRuleSaysIt:
         assert "a shape stays within the caps on its dimensions and on the elements its" in editor
         assert "numbers come to, a constant it names counted as one" in editor
         assert "a shape written in numbers stays within the caps" not in editor
+
+
+class TestEveryHomeOfTheConditionRulesSaysThem:
+    """6:M6, pinned by claim in each home: a condition may end neither in a backslash nor in
+    ``??/``, which a compiler reading trigraphs takes for one, since either splices the line
+    after the ``#if`` into it."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def condition_bullet(self) -> str:
+        return self.said(SPEC.split('- `"condition"` (optional):')[1].split('\n- `"')[0])
+
+    def test_spec_3_refuses_a_trailing_trigraph(self) -> None:
+        assert "**must not** end in `\\`, or in `??/`, which a compiler reading trigraphs" in (
+            self.condition_bullet()
+        )
+        assert "takes for one (`schema`)" in self.condition_bullet()
+
+    def test_the_component_page_refuses_a_trailing_trigraph(self) -> None:
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert "and so are ``#`` and a trailing ``\\`` or ``??/``:" in page
+        assert "``??/`` is the same backslash to a compiler that reads trigraphs, as one does" in (
+            page
+        )
+        assert "under ``-std=c11``, which replaces it before it joins any lines." in page
+
+    ILLUSTRATED: ClassVar[list[str]] = [
+        "defined(FEATURE_X)",
+        "defined(A)\n#undef NDEBUG",
+        "defined(B) /* sneaky */",
+        "defined(C) ??/",
+    ]
+    """The conditions of the component page's ``cond.ddd.json``, one a build takes and then one
+    of each refusal the page shows."""
+
+    def test_the_component_page_shows_what_the_check_prints(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's illustration of the refusals, run over a component stating them."""
+        interface = [
+            {
+                "scope": "output",
+                "condition": condition,
+                "definition": {
+                    "name": f"Value{index}",
+                    "kind": "measurement",
+                    "datatype": "uint8",
+                    "conversion": {},
+                    "volatile": False,
+                },
+            }
+            for index, condition in enumerate(self.ILLUSTRATED)
+        ]
+        document = {"component": {"name": "Cond", "interface": interface}}
+        (tmp_path / "cond.ddd.json").write_text(json.dumps(document), encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        main(["check", "cond.ddd.json"])
+        printed = capsys.readouterr()
+        page = PAGES["docs/file_formats/component.rst"]
+        shown = page.split("   $ ddd check cond.ddd.json\n")[1].split("\n\n")[0]
+        assert [line.strip() for line in shown.splitlines()] == (
+            printed.out + printed.err
+        ).splitlines()
+
+    def test_the_data_contracts_page_refuses_a_trailing_trigraph(self) -> None:
+        page = self.said(PAGES["docs/data_contracts.rst"])
+        assert "Nor may it end in ``\\``, or in ``??/``, which a compiler reading trigraphs" in (
+            page
+        )
+        assert "takes for one: either splices the line after the ``#if`` into the condition." in (
+            page
+        )
+
+    def test_the_model_says_it(self) -> None:
+        field = self.said(Declaration.model_fields["condition"].description)
+        assert "cannot end in ``\\`` or in ``??/``, a backslash to a compiler that reads" in field
+        assert "trigraphs, and cannot contain ``#``" in field
+        validator = self.said(Declaration._condition_is_a_single_expression.__doc__)
+        assert (
+            "and so does a trailing ``??/``, the trigraph C11 reads as a backslash before "
+            "anything else"
+        ) in validator

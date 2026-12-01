@@ -11,7 +11,7 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
-from conftest import checks, component, declare, messages, project, run_analysis
+from conftest import checks, compiled, component, declare, messages, project, run_analysis
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     ComponentFile,
@@ -731,6 +731,41 @@ class TestContractStrictness:
                     }
                 }
             )
+
+    @pytest.mark.parametrize("condition", ["defined(FEAT_X) ??/", "defined(FEAT_X) ??/ \t"])
+    def test_a_condition_may_not_end_in_the_trigraph_of_a_backslash(self, condition: str) -> None:
+        """6:M6. ``??/`` is a backslash to a compiler that reads trigraphs, as C11 does under
+        the CI flags, so it splices the next generated line into the ``#if`` as a trailing
+        backslash does - whitespace after it included, which is stripped before it is
+        written."""
+        with pytest.raises(ValidationError) as refused:
+            ComponentFile.model_validate(
+                component("C", declare("output", "X", condition=condition))
+            )
+        assert refused.value.errors()[0]["msg"] == (
+            "Value error, a condition cannot end in '??/', a backslash to a compiler that reads "
+            "trigraphs, which would splice the line after the '#if' into it"
+        )
+
+    def test_the_trigraph_of_a_backslash_short_of_the_end_splices_nothing(self) -> None:
+        """Only a line's last character joins the next line to it."""
+        parsed = ComponentFile.model_validate(
+            component("C", declare("output", "X", condition="defined(A) && '??/' != 0"))
+        )
+        assert parsed.component.interface[0].condition == "defined(A) && '??/' != 0"
+
+    def test_a_trailing_trigraph_splices_the_next_line_into_the_if(self, tmp_path: Path) -> None:
+        """The premise of the refusal, run: under the CI flags ``??/`` at the end of the ``#if``
+        line joins the declaration after it to the expression, where the compiler stops."""
+        unit = (
+            "extern int Other;\n"
+            "#if defined(FEAT_X){}\nextern int Value;\n#endif /* defined(FEAT_X){} */\n"
+        )
+        spliced = compiled(tmp_path, unit.format(" ??/", " ??/"))
+        assert spliced.returncode != 0
+        assert "missing binary operator before token" in spliced.stderr
+        assert "extern" in spliced.stderr
+        assert compiled(tmp_path, unit.format("", "")).returncode == 0, "the control compiles"
 
     def test_json_schema_is_generated(self) -> None:
         for model in (ProjectFile, ComponentFile):

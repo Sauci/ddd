@@ -688,7 +688,7 @@
             }
           ],
           "default": null,
-          "description": "C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` and cannot contain ``#``,\n``//``, ``/*`` or ``*/`` - each of which would let a description file put arbitrary\ndirectives, or live code, into somebody else's build.",
+          "description": "C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` or in ``??/``, a backslash to\na compiler that reads trigraphs, and cannot contain ``#``, ``//``, ``/*`` or ``*/`` - each\nof which would let a description file put arbitrary directives, or live code, into\nsomebody else's build.",
           "title": "Condition"
         },
         "definition": {

@@ -124,7 +124,8 @@ parse the file at all - a whole delivery lost to one typo in one description. Fo
 reason a preprocessor ``condition`` may not contain a line break, ``/*``, ``*/``, ``//`` or
 ``#``: it is emitted verbatim into ``#if`` and into the trailing ``#endif`` comment of every
 generated file, and a comment marker there would close that trailer early and leave whatever
-follows it as live code.
+follows it as live code. Nor may it end in ``\``, or in ``??/``, which a compiler reading
+trigraphs takes for one: either splices the line after the ``#if`` into the condition.
 
 Numbers must be finite
 ----------------------

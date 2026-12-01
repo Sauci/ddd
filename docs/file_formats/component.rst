@@ -313,14 +313,15 @@ One expression, and nothing else
 A condition has to be a **single** preprocessor expression. Surrounding whitespace is
 stripped, and a condition that is empty or only whitespace is the same as no condition at all;
 but a line break and the comment markers ``/*``, ``*/`` and ``//`` are refused, and so are
-``#`` and a trailing ``\``:
+``#`` and a trailing ``\`` or ``??/``:
 
 .. code-block:: text
 
    $ ddd check cond.ddd.json
    cond.ddd.json#component.interface[1].condition: error[schema]: Value error, a condition is a single expression and cannot contain a line break (got: 'defined(A)\n#undef NDEBUG')
    cond.ddd.json#component.interface[2].condition: error[schema]: Value error, a condition cannot contain '/*' (got: 'defined(B) /* sneaky */')
-   2 errors
+   cond.ddd.json#component.interface[3].condition: error[schema]: Value error, a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: 'defined(C) ??/')
+   3 errors
 
 The reason is that the text goes into somebody else's translation unit unchanged. A line break
 would let a description file put arbitrary preprocessor directives - an ``#undef``, an
@@ -329,6 +330,8 @@ of a file that team never sees. A comment marker would close the trailing
 ``#endif /* ... */`` early and leave whatever followed it as live code. A backslash at the end
 splices the line the generator writes next into the ``#if`` itself, so ``defined(FEAT_X) \``
 turned the declaration below it into part of the condition, and the compiler stopped there.
+``??/`` is the same backslash to a compiler that reads trigraphs, as one does under
+``-std=c11``, which replaces it before it joins any lines.
 None of them is something the author of one component should be able to do to everybody
 else's build, and none of them has
 any legitimate use in an expression that is only ever meant to say *when* a variable exists.

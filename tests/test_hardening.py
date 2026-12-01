@@ -1096,7 +1096,13 @@ class TestInputTheToolMustSurvive:
         assert "Traceback" not in captured.out
 
     @pytest.mark.parametrize(
-        "condition", ["defined(X)\n#include <stdio.h>", "defined(A) /* c */", "defined(A) // c"]
+        "condition",
+        [
+            "defined(X)\n#include <stdio.h>",
+            "defined(A) /* c */",
+            "defined(A) // c",
+            "defined(A) ??/",
+        ],
     )
     def test_a_condition_cannot_carry_more_than_an_expression(
         self, tree: Path, condition: str

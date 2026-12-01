@@ -337,10 +337,10 @@ Each declaration contains:
   generated declarations of the object
   ([section 3.3.1](#331-one-object-several-declarations)). The expression **must** be a
   single line, **must not** contain `#` or a comment token (`//`, `/*`, `*/`) and
-  **must not** end in `\` (`schema`): the text is emitted verbatim behind `#if`, where any
-  of them could change the meaning of the generated file - a trailing backslash splices the
-  line after the directive into it. A condition consisting only of whitespace counts as
-  no condition.
+  **must not** end in `\`, or in `??/`, which a compiler reading trigraphs takes for one
+  (`schema`): the text is emitted verbatim behind `#if`, where any of them could change the
+  meaning of the generated file - a trailing backslash splices the line after the directive
+  into it. A condition consisting only of whitespace counts as no condition.
 - `"definition"` (required): a definition object
   ([section 3.3](#33-data-object-definition)).
 

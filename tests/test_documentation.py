@@ -314,12 +314,12 @@ class TestEveryHomeGradesEachCheckAsTheRegistryDoes:
 
     @pytest.mark.parametrize("check", TABLED)
     def test_the_readme_column_is_the_registrys(self, check: str) -> None:
-        rows = dict(
-            (name, severity)
+        rows = {
+            name: severity
             for severity, name in re.findall(
                 r"^\| (error|warning|info) \| `([a-z0-9-]+)` \|", README, re.MULTILINE
             )
-        )
+        }
         assert rows[check] == CHECKS[check].default_severity.value
 
     @pytest.mark.parametrize("check", TABLED)

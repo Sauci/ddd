@@ -4314,8 +4314,9 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   too; `build-info -o` refuses the description it names, since it reads nothing and names its
   project, and is written through `write()`, staged and left alone when unchanged, which takes
   branch 1's entry on its unstaged write; and `schema -o` and `build-info -o` refuse a target whose
-  name ends in `.ddd.json`, no schema or build record being named so. The narrower reading would
-  leave `schema -o` under *Left open*.
+  name ends in `.ddd.json`, no schema or build record being named so. Had `schema -o` refused no
+  name, it would stand under *Left open* whole; it stands there for a description under another
+  name alone (branch 12's entry).
 - **R388.** Task 4 corrects, beside SPEC 7's two sentences, the command line page's `dump` row and
   both of its `--force` sentences, and `--force`'s help, and says the two stages once, in SPEC 4's
   opening paragraph: reading every file and validating it against its format and the vocabularies'
@@ -4565,13 +4566,13 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   resolved, as its target is; every line a command says on stderr through the writer that gives up a
   `None` stderr, so that a stderr whose reader is gone no longer stops a command at its first line
   it cannot print, `ddd schema all -o dir` writing every schema at the same code; the changelog's
-  four sentences, its two missing exit codes in the opening and the plugin-author item's three
-  names; `PluginError`'s docstring; and three lines past the wrap. Three rulings are found wrong and
-  corrected: the records of the red middle commits (R411); the routing of `build-info -o` to *Left
-  open*, the defect being task 3's own guard meeting 8b's link-following; and the ruling on task 1's
-  concern, against the changelog's item. A full disk, or any error of a stream but a reader gone,
-  still ends a run at 120, older than the branch, and goes under *Left open*; Minor 2's ranges are
-  the pull request's (R411).
+  four sentences made true, the plugin-author item's three names among them, and two exit codes
+  named in its opening; `PluginError`'s docstring; and three lines past the wrap. Three rulings are
+  found wrong and corrected: the records of the red middle commits (R411); the routing of
+  `build-info -o` to *Left open*, the defect being task 3's own guard meeting 8b's link-following;
+  and the ruling on task 1's concern, against the changelog's item. A full disk, or any error of a
+  stream but a reader gone, still ends a run at 120, older than the branch, and goes under *Left
+  open*; Minor 2's ranges are the pull request's (R411).
 - **R413.** The final wave writes branch 12's rulings from R378, its *Left open* entries, and a mark
   on each entry of an earlier branch it closed, as R377 had branch 11's written, by one more
   dispatch (the controller's ruling on the plan's records); the progress log's row of branch 12's
@@ -4592,6 +4593,7 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 9, `fix/editor` | #95 | 2026-11-21, into master (`c011143b`) | Pass 10's findings and what branch 9 covers: the language server, `ddd lsp` and the VS Code extension (`10:I1`, `10:I2`, `10:I3`, `10:I4`, `10:I5`, `10:I6`, `10:I13`, `10:I8`, `10:I9`, `10:I10`, `10:I11`, `10:I12`, `10:M1` to `10:M12`, `14:M13`), named by id alone (decision M4); the re-review's residuals carried into branch 10's D0 |
 | 10, `fix/gui-plans-and-answers` | #96 | 2026-11-22, into master (`ea3840af`) | Pass 14's findings and what branch 10 covers: what `ddd gui`'s server notices, answers and refuses, what a plan costs and carries, and what the page is told (`3:I1`, `3:I2`, `3:M9`, `14:I2`, `14:I3`, `14:I4`, `14:I5`, `14:I6`, `14:M12`, `14:M14`, `2:I9`, `2:I10`, `2:M2`, `15:I4`, `3:I8`, `16:I8`, `14:M1`, `14:M2`, `14:M3`, `14:M5`, `14:M7`, `14:M8`, `14:M9`, `14:M11`, `14:M15`), named by id alone (decision M4); its re-review found every finding addressed and nothing new, so no residual passes to branch 11's D0 |
 | 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
+| 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
 
 ## Self-review
 

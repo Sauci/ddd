@@ -2231,18 +2231,19 @@ file is the case of the component's name. A component's header, `<name>.h`, take
 of a header of the C library or of an external type's wherever the include path finds it
 first, so `name-collision` refuses a component named after either, without regard to case,
 and after a Windows device ([section 4](#4-consistency-checks)). A template in a
-subdirectory of the template directory is importable but never rendered. A project template receives two variables:
-`filename`, the name of the file being rendered, and `model`, the resolved view of the
-dictionary; a `{component}` template additionally receives `header`, the view of its
-component. The rendering is strict: a name a template misspells, or a template that does
-not parse, is a usage error naming the template, the line and, for a template rendered
-per component, the component ([section 7](#7-tool-interface)), not silently empty output;
-so is any other exception a template's own body raises - a division by zero, a filter handed
-the wrong type - reported the same way rather than as a python traceback. A template
-directory containing no template, and two artefacts claiming the same output path, are usage
-errors rather than findings ([section 7](#7-tool-interface)). A template is code: it is
-rendered in an unsandboxed template environment, so naming a template directory runs what is
-in it, exactly as naming a plugin runs its module ([section 3.11](#311-plugins)).
+subdirectory of the template directory is importable but never rendered. A project template
+receives two variables: `filename`, the name of the file being rendered, and `model`, the
+resolved view of the dictionary; a `{component}` template additionally receives `header`,
+the view of its component. The rendering is strict: a name a template misspells, or a
+template that does not parse, is a usage error naming the template, the line and, for a
+template rendered per component, the component ([section 7](#7-tool-interface)), not
+silently empty output; so is any other exception a template's own body raises - a division
+by zero, a filter handed the wrong type - reported the same way rather than as a python
+traceback. A template directory containing no template, and two artefacts claiming the same
+output path, are usage errors rather than findings ([section 7](#7-tool-interface)). A
+template is code: it is rendered in an unsandboxed template environment, so naming a
+template directory runs what is in it, exactly as naming a plugin runs its module ([section
+3.11](#311-plugins)).
 
 Whatever the templates spell, the *data* they are given is fixed: measurements are writable
 variables and calibration objects are `const`, each of them additionally `volatile` when

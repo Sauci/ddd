@@ -527,24 +527,25 @@ or an a2l file that does not do what the description says - or that does not com
        compiler and forbidden by the a2l.
    * - ``name-collision``
      - error
-     - two names that are distinct in the description files would become the same c identifier
-       or the same generated file, or a generated file's name is one that a header already on
-       the include path, or a system, keeps: an enumerator and a variable, a variable and the name of an
-       enum or of a declared type (both of which the types header makes typedef names, in the
-       same file scope namespace as the variables), an enumerator claimed by two enums (all
-       enumerators share one c namespace), a declared constant and a variable, an enum, an
-       enumerator or a declared type (the constant reaches the generated code as an identifier
-       of its own, in that same namespace), a declared constant and the member of a structure
-       (a member has a namespace of its own, but the constant is a preprocessor definition in
-       the same types header and replaces the member's name where the structure declares it),
-       two component names differing only in case, which ask for the same header on a case
-       insensitive filesystem, a component whose header, ``<name>.h``, is a header of the C
-       library or the bare name of one an external type is included from (no directory, a
-       leading ``./`` ignored), compared without regard to case (the generated headers' directory comes ahead of the system's on the
-       include path, and a case insensitive filesystem takes either case for the other), or
-       a component or a project named after a Windows device, ``NUL``, ``CON``, ``AUX``,
-       ``COM1``, ``LPT1`` and the rest, which a Windows that opens the device for a file of
-       that name would lose the file of.
+     - two names that are distinct in the description files would become the same c
+       identifier or the same generated file, or a generated file's name is one that a header
+       already on the include path, or a system, keeps: an enumerator and a variable, a
+       variable and the name of an enum or of a declared type (both of which the types header
+       makes typedef names, in the same file scope namespace as the variables), an enumerator
+       claimed by two enums (all enumerators share one c namespace), a declared constant and
+       a variable, an enum, an enumerator or a declared type (the constant reaches the
+       generated code as an identifier of its own, in that same namespace), a declared
+       constant and the member of a structure (a member has a namespace of its own, but the
+       constant is a preprocessor definition in the same types header and replaces the
+       member's name where the structure declares it), two component names differing only in
+       case, which ask for the same header on a case insensitive filesystem, a component
+       whose header, ``<name>.h``, is a header of the C library or the bare name of one an
+       external type is included from (no directory, a leading ``./`` ignored), compared
+       without regard to case (the generated headers' directory comes ahead of the system's
+       on the include path, and a case insensitive filesystem takes either case for the
+       other), or a component or a project named after a Windows device, ``NUL``, ``CON``,
+       ``AUX``, ``COM1``, ``LPT1`` and the rest, which a Windows that opens the device for a
+       file of that name would lose the file of.
    * - ``duplicate-declaration``
      - error
      - one component declares the same variable twice, for instance once as ``input`` and once

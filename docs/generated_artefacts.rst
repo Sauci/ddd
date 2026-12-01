@@ -117,13 +117,13 @@ listing a single component anywhere.
 A component's name decides its file, so it cannot be one the include path already holds. The
 directory of the generated headers comes ahead of the system's, and a case insensitive file
 system - Windows's, and macOS's by default - takes ``Signal.h`` for ``<signal.h>``: so
-``name-collision`` refuses a component whose ``<name>.h`` is a header of the C library or the
-bare name of the header an external type is included from (no directory, a leading ``./``
-ignored), without regard to case, and a
-component or a project named after a Windows device (``NUL``, ``CON``, ``AUX``, ``COM1``,
-``LPT1`` and the rest). It asks of ``<name>.h``, the name the example templates give, and a
-project whose templates spell the header otherwise can relax it with ``-W``, which relaxes every other pair
-of ``name-collision`` as well.
+``name-collision`` refuses a component whose ``<name>.h`` is a header of the C library or
+the bare name of the header an external type is included from (no directory, a leading
+``./`` ignored), without regard to case, and a component or a project named after a Windows
+device (``NUL``, ``CON``, ``AUX``, ``COM1``, ``LPT1`` and the rest). It asks of
+``<name>.h``, the name the example templates give, and a project whose templates spell the
+header otherwise can relax it with ``-W``, which relaxes every other pair of
+``name-collision`` as well.
 
 .. note::
    ``ddd generate`` accepts a single component description as well as a project. In that

@@ -720,10 +720,10 @@ it is either a smell or a decision somebody should have taken consciously.
      - warning
      - the declared physical limits are wider than what the datatype can represent through the
        conversion, so part of the declared range is unreachable. An integer datatype under the
-       identity is held to its raw ends exactly, since nothing was computed: a ``uint32`` whose
-       ``max`` is 4294967296 is one count past it. Any other end allows a relative tolerance of
-       1e-9, so a limit at the edge of a scaled or a floating point range is not refused for
-       rounding.
+       identity is held to its raw ends exactly, and an enum to the span of its enumerators,
+       since nothing was computed: a ``uint32`` whose ``max`` is 4294967296 is one count past
+       it. Any other end allows a relative tolerance of 1e-9, so a limit at the edge of a scaled
+       or a floating point range is not refused for rounding.
    * - ``init-outside-limits``
      - warning
      - an initial value the storage holds reads, through its conversion, outside the limits

@@ -385,9 +385,10 @@ def is_below(value: float, limit: float) -> bool:
     counts of 0.03 produce, however each of them is rounded. A relative tolerance is what makes
     the two the same number, and having one spelling of it is what keeps the check that reports
     narrowing and the check that reports an impossible limit from disagreeing about which
-    computed values are equal. An integer's raw end under the identity computed nothing, and the
-    analysis holds a limit to it exactly. :func:`reads_outside` takes the same tolerance of the
-    magnitudes that produce an init's reading, which a sum that cancels needs.
+    computed values are equal. An integer's raw end under the identity computed nothing, and nor
+    did an enumeration's span, and the analysis holds a limit to them exactly.
+    :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's
+    reading, which a sum that cancels needs.
     """
     return value < limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
 

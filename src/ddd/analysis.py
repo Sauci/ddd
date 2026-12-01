@@ -232,6 +232,20 @@ def _is_truth_value(value: float | int | bool) -> bool:
     return isinstance(value, bool) or (isinstance(value, int) and value in (0, 1))
 
 
+def _range_held(conversion: Conversion, raw_min: float, raw_max: float) -> tuple[float, float]:
+    """The range stated limits are held to under ``conversion``, from the raw ends of the storage.
+
+    An enumeration's span in the whole numbers its least and greatest enumerators are, which
+    nothing computed, so that ``limits-out-of-range`` holds a limit to it exactly, as to an
+    integer's raw end under the identity; any other conversion's derived range.
+    :func:`~ddd.models.physical_range` gives the same span as floats, the limits a dictionary
+    carries.
+    """
+    if isinstance(conversion, EnumConversion):
+        return min(conversion.values), max(conversion.values)
+    return physical_range(conversion, raw_min, raw_max)
+
+
 def _named_type(ref: DeclarationRef) -> str:
     """The scalar type a declaration names, whose datatype, unit, conversion and limits it was
     resolved with: a declaration only has :attr:`DeclarationRef.resolved` by naming one."""
@@ -1131,7 +1145,7 @@ class _Analysis:
                 continue
             assert member.conversion is not None
             storage = _Storage.of_member(member)
-            low, high = physical_range(member.conversion, storage.raw_min, storage.raw_max)
+            low, high = _range_held(member.conversion, storage.raw_min, storage.raw_max)
             self._check_limits_fit(
                 member.limits,
                 low,
@@ -1161,7 +1175,7 @@ class _Analysis:
             self._register_enum(conversion, location, storage)
             self._check_enum_fits(conversion, storage, location)
         if declared.limits is not None:
-            low, high = conversion_range(conversion, datatype)
+            low, high = _range_held(conversion, datatype.raw_min, datatype.raw_max)
             self._check_limits_fit(
                 declared.limits, low, high, datatype.value, entry.location("limits")
             )
@@ -2967,8 +2981,9 @@ class _Analysis:
         if definition.limits is None:
             return
         assert definition.conversion is not None
-        low, high = conversion_range(definition.conversion, definition.storage)
-        self._check_limits_fit(definition.limits, low, high, definition.storage.value, location)
+        storage = definition.storage
+        low, high = _range_held(definition.conversion, storage.raw_min, storage.raw_max)
+        self._check_limits_fit(definition.limits, low, high, storage.value, location)
 
     def _check_limits_fit(
         self, limits: Limits, low: float, high: float, phrase: str, location: Location
@@ -2981,7 +2996,8 @@ class _Analysis:
         like :meth:`_check_enum_fits`, whose callers vary the bounds the same way, and phrased
         the way they phrase theirs: a member's two bits are not the ``uint8`` they sit in.
 
-        An end that is a whole number is an integer's raw end under the identity, which computed
+        An end that is a whole number - an integer's raw end under the identity, or an
+        enumerator's value at an end of an enumeration's span (:func:`_range_held`) - computed
         nothing and rounded nothing, so a limit is held to it exactly: a relative tolerance is
         four counts wide at the top of a ``uint32``, and billions wide at the top of a 64 bit
         integer. Only an end the conversion computed went through a float, and is weighed with

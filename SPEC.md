@@ -1693,10 +1693,11 @@ Warnings:
 - `unused-output`: an output is read by nobody.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
   conversion; for an enum that is the span of its enumerators. The raw end of an integer
-  datatype under the identity computed nothing and is compared exactly, so a `uint32` whose
-  `max` is 4294967296 is one count past its storage. Any other end allows a relative
-  tolerance of 1e-9, so a limit spelled exactly at the edge of a floating point range is not
-  refused for rounding.
+  datatype under the identity, and an end of an enum's span, an enumerator's value, computed
+  nothing and are compared exactly, so a `uint32` whose `max` is 4294967296 is one count past
+  its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its span. Any other end
+  allows a relative tolerance of 1e-9, so a limit spelled exactly at the edge of a floating
+  point range is not refused for rounding.
 - `init-outside-limits`: an initial value the storage holds reads, through its conversion,
   outside the limits the object resolves to: those its declaration states, those another
   declaration of the object states, or those of the scalar type it names

@@ -964,6 +964,86 @@ class TestTheRawEndsOfAnIntegerAreExact:
         assert "t.ddd.json#types[1].members[0].limits: warning[limits-out-of-range]" in rendered
         assert "t.ddd.json#types[1].members[1].limits: warning[limits-out-of-range]" in rendered
 
+    @pytest.mark.parametrize(
+        ("datatype", "enumerators", "limits", "said"),
+        [
+            (
+                "uint32",
+                {"LOW": 0, "HIGH": 2147483647},
+                {"min": 0, "max": 2147483649},
+                "[0, 2147483649] exceed the range [0, 2147483647]",
+            ),
+            (
+                "uint8",
+                {"OFF": 0, "ON": 3},
+                {"min": 0, "max": 3.000000001},
+                "[0, 3.000000001] exceed the range [0, 3]",
+            ),
+            (
+                "uint8",
+                {"OFF": 1, "ON": 3},
+                {"min": 0.999999999, "max": 3},
+                "[0.999999999, 3] exceed the range [1, 3]",
+            ),
+        ],
+        ids=["two-past-2**31", "a-fraction-past-3", "a-fraction-under-1"],
+    )
+    def test_a_limit_past_the_span_of_an_enumeration_is_out_of_range(
+        self,
+        tree: Path,
+        datatype: str,
+        enumerators: dict[str, int],
+        limits: dict[str, Any],
+        said: str,
+    ) -> None:
+        """An enumeration's span runs between two enumerators' values, whole numbers that
+        nothing computed, so a limit is held to it as to an integer's raw end."""
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": enumerators}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, conversion=enum, limits=limits)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["limits-out-of-range"]
+        assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
+
+    def test_a_limit_on_the_span_of_an_enumeration_is_on_the_range(self, tree: Path) -> None:
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 1, "ON": 3}}
+        for limits in ({"min": 1, "max": 3}, {"min": 1.0, "max": 3.0}):
+            _, bag = run_analysis(
+                tree,
+                two_components(
+                    a=[declare("local", "X", conversion=enum, limits=limits)],
+                    b=[declare("local", "Y")],
+                ),
+            )
+            assert checks(bag) == [], messages(bag)
+
+    def test_a_scalar_type_and_a_member_are_held_to_an_enumerations_span(self, tree: Path) -> None:
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 3}}
+        past = {"min": 0, "max": 3.000000001}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type("Mode_s", "uint8", conversion=enum, limits=past),
+                    struct_type("S_t", value_member("mode", "uint8", conversion=enum, limits=past)),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", typename="Mode_s"),
+                    declare("local", "S", typename="S_t"),
+                ),
+            },
+        )
+        assert checks(bag) == ["limits-out-of-range"] * 2, messages(bag)
+        rendered = messages(bag)
+        assert "t.ddd.json#types[0].limits: warning[limits-out-of-range]" in rendered
+        assert "t.ddd.json#types[1].members[0].limits: warning[limits-out-of-range]" in rendered
+
     def test_a_scaled_end_keeps_the_tolerance(self, tree: Path) -> None:
         """A linear conversion computes its ends through a float, so a limit a hair past the end
         its arithmetic reached is the same number: ``sint16`` under 0.1 ends at ``3276.7``, and

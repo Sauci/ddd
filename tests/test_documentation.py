@@ -49,6 +49,7 @@ from ddd.analysis import (
     _init_by_fault,
     _is_truth_value,
     _named_type,
+    _range_held,
 )
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
@@ -13905,14 +13906,17 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
 
     def test_spec_4_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         entry = self.said(SPEC.split("- `limits-out-of-range`:")[1].split("\n- `")[0])
-        assert "under the identity computed nothing and is compared exactly" in entry
+        assert "under the identity, and an end of an enum's span, an enumerator's value" in entry
+        assert "computed nothing and are compared exactly" in entry
+        assert "an enum of 0 .. 3 a `max` of 3.000000001 past its span" in entry
         assert "is one count past its storage" in entry
         assert "Any other end allows a relative tolerance of 1e-9" in entry
 
     def test_the_reference_row_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         row = CONSISTENCY_CHECKS.split("* - ``limits-out-of-range``")[1].split("\n   * - ")[0]
         said = self.said(row)
-        assert "is held to its raw ends exactly, since nothing was computed" in said
+        assert "is held to its raw ends exactly, and an enum to the span of its" in said
+        assert "since nothing was computed" in said
         assert "is one count past it" in said
         assert "Any other end allows a relative tolerance of 1e-9" in said
 
@@ -13932,6 +13936,7 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         assert "unless ``limits`` are stated beside it, and those are then what the object" in page
         assert "The raw ends of an integer datatype under the identity are the exception" in page
         assert "so a limit is held to them exactly" in page
+        assert "and so are the ends of an enum's span, its least and greatest enumerator" in page
 
     def test_the_pages_of_the_fixes_say_where_the_rule_applies(self) -> None:
         editor = self.said(EDITOR_INTEGRATION)
@@ -13965,10 +13970,16 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         )
 
     def test_the_docstrings_say_an_integers_raw_end_is_held_exactly(self) -> None:
-        assert "so a limit is held to it exactly" in self.said(_Analysis._check_limits_fit.__doc__)
+        fit = self.said(_Analysis._check_limits_fit.__doc__)
+        assert "so a limit is held to it exactly" in fit
+        assert "or an enumerator's value at an end of an enumeration's span" in fit
+        held = self.said(_range_held.__doc__)
+        assert "An enumeration's span in the whole numbers its least and greatest" in held
+        assert "holds a limit to it exactly, as to an integer's raw end" in held
+        assert "gives the same span as floats, the limits a dictionary carries" in held
         tolerance = self.said(is_below.__doc__)
         assert "from disagreeing about which computed values are equal" in tolerance
-        assert "computed nothing, and the analysis holds a limit to it exactly" in tolerance
+        assert "computed nothing, and nor did an enumeration's span, and the analysis" in tolerance
 
 
 class TestEveryHomeOfTheInitRulesSaysThem:

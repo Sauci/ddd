@@ -444,9 +444,9 @@ ends, so a ``float32`` stops at ``FLT_MAX``, ``3.4028234663852886e+38``. The end
 reaches the a2l and the dumped dictionary. Limits **stated** by hand are never rounded; they
 are compared against the derived range with a relative tolerance of 1e-9, so a limit copied
 out of an a2l an earlier version wrote is not reported as off the range. The raw ends of an
-integer datatype under the identity are the exception: nothing was computed, so a limit is
-held to them exactly, and a ``uint32`` stating a ``max`` of 4294967296 is
-``limits-out-of-range``.
+integer datatype under the identity are the exception, and so are the ends of an enum's span,
+its least and greatest enumerator: nothing was computed, so a limit is held to them exactly,
+and a ``uint32`` stating a ``max`` of 4294967296 is ``limits-out-of-range``.
 
 A **negative factor swaps the two ends**, and DDD swaps them back: the conversion of the
 smallest raw value is then the largest physical value, and limits with ``min`` above ``max``

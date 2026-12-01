@@ -33,6 +33,7 @@ from ddd.file_plans import (
     FilePlan,
     IncludedEntry,
     Pair,
+    _component_name,
     add_plan,
     create_plan,
     included_entries,
@@ -1557,6 +1558,40 @@ class TestCreate:
             pytest.param(
                 "component",
                 "pump",
+                "Signal",
+                "'Signal' cannot name a component: its header, Signal.h, would take the place of "
+                "the C library's <signal.h>, wherever a generated header comes first on the "
+                "include path or the file system compares without regard to case",
+                id="a header of the c library",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "STDINT",
+                "'STDINT' cannot name a component: its header, STDINT.h, would take the place of "
+                "the C library's <stdint.h>, wherever a generated header comes first on the "
+                "include path or the file system compares without regard to case",
+                id="a header of the c library in capitals",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "Con",
+                "'Con' cannot name a component: Windows reads the name as the device CON, which "
+                "it would open instead of the header's file",
+                id="a windows device",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "COM1",
+                "'COM1' cannot name a component: Windows reads the name as the device COM1, "
+                "which it would open instead of the header's file",
+                id="a windows port",
+            ),
+            pytest.param(
+                "component",
+                "pump",
                 None,
                 "a new component needs a name, besides its file's",
                 id="no component's name",
@@ -1613,6 +1648,89 @@ class TestCreate:
         )
 
     @pytest.mark.parametrize(
+        ("called", "header"), [("driver", "driver.h"), ("Driver", "<DRIVER.h>")]
+    )
+    def test_a_name_of_an_external_types_header_is_refused_where_the_project_is_read(
+        self, tmp_path: Path, called: str, header: str
+    ) -> None:
+        """The index holds the external types' headers, as the check reads them: spelled as a
+        bare name, without regard to case."""
+        built, root = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Dr_t", "header": header}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
+        with pytest.raises(PlanRefusalError) as refused:
+            create_plan(
+                root / "p.ddd.json",
+                "component",
+                "pump",
+                called,
+                ("A",),
+                units,
+                built,
+                {},
+                checks_units=False,
+            )
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            f"'{called}' cannot name a component: its header, {called}.h, would take the place "
+            f"of {header}, the header the external type 'Dr_t' is included from",
+        )
+
+    def test_a_name_of_an_external_types_header_is_left_to_the_check_where_no_index_is_at_hand(
+        self, tmp_path: Path
+    ) -> None:
+        _, root = built_of(tmp_path, **{"a.ddd.json": component("A")})
+        units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
+        planned = create_plan(
+            root / "p.ddd.json",
+            "component",
+            "pump",
+            "driver",
+            ("A",),
+            units,
+            None,
+            {},
+            checks_units=False,
+        )
+        assert planned
+
+    def test_the_docstring_names_each_judge_and_the_one_name_the_check_alone_refuses(self) -> None:
+        said = " ".join((_component_name.__doc__ or "").split())
+        for judge in ("names_a_c_library_header", "external_header_key", "device_named"):
+            assert judge in said
+        assert "``built`` is ``None``" in said
+        assert "which the check alone refuses" in said
+
+    def test_a_header_in_a_directory_is_no_name_of_a_component(self, tmp_path: Path) -> None:
+        built, root = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Dr_t", "header": "vendor/driver.h"}
+                ),
+                "a.ddd.json": component("A"),
+            },
+        )
+        units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
+        planned = create_plan(
+            root / "p.ddd.json",
+            "component",
+            "pump",
+            "driver",
+            ("A",),
+            units,
+            built,
+            {},
+            checks_units=False,
+        )
+        assert planned
+
+    @pytest.mark.parametrize(
         "called",
         [
             pytest.param("Int", id="a keyword with a capital"),
@@ -1621,6 +1739,9 @@ class TestCreate:
             pytest.param("Pump_x", id="one underscore where two are reserved"),
             pytest.param("Speed", id="the name of a variable"),
             pytest.param("B_", id="a name taken but for an underscore"),
+            pytest.param("Timer", id="a name beside the c library's headers, not one of them"),
+            pytest.param("Com", id="a vendor header no project names"),
+            pytest.param("Console", id="a name beside a device's, not one"),
         ],
     )
     def test_a_component_the_refusals_let_through_leaves_a_passing_project_passing(

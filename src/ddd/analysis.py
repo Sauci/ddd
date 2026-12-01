@@ -86,7 +86,7 @@ from ddd.models import (
     stored_counts,
     string_type_problem,
 )
-from ddd.models.reserved import C11_HEADER_NAMES
+from ddd.models.reserved import external_header_key, names_a_c_library_header
 from ddd.plugins import resolve_blocks, run_check_hooks
 
 _A2L_MAX_DIMENSIONS = 3
@@ -1890,13 +1890,12 @@ class _Analysis:
             external = entry.external
             if external is not None:
                 spelling = external.header
-                bare = spelling.removeprefix("<").removesuffix(">")
-                included_from.setdefault(bare.lower(), (entry, spelling))
+                included_from.setdefault(external_header_key(spelling), (entry, spelling))
         for loaded in self._workspace.components:
             lowercase = loaded.name.lower()
             location = loaded.location("component.name")
             header = f"{loaded.name}.h"
-            if lowercase in C11_HEADER_NAMES:
+            if names_a_c_library_header(loaded.name):
                 self._bag.add(
                     "name-collision",
                     f"component '{loaded.name}' generates the header '{header}', which an "

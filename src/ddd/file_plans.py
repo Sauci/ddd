@@ -41,7 +41,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from ddd.diagnostics import Diagnostic, Location, Severity
 from ddd.editing import Operation
-from ddd.file_names import uncreatable
+from ddd.file_names import device_named, uncreatable
 from ddd.findings_by_file import Pair
 from ddd.loading import included_files, resolve_path
 from ddd.lsp.diagnostics import finding_identity
@@ -49,7 +49,11 @@ from ddd.lsp.navigation import Index, told_apart
 from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import VocabularyProject, created_beside, entry_appended
 from ddd.models.common import Identifier
-from ddd.models.reserved import is_reserved_identifier
+from ddd.models.reserved import (
+    external_header_key,
+    is_reserved_identifier,
+    names_a_c_library_header,
+)
 from ddd.plans import PlannedEdit, PlanRefusalError
 
 
@@ -423,7 +427,7 @@ def _content(
     coverage.py counts as one branch whichever operand decided it.
     """
     if kind == "component":
-        return {"component": {"name": _component_name(component, taken), "interface": []}}
+        return {"component": {"name": _component_name(component, taken, built), "interface": []}}
     if kind != "units":
         return {kind: []}
     if checks_units:
@@ -435,7 +439,7 @@ def _content(
     }
 
 
-def _component_name(component: str | None, taken: Collection[str]) -> str:
+def _component_name(component: str | None, taken: Collection[str], built: Index | None) -> str:
     """A new component's name, or the refusal it meets.
 
     Past the name's absence, each refusal is a check a project holding the component would
@@ -450,14 +454,25 @@ def _component_name(component: str | None, taken: Collection[str]) -> str:
     * a name differing from one of ``taken`` only in upper and lower case: the analysis's
       ``name-collision``, which :meth:`ddd.analysis._Analysis._check_component_names` finds by
       grouping components under :meth:`str.lower`, as this compares them. The sentence names
-      the component already there, whose name the reader did not type.
+      the component already there, whose name the reader did not type;
+    * a name whose header, ``<name>.h``, is one of the C library's, without regard to case
+      (:func:`~ddd.models.reserved.names_a_c_library_header`), or the bare name of the header an
+      external type is included from, as ``built`` holds them (:attr:`Index.externals`, read as
+      :func:`~ddd.models.reserved.external_header_key` reads them): the analysis's
+      ``name-collision`` of a component's header, asked of the same two functions;
+    * a name Windows keeps for a device (:func:`~ddd.file_names.device_named`), which the analysis
+      files as ``name-collision`` too. The file's own name is asked of it already
+      (:func:`~ddd.file_names.uncreatable`), but a component may be called otherwise than its
+      file.
 
     So a name refused is exactly one those checks reject - read with ``taken`` the name of every
     component the project loads, and under the default severities, where each of those checks is
-    an error; a build lowering ``reserved-identifier`` or ``name-collision`` still has such a name
-    refused here, which is the safe way. ``taken`` is read in sorted order, so that of two names
-    differing only in case - a project failing ``name-collision`` already - the one named is the
-    same on every run.
+    an error - but for one name, which the check alone refuses: where no index of the project is
+    at hand (``built`` is ``None``, the project did not load), the external types' headers are
+    not known. A build lowering ``reserved-identifier`` or ``name-collision`` still has such a
+    name refused here, which is the safe way. ``taken`` is read in sorted order, so that of two
+    names differing only in case - a project failing ``name-collision`` already - the one named
+    is the same on every run.
     """
     if component is None:
         raise PlanRefusalError("invalid", "a new component needs a name, besides its file's")
@@ -485,6 +500,29 @@ def _component_name(component: str | None, taken: Collection[str]) -> str:
                 "differs from it only in upper and lower case, so the two would ask for the same "
                 "generated header",
             )
+    if names_a_c_library_header(component):
+        raise PlanRefusalError(
+            "invalid",
+            f"'{component}' cannot name a component: its header, {component}.h, would take the "
+            f"place of the C library's <{component.lower()}.h>, wherever a generated header comes "
+            "first on the include path or the file system compares without regard to case",
+        )
+    if built is not None:
+        for type_name, header in sorted(built.externals.items()):
+            if external_header_key(header) == f"{component.lower()}.h":
+                raise PlanRefusalError(
+                    "invalid",
+                    f"'{component}' cannot name a component: its header, {component}.h, would "
+                    f"take the place of {header}, the header the external type '{type_name}' is "
+                    "included from",
+                )
+    device = device_named(component)
+    if device is not None:
+        raise PlanRefusalError(
+            "invalid",
+            f"'{component}' cannot name a component: Windows reads the name as the device "
+            f"{device}, which it would open instead of the header's file",
+        )
     return component
 
 

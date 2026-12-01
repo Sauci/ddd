@@ -84,6 +84,21 @@ _STANDARD_MACRO_PATTERN: Final = re.compile(
 )
 
 
+def names_a_c_library_header(component: str) -> bool:
+    """Whether the header ``<component>.h`` of a component is a header of the C library, without
+    regard to case (:data:`C11_HEADER_NAMES`): the one judge of the analysis's ``name-collision``
+    and of the plan that creates a component."""
+    return component.lower() in C11_HEADER_NAMES
+
+
+def external_header_key(spelling: str) -> str:
+    """What an external type's header ``spelling`` is compared by, without regard to case: the
+    spelling without the angle brackets of its angle form. A header in a directory keeps its
+    slash, and so equals no component's ``<name>.h``. The one reading of the analysis's
+    ``name-collision`` and of the plan that creates a component."""
+    return spelling.removeprefix("<").removesuffix(">").lower()
+
+
 def is_reserved_identifier(name: str) -> bool:
     """Return ``True`` for names a c compiler or a header DDD includes reserves."""
     if name in C_KEYWORDS or name in STDDEF_NAMES:

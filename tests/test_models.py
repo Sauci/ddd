@@ -809,7 +809,7 @@ REFUSED_CONDITIONS = [
     pytest.param(") A", "')' closes no '('", id="close-first"),
     pytest.param("F(A", "'(' is never closed", id="call-unclosed"),
     pytest.param("()", "'(' has no operand after it", id="empty-parentheses"),
-    pytest.param("(< 2)", "'(' has no operand after it", id="no-header-in-a-group"),
+    pytest.param("A || (< 2)", "'(' has no operand after it", id="no-header-in-a-group"),
     # An operand at either end, and on either side of every binary operator.
     pytest.param("&& A", "'&&' has no operand before it", id="leading-and"),
     pytest.param("A && || B", "'&&' has no operand after it", id="two-operators"),
@@ -893,6 +893,7 @@ TAKEN_CONDITIONS = [
     pytest.param('F(&&) || F(= "x\\"" \'(\' @)', id="call-of-anything"),
     pytest.param("F((1), __has_include(< 1))", id="arguments-hold-no-header"),
     pytest.param("defined(__has_include) < 2 > 0", id="no-header-after-a-name"),
+    pytest.param("((A)) || __has_include(<a'b.h>)", id="header-after-groups"),
     pytest.param("'A' == 65", id="character"),
     pytest.param("L'A' + u'A' + U'A' > '\\''", id="prefixed-characters"),
     pytest.param("__has_include(<stdio.h>)", id="has-include"),

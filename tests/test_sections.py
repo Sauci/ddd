@@ -9,19 +9,21 @@ write it, and the alignment it guarantees.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pydantic import ValidationError
 
 from conftest import (
     checks,
+    compiled,
     component,
     declare,
     messages,
     project,
     render_files,
     run_analysis,
+    struct_type,
     write_tree,
 )
 from ddd.diagnostics import DiagnosticBag, Severity
@@ -392,6 +394,234 @@ class TestTheChecks:
         )
         assert checks(bag) == ["consumer-storage"]
         assert "the memory section is decided by the component that produces" in messages(bag)
+
+
+class TestCalibrationDataBesideAMeasurement:
+    """1:M8. A ``read-write`` section takes calibration data, or a measurement, and not both.
+
+    The example templates define calibration data ``const`` and a measurement without it, and a
+    compiler gives one section one kind of storage: gcc and clang refuse the two definitions in
+    one section, a section type conflict, which the check used to leave to the compile of a
+    generated file. The calibration object is refused at its ``section``, naming a measurement
+    placed there, with a note at that placement.
+    """
+
+    RAM: ClassVar[dict[str, Any]] = section(".ram")
+    FLASH: ClassVar[dict[str, Any]] = section(".flash", "read-only")
+
+    def files(self, *declarations: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json"),
+            "sections.ddd.json": sections(self.RAM, self.FLASH),
+            "a.ddd.json": component("A", *declarations),
+        }
+
+    def test_a_parameter_beside_a_measurement_is_refused_at_its_section(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "Count", "uint16", section=".ram"),
+                declare("local", "Learned", "uint16", kind="parameter", init=1, section=".ram"),
+            ),
+        )
+        assert checks(bag) == ["section-access"]
+        assert messages(bag).splitlines() == [
+            f"{tree / 'a.ddd.json'}#component.interface[1].definition.section: "
+            "error[section-access]: 'Learned' is calibration data, which the example templates "
+            "define 'const', but '.ram' also holds the measurement 'Count', which they do not; "
+            "gcc and clang refuse a const and a writable object in one section",
+            f"    note: {tree / 'a.ddd.json'}#component.interface[0].definition.section: the "
+            "measurement is placed here",
+        ]
+
+    @pytest.mark.parametrize(
+        ("kind", "shape"),
+        [
+            ("parameter", {}),
+            ("value_block", {"dimensions": [4]}),
+            ("axis", {"size": 3, "init": [1, 2, 3]}),
+        ],
+    )
+    def test_every_kind_of_calibration_data_is_refused(
+        self, tree: Path, kind: str, shape: dict[str, Any]
+    ) -> None:
+        """Every kind but a measurement is generated ``const``, a table as much as a value."""
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "Count", "uint16", section=".ram"),
+                declare("local", "Cal", "uint16", kind=kind, section=".ram", **shape),
+            ),
+        )
+        assert checks(bag) == ["section-access"]
+        assert "'Cal' is calibration data" in messages(bag)
+
+    def test_a_structured_parameter_is_calibration_data_too(self, tree: Path) -> None:
+        """A structure is placed whole, and a structured parameter is one ``const`` object."""
+        _, bag = run_analysis(
+            tree,
+            {
+                **self.files(
+                    declare("local", "Count", "uint16", section=".ram"),
+                    declare("local", "Gains", typename="Gains_t", kind="parameter", section=".ram"),
+                ),
+                "project.ddd.json": project("P", "sections.ddd.json", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": {"types": [struct_type("Gains_t")]},
+            },
+        )
+        assert checks(bag) == ["section-access"]
+        assert "'Gains' is calibration data" in messages(bag)
+
+    def test_it_is_the_calibration_object_whichever_is_declared_first(self, tree: Path) -> None:
+        """Placed by two components, the parameter's first: the finding stays at the parameter."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "sections.ddd.json": sections(self.RAM),
+                "a.ddd.json": component(
+                    "A", declare("local", "Learned", kind="parameter", init=1, section=".ram")
+                ),
+                "b.ddd.json": component("B", declare("local", "Count", section=".ram")),
+            },
+        )
+        assert checks(bag) == ["section-access"]
+        rendered = messages(bag)
+        assert "a.ddd.json#component.interface[0].definition.section: error" in rendered
+        assert "note: " in rendered
+        assert "b.ddd.json#component.interface[0].definition.section: the measurement" in rendered
+
+    def test_each_calibration_object_is_refused_naming_the_first_measurement_by_name(
+        self, tree: Path
+    ) -> None:
+        """One finding a calibration object, each naming the measurement first by name, so that
+        the order the files are read in decides nothing."""
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "Zeta", section=".ram"),
+                declare("local", "First", kind="parameter", init=1, section=".ram"),
+                declare("local", "Alpha", section=".ram"),
+                declare("local", "Second", kind="parameter", init=1, section=".ram"),
+            ),
+        )
+        assert checks(bag) == ["section-access", "section-access"]
+        rendered = messages(bag)
+        assert "'First' is calibration data" in rendered
+        assert "'Second' is calibration data" in rendered
+        assert rendered.count("also holds the measurement 'Alpha'") == 2
+        assert rendered.count("interface[2].definition.section: the measurement is placed") == 2
+
+    def test_the_note_is_at_the_first_placement_of_the_measurement(self, tree: Path) -> None:
+        """A reader restating the writer's ``section`` is ``consumer-storage``; the note stays at
+        the first placement read, the writer's here."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "sections.ddd.json": sections(self.RAM),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Count", section=".ram"),
+                    declare("local", "Learned", kind="parameter", init=1, section=".ram"),
+                ),
+                "b.ddd.json": component("B", declare("input", "Count", section=".ram")),
+            },
+        )
+        assert sorted(checks(bag)) == ["consumer-storage", "section-access"]
+        rendered = messages(bag)
+        assert "a.ddd.json#component.interface[0].definition.section: the measurement" in rendered
+        assert "b.ddd.json#component.interface[0].definition.section: the measurement" not in (
+            rendered
+        )
+
+    @pytest.mark.parametrize(
+        "declarations",
+        [
+            [("Count", "measurement"), ("Speed", "measurement")],
+            [("Learned", "parameter"), ("Gain", "parameter")],
+        ],
+        ids=["measurements", "calibration data"],
+    )
+    def test_a_section_holding_one_of_the_two_is_clean(
+        self, tree: Path, declarations: list[tuple[str, str]]
+    ) -> None:
+        """A mirrored calibration - ``const`` data in RAM - and RAM of measurements alike."""
+        stated = [
+            declare("local", name, kind=kind, section=".ram")
+            if kind == "measurement"
+            else declare("local", name, kind=kind, init=1, section=".ram")
+            for name, kind in declarations
+        ]
+        _, bag = run_analysis(tree, self.files(*stated))
+        assert checks(bag) == []
+
+    def test_the_two_in_two_sections_are_clean(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                **self.files(
+                    declare("local", "Count", section=".ram"),
+                    declare("local", "Learned", kind="parameter", init=1, section=".cal_ram"),
+                ),
+                "sections.ddd.json": sections(self.RAM, section(".cal_ram")),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_in_a_read_only_section_the_measurement_is_the_finding(self, tree: Path) -> None:
+        """A read-only section is the calibration object's to take, and the measurement there is
+        refused for the section it is in, as ever; the parameter is not refused beside it."""
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "Count", section=".flash"),
+                declare("local", "Learned", kind="parameter", init=1, section=".flash"),
+            ),
+        )
+        assert checks(bag) == ["section-access"]
+        assert "'Count' is a measurement, which the software writes, but '.flash' is read-only" in (
+            messages(bag)
+        )
+
+    def test_an_object_declared_as_both_kinds_is_not_named_against_itself(self, tree: Path) -> None:
+        """A writer's measurement and a reader's parameter of one name are other findings'; the
+        reader's copy is no calibration object beside a measurement of its own name."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "sections.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "sections.ddd.json": sections(self.RAM),
+                "a.ddd.json": component("A", declare("output", "X", section=".ram")),
+                "b.ddd.json": component(
+                    "B", declare("input", "X", kind="parameter", section=".ram")
+                ),
+            },
+        )
+        assert "section-access" not in checks(bag)
+        assert "definition-mismatch" in checks(bag)
+
+    def test_the_compiler_refuses_what_the_check_refuses(self, tree: Path) -> None:
+        """The rule's premise, held by the compiler the suite builds with: a run relaxing the check
+        generates a ``ddd_globals.c`` that gcc refuses, and the two in two sections compile."""
+        files = self.files(
+            declare("local", "Count", "uint16", section=".ram"),
+            declare("local", "Learned", "uint16", kind="parameter", init=1, section=".ram"),
+        )
+        for placed, refused in ((".ram", True), (".cal_ram", False)):
+            files["a.ddd.json"]["component"]["interface"][1]["definition"]["section"] = placed
+            files["sections.ddd.json"] = sections(self.RAM, section(".cal_ram"))
+            dictionary, bag = run_analysis(
+                tree / placed, files, severities=["section-access=ignore"]
+            )
+            assert dictionary is not None, messages(bag)
+            directory = tree / placed / "gen"
+            directory.mkdir()
+            for generated in render_files(dictionary, directory):
+                (directory / generated.path.name).write_text(generated.content, encoding="utf-8")
+            done = compiled(directory, '#include "ddd_globals.c"\n')
+            assert ("section type conflict" in done.stderr) is refused, done.stderr
+            assert (done.returncode != 0) is refused
 
 
 class TestPlacementReachesTheOutputs:

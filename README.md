@@ -597,7 +597,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | error | `unknown-constant` | a shape names a constant no file declares |
 | error | `dimension-value` | a shape names a constant whose value is no array length |
 | error | `unknown-raster` | a definition or a component names a measurement raster no file declares |
-| error | `section-access` | a measurement is placed in a section the software cannot write |
+| error | `section-access` | a measurement is placed in a section the software cannot write, or shares a read-write one with calibration data, which the example templates define const |
 | error | `type-kind` | a declared type is used where its shape does not fit |
 | error | `type-cycle` | structures nest each other, so neither has a size |
 | error | `enum-conflict` | one enum name, two different sets of enumerators |

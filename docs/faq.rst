@@ -371,10 +371,12 @@ guarantees - and let the producing declaration place its object with the ``secti
 Placement is storage, like ``init``: the producer states it, a consumer stating one is
 refused as ``consumer-storage``, and a structured variable is placed whole. Naming a section
 no file declares is ``unknown-section``, a measurement placed in a ``read-only`` section is
-``section-access``, and an object needing stricter alignment than its section guarantees is
-``section-alignment``. How the placement is spelled in c - an ``__attribute__``, a pragma -
-is the :doc:`templates' <templates>` decision; the example templates write the GCC
-attribute.
+``section-access``, and so is calibration data placed in a ``read-write`` section beside a
+measurement, which the example templates define ``const`` and the measurement not, a section
+type conflict for gcc and clang; an object needing stricter alignment than its section
+guarantees is ``section-alignment``. How the placement is spelled in c - an
+``__attribute__``, a pragma - is the :doc:`templates' <templates>` decision; the example
+templates write the GCC attribute.
 
 Where does my editor get the project and the severities from?
 -------------------------------------------------------------

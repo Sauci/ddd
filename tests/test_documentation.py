@@ -14185,3 +14185,114 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "Shown, never enforced: the analysis weighs an init against them only to warn" in (
             source
         )
+
+
+class TestEveryHomeOfTheSharedSectionRuleSaysIt:
+    """1:M8, pinned by claim in each home: ``section-access`` files calibration data placed in a
+    ``read-write`` section beside a measurement, which the example templates' ``const`` makes a
+    section type conflict."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_says_why_the_two_share_no_section(self) -> None:
+        placement = self.said(SPEC.split("Two checks tie placement")[1].split("\n\n")[0])
+        assert "A `read-write` section takes calibration data, `const` data in RAM being" in (
+            placement
+        )
+        assert "a mirrored calibration, but not beside a measurement" in placement
+        assert "the example templates define calibration data `const` and a measurement" in (
+            placement
+        )
+        assert "gcc and clang refuse a `const` and a writable object in one section, a" in (
+            placement
+        )
+        assert "a calibration object placed in a `read-write` section that also holds a" in (
+            placement
+        )
+        assert "is `section-access` too, at its `section`, naming that measurement" in placement
+        assert "a project whose templates spell the qualifier otherwise relaxes the check" in (
+            placement
+        )
+
+    def test_spec_4_says_what_the_check_files(self) -> None:
+        entry = self.said(SPEC.split("- `section-access`:")[1].split("\n- `")[0])
+        assert "or a calibration object in a `read-write` section that also holds a" in entry
+        assert "which the example templates make a section type conflict for gcc and" in entry
+        assert "they define the one `const` and the other not" in entry
+
+    def test_the_reference_row_says_what_the_check_files(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``section-access``")[1].split("\n   * - ")[0])
+        assert "``const`` data in RAM is a mirrored calibration. But not beside a measurement" in (
+            row
+        )
+        assert "the example templates define calibration data ``const`` and a measurement" in row
+        assert "gcc and clang refuse a ``const`` and a writable object in one section" in row
+        assert "so a calibration object in a ``read-write`` section that also holds a" in row
+        assert "is reported at its ``section``, with a note at the measurement's" in row
+        assert "A project whose templates spell the qualifier otherwise relaxes it." in row
+
+    def test_the_readme_row_and_the_registry_say_it(self) -> None:
+        (row,) = [line for line in README.splitlines() if line.startswith("| error | `section-a")]
+        shares = (
+            "or shares a read-write one with calibration data, which the example templates "
+            "define const"
+        )
+        assert shares in row
+        assert shares in CHECKS["section-access"].description
+
+    def test_the_sections_page_says_it(self) -> None:
+        page = self.said(PAGES["docs/file_formats/sections.rst"])
+        assert "But not in a read-write section that holds a measurement as well" in page
+        assert "gcc and clang refuse the two in one section as a section type conflict" in page
+        assert "So that is ``section-access`` too, at the calibration object's ``section``" in (
+            page
+        )
+        assert "with a note at the measurement's; a project whose templates spell the" in page
+
+    def test_the_sections_page_shows_what_the_check_prints(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's project, its ``Gain`` placed in ``.fast_ram`` beside ``Speed``."""
+        from conftest import write_tree
+
+        files = json.loads(json.dumps(SECTIONS_PROJECT))
+        files["a.ddd.json"]["component"]["interface"][1]["definition"]["section"] = ".fast_ram"
+        write_tree(tmp_path, files)
+        monkeypatch.chdir(tmp_path)
+        main(["check", "p.ddd.json"])
+        printed = capsys.readouterr()
+        lines = (printed.out + printed.err).splitlines()
+        page = PAGES["docs/file_formats/sections.rst"]
+        shown = page.split("# the same project with 'Gain' in '.fast_ram', beside 'Speed'\n")[1]
+        finding, note = (line.strip() for line in shown.splitlines()[:2])
+        assert finding in lines
+        assert note in [line.strip() for line in lines]
+
+    def test_the_faq_says_it(self) -> None:
+        faq = self.said(PAGES["docs/faq.rst"])
+        assert "and so is calibration data placed in a ``read-write`` section beside a" in faq
+        assert "which the example templates define ``const`` and the measurement not, a" in faq
+        assert "section type conflict for gcc and clang" in faq
+
+    def test_the_docstring_says_it(self) -> None:
+        check = self.said(_Analysis._check_sections.__doc__)
+        assert "A ``read-write`` section takes calibration data - ``const`` data in RAM is a" in (
+            check
+        )
+        assert "and measurements, but not the two together" in check
+        assert "the example templates define calibration data ``const`` and a measurement" in (
+            check
+        )
+        assert "gcc and clang refuse a ``const`` and a writable object in one section" in check
+        assert "So each calibration object placed beside a measurement is ``section-access``" in (
+            check
+        )
+        assert "naming the measurement there that is first by name, so that the order the" in (
+            check
+        )
+        assert "with a note at its placement" in check
+        assert "A project whose templates spell the qualifier otherwise relaxes the check." in (
+            check
+        )

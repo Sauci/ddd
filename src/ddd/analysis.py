@@ -1361,8 +1361,19 @@ class _Analysis:
         without declared properties would be a name the two checks below can say nothing
         about. The authority rule is not here - a consumer stating a section is refused as
         ``consumer-storage`` where the claim is written.
+
+        A ``read-write`` section takes calibration data - ``const`` data in RAM is a mirrored
+        calibration - and measurements, but not the two together: the example templates define
+        calibration data ``const`` and a measurement without it, and gcc and clang refuse a
+        ``const`` and a writable object in one section, a section type conflict in a generated
+        file. So each calibration object placed beside a measurement is ``section-access``, at
+        its ``section``, naming the measurement there that is first by name, so that the order
+        the files are read in decides nothing, with a note at its placement. A project whose
+        templates spell the qualifier otherwise relaxes the check.
         """
         declared = {entry.section: entry.declared for entry in self._workspace.sections}
+        measured: dict[str, dict[str, Location]] = defaultdict(dict)
+        calibrated: list[tuple[str, str, Location]] = []
         for loaded in self._workspace.components:
             repeats = _repeats(loaded)
             for index, declaration in enumerate(loaded.component.interface):
@@ -1388,6 +1399,12 @@ class _Analysis:
                         f"but '{named}' is read-only",
                         where,
                     )
+                elif definition.kind is ObjectKind.MEASUREMENT:
+                    measured[named].setdefault(definition.name, where)
+                else:
+                    # Weighed below against the measurements of its section, which hold only
+                    # those of a read-write one: a read-only section is calibration data's.
+                    calibrated.append((definition.name, named, where))
                 needed = self._alignment_of(definition)
                 if needed is not None and needed > entry.alignment:
                     self._bag.add(
@@ -1396,6 +1413,18 @@ class _Analysis:
                         f"guarantees {entry.alignment}",
                         where,
                     )
+        for name, named, where in calibrated:
+            beside = sorted(other for other in measured[named] if other != name)
+            if not beside:
+                continue
+            self._bag.add(
+                "section-access",
+                f"'{name}' is calibration data, which the example templates define 'const', but "
+                f"'{named}' also holds the measurement '{beside[0]}', which they do not; gcc and "
+                f"clang refuse a const and a writable object in one section",
+                where,
+                notes=[("the measurement is placed here", measured[named][beside[0]])],
+            )
 
     def _check_rasters(self) -> None:
         """Every named raster is declared, and every declared one has an event of its own.

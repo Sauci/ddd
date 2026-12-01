@@ -74,6 +74,19 @@ live in either - ``const`` data in RAM is a mirrored calibration:
    a.ddd.json#component.interface[2].definition.section: error[section-access]: 'Bad' is a measurement, which the software writes, but '.calib' is read-only
    1 error
 
+But not in a read-write section that holds a measurement as well: the example templates define
+calibration data ``const`` and a measurement without it, and gcc and clang refuse the two in one
+section as a section type conflict, in the generated file. So that is ``section-access`` too,
+at the calibration object's ``section``, with a note at the measurement's; a project whose
+templates spell the qualifier otherwise relaxes the check:
+
+.. code-block:: text
+
+   $ ddd check p.ddd.json  # the same project with 'Gain' in '.fast_ram', beside 'Speed'
+   a.ddd.json#component.interface[1].definition.section: error[section-access]: 'Gain' is calibration data, which the example templates define 'const', but '.fast_ram' also holds the measurement 'Speed', which they do not; gcc and clang refuse a const and a writable object in one section
+       note: a.ddd.json#component.interface[0].definition.section: the measurement is placed here
+   1 error
+
 And an object whose datatype needs stricter alignment than its section guarantees is
 reported - as a warning, because for a structure the need is estimated as the strictest of
 its members' datatypes and the compiler's word on the real layout is final:

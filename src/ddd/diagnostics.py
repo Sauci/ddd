@@ -169,7 +169,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "an extensions block names a plugin the project does not load",
                needs_every_component=True),
         _check("section-access", Severity.ERROR,
-               "a measurement is placed in a section the software cannot write"),
+               "a measurement is placed in a section the software cannot write, or shares a "
+               "read-write one with calibration data, which the example templates define const"),
         _check("raster-kind", Severity.ERROR,
                "a raster is stated on a calibration object, which no daq list carries"),
         _check("type-kind", Severity.ERROR,

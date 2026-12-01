@@ -406,7 +406,12 @@ or an a2l file that does not do what the description says - or that does not com
      - error
      - a measurement, which the software writes, is placed in a ``read-only`` section. A
        calibration object may live in either direction: ``const`` data in RAM is a mirrored
-       calibration.
+       calibration. But not beside a measurement: the example templates define calibration
+       data ``const`` and a measurement without it, and gcc and clang refuse a ``const`` and
+       a writable object in one section, a section type conflict, so a calibration object in
+       a ``read-write`` section that also holds a measurement is reported at its ``section``,
+       with a note at the measurement's. A project whose templates spell the qualifier
+       otherwise relaxes it.
    * - ``raster-kind``
      - error
      - a raster is stated on a calibration object (see the

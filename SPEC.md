@@ -812,7 +812,13 @@ checks can say nothing about. An object without a `section` is placed by the too
 defaults, which is what makes the vocabulary adoptable gradually.
 
 Two checks tie placement to what the description already says. A measurement is written by
-the software, so placing one in a `read-only` section is `section-access`. An object whose
+the software, so placing one in a `read-only` section is `section-access`. A `read-write`
+section takes calibration data, `const` data in RAM being a mirrored calibration, but not
+beside a measurement: the example templates define calibration data `const` and a measurement
+without it, and gcc and clang refuse a `const` and a writable object in one section, a section
+type conflict. So a calibration object placed in a `read-write` section that also holds a
+measurement is `section-access` too, at its `section`, naming that measurement; a project
+whose templates spell the qualifier otherwise relaxes the check. An object whose
 datatype needs stricter alignment than its section guarantees is `section-alignment`. The
 need of a base datatype is its size in bytes, `boolean` counting one; an array needs what
 its element needs; a structure the strictest of its members, nested structures included. A
@@ -1550,7 +1556,9 @@ Errors:
   because a section without declared properties is a name the placement checks can say
   nothing about.
 - `section-access`: a measurement, which the software writes, is placed in a `read-only`
-  section.
+  section, or a calibration object in a `read-write` section that also holds a measurement,
+  which the example templates make a section type conflict for gcc and clang: they define
+  the one `const` and the other not ([section 3.5](#35-memory-placement)).
 - `raster-kind`: a raster is stated on a calibration object
   ([section 3.10](#310-measurement-rasters)). A calibration object becomes a
   `CHARACTERISTIC` rather than a `MEASUREMENT` in the generated a2l, and no DAQ list - the

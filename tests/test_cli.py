@@ -4973,6 +4973,27 @@ class TestARecordOrASchemaThatIsADescription:
         named.write_text(named.read_text(encoding="utf-8") if named.exists() else "{}\n", "utf-8")
         self.refused(["build-info", str(named), "-o", str(named)], named, capsys)
 
+    def test_a_build_record_through_a_link_to_the_description_spelled_otherwise_is_refused(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The writer follows a link at its target, so a record named through a link to the
+        description lands in the description. The target was resolved to be compared and the
+        description was not, and a description spelled through ``..`` - or through a linked
+        directory, a junction or a ``subst`` drive - told the two apart: the record replaced
+        the description, `wrote` and exit 0. Both are resolved now, and the link is refused.
+        Made with ``symlink_to``, as the other file links of this suite are."""
+        root = self.made(tree)
+        (tree / "sub").mkdir()
+        link = tree / "record.json"
+        link.symlink_to("project.ddd.json")
+        spelled = tree / "sub" / ".." / "project.ddd.json"
+        before = root.read_bytes()
+        assert main(["build-info", str(spelled), "-o", str(link)]) == EXIT_USAGE
+        said = capsys.readouterr().err
+        assert f"-o would write over '{link.as_posix()}', which this run reads" in said
+        assert root.read_bytes() == before
+        assert link.is_symlink()
+
     @pytest.mark.parametrize("command", ["build-info", "schema"])
     def test_a_description_name_is_no_target_for_a_record_or_a_schema(
         self, command: str, tree: Path, capsys: pytest.CaptureFixture[str]

@@ -2463,6 +2463,7 @@ def _command_build_info(args: argparse.Namespace) -> int:
     # instead of here, while the project is being configured.
     from ddd.backends import GeneratedFile, describe_write_failure, write
     from ddd.build_info import BuildInfo, build_info_text
+    from ddd.loading import resolve_path
 
     SeverityPolicy.from_strings(args.severity, strict=args.strict)
     info = BuildInfo(
@@ -2474,9 +2475,11 @@ def _command_build_info(args: argparse.Namespace) -> int:
         severity=tuple(args.severity),
     )
     # The description it names is a file this command refers to rather than reads, and it is
-    # the one it must not replace; any other description is refused by its name.
+    # the one it must not replace; any other description is refused by its name. Resolved, as
+    # the target is where it is compared and where the writer follows a link at it: spelled
+    # through `..` or a linked directory, the description slipped past a link naming it.
     _refuse_a_directory(args.output, "-o")
-    _refuse_a_source(args.output, "-o", args.project)
+    _refuse_a_source(args.output, "-o", resolve_path(args.project))
     _refuse_a_description_name(args.output)
     try:
         # The writer a dumped dictionary goes through: staged beside the target, the same bytes

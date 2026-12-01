@@ -371,6 +371,7 @@ class TestTheInputMismatchHomes:
         "no finding",
         "names both conversions",
         "-w input-mismatch=ignore",
+        "wrong cell",
     )
 
     @pytest.mark.parametrize("claim", CLAIMS)
@@ -386,6 +387,7 @@ class TestTheInputMismatchHomes:
             "no finding",
             "names both",
             "-w input-mismatch=ignore",
+            "wrong cell",
         ),
     )
     def test_the_reference_row_makes_the_claim(self, claim: str) -> None:

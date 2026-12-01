@@ -14,6 +14,10 @@ files it wrote there, by which the next run takes back those it no longer writes
 language server and for ``ddd gui``, which both apply the severities of the build that names a
 project.
 
+The transcripts on this page are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as ``PYTHONPATH=src python -m ddd``, is
+``$env:PYTHONPATH = "src"; python -m ddd`` there.
+
 The same discipline governs the output. The findings - everything the tool has to say about
 a project - are written to standard error, one line per finding followed by a summary, while
 what a command actually produces (a listing, the dumped dictionary, a json schema, the list

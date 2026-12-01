@@ -83,6 +83,10 @@ pip install -r requirements.txt      # pydantic, jinja2 and pyelftools, and noth
 PYTHONPATH=src python -m ddd check examples/demo/demo.ddd.json
 ```
 
+The transcripts in this readme are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as `PYTHONPATH=src python -m ddd`, is
+`$env:PYTHONPATH = "src"; python -m ddd` there.
+
 ## Quick start
 
 ```bash

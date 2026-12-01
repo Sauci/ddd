@@ -8,6 +8,10 @@ in a test bench or in somebody else's integration, and about whether the deliver
 prepared can be dropped in where that one sits today. The two are different questions, they
 are wrong in different ways, and DDD answers them with two different commands.
 
+The transcripts on this page are bash. The one spelling PowerShell reads differently, running
+the tool from a checkout as ``PYTHONPATH=src python -m ddd``, is
+``$env:PYTHONPATH = "src"; python -m ddd`` there.
+
 Two questions, not one
 ----------------------
 

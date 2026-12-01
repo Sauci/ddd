@@ -13348,6 +13348,25 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
     ) in flattened(SPEC)
 
 
+def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs() -> None:
+    """4:I4: ``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
+    alone, and no page said its transcripts are bash. ``test_transcripts`` runs them through bash
+    on every system, so the four pages say so, and give the spelling PowerShell reads
+    differently."""
+    pages = (
+        ("README.md", "`", "in this readme"),
+        ("docs/getting_started.rst", "``", "on this page"),
+        ("docs/comparing_deliveries.rst", "``", "on this page"),
+        ("docs/command_line_interface.rst", "``", "on this page"),
+    )
+    for page, tick, where in pages:
+        assert (
+            f"The transcripts {where} are bash. The one spelling PowerShell reads differently, "
+            f"running the tool from a checkout as {tick}PYTHONPATH=src python -m ddd{tick}, is "
+            f'{tick}$env:PYTHONPATH = "src"; python -m ddd{tick} there.'
+        ) in flattened(PAGES[page]), page
+
+
 def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() -> None:
     """4:I4 and branch 1's entry on what ``ddd id`` reports: a pattern the shell left alone is
     read against the directory the run started in, each skipped file is worded by its reason, and

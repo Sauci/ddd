@@ -48,6 +48,7 @@ from ddd.analysis import (
     _as_written,
     _init_by_fault,
     _is_truth_value,
+    _named_type,
 )
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
@@ -14061,8 +14062,10 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "so a reading at a limit is no finding for rounding, a limit of 0 among" in bullet
         assert "3 counts of 0.7 less 2.1 compute -4.4e-16, and are on it" in bullet
         assert "limits nobody states are derived from the storage and hold every value" in bullet
+        assert "but an enum conversion's, which are the span of its enumerators and are" in bullet
         assert "an object stating no `init` states nothing to weigh" in bullet
-        assert "It is not compared against the enumerators of an enum conversion" in bullet
+        assert "Within that span it is not compared against the enumerators themselves" in bullet
+        assert "a value no enumerator names is no finding" in bullet
         assert "compared neither against the limits" not in bullet
 
     def test_spec_4_says_what_the_warning_weighs(self) -> None:
@@ -14077,13 +14080,17 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "`32767` counts of `0.1` against a `max` of `3276.7`, or 3 counts of" in entry
         assert "less `2.1`, which compute `-4.4e-16`, against a `min` of 0" in entry
         assert "A value the storage does not hold is `init-invalid` alone" in entry
-        assert "limits nobody states hold every value the storage does" in entry
+        assert "limits nobody states hold every value the storage does, but an enum" in entry
+        assert "and where nobody states any, the span of the enumerators of its enum" in entry
+        assert "a note names the enum whose span an init is weighed against" in entry
 
     def test_the_reference_row_says_what_the_warning_weighs(self) -> None:
         row = CONSISTENCY_CHECKS.split("* - ``init-outside-limits``")[1].split("\n   * - ")[0]
         said = self.said(row)
         assert "reads, through its conversion, outside the limits the object resolves to" in said
         assert "named in a note, another declaration's or those of the scalar type" in said
+        assert "and where nobody states any, the span of the enumerators of an enum" in said
+        assert "a note naming the enum - a value no enumerator names within it is no" in said
         assert "so the object starts where the tool would not set it" in said
         assert "exactly where it is a whole number" in said
         assert "taken of the magnitudes that produced it - the count times the factor" in said
@@ -14093,7 +14100,10 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
 
     def test_the_readme_row_and_the_registry_say_what_the_warning_weighs(self) -> None:
         (row,) = [line for line in README.splitlines() if line.startswith("| warning | `init-o")]
-        weighs = "reads, through its conversion, outside the limits stated for its object"
+        weighs = (
+            "reads, through its conversion, outside the limits stated for its object, or, where "
+            "none are, outside the span of its enumeration"
+        )
         assert weighs in row
         assert weighs in CHECKS["init-outside-limits"].description
 
@@ -14110,6 +14120,12 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "an integer's count under a conversion that computes nothing, is compared" in check
         assert "the relative tolerance taken of the magnitudes that produced it and of the" in check
         assert "a limit of 0 that the count and the offset cancel to among them" in check
+        assert "a derived range holds every value the storage does but an enumeration's" in check
+        assert "an init is weighed against that span as against stated limits" in check
+        assert "so a value between two of them is no finding" in check
+        assert "a declaration only has :attr:`DeclarationRef.resolved` by naming one" in (
+            self.said(_named_type.__doc__)
+        )
         assert "Only the values the storage holds are weighed" in check
         assert "``init-invalid``, unless ``check`` names another" in self.said(
             _Analysis._report_init.__doc__

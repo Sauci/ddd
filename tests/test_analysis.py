@@ -6,7 +6,7 @@ import ast
 import re
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 
 import pytest
 
@@ -1402,6 +1402,84 @@ class TestAnInitAgainstTheLimitsOfItsObject:
         bag = self.initialised(tree, "uint8", 3, {"min": 0, "max": 1}, conversion=mode)
         assert checks(bag) == ["init-outside-limits"]
         assert "init value 3 (= TEST) is outside the limits [0, 1] of 'X'" in messages(bag)
+
+    MODE: ClassVar[dict[str, Any]] = {
+        "kind": "enum",
+        "name": "Mode_t",
+        "enumerators": {"OFF": 0, "ON": 1, "TEST": 3},
+    }
+
+    def test_an_enumeration_stating_no_limits_is_weighed_against_its_span(self, tree: Path) -> None:
+        """An enumeration's derived limits are the span of its enumerators, which the a2l gives
+        a calibration tool as it gives stated ones, and not the range of its storage: 200 on a
+        ``uint8`` whose enumerators run 0 .. 3 starts where the tool offers nothing."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", init=200, conversion=self.MODE)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert finding.message == (
+            "init value 200 is outside the limits [0, 3] of 'X', the range a calibration tool "
+            "offers"
+        )
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            (
+                "the limits are the span of the enumerators of 'Mode_t'",
+                "a.ddd.json#component.interface[0].definition.conversion",
+            )
+        ]
+
+    def test_the_span_runs_from_the_least_enumerator_to_the_greatest(self, tree: Path) -> None:
+        """Neither end is the storage's: 2 .. 4 on a ``uint8`` takes 3, and neither 1 nor 5."""
+        gears = {"kind": "enum", "name": "Gear_t", "enumerators": {"SECOND": 2, "FOURTH": 4}}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", init=[1, 3, 5], conversion=gears, dimensions=[3])],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        assert (
+            "init value 1 is outside the limits [2, 4] of 'X', the range a calibration tool "
+            "offers; 2 of the 3 init values are wrong this way, the others: 5" in messages(bag)
+        ), messages(bag)
+
+    def test_a_value_between_two_enumerators_is_inside_the_span(self, tree: Path) -> None:
+        """The span is weighed, not the enumerators one by one: 2 names no enumerator."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", init=[0, 2, 3], conversion=self.MODE, dimensions=[3])],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == []
+
+    def test_the_span_of_an_enumeration_a_scalar_type_fixes_is_weighed_too(
+        self, tree: Path
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Selector_t", "uint8", conversion=self.MODE)),
+                "a.ddd.json": component("A", declare("local", "X", typename="Selector_t", init=4)),
+            },
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert "init value 4 is outside the limits [0, 3] of 'X'" in finding.message
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            (
+                "the limits are the span of the enumerators of 'Mode_t'",
+                "t.ddd.json#types[0].conversion",
+            )
+        ]
 
     def test_a_truth_value_is_spelled_as_written(self, tree: Path) -> None:
         bag = self.initialised(tree, "boolean", True, {"min": 0, "max": 0})

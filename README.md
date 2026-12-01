@@ -624,7 +624,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | warning | `condition-mismatch` | declarations of one variable, or an object and what it refers to, use different conditions |
 | warning | `unused-output` | an output nobody reads |
 | warning | `limits-out-of-range` | limits exceed what the datatype can represent |
-| warning | `init-outside-limits` | an initial value reads, through its conversion, outside the limits stated for its object |
+| warning | `init-outside-limits` | an initial value reads, through its conversion, outside the limits stated for its object, or, where none are, outside the span of its enumeration |
 | warning | `enum-duplicate-value` | two enumerators share a value |
 | warning | `name-similar` | two variables differ only in upper/lower case |
 | warning | `a2l-unrepresentable` | an object needs more dimensions than the generated a2l version has, or a size past 65,535 for a `MATRIX_DIM`, `NUMBER` or `MaxAxisPoints`, or the a2l carries a string past 255 characters, an identifier past 1024 or a part of one past 128 (an array index counted within it) |

@@ -491,9 +491,10 @@ Kind specific attributes:
   of `limits-out-of-range` taken of the magnitudes that produced it - the count times the
   factor, the offset - and of the limit, so a reading at a limit is no finding for rounding,
   a limit of 0 among them: 3 counts of 0.7 less 2.1 compute -4.4e-16, and are on it; limits
-  nobody states are derived from the storage and hold every value it does, and an object
-  stating no `init` states nothing to weigh. It is not compared against the enumerators of an
-  enum conversion.
+  nobody states are derived from the storage and hold every value it does, but an enum
+  conversion's, which are the span of its enumerators and are weighed as stated ones are, and
+  an object stating no `init` states nothing to weigh. Within that span it is not compared
+  against the enumerators themselves: a value no enumerator names is no finding.
   On an `axis` the points the `init` states **must** rise strictly, each above the one before
   (`init-invalid`): ASAP2 describes an axis by rising points, and a calibration tool and the
   software's interpolation search them in that order. They are weighed raw, as written, so
@@ -1698,7 +1699,8 @@ Warnings:
 - `init-outside-limits`: an initial value the storage holds reads, through its conversion,
   outside the limits the object resolves to: those its declaration states, those another
   declaration of the object states, or those of the scalar type it names
-  ([section 3.3](#33-data-object-definition)). The value can be stored, so it is no
+  ([section 3.3](#33-data-object-definition)), and where nobody states any, the span of the
+  enumerators of its enum conversion. The value can be stored, so it is no
   `init-invalid`, but the limits are the range the A2L gives a calibration tool, which then
   offers no value the object starts at; a warning, so a `--strict` build stops at it, and
   `-W init-outside-limits=ignore` relaxes it. The reading is weighed exactly where it is a
@@ -1707,7 +1709,8 @@ Warnings:
   the limit, not of the reading alone, so a reading at a limit is no finding: `32767` counts
   of `0.1` against a `max` of `3276.7`, or 3 counts of `0.7` less `2.1`, which compute
   `-4.4e-16`, against a `min` of 0. A value the storage does not hold is `init-invalid`
-  alone, and limits nobody states hold every value the storage does.
+  alone, and limits nobody states hold every value the storage does, but an enum
+  conversion's: a note names the enum whose span an init is weighed against.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully

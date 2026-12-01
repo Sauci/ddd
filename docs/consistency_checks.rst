@@ -728,14 +728,16 @@ it is either a smell or a decision somebody should have taken consciously.
      - warning
      - an initial value the storage holds reads, through its conversion, outside the limits
        the object resolves to: its declaration's own or, named in a note, another
-       declaration's or those of the scalar type it names. The value is stored, but a
-       calibration tool offers none outside the limits, so the object starts where the tool
-       would not set it. The reading is weighed exactly where it is a whole number, and
-       otherwise with the relative tolerance of ``limits-out-of-range`` taken of the
-       magnitudes that produced it - the count times the factor, the offset - and of the
-       limit, so a reading at a limit is not reported for rounding, a limit of 0 that a count
-       and an offset cancel to among them. A value the storage does not hold is
-       ``init-invalid`` alone. ``-W init-outside-limits=ignore`` relaxes it for a run.
+       declaration's or those of the scalar type it names, and where nobody states any, the
+       span of the enumerators of an enum conversion, a note naming the enum - a value no
+       enumerator names within it is no finding. The value is stored, but a calibration tool
+       offers none outside the limits, so the object starts where the tool would not set it.
+       The reading is weighed exactly where it is a whole number, and otherwise with the
+       relative tolerance of ``limits-out-of-range`` taken of the magnitudes that produced it -
+       the count times the factor, the offset - and of the limit, so a reading at a limit is
+       not reported for rounding, a limit of 0 that a count and an offset cancel to among them.
+       A value the storage does not hold is ``init-invalid`` alone.
+       ``-W init-outside-limits=ignore`` relaxes it for a run.
    * - ``section-alignment``
      - warning
      - an object needs stricter alignment than its section guarantees. A warning rather than

@@ -232,6 +232,14 @@ def _is_truth_value(value: float | int | bool) -> bool:
     return isinstance(value, bool) or (isinstance(value, int) and value in (0, 1))
 
 
+def _named_type(ref: DeclarationRef) -> str:
+    """The scalar type a declaration names, whose datatype, unit, conversion and limits it was
+    resolved with: a declaration only has :attr:`DeclarationRef.resolved` by naming one."""
+    named = ref.declaration.definition.declared_type
+    assert named is not None
+    return named
+
+
 def _as_written(value: float | int | bool) -> str:
     """An init value spelled as the file wrote it: a truth value as json spells one, ``true`` or
     ``false``, where :func:`format_number` spells the count it stands for."""
@@ -2851,7 +2859,7 @@ class _Analysis:
             self._report_init(offending, values, spell, predicate, location)
 
     def _check_init_within_limits(
-        self, ref: DeclarationRef, limits_reference: DeclarationRef
+        self, ref: DeclarationRef, limits_reference: DeclarationRef | None
     ) -> None:
         """An init whose reading lies outside the limits the object resolves to: a warning.
 
@@ -2859,6 +2867,10 @@ class _Analysis:
         the limits are the range the a2l gives a calibration tool, which then refuses to set the
         object to what it starts as. They are the limits the object resolves to, whoever states
         them: the declaration, another declaration of the object, or the scalar type it names.
+        Where nobody states any they are derived, and a derived range holds every value the
+        storage does but an enumeration's, which is the span of its enumerators: an init is
+        weighed against that span as against stated limits, and not against the enumerators one
+        by one, so a value between two of them is no finding.
         Each value is weighed on its reading, the physical value ``ddd list`` and the hover state
         beside the raw one, by :func:`~ddd.models.reads_outside`: a reading that is a whole number,
         an integer's count under a conversion that computes nothing, is compared exactly, and a
@@ -2870,40 +2882,51 @@ class _Analysis:
         definition = ref.definition
         if definition.init is None:
             return
-        limits = limits_reference.definition.limits
-        assert limits is not None  # stating limits is what made it the reference
         conversion = definition.conversion
         assert conversion is not None  # every plain definition has one once its type resolved
+        notes: list[tuple[str, Location | None]] = []
+        if limits_reference is not None:
+            limits = limits_reference.definition.limits
+            assert limits is not None  # stating limits is what made it the reference
+            low, high = limits.min, limits.max
+            if limits_reference.resolved is not None:
+                # The limits are written where the scalar type the declaration names is declared.
+                named = _named_type(limits_reference)
+                notes.append(
+                    (
+                        f"the limits are fixed here, by the type '{named}'",
+                        self._types[named].location("limits"),
+                    )
+                )
+            elif limits_reference is not ref:
+                notes.append(
+                    ("the limits are stated here", limits_reference.location("definition.limits"))
+                )
+        elif isinstance(conversion, EnumConversion):
+            low, high = min(conversion.values), max(conversion.values)
+            written = (
+                self._types[_named_type(ref)].location("conversion")
+                if ref.resolved is not None
+                else ref.location("definition.conversion")
+            )
+            notes.append(
+                (f"the limits are the span of the enumerators of '{conversion.name}'", written)
+            )
+        else:
+            return
         values = definition.scalar_values()
         _, held = _init_by_fault(definition, values)
-        outside = [
-            value for value in held if reads_outside(conversion, value, limits.min, limits.max)
-        ]
+        outside = [value for value in held if reads_outside(conversion, value, low, high)]
 
         def spell(value: float | int | bool) -> str:
             reading = raw_reading(conversion, value, definition.unit)
             return _as_written(value) if reading is None else f"{_as_written(value)} (= {reading})"
 
-        notes: list[tuple[str, Location | None]] = []
-        if limits_reference.resolved is not None:
-            # The limits are written where the scalar type the declaration names is declared.
-            named = limits_reference.declaration.definition.declared_type
-            assert named is not None
-            notes.append(
-                (
-                    f"the limits are fixed here, by the type '{named}'",
-                    self._types[named].location("limits"),
-                )
-            )
-        elif limits_reference is not ref:
-            notes.append(
-                ("the limits are stated here", limits_reference.location("definition.limits"))
-            )
         self._report_init(
             outside,
             values,
             spell,
-            f"is outside the limits [{format_number(limits.min)}, {format_number(limits.max)}] "
+            f"is outside the limits [{format_number(low)}, {format_number(high)}] "
             f"of '{ref.name}', the range a calibration tool offers",
             ref.location("definition.init"),
             check="init-outside-limits",
@@ -4003,8 +4026,7 @@ class _Analysis:
                 self._compare(reference, ref)
             if limits_reference is not None and ref is not limits_reference:
                 self._compare_limits(limits_reference, ref)
-            if limits_reference is not None:
-                self._check_init_within_limits(ref, limits_reference)
+            self._check_init_within_limits(ref, limits_reference)
 
         self._check_unused(name, producer, self._consumers(name))
 

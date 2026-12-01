@@ -352,9 +352,10 @@ character constant and ``__has_include(<sensor.h>)`` are taken as written. The w
 which no ``#if`` holds - are read as those operators too, except as the identifier
 ``defined`` takes, so ``defined(A) and not defined(B)`` is taken. A macro of the build's own
 that stands for an operator is still read as the operand it is spelled like. A build reads
-trigraphs or does not and includes ``<iso646.h>`` or does not, so a condition is read each
-way, as written, with its trigraphs replaced, with those words as operators and with both, and
-taken if any reading is an expression.
+trigraphs or does not, reads C23's digit separators in a number or does not, and includes
+``<iso646.h>`` or does not, so a condition is read each of those ways, every one with every
+other, and taken if any reading is an expression: ``F(1'a')`` is the call of a number and a
+character constant to a build reading no digit separators.
 
 When the components disagree about the condition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

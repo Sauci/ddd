@@ -350,10 +350,11 @@ Each declaration contains:
   their parentheses; a character constant and `__has_include(<x.h>)` are taken as written.
   The words `<iso646.h>` defines as operators - `and`, `or`, `not`, `bitand`, `bitor`, `xor`,
   `compl`, `not_eq` and the assignments `and_eq`, `or_eq` and `xor_eq` - are read as those
-  operators too, except as the identifier `defined` takes. A build reads trigraphs or does not
-  and includes `<iso646.h>` or does not, so the condition is read as written, with its
-  trigraphs replaced, with those words as operators and with both, and refused only where no
-  reading is an expression. A condition consisting only of whitespace counts as no condition.
+  operators too, except as the identifier `defined` takes. A build reads trigraphs or does not,
+  reads C23's digit separators in a number or does not, and includes `<iso646.h>` or does not,
+  so the condition is read each of those ways, every one with every other, and refused only
+  where no reading is an expression. A condition consisting only of whitespace counts as no
+  condition.
 - `"definition"` (required): a definition object
   ([section 3.3](#33-data-object-definition)).
 

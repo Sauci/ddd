@@ -52,18 +52,28 @@ _IDENTIFIER_CHARACTER: Final = r"[0-9A-Za-z_$]|[^\x00-\x7f]|\\u[0-9A-Fa-f]{4}|\\
 universal character name, or any character past ASCII, of which a compiler refuses what is no
 letter."""
 
-_TOKEN: Final = re.compile(
-    r"(?P<space>[ \t\v\f]+)"
-    rf"|(?P<number>[0-9](?:'[0-9A-Za-z_]|{_IDENTIFIER_CHARACTER})*)"
-    r"|(?P<character>(?:u8|[LuU])?'(?:\\.|[^'\\])*')"
-    r'|(?P<string>"(?:\\.|[^"\\])*")'
-    rf"|(?P<identifier>(?:{_IDENTIFIER_CHARACTER})+)"
-    r"|(?P<punctuator>\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||.)",
-    re.DOTALL,
-)
-"""One token of a condition, or the spaces between two. A number runs through the letters and
-digits after its first, and through C23's digit separators; a quote nothing closes is a
-punctuator of its own, as is any other character."""
+_NUMBERS: Final = {
+    True: rf"[0-9](?:'[0-9A-Za-z_]|{_IDENTIFIER_CHARACTER})*",
+    False: rf"[0-9](?:{_IDENTIFIER_CHARACTER})*",
+}
+"""A number, keyed by whether it runs on through C23's digit separators or, as C11 reads one,
+ends at a quote, which then opens a character constant."""
+
+_TOKENS: Final = {
+    separators: re.compile(
+        r"(?P<space>[ \t\v\f]+)"
+        rf"|(?P<number>{number})"
+        r"|(?P<character>(?:u8|[LuU])?'(?:\\.|[^'\\])*')"
+        r'|(?P<string>"(?:\\.|[^"\\])*")'
+        rf"|(?P<identifier>(?:{_IDENTIFIER_CHARACTER})+)"
+        r"|(?P<punctuator>\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||.)",
+        re.DOTALL,
+    )
+    for separators, number in _NUMBERS.items()
+}
+"""One token of a condition, or the spaces between two, keyed as :data:`_NUMBERS` is. A number
+runs through the letters and digits after its first; a quote nothing closes is a punctuator of
+its own, as is any other character."""
 
 _HEADER_OPERATORS: Final = frozenset({"__has_include", "__has_include_next", "__has_embed"})
 """The operators whose parenthesis holds a header name, which runs to its ``>`` or its closing
@@ -102,18 +112,17 @@ class _Token(NamedTuple):
 
 _OPEN: Final = _Token("punctuator", "(")
 _CLOSE: Final = _Token("punctuator", ")")
-_DEFINED: Final = _Token("identifier", "defined")
 
 
-def _tokens(text: str, *, iso646: bool) -> tuple[list[_Token], str | None]:
+def _tokens(text: str, *, iso646: bool, separators: bool) -> tuple[list[_Token], str | None]:
     """The tokens of ``text``, up to a quote or a header name nothing closes, which no
     preprocessor reads past: the problem then, beside the tokens before it.
 
     A header name is read where a preprocessor reads one, in the parenthesis of
     ``__has_include`` and its kin, but not in a macro's arguments - any other identifier's
     parenthesis - which are read as the rest of the line is. With ``iso646``, a word
-    ``<iso646.h>`` defines is the operator it stands for, and so opens no macro's arguments,
-    but where it is the identifier ``defined`` takes, which no macro replaces.
+    ``<iso646.h>`` defines opens no macro's arguments, a build including the header reading an
+    operator there; with ``separators``, a number runs on through C23's digit separators.
     """
     tokens: list[_Token] = []
     arguments = 0
@@ -132,7 +141,7 @@ def _tokens(text: str, *, iso646: bool) -> tuple[list[_Token], str | None]:
             tokens.append(_Token("header", text[position : end + 1]))
             position = end + 1
             continue
-        match = _TOKEN.match(text, position)
+        match = _TOKENS[separators].match(text, position)
         assert match is not None
         assert match.lastgroup is not None
         token = _Token(match.lastgroup, match.group())
@@ -142,19 +151,13 @@ def _tokens(text: str, *, iso646: bool) -> tuple[list[_Token], str | None]:
         if token.kind == "punctuator" and token.spelling in {"'", '"'}:
             literal = "a character constant" if token.spelling == "'" else "a string literal"
             return tokens, f"{literal} is never closed"
-        if (
-            iso646
-            and token.spelling in _ISO646
-            and tokens[-1:] != [_DEFINED]
-            and tokens[-2:] != [_DEFINED, _OPEN]
-        ):
-            token = _Token("punctuator", _ISO646[token.spelling])
         if token == _OPEN and (
             arguments
             or (
                 tokens
                 and tokens[-1].kind == "identifier"
                 and tokens[-1].spelling not in _HEADER_OPERATORS
+                and not (iso646 and tokens[-1].spelling in _ISO646)
             )
         ):
             arguments += 1
@@ -189,20 +192,22 @@ def _after_call(tokens: list[_Token], at: int) -> int | None:
     return None
 
 
-def _expression_problem(text: str, *, iso646: bool) -> str | None:
+def _expression_problem(text: str, *, iso646: bool, separators: bool) -> str | None:
     """What a preprocessor refuses in ``text``, read as written, or ``None``.
 
     A small reading rather than a grammar: the parentheses balance, an operand stands at either
     end and on either side of every binary operator, ``defined`` takes one identifier, no two
     operands stand side by side, every token outside a macro's arguments is one an ``#if``
     expression holds, and nothing is left open. No macro is expanded - but, with ``iso646``, the
-    words of ``<iso646.h>`` - so an identifier is an operand, as it is to a preprocessor that
-    defines no macro of its name, and one followed by ``(`` is a function-like macro's call.
+    words of ``<iso646.h>``, each the operator it stands for wherever the walk meets it, which is
+    never as the identifier ``defined`` takes - so an identifier is an operand, as it is to a
+    preprocessor that defines no macro of its name, and one followed by ``(`` is a
+    function-like macro's call.
     What it does not weigh - a ``?`` without its ``:``, a number no integer constant spells, as
     ``1e5`` or ``08``, an empty character constant, the call of a name no build defines - a
     compiler still stops on.
     """
-    tokens, problem = _tokens(text, iso646=iso646)
+    tokens, problem = _tokens(text, iso646=iso646, separators=separators)
     if problem is not None:
         return problem
     opened = 0
@@ -211,6 +216,8 @@ def _expression_problem(text: str, *, iso646: bool) -> str | None:
     index = 0
     while index < len(tokens):
         token = tokens[index]
+        if iso646 and token.spelling in _ISO646:
+            token = _Token("punctuator", _ISO646[token.spelling])
         punctuator = token.kind == "punctuator"
         if token == _CLOSE and not opened:
             return "')' closes no '('"
@@ -257,19 +264,24 @@ def _expression_problem(text: str, *, iso646: bool) -> str | None:
 def _condition_problem(condition: str) -> str | None:
     """What a preprocessor refuses in ``condition``, or ``None`` if it is an expression.
 
-    A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do not - and
-    includes ``<iso646.h>`` or does not, so the condition is read in all four ways and refused
-    only where no reading is an expression: ``A ??! B`` is ``A | B`` to a build reading
-    trigraphs, ``'??/'`` a character constant to one reading none, and ``A and B`` is
-    ``A && B`` to one including the header. The problem said is the one of the condition as
-    written.
+    A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do not -, reads
+    C23's digit separators or does not, and includes ``<iso646.h>`` or does not, so the
+    condition is read in all eight ways and refused only where no reading is an expression:
+    ``A ??! B`` is ``A | B`` to a build reading trigraphs, ``'??/'`` a character constant to
+    one reading none, ``F(1'a')`` the call of a number and a character constant to one reading
+    no digit separators, and ``A and B`` is ``A && B`` to one including the header. The problem
+    said is the one of the condition as written, its numbers read as C23 reads them; a condition
+    that reading takes is read no further.
     """
-    problem = _expression_problem(condition, iso646=False)
     translated = _TRIGRAPH.sub(lambda match: _TRIGRAPHS[match[1]], condition)
-    readings = ((condition, True), (translated, False), (translated, True))
-    if problem is not None and any(
-        _expression_problem(text, iso646=iso646) is None for text, iso646 in readings
-    ):
+    problems = (
+        _expression_problem(text, iso646=iso646, separators=separators)
+        for text in (condition, translated)
+        for iso646 in (False, True)
+        for separators in (True, False)
+    )
+    problem = next(problems)
+    if problem is not None and None in problems:
         return None
     return problem
 

@@ -913,6 +913,7 @@ TAKEN_CONDITIONS = [
     pytest.param("F(??))", id="trigraph-closing-bracket"),
     pytest.param("'??/' != 0", id="trigraph-unread"),
     pytest.param("A ??! and_eq", id="trigraph-read-iso646-word-unread"),
+    pytest.param("F(1'a')", id="number-ended-by-a-quote"),
 ]
 """Each one gcc takes under ``-std=c11``, which reads trigraphs, or ``-std=gnu11``, which does
 not."""
@@ -922,6 +923,7 @@ TAKEN_WITH_ISO646 = [
     pytest.param("A or B and not C", id="iso646-or-and-not"),
     pytest.param("compl A bitand B bitor C xor D not_eq E", id="iso646-the-rest"),
     pytest.param("defined(and) and defined or", id="iso646-names-defined-takes"),
+    pytest.param("defined defined and B", id="iso646-after-the-defined-defined-takes"),
     pytest.param("A and (__has_include(<a'b.h>))", id="iso646-opens-no-arguments"),
     pytest.param("A ??! B and not C", id="iso646-and-trigraphs"),
     pytest.param("'??/' != 0 and A", id="iso646-without-trigraphs"),
@@ -972,17 +974,18 @@ def condition_refusal(condition: str) -> str | None:
 
 
 def preprocessor_takes(
-    directory: Path, condition: str, dialect: str, *, iso646: bool = False
+    directory: Path, condition: str, dialect: str, *, iso646: bool = False, defines: str = ""
 ) -> bool:
     """Whether gcc's preprocessor, under ``-std=<dialect>``, takes ``condition`` where the
     example templates write one: behind ``#if``, a declaration on the line after it, and in the
-    trailer - with ``<iso646.h>`` included before it when ``iso646`` is set."""
+    trailer - with ``<iso646.h>`` included before it when ``iso646`` is set, and ``defines``
+    after the prelude."""
     gcc = shutil.which("gcc")
     assert gcc, "no gcc on the path: what a preprocessor takes is proved by running one"
     unit = directory / f"{dialect}.c"
     included = "#include <iso646.h>\n" if iso646 else ""
     unit.write_text(
-        f"{PREPROCESSOR_PRELUDE}{included}#if {condition}\nextern int Value;\n"
+        f"{PREPROCESSOR_PRELUDE}{defines}{included}#if {condition}\nextern int Value;\n"
         f"#endif /* {condition} */\n",
         encoding="utf-8",
         newline="\n",
@@ -1075,6 +1078,19 @@ class TestAConditionAPreprocessorRefuses:
         )
         assert not any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
 
+    def test_a_word_of_iso646_is_a_macro_s_name_to_a_build_without_the_header(
+        self, tmp_path: Path
+    ) -> None:
+        """Read as written, ``and`` is an identifier like any other, which a build that does
+        not include ``<iso646.h>`` may define as a function-like macro: its parenthesis then
+        opens the macro's arguments, where no header name is read."""
+        condition = "and(__has_include(< 1))"
+        assert condition_refusal(condition) is None
+        defined = "#define and(...) 1\n"
+        assert any(
+            preprocessor_takes(tmp_path, condition, d, defines=defined) for d in ("c11", "gnu11")
+        )
+
     def test_the_iso646_words_are_the_operators_the_header_defines(self, tmp_path: Path) -> None:
         """The eleven, expanded by gcc with ``<iso646.h>`` included, against the reading's."""
         gcc = shutil.which("gcc")
@@ -1107,6 +1123,25 @@ class TestAConditionAPreprocessorRefuses:
         )
         assert replaced == "#[\\\\]^{|}~"
         assert f'const char *text = "{replaced}";' in done.stdout
+
+    def test_a_condition_taken_as_written_is_read_once_and_one_refused_eight_times(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The readings past the first are for the conditions it refuses: every other one is
+        read once, which is nearly every condition a project writes."""
+        read: list[str] = []
+        reading = component_module._expression_problem
+
+        def counted(text: str, *, iso646: bool, separators: bool) -> str | None:
+            read.append(text)
+            return reading(text, iso646=iso646, separators=separators)
+
+        monkeypatch.setattr(component_module, "_expression_problem", counted)
+        assert condition_refusal("defined(A) && B") is None
+        assert read == ["defined(A) && B"]
+        read.clear()
+        assert condition_refusal("A &&") is not None
+        assert read == ["A &&"] * 8
 
     def test_the_condition_read_is_the_one_written_out(self) -> None:
         """Stripped first, of whitespace a preprocessor would refuse among its tokens."""

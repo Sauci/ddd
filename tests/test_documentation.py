@@ -14752,15 +14752,16 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "`xor_eq` - are read as those operators too, except as the identifier `defined`" in (
             bullet
         )
-        assert "A build reads trigraphs or does not and includes `<iso646.h>` or does not, so" in (
-            bullet
-        )
         assert (
-            "the condition is read as written, with its trigraphs replaced, with those words"
+            "A build reads trigraphs or does not, reads C23's digit separators in a number or"
             in (bullet)
         )
         assert (
-            "as operators and with both, and refused only where no reading is an expression."
+            "does not, and includes `<iso646.h>` or does not, so the condition is read each of"
+            in (bullet)
+        )
+        assert (
+            "those ways, every one with every other, and refused only where no reading is an"
             in (bullet)
         )
 
@@ -14807,12 +14808,19 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "``defined(A) and not defined(B)`` is taken." in page
         assert "A macro of the build's own that stands for an operator is still read as the" in page
         assert "operand it is spelled like." in page
+        assert "A build reads trigraphs or does not, reads C23's digit separators in a number" in (
+            page
+        )
         assert (
-            "A build reads trigraphs or does not and includes ``<iso646.h>`` or does not, so"
+            "or does not, and includes ``<iso646.h>`` or does not, so a condition is read each"
             in (page)
         )
-        assert "a condition is read each way, as written, with its trigraphs replaced, with" in page
-        assert "those words as operators and with both, and taken if any reading is an" in page
+        assert "of those ways, every one with every other, and taken if any reading is an" in page
+        assert (
+            "``F(1'a')`` is the call of a number and a character constant to a build reading"
+            in (page)
+        )
+        assert "no digit separators." in page
         assert "write ``&&``" not in page
 
     def test_the_component_page_s_examples_are_what_it_says(self) -> None:
@@ -14824,6 +14832,7 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             "A ??! B",
             "'??/' != 0",
             "defined(A) and not defined(B)",
+            "F(1'a')",
         ):
             assert self.taken(condition), condition
         for condition in ("A = 1", '"x" == A', "defined(FEAT_X) \\"):
@@ -14922,17 +14931,25 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do" in (
             problem
         )
-        assert "and includes ``<iso646.h>`` or does not, so the condition is read in all four" in (
+        assert "reads C23's digit separators or does not, and includes ``<iso646.h>`` or does" in (
             problem
         )
-        assert "ways and refused only where no reading is an expression" in problem
+        assert "not, so the condition is read in all eight ways and refused only where no" in (
+            problem
+        )
         assert "``A ??! B`` is ``A | B`` to a build reading trigraphs, ``'??/'`` a character" in (
             problem
         )
-        assert "constant to one reading none, and ``A and B`` is ``A && B`` to one including" in (
+        assert "constant to one reading none, ``F(1'a')`` the call of a number and a character" in (
             problem
         )
-        assert "The problem said is the one of the condition as written." in problem
+        assert "constant to one reading no digit separators, and ``A and B`` is ``A && B`` to" in (
+            problem
+        )
+        assert "The problem said is the one of the condition as written, its numbers read as" in (
+            problem
+        )
+        assert "C23 reads them; a condition that reading takes is read no further." in problem
         expression = self.said(component_module._expression_problem.__doc__)
         assert "What a preprocessor refuses in ``text``, read as written, or ``None``." in (
             expression
@@ -14949,10 +14966,15 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "a macro's arguments is one an ``#if`` expression holds, and nothing is left" in (
             expression
         )
-        assert "No macro is expanded - but, with ``iso646``, the words of ``<iso646.h>`` - so" in (
+        assert "No macro is expanded - but, with ``iso646``, the words of ``<iso646.h>``, each" in (
             expression
         )
-        assert "an identifier is an operand, as it is to a" in expression
+        assert "the operator it stands for wherever the walk meets it, which is never as the" in (
+            expression
+        )
+        assert "identifier ``defined`` takes - so an identifier is an operand, as it is to a" in (
+            expression
+        )
         assert "preprocessor that defines no macro of its name, and one followed by ``(`` is a" in (
             expression
         )
@@ -14975,13 +14997,13 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             tokens
         )
         assert "are read as the rest of the line is." in tokens
-        assert "With ``iso646``, a word ``<iso646.h>`` defines is the operator it stands for," in (
+        assert "With ``iso646``, a word ``<iso646.h>`` defines opens no macro's arguments, a" in (
             tokens
         )
-        assert "and so opens no macro's arguments, but where it is the identifier ``defined``" in (
+        assert "build including the header reading an operator there; with ``separators``, a" in (
             tokens
         )
-        assert "takes, which no macro replaces." in tokens
+        assert "number runs on through C23's digit separators." in tokens
         defined = self.said(component_module._after_defined.__doc__)
         assert "after its identifier, bare or in parentheses, or nowhere." in defined
         call = self.said(component_module._after_call.__doc__)
@@ -15000,15 +15022,18 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
             source
         )
         assert "which a compiler refuses what is no letter." in source
-        assert "One token of a condition, or the spaces between two. A number runs through the" in (
+        assert (
+            "A number, keyed by whether it runs on through C23's digit separators or, as C11"
+            in (source)
+        )
+        assert "reads one, ends at a quote, which then opens a character constant." in source
+        assert "One token of a condition, or the spaces between two, keyed as :data:`_NUMBERS`" in (
             source
         )
-        assert "letters and digits after its first, and through C23's digit separators; a" in (
+        assert "is. A number runs through the letters and digits after its first; a quote" in (
             source
         )
-        assert "quote nothing closes is a punctuator of its own, as is any other character." in (
-            source
-        )
+        assert "nothing closes is a punctuator of its own, as is any other character." in source
         assert "The operators whose parenthesis holds a header name, which runs to its ``>``" in (
             source
         )

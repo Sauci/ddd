@@ -105,6 +105,22 @@ A description, a template and what the tool writes from them:
   - "The a2l's addresses out of the linked image: `ddd generate a2l --image`": the a2l takes the
     byte order the image states, and a `--byte-order` that contradicts it is refused; `ADDRESS_MAP`
     and `--address-map` stay as they were, for an image without debug information.
+  - "A plugin's settings are what the project states, and its block is dumped as the file spells
+    it": a template or a tool reading the dictionary, an archive or the c templates' `.extensions`
+    reads an aliased field by its alias, `"max-key"` where it read `max_key`, computes a
+    `@computed_field` itself, and reads a `Json[...]` field as json text; a baseline archived before
+    keeps the old spelling, so a plugin's compare hook comparing blocks raw sees each aliased or
+    computed block change once.
+  - "A run never writes over a file it read": an artefact, a `--dictionary` or a `build-info -o`
+    target that was a description, a plugin, the image, the address map, the a2l module fragment or
+    a template under `-t` is given another name or directory.
+  - "A file `ddd generate` recorded is taken back only while it holds the bytes recorded for it": a
+    manifest of format 1 has none of its files taken back, so the files the first run of each
+    artefact after the upgrade no longer writes stay until they are removed by hand; and a json
+    reader of `generate`'s report may meet the status `kept`.
+  - "`--standalone` holds back a plugin's check that needs every component, as it holds back the
+    built-in ones": a gate that ran `--standalone` and counted on such a finding names the check
+    with `-W`, or runs over the whole project.
 
 A delivery comparison:
 
@@ -261,6 +277,49 @@ A script or a client reading what the tool prints:
   - "An edit whose file changed on disk leaves the undo stack, and a refused undo is offered again":
     `GET /api/undo` takes `at`, the number of the edit `State.undoable` names, and answers `400`
     without it.
+  - "A closed pipe keeps the verdict": a step that cut a failing run's output short and relied on
+    its 0 now fails, as the run would have; and a clean run whose report on standard error cannot be
+    written there, its reader gone, ends at 2.
+  - "Standard output ends its lines with a line feed on Windows too, and a finding stays one line":
+    a Windows script that matched `\r\n` in what it captured from standard output reads `\n`, and
+    one that stripped the carriage return is unaffected; a script that read a note over several
+    lines reads it on one, a control character in it written out.
+  - "A plugin's failure says what it raised and where, and `DDD_TRACEBACK` prints the traceback": a
+    script that matched the text after `failed in its check hook:` or `failed to import:`, the
+    message of the `plugin-invalid` finding in json too, matches the new shape.
+  - "`--no-plugins` reads a project without running its plugins": a script that counts what `ddd
+    checks` lists finds one more, `plugin-skipped`.
+  - "A path option names a path, and `ddd gui` refuses what it cannot serve before it starts": a
+    step that passed an option an empty string, or a directory where it wanted a file, gives it a
+    path; a script that took the exit 2 of `ddd check --baseline` over a project that did not open,
+    with a `-W` naming a plugin's check, for a usage error finds the project's findings and exit 1;
+    and a first configure that has not made the build directory yet leaves `-b` out of `ddd gui`.
+  - "A command writes through a link, keeps a file's mode, and reads a relative path from where it
+    started": a script that relied on `-o` turning a link into a copy, on a written file taking the
+    default mode, or on a plugin moving where a relative path pointed, or that matched a message
+    about `-t`, the image, the address map, the module fragment of the a2l or `ddd gui`'s project by
+    the path as typed, matches its absolute path.
+  - "`ddd id --assign` takes a pattern, and says why it skipped a file": a script that matched the
+    line for a file not read as json exactly matches what it starts with, `not readable as json
+    (<reason>), skipped`.
+
+A plugin's author:
+
+  - "A plugin's output goes to standard error wherever `ddd` runs its code": a plugin that wrote to
+    standard output at its import, in a validator of its models or while they were copied, or in
+    `ddd schema --plugin`, on purpose, writes a file instead.
+  - "A plugin's hand-back is held to what the api says": a hook that returned its findings, or was
+    written `async`, is a plain `def` that files them with `bag.add`; a call that passed a finding
+    in a shape the api does not state, a `Path` message, a `"warning"` severity, a `Location` of
+    strings or notes that are no pairs, is made in the shape it states; a name or an identifier
+    ending in a newline is spelled without it.
+  - "A plugin's settings are what the project states, and its block is dumped as the file spells
+    it": a hook should not change its settings, a list it appends to being seen by the hooks after
+    it; a hook reading a block itself reads it by alias; and `backend_of`, `run_check_hooks` and
+    `run_compare_hooks` take the settings as the entry says, which a caller of them passes.
+  - "`--standalone` holds back a plugin's check that needs every component, as it holds back the
+    built-in ones": a check registered with `needs_every_component` is not run under `--standalone`,
+    and names the `-W` that brings it back where it can.
 
 An editor, or a client of `ddd lsp`:
 
@@ -2232,6 +2291,250 @@ A build of DDD from its sources, and a release of it:
   paste of no text, an empty one or an image alone, changes nothing, the cell it is pasted into
   keeping what was typed there.  A scalar's one cell takes a value so too.  Anything more, pasted
   into a cell or elsewhere in the grid, is a table as before.  Nothing to migrate.
+
+* **A plugin's settings are what the project states, and its block is dumped as the file spells
+  it.**  A plugin's block reached the dictionary as the plain dump of its model, and each hook was
+  handed that dump read back into the model, so a model whose dump does not read back as the block
+  did - a field written by its name where the file spells its alias, a `@computed_field` that a
+  model forbidding extra keys refuses, a validator that does not hand back what it is given - gave a
+  hook settings nobody wrote.  The block is now dumped by alias and for a round trip, keyed as the
+  file keys it, and the settings a hook is handed over a project are validated once, from the block
+  the project states, each hook being given a shallow copy of that instance.  Only `ddd compare
+  --plugin` over an archived dictionary reads a block back, as it always did: a model that cannot
+  validate its own dump fails there as `the settings of plugin ... are invalid`, exit 2, and one
+  whose dump comes back as another value reads a value nobody stated.  Migrating costs a look at
+  what reads a block.  The dictionary, an archive and the `.extensions` the c templates are given
+  key a field with an alias by that alias, `"max-key"` where they said `max_key`, carry no
+  `@computed_field`, and hold a `Json[...]` field as json text rather than as the value it parsed
+  to, so a template or a tool reading such a field reads the alias or computes the value itself; a
+  field marked `exclude=True` was left out before and still is, and the dictionary's own shape is
+  unchanged.  A baseline archived before this keeps the old spelling, so a plugin's compare hook
+  that compares blocks raw sees each aliased or computed block change once, where the comparison of
+  the tool itself reads no block.  A hook that reads a block itself, as
+  `Entry.model_validate(block)` does in the worked example, reads it by alias.  A hook should not
+  change its settings: a field it assigns is its own copy's, but a list it appends to is the
+  instance's, which the hooks after it see, and in `ddd gui` every comparison of the revision while
+  it stands, where each hook used to read the dump back into values of its own.  `backend_of` takes
+  the settings where it took the dictionary, and `run_check_hooks` and `run_compare_hooks` take what
+  each plugin's hook is handed, as a callable, after the dictionary and after the candidate,
+  `run_compare_hooks` with a keyword `skipped` naming the plugins a read did not run.
+
+* **A plugin's output goes to standard error wherever `ddd` runs its code.**  A hook, and the
+  backend a hook returns, already ran with `sys.stdout` bound to `sys.stderr`.  A `print` while a
+  plugin's module was imported, in a validator of its models or while they were copied, or while
+  `ddd schema --plugin` rendered them, still reached standard output, inside the `--format json`
+  report, the dictionary `ddd dump` prints or the wire of the language server.  The binding now
+  holds over all of that code, and what a plugin prints there is read on standard error.  It binds
+  `sys.stdout` alone: a child process that inherits the descriptor, a write to descriptor 1 and a
+  write to `sys.__stdout__` still reach standard output, and are the plugin's to keep off it.
+  Migrating costs a plugin that wrote to standard output there on purpose a file of its own to
+  write.
+
+* **A plugin's hand-back is held to what the api says.**  Several shapes a plugin could hand back
+  were taken and went wrong later, or not at all.  A plugin name or a check identifier ending in a
+  newline passed its grammar.  A `check` or `compare` hook that returned its findings, a generator
+  or the coroutine of an `async` hook ran nothing and passed, so that a rule that never applied read
+  as a rule that held.  `bag.add` took a `check` or a `message` that was no string, a location that
+  was no `Location`, a severity such as the string `"warning"` and notes that were no pairs, and the
+  run ended at the report with the findings gathered first lost.  A `BaseException` raised at
+  import, by the package a dotted plugin sits in or by a module `__getattr__`, a plugin path the
+  system refuses to resolve, a NUL in one included, and a backend whose `name` or `generate` raised
+  when read ended a run in a traceback; and an `Exception` no command reports in words ended `ddd`
+  at exit 1, which means findings.  Each is now answered in words.  A name or an identifier ending
+  in a newline is `plugin-invalid`.  A hook that returns anything but `None` fails the run, exit 2,
+  naming the plugin and what came back, and reports with `context.bag.add` in a plain `def`; a
+  finding `add` returned is the one thing a hook may hand back, so `check=lambda context:
+  context.bag.add(...)` keeps working, and a list of the findings `add` returned is refused as well.
+  `bag.add` refuses a `check` or `message` that is no string, a `location`, or a note's, that is no
+  `Location` with a `Path`, a string `pointer` and integer or `None` `line` and `column`, a
+  `severity` that is no `Severity` and notes that are no pairs, with a `TypeError` that is the
+  hook's failure, records nothing, and so fails a `Path` as a message, which the text report printed
+  before.  A `BaseException` raised at import, by the package a dotted plugin sits in or by a module
+  `__getattr__` is `plugin-invalid`, a `KeyboardInterrupt` still interrupts, and a path the system
+  refuses to resolve is `plugin-not-found`.  A backend whose `name` or `generate` raises is a plugin
+  error, each read once.  An `Exception` no command reports ends `ddd` at exit 2 with `ddd:
+  unexpected <Type>`, never at 1.  Migrating costs a plugin author the hooks that returned their
+  findings, or were written `async`, rewritten as plain functions that file them with `bag.add`, and
+  a call that passed a finding in one of those shapes made in the shape the api states.
+
+* **A plugin's failure says what it raised and where, and `DDD_TRACEBACK` prints the traceback.**
+  The line reporting a failure of a plugin's own code - at its import, at the read of its `PLUGIN`,
+  in a hook, in one of its models or reading its backend - gave the exception's message and nothing
+  of where.  It now names the type of what was raised with its message, the type alone for an empty
+  one, and the last line of a plugin's own code the failure passed through, `ddd: plugin 'layout'
+  failed in its check hook at line 12 of '/src/layout.py': KeyError: 'key'`; where none of that code
+  ran, as for a `SyntaxError` found before the module runs, it says what alone.  Set `DDD_TRACEBACK`
+  to any value but the empty one and a command prints the traceback of each such failure on standard
+  error at the end of its run, after the line or the finding that reports it, and of the exception
+  behind a `ddd: unexpected` line; `ddd lsp` and `ddd gui`, which report for as long as they run,
+  print none.  Two threads meeting one plugin file at once share its one import, and the `path` and
+  the `content` of the files a plugin's `generate` returns are read once, inside the hook, so that a
+  property computing either is the hook's failure and what it prints reaches standard error.
+  Migrating costs a script that matched the text after `failed in its check hook:` or `failed to
+  import:`, which is the message of the `plugin-invalid` finding in json too, the new shape.
+
+* **`--no-plugins` reads a project without running its plugins.**  Reading a project imports every
+  plugin its descriptions name, which runs their code.  `ddd check`, `ddd list`, `ddd dump`, `ddd
+  sources`, `ddd compare` and `ddd lsp` take `--no-plugins`, which imports none of them.  Each entry
+  of a `plugins` list is reported as `plugin-skipped`, a new warning, at the entry: its checks did
+  not run and its blocks were not validated, and a block naming no loaded plugin is carried into the
+  dictionary as written rather than reported as `unknown-extension`.  While a plugin is skipped, an
+  override naming a plugin's check is accepted unverified, and a comparison files no
+  `missing-plugin` for a plugin the baseline records, any of them being possibly the one skipped.
+  `ddd sources` leaves out a plugin named by a dotted module name.  `ddd check --baseline` and `ddd
+  compare` apply the switch to both sides, a baseline's `plugin-skipped` carried under `in the
+  baseline:` and graded as the run grades its own; `ddd compare` refuses `--plugin` beside it, a
+  usage error; and `ddd lsp` applies it to every read it makes.  `ddd generate`, `ddd artefacts` and
+  `ddd gui` do not take it, each running what the project names as a build does.  A run without the
+  switch changes in nothing but the check list: `ddd checks` lists one more identifier, which a
+  script that counts them finds.
+
+* **`--standalone` holds back a plugin's check that needs every component, as it holds back the
+  built-in ones.**  A plugin registers a check with `needs_every_component` where it reaches the
+  wrong answer unless the whole project is read, and `ddd check`, `ddd list` and `ddd dump` given
+  `--standalone` held back the built-in checks of that kind and ran the plugin's, which then
+  reported what a component read on its own cannot answer.  They now hold it back too, and a `-W`
+  naming it brings it back where its severity can be changed; a check declared with
+  `overridable=False` is held back all the same, since a `-W` cannot change it.  The plugin page now
+  says what `overridable`, `needs_every_component` and `comparison` each do, and the registry's line
+  for `missing-producer` says that a comparison files it too, for an object whose producer the
+  candidate lost while a component still reads it.  Migrating costs a gate that ran `--standalone`
+  and counted on such a finding: it names the check with `-W`, or runs over the whole project.
+
+* **A plugin's files are recorded under the plugin's name.**  The manifest recorded each file a
+  plugin's backend wrote under the name the backend gave itself, so a backend that called itself `c`
+  had its files recorded as the c sources are, and a later `ddd generate c` took them back as files
+  it no longer wrote.  Every file is now recorded under the plugin's name, the one `ddd generate` is
+  asked for it by, and a message about a plugin's backend, that it writes outside the output
+  directory or that two backends would write one file, names the plugin.  Nothing to migrate.
+
+* **A closed pipe keeps the verdict.**  A reader of standard output that stopped reading early ended
+  the run at 0, so that under `set -o pipefail` a `ddd check --format json | head -1` of a project
+  with errors passed a gate, the likelier the more errors it had.  A reader gone before the first
+  line, or a standard error whose reader had gone, ended the run at 120 with `Exception ignored` on
+  standard error, `ddd --version` and `ddd --help` among them, and on Windows at 2 with `ddd: [Errno
+  22] Invalid argument`.  A run whose reader stops now ends at the code it would have ended at had
+  the reader read on, and says nothing of the pipe: 1 for a project with errors, 0 for a clean one,
+  and 0 for a command with no verdict to keep, such as `schema`, `checks`, `cmake-dir`, `--version`
+  and `--help`.  The traceback of a plugin's failure that `DDD_TRACEBACK` asks for still follows on
+  standard error.  A standard error whose reader has gone by the time the run writes its report
+  there is never 0, that report not having been made: the run ends at 1 where it would have, and at
+  2 otherwise.  The one line a usage error, an interrupt or an `Exception` no command reports in
+  words ends a run with is given up where that reader has gone, and the run ends at 2, or 130 for
+  the interrupt, where it ended at 1.  Windows reports a pipe nobody reads any more as an invalid
+  argument, and the run reads it there as the closed pipe it is.  Migrating costs a step that cut a
+  failing run's output short and relied on its 0: it now fails, as the run would have; and a clean
+  run whose report on standard error cannot be written there, its reader gone, ends at 2.
+
+* **Standard output ends its lines with a line feed on Windows too, and a finding stays one line.**
+  On Windows standard output ended each line with a carriage return and a line feed, so that `ddd
+  sources` read line by line in a POSIX shell gave paths with a carriage return on their end, and
+  `ddd dump p > d.json` wrote other bytes than `ddd dump p -o d.json`.  It now ends each line with a
+  line feed alone, and the two files hold the same bytes.  Standard error writes a character it
+  cannot encode as its escape, a lone surrogate among them, so that a finding or a refusal of the
+  command line quoting one is reported, where the run ended at 2 on a codec error or in a traceback.
+  The text report writes each control character of a finding - in its location, its message and each
+  of its notes - as `\xNN`, so that every finding is one line and each note another, where a note
+  could run over several; the line `ddd:` ends a failed run with is written the same way, and the
+  json is unchanged.  `ddd list --format json` carries `project` null and `components` and
+  `variables` empty where it could not resolve the project, and `ddd generate --format json` carries
+  `generated` empty where it stopped before writing, both keys having been missing.  `ddd list`,
+  `ddd dump`, `ddd sources` and `ddd artefacts` report their findings before the error when what
+  they print to standard output fails, on a full disk or on text the stream cannot encode.
+  Migrating costs a Windows script that matched `\r\n` in what it captured from standard output
+  nothing but the match: it reads `\n`, and one that stripped the carriage return is unaffected; a
+  script that read a note over several lines reads it on one, a control character in it written out.
+
+* **A run never writes over a file it read.**  `ddd generate` wrote an artefact, or the
+  `--dictionary`, over a file the run had read - a description, a plugin, the image, the address
+  map, the a2l module fragment or a template - when `-o` or `--dictionary` led there, and `ddd
+  build-info -o` over the description it was given.  `ddd generate` now refuses, as a usage error
+  and on a dry run too, an artefact or a `--dictionary` that would overwrite a file the run read: a
+  description or a plugin, `--image`, `--address-map`, `--a2l-module-fragment`, or a `*.jinja2`
+  template under `-t` at any depth.  What a run wrote under `-t` is not read, so a run into its own
+  template directory writes as before.  `ddd build-info -o` refuses the description it names, and it
+  and `ddd schema -o` refuse any path named `*.ddd.json`, in any case of letters, since nothing DDD
+  writes is a file it read.  `ddd build-info -o` is also written as `dump -o` is, staged, left
+  untouched when it holds what is to be written and reported as `dump -o` reports its file.
+  Migrating costs a new name or directory for a target that was one of those files.
+
+* **A path option names a path, and `ddd gui` refuses what it cannot serve before it starts.**  A
+  path option given the empty string, `-o ""` from a variable that was never set, named the working
+  directory, so `ddd generate c p -o ""` wrote into it.  The parser now refuses an empty path for
+  every path option and positional, a usage error, exit 2, before anything runs.  An output path
+  naming a directory that is there, `-o sub`, `-o ..` or `-o .`, is refused in the tool's words, `-o
+  names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema`, `ddd compare --renames`, `ddd
+  generate --dictionary` and `ddd tool from-elf -o`, `ddd schema -o` having had no such refusal.
+  `ddd compare --renames` creates its directory and is written staged, as every other file DDD
+  writes is.  `ddd check --baseline` over a project that could not be opened no longer holds a `-W`
+  to the plugins' checks, there being no plugin loaded to hold it to: it reports the project's
+  findings and exits 1, where it ended at 2 with `unknown check`.  `ddd gui` refuses, before it
+  binds anything, a `-b` naming no directory, a `-b` naming a file and a project naming no file,
+  each with the path as it was typed.  Migrating costs a step that passed an option an empty string,
+  which gives it a path, or a directory where it wanted a file, and a script that took the exit 2 of
+  an override held to the plugins of a project that did not open for a usage error; a first
+  configure that has not made the build directory yet leaves `-b` out of `ddd gui`.
+
+* **A command writes through a link, keeps a file's mode, and reads a relative path from where it
+  started.**  `ddd generate` for its artefacts and its `--dictionary`, `ddd dump -o`, `ddd
+  build-info -o` and `ddd tool from-elf -o` treat a target by what stands there.  A symbolic link is
+  followed: the file it names is written and the link stays a link, where it was replaced by a copy.
+  A fifo, or a device such as `/dev/null` or `NUL`, is written through, not replaced by a regular
+  file, and reported `updated`.  A file written over keeps its mode, and its owner and group where
+  the run may give them, so that a read-only file stays read-only; on Windows a read-only file
+  refuses the write, and the run fails naming it.  Every relative path of the command line is taken
+  against the directory the command started in, and made absolute before any plugin is imported, so
+  that a plugin that changes the working directory, at its import or in a hook, no longer moves what
+  a run reads or writes; `ddd gui` is handed its project and `-b` absolute.  What DDD says of such a
+  path keeps it as typed, but a message that a file named on the command line could not be read, or
+  is not what it should be, may name it in full: the c backend's about `-t`, about the image, about
+  the address map and about the module fragment of the a2l, and `ddd gui`'s about its project, which
+  spelled such a path as typed, now give its absolute path.  Migrating costs nothing unless a script
+  relied on `-o` turning a link into a copy, on a written file taking the default mode, on a plugin
+  moving where a relative path pointed, or on matching one of those messages by the path as typed.
+
+* **An interrupted `ddd generate` takes back what it made, and a refused rename is tried again on
+  Windows.**  Ctrl-C while a run writes now leaves no `.ddd-staging` file and none of the files the
+  run created, as a failing run already did, and the run still ends at 130; a file it had already
+  updated keeps its new content, as after a failure.  On Windows a rename or a removal the run makes
+  is tried again for up to a second while the system refuses it access - a file just written, held
+  for a moment by another program - where the run failed at once with `cannot write '...': Access is
+  denied`; a write that fails for good fails a second later than it did.  Two `ddd generate` runs
+  into one output directory at once are not supported, which the specification and the page of the
+  generated artefacts now say; the CMake module never starts its two runs at once.  Nothing to
+  migrate.
+
+* **A file `ddd generate` recorded is taken back only while it holds the bytes recorded for it.**  A
+  run took back a recorded file it no longer wrote whatever that file had become, so a file edited
+  or replaced by hand, or renamed into place by a run that then failed, went with it, and so did a
+  file that a disk which does not tell case apart knows under a second spelling of one the run
+  writes.  The manifest a run keeps in its output directory, `.ddd-manifest.json`, now records a
+  SHA-256 of the bytes written beside each file's artefact, and its `format` is 2.  A run takes back
+  a file it no longer writes only while that file still holds those bytes.  A file that no longer
+  holds them, or cannot be read, is left in place: the text report names it in a note, json reports
+  it `kept` under `generated`, and the manifest records it no longer, so that no later run takes it
+  back.  A recorded file that is, under another spelling, one the run writes is no longer taken
+  back.  A stage is made afresh, and nothing is written through a link at its name; once a run that
+  writes is whole, it takes away the stage a killed run left beside a recorded file or beside the
+  manifest.  Migrating costs a json reader of `generate`'s report a fifth status, `kept`, to meet;
+  and a manifest of format 1, which an earlier DDD wrote, has none of its files taken back, so that
+  the files the first run of each artefact after the upgrade no longer writes stay where they are,
+  no record naming them after that run, until they are removed by hand.
+
+* **`ddd id --assign` takes a pattern, and says why it skipped a file.**  An argument naming no file
+  was reported as a file that could not be read, so a pattern that a shell leaves for the command,
+  as PowerShell and cmd do with `components/*.ddd.json`, stamped nothing.  An argument that is no
+  file but holds `*`, `?` or `[` is now expanded as the pattern it is, against the directory the run
+  started in, `**` read as an `includes` entry reads it, its files in order; one that matches
+  nothing is reported, `matches no file, skipped`, and counted among the files skipped, as is one
+  that cannot be expanded.  A file is printed as typed, and an expanded one as it lies from the
+  directory the run started in, or as it resolves where the pattern was anchored or reaches outside
+  that directory.  Each file the run skips is worded by its reason: the loader's own for one that
+  does not read as json, `changed while it was being stamped` for one saved while the run was at it,
+  and `cannot be written` for the others; a read-only file is reported where it has an id to write
+  into it, and one with nothing to stamp is left alone, the run exiting 0.  Migrating costs a script
+  that matched the line for a file not read as json exactly: it now carries the reason in
+  parentheses, `not readable as json (<reason>), skipped`, and is matched by what it starts with.
 
 * **A file that cannot be written is refused before anything is, on every system, and what is
   written is synced.**  On Windows a read-only file was staged, refused at the rename after

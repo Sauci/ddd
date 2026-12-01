@@ -1411,6 +1411,24 @@ class TestAStageAKilledRunLeftIsTakenAway:
             "c.h" + base.STAGING_SUFFIX,
         ]
 
+    def test_a_stage_beside_a_file_found_unchanged_goes_though_no_record_names_the_file(
+        self, tree: Path
+    ) -> None:
+        """The record a run finds may name nothing - none yet, or one it declines. A leftover at the
+        stage's name of a file that is found unchanged is still the writer's, by that name, and goes
+        as the leftovers beside the files written do."""
+        out = tree / "gen"
+        file = GeneratedFile(out / "a.h", "a\n", "c")
+        write([file], manifest=Manifest(out, ["c"]))
+        (out / MANIFEST_NAME).write_text("{ not json", encoding="utf-8")
+        stage = out / ("a.h" + base.STAGING_SUFFIX)
+        stage.write_text("left\n", encoding="utf-8")
+        assert write([file], manifest=Manifest(out, ["c"])) == [
+            WriteResult(file.path, WriteStatus.UNCHANGED)
+        ]
+        assert not stage.exists()
+        assert sorted(entry.name for entry in out.iterdir()) == [MANIFEST_NAME, "a.h"]
+
     def test_a_record_of_the_first_format_names_stages_too(self, tree: Path) -> None:
         """A record a DDD before format 2 kept names files with no digest, and none of them is
         taken back; the stage beside each is DDD's all the same, by its name."""

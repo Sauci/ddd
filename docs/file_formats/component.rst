@@ -355,7 +355,10 @@ that stands for an operator is still read as the operand it is spelled like. A b
 trigraphs or does not, reads C23's digit separators in a number or does not, and includes
 ``<iso646.h>`` or does not, so a condition is read each of those ways, every one with every
 other, and taken if any reading is an expression: ``F(1'a')`` is the call of a number and a
-character constant to a build reading no digit separators.
+character constant to a build reading no digit separators. The reading is no full grammar, and a
+compiler still refuses some forms it takes: an unmatched ``?`` or ``:``, a number that is no
+integer constant, such as ``1e5`` or ``08``, the empty character constant ``''``, and a call of
+a macro the build does not define.
 
 When the components disagree about the condition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -14838,6 +14838,32 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         for condition in ("A = 1", '"x" == A', "defined(FEAT_X) \\"):
             assert not self.taken(condition), condition
 
+    def test_spec_3_and_the_page_say_what_the_reading_leaves_to_the_compiler(self) -> None:
+        bullet = self.condition_bullet()
+        assert "The reading is no full grammar, and some forms it takes are the compiler's to" in (
+            bullet
+        )
+        assert "refuse: an unmatched `?` or `:`, a number that is no integer constant (`1e5`," in (
+            bullet
+        )
+        assert "`08`), the empty character constant `''`, and a call of a macro the build does" in (
+            bullet
+        )
+        assert "not define." in bullet
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert "The reading is no full grammar, and a compiler still refuses some forms it" in page
+        assert (
+            "takes: an unmatched ``?`` or ``:``, a number that is no integer constant, such as"
+            in (page)
+        )
+        assert (
+            "``1e5`` or ``08``, the empty character constant ``''``, and a call of a macro the"
+            in (page)
+        )
+        assert "build does not define." in page
+        for condition in ("A ? B", "A : B", "1e5 > 0", "08", "'' == 0", "G(1)"):
+            assert self.taken(condition), condition
+
     ILLUSTRATED: ClassVar[list[str]] = [
         "defined(FEATURE_X)",
         "defined(A)\n#undef NDEBUG",
@@ -14978,7 +15004,7 @@ class TestEveryHomeOfTheConditionRulesSaysThem:
         assert "preprocessor that defines no macro of its name, and one followed by ``(`` is a" in (
             expression
         )
-        assert "What it does not weigh - a ``?`` without its ``:``, a number no integer" in (
+        assert "What it does not weigh - an unmatched ``?`` or ``:``, a number no integer" in (
             expression
         )
         assert (

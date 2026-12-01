@@ -353,8 +353,10 @@ Each declaration contains:
   operators too, except as the identifier `defined` takes. A build reads trigraphs or does not,
   reads C23's digit separators in a number or does not, and includes `<iso646.h>` or does not,
   so the condition is read each of those ways, every one with every other, and refused only
-  where no reading is an expression. A condition consisting only of whitespace counts as no
-  condition.
+  where no reading is an expression. The reading is no full grammar, and some forms it takes are
+  the compiler's to refuse: an unmatched `?` or `:`, a number that is no integer constant
+  (`1e5`, `08`), the empty character constant `''`, and a call of a macro the build does not
+  define. A condition consisting only of whitespace counts as no condition.
 - `"definition"` (required): a definition object
   ([section 3.3](#33-data-object-definition)).
 

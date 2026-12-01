@@ -203,8 +203,8 @@ def _expression_problem(text: str, *, iso646: bool, separators: bool) -> str | N
     never as the identifier ``defined`` takes - so an identifier is an operand, as it is to a
     preprocessor that defines no macro of its name, and one followed by ``(`` is a
     function-like macro's call.
-    What it does not weigh - a ``?`` without its ``:``, a number no integer constant spells, as
-    ``1e5`` or ``08``, an empty character constant, the call of a name no build defines - a
+    What it does not weigh - an unmatched ``?`` or ``:``, a number no integer constant spells,
+    as ``1e5`` or ``08``, an empty character constant, the call of a name no build defines - a
     compiler still stops on.
     """
     tokens, problem = _tokens(text, iso646=iso646, separators=separators)

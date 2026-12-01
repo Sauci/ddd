@@ -956,6 +956,7 @@ compilers the suite runs on need not be."""
 
 LEFT_TO_THE_COMPILER = [
     pytest.param("A ? B", id="no-colon"),
+    pytest.param("A : B", id="no-question-mark"),
     pytest.param("1e5 > 0", id="exponent"),
     pytest.param("08", id="octal-eight"),
     pytest.param("'' == 0", id="empty-character"),

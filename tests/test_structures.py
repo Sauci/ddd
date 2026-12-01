@@ -945,7 +945,7 @@ class TestAStructureOfNoLeafIsNotSpreadOut:
     def test_the_walk_stops_at_the_variable(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Twelve rungs: once for the variable's own structure, where the walk was 8191 visits."""
+        """Twelve rungs: once for the variable's own structure, where the walk was 4095 visits."""
         from ddd.analysis import _Analysis
 
         walked: list[str] = []

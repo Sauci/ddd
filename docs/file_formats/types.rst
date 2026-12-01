@@ -376,8 +376,10 @@ it in the description would drift.
 ``header`` is spelled exactly the way the generated inclusion writes it: ``my_driver.h`` for
 the quoted form, ``<os_types.h>`` for the angle form, a subdirectory path such as
 ``drivers/status.h`` in either. The ``name`` follows the rules of every declared type - it
-cannot spell a base datatype, it shares the project wide namespace, and ``duplicate-type``,
-``reserved-identifier`` and ``name-collision`` reach it unchanged.
+cannot spell a base datatype, it shares the project wide namespace, and ``duplicate-type`` and
+``name-collision`` reach it unchanged - but one: ``reserved-identifier`` refuses it only as a c
+keyword. The header declares the name, and DDD declares nothing of it, so an entry may name
+``size_t`` from ``<stddef.h>``, or a vendor's type whose name begins with two underscores.
 
 Only a structure **member** may name an external type, and such a member is opaque storage: it
 reaches the generated structure verbatim, may carry ``dimensions``, and states nothing about
@@ -594,9 +596,13 @@ well. All six are errors.
        has no size at all, and the finding names the chain because that says which member to
        remove.
    * - ``reserved-identifier``
-     - a type name is a c keyword, or is declared by one of the headers the generated code
-       includes. A structure becomes a typedef in ``ddd_types.h``, so the rule that already
-       applied to variable, component and enum names applies here unchanged.
+     - a type name is a c keyword, is declared by one of the headers the generated code
+       includes, is one c reserves at file scope - a name starting with an underscore, or a
+       name of the C library such as ``time`` - or holds a double underscore, which DDD keeps
+       for the names it generates. A structure becomes a typedef in ``ddd_types.h``, at file
+       scope, so the rule that already applied to variable and enum names applies here
+       unchanged. An external type's name is refused only as a keyword, its header declaring
+       it.
    * - ``name-collision``
      - a type name and a variable name are the same. C keeps a typedef name at file scope in the
        same namespace as the variables, so ``uint16_t Sample_t;`` beside

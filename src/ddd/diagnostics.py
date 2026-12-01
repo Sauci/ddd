@@ -177,8 +177,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("type-cycle", Severity.ERROR,
                "structures nest each other, directly or through others"),
         _check("reserved-identifier", Severity.ERROR,
-               "a name is a c keyword, a name <stdint.h> or <stdbool.h> declares, or one c "
-               "reserves for the implementation"),
+               "a name is a c keyword, a name <stdint.h> or <stdbool.h> declares, one c reserves "
+               "where it is written for the implementation or its library, or one holding a "
+               "double underscore, which DDD keeps for the names it generates"),
         _check("a2l-keyword", Severity.ERROR,
                "a name reaching the a2l is a keyword or an enumeration value of ASAP2 1.6.1"),
         _check("name-collision", Severity.ERROR,

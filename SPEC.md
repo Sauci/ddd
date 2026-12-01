@@ -938,7 +938,9 @@ loads, and is `empty-vocabulary`.
   stated or fixed by the scalar type it names, states exactly one dimension, and a `bits`
   member carries no string (`schema`).
 - An **external** type names a C type that DDD does not declare: `name` (required) is the
-  type's C identifier, and `header` (required) is the header that defines it, spelled as
+  type's C identifier, which `reserved-identifier` holds to the C keywords alone, since the
+  header declares it ([section 4](#4-consistency-checks)): `size_t` from `<stddef.h>` is a
+  name an entry may take. `header` (required) is the header that defines it, spelled as
   the generated `#include` writes it, `"my_driver.h"` for the quoted form and
   `"<os_types.h>"` for the angle form; a spelling containing whitespace, a quote inside
   the name, or angle brackets that do not wrap the whole name is `schema`. `description`
@@ -1560,17 +1562,34 @@ Errors:
   says so when the finding is silenced. A reference to an object that was declared but
   dropped as unresolvable is not reported a second time: the finding at the declaration is
   the one to act on, and the referring object is dropped with it.
-- `reserved-identifier`: a name collides with a C keyword, with a name `<stdint.h>` or
-  `<stdbool.h>` declares or brings in with it - `<stddef.h>`'s `size_t`, `ptrdiff_t`,
-  `wchar_t`, `max_align_t`, `NULL` and `offsetof` among them - or with one of two families
-  the C standard reserves for the
-  implementation everywhere: a double underscore anywhere, or a leading underscore followed
-  by a capital letter. The third family of the same clause, every other leading underscore,
-  which the standard reserves at file scope only, is not refused and is left to the
-  project's naming rules. The set is fixed by the standard rather than read out of any
-  header, so the verdict does not depend on a toolchain. It applies to the names that reach
-  the generated C: projects, components, data objects, declared types, structure members,
-  enums, enumerators and constants; not to `display_identifier`, which reaches only the A2L.
+- `reserved-identifier`: a name is one C keeps from a program where the generated C writes
+  it, by the scopes of C11 7.1.3, or one DDD keeps for itself. Wherever it is written, a
+  name is refused that is a C keyword, that `<stdint.h>` or `<stdbool.h>` declares or brings
+  in with it - `<stddef.h>`'s `size_t`, `ptrdiff_t`, `wchar_t`, `max_align_t`, `NULL` and
+  `offsetof` among them - or that begins with two underscores, or with one and a capital
+  letter, which C reserves for any use. Data objects, declared types, enums, enumerators and
+  constants share the file scope of the generated C, where C reserves two families more,
+  both refused there: a name beginning with an underscore, such as `_speed`, and a name the
+  C library declares with external linkage, which a source including the library's header
+  beside a generated one meets declared twice. That is each function of the library, such
+  as `<time.h>`'s `time` and `<math.h>`'s `log`, with `errno` and the names an
+  implementation may declare as a macro instead: `setjmp`, `va_copy`, `va_end`,
+  `math_errhandling` and the generic functions of `<stdatomic.h>`. Neither the functions of
+  Annex K nor the library's future directions are refused, the prefixes of the latter (`str`,
+  `mem`, `is` or `to` and a lowercase letter, among others) taking `total` and `strength`. A
+  structure member, a component and a project are held to what C reserves wherever a name
+  is written: a member is declared inside its structure, and the name of a component or of
+  a project names files and the A2L, no identifier at the file scope of the generated C. A
+  double underscore anywhere in a name is refused too, as DDD's own rule and not C's, which
+  reserves only a name beginning with one: the names DDD generates beside a project's rely
+  on it, the example templates' scale macros `<name>__FACTOR` and `<name>__OFFSET` and the
+  include guard of a component's header, which joins a run of underscores into one. So
+  `Speed__raw` is refused, for that reason. An external type's name is refused only as a C
+  keyword: its header declares it and DDD declares nothing of that name, so an entry may name
+  `size_t` from `<stddef.h>`, or a vendor's type whose name begins with two underscores. The
+  sets are fixed by the standard rather than read out of any header, so the verdict does not
+  depend on a toolchain. It applies to the names that reach the generated C, as above; not
+  to `display_identifier`, which reaches only the A2L.
 - `a2l-keyword`: a name that reaches the A2L as an identifier, or as a part of one, is a
   keyword or an enumeration value of ASAP2 1.6.1, which the standard keeps identifiers off
   (table 5, the index of keywords): `MAP`, `VALUE`, `IDENTICAL`, `ROOT` and `MODULE` are

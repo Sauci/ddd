@@ -86,7 +86,12 @@ from ddd.models import (
     stored_counts,
     string_type_problem,
 )
-from ddd.models.reserved import external_header_key, names_a_c_library_header
+from ddd.models.reserved import (
+    C_KEYWORDS,
+    external_header_key,
+    names_a_c_library_header,
+    reserved_by_c,
+)
 from ddd.plugins import resolve_blocks, run_check_hooks
 
 _A2L_MAX_DIMENSIONS = 3
@@ -1424,7 +1429,13 @@ class _Analysis:
         """
         declared = self._types
         for entry in self._workspace.types:
-            if is_reserved_identifier(entry.name):
+            if entry.external is None:
+                self._reserved_name(
+                    f"type name '{entry.name}'", entry.name, entry.location("name"), file_scope=True
+                )
+            elif entry.name in C_KEYWORDS:
+                # An external type's name is the one its header declares, and DDD declares nothing
+                # of it: a keyword, which is no name at all, is all that is kept from it.
                 self._bag.add(
                     "reserved-identifier",
                     f"type name '{entry.name}' is reserved by the c language",
@@ -1793,21 +1804,36 @@ class _Analysis:
     def _check_member_names(self, entry: LoadedType) -> None:
         """Every member of a structure becomes a c identifier in the generated types header.
 
-        Screened like the enumerators, and for the same reason: a member named ``int`` or
-        ``__x`` puts a declaration in the struct that a compiler refuses or the implementation
-        owns, which would otherwise surface as a message about a generated file.
+        Screened as the enumerators are, for the same reason, but away from file scope: a member
+        named ``int`` or ``__x`` puts a declaration in the struct that a compiler refuses or the
+        implementation owns, which would otherwise surface as a message about a generated file,
+        while ``_speed`` and ``time`` are a member's to take, c reserving them at file scope
+        alone.
         """
         structure = entry.structure
         if structure is None:
             return
         for position, member in enumerate(structure.members):
-            if is_reserved_identifier(member.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"member '{member.name}' of structure '{entry.name}' is reserved by the "
-                    f"c language",
-                    entry.location(f"members[{position}].name"),
-                )
+            self._reserved_name(
+                f"member '{member.name}' of structure '{entry.name}'",
+                member.name,
+                entry.location(f"members[{position}].name"),
+                file_scope=False,
+            )
+
+    def _reserved_name(self, what: str, name: str, location: Location, *, file_scope: bool) -> None:
+        """``reserved-identifier`` for ``name``, at file scope or away from it
+        (:func:`~ddd.models.reserved.is_reserved_identifier`), in the words of whoever keeps it
+        from a project: c, or DDD, whose own rule a double underscore further in breaks. ``what``
+        is how the finding names the name."""
+        if not is_reserved_identifier(name, file_scope=file_scope):
+            return
+        why = (
+            "is reserved by the c language"
+            if reserved_by_c(name, file_scope=file_scope)
+            else "holds a double underscore, which DDD keeps for the names it generates"
+        )
+        self._bag.add("reserved-identifier", f"{what} {why}", location)
 
     def _check_constant_names(self) -> None:
         """A declared constant becomes an identifier of the generated code, so it is
@@ -1819,12 +1845,9 @@ class _Analysis:
         spells it.
         """
         for entry in self._workspace.constants:
-            if is_reserved_identifier(entry.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"constant name '{entry.name}' is reserved by the c language",
-                    entry.location("name"),
-                )
+            self._reserved_name(
+                f"constant name '{entry.name}'", entry.name, entry.location("name"), file_scope=True
+            )
 
     def _check_project_names(self) -> None:
         """The project name is an identifier the outputs carry, so it is screened like one.
@@ -1834,12 +1857,12 @@ class _Analysis:
         located finding.
         """
         for loaded in self._workspace.projects:
-            if is_reserved_identifier(loaded.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"project name '{loaded.name}' is reserved by the c language",
-                    Location(loaded.path, "project.name"),
-                )
+            self._reserved_name(
+                f"project name '{loaded.name}'",
+                loaded.name,
+                Location(loaded.path, "project.name"),
+                file_scope=False,
+            )
             self._device_name("project", loaded.name, Location(loaded.path, "project.name"))
         # The a2l is written for the root: its name is the file's PROJECT and MODULE, and its
         # description their text. A project it includes reaches no a2l.
@@ -2529,12 +2552,12 @@ class _Analysis:
 
     def _collect_component(self, loaded: LoadedComponent) -> None:
         component = loaded.component
-        if is_reserved_identifier(component.name):
-            self._bag.add(
-                "reserved-identifier",
-                f"component name '{component.name}' is reserved by the c language",
-                loaded.location("component.name"),
-            )
+        self._reserved_name(
+            f"component name '{component.name}'",
+            component.name,
+            loaded.location("component.name"),
+            file_scope=False,
+        )
         if not component.interface:
             self._bag.add(
                 "empty-component",
@@ -2601,12 +2624,12 @@ class _Analysis:
         """
         definition = ref.definition
 
-        if is_reserved_identifier(definition.name):
-            self._bag.add(
-                "reserved-identifier",
-                f"variable name '{definition.name}' is reserved by the c language",
-                ref.location("definition.name"),
-            )
+        self._reserved_name(
+            f"variable name '{definition.name}'",
+            definition.name,
+            ref.location("definition.name"),
+            file_scope=True,
+        )
 
         if not ref.scope.is_producer:
             # Reported where the claim is written rather than where it is overruled: the
@@ -2818,12 +2841,9 @@ class _Analysis:
         known = self._enums.by_name.get(conversion.name)
         if known is None:
             self._enums.by_name[conversion.name] = (conversion, location)
-            if is_reserved_identifier(conversion.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"enum name '{conversion.name}' is reserved by the c language",
-                    location,
-                )
+            self._reserved_name(
+                f"enum name '{conversion.name}'", conversion.name, location, file_scope=True
+            )
             self._check_enum_names(conversion, location)
             self._check_enum_values(conversion, location, storage)
             return
@@ -2861,13 +2881,12 @@ class _Analysis:
             previous = self._enums.enumerators.get(enumerator.name)
             if previous is not None and previous[0] == conversion.name:
                 continue
-            if is_reserved_identifier(enumerator.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"enumerator '{enumerator.name}' of enum '{conversion.name}' is reserved "
-                    f"by the c language",
-                    location,
-                )
+            self._reserved_name(
+                f"enumerator '{enumerator.name}' of enum '{conversion.name}'",
+                enumerator.name,
+                location,
+                file_scope=True,
+            )
             if previous is not None:
                 enum_name, previous_location = previous
                 self._bag.add(

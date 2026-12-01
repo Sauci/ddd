@@ -764,10 +764,12 @@ The commands
        new component needs a name, besides its file's``; one no c identifier - ``'2Motor'
        cannot name a component, not being a usable c identifier``; one c or a generated
        header reserves - ``'int' cannot name a component, being reserved by c or by a
-       header DDD generates``; one whose header would take the place of the C library's - ``'Signal'
-       cannot name a component: its header, Signal.h, would take the place of the C library's
-       <signal.h>, wherever a generated header comes first on the include path or the file
-       system compares without regard to case`` - or of the header an external type of the
+       header DDD generates``; one holding a double underscore, which DDD keeps for itself -
+       ``'Pump__x' cannot name a component, holding a double underscore, which DDD keeps for
+       the names it generates``; one whose header would take the place of the C library's -
+       ``'Signal' cannot name a component: its header, Signal.h, would take the place of the C
+       library's <signal.h>, wherever a generated header comes first on the include path or the
+       file system compares without regard to case`` - or of the header an external type of the
        project is included from, where the project loaded - ``'driver' cannot name a component:
        its header, driver.h, would take the place of driver.h, the header the external type
        'Drv_t' is included from``; one Windows keeps for a device - ``'Con' cannot name a

@@ -131,10 +131,10 @@ above:
 A second test in the same file reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,
 ``stdint`` - has leaked into the input contract. The one documented exception is
-``src/ddd/models/reserved.py``, which lists the c keywords and the names ``<stdint.h>``
-claims: which identifiers a c compiler takes for itself is a property of the input format,
-because generating c is not optional in DDD. It is a file of its own precisely so that the
-guard can stay strict about everything else.
+``src/ddd/models/reserved.py``, which lists the c keywords, the names ``<stdint.h>`` claims
+and the names and headers of the C library: which identifiers a c compiler takes for itself is
+a property of the input format, because generating c is not optional in DDD. It is a file of
+its own precisely so that the guard can stay strict about everything else.
 
 .. note::
    The word ``measurement`` is deliberately not on that list. It is DDD's own term for an

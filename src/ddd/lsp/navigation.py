@@ -47,6 +47,7 @@ from ddd.models import (
     spelled_dimensions,
 )
 from ddd.models.common import RASTER_NAME_LENGTH, RASTER_NAME_PATTERN, SECTION_NAME_PATTERN
+from ddd.models.reserved import reserved_by_c
 from ddd.plugins import PluginError
 
 _WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
@@ -1263,8 +1264,10 @@ def rename_problem(built: Index, name: str, kind: str = "variable") -> str | Non
         # The loader refuses a declared type wearing the name of storage it is not; the rename
         # has to refuse it first, or the files it rewrote would not load.
         return f"'{name}' spells a base datatype, which a declared type may not be called"
-    if is_reserved_identifier(name):
+    if reserved_by_c(name, file_scope=True):
         return f"'{name}' is reserved by c or by a header DDD generates"
+    if is_reserved_identifier(name, file_scope=True):
+        return f"'{name}' holds a double underscore, which DDD keeps for the names it generates"
     if name in built.declarations:
         # Silently merging two objects into one is the worst outcome available here: it
         # compiles, it links, and two components share storage neither of them meant to.

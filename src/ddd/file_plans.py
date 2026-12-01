@@ -53,6 +53,7 @@ from ddd.models.reserved import (
     external_header_key,
     is_reserved_identifier,
     names_a_c_library_header,
+    reserved_by_c,
 )
 from ddd.plans import PlannedEdit, PlanRefusalError
 
@@ -447,9 +448,12 @@ def _component_name(component: str | None, taken: Collection[str], built: Index 
 
     * the model's :data:`~ddd.models.common.Identifier`, through :data:`_COMPONENT_NAME`: the
       component's file would not load, its ``schema`` error;
-    * :func:`~ddd.models.reserved.is_reserved_identifier`, the judge of the ``reserved-identifier``
-      the analysis files on a component's name, and the one
-      :func:`ddd.lsp.navigation.rename_problem` asks of a name too;
+    * :func:`~ddd.models.reserved.is_reserved_identifier` away from file scope, the judge of the
+      ``reserved-identifier`` the analysis files on a component's name, which is at no file scope
+      of the generated c, and worded as the finding is: c's, where
+      :func:`~ddd.models.reserved.reserved_by_c` says so, and DDD's own of a double underscore
+      otherwise. :func:`ddd.lsp.navigation.rename_problem` asks the same judges at file scope, of
+      a variable, a type and a constant;
     * a name of ``taken``: the loader's ``duplicate-component``;
     * a name differing from one of ``taken`` only in upper and lower case: the analysis's
       ``name-collision``, which :meth:`ddd.analysis._Analysis._check_component_names` finds by
@@ -482,11 +486,17 @@ def _component_name(component: str | None, taken: Collection[str], built: Index 
         raise PlanRefusalError(
             "invalid", f"'{component}' cannot name a component, not being a usable c identifier"
         ) from refused
-    if is_reserved_identifier(component):
+    if reserved_by_c(component, file_scope=False):
         raise PlanRefusalError(
             "invalid",
             f"'{component}' cannot name a component, being reserved by c or by a header DDD "
             "generates",
+        )
+    if is_reserved_identifier(component, file_scope=False):
+        raise PlanRefusalError(
+            "invalid",
+            f"'{component}' cannot name a component, holding a double underscore, which DDD "
+            "keeps for the names it generates",
         )
     if component in taken:
         raise PlanRefusalError(

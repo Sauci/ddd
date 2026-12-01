@@ -250,7 +250,10 @@ Names, and what a name may not be
 The name is used unchanged in the generated c, which means the description file can produce
 code that does not compile, and DDD checks for that rather than letting the compiler explain
 it in a generated file nobody wants to read. A name that is a c keyword, or that
-``<stdint.h>`` or ``<stdbool.h>`` already declare, is refused:
+``<stdint.h>`` or ``<stdbool.h>`` already declare, is refused, and so is one c reserves at
+file scope, where every variable is written - a name starting with an underscore, or a name of
+the C library such as ``time`` or ``log`` - and one holding a double underscore, which DDD
+keeps for the names it generates:
 
 .. code-block:: text
 

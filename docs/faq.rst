@@ -399,13 +399,17 @@ identifiers in the single namespace c has for them. Three rules follow from that
 three are checked before any code is generated, so that the finding names the declaration
 instead of a compiler naming a line in a generated file nobody wrote.
 
-The name may not be one that the c language, or a header DDD includes, has already claimed.
-``reserved-identifier`` covers the C11 and C23 keywords, everything ``<stdint.h>`` declares
-or brings in with it - ``<stddef.h>``'s ``size_t`` and ``offsetof`` among them -
-and the identifiers C11 7.1.3 reserves for the implementation - which is why any name
-containing a double underscore, or starting with an underscore and a capital letter, is
-refused. Beyond that, two enums may not contribute the same enumerator, and no variable may
-be named like an enumerator; both are reported as ``name-collision``:
+The name may not be one that the c language, or a header DDD includes, has already claimed,
+nor one DDD keeps for itself. ``reserved-identifier`` covers the C11 and C23 keywords,
+everything ``<stdint.h>`` declares or brings in with it - ``<stddef.h>``'s ``size_t`` and
+``offsetof`` among them - and the identifiers C11 7.1.3 reserves at file scope, where an enum
+and its enumerators are written: a name starting with an underscore, as ``_idle`` or
+``__state_t`` does, and a name the C library declares with external linkage, such as ``time``
+or ``log``. A name holding a double underscore further in is refused as well, as DDD's own
+rule rather than c's, which reserves only a name that starts with two: the names DDD generates
+beside a project's, the example templates' ``<name>__FACTOR`` among them, rely on it. Beyond
+that, two enums may not contribute the same enumerator, and no variable may be named like an
+enumerator; both are reported as ``name-collision``:
 
 .. code-block:: text
 

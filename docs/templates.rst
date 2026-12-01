@@ -387,9 +387,10 @@ double underscore and a suffix::
 A rescale of the conversion changes that header, so every file that includes it is compiled
 again; a reader that multiplies by ``Speed__FACTOR`` follows the rescale, and one that wrote
 the number itself does not, which no check of the descriptions can see. The names carry a
-double underscore because DDD refuses one in every name a project writes - a variable, a type,
-a constant, an enumerator - so no name the generated c holds can be one of them; the values
-are parenthesised so that a negative offset cannot join the sign in front of it. The names are
+double underscore because DDD refuses one, as a rule of its own rather than of c, in every name
+the generated c declares for a project - a variable, a type, a constant, an enumerator, a
+member - so none of those can be one of the macros; the values are parenthesised so that a
+negative offset cannot join the sign in front of it. The names are
 sound C, which reserves a name that begins with two underscores, or with one and a capital
 letter, but not one that holds two further in. C++ reserves that too, so a C++ unit including
 the header meets ``Speed__FACTOR`` as a name reserved to the implementation; a project whose
@@ -418,8 +419,10 @@ give ``Valve`` and ``Valve_`` one guard, so that a file including both finds the
 preprocessed away. Such a name has a prefix of its own, and the name without its edge
 underscores after it: ``DDD_COMPONENTS_TRAILING_VALVE_H`` for ``Valve_``,
 ``DDD_COMPONENTS_LEADING_VALVE_H`` for ``_valve`` and ``DDD_COMPONENTS_BOTH_VALVE_H`` for
-``_valve_``. No guard holds a double underscore, which C++ reserves wherever it stands and
-DDD refuses in every name a project writes. Every other name keeps the guard it had.
+``_valve_``. No guard holds a double underscore, which C++ reserves wherever it stands: a
+run of underscores inside the name becomes one, which keeps two guards apart because DDD
+refuses a double underscore in a component's name - ``Valve__Hub`` would take the guard of
+``Valve_Hub``. Every other name keeps the guard it had.
 
 Each entry of the three lists is a declaration rather than a bare object, because the same
 variable is declared differently in different headers:

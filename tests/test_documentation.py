@@ -13589,6 +13589,201 @@ class TestWhatNameCollisionAsksOfAGeneratedFilesName:
         assert description.endswith("or a generated file's name is one a system keeps")
 
 
+_FILE_SCOPE_UNDERSCORE = re.compile(r"file scope[^.]*?(?:beginning|starting) with an underscore")
+_C_LIBRARY = re.compile(r"C library declares with external linkage|name of the C library")
+_DDDS_OWN = re.compile(r"double underscore[^.]*?(?:DDD's own|of its own|DDD keeps)")
+_NOT_CS = re.compile(r"not C's|not c's|rather than c's|rather than of c")
+_RELIED_ON = re.compile(r"scale macros[^.]*?include guard")
+_EXTERNAL_KEYWORD = re.compile(r"external type's name[^.]*?keyword")
+_SIZE_T = re.compile(r"size_t`{1,2} from `{1,2}<stddef\.h>")
+_OWN_SCOPE = re.compile(
+    r"structure member, a component and a project are held to what [cC] reserves wherever"
+)
+_FUTURE = re.compile(r"future directions")
+_ANY_USE = re.compile(
+    r"(?:begins|beginning|starting) with two underscores, or with one(?: underscore)? and a "
+    r"capital"
+)
+_OLD_READING = re.compile(
+    r"(?:C11 7\.1\.3 reserves for the implementation|reserved for the implementation by C11 "
+    r"7\.1\.3|families the C standard reserves for the implementation everywhere)[^.]*?double "
+    r"underscore"
+)
+"""The reading the homes gave of C11 7.1.3 before 7:M10, a double underscore anywhere called c's."""
+
+
+def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
+    """Each home of what ``reserved-identifier`` refuses, with the text it says it in and the
+    claims it is the home of."""
+    return {
+        "SPEC 3.7": (
+            _between(SPEC, "### 3.7 ", "### 3.8 "),
+            (re.compile(r"holds to the C keywords alone"), _SIZE_T),
+        ),
+        "SPEC 4": (
+            _between(SPEC, "## 4 Consistency checks", "### 4.1 "),
+            (
+                re.compile(r"by the scopes of C11 7\.1\.3, or one DDD keeps for itself"),
+                _ANY_USE,
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                re.compile(r"meets declared twice"),
+                re.compile(r"may declare as a macro instead"),
+                re.compile(r"Annex K"),
+                _FUTURE,
+                _OWN_SCOPE,
+                re.compile(r"no identifier at the file scope of the generated C"),
+                _DDDS_OWN,
+                _NOT_CS,
+                _RELIED_ON,
+                re.compile(r"`Speed__raw` is refused, for that reason"),
+                _EXTERNAL_KEYWORD,
+                _SIZE_T,
+                re.compile(r"sets are fixed by the standard"),
+                re.compile(r"as above; not to `display_identifier`"),
+            ),
+        ),
+        "README.md": (
+            flattened(README),
+            (_ANY_USE, _FILE_SCOPE_UNDERSCORE, _C_LIBRARY, _DDDS_OWN, _NOT_CS, _EXTERNAL_KEYWORD),
+        ),
+        "docs/consistency_checks.rst": (
+            flattened(CONSISTENCY_CHECKS),
+            (
+                re.compile(r"by the scopes of C11 7\.1\.3, or one DDD keeps for itself"),
+                _ANY_USE,
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                _FUTURE,
+                _OWN_SCOPE,
+                _DDDS_OWN,
+                _NOT_CS,
+                _RELIED_ON,
+                _EXTERNAL_KEYWORD,
+                _SIZE_T,
+            ),
+        ),
+        "docs/faq.rst": (
+            flattened(PAGES["docs/faq.rst"]),
+            (
+                re.compile(r"nor one DDD keeps for itself"),
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                _DDDS_OWN,
+                _NOT_CS,
+                re.compile(r"``<name>__FACTOR`` among them, rely on it"),
+            ),
+        ),
+        "docs/file_formats/types.rst": (
+            flattened(PAGES["docs/file_formats/types.rst"]),
+            (
+                re.compile(r"refuses it only as a c keyword"),
+                _SIZE_T,
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                _DDDS_OWN,
+                re.compile(r"already applied to variable and enum names"),
+                _EXTERNAL_KEYWORD,
+            ),
+        ),
+        "docs/file_formats/variable_definition.rst": (
+            flattened(PAGES["docs/file_formats/variable_definition.rst"]),
+            (_FILE_SCOPE_UNDERSCORE, _C_LIBRARY, _DDDS_OWN),
+        ),
+        "docs/templates.rst": (
+            flattened(PAGES["docs/templates.rst"]),
+            (
+                _DDDS_OWN,
+                _NOT_CS,
+                re.compile(r"every name the generated c declares for a project"),
+                re.compile(r"``Valve__Hub`` would take the guard of ``Valve_Hub``"),
+            ),
+        ),
+        "examples/templates/_macros.jinja2": (
+            flattened((ROOT / "examples" / "templates" / "_macros.jinja2").read_text("utf-8")),
+            (_DDDS_OWN, re.compile(r"every name the generated C declares for a project")),
+        ),
+        "docs/developer_documentation.rst": (
+            flattened(PAGES["docs/developer_documentation.rst"]),
+            (re.compile(r"the names and headers of the C library"),),
+        ),
+    }
+
+
+class TestWhatReservedIdentifierRefusesByWhereANameIsWritten:
+    """1:M3, 7:M10 and 6:M11: each home of ``reserved-identifier`` says C11 7.1.3's reading by
+    scope - a leading underscore and a name of the C library refused at file scope, a member, a
+    component and a project held to what c reserves everywhere, an external type's name to the
+    keywords - and says that a double underscore further in is DDD's own rule, not c's."""
+
+    @pytest.mark.parametrize("home", sorted(_reserved_identifier_homes()))
+    def test_each_home_says_what_it_is_the_home_of(self, home: str) -> None:
+        text, claims = _reserved_identifier_homes()[home]
+        for claim in claims:
+            assert claim.search(text), f"{home} no longer says {claim.pattern!r}"
+
+    @pytest.mark.parametrize("home", sorted(_reserved_identifier_homes()))
+    def test_no_home_calls_a_double_underscore_anywhere_c_s(self, home: str) -> None:
+        text, _ = _reserved_identifier_homes()[home]
+        assert not _OLD_READING.search(text), home
+
+    def test_the_registry_says_who_keeps_a_name(self) -> None:
+        description = CHECKS["reserved-identifier"].description
+        assert "one c reserves where it is written for the implementation or its library" in (
+            description
+        )
+        assert description.endswith(
+            "or one holding a double underscore, which DDD keeps for the names it generates"
+        )
+
+    def test_the_guard_the_templates_page_names_is_the_one_both_names_take(self) -> None:
+        """The page says ``Valve__Hub`` would take ``Valve_Hub``'s guard: measured here."""
+        from ddd.backends.c.literals import component_guard
+
+        assert component_guard("Valve__Hub") == component_guard("Valve_Hub")
+
+
+class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
+    """Each sentence of a docstring that states what ``reserved-identifier`` refuses, pinned by its
+    claim: the module's, its judges', its tables', and the analysis's."""
+
+    @staticmethod
+    def said(doc: str | None) -> str:
+        return flattened(doc or "")
+
+    def test_the_module_says_c11_reserves_by_scope_and_ddd_keeps_one_family(self) -> None:
+        said = self.said(reserved_module.__doc__)
+        assert "as C11 7.1.3 reserves by scope" in said
+        assert re.search(r"at file scope, which a project's objects, declared types", said)
+        assert "which C11 reserves for any use" in said
+        assert "DDD keeps one family of its own wherever a name is written" in said
+
+    def test_the_library_s_table_says_what_it_holds_and_why(self) -> None:
+        source = flattened(Path(reserved_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "The names C11's library declares with external linkage" in source
+        assert "either as a macro or with external linkage" in source
+        assert "Neither Annex K's functions" in source
+        assert "redeclared as different kind of symbol" in source
+        assert "refused at file scope with the C library's names" in source
+        assert "stays a project's own risk" not in source
+
+    def test_the_judges_say_who_keeps_a_name_and_where(self) -> None:
+        by_c = self.said(reserved_module.reserved_by_c.__doc__)
+        assert "At file scope, unless ``file_scope`` is false" in by_c
+        assert "A structure member, a component and a project are at no file scope" in by_c
+        either = self.said(reserved_module.is_reserved_identifier.__doc__)
+        assert "The double underscore is DDD's own rule, not c's" in either
+        assert "``Valve__Hub`` would share the guard of ``Valve_Hub``" in either
+        assert "held to :data:`C_KEYWORDS` alone" in either
+
+    def test_the_analysis_says_whose_words_a_finding_takes(self) -> None:
+        said = self.said(_Analysis._reserved_name.__doc__)
+        assert "in the words of whoever keeps it from a project: c, or DDD" in said
+        member = self.said(_Analysis._check_member_names.__doc__)
+        assert "but away from file scope" in member
+        assert "``_speed`` and ``time`` are a member's to take" in member
+
+
 class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:
     """Each sentence of a docstring that states what ``name-collision`` asks of a generated file's
     name, pinned by its claim: the analysis's, the judges' and the module's of the device names."""

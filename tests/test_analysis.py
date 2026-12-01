@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -791,6 +791,100 @@ class TestValueChecks:
         )
         assert checks(bag) == ["empty-component"]
         assert next(iter(bag)).severity is Severity.INFO
+
+
+def _named(place: str, name: str) -> dict[str, Any]:
+    """A project that passes but for ``name``, written as the name of ``place``."""
+    enum = {"kind": "enum", "name": "Mode_e", "enumerators": [{"name": "MODE_OFF", "value": 0}]}
+    holder = component("A", declare("local", "X"))
+    files: dict[str, Any] = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": holder}
+    if place == "project":
+        files["project.ddd.json"] = project(name, "a.ddd.json")
+    elif place == "component":
+        files["a.ddd.json"] = component(name, declare("local", "X"))
+    elif place == "variable":
+        files["a.ddd.json"] = component("A", declare("local", name))
+    elif place == "constant":
+        files["a.ddd.json"] = component(
+            "A", declare("local", "X"), constants=[{"name": name, "value": 1}]
+        )
+    elif place in ("enum", "enumerator"):
+        named = (
+            {**enum, "name": name}
+            if place == "enum"
+            else {**enum, "enumerators": [{"name": name, "value": 0}]}
+        )
+        files["a.ddd.json"] = component("A", declare("local", "X", conversion=named))
+    else:
+        entry = {
+            "scalar type": scalar_type(name),
+            "structure": struct_type(name),
+            "member": struct_type("S_t", value_member(name)),
+            "external type": {"type": "external", "name": name, "header": "<stddef.h>"},
+        }[place]
+        files["project.ddd.json"] = project("P", "t.ddd.json", "a.ddd.json")
+        files["t.ddd.json"] = types(entry)
+    return files
+
+
+_FILE_SCOPE: Final = ("variable", "scalar type", "structure", "enum", "enumerator", "constant")
+"""What shares the file scope of the generated c, where C11 7.1.3 reserves the most."""
+
+_OWN_SCOPE: Final = ("member", "component", "project")
+"""A member is declared inside its structure, and a component's and a project's name name files and
+the a2l: none of them is at file scope."""
+
+_SAID: Final = {
+    "variable": "variable name '{}'",
+    "scalar type": "type name '{}'",
+    "structure": "type name '{}'",
+    "external type": "type name '{}'",
+    "enum": "enum name '{}'",
+    "enumerator": "enumerator '{}' of enum 'Mode_e'",
+    "constant": "constant name '{}'",
+    "member": "member '{}' of structure 'S_t'",
+    "component": "component name '{}'",
+    "project": "project name '{}'",
+}
+"""How the finding names the name, before it says who keeps it."""
+
+_BY_C: Final = "is reserved by the c language"
+_BY_DDD: Final = "holds a double underscore, which DDD keeps for the names it generates"
+
+_KEPT: Final = {
+    "int": {"file": _BY_C, "own": _BY_C, "external": _BY_C},
+    "size_t": {"file": _BY_C, "own": _BY_C, "external": None},
+    "__speed": {"file": _BY_C, "own": _BY_C, "external": None},
+    "_Speed": {"file": _BY_C, "own": _BY_C, "external": None},
+    "_speed": {"file": _BY_C, "own": None, "external": None},
+    "time": {"file": _BY_C, "own": None, "external": None},
+    "log": {"file": _BY_C, "own": None, "external": None},
+    "Speed__raw": {"file": _BY_DDD, "own": _BY_DDD, "external": None},
+    "Speed_raw": {"file": None, "own": None, "external": None},
+}
+"""Who keeps each name from a project, by where it is written: c, DDD, or nobody."""
+
+
+def _scope(place: str) -> str:
+    return "file" if place in _FILE_SCOPE else "own" if place in _OWN_SCOPE else "external"
+
+
+class TestWhoKeepsANameByWhereItIsWritten:
+    """1:M3, 7:M10 and 6:M11: ``reserved-identifier`` follows C11 7.1.3 by scope. A name of the C
+    library, ``time`` or ``log``, and a leading underscore, ``_speed``, are refused at file scope
+    alone; a double underscore further in, ``Speed__raw``, is refused everywhere as DDD's own rule,
+    in words that say so; an external type's name is refused only as a keyword, its header
+    declaring it."""
+
+    @pytest.mark.parametrize(
+        ("place", "name"),
+        [(place, name) for name in _KEPT for place in _SAID],
+    )
+    def test_the_finding_says_who_keeps_the_name(self, tree: Path, place: str, name: str) -> None:
+        _, bag = run_analysis(tree, _named(place, name))
+        found = [d.message for d in bag if d.check == "reserved-identifier"]
+        why = _KEPT[name][_scope(place)]
+        assert found == ([] if why is None else [f"{_SAID[place].format(name)} {why}"])
 
 
 class TestEnums:

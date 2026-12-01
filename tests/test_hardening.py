@@ -38,6 +38,7 @@ from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace, resolve_path
 from ddd.models import Datatype
 from ddd.models.reserved import C11_HEADER_NAMES
+from test_generation import compiled
 
 
 def pointers(bag: DiagnosticBag) -> list[str]:
@@ -283,6 +284,34 @@ class TestNamesThatWouldNotCompile:
             },
         )
         assert "reserved-identifier" in checks(bag)
+
+    def test_a_name_of_the_c_library_meets_its_declaration_in_a_source_including_both(
+        self, tree: Path
+    ) -> None:
+        """1:M3: why a name of the C library is refused at file scope. With the check relaxed, a
+        variable called ``time`` is generated, its header compiles alone, and a source including
+        ``<time.h>`` beside it stops: the name is declared twice, as two kinds of thing."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "time")),
+            },
+            severities=("reserved-identifier=ignore",),
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        directory = tree / "gen"
+        directory.mkdir()
+        for file in render_files(dictionary, directory, emit_a2l=False):
+            (directory / file.path.name).write_text(file.content, encoding="utf-8")
+        alone = compiled(
+            directory, '#include "A.h"\nunsigned char read_it(void) { return time; }\n'
+        )
+        assert alone.returncode == 0, alone.stderr
+        both = compiled(directory, '#include <time.h>\n#include "A.h"\n')
+        assert both.returncode != 0
+        assert "redeclared as different kind of symbol" in both.stderr
 
     def test_two_enums_may_not_contribute_the_same_enumerator(self, tree: Path) -> None:
         _, bag = run_analysis(

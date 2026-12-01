@@ -1537,9 +1537,17 @@ class TestCreate:
                 "component",
                 "pump",
                 "Pump__x",
-                "'Pump__x' cannot name a component, being reserved by c or by a header DDD "
-                "generates",
+                "'Pump__x' cannot name a component, holding a double underscore, which DDD keeps "
+                "for the names it generates",
                 id="a double underscore",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "__pump",
+                "'__pump' cannot name a component, being reserved by c or by a header DDD "
+                "generates",
+                id="two leading underscores",
             ),
             pytest.param(
                 "component",
@@ -1715,6 +1723,9 @@ class TestCreate:
         assert "``built`` is ``None``" in said
         assert "the names of the external types' headers, which the check alone refuses" in said
         assert "a bare name" in said
+        assert "away from file scope" in said
+        assert "reserved_by_c" in said
+        assert "asks the same judges at file scope, of a variable, a type and a constant" in said
 
     def test_a_header_in_a_directory_is_no_name_of_a_component(self, tmp_path: Path) -> None:
         built, root = built_of(
@@ -2388,7 +2399,7 @@ def test_the_module_imports_nothing_of_the_gui() -> None:
     assert [name for name in loaded if name == "ddd.gui" or name.startswith("ddd.gui.")] == []
 
 
-REFUSED_NAMES: Final = [None, "2Motor", "int", "Pump", "pump", "Signal", "driver", "Con"]
+REFUSED_NAMES: Final = [None, "2Motor", "int", "Pump__x", "Pump", "pump", "Signal", "driver", "Con"]
 """One name for each refusal of :func:`_component_name`, in the order it asks them."""
 
 

@@ -278,12 +278,15 @@ A script or a client reading what the tool prints:
     `GET /api/undo` takes `at`, the number of the edit `State.undoable` names, and answers `400`
     without it.
   - "A closed pipe keeps the verdict": a step that cut a failing run's output short and relied on
-    its 0 now fails, as the run would have; and a clean run whose report on standard error cannot be
-    written there, its reader gone, ends at 2.
+    its 0 now fails, as the run would have; a clean run whose report on standard error cannot be
+    written there, its reader gone, ends at 2; and a usage error or an interrupt whose line finds
+    that reader gone ends the run at 2, or 130 for the interrupt, where it ended at 1.
   - "Standard output ends its lines with a line feed on Windows too, and a finding stays one line":
     a Windows script that matched `\r\n` in what it captured from standard output reads `\n`, and
     one that stripped the carriage return is unaffected; a script that read a note over several
     lines reads it on one, a control character in it written out.
+  - "A plugin's hand-back is held to what the api says": an `Exception` no command reports ends the
+    run at 2, with `ddd: unexpected <Type>`, where it ended at 1, the code of findings.
   - "A plugin's failure says what it raised and where, and `DDD_TRACEBACK` prints the traceback": a
     script that matched the text after `failed in its check hook:` or `failed to import:`, the
     message of the `plugin-invalid` finding in json too, matches the new shape.
@@ -315,8 +318,7 @@ A plugin's author:
     ending in a newline is spelled without it.
   - "A plugin's settings are what the project states, and its block is dumped as the file spells
     it": a hook should not change its settings, a list it appends to being seen by the hooks after
-    it; a hook reading a block itself reads it by alias; and `backend_of`, `run_check_hooks` and
-    `run_compare_hooks` take the settings as the entry says, which a caller of them passes.
+    it; and a hook reading a block itself reads it by alias.
   - "`--standalone` holds back a plugin's check that needs every component, as it holds back the
     built-in ones": a check registered with `needs_every_component` is not run under `--standalone`,
     and names the `-W` that brings it back where it can.
@@ -2314,10 +2316,7 @@ A build of DDD from its sources, and a release of it:
   `Entry.model_validate(block)` does in the worked example, reads it by alias.  A hook should not
   change its settings: a field it assigns is its own copy's, but a list it appends to is the
   instance's, which the hooks after it see, and in `ddd gui` every comparison of the revision while
-  it stands, where each hook used to read the dump back into values of its own.  `backend_of` takes
-  the settings where it took the dictionary, and `run_check_hooks` and `run_compare_hooks` take what
-  each plugin's hook is handed, as a callable, after the dictionary and after the candidate,
-  `run_compare_hooks` with a keyword `skipped` naming the plugins a read did not run.
+  it stands, where each hook used to read the dump back into values of its own.
 
 * **A plugin's output goes to standard error wherever `ddd` runs its code.**  A hook, and the
   backend a hook returns, already ran with `sys.stdout` bound to `sys.stderr`.  A `print` while a
@@ -2465,8 +2464,8 @@ A build of DDD from its sources, and a release of it:
   naming a directory that is there, `-o sub`, `-o ..` or `-o .`, is refused in the tool's words, `-o
   names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema`, `ddd compare --renames`, `ddd
   generate --dictionary` and `ddd tool from-elf -o`, `ddd schema -o` having had no such refusal.
-  `ddd compare --renames` creates its directory and is written staged, as every other file DDD
-  writes is.  `ddd check --baseline` over a project that could not be opened no longer holds a `-W`
+  `ddd compare --renames` creates its directory and is written staged, as `ddd dump -o` writes its
+  file.  `ddd check --baseline` over a project that could not be opened no longer holds a `-W`
   to the plugins' checks, there being no plugin loaded to hold it to: it reports the project's
   findings and exits 1, where it ended at 2 with `unknown check`.  `ddd gui` refuses, before it
   binds anything, a `-b` naming no directory, a `-b` naming a file and a project naming no file,
@@ -2485,13 +2484,14 @@ A build of DDD from its sources, and a release of it:
   refuses the write, and the run fails naming it.  Every relative path of the command line is taken
   against the directory the command started in, and made absolute before any plugin is imported, so
   that a plugin that changes the working directory, at its import or in a hook, no longer moves what
-  a run reads or writes; `ddd gui` is handed its project and `-b` absolute.  What DDD says of such a
-  path keeps it as typed, but a message that a file named on the command line could not be read, or
-  is not what it should be, may name it in full: the c backend's about `-t`, about the image, about
-  the address map and about the module fragment of the a2l, and `ddd gui`'s about its project, which
-  spelled such a path as typed, now give its absolute path.  Migrating costs nothing unless a script
-  relied on `-o` turning a link into a copy, on a written file taking the default mode, on a plugin
-  moving where a relative path pointed, or on matching one of those messages by the path as typed.
+  a run reads or writes; `ddd gui` is handed its project and `-b` absolute, and `ddd lsp` alone
+  reads a relative `-b` against each workspace folder instead.  What DDD says of such a path keeps
+  it as typed, but a message that a file named on the command line could not be read, or is not what
+  it should be, may name it in full: the c backend's about `-t`, about the image, about the address
+  map and about the module fragment of the a2l, and `ddd gui`'s about its project, which spelled
+  such a path as typed, now give its absolute path.  Migrating costs nothing unless a script relied
+  on `-o` turning a link into a copy, on a written file taking the default mode, on a plugin moving
+  where a relative path pointed, or on matching one of those messages by the path as typed.
 
 * **An interrupted `ddd generate` takes back what it made, and a refused rename is tried again on
   Windows.**  Ctrl-C while a run writes now leaves no `.ddd-staging` file and none of the files the

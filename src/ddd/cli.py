@@ -213,7 +213,9 @@ def _watching() -> Iterator[tuple[_Watched, _Watched]]:
     reader went away fails there again: ``Exception ignored``, and an exit code of 120 in place
     of the run's own. So once either has lost its reader both are pointed at the null device,
     the recipe python's own documentation gives, and what they still hold goes nowhere. A stream
-    that is ``None`` stays ``None``, which a ``print`` writes nothing to already.
+    that is ``None`` stays ``None``. A ``print`` writes nothing to a stdout that is ``None``, but
+    handed a stderr that is ``None`` it writes to stdout, which is why what :func:`main` says
+    itself goes through :func:`_to_stderr`.
     """
     given = sys.stdout, sys.stderr
     watched = _Watched(given[0]), _Watched(given[1])
@@ -409,7 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # of ddd or of what it ran, and not a finding of the project, which is what the
             # exit code 1 of a traceback reads as. One line naming the type, so that a caller
             # can tell it from a usage error, and its traceback after it under DDD_TRACEBACK
-            # alone; a stderr whose reader is gone gives both up (`_say`).
+            # alone; a stderr that cannot take them gives both up (`_to_stderr`).
             detail = str(error)
             _say(f"ddd: unexpected {type(error).__name__}" + (f": {detail}" if detail else ""))
             _print_tracebacks(error)

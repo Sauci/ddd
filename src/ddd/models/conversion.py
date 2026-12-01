@@ -411,6 +411,13 @@ def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -
     the identity or an enumeration, which nothing computed - is compared exactly, as
     ``limits-out-of-range`` compares a whole end; a value the identity reads as written is
     weighed on its own magnitude and the limit's, nothing larger being in play.
+
+    A reading that is not finite is outside, every limit being finite: a count whose product
+    with the factor runs past the largest float reads as infinity, which a conversion with
+    derived limits that are not finite comes to once limits are stated beside it
+    (:func:`derived_range_is_finite`). Its distance to a limit and the tolerance taken of the
+    product would both be infinite, neither exceeding the other, and the comparison alone would
+    call the reading inside.
     """
     magnitudes: tuple[float, ...]
     if isinstance(conversion, LinearConversion):
@@ -422,6 +429,8 @@ def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -
         if isinstance(reading, int):
             return reading < low or reading > high
         magnitudes = (abs(reading),)
+    if not isfinite(reading):
+        return True
 
     def beyond(limit: float) -> bool:
         return abs(reading - limit) > RELATIVE_TOLERANCE * max(*magnitudes, abs(limit))

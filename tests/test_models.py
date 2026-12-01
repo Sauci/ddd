@@ -515,6 +515,14 @@ class TestTheReadingOfAnInitAgainstALimit:
         assert reads_outside(identity, 1e-12, -1, 0)
         assert not reads_outside(identity, 3276.7000000000003, 0, 3276.7)
 
+    def test_a_reading_the_arithmetic_overflows_is_outside(self) -> None:
+        """An infinite reading against finite limits: its distance to a limit and the tolerance
+        taken of the product are both infinite, and no comparison of the two calls it outside."""
+        degf = LinearConversion(factor=1.8, offset=32)
+        assert reads_outside(degf, 1e308, -100, 500)
+        assert reads_outside(degf, -1e308, -100, 500)
+        assert reads_outside(LinearConversion(factor=1e300), 1e10, 0, 1)
+
     def test_the_limits_own_magnitude_is_one_of_them(self) -> None:
         """1 count of 1 above 1 reads 2: a limit one and a half tolerances under it is past the
         tolerance of the terms, each 1, and inside that of the limit's own magnitude, about 2."""

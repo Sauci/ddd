@@ -1387,6 +1387,49 @@ class TestAnInitAgainstTheLimitsOfItsObject:
             bag = self.initialised(tree, "uint16", count, limits, conversion=conversion)
             assert checks(bag) == [], messages(bag)
 
+    @pytest.mark.parametrize(
+        ("datatype", "conversion", "init", "limits", "said"),
+        [
+            (
+                "float64",
+                {"factor": 1.8, "offset": 32},
+                1e308,
+                {"min": -100, "max": 500},
+                "init value 1e+308 (= inf degF) is outside the limits [-100, 500] of 'X'",
+            ),
+            (
+                "float64",
+                {"factor": 1.8, "offset": 32},
+                -1e308,
+                {"min": -100, "max": 500},
+                "init value -1e+308 (= -inf degF) is outside the limits [-100, 500] of 'X'",
+            ),
+            (
+                "float32",
+                {"factor": 1e300},
+                1e10,
+                {"min": 0, "max": 1},
+                "init value 10000000000 (= inf degF) is outside the limits [0, 1] of 'X'",
+            ),
+        ],
+        ids=["float64-1e308", "float64-minus-1e308", "float32-under-1e300"],
+    )
+    def test_a_reading_that_overflows_is_outside_any_limits(
+        self,
+        tree: Path,
+        datatype: str,
+        conversion: dict[str, float],
+        init: float,
+        limits: dict[str, Any],
+        said: str,
+    ) -> None:
+        """Stated limits take a pair whose derived limits are infinite (8:M8), so an init whose
+        product with the factor runs past the largest float reads as infinity: outside any
+        limits, every one of them finite."""
+        bag = self.initialised(tree, datatype, init, limits, unit="degF", conversion=conversion)
+        assert checks(bag) == ["init-outside-limits"], messages(bag)
+        assert said in messages(bag), messages(bag)
+
     def test_a_reading_past_a_limit_of_zero_is_still_outside_it(self, tree: Path) -> None:
         """The tolerance is the arithmetic's, not a margin: 2 counts of 0.7 less 2.1 read -0.7,
         and an identity reads a value as written, 1e-12 past a limit of 0."""

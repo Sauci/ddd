@@ -14168,6 +14168,9 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "``-4.440892098500626e-16``, the tail of terms near 2.1" in reading
         assert "which nothing computed - is compared exactly" in reading
         assert "weighed on its own magnitude and the limit's" in reading
+        assert "A reading that is not finite is outside, every limit being finite" in reading
+        assert "a count whose product with the factor runs past the largest float" in reading
+        assert "would both be infinite, neither exceeding the other" in reading
         tolerance = self.said(is_below.__doc__)
         assert "in the two places that weigh one" in tolerance
         assert ":func:`reads_outside` takes the same tolerance of the magnitudes" in tolerance

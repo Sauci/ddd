@@ -4190,6 +4190,31 @@ class TestAClosedPipe:
         assert sys.stderr is stderr
         assert capsys.readouterr().err == ""
 
+    def test_an_interrupt_at_the_last_flush_still_gets_the_streams_back(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Ctrl-C while the run's last flush waits on a pipe: the interrupt is the user's own and
+        leaves ``main`` as it came, with the streams it was handed given back all the same."""
+
+        class Interrupted:
+            def __init__(self) -> None:
+                self.flushes = 0
+
+            def write(self, text: str) -> int:
+                return len(text)
+
+            def flush(self) -> None:
+                self.flushes += 1
+                if self.flushes > 1:
+                    raise KeyboardInterrupt
+
+        stdout, stderr = Interrupted(), sys.stderr
+        monkeypatch.setattr("sys.stdout", stdout)
+        with pytest.raises(KeyboardInterrupt):
+            main(["schema", "component"])
+        assert sys.stdout is stdout
+        assert sys.stderr is stderr
+
 
 def _from_these_sources() -> dict[str, str]:
     """The environment of a ``python -m ddd`` that runs the sources this suite tests, whatever
@@ -7643,6 +7668,40 @@ class TestTheStandardStreams:
         assert refused.value.code == EXIT_USAGE
         said = self._written(stderr).decode("utf-8").splitlines()
         assert said[-1] == "ddd: error: unrecognized arguments: \\udcff"
+
+    def test_a_stderr_handed_strict_writes_the_escape_from_the_start(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Python's own stderr writes the escape already; one a host hands over strict - a test's
+        capture is one - is made to, and before argparse prints a refusal of its own."""
+        stderr = self._handed(errors="strict", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        with pytest.raises(SystemExit) as refused:
+            main(["checks", "\udcff"])
+        assert refused.value.code == EXIT_USAGE
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert said[-1] == "ddd: error: unrecognized arguments: \\udcff"
+
+    def test_a_finding_on_a_stderr_handed_strict_is_reported_with_its_escape(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
+        stderr = self._handed(errors="strict", newline=None)
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = self._written(stderr).decode("utf-8").splitlines()
+        assert "\\ud800.ddd.json" in said[0]
+        assert said[1:] == ["1 error"]
+
+    def test_stderr_keeps_the_line_ending_it_was_handed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A line feed alone is stdout's rule (decision 9.5): stderr, which a person reads, ends
+        its lines as the system it was handed by ends them."""
+        stderr = self._handed(errors="backslashreplace")
+        monkeypatch.setattr("sys.stderr", stderr)
+        assert main(["check", str(DEMO), "-W", "nosuch=ignore"]) == EXIT_USAGE
+        assert self._written(stderr) == b"ddd: unknown check 'nosuch'\r\n"
 
 
 class TestTheStandardStreamsInAProcessOfTheirOwn:

@@ -181,7 +181,10 @@ A plugin's artefact takes no option of its own, and none of the built-in artefac
 ``-t`` names the templates the c sources are rendered from, and ``--address-map`` and
 ``--byte-order`` belong to the a2l, so each is refused here as an unrecognized argument. It
 runs under the same writer as the built-in artefacts, so two artefacts claiming one path are
-refused exactly as between the c and the a2l backends. ``all`` runs them after the built-in
+refused exactly as between the c and the a2l backends. The files of a plugin's artefact are
+recorded in the output directory's manifest under the plugin's name, the one ``ddd generate``
+takes, whatever its backend's own ``name`` says: a backend that calls itself ``c`` keeps nothing
+under ``c``, and a run that produces the plugin removes none of the c sources. ``all`` runs them after the built-in
 pair, in the order the project names the plugins, so a build gets a plugin's artefact without
 naming it; ``ddd_generate`` names the plugins with ``PLUGINS`` (see :doc:`build_integration`).
 

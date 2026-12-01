@@ -33,7 +33,7 @@ from conftest import (
     write_tree,
 )
 from ddd.analysis import analyze
-from ddd.backends import CBackend, render
+from ddd.backends import CBackend, GeneratedFile, render
 from ddd.cli import (
     EXIT_FINDINGS,
     EXIT_OK,
@@ -4679,7 +4679,8 @@ class TestABackendThatRaisesWhenRead:
     def test_a_backend_is_read_once_whatever_it_is_called_after(self, tmp_path: Path) -> None:
         """What ``backend_of`` reads of the backend is read once - its ``name`` and its
         ``generate`` - and what the guarded backend runs is what was read, however often it is
-        called, so a read that fails the second time is never blamed on another hook."""
+        called, so a read that fails the second time is never blamed on another hook. The name
+        the guarded backend goes by is the plugin's, whatever the backend was called."""
         reads: dict[str, int] = {"name": 0, "generate": 0}
 
         class Counting:
@@ -4694,11 +4695,81 @@ class TestABackendThatRaisesWhenRead:
                 return lambda dictionary, output_dir: []
 
         guarded = backend_of(self._backend_plugin(Counting()), None, "ddd test")
-        assert guarded.name == "counting"
+        assert guarded.name == "plug"
         assert guarded.generate(None, tmp_path) == []
         assert guarded.generate(None, tmp_path) == []
-        assert guarded.name == "counting"
+        assert guarded.name == "plug"
         assert reads == {"name": 1, "generate": 1}
+
+
+class TestAPluginsFilesAreRecordedUnderItsName:
+    """A plugin's files are stamped with the plugin's name, whatever its backend calls itself
+    (9:M11): a backend that calls itself ``c`` keys nothing under ``c``, the artefact the c
+    sources are recorded under, so a run that produces the plugin takes none of them back."""
+
+    BACKEND_CALLED_C = TAG_PLUGIN.replace('name = "tag"', 'name = "c"')
+
+    def test_a_file_is_stamped_with_the_plugin_not_the_name_its_backend_gives_itself(
+        self, tmp_path: Path
+    ) -> None:
+        backend = types.SimpleNamespace(
+            name="c", generate=lambda dictionary, out: [GeneratedFile(out / "b.txt", "b\n")]
+        )
+        plugin = Plugin(name="plug", backend=lambda context: backend)  # type: ignore[arg-type, return-value]
+        [file] = render(None, [backend_of(plugin, None, "ddd test")], tmp_path)  # type: ignore[arg-type]
+        assert file.artefact == "plug"
+
+    def test_the_manifest_files_a_plugins_file_under_the_plugin(self, tree: Path) -> None:
+        write_plugin(tree / "tools", source=self.BACKEND_CALLED_C)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/tag_plugin.py"]),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", extensions={"tag": {"tag": "t"}})
+                ),
+            },
+        )
+        root, out = str(tree / "project.ddd.json"), tree / "out"
+        silence = ["-W", "missing-id=ignore"]
+        assert main(["generate", "all", root, "-o", str(out), "-t", str(TEMPLATES), *silence]) == 0
+        record = json.loads((out / ".ddd-manifest.json").read_text(encoding="utf-8"))
+        assert record["files"]["tags.txt"]["artefact"] == "tag"
+        c_sources = sorted(out.glob("*.[ch]"))
+        assert c_sources
+
+        assert main(["generate", "tag", root, "-o", str(out), *silence]) == 0
+        assert all(source.is_file() for source in c_sources)
+        record = json.loads((out / ".ddd-manifest.json").read_text(encoding="utf-8"))
+        assert {name: entry["artefact"] for name, entry in record["files"].items()}[
+            c_sources[0].name
+        ] == "c"
+
+    def test_a_record_of_the_first_format_keeps_a_plugins_file_filed_under_a_backend_name(
+        self, tree: Path
+    ) -> None:
+        """A record an older ddd kept files the plugin's ``tags.txt`` under ``c``; a run of
+        ``c`` that follows would take it back as a c file it no longer writes, were it not for
+        the rule that no file of a format-1 record is removed."""
+        write_plugin(tree / "tools", source=self.BACKEND_CALLED_C)
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/tag_plugin.py"]),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", extensions={"tag": {"tag": "t"}})
+                ),
+            },
+        )
+        out = tree / "out"
+        out.mkdir()
+        (out / "tags.txt").write_text("X t\n", encoding="utf-8")
+        (out / ".ddd-manifest.json").write_text(
+            json.dumps({"format": 1, "files": {"tags.txt": "c"}}), encoding="utf-8"
+        )
+        arguments = ["generate", "c", str(tree / "project.ddd.json"), "-o", str(out)]
+        assert main([*arguments, "-t", str(TEMPLATES), "-W", "missing-id=ignore"]) == 0
+        assert (out / "tags.txt").read_text(encoding="utf-8") == "X t\n"
 
 
 class TestAGeneratedFileIsReadInItsHook:

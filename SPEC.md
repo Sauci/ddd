@@ -1261,8 +1261,11 @@ and `backend`, returning a backend selected as `ddd generate <name>` and run by
 `ddd generate all` after the built-in backends, in the order the project names the plugins
 ([section 7](#7-tool-interface)). A backend's files lie inside the output directory, which
 it is handed resolved; one that names a path outside it, or a path another artefact writes,
-is a usage error before anything is written. A hook reports through the bag exactly as a
-built-in check does, and a hook that raises, or exits the interpreter rather than
+is a usage error before anything is written. The files of a plugin's backend are recorded in
+the manifest of the output directory ([section 5](#5-generated-artefacts)) under the plugin's
+name, whatever name the backend gives itself: a backend calling itself `c` keeps nothing under
+`c`, and a run that produces the plugin takes none of the c sources back. A hook reports through
+the bag exactly as a built-in check does, and a hook that raises, or exits the interpreter rather than
 returning, is a usage error naming the plugin and the hook; the language server, which has
 no usage error to give and does not stop, reports the same failure as a `plugin-invalid`
 finding at the project file ([section 7.2](#72-editor-integration)). A failure of a plugin's

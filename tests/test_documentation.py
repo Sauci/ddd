@@ -12635,6 +12635,9 @@ class TestWhatAPluginHandsBackIsStated:
             "or raises when its `PLUGIN` is read",
             "`[a-z][a-z0-9]*(-[a-z0-9]+)*`, as a whole",
             "The `name` and the `generate` of the backend a hook returns are read once",
+            "The files of a plugin's backend are recorded in the manifest of the output directory "
+            "([section 5](#5-generated-artefacts)) under the plugin's name, whatever name the "
+            "backend gives itself",
         ),
         "docs/plugins.rst": (
             "A finding is held to its shape where the bag takes it",
@@ -12650,6 +12653,8 @@ class TestWhatAPluginHandsBackIsStated:
             "with one line, ``ddd: unexpected`` and the type, rather than at ``1``",
             "The ``name`` and the ``generate`` of the backend a ``backend`` hook returns are read "
             "once",
+            "recorded in the output directory's manifest under the plugin's name, the one "
+            "``ddd generate`` takes, whatever its backend's own ``name`` says",
         ),
         "docs/command_line_interface.rst": (
             "raised an ``Exception`` no command reports in words ends at ``2`` too, with one line, "

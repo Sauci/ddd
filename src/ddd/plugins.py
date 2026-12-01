@@ -747,7 +747,7 @@ def backend_of(plugin: Plugin, settings: BaseModel | None, generator: str) -> Ba
             f"backend hook: {type(backend).__name__}"
         )
         raise PluginError(msg)
-    return _GuardedBackend(plugin, name, cast("Callable[..., object]", generate))
+    return _GuardedBackend(plugin, cast("Callable[..., object]", generate))
 
 
 def _read(plugin: Plugin, backend: object, attribute: str) -> object:
@@ -809,12 +809,20 @@ class _GuardedBackend:
     a defect there is reported the same way, as a ``PluginError`` naming the plugin and the
     hook rather than a raw traceback. ``name`` and ``generate`` are exactly what the
     ``Backend`` protocol asks for, so this satisfies it structurally without naming it.
+
+    Its ``name`` is the plugin's, not the one the plugin's backend gives itself: the renderer
+    stamps every file with the name of the backend it came from, which a manifest then records
+    the file under, and a plugin's backend that called itself ``c`` would be recorded as the c
+    sources are, and take them back (9:M11). The plugin's name is the artefact a plugin is
+    asked for by, and a lowercase identifier no built-in artefact shares
+    (:class:`Plugin`); the backend's own name is read, and must be a string, and goes no
+    further.
     """
 
-    def __init__(self, plugin: Plugin, name: str, generate: Callable[..., object]) -> None:
+    def __init__(self, plugin: Plugin, generate: Callable[..., object]) -> None:
         self._plugin = plugin
         self._generate = generate
-        self.name = name
+        self.name = plugin.name
 
     def generate(self, dictionary: DataDictionary, output_dir: Path) -> list[GeneratedFile]:
         files = _call(

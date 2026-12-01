@@ -13322,3 +13322,13 @@ class TestWhatAClosedStdoutLeavesToStderrIsSaid:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
         assert self.STALE[page] not in said, f"{page} still says: {self.STALE[page]!r}"
+
+
+def test_the_pages_list_ddd_tool_from_elf_among_the_commands_refusing_a_directory() -> None:
+    """9:M10 and 19:M13: ``ddd tool from-elf -o`` refuses a directory too, and the lists of
+    the commands that do say so, as the sentence reads as complete."""
+    for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
+        assert (
+            f"{tick}ddd compare --renames{tick}, {tick}ddd generate --dictionary{tick} and "
+            f"{tick}ddd tool from-elf -o{tick}"
+        ) in text

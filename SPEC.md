@@ -2804,10 +2804,11 @@ parser, a usage error and exit 2, before anything runs: `Path("")` is the workin
 the empty spelling of an unset variable would otherwise have made the place the files are written.
 An output path that names a directory that is there, `dump -o sub`, `-o ..` or `-o .`, is refused in
 the tool's own words, `-o names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema`,
-`ddd compare --renames` and `ddd generate --dictionary`. `ddd gui` refuses, before it binds
-anything, a `-b` naming no directory, a `-b` naming a file and a project path naming no file,
-each with the path as it was typed, spelled with forward slashes, as it refuses a `--host` it
-cannot serve; a build directory the first configure has not made yet is left out of the command.
+`ddd compare --renames`, `ddd generate --dictionary` and `ddd tool from-elf -o`. `ddd gui`
+refuses, before it binds anything, a `-b` naming no directory, a `-b` naming a file and a
+project path naming no file, each with the path as it was typed, spelled with forward slashes,
+as it refuses a `--host` it cannot serve; a build directory the first configure has not made
+yet is left out of the command.
 
 Every command that reports findings can produce machine readable JSON (`--format json`): a
 `diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of

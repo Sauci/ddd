@@ -1156,6 +1156,196 @@ class TestTheInitOfAnAxisRises:
         assert checks(bag) == []
 
 
+class TestAnInitAgainstTheLimitsOfItsObject:
+    """1:M4. An init the storage holds, whose reading lies outside the limits its object states:
+    ``init-outside-limits``, a warning, weighed on the reading ``ddd list`` and the hover already
+    state, where an init of 250 under limits of 10 .. 20 passed ``--strict``."""
+
+    @staticmethod
+    def initialised(
+        tree: Path, datatype: str, init: Any, limits: dict[str, Any], **definition: Any
+    ) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, init=init, limits=limits, **definition)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        return bag
+
+    def test_an_init_outside_the_limits_is_a_warning_at_the_init(self, tree: Path) -> None:
+        bag = self.initialised(tree, "uint8", 250, {"min": 10, "max": 20})
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert finding.severity is Severity.WARNING
+        assert finding.message == (
+            "init value 250 is outside the limits [10, 20] of 'X', the range a calibration tool "
+            "offers"
+        )
+        assert finding.location is not None
+        assert finding.location.pointer == "component.interface[0].definition.init"
+        assert finding.notes == ()
+
+    def test_the_reading_is_weighed_and_not_the_count(self, tree: Path) -> None:
+        """60000 counts of 0.25 Hz read 15000 Hz, past limits of 0 .. 100; 400 counts read 100."""
+        scaled = {"unit": "Hz", "conversion": {"factor": 0.25}}
+        bag = self.initialised(tree, "uint16", 60000, {"min": 0, "max": 100}, **scaled)
+        assert checks(bag) == ["init-outside-limits"]
+        assert "init value 60000 (= 15000 Hz) is outside the limits [0, 100] of 'X'" in (
+            messages(bag)
+        )
+        assert checks(self.initialised(tree, "uint16", 400, {"min": 0, "max": 100}, **scaled)) == []
+
+    @pytest.mark.parametrize(
+        ("datatype", "factor", "init", "limits"),
+        [
+            ("sint16", 0.1, 32767, {"min": 0, "max": 3276.7}),
+            ("uint8", 0.03, 255, {"min": 0, "max": 7.65}),
+            ("sint16", 0.1, -400, {"min": -40, "max": 150}),
+        ],
+        ids=["3276.7000000000003", "7.6499999999999995", "-40.00000000000001"],
+    )
+    def test_a_reading_at_a_limit_is_no_finding_for_rounding(
+        self, tree: Path, datatype: str, factor: float, init: int, limits: dict[str, Any]
+    ) -> None:
+        bag = self.initialised(tree, datatype, init, limits, conversion={"factor": factor})
+        assert checks(bag) == []
+
+    def test_the_variable_pages_example_reads_outside_its_limits(self, tree: Path) -> None:
+        """The note of the variable page: under 0.1 degC per count and limits of -40 .. 150, an
+        init of -400 is -40 degC and -500 is -50, past the lowest."""
+        scaled = {"unit": "degC", "conversion": {"factor": 0.1}}
+        bag = self.initialised(tree, "sint16", -500, {"min": -40, "max": 150}, **scaled)
+        assert checks(bag) == ["init-outside-limits"]
+        assert "init value -500 (= -50 degC) is outside the limits [-40, 150]" in messages(bag)
+        assert (
+            checks(self.initialised(tree, "sint16", -400, {"min": -40, "max": 150}, **scaled)) == []
+        )
+
+    def test_a_whole_reading_is_weighed_exactly(self, tree: Path) -> None:
+        """A uint32 under the identity reads as its count, and the tolerance a computed reading
+        is weighed with would let four of them through at the top of its range."""
+        past = self.initialised(tree, "uint32", 4294967295, {"min": 0, "max": 4294967291})
+        assert checks(past) == ["init-outside-limits"]
+        assert (
+            checks(self.initialised(tree, "uint32", 4294967291, {"min": 0, "max": 4294967291}))
+            == []
+        )
+
+    def test_the_values_outside_a_table_are_one_finding(self, tree: Path) -> None:
+        bag = self.initialised(
+            tree,
+            "uint8",
+            [5, 25, 15, 30],
+            {"min": 10, "max": 20},
+            kind="value_block",
+            dimensions=[4],
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        assert (
+            "init value 5 is outside the limits [10, 20] of 'X', the range a calibration tool "
+            "offers; 3 of the 4 init values are wrong this way, the others: 25, 30" in messages(bag)
+        ), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "init"),
+        [("uint8", 300), ("uint8", 1.5), ("uint8", True), ("float32", 1e-50), ("boolean", 1.0)],
+        ids=["out-of-range", "a-fraction", "a-truth-value", "rounded-to-zero", "no-truth-value"],
+    )
+    def test_a_value_the_storage_does_not_hold_is_init_invalid_alone(
+        self, tree: Path, datatype: str, init: Any
+    ) -> None:
+        """One finding per mistake: what the storage cannot hold has no reading to weigh."""
+        bag = self.initialised(tree, datatype, init, {"min": 0.5, "max": 0.75})
+        assert checks(bag) == ["init-invalid"], messages(bag)
+
+    def test_the_limits_a_reader_states_are_the_objects(self, tree: Path) -> None:
+        """The limits the object resolves to, whoever states them: the a2l carries a reader's
+        where the writer states none."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X", init=50)],
+                b=[declare("input", "X", limits={"min": 0, "max": 10})],
+            ),
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert finding.location is not None
+        assert finding.location.path.name == "a.ddd.json"
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            ("the limits are stated here", "b.ddd.json#component.interface[0].definition.limits")
+        ]
+
+    def test_the_limits_a_scalar_type_fixes_are_the_objects(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Pct_t", "uint8", limits={"min": 0, "max": 100})),
+                "a.ddd.json": component("A", declare("local", "X", typename="Pct_t", init=150)),
+            },
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert "init value 150 is outside the limits [0, 100] of 'X'" in finding.message
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            ("the limits are fixed here, by the type 'Pct_t'", "t.ddd.json#types[0].limits")
+        ]
+
+    def test_derived_limits_are_not_weighed(self, tree: Path) -> None:
+        """A value the storage holds reads inside the range its datatype derives: an object that
+        states no limits, or names a type stating none, has nothing to weigh an init against."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Raw_t", "uint8")),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", init=255, conversion={"factor": 0.03}),
+                    declare("local", "Z", typename="Raw_t", init=255),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_an_enumeration_is_weighed_as_its_value(self, tree: Path) -> None:
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1, "TEST": 3}}
+        bag = self.initialised(tree, "uint8", 3, {"min": 0, "max": 1}, conversion=mode)
+        assert checks(bag) == ["init-outside-limits"]
+        assert "init value 3 (= TEST) is outside the limits [0, 1] of 'X'" in messages(bag)
+
+    def test_a_truth_value_is_spelled_as_written(self, tree: Path) -> None:
+        bag = self.initialised(tree, "boolean", True, {"min": 0, "max": 0})
+        assert "init value true is outside the limits [0, 0] of 'X'" in messages(bag), messages(bag)
+
+    def test_an_object_stating_no_init_has_nothing_to_weigh(self, tree: Path) -> None:
+        """The startup code zeroes it, which the description does not state: nothing is weighed."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", limits={"min": 10, "max": 20})], b=[declare("local", "Y")]
+            ),
+        )
+        assert checks(bag) == []
+
+    def test_the_warning_stops_a_strict_run_and_can_be_relaxed(self, tree: Path) -> None:
+        assert CHECKS["init-outside-limits"].default_severity is Severity.WARNING
+        assert CHECKS["init-outside-limits"].overridable
+        files = two_components(
+            a=[declare("local", "X", init=250, limits={"min": 10, "max": 20})],
+            b=[declare("local", "Y")],
+        )
+        _, strict = run_analysis(tree, files, strict=True)
+        assert [diagnostic.severity for diagnostic in strict] == [Severity.ERROR]
+        _, relaxed = run_analysis(
+            tree, files, severities=("init-outside-limits=ignore",), strict=True
+        )
+        assert checks(relaxed) == []
+
+
 def _named(place: str, name: str) -> dict[str, Any]:
     """A project that passes but for ``name``, written as the name of ``place``."""
     enum = {"kind": "enum", "name": "Mode_e", "enumerators": [{"name": "MODE_OFF", "value": 0}]}

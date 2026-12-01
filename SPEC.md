@@ -482,9 +482,16 @@ Kind specific attributes:
   a literal a compiler refuses rather than silently zeroes. A literal that no `float64`
   holds either, such as `1e-400`, is refused where it is written (`json-syntax`) as `NaN` is,
   because the reader would otherwise take it for the zero it rounds to before this rule saw
-  it; a zero in any spelling is kept. It is
-  compared neither against the limits, which
-  are physical while `init` is raw, nor against the enumerators of an enum conversion.
+  it; a zero in any spelling is kept. It is weighed against the limits through its
+  conversion: a value the storage holds whose reading lies outside the limits the object
+  resolves to - stated by the declaration, by another declaration of the object or by the
+  scalar type it names - is `init-outside-limits`, a warning, since the value can be stored
+  and the limits are the range a calibration tool offers. The reading is weighed as
+  `limits-out-of-range` weighs an end, exactly where it is a whole number and with its
+  tolerance where a conversion computed it, so a reading at a limit is no finding for
+  rounding; limits nobody states are derived from the storage and hold every value it does,
+  and an object stating no `init` states nothing to weigh. It is not compared against the
+  enumerators of an enum conversion.
   On an `axis` the points the `init` states **must** rise strictly, each above the one before
   (`init-invalid`): ASAP2 describes an axis by rising points, and a calibration tool and the
   software's interpolation search them in that order. They are weighed raw, as written, so
@@ -1683,6 +1690,18 @@ Warnings:
   `max` is 4294967296 is one count past its storage. Any other end allows a relative
   tolerance of 1e-9, so a limit spelled exactly at the edge of a floating point range is not
   refused for rounding.
+- `init-outside-limits`: an initial value the storage holds reads, through its conversion,
+  outside the limits the object resolves to: those its declaration states, those another
+  declaration of the object states, or those of the scalar type it names
+  ([section 3.3](#33-data-object-definition)). The value can be stored, so it is no
+  `init-invalid`, but the limits are the range the A2L gives a calibration tool, which then
+  offers no value the object starts at; a warning, so a `--strict` build stops at it, and
+  `-W init-outside-limits=ignore` relaxes it. The reading is weighed as an end is weighed by
+  `limits-out-of-range`: exactly where it is a whole number, an integer under a conversion
+  that computes nothing, and with the relative tolerance where it was computed, so a reading
+  at a limit, `32767` counts of `0.1` against a `max` of `3276.7`, is no finding. A value
+  the storage does not hold is `init-invalid` alone, and limits nobody states hold every
+  value the storage does.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully

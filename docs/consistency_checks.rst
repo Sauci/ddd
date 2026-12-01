@@ -722,6 +722,17 @@ it is either a smell or a decision somebody should have taken consciously.
        ``max`` is 4294967296 is one count past it. Any other end allows a relative tolerance of
        1e-9, so a limit at the edge of a scaled or a floating point range is not refused for
        rounding.
+   * - ``init-outside-limits``
+     - warning
+     - an initial value the storage holds reads, through its conversion, outside the limits
+       the object resolves to: its declaration's own or, named in a note, another
+       declaration's or those of the scalar type it names. The value is stored, but a
+       calibration tool offers none outside the limits, so the object starts where the tool
+       would not set it. The reading is weighed as ``limits-out-of-range`` weighs an end:
+       exactly where it is a whole number, and with the relative tolerance where a conversion
+       computed it, so a reading at a limit is not reported for rounding. A value the storage
+       does not hold is ``init-invalid`` alone. ``-W init-outside-limits=ignore`` relaxes it
+       for a run.
    * - ``section-alignment``
      - warning
      - an object needs stricter alignment than its section guarantees. A warning rather than

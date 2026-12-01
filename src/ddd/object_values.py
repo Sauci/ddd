@@ -98,9 +98,9 @@ class Grid:
     unit: str
     conversion: Conversion
     minimum: float
-    """The resolved physical limits. Shown, never enforced: nothing in the analysis weighs an
-    init against them, and refusing here would leave cells a person wrote by hand that this
-    cannot edit."""
+    """The resolved physical limits. Shown, never enforced: the analysis weighs an init against
+    them only to warn (``init-outside-limits``), the storage holding the value, and refusing here
+    would leave cells a person wrote by hand that this cannot edit."""
 
     maximum: float
     minimum_text: str | None
@@ -800,8 +800,9 @@ def _acceptable(raw: float, datatype: Datatype, name: str) -> None:
     Read from :class:`~ddd.models.common.Datatype`'s own properties, which is where
     ``ddd.analysis``'s own init check reads them: the rule a value is written by and the rule
     it is read back by cannot then drift apart. The object's limits are deliberately not
-    weighed - nothing in the analysis weighs an init against them, and a grid stricter than
-    ``ddd check`` would leave cells a person wrote by hand that it could not edit.
+    weighed - the analysis weighs an init against them only to warn (``init-outside-limits``),
+    the storage holding the value, and a grid stricter than ``ddd check`` would leave cells a
+    person wrote by hand that it could not edit.
 
     One refusal is stricter than the check, and on purpose: a 64 bit integer is refused a whole
     number at or past :data:`EXACT`, which ``ddd check`` takes. The number the page sends there

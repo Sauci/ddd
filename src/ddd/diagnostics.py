@@ -237,6 +237,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "an object needs stricter alignment than its section guarantees"),
         _check("limits-out-of-range", Severity.WARNING,
                "the physical limits exceed what the datatype can represent"),
+        _check("init-outside-limits", Severity.WARNING,
+               "an initial value reads, through its conversion, outside the limits stated for "
+               "its object"),
         _check("elf-mismatch", Severity.WARNING,
                "the image the a2l takes its addresses from holds a variable with another size, "
                "encoding, qualifiers or shape than its description states, or describes it in "

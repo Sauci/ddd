@@ -80,6 +80,7 @@ from ddd.models import (
     is_below,
     is_reserved_identifier,
     physical_range,
+    raw_reading,
     refuse_string_misuse,
     resolve_export,
     spelled_dimensions,
@@ -236,6 +237,90 @@ def _as_written(value: float | int | bool) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return format_number(value)
+
+
+type _InitFault = tuple[list[float | int | bool], Callable[[Any], str], str]
+"""The values of an init wrong in one way, how they are spelled, and what is said of them."""
+
+
+def _init_by_fault(
+    definition: DataObject, values: Sequence[float | int | bool]
+) -> tuple[list[_InitFault], list[float | int | bool]]:
+    """The values of a numeric init sorted by the way each is wrong for its storage, in the
+    order ``init-invalid`` reports them, and the values the storage holds as they are written.
+
+    One reading of what the storage holds, for the check that refuses the rest and for
+    ``init-outside-limits``, which weighs only the values held: a value is wrong in the first
+    way that holds of it, and one finding rather than two.
+    """
+    datatype = definition.storage
+    if datatype is Datatype.BOOLEAN:
+        # Spelled the way it was written, for the reason the integer case below is:
+        # format_number renders 2.0 as "2", so the refusal read as a complaint about a
+        # whole number nobody had written - and 1.0 as "1", the spelling it is refused for.
+        wrong = [value for value in values if not _is_truth_value(value)]
+        return [(wrong, repr, "is not a valid bool")], [
+            value for value in values if _is_truth_value(value)
+        ]
+    faults: list[_InitFault] = [
+        (
+            [value for value in values if isinstance(value, bool)],
+            _as_written,
+            f"is written as a truth value, "
+            f"but '{definition.name}' has the numeric datatype {datatype.value}",
+        )
+    ]
+    # A truth value is weighed no further: it is wrong about the datatype, whatever count it
+    # stands for, and its count is no value the storage holds as written.
+    weighed = [value for value in values if not isinstance(value, bool)]
+    if datatype.is_integer:
+        # format_number renders 2.0 as "2", which would read as a contradiction, so the
+        # value is spelled the way it was written in the file. A fractional value is not
+        # weighed against the range as well: it is wrong about the datatype, not about
+        # what that datatype can reach.
+        faults.append(
+            (
+                [value for value in weighed if isinstance(value, float)],
+                repr,
+                f"is written as a fractional number, "
+                f"but '{definition.name}' has the integer datatype {datatype.value}",
+            )
+        )
+        weighed = [value for value in weighed if not isinstance(value, float)]
+    low, high = datatype.raw_min, datatype.raw_max
+    faults.append(
+        (
+            [value for value in weighed if not low <= value <= high],
+            format_number,
+            f"does not fit into {datatype.value} ({format_number(low)} .. {format_number(high)})",
+        )
+    )
+    # Inside the magnitude the datatype states and past the precision it has, so the range
+    # check above cannot see it: the value the storage would hold is zero, which is not the
+    # value the description states, and the generated c says so out loud - a float32 literal
+    # that rounds to zero is `-Werror=overflow`, the warning set the artefacts page verifies
+    # with.
+    zeroed: list[float | int | bool] = []
+    held: list[float | int | bool] = []
+    for value in weighed:
+        if low <= value <= high:
+            (zeroed if datatype.rounds_to_zero(value) else held).append(value)
+    faults.append(
+        (
+            zeroed,
+            format_number,
+            f"rounds to zero in {datatype.value}, which holds no magnitude that small",
+        )
+    )
+    return faults, held
+
+
+def _beyond(reading: float, limits: Limits) -> bool:
+    """Whether a reading lies outside the limits: exactly where it is a whole number, which
+    nothing computed, and by more than the arithmetic could account for where it is a float."""
+    if isinstance(reading, int):
+        return reading < limits.min or reading > limits.max
+    return is_below(reading, limits.min) or is_above(reading, limits.max)
 
 
 def _conversion_value(definition: DataObject) -> object:
@@ -2753,7 +2838,6 @@ class _Analysis:
         ``1.0F``, and the dictionary as ``true``, a number the description never wrote; and
         ``1.0`` passed on a ``boolean`` where it is refused on a ``uint8``.
         """
-        datatype = definition.storage
         if isinstance(definition.init, str):
             conversion = definition.conversion
             assert conversion is not None  # a structured declaration refuses an init outright
@@ -2768,67 +2852,65 @@ class _Analysis:
             # the shape, in :meth:`_check_string_init`.
             return
         values = definition.scalar_values()
-        if datatype is Datatype.BOOLEAN:
-            # Spelled the way it was written, for the reason the integer case below is:
-            # format_number renders 2.0 as "2", so the refusal read as a complaint about a
-            # whole number nobody had written - and 1.0 as "1", the spelling it is refused for.
-            self._report_init(
-                [value for value in values if not _is_truth_value(value)],
-                values,
-                repr,
-                "is not a valid bool",
-                location,
-            )
+        faults, _ = _init_by_fault(definition, values)
+        for offending, spell, predicate in faults:
+            self._report_init(offending, values, spell, predicate, location)
+
+    def _check_init_within_limits(
+        self, ref: DeclarationRef, limits_reference: DeclarationRef
+    ) -> None:
+        """An init whose reading lies outside the limits the object resolves to: a warning.
+
+        ``init-outside-limits``. The storage holds the value, so it is no ``init-invalid``, and
+        the limits are the range the a2l gives a calibration tool, which then refuses to set the
+        object to what it starts as. They are the limits the object resolves to, whoever states
+        them: the declaration, another declaration of the object, or the scalar type it names.
+        Each value is weighed on its reading, the physical value ``ddd list`` and the hover state
+        beside the raw one, as ``limits-out-of-range`` weighs a limit against an end: a reading
+        that is a whole number, an integer's count under a conversion that computes nothing, is
+        compared exactly, and a computed one with the tolerance the arithmetic needs, so that a
+        reading at a limit is no finding for rounding. Only the values the storage holds are
+        weighed; one it does not is ``init-invalid``'s alone.
+        """
+        definition = ref.definition
+        if definition.init is None:
             return
-        self._report_init(
-            [value for value in values if isinstance(value, bool)],
-            values,
-            _as_written,
-            f"is written as a truth value, "
-            f"but '{definition.name}' has the numeric datatype {datatype.value}",
-            location,
-        )
-        weighed: Sequence[float | int | bool] = values
-        if datatype.is_integer:
-            # format_number renders 2.0 as "2", which would read as a contradiction, so the
-            # value is spelled the way it was written in the file. A fractional value is not
-            # weighed against the range as well: it is wrong about the datatype, not about
-            # what that datatype can reach.
-            self._report_init(
-                [value for value in values if isinstance(value, float)],
-                values,
-                repr,
-                f"is written as a fractional number, "
-                f"but '{definition.name}' has the integer datatype {datatype.value}",
-                location,
+        limits = limits_reference.definition.limits
+        assert limits is not None  # stating limits is what made it the reference
+        conversion = definition.conversion
+        assert conversion is not None  # every plain definition has one once its type resolved
+        values = definition.scalar_values()
+        _, held = _init_by_fault(definition, values)
+        outside = [value for value in held if _beyond(conversion.to_physical(value), limits)]
+
+        def spell(value: float | int | bool) -> str:
+            reading = raw_reading(conversion, value, definition.unit)
+            return _as_written(value) if reading is None else f"{_as_written(value)} (= {reading})"
+
+        notes: list[tuple[str, Location | None]] = []
+        if limits_reference.resolved is not None:
+            # The limits are written where the scalar type the declaration names is declared.
+            named = limits_reference.declaration.definition.declared_type
+            assert named is not None
+            notes.append(
+                (
+                    f"the limits are fixed here, by the type '{named}'",
+                    self._types[named].location("limits"),
+                )
             )
-            weighed = [value for value in values if not isinstance(value, float)]
-        outside = [
-            value for value in weighed if not (datatype.raw_min <= value <= datatype.raw_max)
-        ]
+        elif limits_reference is not ref:
+            notes.append(
+                ("the limits are stated here", limits_reference.location("definition.limits"))
+            )
         self._report_init(
             outside,
             values,
-            format_number,
-            f"does not fit into {datatype.value} "
-            f"({format_number(datatype.raw_min)} .. {format_number(datatype.raw_max)})",
-            location,
-        )
-        # Inside the magnitude the datatype states and past the precision it has, so the
-        # range check above cannot see it: the value the storage would hold is zero, which is
-        # not the value the description states, and the generated c says so out loud - a
-        # float32 literal that rounds to zero is `-Werror=overflow`, the warning set the
-        # artefacts page verifies with.
-        self._report_init(
-            [
-                value
-                for value in weighed
-                if datatype.raw_min <= value <= datatype.raw_max and datatype.rounds_to_zero(value)
-            ],
-            values,
-            format_number,
-            f"rounds to zero in {datatype.value}, which holds no magnitude that small",
-            location,
+            spell,
+            f"is outside the limits [{format_number(limits.min)}, {format_number(limits.max)}] "
+            f"of '{ref.name}', the range a calibration tool offers",
+            ref.location("definition.init"),
+            check="init-outside-limits",
+            notes=notes,
         )
 
     def _report_init(
@@ -2838,8 +2920,12 @@ class _Analysis:
         spell: Callable[[Any], str],
         predicate: str,
         location: Location,
+        *,
+        check: str = "init-invalid",
+        notes: Sequence[tuple[str, Location | None]] = (),
     ) -> None:
-        """One ``init-invalid`` for every init value wrong in the same way.
+        """One finding for every init value wrong in the same way: ``init-invalid``, unless
+        ``check`` names another.
 
         The first value is named as it always was, so that a declaration with one mistake
         reads exactly as it did. Where there are more, the count says how much of the init
@@ -2855,7 +2941,7 @@ class _Analysis:
             others = [text for text in dict.fromkeys(spelled) if text != spelled[0]]
             named = f", the others: {', '.join(others[:_INIT_VALUES_NAMED])}" if others else ""
             tail = f"; {len(spelled)} of the {len(values)} init values are wrong this way{named}"
-        self._bag.add("init-invalid", f"init value {spelled[0]} {predicate}{tail}", location)
+        self._bag.add(check, f"init value {spelled[0]} {predicate}{tail}", location, notes)
 
     def _check_limits(self, definition: DataObject, location: Location) -> None:
         if definition.limits is None:
@@ -3920,6 +4006,8 @@ class _Analysis:
                 self._compare(reference, ref)
             if limits_reference is not None and ref is not limits_reference:
                 self._compare_limits(limits_reference, ref)
+            if limits_reference is not None:
+                self._check_init_within_limits(ref, limits_reference)
 
         self._check_unused(name, producer, self._consumers(name))
 

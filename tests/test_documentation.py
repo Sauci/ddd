@@ -40,8 +40,16 @@ from pydantic import BaseModel, ValidationError
 from conftest import DEMO
 from ddd import __version__
 from ddd import file_names as file_names_module
+from ddd import object_values as object_values_module
 from ddd import type_plans as type_plans_module
-from ddd.analysis import _MAX_LEAVES, _Analysis, _as_written, _is_truth_value
+from ddd.analysis import (
+    _MAX_LEAVES,
+    _Analysis,
+    _as_written,
+    _beyond,
+    _init_by_fault,
+    _is_truth_value,
+)
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -14018,4 +14026,90 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "``1.0`` being a number written as a fraction, which a truth value is not" in truth
         assert "a truth value as json spells one, ``true`` or ``false``" in self.said(
             _as_written.__doc__
+        )
+
+
+class TestEveryHomeOfInitOutsideLimitsSaysIt:
+    """The limits half of 1:M4, pinned by claim in each home: ``init-outside-limits`` weighs an
+    init the storage holds, on its reading, against the limits its object resolves to."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_weighs_an_init_against_the_limits(self) -> None:
+        bullet = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
+        assert "It is weighed against the limits through its conversion" in bullet
+        assert "is `init-outside-limits`, a warning" in bullet
+        assert "by another declaration of the object or by the scalar type it names" in bullet
+        assert "the value can be stored and the limits are the range a calibration tool" in bullet
+        assert "exactly where it is a whole number and with its tolerance where a" in bullet
+        assert "limits nobody states are derived from the storage and hold every value" in bullet
+        assert "an object stating no `init` states nothing to weigh" in bullet
+        assert "It is not compared against the enumerators of an enum conversion" in bullet
+        assert "compared neither against the limits" not in bullet
+
+    def test_spec_4_says_what_the_warning_weighs(self) -> None:
+        entry = self.said(SPEC.split("- `init-outside-limits`:")[1].split("\n- `")[0])
+        assert "reads, through its conversion, outside the limits the object resolves to" in entry
+        assert "those another declaration of the object states, or those of the scalar" in entry
+        assert "so it is no `init-invalid`" in entry
+        assert "a `--strict` build stops at it" in entry
+        assert "`-W init-outside-limits=ignore` relaxes it" in entry
+        assert "exactly where it is a whole number" in entry
+        assert "`32767` counts of `0.1` against a `max` of `3276.7`, is no finding" in entry
+        assert "A value the storage does not hold is `init-invalid` alone" in entry
+        assert "limits nobody states hold every value the storage does" in entry
+
+    def test_the_reference_row_says_what_the_warning_weighs(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``init-outside-limits``")[1].split("\n   * - ")[0]
+        said = self.said(row)
+        assert "reads, through its conversion, outside the limits the object resolves to" in said
+        assert "named in a note, another declaration's or those of the scalar type" in said
+        assert "so the object starts where the tool would not set it" in said
+        assert "exactly where it is a whole number" in said
+        assert "``init-invalid`` alone" in said
+        assert "``-W init-outside-limits=ignore`` relaxes it" in said
+
+    def test_the_readme_row_and_the_registry_say_what_the_warning_weighs(self) -> None:
+        (row,) = [line for line in README.splitlines() if line.startswith("| warning | `init-o")]
+        weighs = "reads, through its conversion, outside the limits stated for its object"
+        assert weighs in row
+        assert weighs in CHECKS["init-outside-limits"].description
+
+    def test_the_variable_page_says_the_two_are_weighed(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "DDD weighs the one against the other through the conversion" in page
+        assert "``-500`` here, is ``init-outside-limits``, a warning" in page
+        assert "since the storage holds it and a calibration tool would not offer it" in page
+
+    def test_the_docstrings_say_what_the_warning_weighs(self) -> None:
+        check = self.said(_Analysis._check_init_within_limits.__doc__)
+        assert "The storage holds the value, so it is no ``init-invalid``" in check
+        assert "the declaration, another declaration of the object, or the scalar type" in check
+        assert "as ``limits-out-of-range`` weighs a limit against an end" in check
+        assert "compared exactly, and a computed one with the tolerance the arithmetic" in check
+        assert "Only the values the storage holds are weighed" in check
+        assert "``init-invalid``, unless ``check`` names another" in self.said(
+            _Analysis._report_init.__doc__
+        )
+        sorting = self.said(_init_by_fault.__doc__)
+        assert "for the check that refuses the rest and for ``init-outside-limits``" in sorting
+        assert "a value is wrong in the first way that holds of it" in sorting
+        assert "exactly where it is a whole number, which nothing computed" in self.said(
+            _beyond.__doc__
+        )
+        tolerance = self.said(is_below.__doc__)
+        assert "and whether the reading of an init lies outside them" in tolerance
+        assert "as it does the reading of an integer's count" in tolerance
+
+    def test_the_grid_says_the_analysis_only_warns(self) -> None:
+        grid = self.said(object_values_module._acceptable.__doc__)
+        assert (
+            "the analysis weighs an init against them only to warn (``init-outside-limits``)"
+            in (grid)
+        )
+        source = flattened(Path(object_values_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "Shown, never enforced: the analysis weighs an init against them only to warn" in (
+            source
         )

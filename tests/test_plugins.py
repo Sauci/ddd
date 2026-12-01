@@ -4780,8 +4780,9 @@ class TestAPluginCheckThatNeedsEveryComponent:
     def test_a_fixed_check_that_needs_every_component_is_held_back_too(self) -> None:
         """Held back by what it concludes from, not by the policy's say over its grade."""
         info = CheckInfo("p/c", Severity.ERROR, "d", overridable=False, needs_every_component=True)
-        alone = SeverityPolicy.from_strings([], standalone=True)
-        assert alone.resolve("p/c", info) is Severity.IGNORE
+        for stated in ([], ["p/c=warning"]):
+            alone = SeverityPolicy.from_strings(stated, standalone=True)
+            assert alone.resolve("p/c", info) is Severity.IGNORE
 
 
 class TestAPluginsFilesAreRecordedUnderItsName:

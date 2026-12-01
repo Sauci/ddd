@@ -601,7 +601,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | error | `type-kind` | a declared type is used where its shape does not fit |
 | error | `type-cycle` | structures nest each other, so neither has a size |
 | error | `enum-conflict` | one enum name, two different sets of enumerators |
-| error | `init-invalid` | an initial value or enumerator does not fit the datatype or the shape |
+| error | `init-invalid` | an initial value or enumerator does not fit the datatype or the shape - `true` on a number and `1.0` on a `boolean` among them - or the points of an axis do not rise |
 | error | `point-counts-unrepresentable` | a table stores its point counts in a datatype that cannot hold them |
 | error | `unknown-reference` | a curve, map or axis refers to an object nobody declares |
 | error | `reference-kind` | a reference points at an object of the wrong kind |

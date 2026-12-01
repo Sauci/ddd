@@ -214,8 +214,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("reference-kind", Severity.ERROR,
                "a reference points at an object of the wrong kind"),
         _check("init-invalid", Severity.ERROR,
-               "an initial value or an enumerator does not fit the datatype or the shape, or "
-               "a string init breaks the rules for one"),
+               "an initial value or an enumerator does not fit the datatype or the shape, the "
+               "points of an axis do not rise, or a string init breaks the rules for one"),
         _check("point-counts-unrepresentable", Severity.ERROR,
                "a table stores its point counts in a datatype that cannot hold them"),
         # Filed by the loader (`ddd.loading`) at each entry of a `plugins` list that a run given

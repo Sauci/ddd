@@ -985,6 +985,177 @@ class TestTheRawEndsOfAnIntegerAreExact:
         assert checks(bag) == []
 
 
+class TestATruthValueAndANumberAreTwoSpellings:
+    """5:M17. A ``boolean`` is written ``true``, ``false``, ``1`` or ``0``, and every other
+    datatype as a number: ``true`` on a ``uint8`` reached the c as ``1U`` and the dictionary as
+    ``true``, and ``1.0`` on a ``boolean`` passed where ``1.0`` on a ``uint8`` is refused."""
+
+    @staticmethod
+    def initialised(tree: Path, datatype: str, init: Any, **definition: Any) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, init=init, **definition)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("datatype", "init"),
+        [("uint8", True), ("float32", True), ("sint16", False), ("float64", False)],
+    )
+    def test_a_truth_value_on_a_number_is_refused(
+        self, tree: Path, datatype: str, init: bool
+    ) -> None:
+        bag = self.initialised(tree, datatype, init)
+        assert checks(bag) == ["init-invalid"]
+        said = "true" if init else "false"
+        assert (
+            f"definition.init: error[init-invalid]: init value {said} is written as a truth "
+            f"value, but 'X' has the numeric datatype {datatype}" in messages(bag)
+        ), messages(bag)
+
+    def test_the_truth_values_of_a_table_are_one_finding(self, tree: Path) -> None:
+        bag = self.initialised(tree, "uint8", [True, 2, False], kind="value_block", dimensions=[3])
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "init value true is written as a truth value, but 'X' has the numeric datatype "
+            "uint8; 2 of the 3 init values are wrong this way, the others: false" in messages(bag)
+        ), messages(bag)
+
+    def test_a_truth_value_beside_a_count_out_of_range_is_two_findings(self, tree: Path) -> None:
+        """One finding per way of being wrong: the spelling of the truth value, and the count the
+        storage cannot reach, each folded on its own."""
+        bag = self.initialised(tree, "uint8", [True, 300], kind="value_block", dimensions=[2])
+        assert checks(bag) == ["init-invalid", "init-invalid"]
+        assert "init value true is written as a truth value" in messages(bag)
+        assert "init value 300 does not fit into uint8 (0 .. 255)\n" in f"{messages(bag)}\n"
+
+    def test_a_truth_value_on_an_enumeration_is_refused(self, tree: Path) -> None:
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": {"MODE_OFF": 0, "MODE_ON": 1}}
+        bag = self.initialised(tree, "uint8", True, conversion=mode)
+        assert checks(bag) == ["init-invalid"]
+        assert "has the numeric datatype uint8" in messages(bag)
+
+    @pytest.mark.parametrize(("init", "said"), [(1.0, "1.0"), (0.0, "0.0"), (-0.0, "-0.0")])
+    def test_a_number_written_with_a_fraction_on_a_boolean_is_refused(
+        self, tree: Path, init: float, said: str
+    ) -> None:
+        bag = self.initialised(tree, "boolean", init)
+        assert checks(bag) == ["init-invalid"]
+        assert f"init value {said} is not a valid bool" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize("init", [True, False, 1, 0])
+    def test_a_boolean_takes_true_false_one_and_zero(self, tree: Path, init: Any) -> None:
+        assert checks(self.initialised(tree, "boolean", init)) == []
+
+    def test_a_number_takes_a_whole_number_or_a_fraction(self, tree: Path) -> None:
+        assert checks(self.initialised(tree, "uint8", 1)) == []
+        assert checks(self.initialised(tree, "float32", 1.0)) == []
+        assert checks(self.initialised(tree, "float32", 1)) == []
+
+
+class TestTheInitOfAnAxisRises:
+    """1:M4. The points an axis's init states rise strictly: ASAP2 describes an axis by rising
+    points, and an axis ``[5, 1, 1]`` or ``[40, 30, 20, 10]`` passed ``--strict``."""
+
+    @staticmethod
+    def axis(
+        tree: Path, init: Any, size: Any = 3, datatype: str = "uint8", **definition: Any
+    ) -> DiagnosticBag:
+        stated = {} if init is None else {"init": init}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "c.ddd.json", "a.ddd.json"),
+                "c.ddd.json": {"constants": [{"name": "POINTS", "value": 3}]},
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local", "Ax", datatype, kind="axis", size=size, **stated, **definition
+                    ),
+                ),
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("init", "said"),
+        [
+            ([5, 1, 1], "[0] is 5 and [1] is 1"),
+            ([40, 30, 20, 10], "[0] is 40 and [1] is 30"),
+            ([1, 1, 2], "[0] is 1 and [1] is 1"),
+            ([0, 2, 1], "[1] is 2 and [2] is 1"),
+        ],
+        ids=["the-trigger", "falling", "standing-still", "falling-at-the-end"],
+    )
+    def test_points_that_do_not_rise_are_refused(
+        self, tree: Path, init: list[int], said: str
+    ) -> None:
+        bag = self.axis(tree, init, size=len(init))
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "a.ddd.json#component.interface[0].definition.init: error[init-invalid]: the points "
+            f"of axis 'Ax' do not rise strictly: {said}" in messages(bag)
+        ), messages(bag)
+
+    def test_a_scalar_filling_two_points_or_more_is_refused(self, tree: Path) -> None:
+        bag = self.axis(tree, 0, size=4)
+        assert checks(bag) == ["init-invalid"]
+        assert "the points of axis 'Ax' do not rise strictly: the init 0 fills all 4 of them" in (
+            messages(bag)
+        )
+
+    def test_the_size_a_constant_names_is_counted(self, tree: Path) -> None:
+        bag = self.axis(tree, 7, size="POINTS")
+        assert "the init 7 fills all 3 of them" in messages(bag), messages(bag)
+
+    def test_a_scalar_filling_one_point_is_kept(self, tree: Path) -> None:
+        assert checks(self.axis(tree, 7, size=1)) == []
+
+    def test_an_axis_stating_no_init_states_no_points(self, tree: Path) -> None:
+        """The startup code zeroes it, as it zeroes every object that states no init."""
+        assert checks(self.axis(tree, None, size=4)) == []
+
+    @pytest.mark.parametrize(
+        ("datatype", "init"),
+        [("uint8", [0, 1, 2]), ("sint8", [-5, 0, 5]), ("float32", [0.0, 0.5, 0.75])],
+    )
+    def test_rising_points_are_kept(self, tree: Path, datatype: str, init: list[Any]) -> None:
+        assert checks(self.axis(tree, init, datatype=datatype)) == []
+
+    def test_a_float_axis_standing_still_is_refused(self, tree: Path) -> None:
+        bag = self.axis(tree, [0.0, 0.5, 0.5], datatype="float32")
+        assert "do not rise strictly: [1] is 0.5 and [2] is 0.5" in messages(bag), messages(bag)
+
+    def test_the_points_are_weighed_raw_as_written(self, tree: Path) -> None:
+        """Under a negative factor rising counts read as falling values: the init is raw, and
+        the software's interpolation searches the counts."""
+        assert checks(self.axis(tree, [0, 10, 20], conversion={"factor": -0.5})) == []
+
+    def test_a_truth_value_among_the_points_is_spelled_as_written(self, tree: Path) -> None:
+        bag = self.axis(tree, [2, True], size=2)
+        assert checks(bag) == ["init-invalid", "init-invalid"]
+        assert "do not rise strictly: [0] is 2 and [1] is true" in messages(bag), messages(bag)
+
+    def test_only_an_axis_is_held_to_rising_points(self, tree: Path) -> None:
+        """A value block, a curve and a map hold values, which go up and down as they please."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Ax", kind="axis", size=3, init=[0, 1, 2]),
+                    declare("local", "C", kind="curve", axis="Ax", init=[3, 2, 1]),
+                    declare("local", "B", kind="value_block", dimensions=[3], init=[3, 2, 1]),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+
 def _named(place: str, name: str) -> dict[str, Any]:
     """A project that passes but for ``name``, written as the name of ``place``."""
     enum = {"kind": "enum", "name": "Mode_e", "enumerators": [{"name": "MODE_OFF", "value": 0}]}

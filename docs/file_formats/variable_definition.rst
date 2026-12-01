@@ -324,7 +324,9 @@ the wrong shape are all errors, each naming what it actually is. So is a magnitu
 point datatype cannot hold from below: ``1e-50`` is inside the range a ``float32`` states and
 past the precision it has, so the object would start at zero rather than at the value written,
 and the generated c says so out loud - a compiler refuses ``1e-50F`` rather than quietly
-zeroing it.
+zeroing it. A truth value and a number are not each other's spelling either: a ``boolean``
+takes ``true``, ``false``, ``1`` or ``0``, and not ``1.0``, and every other datatype takes a
+number, never ``true`` or ``false``.
 
 .. code-block:: text
 
@@ -676,7 +678,10 @@ them. That is what the a2l calls a ``COM_AXIS``, a common axis.
 
 ``size`` is required and gives the number of points. ``input`` optionally names the
 measurement that indexes the axis - the physical quantity the tool should show along it. It has
-to be a measurement, and it has to exist.
+to be a measurement, and it has to exist. The ``init`` states the points lowest first, each
+above the one before, because a calibration tool and the software's interpolation search them
+in that order: points that fall or stand still are ``init-invalid``, and so is a scalar filling
+two points or more. They are raw counts, as every ``init`` is.
 
 .. code-block:: json
 

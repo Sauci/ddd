@@ -415,7 +415,11 @@ datatype's own name is offered beside it as `datatype`, so a platform whose head
 provides these names - AUTOSAR's `Platform_Types.h` spells them exactly like the first
 column - renders them without any mapping. A `boolean` initial value is written as
 `true`/`false` or as `1`/`0`, and is emitted as `1`/`0`, which is a valid initialiser for
-either spelling of the type and requires no header in any C dialect.
+either spelling of the type and requires no header in any C dialect. It is written in no other
+way: `1.0` is a number written with a fraction, which no truth value is, as no integer is
+(`init-invalid`). Every other datatype's initial value is a number, never `true` or `false`
+(`init-invalid`), which the generated C would carry as a count, `1U` or `1.0F`, that the
+description never wrote.
 
 Derived limits are the raw range pushed through the conversion: under the identity they are
 the raw ends themselves, and under a linear conversion each end is converted, the pair
@@ -481,6 +485,12 @@ Kind specific attributes:
   it; a zero in any spelling is kept. It is
   compared neither against the limits, which
   are physical while `init` is raw, nor against the enumerators of an enum conversion.
+  On an `axis` the points the `init` states **must** rise strictly, each above the one before
+  (`init-invalid`): ASAP2 describes an axis by rising points, and a calibration tool and the
+  software's interpolation search them in that order. They are weighed raw, as written, so
+  under a negative `factor` rising points read as falling values; a scalar fills every point
+  with one value, which does not rise once there are two, and an axis stating no `init`
+  states no points to weigh.
   A `string` object ([section 3.4](#34-conversions)) **may** state its `init` as a JSON
   string instead: printable ASCII, code points 0x20 to 0x7E, and shorter than its dimension
   so that the terminating zero fits, else `init-invalid`; the empty string is allowed, an
@@ -1549,9 +1559,11 @@ Errors:
   value pairs are compared, in the textual order of the file, for the list form and the
   mapping form alike, so a reordering conflicts and the free text descriptions do not.
 - `init-invalid`: an initial value or an enumerator does not fit the datatype or the shape,
-  or a non-zero initial value rounds to zero in a floating point datatype, or a string init
-  is not printable ASCII, leaves no room for its terminator, or is written on an object that
-  is not a string.
+  or a `boolean`'s initial value is written other than `true`, `false`, `1` or `0` - `1.0`
+  among them - or another datatype's as `true` or `false`, or a non-zero initial value
+  rounds to zero in a floating point datatype, or the points an axis's initial value states
+  do not rise strictly, or a string init is not printable ASCII, leaves no room for its
+  terminator, or is written on an object that is not a string.
 - `point-counts-unrepresentable`: a table stores its point counts in a datatype that cannot
   hold them - a `boolean` table, or an integer one whose range stops short of a count. Only
   a counted table is checked; a float holds any count a shape can have.

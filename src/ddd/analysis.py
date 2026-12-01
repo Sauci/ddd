@@ -222,6 +222,22 @@ def _describe_limits(definition: DataObject) -> str:
     return f"[{format_number(low)}, {format_number(high)}]"
 
 
+def _is_truth_value(value: float | int | bool) -> bool:
+    """Whether an init value is spelled as a ``boolean`` is: ``true``, ``false``, ``1`` or ``0``.
+
+    A whole number and not a float, ``1.0`` being a number written as a fraction, which a truth
+    value is not, as ``1.0`` on a ``uint8`` is no integer."""
+    return isinstance(value, bool) or (isinstance(value, int) and value in (0, 1))
+
+
+def _as_written(value: float | int | bool) -> str:
+    """An init value spelled as the file wrote it: a truth value as json spells one, ``true`` or
+    ``false``, where :func:`format_number` spells the count it stands for."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return format_number(value)
+
+
 def _conversion_value(definition: DataObject) -> object:
     """What two declarations of one object have to agree on in their conversion.
 
@@ -2730,6 +2746,12 @@ class _Analysis:
         is reached only once the object is built, silencing the constant a dimension names
         silenced this as well - and what an init says is wrong outside the datatype whatever
         the shape turns out to be.
+
+        A truth value and a number are two spellings, each its own datatype's: a ``boolean`` is
+        written ``true``, ``false``, ``1`` or ``0``, and every other datatype as a number. Taken
+        across, ``true`` reached the generated c of a ``uint8`` as ``1U`` and of a ``float32`` as
+        ``1.0F``, and the dictionary as ``true``, a number the description never wrote; and
+        ``1.0`` passed on a ``boolean`` where it is refused on a ``uint8``.
         """
         datatype = definition.storage
         if isinstance(definition.init, str):
@@ -2749,15 +2771,23 @@ class _Analysis:
         if datatype is Datatype.BOOLEAN:
             # Spelled the way it was written, for the reason the integer case below is:
             # format_number renders 2.0 as "2", so the refusal read as a complaint about a
-            # whole number nobody had written.
+            # whole number nobody had written - and 1.0 as "1", the spelling it is refused for.
             self._report_init(
-                [value for value in values if not isinstance(value, bool) and value not in (0, 1)],
+                [value for value in values if not _is_truth_value(value)],
                 values,
                 repr,
                 "is not a valid bool",
                 location,
             )
             return
+        self._report_init(
+            [value for value in values if isinstance(value, bool)],
+            values,
+            _as_written,
+            f"is written as a truth value, "
+            f"but '{definition.name}' has the numeric datatype {datatype.value}",
+            location,
+        )
         weighed: Sequence[float | int | bool] = values
         if datatype.is_integer:
             # format_number renders 2.0 as "2", which would read as a contradiction, so the
@@ -3885,6 +3915,7 @@ class _Analysis:
 
         for ref in refs:
             self._check_init_shape(ref, shape)
+            self._check_axis_points(ref)
             if ref is not reference:
                 self._compare(reference, ref)
             if limits_reference is not None and ref is not limits_reference:
@@ -3994,6 +4025,47 @@ class _Analysis:
         self._bag.add(
             "init-invalid",
             f"'{ref.name}'{described}: {problem}",
+            ref.location("definition.init"),
+        )
+
+    def _check_axis_points(self, ref: DeclarationRef) -> None:
+        """The points an axis's init states rise strictly, each above the one before it.
+
+        ASAP2 describes the axis of a curve or a map by rising points, and a calibration tool
+        and the software's interpolation search them in that order, so points that fall, or
+        that stand still, are an axis the object cannot be as written: ``init-invalid``, as a
+        value the storage cannot hold is. They are weighed raw, as the init writes them and the
+        software reads them; under a negative factor rising counts read as falling values,
+        which is the conversion's doing. A scalar fills every point with one value, which does
+        not rise once there are two, while an axis stating no init states no points to weigh:
+        the startup code zeroes it, as it zeroes every object that states none.
+        """
+        definition = ref.definition
+        init = definition.init
+        if definition.kind is not ObjectKind.AXIS or init is None or isinstance(init, str):
+            return
+        if isinstance(init, tuple):
+            points = definition.scalar_values()
+            fall = next(
+                (at for at in range(1, len(points)) if not points[at - 1] < points[at]), None
+            )
+            if fall is None:
+                return
+            said = (
+                f"[{fall - 1}] is {_as_written(points[fall - 1])} "
+                f"and [{fall}] is {_as_written(points[fall])}"
+            )
+        else:
+            declared = definition.declared_shape
+            # An axis states its size, which its own init is counted against, as its shape is.
+            assert declared is not None
+            (count,) = self._numeric_shape(declared)
+            if count < 2:
+                return
+            said = f"the init {_as_written(init)} fills all {count} of them"
+        self._bag.add(
+            "init-invalid",
+            f"the points of axis '{ref.name}' do not rise strictly: {said}",
             ref.location("definition.init"),
         )
 

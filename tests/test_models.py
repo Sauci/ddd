@@ -584,11 +584,11 @@ class TestInitIsWrittenAsItIsMeant:
         assert dictionary is not None, messages(bag)
         assert checks(bag) == []
 
-    def test_a_json_boolean_on_an_integer_datatype_is_still_read_as_written(
+    def test_a_json_boolean_on_an_integer_datatype_is_read_as_written_and_refused(
         self, tree: Path
     ) -> None:
-        """The deferred JSON-boolean init: ``true`` is a truth value in every mode, so it
-        reaches the analysis as it always did."""
+        """5:M17. ``true`` is a truth value in every mode, so it reaches the analysis as written
+        rather than as the count 1 - and the analysis refuses a truth value on a number."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -597,7 +597,10 @@ class TestInitIsWrittenAsItIsMeant:
             },
         )
         assert dictionary is not None, messages(bag)
-        assert checks(bag) == []
+        (written,) = [entry.init for entry in dictionary.objects]
+        assert written is True
+        assert checks(bag) == ["init-invalid"]
+        assert "init value true is written as a truth value" in messages(bag)
 
 
 class TestContractStrictness:

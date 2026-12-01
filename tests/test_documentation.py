@@ -41,7 +41,7 @@ from conftest import DEMO
 from ddd import __version__
 from ddd import file_names as file_names_module
 from ddd import type_plans as type_plans_module
-from ddd.analysis import _MAX_LEAVES, _Analysis
+from ddd.analysis import _MAX_LEAVES, _Analysis, _as_written, _is_truth_value
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -13947,3 +13947,75 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         tolerance = self.said(is_below.__doc__)
         assert "from disagreeing about which computed values are equal" in tolerance
         assert "computed nothing, and the analysis holds a limit to it exactly" in tolerance
+
+
+class TestEveryHomeOfTheInitRulesSaysThem:
+    """5:M17 and the axis half of 1:M4, pinned by claim in each home: a truth value and a number
+    are two spellings, each its own datatype's, and the points an axis states rise strictly."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_says_how_a_boolean_and_a_number_are_written(self) -> None:
+        paragraph = self.said(SPEC.split("The C column is the ISO spelling")[1].split("\n\n")[0])
+        assert "`1.0` is a number written with a fraction, which no truth value is" in paragraph
+        assert "Every other datatype's initial value is a number, never `true` or `false`" in (
+            paragraph
+        )
+        assert "`1U` or `1.0F`, that the description never wrote" in paragraph
+
+    def test_spec_3_says_the_points_of_an_axis_rise(self) -> None:
+        bullet = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
+        assert "On an `axis` the points the `init` states **must** rise strictly" in bullet
+        assert "ASAP2 describes an axis by rising points" in bullet
+        assert "under a negative `factor` rising points read as falling values" in bullet
+        assert "a scalar fills every point with one value, which does not rise once there" in bullet
+        assert "an axis stating no `init` states no points to weigh" in bullet
+
+    def test_spec_4_lists_both_rules_under_init_invalid(self) -> None:
+        entry = self.said(SPEC.split("- `init-invalid`:")[1].split("\n- `")[0])
+        assert "written other than `true`, `false`, `1` or `0` - `1.0` among them" in entry
+        assert "or another datatype's as `true` or `false`" in entry
+        assert "the points an axis's initial value states do not rise strictly" in entry
+
+    def test_the_reference_row_lists_both_rules(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``init-invalid``")[1].split("\n   * - ")[0]
+        said = self.said(row)
+        assert "anything but ``true``, ``false``, ``1`` or ``0`` for a bool, ``1.0`` among" in said
+        assert "``true`` or ``false`` for any other datatype" in said
+        assert "the points an axis's initialiser states do not rise strictly" in said
+        assert "a scalar filling two points or more among them" in said
+
+    def test_the_readme_row_lists_both_rules(self) -> None:
+        (row,) = [line for line in README.splitlines() if line.startswith("| error | `init-inv")]
+        assert "`true` on a number and `1.0` on a `boolean` among them" in row
+        assert "or the points of an axis do not rise" in row
+
+    def test_the_registry_says_the_points_of_an_axis_rise(self) -> None:
+        assert "the points of an axis do not rise" in CHECKS["init-invalid"].description
+
+    def test_the_variable_page_says_both_rules(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "a ``boolean`` takes ``true``, ``false``, ``1`` or ``0``, and not ``1.0``" in page
+        assert "every other datatype takes a number, never ``true`` or ``false``" in page
+        assert "The ``init`` states the points lowest first, each above the one before" in page
+        assert "points that fall or stand still are ``init-invalid``, and so is a scalar" in page
+        assert "They are raw counts, as every ``init`` is" in page
+
+    def test_the_docstrings_say_both_rules(self) -> None:
+        init = self.said(_Analysis._check_init.__doc__)
+        assert "A truth value and a number are two spellings, each its own datatype's" in init
+        assert "``true`` reached the generated c of a ``uint8`` as ``1U``" in init
+        assert "``1.0`` passed on a ``boolean`` where it is refused on a ``uint8``" in init
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert "ASAP2 describes the axis of a curve or a map by rising points" in axis
+        assert "They are weighed raw" in axis
+        assert "under a negative factor rising counts read as falling values" in axis
+        assert "A scalar fills every point with one value, which does not rise once" in axis
+        assert "an axis stating no init states no points to weigh" in axis
+        truth = self.said(_is_truth_value.__doc__)
+        assert "``1.0`` being a number written as a fraction, which a truth value is not" in truth
+        assert "a truth value as json spells one, ``true`` or ``false``" in self.said(
+            _as_written.__doc__
+        )

@@ -8247,7 +8247,6 @@ class TestAnOutputPathNamingADirectory:
     ) -> None:
         write_tree(tree, self.FILES)
         (tree / "sub").mkdir()
-        monkeypatch.chdir(tree / "sub")
         monkeypatch.chdir(tree)
         arguments = {
             "dump": ["dump", "p.ddd.json", "-o", target],

@@ -2067,20 +2067,20 @@ def _command_dump(args: argparse.Namespace) -> int:
     file, the findings and the exit code staying what they were; see
     :func:`_write_dictionary`.
     """
-    resolved, bag = _analyze(args, stream=sys.stderr)
+    resolved, bag = _analyze(args, on_stderr=True)
     if resolved is None:
         code = _verdict(EXIT_FINDINGS)
-        _report(bag, args.format, stream=sys.stderr)
+        _report(bag, args.format, on_stderr=True)
         return code
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
     if args.output is None:
-        with _reported_on_failure(bag, args.format, sys.stderr):
+        with _reported_on_failure(bag, args.format, on_stderr=True):
             print(_dictionary_text(resolved.dictionary), end="")
             # The findings go to stderr, the dictionary to stdout, and `ddd dump p.ddd.json >
             # log 2>&1` sends both to one file where only stdout is buffered: flushed here, the
             # document is where the reader expects it rather than under the findings about it.
             sys.stdout.flush()
-        _report(bag, args.format, stream=sys.stderr)
+        _report(bag, args.format, on_stderr=True)
     else:
         _write_dictionary(resolved, args.output, bag, args.format)
     return code
@@ -2130,14 +2130,14 @@ def _command_tool_from_elf(args: argparse.Namespace) -> int:
     )
     if bag.has_errors and not args.force:
         code = _verdict(EXIT_FINDINGS)
-        _report(bag, args.format, stream=sys.stderr)
+        _report(bag, args.format, on_stderr=True)
         return code
     text = document_text(description, component)
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
     if args.output is None:
         print(text, end="")
         sys.stdout.flush()
-        _report(bag, args.format, stream=sys.stderr)
+        _report(bag, args.format, on_stderr=True)
     else:
         _write_output(args.output, lambda: text, bag, args.format, resolve_path(args.image))
     return code
@@ -2183,7 +2183,7 @@ def _write_output(
     """
     from ddd.backends import GeneratedFile, describe_write_failure, write
 
-    with _reported_on_failure(bag, output_format, sys.stderr):
+    with _reported_on_failure(bag, output_format, on_stderr=True):
         _refuse_a_directory(path, "-o")
         _refuse_a_source(path, "-o", *sources)
         content = text()
@@ -2192,13 +2192,15 @@ def _write_output(
         except OSError as error:
             raise OSError(describe_write_failure(error, _as_typed(path).as_posix())) from None
     shown = _as_typed(path).as_posix()
+    # On stderr through the writer that gives up one that is `None`, as `_report` writes: the
+    # stdout a `print` would fall back to is the one this command promises empty (9:M13).
     if output_format == "json":
         payload = _diagnostics_payload(bag)
         payload["generated"] = [{"path": shown, "status": result.status.value}]
-        print(json.dumps(payload, indent=2), file=sys.stderr)
+        _to_stderr(f"{json.dumps(payload, indent=2)}\n")
         return
     _report(bag, output_format)
-    print(_written(result.status, shown), file=sys.stderr)
+    _to_stderr(f"{_written(result.status, shown)}\n")
 
 
 def _command_id(args: argparse.Namespace) -> int:
@@ -2637,12 +2639,14 @@ def _command_checks(args: argparse.Namespace) -> int:
 
 
 def _analyze(
-    args: argparse.Namespace, stream: Any = None, *, verify: bool = True
+    args: argparse.Namespace, *, on_stderr: bool = False, verify: bool = True
 ) -> tuple[Resolved | None, DiagnosticBag]:
     """Load and analyse ``args.project`` under the run's policy.
 
-    ``verify`` is left to the caller by ``ddd check --baseline`` alone, which knows the
-    plugins of the run only once the baseline has been read as well.
+    ``on_stderr`` says where a failure's json report goes (:func:`_report`), stdout unless the
+    command's stdout carries something else. ``verify`` is left to the caller by ``ddd check
+    --baseline`` alone, which knows the plugins of the run only once the baseline has been read
+    as well.
     """
     from ddd.analysis import analyze
     from ddd.loading import load_workspace
@@ -2657,7 +2661,7 @@ def _analyze(
     # The load is inside the block too: a plugin's model that raises while a block is validated
     # is a usage error like a hook that raises, and the findings gathered before it are the
     # project's, printed first - in json, as the document the format promises.
-    with _reported_on_failure(bag, args.format, stream):
+    with _reported_on_failure(bag, args.format, on_stderr=on_stderr):
         workspace = load_workspace(
             args.project, bag, run_plugins=not getattr(args, "no_plugins", False)
         )
@@ -2789,30 +2793,43 @@ def _diagnostics_payload(bag: DiagnosticBag) -> dict[str, Any]:
     }
 
 
-def _report(bag: DiagnosticBag, output_format: str, stream: Any = None) -> None:
-    """Print the findings; ``stream`` overrides where the machine readable form goes."""
+def _report(bag: DiagnosticBag, output_format: str, *, on_stderr: bool = False) -> None:
+    """Print the findings: in json on stdout, as the document the format promises, or on stderr
+    where ``on_stderr`` asks for it - ``dump`` and ``tool from-elf``, whose stdout carries what
+    they make; in text on stderr, a line each and the summary.
+
+    What goes to stderr goes through :func:`_to_stderr`, which gives up a stderr that refuses it or
+    that is ``None``. A ``print`` handed a ``None`` stderr writes to stdout, so ``ddd dump p 2>&-``
+    printed its findings after the dictionary, where the dictionary alone may stand (9:M13). A
+    stderr whose reader is gone keeps what it refused, and meets the closed pipe again where
+    :func:`main` flushes it, which then ends the run as its clause for a closed pipe decides.
+    """
     if output_format == "json":
-        print(json.dumps(_diagnostics_payload(bag), indent=2), file=stream)
+        document = json.dumps(_diagnostics_payload(bag), indent=2)
+        if on_stderr:
+            _to_stderr(f"{document}\n")
+        else:
+            print(document)
         return
     # The directory the run started in, not the working directory: a plugin may have moved that
     # since (19:M6).
     root = _started_in()
     for diagnostic in bag.sorted:
-        print(diagnostic.render(root), file=sys.stderr)
+        _to_stderr(f"{diagnostic.render(root)}\n")
     if len(bag):
-        print(bag.summary(), file=sys.stderr)
+        _to_stderr(f"{bag.summary()}\n")
 
 
 @contextlib.contextmanager
 def _reported_on_failure(
-    bag: DiagnosticBag, output_format: str, stream: Any = None
+    bag: DiagnosticBag, output_format: str, *, on_stderr: bool = False
 ) -> Iterator[None]:
     """Print the findings gathered so far if what follows turns into a usage error.
 
     Every command analyses first and produces something second - a rename list, an address
     map read, the artefacts - and ``main`` turns a failure of the second half into one line
     and exit 2. Without this the findings of the first half were gone with it, and the run
-    that failed is exactly the run whose findings the reader needs. ``stream`` is forwarded
+    that failed is exactly the run whose findings the reader needs. ``on_stderr`` is forwarded
     to ``_report`` unchanged, so a caller whose successful report does not go to stdout - only
     ``dump``, today - keeps that promise on the failing path too.
 
@@ -2838,7 +2855,7 @@ def _reported_on_failure(
         # A stdout that fails while the findings are printed must not turn into a second
         # attempt; the original error is what `main` still has to report.
         with contextlib.suppress(OSError, ValueError):
-            _report(bag, output_format, stream)
+            _report(bag, output_format, on_stderr=on_stderr)
         raise
 
 

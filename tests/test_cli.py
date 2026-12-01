@@ -8034,3 +8034,35 @@ class TestAStderrClosedBeforeTheRun:
         monkeypatch.setattr("sys.stderr", None)
         assert main(["check", str(DEMO), "-W", "nosuch=ignore"]) == EXIT_USAGE
         assert capsys.readouterr().out == ""
+
+    @pytest.mark.parametrize("output_format", ["text", "json"])
+    def test_a_dump_to_stdout_carries_the_dictionary_alone(
+        self,
+        output_format: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd dump p 2>&-``: the findings report followed the dictionary onto stdout, in either
+        format, where the specification promises the dictionary alone."""
+        target = tmp_path / "d.json"
+        assert main(["dump", str(INCONSISTENT), "-o", str(target)]) == EXIT_FINDINGS
+        capsys.readouterr()
+        monkeypatch.setattr("sys.stderr", None)
+        assert main(["dump", str(INCONSISTENT), "--format", output_format]) == EXIT_FINDINGS
+        assert capsys.readouterr().out == target.read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("output_format", ["text", "json"])
+    def test_a_dump_into_a_file_leaves_stdout_empty(
+        self,
+        output_format: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """``ddd dump p -o d.json 2>&-``: the report of the file written, and the findings beside
+        it, went to the stdout the specification promises empty."""
+        monkeypatch.setattr("sys.stderr", None)
+        arguments = ["dump", str(INCONSISTENT), "-o", str(tmp_path / "d.json")]
+        assert main([*arguments, "--format", output_format]) == EXIT_FINDINGS
+        assert capsys.readouterr().out == ""

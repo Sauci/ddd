@@ -1140,6 +1140,39 @@ class TestTheInitOfAnAxisRises:
         assert checks(bag) == ["init-invalid", "init-invalid"]
         assert "do not rise strictly: [0] is 2 and [1] is true" in messages(bag), messages(bag)
 
+    def test_the_a2l_states_no_monotony_for_an_axis(self, tree: Path) -> None:
+        """What the rule's homes say: the record of an axis carries no ``MONOTONY``, so the rule
+        is DDD's own and not a reading of what a tool assumes."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Ax", kind="axis", size=3, init=[0, 1, 2]),
+                    declare("local", "C", kind="curve", axis="Ax", init=[3, 2, 1]),
+                ),
+            },
+        )
+        assert dictionary is not None, messages(bag)
+        a2l = next(
+            file.content
+            for file in render_files(dictionary, tree / "gen")
+            if file.path.suffix == ".a2l"
+        )
+        assert "/begin AXIS_PTS Ax " in a2l
+        assert "MONOTONY" not in a2l
+
+    def test_a_text_init_on_an_axis_is_one_finding_and_weighs_no_points(self, tree: Path) -> None:
+        """Only a string object takes text, which no axis is: the one ``init-invalid`` says so,
+        and the points are not weighed, text stating none."""
+        bag = self.axis(tree, "abc")
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "'Ax' is initialised with text, but its conversion is identity; only a string object "
+            "takes a string init" in messages(bag)
+        ), messages(bag)
+
     def test_only_an_axis_is_held_to_rising_points(self, tree: Path) -> None:
         """A value block, a curve and a map hold values, which go up and down as they please."""
         _, bag = run_analysis(

@@ -13990,7 +13990,10 @@ class TestEveryHomeOfTheInitRulesSaysThem:
     def test_spec_3_says_the_points_of_an_axis_rise(self) -> None:
         bullet = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
         assert "On an `axis` the points the `init` states **must** rise strictly" in bullet
-        assert "ASAP2 describes an axis by rising points" in bullet
+        assert "The rule is DDD's own, for the interpolation that searches an axis's" in bullet
+        assert "the A2L DDD writes states no `MONOTONY` for an axis, and the rule claims" in bullet
+        assert "nothing about what a calibration tool assumes without one" in bullet
+        assert "ASAP2 describes" not in bullet
         assert "under a negative `factor` rising points read as falling values" in bullet
         assert "a scalar fills every point with one value, which does not rise once there" in bullet
         assert "an axis stating no `init` states no points to weigh" in bullet
@@ -14022,6 +14025,9 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "a ``boolean`` takes ``true``, ``false``, ``1`` or ``0``, and not ``1.0``" in page
         assert "every other datatype takes a number, never ``true`` or ``false``" in page
         assert "The ``init`` states the points lowest first, each above the one before" in page
+        assert "for the interpolation that searches them in that order - a rule of DDD's" in page
+        assert "the a2l stating no ``MONOTONY`` for an axis" in page
+        assert "because a calibration tool and the software's interpolation search" not in page
         assert "points that fall or stand still are ``init-invalid``, and so is a scalar" in page
         assert "They are raw counts, as every ``init`` is" in page
 
@@ -14031,7 +14037,10 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "``true`` reached the generated c of a ``uint8`` as ``1U``" in init
         assert "``1.0`` passed on a ``boolean`` where it is refused on a ``uint8``" in init
         axis = self.said(_Analysis._check_axis_points.__doc__)
-        assert "ASAP2 describes the axis of a curve or a map by rising points" in axis
+        assert "The rule is DDD's own, for the interpolation that searches an axis's" in axis
+        assert "The a2l DDD writes states no ``MONOTONY`` for an axis, and the rule" in axis
+        assert "claims nothing about what a calibration tool assumes without one" in axis
+        assert "ASAP2 describes" not in axis
         assert "They are weighed raw" in axis
         assert "under a negative factor rising counts read as falling values" in axis
         assert "A scalar fills every point with one value, which does not rise once" in axis

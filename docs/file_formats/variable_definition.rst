@@ -682,9 +682,10 @@ them. That is what the a2l calls a ``COM_AXIS``, a common axis.
 ``size`` is required and gives the number of points. ``input`` optionally names the
 measurement that indexes the axis - the physical quantity the tool should show along it. It has
 to be a measurement, and it has to exist. The ``init`` states the points lowest first, each
-above the one before, because a calibration tool and the software's interpolation search them
-in that order: points that fall or stand still are ``init-invalid``, and so is a scalar filling
-two points or more. They are raw counts, as every ``init`` is.
+above the one before, for the interpolation that searches them in that order - a rule of DDD's
+own, the a2l stating no ``MONOTONY`` for an axis: points that fall or stand still are
+``init-invalid``, and so is a scalar filling two points or more. They are raw counts, as every
+``init`` is.
 
 .. code-block:: json
 

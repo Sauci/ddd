@@ -4138,14 +4138,15 @@ class _Analysis:
     def _check_axis_points(self, ref: DeclarationRef) -> None:
         """The points an axis's init states rise strictly, each above the one before it.
 
-        ASAP2 describes the axis of a curve or a map by rising points, and a calibration tool
-        and the software's interpolation search them in that order, so points that fall, or
-        that stand still, are an axis the object cannot be as written: ``init-invalid``, as a
-        value the storage cannot hold is. They are weighed raw, as the init writes them and the
-        software reads them; under a negative factor rising counts read as falling values,
-        which is the conversion's doing. A scalar fills every point with one value, which does
-        not rise once there are two, while an axis stating no init states no points to weigh:
-        the startup code zeroes it, as it zeroes every object that states none.
+        The rule is DDD's own, for the interpolation that searches an axis's points in rising
+        order, so points that fall, or that stand still, are refused: ``init-invalid``, as a
+        value the storage cannot hold is. The a2l DDD writes states no ``MONOTONY`` for an axis,
+        and the rule claims nothing about what a calibration tool assumes without one. They are
+        weighed raw, as the init writes them and the software reads them; under a negative
+        factor rising counts read as falling values, which is the conversion's doing. A scalar
+        fills every point with one value, which does not rise once there are two, while an axis
+        stating no init states no points to weigh: the startup code zeroes it, as it zeroes every
+        object that states none.
         """
         definition = ref.definition
         init = definition.init

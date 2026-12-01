@@ -496,11 +496,12 @@ Kind specific attributes:
   an object stating no `init` states nothing to weigh. Within that span it is not compared
   against the enumerators themselves: a value no enumerator names is no finding.
   On an `axis` the points the `init` states **must** rise strictly, each above the one before
-  (`init-invalid`): ASAP2 describes an axis by rising points, and a calibration tool and the
-  software's interpolation search them in that order. They are weighed raw, as written, so
-  under a negative `factor` rising points read as falling values; a scalar fills every point
-  with one value, which does not rise once there are two, and an axis stating no `init`
-  states no points to weigh.
+  (`init-invalid`). The rule is DDD's own, for the interpolation that searches an axis's points
+  in rising order: the A2L DDD writes states no `MONOTONY` for an axis, and the rule claims
+  nothing about what a calibration tool assumes without one. They are weighed raw, as
+  written, so under a negative `factor` rising points read as falling values; a scalar fills
+  every point with one value, which does not rise once there are two, and an axis stating no
+  `init` states no points to weigh.
   A `string` object ([section 3.4](#34-conversions)) **may** state its `init` as a JSON
   string instead: printable ASCII, code points 0x20 to 0x7E, and shorter than its dimension
   so that the terminating zero fits, else `init-invalid`; the empty string is allowed, an

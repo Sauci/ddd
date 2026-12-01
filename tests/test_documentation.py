@@ -40,6 +40,7 @@ from pydantic import BaseModel, ValidationError
 from conftest import DEMO
 from ddd import __version__
 from ddd import file_names as file_names_module
+from ddd import type_plans as type_plans_module
 from ddd.analysis import _MAX_LEAVES, _Analysis
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
@@ -57,8 +58,19 @@ from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.loading import FILE_KINDS
-from ddd.models import MAX_ELEMENTS, Component, DataObject, Datatype, ObjectKind, ScalarType
+from ddd.models import (
+    MAX_ELEMENTS,
+    Component,
+    DataObject,
+    Datatype,
+    ObjectKind,
+    ScalarType,
+    definition_problem,
+    type_problem,
+)
+from ddd.models import objects as objects_module
 from ddd.models import reserved as reserved_module
+from ddd.models.conversion import derived_range_is_finite, is_below
 from ddd.models.reserved import external_header_key, names_a_c_library_header
 from ddd.toolbox.findings import FINDINGS
 
@@ -11588,9 +11600,9 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
             (
                 "A key set is asked of the models as the entry would be left, as ``settled_at`` "
                 "asks of a definition: ``ddd.models.type_problem`` validates the entry by its "
-                "``type`` and, for a scalar type, holds the limits its datatype and conversion "
-                "derive finite, as the analysis does, and ``set_key`` refuses what it refuses, "
-                "``invalid``, in the models' words.",
+                "``type`` and, for a scalar type stating no limits, holds the limits its datatype "
+                "and conversion derive finite, as the analysis does, and ``set_key`` refuses what "
+                "it refuses, ``invalid``, in the models' words.",
                 "It is asked of the entry as it stands too, and an answer the change leaves as it "
                 "was refuses nothing: a type the analysis refuses already is planned a change "
                 "leaving that refusal as it was, and one mending it.",
@@ -13859,3 +13871,79 @@ class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:
         source = flattened(Path(file_names_module.__file__ or "").read_text(encoding="utf-8"))
         assert "by the check of a component's and a project's name (``name-collision``)" in source
         assert "of the name of a component and of a project, whose headers and a2l file" in source
+
+
+class TestEveryHomeOfTheLimitsRulesSaysThem:
+    """18:M5 and 8:M8, pinned by claim in each home: a limit is held to an integer's raw end
+    exactly, and limits stated beside a conversion whose derived ones are not finite take it."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_4_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
+        entry = self.said(SPEC.split("- `limits-out-of-range`:")[1].split("\n- `")[0])
+        assert "under the identity computed nothing and is compared exactly" in entry
+        assert "is one count past its storage" in entry
+        assert "Any other end allows a relative tolerance of 1e-9" in entry
+
+    def test_the_reference_row_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``limits-out-of-range``")[1].split("\n   * - ")[0]
+        said = self.said(row)
+        assert "is held to its raw ends exactly, since nothing was computed" in said
+        assert "is one count past it" in said
+        assert "Any other end allows a relative tolerance of 1e-9" in said
+
+    def test_spec_3_takes_the_pair_where_limits_are_stated_beside_it(self) -> None:
+        paragraph = self.said(
+            SPEC.split("Derived limits are the raw range pushed through")[1].split("\n\n")[0]
+        )
+        assert "unless limits are stated in the same place" in paragraph
+        assert "stated ones are what the object resolves to" in paragraph
+        assert "`float64` in `degF`" in paragraph
+        assert "Each place is asked on its own" in paragraph
+        assert "leaves its limits to another states them too" in paragraph
+
+    def test_the_conversions_page_says_both_rules(self) -> None:
+        page = self.said(PAGES["docs/file_formats/conversions.rst"])
+        assert "a ``float64`` under any factor whose magnitude is above 1 has no finite end" in page
+        assert "unless ``limits`` are stated beside it, and those are then what the object" in page
+        assert "The raw ends of an integer datatype under the identity are the exception" in page
+        assert "so a limit is held to them exactly" in page
+
+    def test_the_pages_of_the_fixes_say_where_the_rule_applies(self) -> None:
+        editor = self.said(EDITOR_INTEGRATION)
+        assert "have to stay finite where the declaration states none" in editor
+        assert "under a factor of two into a declaration stating no limits" in editor
+        command_line = self.said(COMMAND_LINE_INTERFACE)
+        assert "under a factor of two where the declaration states no limits" in command_line
+        developer = self.said(PAGES["docs/developer_documentation.rst"])
+        assert "that are not finite on a declaration stating none of its own" in developer
+
+    def test_the_docstrings_say_where_the_rule_applies(self) -> None:
+        declaration = self.said(_Analysis._limits_stay_finite.__doc__)
+        assert "where the declaration states no limits of its own" in declaration
+        assert "a declaration stating them is taken" in declaration
+        assert "A declaration leaving them to another is still asked" in declaration
+        assert "each taken where it states limits of its own" in self.said(
+            _Analysis._refuse_infinite_type_limits.__doc__
+        )
+        assert "where the definition states none" in self.said(definition_problem.__doc__)
+        assert "states its own datatype and conversion and no limits" in self.said(
+            objects_module._refused_by_the_analysis.__doc__
+        )
+        type_entry = self.said(type_problem.__doc__)
+        assert "for a scalar type stating no limits" in type_entry
+        assert "Stated limits are what the type fixes, and are finite" in type_entry
+        assert "unless the place writing it states limits" in self.said(
+            derived_range_is_finite.__doc__
+        )
+        assert "stating no limits, loads and is refused at its conversion" in self.said(
+            type_plans_module.set_key.__doc__
+        )
+
+    def test_the_docstrings_say_an_integers_raw_end_is_held_exactly(self) -> None:
+        assert "so a limit is held to it exactly" in self.said(_Analysis._check_limits_fit.__doc__)
+        tolerance = self.said(is_below.__doc__)
+        assert "from disagreeing about which computed values are equal" in tolerance
+        assert "computed nothing, and the analysis holds a limit to it exactly" in tolerance

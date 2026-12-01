@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -816,6 +816,49 @@ class TestInfiniteDerivedLimits:
         assert dictionary is not None
         assert not dictionary.instances
         assert not dictionary.leaves
+
+    DEGF: ClassVar[dict[str, Any]] = {"factor": 1.8, "offset": 32}
+    STATED: ClassVar[dict[str, Any]] = {"min": -100, "max": 500}
+
+    def test_on_a_scalar_type_that_states_its_limits(self, tree: Path) -> None:
+        """8:M8. Stated limits are what the type fixes, and what every declaration naming it
+        resolves to, so the type and its variable are taken."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type(
+                        "DegF_t", "float64", unit="degF", conversion=self.DEGF, limits=self.STATED
+                    )
+                ),
+                "a.ddd.json": component("A", declare("local", "V", typename="DegF_t")),
+            },
+        )
+        assert checks(bag) == [], messages(bag)
+        assert dictionary is not None
+        (variable,) = dictionary.objects
+        assert variable.limits.as_tuple() == (-100, 500)
+
+    def test_on_a_structure_member_that_states_its_limits(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    struct_type(
+                        "S_t",
+                        value_member("ok", "uint8"),
+                        value_member("big", "float64", conversion=self.DEGF, limits=self.STATED),
+                    ),
+                ),
+                "a.ddd.json": component("A", declare("local", "V", typename="S_t")),
+            },
+        )
+        assert checks(bag) == [], messages(bag)
+        assert dictionary is not None
+        (big,) = [leaf for leaf in dictionary.leaves if leaf.path == "V.big"]
+        assert big.limits.as_tuple() == (-100, 500)
 
 
 class TestNamingAType:

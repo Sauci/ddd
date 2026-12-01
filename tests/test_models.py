@@ -1408,11 +1408,11 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
     """The rules of the analysis that file ``schema`` and ask nothing of the project.
 
     The loader's own checks are not all the file's: the analysis refuses two more things from a
-    definition alone - a datatype and conversion whose derived limits are not finite, and a shape
-    of numbers past the caps - and files them as ``schema`` as well, which no severity turns down
-    and which ``ddd gui`` counts as a file that did not load. ``definition_problem`` says them
-    after the models, in the analysis's own sentence, so that nothing that writes a definition
-    offers one the analysis would then refuse.
+    definition alone - a datatype and conversion whose derived limits are not finite where it
+    states none, and a shape of numbers past the caps - and files them as ``schema`` as well, which
+    no severity turns down and which ``ddd gui`` counts as a file that did not load.
+    ``definition_problem`` says them after the models, in the analysis's own sentence, so that
+    nothing that writes a definition offers one the analysis would then refuse.
     """
 
     WRITTEN: ClassVar[dict[str, Any]] = {
@@ -1423,33 +1423,41 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
         "volatile": False,
     }
 
-    @pytest.mark.parametrize(
-        ("changed", "datatype"),
-        [
-            ({"datatype": "float64", "conversion": {"kind": "linear", "factor": 2}}, "float64"),
-            (
-                {
-                    "datatype": "float64",
-                    "conversion": {"kind": "linear", "factor": 1, "offset": 1e308},
-                },
-                "float64",
-            ),
-            (
-                {
-                    "datatype": "float64",
-                    "conversion": {"kind": "linear", "factor": 1, "offset": -1e308},
-                },
-                "float64",
-            ),
-            ({"datatype": "float32", "conversion": {"kind": "linear", "factor": 1e300}}, "float32"),
-        ],
-    )
+    NOT_FINITE: ClassVar[list[tuple[dict[str, Any], str]]] = [
+        ({"datatype": "float64", "conversion": {"kind": "linear", "factor": 2}}, "float64"),
+        (
+            {
+                "datatype": "float64",
+                "conversion": {"kind": "linear", "factor": 1, "offset": 1e308},
+            },
+            "float64",
+        ),
+        (
+            {
+                "datatype": "float64",
+                "conversion": {"kind": "linear", "factor": 1, "offset": -1e308},
+            },
+            "float64",
+        ),
+        ({"datatype": "float32", "conversion": {"kind": "linear", "factor": 1e300}}, "float32"),
+    ]
+
+    @pytest.mark.parametrize(("changed", "datatype"), NOT_FINITE)
     def test_limits_that_are_not_finite_are_refused(
         self, changed: dict[str, Any], datatype: str
     ) -> None:
         assert definition_problem({**self.WRITTEN, **changed}) == (
             f"the limits derived from '{datatype}' and this conversion are not finite"
         )
+
+    @pytest.mark.parametrize(("changed", "datatype"), NOT_FINITE)
+    def test_stated_limits_take_a_conversion_whose_derived_limits_are_not_finite(
+        self, changed: dict[str, Any], datatype: str
+    ) -> None:
+        """8:M8. Stated limits are what the object resolves to, so nothing infinite reaches an
+        output: the definition that states them is taken, as the analysis takes it."""
+        stated = {**self.WRITTEN, **changed, "limits": {"min": -100, "max": 500}}
+        assert definition_problem(stated) is None, datatype
 
     @pytest.mark.parametrize(
         "changed",
@@ -1476,10 +1484,10 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
             **self.WRITTEN,
             "datatype": "float64",
             "conversion": {"kind": "linear", "factor": 2},
-            "limits": {"min": 10, "max": 1},
+            "a2l": {"format": "8.3"},
         }
-        assert definition_problem(written) == "min (10) is greater than max (1)"
-        assert definition_problem({**written, "limits": {"min": 1, "max": 10}}) == (
+        assert definition_problem(written) == "String should match pattern '^%[0-9]*\\.[0-9]+$'"
+        assert definition_problem({**written, "a2l": {"format": "%8.3"}}) == (
             "the limits derived from 'float64' and this conversion are not finite"
         )
 
@@ -1743,13 +1751,19 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
         assert type_problem(external) == "a header spelling cannot contain whitespace"
 
     def test_a_scalar_whose_derived_limits_are_not_finite_is_refused(self) -> None:
-        """What the analysis files as ``schema`` of the type alone, after the models took it:
-        stated limits or none, as it holds every declaration's datatype and conversion."""
+        """What the analysis files as ``schema`` of the type alone, after the models took it,
+        where the type states no limits, as it holds every declaration's datatype and
+        conversion."""
         doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
         says = "the limits derived from 'float64' and this conversion are not finite"
         assert type_problem(doubled) == says
-        assert type_problem({**doubled, "limits": {"min": 0, "max": 1}}) == says
         assert type_problem({**doubled, "conversion": {"factor": 0.5}}) is None
+
+    def test_a_scalar_that_states_its_limits_is_taken(self) -> None:
+        """8:M8. Stated limits are what the type fixes for every declaration naming it, so its
+        derived ones reach nothing: the type is taken, as the analysis takes it."""
+        doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
+        assert type_problem({**doubled, "limits": {"min": 0, "max": 1}}) is None
 
     def test_the_models_are_asked_first(self) -> None:
         doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}

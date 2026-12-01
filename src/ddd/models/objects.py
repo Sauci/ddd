@@ -1076,8 +1076,9 @@ def definition_problem(
     offered or made: a key written against another - an enumeration beside a float, a string
     beside a unit - is a ``schema`` error, which no severity setting turns down and which stops
     the project being analysed at all. So is what the analysis files as ``schema`` from the
-    definition alone: a datatype and conversion whose derived limits run past the largest float,
-    and a shape of numbers past the caps (:func:`dimensions_problem`, :func:`elements_problem`)
+    definition alone: a datatype and conversion whose derived limits run past the largest float
+    where the definition states none, and a shape of numbers past the caps
+    (:func:`dimensions_problem`, :func:`elements_problem`)
     - which the models take, because they derive no limit and count no element. And so is what
     the type a declaration names asks of it, when that type is a string: exactly one dimension,
     no display format (:func:`string_type_problem`) - which no definition holds, the type being
@@ -1149,10 +1150,10 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     definition and the type it names, or ``None``.
 
     In the order the analysis files them: the limits of a declaration that states its own
-    datatype and conversion, or what the type a declaration names asks of it when that type is
-    a string - either resolves the declaration, and one that is refused is dropped and its shape
-    never weighed - and then the dimensions its shape states and, where it states every one as a
-    number, the elements they come to.
+    datatype and conversion and no limits, or what the type a declaration names asks of it when
+    that type is a string - either resolves the declaration, and one that is refused is dropped
+    and its shape never weighed - and then the dimensions its shape states and, where it states
+    every one as a number, the elements they come to.
 
     What the analysis weighs with more of the project beside it is left out, because neither the
     definition nor its type holds it: a shape naming a constant, the leaves of a structure, the
@@ -1163,6 +1164,7 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     if (
         datatype is not None
         and conversion is not None
+        and definition.limits is None
         and not derived_range_is_finite(conversion, datatype.raw_min, datatype.raw_max)
     ):
         return infinite_limits_message(datatype)

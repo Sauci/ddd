@@ -544,8 +544,9 @@ def scalar_conversion(entry: object) -> Conversion | None:
 def type_problem(entry: Mapping[str, object]) -> str | None:
     """The first thing the project would refuse of a type's entry written like this, in one
     sentence, or ``None`` where it takes it: the model of its ``type`` first, and then, for a
-    scalar type, the rule of the analysis that asks nothing beyond the entry - the limits its
-    datatype and conversion derive held finite, which the models take because they derive none.
+    scalar type stating no limits, the rule of the analysis that asks nothing beyond the entry -
+    the limits its datatype and conversion derive held finite, which the models take because they
+    derive none. Stated limits are what the type fixes, and are finite.
 
     The question a change of a type has to ask of the entry *as it would leave it*, before it is
     planned, as :func:`~ddd.models.objects.definition_problem` is asked of a definition, which
@@ -570,7 +571,9 @@ def type_problem(entry: Mapping[str, object]) -> str | None:
     if not isinstance(accepted, ScalarType):
         return None
     datatype = accepted.datatype
-    if derived_range_is_finite(accepted.conversion, datatype.raw_min, datatype.raw_max):
+    if accepted.limits is not None or derived_range_is_finite(
+        accepted.conversion, datatype.raw_min, datatype.raw_max
+    ):
         return None
     return infinite_limits_message(datatype)
 

@@ -271,12 +271,13 @@ A fix is offered only where every file it writes still loads, as far as the decl
 type it names can say. Some rules hold between keys, and the models say them: an enumeration needs
 an integer datatype, and a string a byte datatype, one dimension, no unit and no limits. Three
 more are the analysis's, and need no more of the project to be asked: the limits a datatype and a
-conversion derive have to stay finite, which a ``float64`` under a factor of two does not; a shape
-written in numbers stays within the caps on its dimensions and elements; and a declaration naming
-a string type states exactly one dimension and no display format, which only the type says. A fix
-that would write a ``float32`` under an enumeration, a unit beside a string, or a ``float64``
-under a factor of two, or take the one dimension out of a declaration naming a string type, would
-leave a file the project refuses - a ``schema`` error, which no severity turns down, after which
+conversion derive have to stay finite where the declaration states none, which a ``float64`` under
+a factor of two does not; a shape written in numbers stays within the caps on its dimensions and
+elements; and a declaration naming a string type states exactly one dimension and no display
+format, which only the type says. A fix that would write a ``float32`` under an enumeration, a
+unit beside a string, or a ``float64`` under a factor of two into a declaration stating no
+limits, or take the one dimension out of a declaration naming a string type, would leave a file
+the project refuses - a ``schema`` error, which no severity turns down, after which
 the project is no longer analysed and every further fix is refused - so it is not offered. A fix
 that reaches several declarations is offered for those that load. What needs more of the project
 than the declaration and its type is not asked: the leaves of an array of structures, the

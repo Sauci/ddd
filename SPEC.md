@@ -421,10 +421,14 @@ Derived limits are the raw range pushed through the conversion: under the identi
 the raw ends themselves, and under a linear conversion each end is converted, the pair
 being swapped into order when `factor` is negative. A pairing of datatype and conversion
 whose derived limits are not finite, the converted raw range overflowing the largest
-finite floating point value, is refused where it is written (`schema`), because no finite
-stated limits could repair a conversion that overflows by itself. `boolean` does not count as an integer
-datatype: an enum conversion refuses it, and so does a `bits` member
-([section 3.7](#37-type-description)).
+finite floating point value, is refused where it is written (`schema`) unless limits are
+stated in the same place: infinite limits are no range the dictionary, the A2L or a
+calibration tool could carry, and stated ones are what the object resolves to, so a
+`float64` in `degF` under `{"factor": 1.8, "offset": 32}` is written with its limits. Each
+place is asked on its own, as whatever writes a definition asks it of that definition alone,
+so a declaration of such an object that leaves its limits to another states them too.
+`boolean` does not count as an integer datatype: an enum conversion refuses it, and so does
+a `bits` member ([section 3.7](#37-type-description)).
 
 Every integer a description states - an initial value, a limit, an enumerator's value, a
 constant, a dimension - fits 64 bits; a larger one is `schema` where it is written, because
@@ -1662,9 +1666,11 @@ Warnings:
   silences both.
 - `unused-output`: an output is read by nobody.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
-  conversion; for an enum that is the span of its enumerators. The comparison allows a
-  relative tolerance of 1e-9 at the range ends, so a limit spelled exactly at the edge of
-  a floating point range is not refused for rounding.
+  conversion; for an enum that is the span of its enumerators. The raw end of an integer
+  datatype under the identity computed nothing and is compared exactly, so a `uint32` whose
+  `max` is 4294967296 is one count past its storage. Any other end allows a relative
+  tolerance of 1e-9, so a limit spelled exactly at the edge of a floating point range is not
+  refused for rounding.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
 - `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully

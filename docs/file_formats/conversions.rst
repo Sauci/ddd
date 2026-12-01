@@ -424,6 +424,12 @@ storage, run through the conversion:
   storage could hold.
 * **string** - the byte range of the datatype, 0 .. 255 for a ``uint8``; nobody may state others.
 
+The derivation can run past the largest float there is: a ``float64`` under any factor whose
+magnitude is above 1 has no finite end. No a2l and no calibration tool can carry such a range,
+so the pair is refused where it is written (``schema``) unless ``limits`` are stated beside it,
+and those are then what the object resolves to: a ``float64`` in degF, under
+``{"factor": 1.8, "offset": 32}``, states its limits.
+
 A derived end holds the physical value of its raw count. A decimal factor has no exact binary
 float, so the multiplication leaves a tail: 255 counts of ``0.03`` multiply out to
 ``7.6499999999999995``, and a calibration tool holding data to the limits it reads would then
@@ -437,7 +443,10 @@ digits would state a number short of the top count. Under the identity the ends 
 ends, so a ``float32`` stops at ``FLT_MAX``, ``3.4028234663852886e+38``. The end is what
 reaches the a2l and the dumped dictionary. Limits **stated** by hand are never rounded; they
 are compared against the derived range with a relative tolerance of 1e-9, so a limit copied
-out of an a2l an earlier version wrote is not reported as off the range.
+out of an a2l an earlier version wrote is not reported as off the range. The raw ends of an
+integer datatype under the identity are the exception: nothing was computed, so a limit is
+held to them exactly, and a ``uint32`` stating a ``max`` of 4294967296 is
+``limits-out-of-range``.
 
 A **negative factor swaps the two ends**, and DDD swaps them back: the conversion of the
 smallest raw value is then the largest physical value, and limits with ``min`` above ``max``

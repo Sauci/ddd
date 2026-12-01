@@ -714,7 +714,11 @@ it is either a smell or a decision somebody should have taken consciously.
    * - ``limits-out-of-range``
      - warning
      - the declared physical limits are wider than what the datatype can represent through the
-       conversion, so part of the declared range is unreachable.
+       conversion, so part of the declared range is unreachable. An integer datatype under the
+       identity is held to its raw ends exactly, since nothing was computed: a ``uint32`` whose
+       ``max`` is 4294967296 is one count past it. Any other end allows a relative tolerance of
+       1e-9, so a limit at the edge of a scaled or a floating point range is not refused for
+       rounding.
    * - ``section-alignment``
      - warning
      - an object needs stricter alignment than its section guarantees. A warning rather than

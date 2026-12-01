@@ -1379,9 +1379,9 @@ That rule includes what the project would say of the declaration once a key is w
 the declaration and the type it names can say it. A rule between keys - an enumeration wants an
 integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
 list of keys, and the analysis files three more ``schema`` findings from the declaration and its
-type: limits derived from a datatype and a conversion that are not finite, a shape of numbers past
-the caps, and, for a declaration naming a string type, anything but one dimension and no display
-format. ``settled_at`` asks all of them, of the definition as the key would leave it
+type: limits derived from a datatype and a conversion that are not finite on a declaration stating
+none of its own, a shape of numbers past the caps, and, for a declaration naming a string type,
+anything but one dimension and no display format. ``settled_at`` asks all of them, of the definition as the key would leave it
 (``ddd.lsp.edits.loading_problem``, over ``ddd.models.definition_problem``, which
 ``ddd.declaration_plans`` asks of a declared object too), told what the project's types fix by
 ``ddd.lsp.edits.type_conversions``; the analysis takes each rule from the models, so that the
@@ -1447,9 +1447,9 @@ does. ``GET /api/types`` lists them, ``GET /api/type`` answers one with its uses
 members, and ``GET /api/type-plan`` previews a change of either kind as ``PlanReply``, which
 the page applies through ``POST /api/edit`` and the undo puts back. A key set is asked of the
 models as the entry would be left, as ``settled_at`` asks of a definition:
-``ddd.models.type_problem`` validates the entry by its ``type`` and, for a scalar type, holds the
-limits its datatype and conversion derive finite, as the analysis does, and ``set_key`` refuses
-what it refuses, ``invalid``, in the models' words. It is asked of the entry as it stands too,
+``ddd.models.type_problem`` validates the entry by its ``type`` and, for a scalar type stating no
+limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
+``set_key`` refuses what it refuses, ``invalid``, in the models' words. It is asked of the entry as it stands too,
 and an answer the change leaves as it was refuses nothing: a type the analysis refuses already
 is planned a change leaving that refusal as it was, and one mending it.
 

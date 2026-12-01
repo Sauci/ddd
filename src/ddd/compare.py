@@ -1389,8 +1389,9 @@ def _compare_object(
     # the derived ends were rounded carries 3276.7000000000003 where a candidate that states
     # the limits its datatype implies writes 3276.7, and an exact comparison called that a
     # narrowing of 3e-13 on every rescaled object of every old delivery. One spelling of the
-    # tolerance keeps this check and ``limits-out-of-range`` agreeing about which two numbers
-    # are the same number.
+    # tolerance keeps this check and ``limits-out-of-range`` agreeing about which two computed
+    # numbers are the same number; that check holds an integer's raw end exactly, the identity
+    # computing nothing.
     narrowed = is_above(new.limits.min, old.limits.min) or is_below(new.limits.max, old.limits.max)
     widened = is_below(new.limits.min, old.limits.min) or is_above(new.limits.max, old.limits.max)
     held = bool(interface) or references is not None or variable_changed

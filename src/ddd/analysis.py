@@ -1718,12 +1718,15 @@ class _Analysis:
 
         The refusal a definition gets - see :meth:`_limits_stay_finite` - at the two places a
         types file writes a datatype and conversion pair: on a scalar type, and on a structure
-        member. A refused type poisons itself, so no variable resolves as it.
+        member, each taken where it states limits of its own, which are what it resolves to. A
+        refused type poisons itself, so no variable resolves as it.
         """
         declared = entry.declared
         if isinstance(declared, ScalarType):
             datatype = declared.datatype
-            if not derived_range_is_finite(declared.conversion, datatype.raw_min, datatype.raw_max):
+            if declared.limits is None and not derived_range_is_finite(
+                declared.conversion, datatype.raw_min, datatype.raw_max
+            ):
                 location = entry.location("conversion")
                 # What the bag made of the finding, rather than what this check's severity is
                 # today: a variable of the type is to say what nobody said, and whether
@@ -1741,7 +1744,9 @@ class _Analysis:
                 continue
             assert member.conversion is not None
             storage = _Storage.of_member(member)
-            if not derived_range_is_finite(member.conversion, storage.raw_min, storage.raw_max):
+            if member.limits is None and not derived_range_is_finite(
+                member.conversion, storage.raw_min, storage.raw_max
+            ):
                 location = entry.location(f"members[{index}].conversion")
                 reported = (
                     self._bag.add("schema", infinite_limits_message(member.datatype), location)
@@ -2531,12 +2536,16 @@ class _Analysis:
         return False
 
     def _limits_stay_finite(self, ref: DeclarationRef) -> bool:
-        """Refuse a datatype and conversion pair whose derived limits are not finite.
+        """Refuse a datatype and conversion pair whose derived limits are not finite, where the
+        declaration states no limits of its own.
 
         ``float64`` under a factor of 1.8 runs past the largest float there is. Limits of
         infinity are not a range the dictionary, the a2l or a calibration tool can carry, so
         the pair is refused where it is written rather than resolved into an object every
-        output would choke on; the declaration is dropped and the run reports the rest.
+        output would choke on; the declaration is dropped and the run reports the rest. Stated
+        limits are what the object resolves to instead, so a declaration stating them is taken:
+        nothing infinite reaches an output, and a ``float64`` in degF can be described. A
+        declaration leaving them to another is still asked, as the models ask a definition alone.
 
         The question needs nothing of the project, so whatever writes a definition asks it first
         (:func:`ddd.models.definition_problem`), with the same predicate and the same sentence.
@@ -2545,7 +2554,9 @@ class _Analysis:
         datatype = definition.datatype
         assert datatype is not None
         assert definition.conversion is not None
-        if derived_range_is_finite(definition.conversion, datatype.raw_min, datatype.raw_max):
+        if definition.limits is not None or derived_range_is_finite(
+            definition.conversion, datatype.raw_min, datatype.raw_max
+        ):
             return True
         # Not routed through _refuse: schema cannot be overridden, so the second finding
         # _refuse writes when a cause is silenced would describe what cannot happen here.
@@ -2833,8 +2844,16 @@ class _Analysis:
         a2l carries a range the calibration tool offers and the storage cannot take. Shaped
         like :meth:`_check_enum_fits`, whose callers vary the bounds the same way, and phrased
         the way they phrase theirs: a member's two bits are not the ``uint8`` they sit in.
+
+        An end that is a whole number is an integer's raw end under the identity, which computed
+        nothing and rounded nothing, so a limit is held to it exactly: a relative tolerance is
+        four counts wide at the top of a ``uint32``, and billions wide at the top of a 64 bit
+        integer. Only an end the conversion computed went through a float, and is weighed with
+        the tolerance the arithmetic needs.
         """
-        if is_below(limits.min, low) or is_above(limits.max, high):
+        below = limits.min < low if isinstance(low, int) else is_below(limits.min, low)
+        above = limits.max > high if isinstance(high, int) else is_above(limits.max, high)
+        if below or above:
             self._bag.add(
                 "limits-out-of-range",
                 f"limits [{format_number(limits.min)}, {format_number(limits.max)}] exceed the "

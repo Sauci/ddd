@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 from typing import Any, Final
 
 import pytest
 
 from conftest import (
+    bits_member,
     checks,
     component,
     declare,
     messages,
     project,
+    render_files,
     run_analysis,
     scalar_type,
     struct_type,
@@ -699,6 +702,66 @@ class TestValueChecks:
         assert dictionary is not None
         assert [entry.name for entry in dictionary.objects] == ["Y"]
 
+    def test_limits_stated_beside_a_conversion_that_overflows_are_taken(self, tree: Path) -> None:
+        """8:M8. A ``float64`` in degF derives limits past the largest float, and stated limits
+        are what the object resolves to: nothing infinite reaches the dictionary or the a2l, so
+        the declaration that states them is taken."""
+        degf = {"factor": 1.8, "offset": 32}
+        dictionary, bag = run_analysis(
+            tree,
+            two_components(
+                a=[
+                    declare(
+                        "local",
+                        "X",
+                        datatype="float64",
+                        unit="degF",
+                        conversion=degf,
+                        limits={"min": -100, "max": 500},
+                    )
+                ],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == [], messages(bag)
+        assert dictionary is not None
+        (resolved,) = [entry for entry in dictionary.objects if entry.name == "X"]
+        assert resolved.limits.as_tuple() == (-100, 500)
+        a2l = next(
+            file.content
+            for file in render_files(dictionary, tree / "gen")
+            if file.path.suffix == ".a2l"
+        )
+        record = a2l.split("/begin MEASUREMENT X ")[1].split("/end MEASUREMENT")[0]
+        assert re.search(r"FLOAT64_IEEE \S+ 0 0 -100 500\n", record), record
+
+    def test_a_declaration_leaving_the_limits_to_another_is_still_refused(self, tree: Path) -> None:
+        """Asked where the pair is written, of that declaration alone, as the models ask it of a
+        definition (``definition_problem``): a reader that leaves its limits to the writer derives
+        them past the largest float, and states the writer's to be taken."""
+        degf = {"factor": 1.8, "offset": 32}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[
+                    declare(
+                        "output",
+                        "X",
+                        datatype="float64",
+                        conversion=degf,
+                        limits={"min": -100, "max": 500},
+                    )
+                ],
+                b=[declare("input", "X", datatype="float64", conversion=degf)],
+            ),
+        )
+        assert checks(bag) == ["schema"]
+        (refused,) = bag
+        assert refused.location is not None
+        assert refused.location.path.name == "b.ddd.json"
+        assert refused.location.pointer == "component.interface[0].definition.conversion"
+        assert "this conversion are not finite" in refused.message
+
     def test_limits_outside_the_datatype_range(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,
@@ -791,6 +854,135 @@ class TestValueChecks:
         )
         assert checks(bag) == ["empty-component"]
         assert next(iter(bag)).severity is Severity.INFO
+
+
+class TestTheRawEndsOfAnIntegerAreExact:
+    """18:M5. Under the identity an integer datatype's derived ends are its raw ends, which
+    nothing computed and nothing rounded, so a stated limit is held to them exactly: the relative
+    tolerance a computed end is weighed with is four counts wide at the top of a ``uint32`` and
+    billions wide at the top of a ``sint64``, and the a2l wrote such a limit as it was stated."""
+
+    @staticmethod
+    def stated(tree: Path, datatype: str, limits: dict[str, Any]) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, limits=limits)], b=[declare("local", "Y")]
+            ),
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("datatype", "limits", "said"),
+        [
+            (
+                "uint32",
+                {"min": 0, "max": 4294967299},
+                "[0, 4294967299] exceed the range [0, 4294967295]",
+            ),
+            (
+                "uint32",
+                {"min": 0, "max": 4294967296},
+                "[0, 4294967296] exceed the range [0, 4294967295]",
+            ),
+            (
+                "sint64",
+                {"min": 0, "max": 9223372041854775807},
+                "[0, 9223372041854775807] exceed the range "
+                "[-9223372036854775808, 9223372036854775807]",
+            ),
+            (
+                "sint32",
+                {"min": -2147483649, "max": 0},
+                "[-2147483649, 0] exceed the range [-2147483648, 2147483647]",
+            ),
+            (
+                "uint64",
+                {"min": 0, "max": 1.8446744073709552e19},
+                "[0, 1.8446744073709552e+19] exceed the range [0, 18446744073709551615]",
+            ),
+        ],
+        ids=[
+            "uint32-four-past",
+            "uint32-one-past",
+            "sint64-5e9-past",
+            "sint32-one-under",
+            "uint64-as-a-float",
+        ],
+    )
+    def test_a_limit_a_count_past_the_raw_end_is_out_of_range(
+        self, tree: Path, datatype: str, limits: dict[str, Any], said: str
+    ) -> None:
+        bag = self.stated(tree, datatype, limits)
+        assert checks(bag) == ["limits-out-of-range"]
+        assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "limits"),
+        [
+            ("uint32", {"min": 0, "max": 4294967295}),
+            ("sint64", {"min": -9223372036854775808, "max": 9223372036854775807}),
+            ("uint64", {"min": 0, "max": 18446744073709551615}),
+            ("uint8", {"min": 0.0, "max": 255.0}),
+        ],
+        ids=["uint32", "sint64", "uint64", "uint8-written-as-floats"],
+    )
+    def test_a_limit_at_the_raw_end_is_on_the_range(
+        self, tree: Path, datatype: str, limits: dict[str, Any]
+    ) -> None:
+        assert checks(self.stated(tree, datatype, limits)) == []
+
+    def test_a_scalar_type_and_a_member_are_held_to_their_raw_ends_as_well(
+        self, tree: Path
+    ) -> None:
+        """The two other places a datatype, a conversion and limits are written side by side: a
+        bitfield's ends are the raw ends of its width."""
+        past = {"min": 0, "max": 4294967299}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type("Wide_t", "uint32", limits=past),
+                    struct_type(
+                        "S_t",
+                        value_member("wide", "uint32", limits=past),
+                        bits_member("low", "uint32", bits=31, limits={"min": 0, "max": 2147483649}),
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", typename="Wide_t"),
+                    declare("local", "S", typename="S_t"),
+                ),
+            },
+        )
+        assert checks(bag) == ["limits-out-of-range"] * 3, messages(bag)
+        rendered = messages(bag)
+        assert "t.ddd.json#types[0].limits: warning[limits-out-of-range]" in rendered
+        assert "t.ddd.json#types[1].members[0].limits: warning[limits-out-of-range]" in rendered
+        assert "t.ddd.json#types[1].members[1].limits: warning[limits-out-of-range]" in rendered
+
+    def test_a_scaled_end_keeps_the_tolerance(self, tree: Path) -> None:
+        """A linear conversion computes its ends through a float, so a limit a hair past the end
+        its arithmetic reached is the same number: ``sint16`` under 0.1 ends at ``3276.7``, and
+        the product it was rounded from, ``3276.7000000000003``, is on the range."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[
+                    declare(
+                        "local",
+                        "X",
+                        "sint16",
+                        conversion={"factor": 0.1},
+                        limits={"min": -3276.8, "max": 3276.7000000000003},
+                    )
+                ],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == []
 
 
 def _named(place: str, name: str) -> dict[str, Any]:

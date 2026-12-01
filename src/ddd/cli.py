@@ -391,12 +391,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             # of ddd or of what it ran, and not a finding of the project, which is what the
             # exit code 1 of a traceback reads as. One line naming the type, so that a caller
             # can tell it from a usage error, and its traceback after it under DDD_TRACEBACK
-            # alone.
+            # alone; a stderr whose reader is gone gives both up (`_say`).
             detail = str(error)
-            print(
-                f"ddd: unexpected {type(error).__name__}" + (f": {detail}" if detail else ""),
-                file=sys.stderr,
-            )
+            _say(f"ddd: unexpected {type(error).__name__}" + (f": {detail}" if detail else ""))
             _print_tracebacks(error)
             return EXIT_USAGE
         finally:
@@ -412,7 +409,8 @@ def _say(line: str) -> None:
     A stderr that refuses the line - its reader gone, as a closed pipe's is - gives it up. Printed
     into a closed pipe, a usage error's line escaped ``main`` as the closed pipe it met, so the
     run ended at 1, the code of findings, though it owes 2; an interrupt's ended there too, though
-    it owes 130. What a refused line leaves of the run is the null device's (:func:`_watching`).
+    it owes 130, and so did the last resort's. What a refused line leaves of the run is the null
+    device's (:func:`_watching`).
     """
     with contextlib.suppress(OSError, ValueError):
         print(line, file=sys.stderr)

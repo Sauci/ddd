@@ -7797,18 +7797,21 @@ class TestTheJsonOfARunThatStoppedEarly:
 class TestALineToAClosedStderr:
     """The line a clause of ``main`` ends a run with goes to stderr, whose reader may be gone: a
     usage error's line then escaped ``main`` as the closed pipe it met, and the run ended at 1, the
-    code of findings, where the pages promise 2; an interrupt's ended there too, not at 130. The
-    line is given up, and the run ends at the code the clause decided: a usage error at 2, and an
-    interrupt at 130, since what stopped it is the user's own stop whatever became of the line
-    saying so."""
+    code of findings, where the pages promise 2; an interrupt's ended there too, not at 130, and so
+    did the last resort's. The line is given up, and the run ends at the code the clause decided:
+    a usage error and the last resort at 2, and an interrupt at 130, since what stopped it is the
+    user's own stop whatever became of the line saying so. The closed pipe, which prints none, is
+    pinned beside them in the clauses' order."""
 
     CLAUSES: ClassVar[dict[str, tuple[BaseException, int]]] = {
         "an interrupt": (KeyboardInterrupt(), EXIT_INTERRUPTED),
+        "a closed pipe": (BrokenPipeError(errno.EPIPE, "Broken pipe"), EXIT_OK),
         "an unknown check": (UnknownCheckError("unknown check 'x'"), EXIT_USAGE),
         "an OSError": (OSError("no disk"), EXIT_USAGE),
         "a ValueError": (ValueError("no value"), EXIT_USAGE),
+        "the last resort": (RuntimeError("boom"), EXIT_USAGE),
     }
-    """Each clause that ends a run with a line of its own, by what reaches it, and its code."""
+    """Each clause of ``main``, in its order, by what reaches it, and the code it ends at."""
 
     @pytest.mark.parametrize("clause", sorted(CLAUSES))
     def test_the_line_is_given_up_and_the_code_stays(
@@ -7830,4 +7833,13 @@ class TestALineToAClosedStderr:
         monkeypatch.setattr("sys.stderr", TestAClosedPipe._Closed())
         arguments = ["check", str(INCONSISTENT), "-W", "nosuch/check=ignore"]
         assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().out == ""
+
+    def test_the_last_resort_s_traceback_is_given_up_with_its_line(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setenv("DDD_TRACEBACK", "1")
+        TestTheLastResort._raising(monkeypatch, RuntimeError("boom"))
+        monkeypatch.setattr("sys.stderr", TestAClosedPipe._Closed())
+        assert main(["schema", "component"]) == EXIT_USAGE
         assert capsys.readouterr().out == ""

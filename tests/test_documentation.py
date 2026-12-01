@@ -13165,19 +13165,20 @@ class TestTheJsonOfARunThatStoppedEarlyIsSaid:
 
 
 class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
-    """The line a usage error or an interrupt ends a run with is given up where standard error's
-    reader has gone, and the run ends at the code that line comes with, 2 or 130 (19:I3, 9:M1): the
-    specification and the command line page say so, and the specification's rule of a closed
-    standard error speaks of the report a run owed there, as the page's does, rather than of any
-    write, which bound an interrupt to 2."""
+    """The line a usage error, an interrupt or the last resort ends a run with is given up where
+    standard error's reader has gone, and the run ends at the code that line comes with, 130 or 2
+    (19:I3, 9:M1, 19:M3): the specification and the command line page say so, and the
+    specification's rule of a closed standard error speaks of the report a run owed there, as the
+    page's does, rather than of any write, which bound an interrupt to 2."""
 
     SAID: ClassVar[dict[str, str]] = {
-        "SPEC.md": "The one line a usage error or an interrupt ends a run with is given up where "
-        "that reader has gone, and the run ends at the code it would have ended at: 130 for the "
-        "interrupt, and 2 for a usage error.",
-        "docs/command_line_interface.rst": "The one line a usage error or an interrupt ends a run "
-        "with is given up where that reader has gone, and the run ends at the code it would have "
-        "ended at: ``130`` for the interrupt, and ``2`` for a usage error.",
+        "SPEC.md": "The one line a usage error, an interrupt or an `Exception` no command reports "
+        "in words ends a run with is given up where that reader has gone, and the run ends at the "
+        "code it would have ended at: 130 for the interrupt, and 2 for the other two.",
+        "docs/command_line_interface.rst": "The one line a usage error, an interrupt or an "
+        "``Exception`` no command reports in words ends a run with is given up where that reader "
+        "has gone, and the run ends at the code it would have ended at: ``130`` for the interrupt, "
+        "and ``2`` for the other two.",
     }
 
     STALE: ClassVar[str] = "by the time the run writes to it is never 0"

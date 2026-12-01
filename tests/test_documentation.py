@@ -41,6 +41,7 @@ from conftest import DEMO
 from ddd import __version__
 from ddd import file_names as file_names_module
 from ddd import object_values as object_values_module
+from ddd import pointers as pointers_module
 from ddd import type_plans as type_plans_module
 from ddd import variable_keys as variable_keys_module
 from ddd.analysis import (
@@ -62,7 +63,7 @@ from ddd.backends.c.model import (
     ObjectView,
 )
 from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
-from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy
+from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy, index_order
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
@@ -10101,6 +10102,24 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
             "rule that a non-zero initial value which its storage rounds to zero is "
             "``init-invalid`` could see it."
         ) in self.FORMATS
+
+
+class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
+    """17:M2: a bracketed run of more digits than an index of a list can need is text in a
+    pointer, to the grammar and to the sort key of a finding alike."""
+
+    def test_the_grammar_of_a_pointer_says_it(self) -> None:
+        source = flattened(Path(pointers_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "A bracketed run of more digits is no index, and the grammar reads it as text" in (
+            source
+        )
+
+    def test_the_sort_key_of_a_finding_says_it(self) -> None:
+        ordered = flattened(index_order.__doc__ or "")
+        assert (
+            "Nor is a bracketed run of more digits than an index can need "
+            "(:data:`~ddd.pointers.INDEX_DIGITS`) one: it is text"
+        ) in ordered
 
 
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:

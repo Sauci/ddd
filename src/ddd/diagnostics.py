@@ -10,6 +10,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, Self
 
+from ddd.pointers import INDEX_DIGITS
+
 
 class Severity(StrEnum):
     """How a finding is reported."""
@@ -411,10 +413,16 @@ def index_order(text: str) -> tuple[tuple[bool, int | str], ...]:
     would not and the sort would raise instead of listing anything. Whether a part is an
     index comes from its position in the split, not from what it looks like: a key can look
     like a number and still not be one - ``str.isdigit`` is true of superscripts and other
-    Unicode digits that ``int`` refuses.
+    Unicode digits that ``int`` refuses. Nor is a bracketed run of more digits than an index can
+    need (:data:`~ddd.pointers.INDEX_DIGITS`) one: it is text, as the grammar of a pointer reads
+    it, and never reaches ``int``, which refuses a run of more than 4,300 digits.
     """
-    parts = re.split(r"\[(\d+)\]", text)
+    parts = _INDEX.split(text)
     return tuple((False, int(p)) if i % 2 else (True, p) for i, p in enumerate(parts) if p)
+
+
+_INDEX: Final = re.compile(rf"\[(\d{{1,{INDEX_DIGITS}}})\]")
+"""An index as a pointer spells one, its digits the group: ``[2]``."""
 
 
 @dataclass(frozen=True, slots=True, order=True)

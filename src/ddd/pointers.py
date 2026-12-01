@@ -10,9 +10,20 @@ either pulling the other in.
 from __future__ import annotations
 
 import re
+import sys
 from typing import Final
 
-_SEGMENT: Final = re.compile(r"\[(\d+)\]|([^.\[\]]+)")
+INDEX_DIGITS: Final = len(str(sys.maxsize))
+"""The most digits an index of a list can need: no list holds more than ``sys.maxsize`` elements -
+nineteen digits on a 64-bit python.
+
+A bracketed run of more digits is no index, and the grammar reads it as text: read as one, it went
+to ``int()``, which refuses a run of more than 4,300 digits with advice to raise python's limit, and
+a key spelling such a run - an unknown key the loader reports at its own pointer - ended
+``ddd check`` there and left a file the editor opened unpublished. The sort key of a finding's
+pointer reads an index by the same bound (:func:`ddd.diagnostics.index_order`)."""
+
+_SEGMENT: Final = re.compile(rf"\[(\d{{1,{INDEX_DIGITS}}})\]|([^.\[\]]+)")
 
 
 def segments(pointer: str) -> list[str | int]:

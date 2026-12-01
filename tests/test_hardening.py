@@ -9,6 +9,7 @@ rather than by module, because that is what a regression here would cost.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from ddd.cli import EXIT_FINDINGS, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, index_order
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace, resolve_path
+from ddd.lsp.diagnostics import group_findings
 from ddd.models import Datatype
 from ddd.models.reserved import C11_HEADER_NAMES
 
@@ -1095,6 +1097,46 @@ class TestInputTheToolMustSurvive:
         assert "Traceback" not in captured.err
         assert "Traceback" not in captured.out
 
+    LONG_KEY = "x[" + "1" * 4301 + "]"
+    """A key holding a bracketed run of more digits than ``int()`` reads, 4,300 by default."""
+
+    @pytest.mark.parametrize("report", [[], ["--format", "json"]], ids=["text", "json"])
+    def test_a_key_holding_a_long_bracketed_number_is_an_ordinary_finding(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], report: list[str]
+    ) -> None:
+        """17:M2. The pointer of the key read the bracketed run as an index, and sorting the
+        findings by it handed the run to ``int()``, whose refusal - advice to raise python's own
+        limit - ended the run as a usage error, exit 2 with nothing on stdout. A run longer than
+        any index is text, and the key is the unknown key it is."""
+        document = {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}
+        write_tree(tree, {"a.ddd.json": document})
+        code = main(["check", str(tree / "a.ddd.json"), "--standalone", *report])
+        captured = capsys.readouterr()
+        assert code == EXIT_FINDINGS
+        assert "set_int_max_str_digits" not in captured.err + captured.out
+        if report:
+            (found,) = json.loads(captured.out)["diagnostics"]
+            assert (found["check"], found["location"]["pointer"]) == (
+                "schema",
+                f"component.{self.LONG_KEY}",
+            )
+        else:
+            assert (
+                f"#component.{self.LONG_KEY}: error[schema]: Extra inputs are not permitted"
+            ) in captured.err
+
+    def test_the_editor_files_a_finding_at_such_a_key(self, tree: Path) -> None:
+        """``ddd lsp`` sorts a run's findings onto their files by the same key, and the file it
+        opened went unpublished, the server reporting a defect of its own."""
+        write_tree(
+            tree, {"a.ddd.json": {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}}
+        )
+        bag = DiagnosticBag()
+        assert load_workspace(tree / "a.ddd.json", bag) is None
+        grouped: dict[Path, list[Diagnostic]] = {}
+        group_findings(bag, tree / "a.ddd.json", grouped)
+        assert [found.check for found in grouped[resolve_path(tree / "a.ddd.json")]] == ["schema"]
+
     @pytest.mark.parametrize(
         "condition",
         [
@@ -1657,6 +1699,15 @@ class TestDiagnosticPlumbing:
 
     def test_a_pointer_index_sorts_as_a_number(self) -> None:
         assert index_order("a[10].b") > index_order("a[2].b")
+
+    def test_a_bracketed_run_longer_than_any_index_sorts_as_text(self) -> None:
+        """17:M2. As many digits as an index of a list can have - as ``sys.maxsize`` has - is an
+        index; one more is text, and so is a run ``int()`` would refuse to read at all."""
+        bound = len(str(sys.maxsize))
+        longest = "9" * bound
+        assert index_order(f"a[{longest}]") == ((True, "a"), (False, int(longest)))
+        for text in (f"a[{longest}9]", "x[" + "1" * 4301 + "]"):
+            assert index_order(text) == ((True, text),)
 
     def test_a_key_that_looks_numeric_still_sorts_as_text(self) -> None:
         """``str.isdigit`` is true of a superscript two, which ``int`` refuses; whether a

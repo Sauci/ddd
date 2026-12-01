@@ -244,6 +244,21 @@ line could not be read, or is not what it should be, may also name the file in f
 absolute path, beside the spelling typed or in place of it. ``ddd lsp`` reads a relative ``-b``
 against each workspace folder instead (see :doc:`editor_integration`).
 
+A path option given the empty string, ``-o ""`` for one, names no path and is refused by the
+parser, a usage error and exit 2, before anything runs: ``Path("")`` is the working directory,
+which the empty spelling of an unset variable would otherwise have made the place the files are
+written. An output path that names a directory that is there, ``dump -o sub``, ``-o ..`` or
+``-o .``, is refused in the tool's own words, ``-o names a directory``, by ``ddd dump``,
+``ddd build-info``, ``ddd schema``, ``ddd compare --renames`` and ``ddd generate --dictionary``.
+``ddd gui`` refuses, before it binds anything, a ``-b`` naming no directory, a ``-b`` naming a
+file and a project path naming no file, each with the path as it was typed, spelled with forward
+slashes, as it refuses a ``--host`` it cannot serve; a build directory the first configure has
+not made yet is left out of the command. A ``--renames`` file is written as ``ddd dump -o``
+writes a dictionary: its directory is made, it is staged beside its target and renamed onto it,
+and it is left alone when it would not change. A ``ddd check --baseline`` run whose project
+could not be opened holds no ``-W`` naming a plugin's check to anything, there being no plugin
+loaded to register one.
+
 The commands
 ------------
 

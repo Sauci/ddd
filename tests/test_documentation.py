@@ -10796,6 +10796,19 @@ def test_the_command_line_page_says_which_hosts_ddd_gui_takes() -> None:
     )
 
 
+def test_the_pages_say_what_the_options_refuse_and_how_a_renames_file_is_written() -> None:
+    """9:M9, 9:M10, 19:M13 and R106: the empty path, a directory as ``-o``, ``ddd gui``'s three
+    refusals, the staged ``--renames`` file and the overrides of a baseline run whose project
+    was not read."""
+    for text, tick in ((flattened(SPEC), "`"), (flattened(COMMAND_LINE_INTERFACE), "``")):
+        assert "names no path and is refused by the parser" in text
+        assert f"is refused in the tool's own words, {tick}-o names a directory{tick}" in text
+        assert f"a {tick}-b{tick} naming no directory, a {tick}-b{tick} naming a file" in text
+        assert "a build directory the first configure has not made yet is left out" in text
+        assert "its directory is made, it is staged beside its target and renamed" in text
+        assert "whose project could not be opened" in text
+
+
 class TestAMultiFileEditIsPreviewed:
     """10:I11. An edit reaching two files or more is sent marked for confirmation to a client that
     announced both capabilities, so the reader sees it first and may leave a file out, which

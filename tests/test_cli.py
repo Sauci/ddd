@@ -3076,8 +3076,8 @@ class TestFindingsSurviveAFailedStep:
         captured = capsys.readouterr()
         assert code == EXIT_USAGE
         assert "info[missing-id]" in captured.err
-        assert "cannot write the --renames file" in captured.err
-        assert captured.err.index("missing-id") < captured.err.index("--renames file")
+        assert "--renames names a directory" in captured.err
+        assert captured.err.index("missing-id") < captured.err.index("--renames names")
 
     def test_a_template_that_fails_to_render(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -3171,7 +3171,7 @@ class TestFindingsSurviveAFailedStep:
         assert code == EXIT_USAGE
         payload = json.loads(captured.out)
         assert [entry["check"] for entry in payload["diagnostics"]] == ["missing-id"]
-        assert "cannot write the --renames file" in captured.err
+        assert "--renames names a directory" in captured.err
 
     def test_a_run_that_would_write_nothing(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -3572,11 +3572,11 @@ class TestDumpToAFile:
     def test_a_target_that_cannot_be_written_is_a_usage_error_after_the_findings(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A directory standing where the file goes is the caller's mistake: one line and
+        """A file standing where the directory goes is the caller's mistake: one line and
         exit 2, after the findings of the run - which is the run whose findings are needed."""
         write_tree(tree, self.CLEAN)
-        target = tree / "dictionary.json"
-        target.mkdir()
+        (tree / "afile").write_text("", encoding="utf-8")
+        target = tree / "afile" / "dictionary.json"
         assert main(["dump", str(tree / "project.ddd.json"), "-o", str(target)]) == EXIT_USAGE
         err = capsys.readouterr().err
         assert "info[missing-id]" in err
@@ -3589,8 +3589,8 @@ class TestDumpToAFile:
         """The findings reported ahead of the usage error go to stderr, as every report of
         ``dump`` does: stdout belongs to the dictionary, and there is none to print."""
         write_tree(tree, self.CLEAN)
-        target = tree / "dictionary.json"
-        target.mkdir()
+        (tree / "afile").write_text("", encoding="utf-8")
+        target = tree / "afile" / "dictionary.json"
         arguments = ["dump", str(tree / "project.ddd.json"), "-o", str(target), "--format", "json"]
         assert main(arguments) == EXIT_USAGE
         captured = capsys.readouterr()
@@ -3673,10 +3673,14 @@ class TestGenerateTheDictionary:
         artefact never appears without the dictionary asked for beside it."""
         output = tmp_path / "gen"
         files = {
-            "dictionary": output / "DemoDevice.dictionary.json",
+            "dictionary": output / "blocker" / "DemoDevice.dictionary.json",
             "a2l": output / "DemoDevice.a2l",
         }
-        files[blocked].mkdir(parents=True)
+        if blocked == "dictionary":
+            output.mkdir()
+            output.joinpath("blocker").write_text("", encoding="utf-8")
+        else:
+            files[blocked].mkdir(parents=True)
         assert main(self.a2l(output, files["dictionary"])) == EXIT_USAGE
         assert f"cannot write '{files[blocked].as_posix()}'" in capsys.readouterr().err
         assert not any(path.exists() for name, path in files.items() if name != blocked)
@@ -3771,13 +3775,13 @@ class TestWhatAFailedReadOrWriteSays:
         target = tmp_path / "adir"
         target.mkdir()
         assert main(["schema", "component", "-o", str(target)]) == EXIT_USAGE
-        assert f"cannot write '{target.as_posix()}'" in capsys.readouterr().err
+        assert f"-o names a directory, '{target.as_posix()}'" in capsys.readouterr().err
 
     def test_a_build_record_that_cannot_be_written_names_the_file(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        target = tmp_path / "adir"
-        target.mkdir()
+        (tmp_path / "afile").write_text("", encoding="utf-8")
+        target = tmp_path / "afile" / "record.json"
         assert main(["build-info", str(DEMO), "-o", str(target)]) == EXIT_USAGE
         assert f"cannot write '{target.as_posix()}'" in capsys.readouterr().err
 
@@ -4450,10 +4454,10 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
     def test_dump_names_an_output_it_cannot_write(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        (tree / "adir").mkdir()
-        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "adir"]
+        (tree / "afile").write_text("", encoding="utf-8")
+        arguments = ["dump", "p.ddd.json", "-W", "missing-id=ignore", "-o", "afile/d.json"]
         assert main(arguments) == EXIT_USAGE
-        assert "ddd: cannot write 'adir': " in capsys.readouterr().err
+        assert "ddd: cannot write 'afile/d.json': " in capsys.readouterr().err
 
     def test_build_info_names_its_record(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert main(["build-info", "p.ddd.json", "-o", "record.json"]) == EXIT_OK
@@ -4468,9 +4472,9 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
     def test_build_info_names_a_record_it_cannot_write(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        (tree / "adir").mkdir()
-        assert main(["build-info", "p.ddd.json", "-o", "adir"]) == EXIT_USAGE
-        assert "ddd: cannot write 'adir': " in capsys.readouterr().err
+        (tree / "afile").write_text("", encoding="utf-8")
+        assert main(["build-info", "p.ddd.json", "-o", "afile/r.json"]) == EXIT_USAGE
+        assert "ddd: cannot write 'afile/r.json': " in capsys.readouterr().err
 
     def test_schema_names_its_file(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert main(["schema", "component", "-o", "s.json"]) == EXIT_OK
@@ -4485,9 +4489,9 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
     def test_schema_names_a_file_it_cannot_write(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        (tree / "adir").mkdir()
-        assert main(["schema", "component", "-o", "adir"]) == EXIT_USAGE
-        assert "ddd: cannot write 'adir': " in capsys.readouterr().err
+        (tree / "afile").write_text("", encoding="utf-8")
+        assert main(["schema", "component", "-o", "afile/s.json"]) == EXIT_USAGE
+        assert "ddd: cannot write 'afile/s.json': " in capsys.readouterr().err
 
     def test_id_names_a_file_it_skipped(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -4510,10 +4514,10 @@ class TestWhatIsPrintedSpellsAPathAsTyped:
     def test_compare_names_a_renames_file_it_cannot_write(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        (tree / "renames").mkdir()
-        arguments = ["compare", "p.ddd.json", "p.ddd.json", "--renames", "renames"]
+        (tree / "renames").write_text("", encoding="utf-8")
+        arguments = ["compare", "p.ddd.json", "p.ddd.json", "--renames", "renames/r.json"]
         assert main([*arguments, "-W", "missing-id=ignore"]) == EXIT_USAGE
-        assert "cannot write the --renames file 'renames': " in capsys.readouterr().err
+        assert "cannot write the --renames file 'renames/r.json': " in capsys.readouterr().err
 
     def test_compare_names_a_renames_file_that_is_a_source(
         self, capsys: pytest.CaptureFixture[str]
@@ -5788,10 +5792,15 @@ class TestGui:
         monkeypatch.setattr("ddd.gui.server.run", run)
         return seen
 
-    def test_the_options_reach_the_server(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_the_options_reach_the_server(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The project and the build directories made absolute against the directory the
         command started in, before the server runs any plugin of the project, which may change
         the working directory (19:M6)."""
+        (tmp_path / "build").mkdir()
+        (tmp_path / "p.ddd.json").write_text("{}", encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
         seen = self.recorder(monkeypatch)
         arguments = [
             "gui",
@@ -5806,8 +5815,8 @@ class TestGui:
         ]
         assert main(arguments) == EXIT_OK
         assert seen == {
-            "project": Path.cwd() / "p.ddd.json",
-            "build_directories": [Path.cwd() / "build"],
+            "project": tmp_path / "p.ddd.json",
+            "build_directories": [tmp_path / "build"],
             "port": 8123,
             "host": "0.0.0.0",
             "open_browser": False,
@@ -8066,3 +8075,247 @@ class TestAStderrClosedBeforeTheRun:
         arguments = ["dump", str(INCONSISTENT), "-o", str(tmp_path / "d.json")]
         assert main([*arguments, "--format", output_format]) == EXIT_FINDINGS
         assert capsys.readouterr().out == ""
+
+
+class TestTheRenamesFileIsWrittenLikeEveryOther:
+    """``compare --renames`` goes through the writer ``dump -o`` and ``build-info -o`` use: its
+    directory is made, the file staged and left alone when it would not change (9:M9)."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    def run(self, tree: Path, target: str) -> int:
+        write_tree(tree, self.FILES)
+        arguments = ["compare", str(tree / "p.ddd.json"), str(tree / "p.ddd.json")]
+        return main([*arguments, "--renames", target, "-W", "missing-id=ignore"])
+
+    def test_the_directory_it_goes_in_is_made(self, tree: Path) -> None:
+        target = tree / "nosub" / "deeper" / "r.json"
+        assert self.run(tree, str(target)) == EXIT_OK
+        assert target.read_text(encoding="utf-8") == "[]\n"
+
+    def test_it_is_written_by_the_staged_writer(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from ddd import backends
+
+        seen: list[list[GeneratedFile]] = []
+        real = backends.write
+
+        def spy(files: Any, **keywords: Any) -> Any:
+            files = list(files)
+            seen.append(files)
+            return real(files, **keywords)
+
+        monkeypatch.setattr(backends, "write", spy)
+        target = tree / "r.json"
+        assert self.run(tree, str(target)) == EXIT_OK
+        assert [[file.path for file in files] for files in seen] == [[target]]
+        assert not list(tree.glob(f"*{STAGING_SUFFIX}"))
+
+    def test_an_unchanged_file_keeps_its_mtime(self, tree: Path) -> None:
+        target = tree / "r.json"
+        assert self.run(tree, str(target)) == EXIT_OK
+        os.utime(target, ns=(1_000_000_000, 1_000_000_000))
+        assert self.run(tree, str(target)) == EXIT_OK
+        assert target.stat().st_mtime_ns == 1_000_000_000
+
+    def test_a_target_that_is_a_directory_is_refused_in_the_tools_words(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "blocked").mkdir()
+        assert self.run(tree, str(tree / "blocked")) == EXIT_USAGE
+        assert f"--renames names a directory, '{(tree / 'blocked').as_posix()}'" in (
+            capsys.readouterr().err
+        )
+
+    def test_a_target_that_cannot_be_written_is_named(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tree / "afile").write_text("", encoding="utf-8")
+        target = tree / "afile" / "r.json"
+        assert self.run(tree, str(target)) == EXIT_USAGE
+        assert f"cannot write the --renames file '{target.as_posix()}': " in (
+            capsys.readouterr().err
+        )
+
+
+class TestOverridesWithABaselineWhenTheRootWasNotRead:
+    """``check --baseline`` holds a ``-W`` naming a plugin's check to nothing when the project
+    could not be opened: what the run has to say is that, and no plugin ran to register
+    anything (9:M10)."""
+
+    def test_a_project_that_is_not_there_is_not_blamed_for_the_command_line(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "b.ddd.json": project("B", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        arguments = ["check", str(tree / "nosuch.ddd.json"), "-W", "tag/typo=ignore"]
+        assert main(arguments) == EXIT_FINDINGS
+        alone = capsys.readouterr().err
+        assert main([*arguments, "--baseline", str(tree / "b.ddd.json")]) == EXIT_FINDINGS
+        with_baseline = capsys.readouterr().err
+        assert with_baseline == alone
+        assert "no loaded plugin registers it" not in with_baseline
+
+    def test_a_project_read_with_errors_still_holds_them_to_what_loaded(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "b.ddd.json": project("B", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+                "bad.ddd.json": project("Bad", "one.ddd.json", "two.ddd.json"),
+                "one.ddd.json": component("First", declare("output", "Y")),
+                "two.ddd.json": component("Second", declare("output", "Y")),
+            },
+        )
+        arguments = ["check", str(tree / "bad.ddd.json"), "-W", "tag/typo=ignore"]
+        arguments += ["--baseline", str(tree / "b.ddd.json")]
+        assert main(arguments) == EXIT_USAGE
+        assert "unknown check 'tag/typo': no loaded plugin registers it" in capsys.readouterr().err
+
+
+class TestAnOutputPathNamingNothing:
+    """``-o ""`` is ``Path("")``, which is the working directory: ``generate`` wrote into it and
+    exited 0 where ``dump`` refused (19:M13). Refused for every path option, at parse."""
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ["generate", "c", "p.ddd.json", "-o", "", "-t", "t"],
+            ["dump", "p.ddd.json", "-o", ""],
+            ["schema", "component", "-o", ""],
+            ["compare", "p.ddd.json", "p.ddd.json", "--renames", ""],
+            ["build-info", "p.ddd.json", "-o", ""],
+            ["gui", "-b", ""],
+            ["check", ""],
+        ],
+        ids=["generate", "dump", "schema", "renames", "build-info", "gui", "positional"],
+    )
+    def test_it_is_a_usage_error_before_anything_runs(
+        self,
+        arguments: list[str],
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.chdir(tree)
+        # Never a server: a command that reaches it would serve until interrupted.
+        monkeypatch.setattr("ddd.gui.server.run", lambda *_a, **_k: EXIT_OK)
+        with pytest.raises(SystemExit) as exited:
+            main(arguments)
+        assert exited.value.code == EXIT_USAGE
+        assert "names no path" in capsys.readouterr().err
+        assert list(tree.iterdir()) == []
+
+    def test_the_dictionary_option_of_generate_is_held_too(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tree)
+        with pytest.raises(SystemExit) as exited:
+            main(["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary", ""])
+        assert exited.value.code == EXIT_USAGE
+
+
+class TestAnOutputPathNamingADirectory:
+    """``-o sub`` and ``-o ..`` name a directory that exists: refused in the tool's words, not left
+    to the system's refusal, which Windows words as a fault of permissions (19:M13)."""
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "p.ddd.json": project("P", "a.ddd.json"),
+        "a.ddd.json": component("A", declare("local", "X")),
+    }
+
+    @pytest.mark.parametrize("target", ["sub", "..", "sub/..", "."])
+    @pytest.mark.parametrize("command", ["dump", "build-info", "schema"])
+    def test_it_is_refused(
+        self,
+        command: str,
+        target: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        write_tree(tree, self.FILES)
+        (tree / "sub").mkdir()
+        monkeypatch.chdir(tree / "sub")
+        monkeypatch.chdir(tree)
+        arguments = {
+            "dump": ["dump", "p.ddd.json", "-o", target],
+            "build-info": ["build-info", "p.ddd.json", "-o", target],
+            "schema": ["schema", "component", "-o", target],
+        }[command]
+        assert main(arguments) == EXIT_USAGE
+        said = capsys.readouterr().err
+        assert f"-o names a directory, '{target}'; give it a file to write" in said
+        assert "denied" not in said
+
+    def test_the_dictionary_of_a_generate_is_refused_the_same(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, self.FILES)
+        (tree / "sub").mkdir()
+        monkeypatch.chdir(tree)
+        arguments = ["generate", "a2l", "p.ddd.json", "-o", "gen", "--dictionary", "sub"]
+        assert main(arguments) == EXIT_USAGE
+        assert "--dictionary names a directory, 'sub'" in capsys.readouterr().err
+        assert not (tree / "gen").exists()
+
+
+class TestGuiRefusesWhatItCannotServe:
+    """``-b`` naming no directory or a file, and a project naming no file, are refused before
+    anything binds, spelled as typed and with forward slashes, as ``--host`` is (R106)."""
+
+    @staticmethod
+    def recorder(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+        called: list[object] = []
+
+        def run(*arguments: object, **keywords: object) -> int:
+            called.append(arguments)
+            return EXIT_OK
+
+        monkeypatch.setattr("ddd.gui.server.run", run)
+        return called
+
+    @pytest.mark.parametrize(
+        ("arguments", "said"),
+        [
+            (["gui", "-b", "nodir"], "ddd: -b names no directory, 'nodir'\n"),
+            (["gui", "-b", "sub/nodir"], "ddd: -b names no directory, 'sub/nodir'\n"),
+            (["gui", "-b", "afile"], "ddd: -b names a file, 'afile', and not a directory\n"),
+            (["gui", "p.ddd.json"], "ddd: the project 'p.ddd.json' names no file\n"),
+            (["gui", "sub"], "ddd: the project 'sub' names no file\n"),
+        ],
+    )
+    def test_each_is_a_usage_error_and_nothing_binds(
+        self,
+        arguments: list[str],
+        said: str,
+        tree: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        (tree / "sub").mkdir()
+        (tree / "afile").write_text("", encoding="utf-8")
+        monkeypatch.chdir(tree)
+        called = self.recorder(monkeypatch)
+        assert main(arguments) == EXIT_USAGE
+        assert capsys.readouterr().err == said
+        assert called == []
+
+    def test_what_is_there_is_handed_on(self, tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (tree / "build").mkdir()
+        (tree / "p.ddd.json").write_text("{}", encoding="utf-8")
+        monkeypatch.chdir(tree)
+        called = self.recorder(monkeypatch)
+        assert main(["gui", "p.ddd.json", "-b", "build"]) == EXIT_OK
+        assert len(called) == 1

@@ -597,7 +597,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     _add_common_arguments(check)
     check.add_argument(
         "--baseline",
-        type=Path,
+        type=_path,
         help="also verify that the project can still replace this published dictionary",
     )
     _add_standalone_argument(check, "check")
@@ -614,11 +614,11 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
             "The question is directional: can CANDIDATE stand in for BASELINE?"
         ),
     )
-    compare_parser.add_argument("baseline", type=Path, help="the published dictionary or project")
-    compare_parser.add_argument("candidate", type=Path, help="the delivery to judge")
+    compare_parser.add_argument("baseline", type=_path, help="the published dictionary or project")
+    compare_parser.add_argument("candidate", type=_path, help="the delivery to judge")
     compare_parser.add_argument(
         "--renames",
-        type=Path,
+        type=_path,
         help="also write the old-to-new name pairs here, for migrating datasets and recordings",
     )
     _add_plugin_argument(compare_parser)
@@ -702,7 +702,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     dump.add_argument(
         "-o",
         "--output",
-        type=Path,
+        type=_path,
         help=(
             "write the dictionary to this file instead of stdout, leaving the file untouched "
             "when its content would not change"
@@ -722,7 +722,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
             "is left alone, so a second run changes nothing."
         ),
     )
-    identity.add_argument("files", type=Path, nargs="+", help="the description files to stamp")
+    identity.add_argument("files", type=_path, nargs="+", help="the description files to stamp")
     identity.add_argument(
         "--assign",
         action="store_true",
@@ -746,7 +746,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     lsp.add_argument(
         "-b",
         "--build-directory",
-        type=Path,
+        type=_path,
         action="append",
         default=[],
         metavar="DIR",
@@ -777,7 +777,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     gui.add_argument(
         "project",
         nargs="?",
-        type=Path,
+        type=_path,
         metavar="PROJECT",
         help=(
             "the project description to open; without it the start page lists the projects "
@@ -787,7 +787,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     gui.add_argument(
         "-b",
         "--build-directory",
-        type=Path,
+        type=_path,
         action="append",
         default=[],
         metavar="DIR",
@@ -834,9 +834,9 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
             "generated later in the same configure run, out of the link graph."
         ),
     )
-    build_info.add_argument("project", type=Path, help="project or component description file")
+    build_info.add_argument("project", type=_path, help="project or component description file")
     build_info.add_argument(
-        "-o", "--output", type=Path, required=True, help="file to write the result to"
+        "-o", "--output", type=_path, required=True, help="file to write the result to"
     )
     build_info.add_argument("--image", default="", help="name of the build target this belongs to")
     build_info.add_argument(
@@ -877,7 +877,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     schema.add_argument(
         "-o",
         "--output",
-        type=Path,
+        type=_path,
         help=(
             "write to this file instead of stdout; with 'all' it is the directory the "
             f"schemas are written into, each named '{SCHEMA_FILENAME.format(kind='<kind>')}'"
@@ -902,7 +902,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
         ),
     )
     artefact_listing.add_argument(
-        "project", type=Path, nargs="?", help="project or component description file"
+        "project", type=_path, nargs="?", help="project or component description file"
     )
     _add_plugin_argument(artefact_listing)
     artefact_listing.add_argument(
@@ -922,7 +922,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
             "none of them is named on the command line."
         ),
     )
-    sources.add_argument("project", type=Path, help="project or component description file")
+    sources.add_argument("project", type=_path, help="project or component description file")
     sources.add_argument("--format", choices=["text", "json"], default="text", help="output format")
     sources.add_argument(
         "-W",
@@ -990,7 +990,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
         ),
     )
     from_elf.add_argument(
-        "image", type=Path, help="the linked ELF image, built with debug information (-g)"
+        "image", type=_path, help="the linked ELF image, built with debug information (-g)"
     )
     from_elf.add_argument(
         "symbols",
@@ -1031,7 +1031,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
     from_elf.add_argument(
         "-o",
         "--output",
-        type=Path,
+        type=_path,
         help=(
             "write the declarations to this file instead of stdout, leaving the file untouched "
             "when its content would not change"
@@ -1062,7 +1062,7 @@ def _build_parser(plugin_artefact: str | None = None) -> argparse.ArgumentParser
 def _add_common_arguments(
     parser: argparse.ArgumentParser, *, format_help: str = _FORMAT_HELP
 ) -> None:
-    parser.add_argument("project", type=Path, help="project or component description file")
+    parser.add_argument("project", type=_path, help="project or component description file")
     _add_policy_arguments(parser, format_help=format_help)
 
 
@@ -1084,7 +1084,7 @@ def _add_generate_arguments(
     parser.add_argument(
         "-o",
         "--output-dir",
-        type=Path,
+        type=_path,
         required=True,
         help="directory the generated files are written to",
     )
@@ -1092,7 +1092,7 @@ def _add_generate_arguments(
         parser.add_argument(
             "-t",
             "--template-dir",
-            type=Path,
+            type=_path,
             # Required wherever c is rendered, but on the artefact that can subtract the c it
             # cannot be enforced here: --without c is read after parsing, so _selected() below
             # asks for it only once it knows the c survived.
@@ -1129,12 +1129,12 @@ def _add_generate_arguments(
         )
         parser.add_argument(
             "--address-map",
-            type=Path,
+            type=_path,
             help="json file mapping variable names to their address in the target",
         )
         parser.add_argument(
             "--image",
-            type=Path,
+            type=_path,
             help=(
                 "linked ELF image whose DWARF debug information gives every address the a2l "
                 "carries, and its byte order"
@@ -1142,7 +1142,7 @@ def _add_generate_arguments(
         )
         parser.add_argument(
             "--a2l-module-fragment",
-            type=Path,
+            type=_path,
             metavar="FILE",
             help=(
                 "text file pasted verbatim at the head of the a2l's MODULE: what the a2l cannot "
@@ -1166,7 +1166,7 @@ def _add_generate_arguments(
         )
     parser.add_argument(
         "--dictionary",
-        type=Path,
+        type=_path,
         metavar="FILE",
         help=(
             "also write the resolved data dictionary, the text ddd dump prints, to this file, in "
@@ -1301,15 +1301,18 @@ def _command_check(args: argparse.Namespace) -> int:
     # analysis, on a bag of its own - and those are known only once it has been read. So a
     # `-W` naming a plugin's check is verified below rather than at the end of the analysis,
     # which is where a run without a baseline verifies it.
-    resolved, bag = _analyze(args, verify=args.baseline is None)
+    resolved, bag, read = _analyze_read(args, verify=args.baseline is None)
     dictionary = resolved.dictionary if resolved is not None else None
     # With a baseline, one command answers both questions and returns one exit code, which
     # is what a ci job wants: is the project consistent, and is it still a replacement?
     if args.baseline is not None:
         with _reported_on_failure(bag, args.format):
             # Not read at all when the project did not resolve: its errors are what this run
-            # has to say, and a comparison against them would say nothing. The overrides are
-            # still held to what did load, so a typo is reported by the run that made it.
+            # has to say, and a comparison against them would say nothing. Where it was read,
+            # with errors, the overrides are still held to what did load, so a typo is
+            # reported by the run that made it; where it could not be opened, no plugin was
+            # loaded to register anything, and holding them to nothing would blame the
+            # command line for a file (9:M10).
             baseline = (
                 read_baseline(
                     args.baseline,
@@ -1320,7 +1323,8 @@ def _command_check(args: argparse.Namespace) -> int:
                 if resolved is not None
                 else None
             )
-            _verify_overrides(bag, () if baseline is None else baseline.plugins)
+            if read:
+                _verify_overrides(bag, () if baseline is None else baseline.plugins)
             if resolved is not None and baseline is not None:
                 compare_deliveries(
                     baseline,
@@ -1343,6 +1347,22 @@ def _command_check(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     return code
+
+
+def _write_renames(path: Path, text: str) -> None:
+    """The ``--renames`` file, through the writer ``dump -o`` and ``build-info -o`` use: its
+    directory made, the file staged beside its target, and left untouched when it would not
+    change (9:M9). A failure names the option and says what was really refused."""
+    from ddd.backends import GeneratedFile, describe_write_failure, write
+
+    shown = _as_typed(path).as_posix()
+    _refuse_a_directory(path, "--renames")
+    try:
+        write([GeneratedFile(path, text)])
+    except OSError as error:
+        reason = describe_write_failure(error, shown).removeprefix(f"cannot write '{shown}': ")
+        msg = f"cannot write the --renames file '{shown}': {reason}"
+        raise OSError(msg) from None
 
 
 def _command_compare(args: argparse.Namespace) -> int:
@@ -1388,18 +1408,7 @@ def _command_compare(args: argparse.Namespace) -> int:
             # Written whether or not the comparison found errors: a delivery that cannot be
             # accepted still needs its renames listed, so that whoever fixes it knows what
             # moved.
-            try:
-                args.renames.write_text(
-                    json.dumps(renames(compared.paired), indent=2) + "\n",
-                    encoding="utf-8",
-                    newline="",
-                )
-            except OSError as error:
-                msg = (
-                    f"cannot write the --renames file '{_as_typed(args.renames).as_posix()}': "
-                    f"{error.strerror or error}"
-                )
-                raise OSError(msg) from None
+            _write_renames(args.renames, json.dumps(renames(compared.paired), indent=2) + "\n")
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
     _report(bag, args.format)
     if args.format != "json":
@@ -2343,6 +2352,20 @@ def _command_lsp(args: argparse.Namespace) -> int:
 
 
 def _command_gui(args: argparse.Namespace) -> int:
+    # Refused before the server is imported, let alone bound, as the server refuses a --host
+    # it cannot serve: a build directory that is not there yet is a mistake of the command
+    # line, and a project that names no file has nothing to open (R106).
+    for directory in args.build_directory:
+        typed = _as_typed(directory).as_posix()
+        if directory.is_file():
+            msg = f"-b names a file, '{typed}', and not a directory"
+            raise ValueError(msg)
+        if not directory.is_dir():
+            msg = f"-b names no directory, '{typed}'"
+            raise ValueError(msg)
+    if args.project is not None and not args.project.is_file():
+        msg = f"the project '{_as_typed(args.project).as_posix()}' names no file"
+        raise ValueError(msg)
     # Imported here, like the language server: the server brings up the loader, the analysis
     # and the edit engine, which no other command should pay for.
     from ddd.gui.server import run
@@ -2356,6 +2379,19 @@ def _command_gui(args: argparse.Namespace) -> int:
             open_browser=not args.no_browser,
         )
     )
+
+
+def _path(text: str) -> Path:
+    """A path the command line names: the empty spelling names none.
+
+    ``Path("")`` is the working directory, so ``-o "$UNSET"`` was taken for ``-o .``:
+    ``generate`` wrote its files there and exited 0, where ``dump`` refused the same mistake
+    (19:M13). Refused here, before :func:`_fixed_paths` would make it the directory the run
+    starts in.
+    """
+    if not text:
+        raise argparse.ArgumentTypeError("the empty string names no path; give it one")
+    return Path(text)
 
 
 def _port(text: str) -> int:
@@ -2431,6 +2467,7 @@ def _command_schema(args: argparse.Namespace) -> int:
         return EXIT_OK
 
     if args.output:
+        _refuse_a_directory(args.output, "-o")
         _write_schema(args.output, _as_typed(args.output), args.kind, plugins)
     else:
         print(schema_text(args.kind, plugins), end="")
@@ -2639,14 +2676,24 @@ def _command_checks(args: argparse.Namespace) -> int:
 
 
 def _analyze(
-    args: argparse.Namespace, *, on_stderr: bool = False, verify: bool = True
+    args: argparse.Namespace, *, on_stderr: bool = False
 ) -> tuple[Resolved | None, DiagnosticBag]:
+    """Load and analyse ``args.project`` under the run's policy; see :func:`_analyze_read`."""
+    resolved, bag, _ = _analyze_read(args, on_stderr=on_stderr)
+    return resolved, bag
+
+
+def _analyze_read(
+    args: argparse.Namespace, *, on_stderr: bool = False, verify: bool = True
+) -> tuple[Resolved | None, DiagnosticBag, bool]:
     """Load and analyse ``args.project`` under the run's policy.
 
     ``on_stderr`` says where a failure's json report goes (:func:`_report`), stdout unless the
     command's stdout carries something else. ``verify`` is left to the caller by ``ddd check
     --baseline`` alone, which knows the plugins of the run only once the baseline has been read
-    as well.
+    as well. The third item says whether the project was read at all: ``False`` where it could
+    not be opened, which no plugin was loaded for, and ``True`` where it was, with or without
+    errors.
     """
     from ddd.analysis import analyze
     from ddd.loading import load_workspace
@@ -2669,7 +2716,7 @@ def _analyze(
             # Nothing was read, so nothing says which plugins this project names: holding a
             # `-W` naming one of their checks to an empty registry would blame the command
             # line for a file the run could not open.
-            return None, bag
+            return None, bag, False
         # An override naming a plugin check is verified once the project is read - only then
         # is it known which plugins loaded - so this has to sit inside the block: the
         # load-time findings gathered by then are reported before the usage error, as
@@ -2680,7 +2727,7 @@ def _analyze(
         if verify:
             _verify_overrides(bag)
         if bag.has_errors:
-            return None, bag
+            return None, bag, True
         # A plugin hook that raises is a usage error naming the plugin (section 3.11); the
         # findings collected before the hook ran are the project's, and are printed first.
         dictionary = analyze(workspace, bag)
@@ -2693,19 +2740,22 @@ def _analyze(
         workspace.settings,
         skipped=workspace.skipped,
     )
-    return resolved, bag
+    return resolved, bag, True
 
 
 def _refuse_a_directory(path: Path, option: str) -> None:
-    """Refuse an output path with no file name of its own, in the tool's own words.
+    """Refuse an output path that names a directory, in the tool's own words.
 
-    ``-o .``, ``-o ..`` and ``-o C:/`` name a place rather than a file. The writer stages
-    every file beside its target, and a path with no final component has nothing to stage
-    beside: what came out was python's ``WindowsPath('.') has an empty name``, printed as the
-    whole of what the run had to say about a mistake as ordinary as a missing file name.
+    ``-o .``, ``-o ..``, ``-o C:/`` and ``-o sub``, where ``sub`` is a directory, name a place
+    rather than a file. The writer stages every file beside its target, and a path with no
+    final component has nothing to stage beside: what came out was python's
+    ``WindowsPath('.') has an empty name``, printed as the whole of what the run had to say
+    about a mistake as ordinary as a missing file name. A directory that is there is refused
+    here too, since the system's own refusal of it reads as a fault of permissions on
+    Windows.
     """
     typed = _as_typed(path)
-    if not typed.name:
+    if not typed.name or path.is_dir():
         msg = f"{option} names a directory, '{typed.as_posix()}'; give it a file to write"
         raise ValueError(msg)
 

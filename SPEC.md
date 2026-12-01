@@ -1847,7 +1847,9 @@ leaf is listed once, under its own `id`, and a member of a structured variable t
 leaves is listed once per member, its `id` being the instance's `id` followed by the
 member's path below the instance as the access path spells it - `.latest` for a member of a
 single structure, `[2].raw` for a member of the third element of an array of them, with no
-`.` before the index. The file is written whether or not the comparison found errors,
+`.` before the index. The file is written as `ddd dump -o` writes a dictionary: its directory is
+made, it is staged beside its target and renamed onto it, and it is left alone when it would not
+change. It is written whether or not the comparison found errors,
 because a delivery that cannot be accepted still needs its renames listed - and not at all
 when a side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
 `ddd check --baseline` runs the candidate's own plugins and writes no rename list.
@@ -2790,6 +2792,16 @@ could not be read, or is not what it should be, may also name that file in full,
 path, beside the spelling typed or in place of it. `ddd lsp` takes a relative `-b` against each
 workspace folder instead ([section 7.2](#72-editor-integration)).
 
+A path option given the empty string, `-o ""` for one, names no path and is refused by the
+parser, a usage error and exit 2, before anything runs: `Path("")` is the working directory, which
+the empty spelling of an unset variable would otherwise have made the place the files are written.
+An output path that names a directory that is there, `dump -o sub`, `-o ..` or `-o .`, is refused in
+the tool's own words, `-o names a directory`, by `ddd dump`, `ddd build-info`, `ddd schema`,
+`ddd compare --renames` and `ddd generate --dictionary`. `ddd gui` refuses, before it binds
+anything, a `-b` naming no directory, a `-b` naming a file and a project path naming no file,
+each with the path as it was typed, spelled with forward slashes, as it refuses a `--host` it
+cannot serve; a build directory the first configure has not made yet is left out of the command.
+
 Every command that reports findings can produce machine readable JSON (`--format json`): a
 `diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of
 `path`, `pointer`, `line` and `column`, and `notes` of the same shape, and a `summary`
@@ -2849,7 +2861,9 @@ Every long option **must** be spelled in full; no abbreviation of one
 is accepted, so that adding an option cannot change what an existing command line means. A
 usage error raised by a step that follows the analysis - a plugin hook
 that raises, an override naming a plugin check that no loaded plugin registers, which
-is held until the project is read ([section 3.11](#311-plugins)), an address map or an
+is held until the project is read ([section 3.11](#311-plugins)) and not held at all by a
+`ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to,
+an address map or an
 image that cannot be read, a `--renames` file, a dumped dictionary or an artefact that cannot be
 written, an output path naming a file the run itself read - `ddd dump -o`,
 `ddd compare --renames`, `ddd generate --dictionary` and an artefact of `ddd generate` each

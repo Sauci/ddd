@@ -957,6 +957,36 @@ class TestWhatStandsAtATarget:
         assert not null.is_file()
         assert list(tree.iterdir()) == []
 
+    def test_a_target_that_can_be_looked_at_is_weighed_as_it_stands(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``/dev/fd/N``, what a shell hands a command for ``>(...)``, is a link the system looks up
+        as a fifo, whose resolution leads to a name that is not there: weighed where it leads,
+        it is a file to create, and the reader of the pipe gets nothing. Only a target that
+        cannot be looked at as typed is weighed where it leads, and one that can is weighed as it
+        stands, written through where it is no regular file (19:M9, 24:M1). A link whose own look
+        reports a fifo stands for it here, on every system, leading to a regular file, so that a
+        stage made beside where it leads and renamed over it would show."""
+        real_file = tree / "real.txt"
+        real_file.write_bytes(b"old\n")
+        link = tree / "fd"
+        link.symlink_to(real_file)
+        real = Path.stat
+        before = real(real_file).st_ino
+
+        def a_fifo(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+            found = real(path, follow_symlinks=follow_symlinks)
+            if path != link:
+                return found
+            return os.stat_result((stat.S_IFIFO | stat.S_IMODE(found.st_mode), *found[1:]))
+
+        monkeypatch.setattr(Path, "stat", a_fifo)
+        assert write([GeneratedFile(link, "new\n")]) == [WriteResult(link, WriteStatus.UPDATED)]
+        assert real_file.read_bytes() == b"new\n"
+        assert real(real_file).st_ino == before
+        assert link.is_symlink()
+        assert sorted(entry.name for entry in tree.iterdir()) == ["fd", "real.txt"]
+
     @pytest.mark.parametrize(
         "posix",
         [

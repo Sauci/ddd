@@ -7961,6 +7961,18 @@ class TestAClausesLineIsOneLine:
         assert main(["check", str(DEMO), "-W", "a\nb=ignore"]) == EXIT_USAGE
         assert capsys.readouterr().err == "ddd: unknown check 'a\\x0ab'\n"
 
+    def test_a_command_line_the_parser_refuses_is_told_in_its_words(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The parser's refusal is no clause's line: argparse prints its usage and its error
+        itself, as it writes them, a line feed typed in an argument included."""
+        with pytest.raises(SystemExit) as refused:
+            main(["checks", "a\nb"])
+        assert refused.value.code == EXIT_USAGE
+        err = capsys.readouterr().err
+        assert err.startswith("usage: ddd ")
+        assert err.endswith("ddd: error: unrecognized arguments: a\nb\n")
+
 
 class TestAStderrClosedBeforeTheRun:
     """A descriptor closed before the interpreter started (``ddd check p 2>&-``) leaves

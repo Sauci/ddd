@@ -223,8 +223,9 @@ at ``2`` otherwise. The one line a usage error, an interrupt or an ``Exception``
 reports in words ends a run with is given up where that reader has gone, and the run ends at the
 code it would have ended at: ``130`` for the interrupt, and ``2`` for the other two. That line
 is one line whatever its message holds, a control character in it written ``\xNN`` as in a
-finding. Windows reports a pipe nobody reads any more as an invalid argument, and the run reads
-it there as the closed pipe it is.
+finding; a command line the parser itself refuses is answered in the parser's own words instead,
+its usage and then its error, printed as it writes them. Windows reports a pipe nobody reads any
+more as an invalid argument, and the run reads it there as the closed pipe it is.
 
 Every long option is spelled in full. ``argparse`` offers any unambiguous prefix by default,
 and DDD turns that off: ``--stand`` for ``--standalone`` would work until the day a second

@@ -13193,14 +13193,18 @@ class TestWhatALineToAClosedStderrEndsARunAtIsSaid:
 
 class TestThatAClausesLineIsOneLineIsSaid:
     """The line a usage error, an interrupt or the last resort ends a run with is one line,
-    whatever its message holds, its control characters written as a finding's are (19:M3): the
-    specification and the command line page say so."""
+    whatever its message holds, its control characters written as a finding's are (19:M3), while a
+    command line the parser refuses is answered in the parser's own words: the specification and
+    the command line page say so."""
 
     SAID: ClassVar[dict[str, str]] = {
         "SPEC.md": "That line is one line whatever its message holds, a control character in it "
-        "written `\\xNN` as in a finding.",
+        "written `\\xNN` as in a finding; a command line the parser itself refuses is answered in "
+        "the parser's own words instead, its usage and then its error, printed as it writes them.",
         "docs/command_line_interface.rst": "That line is one line whatever its message holds, a "
-        "control character in it written ``\\xNN`` as in a finding.",
+        "control character in it written ``\\xNN`` as in a finding; a command line the parser "
+        "itself refuses is answered in the parser's own words instead, its usage and then its "
+        "error, printed as it writes them.",
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))

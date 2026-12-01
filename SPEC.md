@@ -2841,7 +2841,9 @@ never 0, since that report was not made: the run ends at 1 where it would have, 
 otherwise. The one line a usage error, an interrupt or an `Exception` no command reports in
 words ends a run with is given up where that reader has gone, and the run ends at the code it
 would have ended at: 130 for the interrupt, and 2 for the other two. That line is one line
-whatever its message holds, a control character in it written `\xNN` as in a finding.
+whatever its message holds, a control character in it written `\xNN` as in a finding; a command
+line the parser itself refuses is answered in the parser's own words instead, its usage and then
+its error, printed as it writes them.
 Every long option **must** be spelled in full; no abbreviation of one
 is accepted, so that adding an option cannot change what an existing command line means. A
 usage error raised by a step that follows the analysis - a plugin hook

@@ -53,7 +53,14 @@ from ddd.cli import (
     main,
 )
 from ddd.deliveries import read_dictionary
-from ddd.diagnostics import DiagnosticBag, UnknownCheckError, where
+from ddd.diagnostics import (
+    Diagnostic,
+    DiagnosticBag,
+    Location,
+    Severity,
+    UnknownCheckError,
+    where,
+)
 from ddd.ir import DICTIONARY_FORMAT
 from ddd.models.common import OBJECT_ID_PATTERN
 
@@ -7640,3 +7647,87 @@ class TestTheStandardStreamsInAProcessOfTheirOwn:
         ran = self._ran("check", str(DEMO), "-W", "\udcff=ignore")
         said = ran.stderr.splitlines()
         assert (ran.returncode, said) == (EXIT_USAGE, [b"ddd: unknown check '\\udcff'"])
+
+
+class TestAFindingIsOneLine:
+    """The text report writes each control character of a finding - C0, DEL and C1, the line
+    feed and the escape that opens a terminal sequence among them - as ``\\xNN``, the rule the
+    ELF reader writes an image's names by (17:M4). A key, a unit or an include holding a line
+    feed printed one finding as two lines, the second shaped as a finding of its own, and an
+    escape sequence in one reached the terminal. The json carries the text as it is, which a
+    json string escapes already."""
+
+    FORGED = "x\nforged.ddd.json: warning[made-up]: a finding of nobody's"
+    """A key whose second line reads as a finding of its own."""
+
+    def test_a_key_holding_a_line_feed_is_one_finding_on_one_line(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
+        assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert "#component.x\\x0aforged.ddd.json: warning[made-up]: a finding of " in said[0]
+        assert said[0].endswith("(got: 1)")
+        assert "error[schema]" in said[0]
+        assert said[1:] == ["1 error"]
+
+    def test_the_json_carries_the_key_as_it_is(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
+        assert main(["check", str(tree / "c.ddd.json"), "--format", "json"]) == EXIT_FINDINGS
+        (finding,) = json.loads(capsys.readouterr().out)["diagnostics"]
+        assert finding["location"]["pointer"] == f"component.{self.FORGED}"
+
+    def test_a_unit_holding_an_escape_sequence_reaches_no_terminal(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "units.ddd.json", "a.ddd.json"),
+                "units.ddd.json": {"units": ["Nm"]},
+                "a.ddd.json": component("A", declare("local", "X", unit="N\n\x1b[7mm")),
+            },
+        )
+        arguments = ["check", str(tree / "p.ddd.json"), "-W", "missing-id=ignore"]
+        assert main(arguments) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(
+            "#component.interface[0].definition.unit: error[unknown-unit]: "
+            "'N\\x0a\\x1b[7mm' is not a unit this project declares"
+        )
+        assert said[1:] == ["1 error"]
+
+    def test_an_include_holding_an_escape_sequence_reaches_no_terminal(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tree, {"p.ddd.json": project("P", "c\n\x1b[1Aup.ddd.json")})
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(
+            "#project.includes[0]: error[include-empty]: "
+            "pattern 'c\\x0a\\x1b[1Aup.ddd.json' matches no file"
+        )
+        assert said[1:] == ["1 error"]
+
+    def test_every_control_character_of_a_message_a_pointer_and_a_note_is_written_out(
+        self,
+    ) -> None:
+        """A tab, a bell, DEL and a C1 character as much as a line feed; the text around them,
+        and a character that prints, are left as they are."""
+        diagnostic = Diagnostic(
+            "schema",
+            Severity.ERROR,
+            "tab\there, bell\x07, del\x7f, csi\x9b, 25°C",
+            Location(Path("/p/a.ddd.json"), "component.k\x1b"),
+            notes=(("first\nsecond\x85", Location(Path("/p/b.ddd.json"), "x\ry")), ("\x00", None)),
+        )
+        assert diagnostic.render(Path("/p")).split("\n") == [
+            "a.ddd.json#component.k\\x1b: error[schema]: "
+            "tab\\x09here, bell\\x07, del\\x7f, csi\\x9b, 25°C",
+            "    note: b.ddd.json#x\\x0dy: first\\x0asecond\\x85",
+            "    note: \\x00",
+        ]
+        assert diagnostic.to_dict()["message"] == "tab\there, bell\x07, del\x7f, csi\x9b, 25°C"
+        assert diagnostic.to_dict()["notes"][0]["message"] == "first\nsecond\x85"

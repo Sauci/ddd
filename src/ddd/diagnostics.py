@@ -26,6 +26,23 @@ class Severity(StrEnum):
 
 _NOTE_INDENT: Final = "    note: "
 
+_CONTROL: Final = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+"""The control characters, C0, DEL and C1."""
+
+
+def escape_control_characters(text: str) -> str:
+    """``text`` with each control character - C0, DEL and C1, the line feed and the escape that
+    opens a terminal sequence among them - written out as ``\\xNN``.
+
+    How the text report prints what a finding quotes (:meth:`Diagnostic.render`): a key, a unit
+    or an include is anyone's text, and printed as it was, a line feed in it made two lines of
+    one finding, the second shaped as a finding of its own, while an escape sequence in it
+    reached the terminal. The rule is the one :mod:`ddd.elf` writes an image's names by, written
+    again here since that module imports nothing of ``ddd``.
+    """
+    return _CONTROL.sub(lambda control: f"\\x{ord(control.group()):02x}", text)
+
+
 PLUGIN_CHECK_SEPARATOR: Final = "/"
 """What separates a plugin's name from its check: ``layout/duplicate-key``.
 
@@ -477,6 +494,12 @@ class Diagnostic:
         )
 
     def render(self, root: Path | None = None) -> str:
+        """The finding as the text report prints it: one line, and one more for each note.
+
+        Every control character of either - of the place, the message or a note - is written out
+        (:func:`escape_control_characters`), so that each stays the one line it is, whatever a
+        key, a unit or an include holds; :meth:`to_dict` carries the text as it is, which a json
+        string escapes already."""
         # Not `where`: that is the name of the module-level function a few lines above, which
         # builds the very `Location` being rendered here, and a reader tracing it stopped at
         # this local instead.
@@ -484,12 +507,8 @@ class Diagnostic:
         lines = [f"{place}: {self.severity.value}[{self.check}]: {self.message}"]
         for text, location in self.notes:
             prefix = f"{location.render(root)}: " if location else ""
-            first, *rest = f"{prefix}{text}".splitlines() or [""]
-            lines.append(f"{_NOTE_INDENT}{first}")
-            # A note may run over several lines - an underlined name, for one - and the
-            # continuation has to keep the column, or the carets point at the wrong letters.
-            lines.extend(f"{' ' * len(_NOTE_INDENT)}{line}" for line in rest)
-        return "\n".join(lines)
+            lines.append(f"{_NOTE_INDENT}{prefix}{text}")
+        return "\n".join(escape_control_characters(line) for line in lines)
 
     def to_dict(self) -> dict[str, Any]:
         return {

@@ -13118,3 +13118,24 @@ class TestWhatTheStandardStreamsCarryIsSaid:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         for phrase in self.SAID[page]:
             assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+
+class TestThatAFindingIsOneLineIsSaid:
+    """The text report writes a control character a finding quotes as ``\\xNN``, so that each
+    finding and each note is one line, and the json carries the text as it is (17:M4): the
+    specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "its notes indented beneath it, each one line: a control character in either, a "
+        "line feed or the escape that opens a terminal sequence, is written `\\xNN`, where the "
+        "JSON carries the text as it is;",
+        "docs/command_line_interface.rst": "A finding is one line, and each of its notes another, "
+        "whatever it quotes: the text report writes a control character - a line feed, or the "
+        "escape that opens a terminal sequence - as ``\\xNN``, while ``--format json`` carries "
+        "the text as it is.",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_a_finding_is_one_line(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"

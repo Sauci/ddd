@@ -2795,8 +2795,10 @@ Every command that reports findings can produce machine readable JSON (`--format
 `path`, `pointer`, `line` and `column`, and `notes` of the same shape, and a `summary`
 counting by severity. In plain text, a finding is written
 `path:line:column#pointer: severity[check]: message`, the pieces of the location present
-as far as they are known and its notes indented beneath it; findings are ordered by
-severity, then path, then location, numeric parts of a pointer compared as numbers;
+as far as they are known and its notes indented beneath it, each one line: a control
+character in either, a line feed or the escape that opens a terminal sequence, is written
+`\xNN`, where the JSON carries the text as it is; findings are ordered by severity, then path,
+then location, numeric parts of a pointer compared as numbers;
 findings at one location keep the order they were reported in; and a
 `ddd check` with no finding at all closes with an `ok:` line counting the objects and
 components it found consistent, and `compare` with a verdict line saying whether the

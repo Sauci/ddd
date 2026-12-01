@@ -25,7 +25,10 @@ line feed alone, on Windows as well, so that ``ddd sources`` read line by line i
 paths with no carriage return on their end, and ``ddd dump project.ddd.json > baseline.json``
 writes the very bytes ``-o baseline.json`` writes. Standard error writes a character it cannot
 encode as its escape - ``\ud800`` for a lone surrogate - so that a finding or a refusal of the
-command line quoting one is still reported.
+command line quoting one is still reported. A finding is one line, and each of its notes
+another, whatever it quotes: the text report writes a control character - a line feed, or the
+escape that opens a terminal sequence - as ``\xNN``, while ``--format json`` carries the text as
+it is.
 
 For a job that files findings rather than reads them, nine commands understand
 ``--format json``: ``check``, ``compare``, ``generate``, ``list``, ``dump``, ``sources``,

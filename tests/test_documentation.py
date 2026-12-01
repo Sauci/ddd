@@ -13139,3 +13139,26 @@ class TestThatAFindingIsOneLineIsSaid:
     def test_the_page_says_a_finding_is_one_line(self, page: str) -> None:
         said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
         assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"
+
+
+class TestTheJsonOfARunThatStoppedEarlyIsSaid:
+    """``list --format json`` carries ``project`` null and its two lists empty where it resolved no
+    project, and ``generate --format json`` carries ``generated`` empty where it stopped before it
+    wrote (9:M3): the specification and the command line page say so."""
+
+    SAID: ClassVar[dict[str, str]] = {
+        "SPEC.md": "Where a run stops short - at a project it could not resolve, or, for "
+        "`generate`, at the errors that keep it from writing - `list` carries `project` null and "
+        "`components` and `variables` empty, and `generate` carries `generated` empty, so that a "
+        "script finds those keys on such a run too.",
+        "docs/command_line_interface.rst": "Where a run stops short - at a project it could not "
+        "resolve, or, for ``generate``, at the errors that keep it from writing - ``list`` answers "
+        "with the same keys, ``project`` null and ``components`` and ``variables`` empty, and "
+        "``generate`` with ``generated`` empty, so that a script reading one finds it on such a "
+        "run too.",
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_what_such_a_run_carries(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        assert self.SAID[page] in said, f"{page} no longer says: {self.SAID[page]!r}"

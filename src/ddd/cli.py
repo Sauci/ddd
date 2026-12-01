@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
     from ddd.addresses import Placed
-    from ddd.backends import Backend, ConditionalObject, GeneratedFile, WriteStatus
+    from ddd.backends import Backend, ConditionalObject, GeneratedFile, WriteResult, WriteStatus
     from ddd.elf import Image
     from ddd.ir import Comparable, DataDictionary
     from ddd.plugins import Plugin
@@ -1661,7 +1661,7 @@ def _command_generate(args: argparse.Namespace) -> int:
     resolved, bag = _analyze(args)
     if resolved is None:
         code = _verdict(EXIT_FINDINGS)
-        _report(bag, args.format)
+        _report_generated(bag, args)
         return code
     dictionary = resolved.dictionary
 
@@ -1794,7 +1794,7 @@ def _command_generate(args: argparse.Namespace) -> int:
             )
         if bag.has_errors and not args.force:
             code = _verdict(EXIT_FINDINGS)
-            _report(bag, args.format)
+            _report_generated(bag, args)
             return code
 
         backends: list[Backend] = []
@@ -1887,6 +1887,20 @@ def _command_generate(args: argparse.Namespace) -> int:
             raise OSError(describe_write_failure(error, target)) from None
 
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
+    _report_generated(bag, args, results)
+    return code
+
+
+def _report_generated(
+    bag: DiagnosticBag, args: argparse.Namespace, results: Sequence[WriteResult] = ()
+) -> None:
+    """The report of a ``generate`` run: its findings, and each file it wrote.
+
+    In json the files are ``generated``, which a run stopped before it wrote - by a project it
+    could not resolve, or by the errors that keep it from writing - carries empty, so that a
+    script reading the key finds it on such a run too (9:M3); in text each is a line on stderr,
+    after the findings.
+    """
     if args.format == "json":
         payload = _diagnostics_payload(bag)
         payload["generated"] = [
@@ -1894,19 +1908,21 @@ def _command_generate(args: argparse.Namespace) -> int:
             for result in results
         ]
         print(json.dumps(payload, indent=2))
-    else:
-        _report(bag, args.format)
-        prefix = "would write" if args.dry_run else "wrote"
-        for result in results:
-            shown = _displayed_path(result.path, args.output_dir)
-            print(_written(result.status, shown, prefix), file=sys.stderr)
-    return code
+        return
+    _report(bag, args.format)
+    prefix = "would write" if args.dry_run else "wrote"
+    for result in results:
+        shown = _displayed_path(result.path, args.output_dir)
+        print(_written(result.status, shown, prefix), file=sys.stderr)
 
 
 def _command_list(args: argparse.Namespace) -> int:
     resolved, bag = _analyze(args)
     if resolved is None:
         code = _verdict(EXIT_FINDINGS)
+        if args.format == "json":
+            print(json.dumps(_listing(None, bag), indent=2))
+            return code
         _report(bag, args.format)
         return code
     dictionary = resolved.dictionary
@@ -1914,29 +1930,7 @@ def _command_list(args: argparse.Namespace) -> int:
     code = _verdict(EXIT_FINDINGS if bag.has_errors else EXIT_OK)
     with _reported_on_failure(bag, args.format):
         if args.format == "json":
-            print(
-                json.dumps(
-                    {
-                        "project": dictionary.name,
-                        "components": [
-                            component.model_dump(mode="json") for component in dictionary.components
-                        ],
-                        # `name` in front of the record itself, because a leaf's is a property
-                        # of the model rather than a field of it: a leaf row carried `path` and
-                        # no `name` at all, so a script keying the rows on `name` - the key the
-                        # other shape of row has always had, and the one the table is sorted
-                        # by - dropped every member of every structured variable in silence.
-                        # First, as it already was on a plain object, where it repeats what
-                        # the record states.
-                        "variables": [
-                            {"name": entry.name, **entry.model_dump(mode="json")}
-                            for entry in dictionary.listed
-                        ],
-                        **_diagnostics_payload(bag),
-                    },
-                    indent=2,
-                )
-            )
+            print(json.dumps(_listing(dictionary, bag), indent=2))
             return code
         _print_table(dictionary)
         # Before the findings, as `sources` and `artefacts` already flush: redirected into
@@ -1945,6 +1939,32 @@ def _command_list(args: argparse.Namespace) -> int:
         sys.stdout.flush()
     _report(bag, args.format)
     return code
+
+
+def _listing(dictionary: DataDictionary | None, bag: DiagnosticBag) -> dict[str, Any]:
+    """What ``ddd list --format json`` prints: the project, its components and one row per
+    variable, beside the findings.
+
+    A run that resolved no project - ``dictionary`` is ``None`` - carries the same keys with
+    nothing in them, the project ``None`` and the two lists empty, so that a script reading one
+    finds it on such a run too (9:M3); it met a ``KeyError`` on an ordinary failing run, where
+    ``sources`` and ``artefacts`` always carried theirs.
+    """
+    if dictionary is None:
+        return {"project": None, "components": [], "variables": [], **_diagnostics_payload(bag)}
+    return {
+        "project": dictionary.name,
+        "components": [component.model_dump(mode="json") for component in dictionary.components],
+        # `name` in front of the record itself, because a leaf's is a property of the model
+        # rather than a field of it: a leaf row carried `path` and no `name` at all, so a script
+        # keying the rows on `name` - the key the other shape of row has always had, and the one
+        # the table is sorted by - dropped every member of every structured variable in silence.
+        # First, as it already was on a plain object, where it repeats what the record states.
+        "variables": [
+            {"name": entry.name, **entry.model_dump(mode="json")} for entry in dictionary.listed
+        ],
+        **_diagnostics_payload(bag),
+    }
 
 
 def _command_dump(args: argparse.Namespace) -> int:

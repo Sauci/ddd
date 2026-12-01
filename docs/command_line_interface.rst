@@ -125,6 +125,11 @@ answers what a row is about:
      }
    }
 
+Where a run stops short - at a project it could not resolve, or, for ``generate``, at the errors
+that keep it from writing - ``list`` answers with the same keys, ``project`` null and
+``components`` and ``variables`` empty, and ``generate`` with ``generated`` empty, so that a
+script reading one finds it on such a run too.
+
 ``ddd artefacts --format json`` answers with ``artefacts``, one ``{"name", "kind"}`` per
 artefact with ``kind`` either ``built-in`` or ``plugin``, and ``plugins_without_artefact``,
 the names the text format puts in a note:

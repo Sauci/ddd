@@ -7731,3 +7731,62 @@ class TestAFindingIsOneLine:
         ]
         assert diagnostic.to_dict()["message"] == "tab\there, bell\x07, del\x7f, csi\x9b, 25°C"
         assert diagnostic.to_dict()["notes"][0]["message"] == "first\nsecond\x85"
+
+
+class TestTheJsonOfARunThatStoppedEarly:
+    """``list --format json`` and ``generate --format json`` carry their keys on every exit 1
+    (9:M3): a run that read no project carries the listing's keys with nothing in them, and a
+    ``generate`` stopped before it wrote carries ``generated`` empty. A script reading
+    ``doc["variables"]`` met a ``KeyError`` on an ordinary failing run, where ``sources`` and
+    ``artefacts`` always carried theirs."""
+
+    @staticmethod
+    def _roots(tmp_path: Path) -> dict[str, Path]:
+        """A root nothing can read: one that is not there, and one that is not json."""
+        (tmp_path / "broken.ddd.json").write_text("not json", encoding="utf-8")
+        return {"gone": tmp_path / "gone.ddd.json", "broken": tmp_path / "broken.ddd.json"}
+
+    @pytest.mark.parametrize("root", ["gone", "broken"])
+    def test_list_carries_no_project_and_empty_lists(
+        self, root: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        arguments = ["list", str(self._roots(tmp_path)[root]), "--format", "json"]
+        assert main(arguments) == EXIT_FINDINGS
+        payload = json.loads(capsys.readouterr().out)
+        assert list(payload) == ["project", "components", "variables", "diagnostics", "summary"]
+        assert (payload["project"], payload["components"], payload["variables"]) == (None, [], [])
+        assert payload["summary"]["error"] == 1
+
+    def test_a_listing_s_keys_are_the_same_on_a_run_that_read_its_project(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The control: the keys in the order a listing carries them."""
+        assert main(["list", str(DEMO), "--format", "json"]) == EXIT_OK
+        payload = json.loads(capsys.readouterr().out)
+        assert list(payload) == ["project", "components", "variables", "diagnostics", "summary"]
+
+    @pytest.mark.parametrize("root", ["gone", "broken", "inconsistent"])
+    def test_generate_carries_nothing_generated(
+        self, root: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A project it could not read, or one whose errors stop the run before it writes."""
+        project_file = {**self._roots(tmp_path), "inconsistent": INCONSISTENT}[root]
+        target = tmp_path / "gen"
+        arguments = ["generate", "c", str(project_file), "-t", str(TEMPLATES), "-o", str(target)]
+        assert main([*arguments, "--format", "json"]) == EXIT_FINDINGS
+        payload = json.loads(capsys.readouterr().out)
+        assert list(payload) == ["diagnostics", "summary", "generated"]
+        assert payload["generated"] == []
+        assert payload["summary"]["error"] > 0
+        assert not target.exists()
+
+    def test_the_text_report_of_such_a_run_is_as_it_was(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The findings on stderr and nothing else, stdout empty."""
+        arguments = ["generate", "c", str(INCONSISTENT), "-t", str(TEMPLATES)]
+        assert main([*arguments, "-o", str(tmp_path / "gen")]) == EXIT_FINDINGS
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert re.match(r"\d+ errors?\b", captured.err.splitlines()[-1])
+        assert "wrote" not in captured.err

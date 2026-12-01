@@ -7,7 +7,9 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import threading
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -426,6 +428,34 @@ def render_files(
     dictionary: DataDictionary, output_dir: Path, **options: Any
 ) -> list[GeneratedFile]:
     return render(dictionary, build_backends(**options), output_dir)
+
+
+CI_C_FLAGS = [
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Werror",
+    "-Wconversion",
+    "-Wshadow",
+    "-Wcast-qual",
+    "-Wstrict-prototypes",
+]
+"""The warning set ``docker/compile.sh`` verifies the generated c with."""
+
+
+def compiled(directory: Path, source: str) -> subprocess.CompletedProcess[str]:
+    """Compile ``source`` as a translation unit beside the generated files, under the CI flags."""
+    gcc = shutil.which("gcc")
+    assert gcc, "no gcc on the path: the generated c is proved by compiling it"
+    unit = directory / "unit.c"
+    unit.write_text(source, encoding="utf-8")
+    return subprocess.run(
+        [gcc, *CI_C_FLAGS, f"-I{directory}", "-c", str(unit), "-o", os.devnull],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 # The language-server side of a fixture. Three test modules besides tests/test_lsp.py ask a

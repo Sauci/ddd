@@ -161,6 +161,14 @@ class TestWhoKeepsANameFromAProject:
         C11."""
         assert not is_reserved_identifier(name)
 
+    def test_the_table_cannot_be_changed_under_the_judge(self) -> None:
+        """The judge reads a set made once of the table: a table that could still be written to
+        would publish names the judge no longer refuses, or the other way round."""
+        table: Any = C11_LIBRARY_NAMES
+        with pytest.raises(TypeError):
+            table["time"] = frozenset()
+        assert all(isinstance(names, frozenset) for names in C11_LIBRARY_NAMES.values())
+
     def test_the_names_of_the_library_are_those_of_c11s_clause_7_header_by_header(self) -> None:
         """Spelled out header by header, as Annex B lists the functions with external linkage, with
         ``errno`` and the names an implementation may make a macro instead: a name misspelt or

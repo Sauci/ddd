@@ -21,6 +21,7 @@ from conftest import (
     answered,
     build_record,
     checks,
+    compiled,
     component,
     declare,
     messages,
@@ -37,7 +38,6 @@ from ddd.diagnostics import DiagnosticBag
 from ddd.ir import DICTIONARY_FORMAT, ResolvedMember
 from ddd.loading import load_workspace
 from ddd.models import ExternalType, TypesFile
-from test_generation import compiled
 
 ROOT = Path(__file__).resolve().parents[1]
 

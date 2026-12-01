@@ -16,6 +16,7 @@ import pytest
 
 from conftest import (
     checks,
+    compiled,
     component,
     declare,
     looped,
@@ -38,7 +39,6 @@ from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace, resolve_path
 from ddd.models import Datatype
 from ddd.models.reserved import C11_HEADER_NAMES
-from test_generation import compiled
 
 
 def pointers(bag: DiagnosticBag) -> list[str]:

@@ -24,6 +24,7 @@ import ddd.backends.base as base
 from conftest import (
     DEMO,
     EXAMPLES,
+    compiled,
     component,
     created_while_resolved,
     declare,
@@ -2248,34 +2249,6 @@ class TestRetainingADefinitionAGarbageCollectingLinkWouldDrop:
                 "-o", directory / "out.s",
             )  # fmt: skip
         assert (source.parent / "out.s").read_bytes() == (without / "out.s").read_bytes()
-
-
-CI_C_FLAGS = [
-    "-std=c11",
-    "-Wall",
-    "-Wextra",
-    "-Wpedantic",
-    "-Werror",
-    "-Wconversion",
-    "-Wshadow",
-    "-Wcast-qual",
-    "-Wstrict-prototypes",
-]
-"""The warning set ``docker/compile.sh`` verifies the generated c with."""
-
-
-def compiled(directory: Path, source: str) -> subprocess.CompletedProcess[str]:
-    """Compile ``source`` as a translation unit beside the generated files, under the CI flags."""
-    gcc = shutil.which("gcc")
-    assert gcc, "no gcc on the path: the generated c is proved by compiling it"
-    unit = directory / "unit.c"
-    unit.write_text(source, encoding="utf-8")
-    return subprocess.run(
-        [gcc, *CI_C_FLAGS, f"-I{directory}", "-c", str(unit), "-o", os.devnull],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
 
 
 class TestOneGuardForOneComponent:

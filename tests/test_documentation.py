@@ -69,6 +69,7 @@ from ddd.gui.server import EDIT_BODY
 from ddd.loading import FILE_KINDS
 from ddd.models import (
     MAX_ELEMENTS,
+    Axis,
     Component,
     DataObject,
     Datatype,
@@ -14339,3 +14340,62 @@ class TestEveryHomeOfTheEnumNameRuleSaysIt:
             check
         )
         assert "an enum stated twice is one typedef, and one finding" in check
+
+
+class TestEveryHomeOfTheScalarInputRuleSaysIt:
+    """7:M13, pinned by claim in each home: the ``input`` of an axis is a scalar measurement, so
+    an array and a string are ``reference-kind`` as a structured object is."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_holds_the_input_to_a_scalar(self) -> None:
+        bullet = self.said(SPEC.split("- `input` names the measurement that indexes an axis")[1])
+        bullet = bullet.split(" - `")[0]
+        assert "It **must** be a scalar one as well: an array is refused the same way" in bullet
+        assert "because the input quantity names a measurement whole and never one of its" in (
+            bullet
+        )
+        assert "and so is a `string` object, which holds text rather than a number" in bullet
+
+    def test_spec_4_says_an_array_and_a_string_are_the_wrong_kind(self) -> None:
+        entry = self.said(SPEC.split("- `unknown-reference`, `reference-kind`:")[1])
+        entry = entry.split(" - `")[0]
+        assert "So are an array and a `string` object, though each has a record" in entry
+        assert "the input quantity names a measurement whole, never one of its elements" in entry
+        assert "and a string holds text, where an axis is indexed by one number" in entry
+
+    def test_the_reference_row_says_it(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``reference-kind``")[1].split("\n   * - ")[0])
+        assert "So are an array and a string, which have a record each" in row
+        assert "the a2l's input quantity names a measurement whole, never one of its" in row
+        assert "and a string holds text, where an axis is indexed by one number" in row
+
+    def test_the_variable_page_says_it(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "It has to be a scalar too: an array is refused the same way" in page
+        assert "since the a2l's input quantity names a measurement whole and never one of its" in (
+            page
+        )
+        assert "and so is a string, which holds text rather than a number" in page
+
+    def test_the_model_and_the_check_say_it(self) -> None:
+        field = self.said(Axis.model_fields["input"].description)
+        assert "And a scalar one: an array is refused the same way" in field
+        assert "the input quantity naming a measurement whole and never one of its elements" in (
+            field
+        )
+        assert "and so is a string, which holds text rather than a number" in field
+        check = self.said(_Analysis._refuse_reference.__doc__)
+        assert "The measurement an axis names as its ``input`` is held to one value besides" in (
+            check
+        )
+        assert "a structured object, an array and a string are each the wrong kind for it" in (
+            check
+        )
+        assert "the input quantity of the a2l names an array whole and never one of its" in check
+        assert "and a string holds text" in check
+        assert "Refused before the units of the two are compared, so a refused input is one" in (
+            check
+        )

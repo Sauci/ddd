@@ -653,8 +653,11 @@ or an a2l file that does not do what the description says - or that does not com
        naming a measurement instead of an axis. A structured object is the wrong kind for the
        ``input`` of an axis as well, although an instance of a structure *is* a measurement:
        it reaches the a2l as one record per value-holding member and none of its own, so an
-       axis indexed by it would carry a name the file does not declare. The referring object
-       is dropped as unresolvable too, exactly as ``unknown-reference`` drops one.
+       axis indexed by it would carry a name the file does not declare. So are an array and a
+       string, which have a record each: the a2l's input quantity names a measurement whole,
+       never one of its elements, and a string holds text, where an axis is indexed by one
+       number. The referring object is dropped as unresolvable too, exactly as
+       ``unknown-reference`` drops one.
    * - ``init-invalid``
      - error
      - an initial value does not fit its datatype - out of range, written as a fraction for an

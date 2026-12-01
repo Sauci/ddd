@@ -303,6 +303,134 @@ class TestResolution:
         assert "AXIS_PTS" not in content
         assert "COM_AXIS" not in content
 
+    @pytest.mark.parametrize(
+        ("measured", "said"),
+        [
+            (
+                {"dimensions": [4]},
+                "'In' is an array, [4], and the input quantity of the a2l names a measurement "
+                "whole, never one of its elements",
+            ),
+            (
+                {"dimensions": [2, 2]},
+                "'In' is an array, [2][2], and the input quantity of the a2l names a measurement "
+                "whole, never one of its elements",
+            ),
+            (
+                {"dimensions": [1]},
+                "'In' is an array, [1], and the input quantity of the a2l names a measurement "
+                "whole, never one of its elements",
+            ),
+            (
+                {"datatype": "uint8", "conversion": {"kind": "string"}, "dimensions": [8]},
+                "'In' is a string, text rather than a number an axis is indexed by",
+            ),
+        ],
+        ids=["array", "two-dimensions", "one-element", "string"],
+    )
+    def test_an_array_or_a_string_input_quantity_is_refused(
+        self, tree: Path, measured: dict[str, Any], said: str
+    ) -> None:
+        """7:M13. An axis is indexed by one value: the a2l writes ``COM_AXIS`` over a record whose
+        input quantity is a measurement, named whole, so an array leaves no element named, and a
+        string holds text. Refused as a structure is, which drops the axis and the curve over it."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "In", **{"datatype": "uint16", **measured}),
+                    axis("Ax", 3, input="In"),
+                    declare("local", "Cv", "uint16", kind="curve", axis="Ax"),
+                ),
+            },
+        )
+        assert checks(bag) == ["reference-kind"]
+        rendered = messages(bag)
+        assert f"the input of axis 'Ax' must be a scalar measurement, but {said}" in rendered
+        assert "a.ddd.json#component.interface[1].definition.input" in rendered
+        assert dictionary is not None
+        assert [entry.name for entry in dictionary.objects] == ["In"]
+
+    def test_a_string_type_named_by_the_input_is_a_string(self, tree: Path) -> None:
+        """What makes the input text may be its type: the type fixes the conversion."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": {
+                    "types": [
+                        {
+                            "type": "scalar",
+                            "name": "Text_t",
+                            "datatype": "uint8",
+                            "conversion": {"kind": "string"},
+                        }
+                    ]
+                },
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "In", typename="Text_t", dimensions=[8]),
+                    axis("Ax", 3, input="In"),
+                ),
+            },
+        )
+        assert checks(bag) == ["reference-kind"]
+        assert "but 'In' is a string, text rather than a number" in messages(bag)
+
+    def test_an_input_dimensioned_by_a_constant_is_an_array_whatever_it_comes_to(
+        self, tree: Path
+    ) -> None:
+        """Spelled as written: ``[N]`` is an array in the generated c, even of one element."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "In", "uint16", dimensions=["N"]),
+                    axis("Ax", 3, input="In"),
+                    constants=[{"name": "N", "value": 1}],
+                ),
+            },
+        )
+        assert checks(bag) == ["reference-kind"]
+        assert "but 'In' is an array, [N], and the input quantity" in messages(bag)
+
+    def test_a_refused_input_is_one_finding_and_its_unit_is_not_compared(self, tree: Path) -> None:
+        """The units of an axis and its input are compared once the input resolves; one refused
+        as an array draws its one finding, not ``input-mismatch`` beside it."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "In", "uint16", unit="rpm", dimensions=[4]),
+                    axis("Ax", 3, input="In", unit="Hz"),
+                ),
+            },
+        )
+        assert checks(bag) == ["reference-kind"]
+
+    def test_a_scalar_input_quantity_is_taken(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "In", "uint16"),
+                    axis("Ax", 3, input="In"),
+                    declare("local", "Cv", "uint16", kind="curve", axis="Ax"),
+                ),
+            },
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [entry.name for entry in dictionary.objects] == ["Ax", "Cv", "In"]
+
     def test_init_shape_of_a_curve_is_checked_against_the_axis(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,

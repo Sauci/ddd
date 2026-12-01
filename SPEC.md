@@ -524,8 +524,11 @@ Kind specific attributes:
   ([section 4](#4-consistency-checks)).
 - `input` names the measurement that indexes an axis (A2L input quantity). It **must** name
   a plain measurement: an instance of a structure is of kind `measurement` and is still
-  refused (`reference-kind`), because it has no A2L record of its own to be indexed by. When
-  omitted, the A2L uses `NO_INPUT_QUANTITY`, and so it does for a name the dictionary being
+  refused (`reference-kind`), because it has no A2L record of its own to be indexed by. It
+  **must** be a scalar one as well: an array is refused the same way, because the input
+  quantity names a measurement whole and never one of its elements, and so is a `string`
+  object, which holds text rather than a number. When omitted, the A2L uses
+  `NO_INPUT_QUANTITY`, and so it does for a name the dictionary being
   written does not carry - which no project DDD resolves itself can produce, only a
   dictionary read back from elsewhere ([section 5.2](#52-a2l)). The axis and the measurement
   are one quantity, so they **should** state one unit: two that differ are `input-mismatch`
@@ -1591,8 +1594,11 @@ Errors:
   is the wrong kind for the `input` of an axis as well, although an instance of a structure
   is of kind `measurement`: it reaches the A2L as one record per value-holding member and
   none of its own ([section 5.2](#52-a2l)), so an axis indexed by it would name a record the
-  file does not carry. The referring object is dropped as unresolvable whatever
-  severity the finding is given, because a curve without its axis has no shape and an axis
+  file does not carry. So are an array and a `string` object, though each has a record: the
+  input quantity names a measurement whole, never one of its elements, and a string holds
+  text, where an axis is indexed by one number. The referring object is dropped as
+  unresolvable whatever severity the finding is given, because a curve without its axis has
+  no shape and an axis
   naming an absent measurement would leave a dangling name in the A2L; `incomplete-project`
   says so when the finding is silenced. A reference to an object that was declared but
   dropped as unresolvable is not reported a second time: the finding at the declaration is

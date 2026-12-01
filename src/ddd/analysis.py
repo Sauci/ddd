@@ -3384,6 +3384,12 @@ class _Analysis:
         has to say out loud, so the reference and the check are kept for it - the first
         silenced one, because a name is absent once however many of its references are wrong,
         while each of those references is a mistake of its own and is reported.
+
+        The measurement an axis names as its ``input`` is held to one value besides, the
+        quantity the axis is indexed by: a structured object, an array and a string are each
+        the wrong kind for it. A structure has no a2l record of its own, the input quantity of
+        the a2l names an array whole and never one of its elements, and a string holds text.
+        Refused before the units of the two are compared, so a refused input is one finding.
         """
         found = self._effective.get(target)
         if found is None:
@@ -3413,6 +3419,23 @@ class _Analysis:
                 f"the {key} of {definition.kind.value} '{definition.name}' must be a plain "
                 f"{_EXPECTED_KIND[key].value}, but '{target}' is a structured object, which "
                 f"reaches the a2l as one record per member and none of its own"
+            )
+        elif isinstance(found.conversion, StringConversion):
+            # Only an input meets this: a string is a measurement or a value block, never the
+            # axis the other keys name. An axis is an array, so the next test asks the key.
+            check = "reference-kind"
+            message = (
+                f"the {key} of {definition.kind.value} '{definition.name}' must be a scalar "
+                f"{_EXPECTED_KIND[key].value}, but '{target}' is a string, text rather than a "
+                f"number an axis is indexed by"
+            )
+        elif key == "input" and (shape := found.declared_shape):
+            check = "reference-kind"
+            message = (
+                f"the {key} of {definition.kind.value} '{definition.name}' must be a scalar "
+                f"{_EXPECTED_KIND[key].value}, but '{target}' is an array, {format_shape(shape)}, "
+                f"and the input quantity of the a2l names a measurement whole, never one of its "
+                f"elements"
             )
         else:
             return None
@@ -4095,9 +4118,10 @@ class _Analysis:
 
         self._check_unused(name, producer, self._consumers(name))
 
-        # Asked of the a2l's own closure rather than of this object's export: an object kept
-        # out of the file is still in it when an exported curve or axis refers to it, and it
-        # is then still too many dimensions for a MATRIX_DIM.
+        # Asked of the a2l's own closure rather than of this object's export, as the size below
+        # is: an object kept out of the file is still in it when an exported curve or axis
+        # refers to it. What one refers to is an axis or an axis's input, a scalar, so an object
+        # of more dimensions than a MATRIX_DIM carries reaches the file by its own export.
         if len(shape) > _A2L_MAX_DIMENSIONS and reaches_a2l:
             self._bag.add(
                 "a2l-unrepresentable",

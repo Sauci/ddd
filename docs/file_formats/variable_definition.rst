@@ -727,7 +727,10 @@ that differ are ``input-mismatch``, a warning. What ``input`` names has to be a 
 measurement: an instance of a :doc:`declared structure <types>` is of kind ``measurement`` and
 is still refused (``reference-kind``), because it reaches the a2l as one record per
 value-holding member and
-none of its own, so an axis indexed by it would name a record the file does not carry.
+none of its own, so an axis indexed by it would name a record the file does not carry. It has
+to be a scalar too: an array is refused the same way, since the a2l's input quantity names a
+measurement whole and never one of its elements, and so is a string, which holds text rather
+than a number.
 
 curve
 ~~~~~

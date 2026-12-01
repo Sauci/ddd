@@ -1681,11 +1681,32 @@ class TestBrokenInitPointers:
 
 
 class TestTheA2lClosure:
-    def test_an_object_pulled_into_the_a2l_by_a_reference_is_checked_for_dimensions(
+    def test_an_object_pulled_into_the_a2l_by_a_reference_is_checked_for_its_size(
         self, tree: Path
     ) -> None:
-        """The a2l backend pulls an axis's input into the file whatever its own export says;
-        the dimension warning has to follow the same closure, not the object's own flag."""
+        """The a2l backend pulls an axis into the file whatever its own export says, where an
+        exported curve is over it; the size warning has to follow the same closure, not the
+        object's own flag."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local", "Ax", "uint16", kind="axis", size=70000, a2l={"export": False}
+                    ),
+                    declare("local", "Cv", "uint16", kind="curve", axis="Ax"),
+                ),
+            },
+        )
+        assert checks(bag) == ["a2l-unrepresentable"]
+        assert "'Ax' has a dimension of 70000 elements, but the MaxAxisPoints" in messages(bag)
+
+    def test_an_array_is_no_input_the_a2l_could_pull_in(self, tree: Path) -> None:
+        """The dimension warning followed the closure for an input of four dimensions kept out of
+        the file. An axis's input is a scalar now (7:M13): the array is refused as the input, the
+        axis goes with it, and nothing pulls the array into the file, so it warns of nothing."""
         _, bag = run_analysis(
             tree,
             {
@@ -1697,5 +1718,4 @@ class TestTheA2lClosure:
                 ),
             },
         )
-        assert "a2l-unrepresentable" in checks(bag)
-        assert "'M2' has 4 dimensions" in messages(bag)
+        assert checks(bag) == ["reference-kind"]

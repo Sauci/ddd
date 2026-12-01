@@ -873,7 +873,9 @@ class Axis(DataObject):
 
     A plain one: an instance of a declared structure is of kind ``measurement`` and is
     refused here as any other wrong kind is, because it reaches the a2l as one record per
-    value-holding member and none of its own."""
+    value-holding member and none of its own. And a scalar one: an array is refused the same
+    way, the input quantity naming a measurement whole and never one of its elements, and so
+    is a string, which holds text rather than a number."""
 
     @property
     def declared_shape(self) -> WrittenShape:

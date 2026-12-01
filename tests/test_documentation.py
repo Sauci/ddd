@@ -12680,7 +12680,9 @@ class TestStandaloneHoldsBackAPluginsCheckToo:
             "(`needs_every_component`, [section 3.11](#311-plugins)), are the checks held back "
             "by `--standalone`",
             "A plugin's check is held back whether or not its severity can be changed; a `-W` "
-            "naming it on the same run, as one naming a built-in check does, asks for it back.",
+            "naming one whose severity can be changed, on the same run, as one naming a built-in "
+            "check does, asks for it back, and one whose severity cannot be changed is held back "
+            "all the same.",
             "and every plugin check registered as needing one ([section 4](#4-consistency-checks))",
             "and a plugin's check registered as needing one, held back",
         ),

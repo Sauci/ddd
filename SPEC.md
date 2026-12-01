@@ -1389,8 +1389,9 @@ are the checks held back by `--standalone` - on `ddd check`, `ddd list` and `ddd
 CMake module's per-component target, which runs `ddd check --standalone`
 ([section 7](#7-tool-interface)), and by the language server for a file belonging to no
 project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
-severity can be changed; a `-W` naming it on the same run, as one naming a built-in check does,
-asks for it back.
+severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
+naming a built-in check does, asks for it back, and one whose severity cannot be changed is held
+back all the same.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back weighs the cause instead, and reports nothing where it is itself the

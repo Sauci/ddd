@@ -301,6 +301,115 @@ class TestHowLongACheckIdentifierLives:
         )
 
 
+class TestEveryHomeGradesEachCheckAsTheRegistryDoes:
+    """The severity a home states beside a check is the registry's, for every check.
+
+    Only the comparison tables were held to it; a check added later was graded by hand in
+    the README column, in SPEC 4's lists and in the reference page's rows, and nothing
+    said when one disagreed. A check that cannot be relaxed is not in the tables, and its
+    absence is the registry's too.
+    """
+
+    TABLED = sorted(name for name, info in CHECKS.items() if info.overridable)
+
+    @pytest.mark.parametrize("check", TABLED)
+    def test_the_readme_column_is_the_registrys(self, check: str) -> None:
+        rows = dict(
+            (name, severity)
+            for severity, name in re.findall(
+                r"^\| (error|warning|info) \| `([a-z0-9-]+)` \|", README, re.MULTILINE
+            )
+        )
+        assert rows[check] == CHECKS[check].default_severity.value
+
+    @pytest.mark.parametrize("check", TABLED)
+    def test_the_reference_pages_row_is_the_registrys(self, check: str) -> None:
+        rows = dict(
+            re.findall(r"\* - ``([a-z0-9-]+)``\n\s+- (error|warning|info)\n", CONSISTENCY_CHECKS)
+        )
+        assert rows[check] == CHECKS[check].default_severity.value
+
+    def test_the_spec_lists_each_check_under_a_heading_of_its_severity(self) -> None:
+        section = SPEC.split("## 4 Consistency checks")[1].split("### 4.1 Comparing")[0]
+        headings = {"Errors:": "error", "Warnings:": "warning", "Information:": "info"}
+        current = ""
+        listed: dict[str, set[str]] = {}
+        for line in section.splitlines():
+            if line in headings:
+                current = headings[line]
+            elif (found := re.match(r"- `([a-z0-9-]+)`:", line)) and found.group(1) in CHECKS:
+                listed.setdefault(found.group(1), set()).add(current)
+        assert "input-mismatch" in listed
+        wrong = {
+            name: (under, CHECKS[name].default_severity.value)
+            for name, under in listed.items()
+            if under != {CHECKS[name].default_severity.value}
+        }
+        assert not wrong, f"listed under a heading of another severity (under, registry): {wrong}"
+
+
+class TestTheInputMismatchHomes:
+    """What each home says of ``input-mismatch``, claim by claim: no general pin holds a sentence
+    only one check has, and a sentence nothing pins is one a later edit can delete."""
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return " ".join(text.replace("`", "").replace("**", "").lower().split())
+
+    def spec_entry(self) -> str:
+        entry = SPEC.split("- `input-mismatch`:")[1].split("\n- `")[0]
+        return self.plain(entry)
+
+    def reference_row(self) -> str:
+        row = CONSISTENCY_CHECKS.split("* - ``input-mismatch``")[1].split("\n   * - ")[0]
+        return self.plain(row)
+
+    CLAIMS = (
+        "compared to the letter",
+        "expects the two to lead to the same result",
+        "a side stating no unit defers to the other",
+        "no finding",
+        "names both conversions",
+        "-w input-mismatch=ignore",
+    )
+
+    @pytest.mark.parametrize("claim", CLAIMS)
+    def test_the_spec_entry_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.spec_entry()
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "compared to the letter",
+            "lead to the same result",
+            "a side stating none defers to the other",
+            "no finding",
+            "names both",
+            "-w input-mismatch=ignore",
+        ),
+    )
+    def test_the_reference_row_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.reference_row()
+
+    def test_the_spec_names_the_check_where_it_says_what_input_must_be(self) -> None:
+        bullet = self.plain(SPEC.split("- `input` names the measurement")[1].split("\n- ")[0])
+        assert "should state one unit" in bullet
+        assert "input-mismatch" in bullet
+
+    def test_the_a2l_page_says_the_two_conversions_are_expected_to_agree(self) -> None:
+        text = self.plain(PAGES["docs/generated_artefacts.rst"])
+        paragraph = text.split("an axis and the measurement named by its input")[1][:600]
+        assert "lead to the same result" in paragraph
+        assert "input-mismatch" in paragraph
+        assert "no finding" in paragraph
+
+    def test_the_variable_page_says_an_axis_and_its_input_state_one_unit(self) -> None:
+        text = self.plain(PAGES["docs/file_formats/variable_definition.rst"])
+        paragraph = text.split("the axis and its input are one quantity")[1][:200]
+        assert "should state one unit" in paragraph
+        assert "input-mismatch" in paragraph
+
+
 class TestTheCheckReference:
     """The reference page promises the registry in one place, so the registry is what it is held to.
 

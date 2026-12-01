@@ -426,6 +426,30 @@ class TestInputUnits:
         assert checks(self.indexed(tree, {}, {"unit": "Hz"})) == []
         assert checks(self.indexed(tree, {}, {})) == []
 
+    def test_the_units_a_type_fixes_are_compared_too(self, tree: Path) -> None:
+        """A unit and a conversion come from the scalar type a declaration names."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type(
+                        "Rpm_t", "uint8", unit="rpm", conversion={"kind": "linear", "factor": 100}
+                    ),
+                    scalar_type("Hz_t", "uint16", unit="Hz"),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Speed", typename="Rpm_t"),
+                    declare("local", "Ax", typename="Hz_t", kind="axis", size=2, input="Speed"),
+                ),
+            },
+        )
+        assert checks(bag) == ["input-mismatch"]
+        (finding,) = bag
+        assert "the axis 'Ax' is in 'Hz' but its input 'Speed' is in 'rpm'" in finding.message
+        assert "'Ax' is identity, 'Speed' is linear(factor=100, offset=0)" in finding.notes[1][0]
+
     def test_an_axis_without_an_input_is_no_finding(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,
@@ -439,6 +463,8 @@ class TestInputUnits:
         assert checks(bag) == []
 
     def test_the_warning_stops_a_strict_run_and_can_be_relaxed(self, tree: Path) -> None:
+        assert CHECKS["input-mismatch"].default_severity is Severity.WARNING
+        assert CHECKS["input-mismatch"].overridable
         axis = {"unit": "Hz"}
         strict = self.indexed(tree, {"unit": "rpm"}, axis, strict=True)
         assert [diagnostic.severity for diagnostic in strict] == [Severity.ERROR]

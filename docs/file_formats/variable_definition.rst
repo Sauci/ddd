@@ -711,9 +711,10 @@ The scope of an axis follows the same rule as everything else. ``AxisA`` is an `
 an ``input``; ``AxisB``, which only ``Controller`` uses, is ``local``. Omitting ``input``
 is allowed and produces ``NO_INPUT_QUANTITY`` in its place - honest, and less useful to whoever
 opens the file. The axis and its input are one quantity, so they should state one unit: two
-that differ are ``input-mismatch``, a warning. What ``input`` names has to be a **plain** measurement: an instance of a
-:doc:`declared structure <types>` is of kind ``measurement`` and is still refused
-(``reference-kind``), because it reaches the a2l as one record per value-holding member and
+that differ are ``input-mismatch``, a warning. What ``input`` names has to be a **plain**
+measurement: an instance of a :doc:`declared structure <types>` is of kind ``measurement`` and
+is still refused (``reference-kind``), because it reaches the a2l as one record per
+value-holding member and
 none of its own, so an axis indexed by it would name a record the file does not carry.
 
 curve

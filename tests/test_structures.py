@@ -793,9 +793,12 @@ class TestAMembersShapeIsCappedAsADeclarationsIs:
             tree, self.files(value_member("m", "uint8", dimensions=[4000, 4000]))
         )
         assert checks(bag) == ["schema"]
+        # The loader resolves a file's path, which a location renders in the posix form on every
+        # system: so is the path expected here.
+        where = (tree / "types.ddd.json").resolve().as_posix()
         assert messages(bag).splitlines() == [
-            f"{tree / 'types.ddd.json'}#types[1].members[0].dimensions: error[schema]: member 'm' "
-            "of structure 'Big_t' has 16000000 elements; DDD carries at most 10000000"
+            f"{where}#types[1].members[0].dimensions: error[schema]: member 'm' of structure "
+            "'Big_t' has 16000000 elements; DDD carries at most 10000000"
         ]
         assert dictionary is not None
         assert not dictionary.instances

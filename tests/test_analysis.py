@@ -2016,13 +2016,15 @@ class TestAnEnumNamedLikeAnEnumerator:
             self.files(declare("local", "G", conversion=self.enum("Gear_t", "Gear_t", "GEAR_ONE"))),
         )
         assert checks(bag) == ["name-collision"]
+        # The loader resolves a file's path, which a location renders in the posix form on every
+        # system: so is the path expected here.
+        where = (tree / "a.ddd.json").resolve().as_posix()
         assert messages(bag).splitlines() == [
-            f"{tree / 'a.ddd.json'}#component.interface[0].definition.conversion: "
+            f"{where}#component.interface[0].definition.conversion: "
             "error[name-collision]: enumerator 'Gear_t' of enum 'Gear_t' is also the name of an "
             "enum; the types header makes that a typedef name, which c keeps in the same "
             "namespace as the enumerator",
-            f"    note: {tree / 'a.ddd.json'}#component.interface[0].definition.conversion: enum "
-            "declared here",
+            f"    note: {where}#component.interface[0].definition.conversion: enum declared here",
         ]
 
     def test_an_enumerator_named_like_another_enum_is_a_collision(self, tree: Path) -> None:

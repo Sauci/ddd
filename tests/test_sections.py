@@ -425,13 +425,16 @@ class TestCalibrationDataBesideAMeasurement:
             ),
         )
         assert checks(bag) == ["section-access"]
+        # The loader resolves a file's path, which a location renders in the posix form on every
+        # system: so is the path expected here.
+        where = (tree / "a.ddd.json").resolve().as_posix()
         assert messages(bag).splitlines() == [
-            f"{tree / 'a.ddd.json'}#component.interface[1].definition.section: "
+            f"{where}#component.interface[1].definition.section: "
             "error[section-access]: 'Learned' is calibration data, which the example templates "
             "define 'const', but '.ram' also holds the measurement 'Count', which they do not; "
             "gcc and clang refuse a const and a writable object in one section",
-            f"    note: {tree / 'a.ddd.json'}#component.interface[0].definition.section: the "
-            "measurement is placed here",
+            f"    note: {where}#component.interface[0].definition.section: the measurement is "
+            "placed here",
         ]
 
     @pytest.mark.parametrize(

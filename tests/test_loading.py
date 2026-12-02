@@ -1152,6 +1152,28 @@ def test_a_project_is_walked_again_once_a_level_it_rises_and_not_once_a_route(
     assert len(met) <= 2 * entries
 
 
+def test_a_project_included_back_under_a_second_spelling_is_a_cycle_at_once(
+    tree: Path,
+) -> None:
+    """17:M8: a file is known by its resolved path, so a project including a sibling that includes
+    it back under another spelling of its path is ``include-cycle`` the first time round, and
+    never a tree that grows a level a spelling until the depth cap stops it."""
+    write_tree(
+        tree,
+        {
+            "project.ddd.json": project("P", "q.ddd.json"),
+            "q.ddd.json": project("Q", "./sub/../project.ddd.json"),
+            "sub/notes.txt": "the directory the second spelling passes through",
+        },
+    )
+    bag = DiagnosticBag()
+    load_workspace(tree / "project.ddd.json", bag)
+    assert checks(bag) == ["include-cycle"]
+    location = next(iter(bag)).location
+    assert location is not None
+    assert (location.path.name, location.pointer) == ("q.ddd.json", "project.includes[0]")
+
+
 def test_diamond_include_loads_the_component_once(tree: Path) -> None:
     dictionary, bag = run_analysis(
         tree,

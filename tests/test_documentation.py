@@ -10639,6 +10639,32 @@ class TestEveryHomeSaysHowDeepAnIncludedFileIs:
         ) in flattened(loading_module._Loader._report_deep_includes.__doc__ or "")
 
 
+class TestTheLoaderSaysWhatReachesTheIncludeCapAndWhatIsNoFinding:
+    """17:M8: only a chain of distinct files reaches the include cap, a project included back
+    under a second spelling of its path being a cycle the first time round; and a plugin's own
+    model that raises is the one problem of a load that ends it rather than reaching the bag,
+    unless the caller asks for it as a finding."""
+
+    def test_the_cap_says_what_a_level_is_and_what_reaches_it(self) -> None:
+        source = flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "How many levels deep a run follows the ``includes`` of a project: the root is the "
+            "first, and a file of any kind is a level.",
+            "a tree this deep is a mistake, and a mistake deserves an answer that names it.",
+            "Only a chain of that many distinct files reaches it: a file is known by its "
+            "resolved path, so a project included back by a file it includes, under whatever "
+            "spelling of its path, is ``include-cycle`` the first time round.",
+        ):
+            assert claim in source, claim
+
+    def test_the_load_says_what_of_it_is_no_finding(self) -> None:
+        assert (
+            "Returns ``None`` only when the root file itself is unusable; every other problem but "
+            "a plugin's own model that raises (below) is reported through ``bag``, so that as "
+            "many findings as possible are collected in one run."
+        ) in flattened(loading_module.load_workspace.__doc__ or "")
+
+
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
     """A structured variable's layout is interface, read from the dictionary's ``types`` and said
     once at the variable; a member added after every member of the structure of a single

@@ -60,14 +60,17 @@ scripts and editors match them with a single pattern.
 _GLOB_CHARACTERS = frozenset("*?[")
 
 _MAX_INCLUDE_DEPTH = 64
-"""How many projects deep a run follows the ``includes`` of a project.
+"""How many levels deep a run follows the ``includes`` of a project: the root is the first, and
+a file of any kind is a level.
 
 The loader walks the tree by recursion, one pair of frames per level, so a chain a few
 hundred long ends the run in python's ``RecursionError`` - a traceback, at whatever file the
 stack happened to run out on, rather than a finding at the entry that went too far. The limit
 is written into the specification instead of being left to the interpreter: a tree this deep
-is a mistake, most often a project that includes a sibling which includes it back under a
-second spelling of one path, and a mistake deserves an answer that names it.
+is a mistake, and a mistake deserves an answer that names it. Only a chain of that many
+distinct files reaches it: a file is known by its resolved path, so a project included back by
+a file it includes, under whatever spelling of its path, is ``include-cycle`` the first time
+round.
 """
 
 FILE_KINDS = ("project", "component", "types", "units", "sections", "constants", "rasters")
@@ -977,9 +980,9 @@ def load_workspace(
 ) -> Workspace | None:
     """Load ``path`` (a project or a single component file) and everything it includes.
 
-    Returns ``None`` only when the root file itself is unusable; every other problem
-    is reported through ``bag`` so that as many findings as possible are collected
-    in one run.
+    Returns ``None`` only when the root file itself is unusable; every other problem but a
+    plugin's own model that raises (below) is reported through ``bag``, so that as many
+    findings as possible are collected in one run.
 
     ``includes`` replaces the root project's own list for this one read, and the root's only:
     what the Files tab judges a removal by is the project exactly as it would be, every file

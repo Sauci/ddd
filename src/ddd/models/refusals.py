@@ -245,18 +245,23 @@ def _meaningful(items: list[_Placed]) -> list[_Placed]:
     the mistake itself and nothing can be reported under it - and a refusal of a whole object is
     dropped for one that sits at a key of it.
     """
-    places = {where for where, _ in items}
-
-    def explained_by_a_deeper_finding(where: Place) -> bool:
-        # Strictly deeper: a list that is empty because it was written empty has no finding
-        # under it, and has to keep reporting itself.
-        return any(len(other) > len(where) and other[: len(where)] == where for other in places)
+    # Every proper prefix of every place, once: a place has something under it exactly when it
+    # is one of these. Walked from the longest prefix down, so that the first one met already
+    # is every shorter one met as well - where the places share their keys, as they do in a file
+    # whose definitions all fail, a place adds one prefix rather than all of its own.
+    under: set[Place] = set()
+    for where, _ in items:
+        for length in range(len(where) - 1, -1, -1):
+            prefix = where[:length]
+            if prefix in under:
+                break
+            under.add(prefix)
 
     def is_only_a_consequence(where: Place, item: ErrorDetails) -> bool:
         if item["type"] == "missing":
             return False
         holds_something = item["type"] == "too_short" or isinstance(item.get("input"), list | dict)
-        return holds_something and explained_by_a_deeper_finding(where)
+        return holds_something and where in under
 
     return [(where, item) for where, item in items if not is_only_a_consequence(where, item)]
 

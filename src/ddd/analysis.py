@@ -728,7 +728,10 @@ def _nested_names(entry: LoadedType) -> list[str]:
 
 
 def _nesting_cycle(
-    start: str, declared: dict[str, LoadedType], settled: set[str]
+    start: str,
+    declared: dict[str, LoadedType],
+    settled: set[str],
+    reaching: dict[str, tuple[str, ...]] | None = None,
 ) -> tuple[str, ...]:
     """The chain of nested structures leading from ``start`` back to a name already on it.
 
@@ -737,8 +740,9 @@ def _nesting_cycle(
     leaves the reader to work out how. An undeclared name met on the way has no members to
     follow and is not one; it is reported as ``unknown-type``.
 
-    ``start`` is a declared name - the walk is run once per declared type. Walked with an
-    explicit stack, because the chain leading *into* a cycle is as long as somebody wrote it:
+    ``start`` is a declared name - the walk is run once per declared type, and each name is
+    walked once between them. Walked with an explicit
+    stack, because the chain leading *into* a cycle is as long as somebody wrote it:
     a type that nests itself has no depth at all, so :data:`_MAX_TYPE_NESTING` refuses nothing
     here and a recursive walk would run out of stack before it found the cycle to report.
 
@@ -759,6 +763,16 @@ def _nesting_cycle(
     ``on_chain`` mirrors ``chain`` for the plainer reason that a long chain with nothing shared
     to remember still walks every name on it once: searching the list for each of those cost
     the square of the chain's length, where a set costs one.
+
+    What ``settled`` cannot hold is a name that is on a cycle, or runs into one: it is not clean,
+    and a walk that reaches it has a cycle to report, not a name to skip. Each of those was walked
+    again by every start that reached it - a ring of N structures was N walks of N, and a chain of
+    N into a ring the same - so a caller that passes ``reaching`` has every name on the chain
+    noted there when a cycle is returned: the names on the cycle and those leading into it, each
+    mapped to that cycle, the one tuple for all of them. A walk that meets such a name returns
+    its cycle at once, as a start that is one does by its first member. The names
+    walked before the chain turned toward the cycle have been walked clean, so the cycle a name
+    reaches is the one a walk from it would have met first.
     """
     chain: list[str] = [start]
     on_chain: set[str] = {start}
@@ -771,14 +785,27 @@ def _nesting_cycle(
             on_chain.discard(name)
             settled.add(name)
         elif nested in on_chain:
-            return (*chain[chain.index(nested) :], nested)
+            cycle = (*chain[chain.index(nested) :], nested)
+            return _reaching(cycle, chain, reaching)
         elif nested in settled:
             continue
+        elif reaching is not None and nested in reaching:
+            return _reaching(reaching[nested], chain, reaching)
         elif nested in declared:
             chain.append(nested)
             on_chain.add(nested)
             stack.append(iter(_nested_names(declared[nested])))
     return ()
+
+
+def _reaching(
+    cycle: tuple[str, ...], chain: list[str], reaching: dict[str, tuple[str, ...]] | None
+) -> tuple[str, ...]:
+    """``cycle``, noted as what each name of ``chain`` reaches, where a caller keeps the notes."""
+    if reaching is not None:
+        for name in chain:
+            reaching.setdefault(name, cycle)
+    return cycle
 
 
 def _nesting_depths(declared: dict[str, LoadedType]) -> tuple[dict[str, int], set[str]]:
@@ -903,6 +930,28 @@ class _Analysis:
         """Every type the project declares, by name - structures and scalars alike."""
         self._constants = {entry.name: entry for entry in workspace.constants}
         """Every constant the project declares, by name; a shape names one of them."""
+        self._nearest_type = _Suggestions(
+            lambda: (*(datatype.value for datatype in Datatype), *sorted(self._types)),
+            lambda named, candidates: _did_you_mean(named.lower(), candidates, cutoff=0.6),
+        )
+        """`` - did you mean 'uint16'?``, or nothing when nothing is close, for a type name
+        written where none is declared.
+
+        A mistyped base datatype dies in the contract - under ``datatype`` it is not one of
+        the eleven, under ``typename`` a bare base name is refused - so what reaches here is
+        the rest: a transposition like ``unit16`` written as a ``typename``, or a type name
+        somebody misremembered. Both are answered by the same question, asked once for each
+        spelling in a run, and of one sorted vocabulary."""
+        self._nearest_constant = _Suggestions(
+            lambda: sorted(self._constants),
+            lambda named, candidates: _did_you_mean(named, candidates, cutoff=0.6),
+        )
+        """`` - did you mean 'PRESSURE_CELLS'?``, or nothing when nothing is close, for a
+        constant written where none is declared.
+
+        The cutoff is the type one: a constant is a full identifier rather than a short
+        spelling like a unit, so a loose match would suggest names that share little more than
+        a prefix."""
         self._poisoned_types: dict[str, _Cause] = {}
         """Types no variable can resolve as: they nest each other recursively, or a member
         of theirs, however deeply nested, names a type nobody declares or carries a
@@ -1328,10 +1377,14 @@ class _Analysis:
         if not self._workspace.units_files:
             return
         vocabulary = {entry.unit for entry in self._workspace.units}
+        suggest = _Suggestions(
+            lambda: sorted(vocabulary),
+            lambda unit, spellings: _suggesting(close_units(unit, spellings)),
+        )
 
         def check(unit: str, where: Location) -> None:
             if unit and unit not in vocabulary:
-                nearest = _suggesting(close_units(unit, sorted(vocabulary)))
+                nearest = suggest(unit)
                 self._bag.add(
                     "unknown-unit",
                     f"'{unit}' is not a unit this project declares{nearest}",
@@ -1380,6 +1433,10 @@ class _Analysis:
         puts it - so it is not weighed in the pair.
         """
         declared = {entry.section: entry.declared for entry in self._workspace.sections}
+        suggest = _Suggestions(
+            lambda: sorted(declared),
+            lambda named, sections: _did_you_mean(named, sections, cutoff=0.5),
+        )
         measured: dict[str, dict[str, Location]] = defaultdict(dict)
         calibrated: list[tuple[str, str, Location]] = []
         for loaded in self._workspace.components:
@@ -1392,7 +1449,7 @@ class _Analysis:
                 where = loaded.declaration_location(index, "definition.section")
                 entry = declared.get(named)
                 if entry is None:
-                    nearest = _did_you_mean(named, sorted(declared), cutoff=0.5)
+                    nearest = suggest(named)
                     self._bag.add(
                         "unknown-section",
                         f"'{definition.name}' is placed in '{named}', which is not a section "
@@ -1445,6 +1502,10 @@ class _Analysis:
         written.
         """
         declared = {entry.raster: entry for entry in self._workspace.rasters}
+        suggest = _Suggestions(
+            lambda: sorted(declared),
+            lambda named, rasters: _did_you_mean(named, rasters, cutoff=0.5),
+        )
         seen: dict[int, LoadedRaster] = {}
         for entry in self._workspace.rasters:
             first = seen.setdefault(entry.declared.event, entry)
@@ -1460,7 +1521,7 @@ class _Analysis:
         for loaded in self._workspace.components:
             default = loaded.component.raster
             if default is not None and default not in declared:
-                nearest = _did_you_mean(default, sorted(declared), cutoff=0.5)
+                nearest = suggest(default)
                 self._bag.add(
                     "unknown-raster",
                     f"component '{loaded.name}' measures in '{default}', which is not a "
@@ -1473,7 +1534,7 @@ class _Analysis:
                 named = definition.raster
                 if named is None or named in declared or index in repeats:
                     continue
-                nearest = _did_you_mean(named, sorted(declared), cutoff=0.5)
+                nearest = suggest(named)
                 self._bag.add(
                     "unknown-raster",
                     f"'{definition.name}' is measured in '{named}', which is not a raster "
@@ -1637,20 +1698,24 @@ class _Analysis:
         self._type_leaves = self._leaves_of_types()
         self._refuse_wide_types(depths)
 
-        # Keyed on the participants of the cycle rather than on the structure the walk started
-        # from. Those differ: a sound structure nesting a recursive one reaches the same cycle,
-        # and keying on the start would report it once per route into it - so the cause is made
-        # when the cycle is first met and reused by every later type that reaches it.
-        causes: dict[frozenset[str], _Cause] = {}
+        # Keyed on the cycle rather than on the structure the walk started from. Those differ: a
+        # sound structure nesting a recursive one reaches the same cycle, and keying on the
+        # start would report it once per route into it - so the cause is made when the cycle is
+        # first met and reused by every later type that reaches it. What each name that reaches
+        # a cycle reaches is kept by the walk (`reaching`), as the one tuple of that cycle for
+        # all of them, so that its first name is the cycle's alone and is the key: a set of the
+        # names, made again for each of them, was the square of a ring's length.
+        caused: dict[str, _Cause] = {}
+        reaching: dict[str, tuple[str, ...]] = {}
         # One `settled` for the whole pass, not one per start: it is what keeps a name shared
         # between types from being walked again for every type that shares it - see
         # `_nesting_cycle`.
         settled: set[str] = set()
         for entry in self._workspace.types:
-            cycle = _nesting_cycle(entry.name, declared, settled)
+            cycle = _nesting_cycle(entry.name, declared, settled, reaching)
             if not cycle:
                 continue
-            cause = causes.get(frozenset(cycle))
+            cause = caused.get(cycle[0])
             if cause is None:
                 # At the structure the cycle closes on rather than the one the walk started
                 # from, for the same reason.
@@ -1665,7 +1730,7 @@ class _Analysis:
                     is not None,
                     location,
                 )
-                causes[frozenset(cycle)] = cause
+                caused[cycle[0]] = cause
             # Every type whose walk reaches the cycle is unusable: it has no size, so a
             # variable of it cannot be flattened. Poisoned here, refused at resolution.
             self._poisoned_types.setdefault(entry.name, cause)
@@ -2344,26 +2409,6 @@ class _Analysis:
                             ("first carries the id here", first_ref.location("definition.id")),
                         ],
                     )
-
-    def _nearest_type(self, named: str) -> str:
-        """`` - did you mean 'uint16'?``, or nothing when nothing is close.
-
-        A mistyped base datatype dies in the contract - under ``datatype`` it is not one of
-        the eleven, under ``typename`` a bare base name is refused - so what reaches here is
-        the rest: a transposition like ``unit16`` written as a ``typename``, or a type name
-        somebody misremembered. Both are answered by the same question.
-        """
-        candidates = tuple(datatype.value for datatype in Datatype) + tuple(sorted(self._types))
-        return _did_you_mean(named.lower(), candidates, cutoff=0.6)
-
-    def _nearest_constant(self, named: str) -> str:
-        """`` - did you mean 'PRESSURE_CELLS'?``, or nothing when nothing is close.
-
-        The constant cutoff is the type one: a constant is a full identifier rather than a
-        short spelling like a unit, so a loose match would suggest names that share little
-        more than a prefix.
-        """
-        return _did_you_mean(named, tuple(sorted(self._constants)), cutoff=0.6)
 
     def _refuse(
         self,
@@ -4631,6 +4676,37 @@ def _closeness(spelling: str, wanted: str) -> float:
     :data:`ddd.difflib_lock.ONE_THREAD_IN_DIFFLIB` for itself alone."""
     with ONE_THREAD_IN_DIFFLIB:
         return difflib.SequenceMatcher(None, spelling, wanted).ratio()
+
+
+class _Suggestions:
+    """The did-you-mean of one vocabulary, said once for each spelling that is asked about it.
+
+    A project-wide mistake - a type nobody declares, a unit left out of the file - is written at
+    every use, and the answer for a spelling cannot differ from one use to the next: the
+    vocabulary is the project's, and it does not change while a run is going. So the first ask
+    of a spelling compares it with the vocabulary, and every later one is the answer it was given
+    (a use costs the vocabulary's size once rather than each time, which was minutes of difflib
+    for thousands of uses among thousands of names). The vocabulary is sorted once as well, on
+    the first ask, and not at all where nothing is asked.
+    """
+
+    def __init__(
+        self,
+        vocabulary: Callable[[], Sequence[str]],
+        ask: Callable[[str, Sequence[str]], str],
+    ) -> None:
+        self._vocabulary = vocabulary
+        self._ask = ask
+        self._sorted: Sequence[str] | None = None
+        self._said: dict[str, str] = {}
+
+    def __call__(self, named: str) -> str:
+        said = self._said.get(named)
+        if said is None:
+            if self._sorted is None:
+                self._sorted = self._vocabulary()
+            said = self._said[named] = self._ask(named, self._sorted)
+        return said
 
 
 def _did_you_mean(name: str, candidates: Sequence[str], *, cutoff: float) -> str:

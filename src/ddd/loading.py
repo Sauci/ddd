@@ -130,10 +130,13 @@ def _read_float(literal: str) -> float:
     refuses it where it is written.
     """
     value = float(literal)
-    mantissa = literal.lower().partition("e")[0]
-    if value == 0.0 and any(digit in mantissa for digit in "123456789"):
-        msg = f"'{literal}' is not a number a float holds; DDD has no representation for it"
-        raise ValueError(msg)
+    if value == 0.0:
+        # Only a literal that reads as zero has anything to tell apart, and every other float of
+        # a document goes through here: its mantissa is not taken.
+        mantissa = literal.lower().partition("e")[0]
+        if any(digit in mantissa for digit in "123456789"):
+            msg = f"'{literal}' is not a number a float holds; DDD has no representation for it"
+            raise ValueError(msg)
     return value
 
 

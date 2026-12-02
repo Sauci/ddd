@@ -27,6 +27,7 @@ from conftest import (
     value_member,
     write_tree,
 )
+from ddd import analysis
 from ddd.diagnostics import DiagnosticBag
 from ddd.loading import LoadedType, load_workspace
 
@@ -482,10 +483,10 @@ class TestNestingTooDeep:
         machine the cap was measured on (see the task 3 report); three thousand is
         comfortably past that, so surviving it here is evidence the walk no longer recurses.
         Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
-        calls it once per declared type, which is quadratic over a ring where nothing ever
-        settles, and that pass is already characterised - cheaply, at a depth of three
-        hundred - by the test above. One call is linear in the ring's length, so proving the
-        walk itself needs no more than that.
+        calls it once per declared type, which cost the square of a ring's length before a cycle
+        was walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already
+        characterised - cheaply, at a depth of three hundred - by the test above. One call is
+        linear in the ring's length, so proving the walk itself needs no more than that.
         """
         # Private: the walk this proves iterative is `_check_types`'s alone to call; nothing
         # public exposes it.
@@ -574,6 +575,105 @@ class TestNestingTooDeep:
             },
         )
         assert sorted(checks(bag)) == ["schema", "type-cycle"]
+
+
+class TestACycleIsWalkedOnce:
+    """Every declared type is a start of the cycle walk, and a start that is on a cycle, or runs
+    into one, used to walk to it again: a ring of N structures was N walks of N, and a chain of
+    N into a ring of two the same. A cycle is reported once, and every name on it, and every name
+    leading into it, is answered from that report. Counted in the names whose members the walk
+    reads, never in seconds."""
+
+    SIZE = 300
+
+    @staticmethod
+    def ring(size: int) -> list[dict[str, Any]]:
+        """``R1_t`` nests ``R2_t``, and so on, and ``R{size}_t`` nests ``R1_t``."""
+        return [
+            struct_type(f"R{index}_t", nest("next", f"R{index % size + 1}_t"))
+            for index in range(1, size + 1)
+        ]
+
+    @classmethod
+    def into_a_ring(cls, size: int) -> list[dict[str, Any]]:
+        """``C{size}_t`` nests ``C{size-1}_t`` down to ``C1_t``, which nests the ring ``R1_t``,
+        ``R2_t`` of two."""
+        return [
+            *cls.ring(2),
+            struct_type("C1_t", nest("into", "R1_t")),
+            *(
+                struct_type(f"C{index}_t", nest("down", f"C{index - 1}_t"))
+                for index in range(2, size + 1)
+            ),
+        ]
+
+    @staticmethod
+    def counting(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """Every structure whose nested names the walks read, by name, from now on."""
+        read: list[str] = []
+        names = analysis._nested_names
+
+        def counted(entry: LoadedType) -> list[str]:
+            read.append(entry.name)
+            return names(entry)
+
+        monkeypatch.setattr(analysis, "_nested_names", counted)
+        return read
+
+    def files(self, entries: list[dict[str, Any]], *held: str) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(*entries),
+            "a.ddd.json": component(
+                "A", *(declare("local", f"V{name}", typename=name) for name in held)
+            ),
+        }
+
+    def test_a_ring_is_read_a_few_times_over_not_once_for_each_name_on_it(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read = self.counting(monkeypatch)
+        dictionary, bag = run_analysis(
+            tree, self.files(self.ring(self.SIZE), "R1_t", f"R{self.SIZE // 2}_t")
+        )
+        assert checks(bag) == ["type-cycle"]
+        assert "R1_t -> R2_t -> " in messages(bag)
+        assert dictionary is not None
+        assert not dictionary.instances
+        assert len(read) < 20 * self.SIZE
+
+    def test_a_chain_into_a_ring_is_read_a_few_times_over_too(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read = self.counting(monkeypatch)
+        dictionary, bag = run_analysis(
+            tree, self.files(self.into_a_ring(self.SIZE), f"C{self.SIZE}_t", "C1_t", "R2_t")
+        )
+        assert checks(bag) == ["type-cycle"]
+        assert dictionary is not None
+        assert not dictionary.instances
+        assert len(read) < 20 * self.SIZE
+
+    def test_every_name_that_reaches_a_cycle_is_unusable_and_one_report_says_why(
+        self, tree: Path
+    ) -> None:
+        """The chain's top, its foot and the ring itself are dropped alike: no variable of one
+        is in the dictionary, and the one finding is the ring's, at the structure it closes on."""
+        dictionary, bag = run_analysis(
+            tree,
+            self.files(
+                [*self.into_a_ring(5), struct_type("Fine_t", value_member("v"))],
+                "C5_t",
+                "C1_t",
+                "R1_t",
+                "R2_t",
+                "Fine_t",
+            ),
+        )
+        assert checks(bag) == ["type-cycle"]
+        assert "R1_t -> R2_t -> R1_t" in messages(bag)
+        assert dictionary is not None
+        assert sorted(dictionary.comparable) == ["VFine_t.v"]
 
 
 class TestDiamondShapedNesting:

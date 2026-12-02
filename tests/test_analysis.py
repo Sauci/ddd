@@ -25,6 +25,7 @@ from conftest import (
     types,
     value_member,
 )
+from ddd import analysis
 from ddd.diagnostics import CHECKS, DiagnosticBag, Severity
 
 
@@ -3823,3 +3824,137 @@ class TestWhereEachFindingIsDrawn:
             if diagnostic.check == check and diagnostic.location
         ]
         assert drawn == [anchor], f"{check} was drawn at {drawn}"
+
+
+class TestEachSuggestionIsMadeOncePerSpelling:
+    """A project-wide mistake names one spelling at every use, and every use used to be a
+    sweep of the whole vocabulary of its own - sorted again, and compared again - so a broken
+    project of thousands of uses among thousands of names took minutes to say so. The answer
+    for a spelling does not change within a run: it is asked once, and the vocabulary is sorted
+    once. Counted in calls, never in seconds."""
+
+    USES = 30
+
+    @staticmethod
+    def seen(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
+        """Each ask of difflib's did-you-mean and of the units' - the spelling, and which
+        vocabulary object it was asked of."""
+        asked: list[tuple[str, Any]] = []
+        did_you_mean = analysis._did_you_mean
+        close_units = analysis.close_units
+
+        def recording_did_you_mean(name: str, candidates: Any, **keywords: Any) -> str:
+            asked.append((name, candidates))
+            return did_you_mean(name, candidates, **keywords)
+
+        def recording_close_units(unit: str, vocabulary: Any) -> tuple[str, ...]:
+            asked.append((unit, vocabulary))
+            return close_units(unit, vocabulary)
+
+        monkeypatch.setattr(analysis, "_did_you_mean", recording_did_you_mean)
+        monkeypatch.setattr(analysis, "close_units", recording_close_units)
+        return asked
+
+    @staticmethod
+    def use(kind: str, spelling: str) -> dict[str, Any]:
+        """The keys of a declaration that write the spelling where ``kind`` is looked up."""
+        return {
+            "type": {"typename": spelling},
+            "unit": {"unit": spelling},
+            "constant": {"dimensions": [spelling, 2]},
+            "section": {"section": spelling},
+            "raster": {"raster": spelling},
+        }[kind]
+
+    def project_of(self, kind: str, spellings: list[str]) -> dict[str, Any]:
+        """Every spelling written ``USES`` times, each use a declaration of its own."""
+        files: dict[str, Any] = {"project.ddd.json": project("P", "a.ddd.json")}
+        if kind == "type":
+            files["project.ddd.json"] = project("P", "types.ddd.json", "a.ddd.json")
+            files["types.ddd.json"] = types(scalar_type("Speed_t", "uint16"))
+        elif kind == "unit":
+            files["project.ddd.json"] = project("P", "units.ddd.json", "a.ddd.json")
+            files["units.ddd.json"] = {"units": ["Nm", "rpm", "rps"]}
+        elif kind == "constant":
+            files["project.ddd.json"] = project("P", "constants.ddd.json", "a.ddd.json")
+            files["constants.ddd.json"] = {"constants": [{"name": "PRESSURE_CELLS", "value": 8}]}
+        elif kind == "section":
+            files["project.ddd.json"] = project("P", "sections.ddd.json", "a.ddd.json")
+            files["sections.ddd.json"] = sections_file(
+                {"section": ".fast_ram", "access": "read-write", "alignment": 4}
+            )
+        else:
+            files["project.ddd.json"] = project("P", "r.ddd.json", "a.ddd.json")
+            files["r.ddd.json"] = rasters_file({"raster": "10ms", "event": 1})
+        declarations = [
+            declare("local", f"X{number}_{index}", **self.use(kind, spelling))
+            for number, spelling in enumerate(spellings)
+            for index in range(self.USES)
+        ]
+        files["a.ddd.json"] = component("A", *declarations)
+        return files
+
+    SPELLINGS: ClassVar = {
+        "type": ("Sped_t", "Speeed_t"),
+        "unit": ("rpms", "nm"),
+        "constant": ("PRESURE_CELLS", "PRESSURE_CELS"),
+        "section": (".fast_rams", ".fastram"),
+        "raster": ("10m", "10mss"),
+    }
+    CHECK: ClassVar = {
+        "type": "unknown-type",
+        "unit": "unknown-unit",
+        "constant": "unknown-constant",
+        "section": "unknown-section",
+        "raster": "unknown-raster",
+    }
+
+    @pytest.mark.parametrize("kind", list(SPELLINGS))
+    def test_a_spelling_written_at_every_use_is_looked_up_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        asked = self.seen(monkeypatch)
+        first, _ = self.SPELLINGS[kind]
+        _, bag = run_analysis(tree, self.project_of(kind, [first]))
+        assert checks(bag) == [self.CHECK[kind]] * self.USES
+        assert [name for name, _ in asked].count(first.lower() if kind == "type" else first) == 1
+
+    @pytest.mark.parametrize("kind", list(SPELLINGS))
+    def test_the_vocabulary_is_sorted_once_whatever_the_spellings(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        asked = self.seen(monkeypatch)
+        _, bag = run_analysis(tree, self.project_of(kind, list(self.SPELLINGS[kind])))
+        assert checks(bag) == [self.CHECK[kind]] * (2 * self.USES)
+        assert len(asked) == 2
+        assert asked[0][1] is asked[1][1]
+
+    def test_a_memoised_answer_is_the_answer_every_use_is_given(self, tree: Path) -> None:
+        _, bag = run_analysis(tree, self.project_of("type", ["Sped_t"]))
+        assert all(diagnostic.message.endswith(" - did you mean 'Speed_t'?") for diagnostic in bag)
+
+    def test_a_vocabulary_nobody_is_asked_about_is_not_sorted(self) -> None:
+        sorted_how_often = 0
+
+        def vocabulary() -> list[str]:
+            nonlocal sorted_how_often
+            sorted_how_often += 1
+            return ["Nm"]
+
+        suggest = analysis._Suggestions(vocabulary, lambda named, spellings: f"{named}{spellings}")
+        assert sorted_how_often == 0
+        assert suggest("a") == "a['Nm']"
+        assert suggest("b") == "b['Nm']"
+        assert sorted_how_often == 1
+
+    def test_an_answer_of_nothing_is_an_answer_too(self) -> None:
+        """Nothing close is said as the empty string, which is no reason to ask again."""
+        asked: list[str] = []
+
+        def nothing(named: str, spellings: Any) -> str:
+            asked.append(named)
+            return ""
+
+        suggest = analysis._Suggestions(lambda: ["Nm"], nothing)
+        assert [suggest("far"), suggest("far"), suggest("far")] == ["", "", ""]
+        assert asked == ["far"]

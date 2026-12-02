@@ -55,7 +55,7 @@ from ddd.models import conversion as conversion_module
 from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.objects import InitElement, InitValue
-from ddd.models.refusals import TOO_LARGE, refusals, written
+from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
 from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
 FLT_MAX = 3.4028234663852886e38
@@ -2572,6 +2572,105 @@ class TestWhichOfTwoRefusalsStands:
             ],
         )
         assert refusals(error, document) == [(("x", "axis"), "Field required")]
+
+
+class Counted(tuple[int | str, ...]):
+    """A place that counts each time somebody asks how long it is - what the quadratic filter did
+    for every pair of places, and a linear one does a handful of times for each place - and each
+    time a piece of it is cut."""
+
+    asked = 0
+    cut = 0
+
+    def __len__(self) -> int:
+        Counted.asked += 1
+        return super().__len__()
+
+    def __getitem__(self, item: Any) -> Any:
+        Counted.cut += 1
+        return super().__getitem__(item)
+
+
+class TestWhatIsOnlyAConsequenceIsDroppedInOnePassOverThePlaces:
+    """``_meaningful`` was asked, of every place that holds something, whether any other place
+    sits under it, by walking all the places: the square of them, in a file whose definitions all
+    fail a rule of the model's own, since the refusal of a whole object holds something. Each
+    place's proper prefixes are collected once, and each place asks that set."""
+
+    @staticmethod
+    def whole_definitions(count: int, place: Any = tuple, below: tuple[str, ...] = ()) -> list[Any]:
+        """One refusal of a whole definition at each index, as an ``after`` validator makes it,
+        ``below`` as many keys down as it is given."""
+        return [
+            (
+                place((*below, "component", "interface", index, "definition")),
+                {
+                    "type": "value_error",
+                    "loc": ("interface", index),
+                    "msg": "Value error, a datatype wants a conversion",
+                    "input": {"name": f"X{index}"},
+                },
+            )
+            for index in range(count)
+        ]
+
+    def test_the_places_are_not_walked_for_each_other(self) -> None:
+        count = 400
+        Counted.asked = 0
+        kept = _meaningful(self.whole_definitions(count, Counted))
+        assert len(kept) == count
+        # Four hundred places walked for each of four hundred is 160,000 questions of length.
+        assert Counted.asked < 20 * count
+
+    def test_a_prefix_met_before_is_every_shorter_one_met_before_too(self) -> None:
+        """Places that share thirty keys cut one prefix each and find the rest there, rather than
+        cutting the thirty again for every place."""
+        count = 200
+        Counted.cut = 0
+        kept = _meaningful(self.whole_definitions(count, Counted, below=("k",) * 30))
+        assert len(kept) == count
+        assert Counted.cut < 5 * count
+
+    def test_the_answers_are_those_of_the_walk_it_replaces(self) -> None:
+        def inputs(kind: str) -> Any:
+            return {"list": [1], "dict": {"a": 1}, "scalar": 1}[kind]
+
+        shapes = [
+            ((), "list"),
+            (("a",), "dict"),
+            (("a", 0), "scalar"),
+            (("a", 0, "b"), "list"),
+            (("a", 1), "list"),
+            (("b",), "list"),
+            (("b", 0), "dict"),
+            (("c",), "dict"),
+            (("c", "k"), "scalar"),
+            (("d",), "list"),
+            (("e", 2), "dict"),
+        ]
+        items: list[Any] = [
+            (place, {"type": "value_error", "loc": place, "msg": "x", "input": inputs(kind)})
+            for place, kind in shapes
+        ]
+        items.append((("d",), {"type": "too_short", "loc": ("d",), "msg": "x", "input": []}))
+        items.append((("e",), {"type": "missing", "loc": ("e",), "msg": "x", "input": {"y": 1}}))
+        items.append((("f",), {"type": "missing", "loc": ("f",), "msg": "x", "input": {}}))
+        places = {place for place, _ in items}
+
+        def below(place: tuple[Any, ...]) -> bool:
+            return any(len(o) > len(place) and o[: len(place)] == place for o in places)
+
+        expected = [
+            (place, item)
+            for place, item in items
+            if item["type"] == "missing"
+            or not (
+                (item["type"] == "too_short" or isinstance(item["input"], list | dict))
+                and below(place)
+            )
+        ]
+        assert _meaningful(items) == expected
+        assert 0 < len(expected) < len(items)
 
 
 class TestANestingPydanticGivesUpOnIsSaidSoByEveryPydantic:

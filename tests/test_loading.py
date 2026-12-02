@@ -45,6 +45,7 @@ from ddd.loading import (
     Workspace,
     _Loader,
     _pattern_anchor,
+    _read_float,
     _report_validation_error,
     fingerprint,
     load_dictionary,
@@ -269,6 +270,35 @@ def test_the_loaders_parse_is_the_one_other_readers_are_given(text: str, reason:
     ]
     with pytest.raises(ValueError, match=reason):
         parse_json_text(text)
+
+
+class Spelled(str):
+    """A literal that counts each time its mantissa is taken (``lower`` is how the hook starts)."""
+
+    taken = 0
+
+    def lower(self) -> str:
+        Spelled.taken += 1
+        return super().lower()
+
+
+@pytest.mark.parametrize(
+    ("literal", "taken"),
+    [("1.5", 0), ("-2.5e10", 0), ("1e308", 0), ("5e-324", 0), ("0.0", 1), ("-0e5", 1)],
+)
+def test_the_mantissa_of_a_float_is_taken_only_where_the_literal_reads_as_zero(
+    literal: str, taken: int
+) -> None:
+    """Every float of a document goes through the hook, so what it does for a literal that is
+    not zero is paid once for each: the mantissa is what tells a zero from a magnitude no double
+    has, and a value that is not zero needs no telling."""
+    Spelled.taken = 0
+    assert _read_float(Spelled(literal)) == float(literal)
+    assert Spelled.taken == taken
+    Spelled.taken = 0
+    with pytest.raises(ValueError, match="not a number a float holds"):
+        _read_float(Spelled("1e-400"))
+    assert Spelled.taken == 1
 
 
 @pytest.mark.parametrize("datatype", ["float32", "float64"])

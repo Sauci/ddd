@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
 import sys
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field, fields
@@ -37,7 +39,8 @@ from ddd.models import (
     UnitsFile,
     discriminator_tags,
 )
-from ddd.models.refusals import Place, refusals, written
+from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than
+from ddd.models.refusals import TOO_LARGE, Place, refusals, written
 from ddd.plugins import (
     Plugin,
     PluginError,
@@ -154,9 +157,9 @@ def _read_whole(literal: str) -> int:
 def parse_json_text(text: str) -> Any:
     """The value a json text holds, read the way DDD reads every document.
 
-    Stricter than python's own reader three times over: ``NaN`` and ``Infinity`` are refused, so
-    is a magnitude no double has (``1e-400``), and so is an object spelling one key twice (the
-    hooks say why). Public so that whatever else
+    Stricter than python's own reader four times over: ``NaN`` and ``Infinity`` are refused, so
+    is a magnitude no double has (``1e-400``), so is an object spelling one key twice, and so is a
+    string holding a lone surrogate (the hooks say why). Public so that whatever else
     reads a description file - ``ddd gui`` showing one, its engine editing one - reads it by the
     same rule, and a file ``ddd check`` refuses is never shown as data or edited as json.
 
@@ -166,13 +169,17 @@ def parse_json_text(text: str) -> Any:
     them what ``ddd check`` says: a whole number of more digits than python converts
     (:func:`_read_whole`), and a byte order mark the text begins with (:data:`_BYTE_ORDER_MARK`).
     """
+    # One look at the whole text says whether a string of it can hold a lone surrogate, and only
+    # then do the hooks look string by string. Bytes, which json decodes passing a surrogate
+    # through, are looked through every time.
+    looking = not isinstance(text, str) or _spells_a_surrogate(text)
     try:
-        return json.loads(
+        data = json.loads(
             text,
             parse_constant=_reject_constant,
             parse_float=_read_float,
             parse_int=_read_whole,
-            object_pairs_hook=_reject_duplicate_keys,
+            object_pairs_hook=_read_members if looking else _reject_duplicate_keys,
         )
     except RecursionError:
         # A document nested thousands of levels deep. Python gives up on it, and it has to
@@ -184,6 +191,12 @@ def parse_json_text(text: str) -> Any:
         if error.doc.startswith("\N{BYTE ORDER MARK}"):
             raise json.JSONDecodeError(_BYTE_ORDER_MARK, error.doc, 0) from None
         raise
+    # Every object's strings were looked at by its hook as it closed: what is left is the document
+    # itself, where it is a string or an array, which no hook meets.
+    lone = _first_lone(data) if looking else None
+    if lone is not None:
+        raise ValueError(_a_lone_surrogate(lone[1]))
+    return data
 
 
 def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
@@ -196,7 +209,7 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
 
     Text that is no json is refused at the line and the column the parser stopped at. What
     python's reader takes and this reading refuses - a key spelled twice, ``NaN``, a number no
-    double holds - is refused where it is written, which a second parse finds
+    double holds, a lone surrogate - is refused where it is written, which a second parse finds
     (:func:`_first_refusal`), in the words every reader of :func:`parse_json_text` is given; at
     the file, where there is no document past it to point into. So is a whole number of more
     digits than python converts, as ``schema`` and in the loader's own words: no datatype holds
@@ -244,7 +257,9 @@ def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, 
     refusal is said at the file. Not a whole number of more digits than python converts, which
     SPEC 3 has ``schema`` where it is written: what ended the second parse is said instead - the
     text past the number, which is no json, at the line and the column it stops being json, or
-    its nesting, deeper than the parse goes.
+    its nesting, deeper than the parse goes. So is a refusal of a hook the second parse cannot
+    hold, a ``ValueError`` naming no place for it, which would otherwise end the run in a
+    traceback: said at the file, in the words of the refusal the reading raised.
 
     A refusal at or under a key no pointer spells is located at the object holding the key, and
     names it, as a refusal of the models is (:func:`_located`).
@@ -259,6 +274,10 @@ def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, 
     except RecursionError:
         if isinstance(error, _TooManyDigitsError):
             return "json-syntax", NESTED_TOO_DEEPLY, Location(path)
+        first = None
+    except ValueError as stopped:
+        if isinstance(error, _TooManyDigitsError):
+            return "json-syntax", str(stopped), Location(path)
         first = None
     if first is None:
         return "json-syntax", str(error), Location(path)
@@ -283,11 +302,16 @@ class _RefusedKeyError(ValueError):
     """A key of an object the reading refuses: a ``ValueError`` to every reader of
     :func:`parse_json_text`, and the key it is about to the loader's second parse, which places
     the refusal at that key (:func:`_first_refusal`), or at the object holding it where no pointer
-    spells the key (:func:`_located`)."""
+    spells the key (:func:`_located`). Or a string the key's value holds, at the indexes ``under``
+    it - the value itself where there are none - which is no refusal of the key: its reason does
+    not name the key (``of_key``)."""
 
-    def __init__(self, key: str, reason: str) -> None:
+    def __init__(
+        self, key: str, reason: str, under: tuple[int, ...] = (), *, of_key: bool = True
+    ) -> None:
         super().__init__(reason)
-        self.key = key
+        self.place: tuple[int | str, ...] = (key, *under)
+        self.of_key = of_key
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -300,13 +324,117 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            msg = (
-                f"key '{key}' appears twice in one object; json would silently keep the "
-                f"last spelling, so decide which one stays"
-            )
-            raise _RefusedKeyError(key, msg)
+            raise _spelled_twice(key)
         result[key] = value
     return result
+
+
+def _spelled_twice(key: str) -> _RefusedKeyError:
+    """The refusal of an object spelling ``key`` twice (:func:`_reject_duplicate_keys`)."""
+    msg = (
+        f"key '{key}' appears twice in one object; json would silently keep the last spelling, "
+        "so decide which one stays"
+    )
+    return _RefusedKeyError(key, msg)
+
+
+def _read_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """An object, as :func:`_reject_duplicate_keys` reads it, member by member, and refused
+    besides where a key, or a string its value holds, holds a lone surrogate: the hook of a text
+    that spells one (:func:`_spells_a_surrogate`), and of the loader's second parse.
+
+    A lone surrogate is one half of the pair of escapes json writes for a character beyond the
+    basic plane, written without the other: python's reader keeps it, and no utf-8 text holds it,
+    so no file DDD writes, no line of its report and no answer of ``ddd gui`` could carry it - a
+    description holding one checked clean, and every command writing it then ended at 2 on
+    python's codec error. Python's reader calls no hook for an array, so a string in one is looked
+    for by the hook of the object holding the array (:func:`_first_lone`); the document's own,
+    where it is a string or an array, by :func:`parse_json_text` once the parse is done. A key
+    holding one is refused before it is weighed as a key spelled twice, so that no refusal quotes
+    it.
+    """
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _spelled_twice(key)
+        escape = _lone_surrogate(key)
+        if escape is not None:
+            raise _RefusedKeyError(key, _a_lone_surrogate(escape), of_key=False)
+        lone = _first_lone(value) if isinstance(value, str | list) else None
+        if lone is not None:
+            under, escape = lone
+            raise _RefusedKeyError(key, _a_lone_surrogate(escape), under, of_key=False)
+        result[key] = value
+    return result
+
+
+_SURROGATE_ESCAPE = re.compile(r"\\u[dD][89a-fA-F]")
+"""json's escape of one half of a surrogate pair, ``\\ud800`` to ``\\udfff``, which python's
+reader makes a lone surrogate of where the other half does not follow it."""
+
+
+def _spells_a_surrogate(text: str) -> bool:
+    """Whether ``text`` spells its way to a lone surrogate: by its escape
+    (:data:`_SURROGATE_ESCAPE`), or by the character itself, which utf-8 cannot encode. A text
+    that spells neither has no string holding one, and is read with no hook looking for one: one
+    look at the whole text, where a look at each of its strings doubled the reading of a large
+    description."""
+    if _SURROGATE_ESCAPE.search(text) is not None:
+        return True
+    if text.isascii():
+        return False
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return True
+    return False
+
+
+def _lone_surrogate(text: str) -> str | None:
+    """The first lone surrogate ``text`` holds, as the escape json writes for it, or ``None``:
+    the one kind of character utf-8 cannot encode."""
+    if text.isascii():
+        return None
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as refused:
+        return f"\\u{ord(text[refused.start]):04x}"
+    return None
+
+
+def _first_lone(value: Any) -> tuple[tuple[int, ...], str] | None:
+    """Where in ``value`` - a string, or an array as python's reader builds one - the first string
+    holding a lone surrogate is, as it is written, and the surrogate (:func:`_lone_surrogate`);
+    ``None`` where there is none, and for anything else.
+
+    An object in an array is passed over: its hook looked at it as it closed. An array holding
+    neither a string nor an array is passed over whole, in one look at the kinds of its elements,
+    so that an ``init`` of a million numbers costs little more than that look."""
+    stack: list[tuple[Any, tuple[int, ...]]] = [(value, ())]
+    while stack:
+        node, under = stack.pop()
+        if isinstance(node, str):
+            escape = _lone_surrogate(node)
+            if escape is not None:
+                return under, escape
+        elif isinstance(node, list) and not _TEXT_OR_ARRAY.isdisjoint(map(type, node)):
+            stack.extend((node[index], (*under, index)) for index in reversed(range(len(node))))
+    return None
+
+
+_TEXT_OR_ARRAY = frozenset({str, list})
+"""The kinds of element :func:`_first_lone` looks into: a string, and an array, which may hold one.
+A number, a truth value and ``null`` hold none, and an object's strings were looked at by its
+hook."""
+
+
+def _a_lone_surrogate(escape: str) -> str:
+    """What every reader of a description says of a string holding the lone surrogate ``escape``:
+    the loader where it is written, and :func:`parse_json_text` to every other reader."""
+    return (
+        f"'{escape}' is a lone surrogate, which no utf-8 text holds; DDD has no representation "
+        "for it"
+    )
 
 
 _BYTE_ORDER_MARK = (
@@ -346,10 +474,11 @@ class _Refused:
 class _Members:
     """An object as the second parse holds it: every member it spells, in order - one key
     spelled twice kept twice, so that nothing under the spelling json would drop is dropped -
-    and the refusal of one of its keys, at that key, where the reading refused one."""
+    and the refusal of one of its keys, at that key, where the reading refused one: or of a string
+    a key's value holds, at its place under the key (:class:`_RefusedKeyError`)."""
 
     pairs: list[tuple[str, Any]]
-    refused: tuple[str, _Refused] | None = None
+    refused: tuple[tuple[int | str, ...], _Refused] | None = None
 
 
 class _Holding:
@@ -359,7 +488,9 @@ class _Holding:
     and the first refusal it holds is the one the first raised: what :func:`_reject_constant`,
     :func:`_read_float` and :func:`_read_whole` raise is held in place of the value - a whole
     number's as ``schema``, which SPEC 3 has for it - and a :class:`_RefusedKeyError` of
-    :func:`_reject_duplicate_keys` at the key it names."""
+    :func:`_read_members` at the place it names. A string of the document's own, where it is a
+    string or an array, is looked at once the parse is done, as :func:`parse_json_text` looks at
+    it (:meth:`document`): after every hook."""
 
     def __init__(self) -> None:
         self._met = 0
@@ -389,13 +520,21 @@ class _Holding:
         return self._read(_read_whole, literal, "schema")
 
     def members(self, pairs: list[tuple[str, Any]]) -> _Members:
-        """An object, as :func:`_reject_duplicate_keys` reads it, every spelling kept."""
+        """An object, as :func:`_read_members` reads it, every spelling kept."""
         try:
-            _reject_duplicate_keys(pairs)
+            _read_members(pairs)
         except _RefusedKeyError as refusal:
-            held = self._held("json-syntax", str(refusal), of_key=True)
-            return _Members(pairs, (refusal.key, held))
+            held = self._held("json-syntax", str(refusal), of_key=refusal.of_key)
+            return _Members(pairs, (refusal.place, held))
         return _Members(pairs)
+
+    def document(self, document: Any) -> Iterator[tuple[_Refused, _Trail]]:
+        """The document's own string, or the first of its own array, holding a lone surrogate, as
+        :func:`parse_json_text` refuses it (:func:`_first_lone`), with the way down to it."""
+        lone = _first_lone(document)
+        if lone is not None:
+            under, escape = lone
+            yield self._held("json-syntax", _a_lone_surrogate(escape)), _down(None, under)
 
 
 type _Trail = tuple[int | str, _Trail] | None
@@ -415,8 +554,8 @@ def _refusals(document: Any) -> Iterator[tuple[_Refused, _Trail]]:
             yield node, trail
         elif isinstance(node, _Members):
             if node.refused is not None:
-                key, refused = node.refused
-                yield refused, (key, trail)
+                place, refused = node.refused
+                yield refused, _down(trail, place)
             stack.extend((value, (key, trail)) for key, value in node.pairs)
         elif isinstance(node, list):
             stack.extend((value, (index, trail)) for index, value in enumerate(node))
@@ -438,7 +577,15 @@ def _first_refusal(text: str) -> tuple[_Refused, _Trail] | None:
         parse_int=holding.whole,
         object_pairs_hook=holding.members,
     )
-    return min(_refusals(document), key=lambda found: found[0].order, default=None)
+    held = [*_refusals(document), *holding.document(document)]
+    return min(held, key=lambda found: found[0].order, default=None)
+
+
+def _down(trail: _Trail, place: tuple[int | str, ...]) -> _Trail:
+    """The trail down to ``place``, read from the value ``trail`` leads down to."""
+    for step in place:
+        trail = (step, trail)
+    return trail
 
 
 def _unwound(trail: _Trail) -> tuple[int | str, ...]:
@@ -1636,7 +1783,16 @@ class _Loader:
         """The instance ``block`` validates into against the model of the plugin that owns it,
         or ``None`` where it does not - the reason reported. A block no loaded plugin owns, in a
         read that skipped a plugin, may be that plugin's: it is carried as written, and the skip
-        is what was reported (``plugin-skipped``)."""
+        is what was reported (``plugin-skipped``).
+
+        A block holding what no writer carries is refused for that first, whoever owns it
+        (:func:`_uncarried`), and nothing else is asked of it: neither who owns it, nor its
+        plugin's model, which would read a number no double holds as infinity."""
+        uncarried = list(_uncarried(block))
+        for place, sentence in uncarried:
+            self._bag.add(*_schema_at(location.path, location.pointer, place, sentence))
+        if uncarried:
+            return None
         if plugin is None:
             if self._skipped:
                 return None
@@ -1891,9 +2047,56 @@ def _report_validation_error(
     name of a union branch; without it the shape of each segment decides.
     """
     for place, sentence in refusals(error, document, _UNION_TAGS):
-        pointer, key = _located(place)
-        located = ".".join(part for part in (prefix, pointer) if part)
-        bag.add("schema", f"{key}{sentence}", Location(path, located))
+        bag.add(*_schema_at(path, prefix, place, sentence))
+
+
+def _schema_at(path: Path, prefix: str, place: Place, sentence: str) -> tuple[str, str, Location]:
+    """The ``schema`` finding saying ``sentence`` of ``place``, a place of the document at the
+    pointer ``prefix`` of the file ``path`` (:func:`_located`)."""
+    pointer, key = _located(place)
+    located = ".".join(part for part in (prefix, pointer) if part)
+    return "schema", f"{key}{sentence}", Location(path, located)
+
+
+def _uncarried(block: dict[str, Any]) -> Iterator[tuple[Place, str]]:
+    """Each place of the ``extensions`` block ``block`` no writer carries, and why: the block
+    itself where it nests deeper than DDD reads a value (:data:`_BLOCK_TOO_DEEP`), and otherwise
+    each number in it that python's reader took for infinity
+    (:data:`~ddd.models.refusals.TOO_LARGE`).
+
+    No model of DDD reads a block - its plugin's does, which may take what it likes, or none does
+    and the block is carried as written - so this walk is what holds every block to what the
+    dictionary, and a plugin's backend reading it, can write: ``ddd dump`` wrote such a number as
+    ``null``, and its serializer gave up on a block nested past its own depth, which on Windows is
+    99 levels, though the check was clean. Held to the depth of DDD's own an ``init`` is held to,
+    so that the walk after it goes no deeper. Every number a double holds is carried, and so is a
+    whole number of any length python reads, which the dictionary writes as its digits."""
+    if nested_deeper_than(block, MAX_VALUE_DEPTH):
+        yield (), _BLOCK_TOO_DEEP
+        return
+    stack: list[tuple[Any, Place]] = [(block, ())]
+    while stack:
+        node, place = stack.pop()
+        if isinstance(node, float) and math.isinf(node):
+            yield place, TOO_LARGE
+        elif isinstance(node, dict):
+            stack.extend((value, (*place, key)) for key, value in node.items())
+        elif isinstance(node, list) and not _CARRIED.issuperset(map(type, node)):
+            stack.extend((value, (*place, index)) for index, value in enumerate(node))
+
+
+_CARRIED = frozenset({int, str, bool, type(None)})
+"""The kinds of element an array of a block holds that every writer carries as they are, and that
+hold nothing else: an array of nothing but these is passed over in one look at its kinds."""
+
+_BLOCK_TOO_DEEP = (
+    f"an extensions block nests at most {MAX_VALUE_DEPTH} levels of arrays and objects, its own "
+    "among them; this one nests deeper"
+)
+"""What the loader says of an ``extensions`` block nested deeper than DDD reads a value
+(:data:`~ddd.models.common.MAX_VALUE_DEPTH`), at the block: past that depth the dictionary's
+serializer gives up writing it on Windows, and pydantic validating a plugin's model that holds
+itself gives up at a depth of its own, set per platform, as it does on an ``init``."""
 
 
 def expand_include(
@@ -2015,12 +2218,15 @@ def _located(place: Place, *, said_last: bool = False) -> tuple[str, str]:
     """The pointer of a place, and the key it stops short of: a key the grammar of a pointer
     cannot spell (:func:`ddd.pointers.segments`) - one holding a ``.`` or a bracket, or none at
     all - is no step of a pointer, which would read ``a.b`` as two keys and ``c[1]`` as an index
-    into ``c``. The finding is then at the object holding the key, and says which key it means -
-    but where that is the place's last key and the finding's own words name it already
-    (``said_last``): a key spelled twice is named by its refusal.
+    into ``c``. Nor is one holding a lone surrogate, which no report, answer or file carries
+    (:func:`_lone_surrogate`). The finding is then at the object holding the key, and says which
+    key it means, by its escape - but where that is the place's last key and the finding's own
+    words name it already (``said_last``): a key spelled twice is named by its refusal.
     """
     for position, segment in enumerate(place):
-        if isinstance(segment, str) and segments(segment) != [segment]:
+        if isinstance(segment, str) and (
+            segments(segment) != [segment] or _lone_surrogate(segment) is not None
+        ):
             named = said_last and position == len(place) - 1
             return _pointer(place[:position]), "" if named else f"the key {written(segment)}: "
     return _pointer(place), ""

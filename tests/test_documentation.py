@@ -65,6 +65,7 @@ from ddd.backends.c.model import (
 )
 from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
 from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy, index_order
+from ddd.gui import depth as gui_depth
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
@@ -10190,13 +10191,14 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "utf-8, nests deeper than the parser reads, or is no json past a refusal, which then "
             "has no place to point at:",
             "or it is json DDD refuses: an object spelling one key twice, ``NaN``, ``Infinity``, "
-            "a number no double holds, or a second byte order mark. The finding carries the line "
+            "a number no double holds, a string holding a lone surrogate, or a second byte order "
+            "mark. The finding carries the line "
             "and the column the parser stopped at, or the pointer of the key or the value it "
             "refuses; or neither, at the file, where the text is not utf-8 (the message names the "
             "byte), nests too deeply to read, or is no json past a refusal, which then has no "
             "place to point at.",
-            "and on a whole number of more digits than python converts, at the number, the rest "
-            "of its file not read.",
+            "on a whole number of more digits than python converts, at the number, the rest of "
+            "its file not read,",
         ):
             assert claim in page, claim
 
@@ -10246,6 +10248,176 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "never the number at the file (:func:`_refused_where`).",
         ):
             assert claim in said, claim
+
+
+class TestEveryHomeRefusesALoneSurrogate:
+    """6:M5, decision 17.3: a string holding half of a surrogate pair alone is refused where it
+    is written, by the parser every reader of a description reads with, and a key holding one is
+    named at the object holding it."""
+
+    def test_spec_3_says_it(self) -> None:
+        assert (
+            "A string holding a lone surrogate - one half of the pair of `\\u` escapes JSON writes "
+            'for a character beyond the basic plane, without the other, as in `"\\ud83d"` - is '
+            "refused where it is written (`json-syntax`), and a key holding one is named at the "
+            "object holding it: no UTF-8 text holds that half, so no file, report or answer DDD "
+            "writes could carry it."
+        ) in flattened(SPEC)
+
+    def test_the_file_format_page_says_it(self) -> None:
+        assert (
+            "A string holding one half of a surrogate pair without the other, an escape such as "
+            "``\\ud83d`` alone, is refused where it is written as well, and a key holding one "
+            "is named at the object holding it: python's reader keeps the half, and no utf-8 text "
+            "holds it, so no file, report or answer DDD writes could carry it."
+        ) in flattened(PAGES["docs/file_formats/index.rst"])
+
+    def test_the_reading_says_it(self) -> None:
+        assert (
+            "Stricter than python's own reader four times over: ``NaN`` and ``Infinity`` are "
+            "refused, so is a magnitude no double has (``1e-400``), so is an object spelling one "
+            "key twice, and so is a string holding a lone surrogate (the hooks say why)."
+        ) in flattened(loading_module.parse_json_text.__doc__ or "")
+        assert (
+            "a key spelled twice, ``NaN``, a number no double holds, a lone surrogate - is refused "
+            "where it is written"
+        ) in flattened(loading_module._parse_json.__doc__ or "")
+
+    def test_the_reader_says_where_it_places_one(self) -> None:
+        refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
+        assert (
+            "Or a string the key's value holds, at the indexes ``under`` it - the value itself "
+            "where there are none - which is no refusal of the key: its reason does not name the "
+            "key (``of_key``)."
+        ) in refused_key
+        located = flattened(loading_module._located.__doc__ or "")
+        for claim in (
+            "Nor is one holding a lone surrogate, which no report, answer or file carries "
+            "(:func:`_lone_surrogate`).",
+            "The finding is then at the object holding the key, and says which key it means, by "
+            "its escape",
+        ):
+            assert claim in located, claim
+
+    def test_the_reader_says_a_refusal_it_cannot_place_is_the_files(self) -> None:
+        assert (
+            "So is a refusal of a hook the second parse cannot hold, a ``ValueError`` naming no "
+            "place for it, which would otherwise end the run in a traceback: said at the file, in "
+            "the words of the refusal the reading raised."
+        ) in flattened(loading_module._refused_where.__doc__ or "")
+
+
+class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
+    """6:M5(b), (c) and (d): a number no double holds in an ``extensions`` block is ``schema`` where
+    it is written, a block nested past DDD's depth for a value is ``schema`` at the block, and a
+    factor or an offset is held to 64 bits, as every integer a description states is."""
+
+    SPEC_TEXT = flattened(SPEC)
+
+    def test_spec_3_11_says_what_a_block_holds(self) -> None:
+        for claim in (
+            "A block, on a definition or on the project, holds only what the dictionary carries, "
+            "whoever reads it: a number too large for the parser's floating point, such as "
+            "`1e400`, which reads as infinity, is `schema` where it is written, and a block "
+            "nesting more than 64 levels of arrays and objects, its own among them - the depth an "
+            "`init` is held to ([section 3.3](#33-data-object-definition)) - is `schema` at the "
+            "block.",
+            "Either is refused before the plugin's model reads the block, and in a read that runs "
+            "no plugin as well.",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_spec_3_3_holds_a_factor_and_an_offset_to_64_bits(self) -> None:
+        assert (
+            "Every integer a description states - an initial value, a limit, an enumerator's "
+            "value, a constant, a dimension, a conversion's `factor` or `offset` - fits 64 bits; a "
+            "larger one is `schema` where it is written, because no datatype could hold it, rather "
+            "than read as the floating point number nearest it."
+        ) in self.SPEC_TEXT
+
+    def test_the_pages_say_what_a_block_holds(self) -> None:
+        for page, claim in (
+            (
+                "docs/plugins.rst",
+                "Whoever reads it, a block holds only what the dictionary carries: a number no "
+                "double holds, such as ``1e400``, which python's reader takes for infinity, is "
+                "``schema`` where it is written, and a block nesting more than 64 levels of arrays "
+                "and objects, its own among them, is ``schema`` at the block - each before the "
+                "plugin's model is asked, so that a model's ``float`` is never handed an infinity.",
+            ),
+            (
+                "docs/data_contracts.rst",
+                "Every number DDD reads - a limit, an initial value, a conversion factor or "
+                "offset, a number in a plugin's ``extensions`` block - is refused if it is "
+                "infinite or NaN.",
+            ),
+            (
+                "docs/data_contracts.rst",
+                "A literal too large for a double, such as ``1e400``, is json, and python's reader "
+                "takes it for infinity: it is refused where it is written all the same, as "
+                "``schema``. No model of DDD reads an ``extensions`` block, so the loader looks at "
+                "every number in one itself, before the plugin's model does, which would take "
+                "infinity as a ``float`` and leave the dictionary to write it as ``null``.",
+            ),
+            (
+                "docs/data_dictionary.rst",
+                "They hold of a plugin's ``extensions`` blocks too: every number in the "
+                "dictionary is one a double holds, since ``ddd check`` refuses one that is not "
+                "where it is written, which the dump would have written as ``null``.",
+            ),
+            (
+                "docs/file_formats/variable_definition.rst",
+                "Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and "
+                "validated against its own model, a number no double holds and a block nested "
+                "more than 64 levels deep refused first.",
+            ),
+            (
+                "docs/file_formats/project.rst",
+                "Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and "
+                "validated against its own model, a number no double holds and a block nested "
+                "more than 64 levels deep refused first.",
+            ),
+            (
+                "docs/consistency_checks.rst",
+                "and on an ``extensions`` block holding a number no double holds, at the number, "
+                "or nesting more than 64 levels of arrays and objects, at the block.",
+            ),
+            (
+                "docs/file_formats/conversions.rst",
+                "A whole number written for either fits 64 bits, as every integer a description "
+                "states does: a larger one is refused where it is written, rather than read as the "
+                "float nearest it, which is a number its author did not write.",
+            ),
+        ):
+            assert claim in flattened(PAGES[page]), (page, claim)
+
+    def test_the_models_say_it(self) -> None:
+        common = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "An ``init`` is held to it (:data:`~ddd.models.InitValue`), and so is an "
+            "``extensions`` block, which the loader holds to it before any plugin's model reads "
+            "it.",
+            "A finite number, and a whole one written for it held to 64 bits.",
+            "A whole number past 64 bits is refused as every integer a description states is "
+            "(:func:`within_64_bits`): a float takes one as the float nearest it, so an "
+            "``offset`` of ``18446744073709551617`` was read as ``1.8446744073709552e+19``, a "
+            "number its author did not write, which the dump and the a2l then carried.",
+            "A float that stands alone, with no int arm before it, is guarded the same way "
+            "(:data:`Real`).",
+        ):
+            assert claim in common, claim
+        assert (
+            "The loader says it too of a number in an ``extensions`` block, which no model of DDD "
+            "reads, at the number."
+        ) in flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+
+    def test_the_gui_says_a_file_s_block_is_one_every_answer_carries(self) -> None:
+        assert (
+            "The loader holds a block a file states to 64 levels "
+            "(:data:`ddd.models.common.MAX_VALUE_DEPTH`), which every answer carries: the rule "
+            "stands for what a plugin's model makes of one, which may nest deeper than the block "
+            "it read."
+        ) in flattened(gui_depth.block_too_deep.__doc__ or "")
 
 
 PYTHON_SPELLINGS = (

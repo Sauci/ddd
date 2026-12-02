@@ -334,11 +334,11 @@ or an a2l file that does not do what the description says - or that does not com
      - error (fixed)
      - a description file is not valid json, is nested too deeply to read, or is not valid
        utf-8; or it is json DDD refuses: an object spelling one key twice, ``NaN``,
-       ``Infinity``, a number no double holds, or a second byte order mark. The finding carries
-       the line and the column the parser stopped at, or the pointer of the key or the value it
-       refuses; or neither, at the file, where the text is not utf-8 (the message names the
-       byte), nests too deeply to read, or is no json past a refusal, which then has no place to
-       point at.
+       ``Infinity``, a number no double holds, a string holding a lone surrogate, or a second
+       byte order mark. The finding carries the line and the column the parser stopped at, or
+       the pointer of the key or the value it refuses; or neither, at the file, where the text
+       is not utf-8 (the message names the byte), nests too deeply to read, or is no json past a
+       refusal, which then has no place to point at.
    * - ``file-kind``
      - error (fixed)
      - the top level of the document is not a json object, or names none of the description
@@ -358,9 +358,10 @@ or an a2l file that does not do what the description says - or that does not com
        missing one included; a key no pointer can spell, holding a ``.`` or a bracket or no
        character at all, is named in the message, and the finding points at the object holding
        it. It
-       also fires on an archived dictionary written by a newer DDD than the one reading it, and
-       on a whole number of more digits than python converts, at the number, the rest of its
-       file not read.
+       also fires on an archived dictionary written by a newer DDD than the one reading it, on
+       a whole number of more digits than python converts, at the number, the rest of its file
+       not read, and on an ``extensions`` block holding a number no double holds, at the
+       number, or nesting more than 64 levels of arrays and objects, at the block.
        It is also what refuses a string conversion on anything but a one dimensional byte
        array, or beside a unit, limits or a display format.
    * - ``include-cycle``

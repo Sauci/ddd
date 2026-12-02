@@ -196,10 +196,13 @@ def block_too_deep(revision: Revision) -> str | None:
     ``GET /api/dictionary`` answers one, naming the file that states it - or ``None`` where every
     block fits, as where there is no dictionary.
 
-    The blocks are the part of a dictionary a description file writes as it likes - carried as
+    The blocks are the part of a dictionary whose shape a description file decides - carried as
     the file states it where no plugin owns it, and as the plugin's model reads it otherwise - and
-    the refusal of one can name the file to blame. Any other part too deep to answer is refused by
-    the net every answer is written through (:func:`written`)."""
+    the refusal of one can name the file to blame. The loader holds a block a file states to 64
+    levels (:data:`ddd.models.common.MAX_VALUE_DEPTH`), which every answer carries: the rule
+    stands for what a plugin's model makes of one, which may nest deeper than the block it read.
+    Any other part too deep to answer is refused by the net every answer is written through
+    (:func:`written`)."""
     resolved = revision.resolved
     if resolved is None:
         return None

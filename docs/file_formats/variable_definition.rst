@@ -137,8 +137,8 @@ rather than ignored.
    * - ``extensions``
      - ``{}``
      - Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and validated
-       against its own model. Stated by the producing declaration only
-       (``consumer-extension``).
+       against its own model, a number no double holds and a block nested more than 64 levels
+       deep refused first. Stated by the producing declaration only (``consumer-extension``).
 
 Five of those are required, and none of them is something DDD should invent a value for,
 so the simplest possible definition still says five things:

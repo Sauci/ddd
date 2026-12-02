@@ -273,7 +273,9 @@ dictionary written by ``ddd dump`` and read back is the same dictionary, and a b
 the reloaded document produces byte identical output. Both properties are asserted by the
 test suite (``tests/test_backends.py``), because they are the whole point of publishing the
 contract - a third party generating from a dumped dictionary has to get what DDD would have
-got.
+got. They hold of a plugin's ``extensions`` blocks too: every number in the dictionary is one
+a double holds, since ``ddd check`` refuses one that is not where it is written, which the
+dump would have written as ``null``.
 
 One field asks something of its reader: ``init`` is carried as the declaration wrote it, so a
 list is nested one level per dimension and a scalar written for an array is still a scalar -

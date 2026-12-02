@@ -114,6 +114,25 @@ MARK_SAID: Final = (
 """What every reader of a description says of a text that begins with :data:`MARK`: a file of two,
 one read past, and a value typed with one - never python's advice on the codec to decode with."""
 
+LONE: Final = chr(0xD800)
+"""One half of a surrogate pair standing alone, as python's reader keeps it where json escapes it
+with no other half after it: no utf-8 text holds it."""
+
+LONE_SAID: Final = (
+    f"'{json.dumps(LONE)[1:-1]}' is a lone surrogate, which no utf-8 text holds; DDD has no "
+    "representation for it"
+)
+"""What every reader of a description says of a string holding :data:`LONE`, the surrogate named
+by its escape: the loader at the string, and every other reader of ``parse_json_text`` in its
+refusal (decision 17.3)."""
+
+BLOCK_TOO_DEEP: Final = (
+    "an extensions block nests at most 64 levels of arrays and objects, its own among them; this "
+    "one nests deeper"
+)
+"""What the loader says of an ``extensions`` block nested deeper than DDD reads a value, at the
+block (6:M5)."""
+
 
 MODE_T: Final = {
     "kind": "enum",

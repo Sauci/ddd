@@ -166,15 +166,6 @@ at all. The same text is published in the schemas, where ``\\d`` is ``[0-9]``, s
 out also makes the two agree.
 """
 
-Real = Annotated[float, Field(allow_inf_nan=False)]
-"""A finite number.
-
-Infinity and NaN are refused wherever a number is read. Neither survives the trip to an
-output - there is no c literal and no a2l number for them - and NaN is worse than useless
-on the way there, because every comparison against it is false: a NaN limit passes every
-range check in silence instead of failing one.
-"""
-
 
 def within_64_bits(value: Any) -> Any:
     """Refuse a whole number outside 64 bits before the union it guards can try its float arm.
@@ -186,7 +177,8 @@ def within_64_bits(value: Any) -> Any:
     bits later, as a ``float`` rather than the whole number its author wrote. Checking here,
     before either arm runs, closes that gap instead of leaving it to whichever arm happens
     to try the value first. ``bool`` is excluded because ``isinstance(value, int)`` is true
-    for it as well, and a plain truth value is never out of range.
+    for it as well, and a plain truth value is never out of range. A float that stands alone,
+    with no int arm before it, is guarded the same way (:data:`Real`).
     """
     if (
         isinstance(value, int)
@@ -198,9 +190,25 @@ def within_64_bits(value: Any) -> Any:
     return value
 
 
+Real = Annotated[float, Field(allow_inf_nan=False), BeforeValidator(within_64_bits)]
+"""A finite number, and a whole one written for it held to 64 bits.
+
+Infinity and NaN are refused wherever a number is read. Neither survives the trip to an
+output - there is no c literal and no a2l number for them - and NaN is worse than useless
+on the way there, because every comparison against it is false: a NaN limit passes every
+range check in silence instead of failing one.
+
+A whole number past 64 bits is refused as every integer a description states is
+(:func:`within_64_bits`): a float takes one as the float nearest it, so an ``offset`` of
+``18446744073709551617`` was read as ``1.8446744073709552e+19``, a number its author did not
+write, which the dump and the a2l then carried.
+"""
+
+
 MAX_VALUE_DEPTH: Final = 64
 """How deep a value a description states may nest, counted from the value: each array or object in
-it is a level, so ``[[1]]`` is two. An ``init`` is held to it (:data:`~ddd.models.InitValue`).
+it is a level, so ``[[1]]`` is two. An ``init`` is held to it (:data:`~ddd.models.InitValue`), and
+so is an ``extensions`` block, which the loader holds to it before any plugin's model reads it.
 
 Sixty-four is at least as deep as the ``init`` of an array of the most dimensions DDD carries
 (:data:`~ddd.models.MAX_DIMENSIONS`) is written out in full, one array per dimension, and as deep

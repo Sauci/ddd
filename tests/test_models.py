@@ -1398,6 +1398,52 @@ class TestSixtyFourBitBound:
         assert "definition.limits.max" in messages(bag), messages(bag)
         assert "does not fit 64 bits" in messages(bag), messages(bag)
 
+    @pytest.mark.parametrize("key", ["factor", "offset"])
+    @pytest.mark.parametrize("value", [2**64 + 1, -(2**63) - 1], ids=["one-past", "one-below"])
+    def test_a_conversion_s_whole_number_past_64_bits_is_a_schema_finding(
+        self, tree: Path, key: str, value: int
+    ) -> None:
+        """6:M5(d). A factor and an offset are floats, and a whole number past 64 bits failed no
+        bound of theirs: read as the float nearest it, ``1.8446744073709552e+19`` for an offset
+        of ``2**64 + 1``, it was a number its author did not write, which the dump and the a2l
+        then carried."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", conversion={"kind": "linear", key: value})
+                ),
+            },
+        )
+        assert dictionary is None
+        assert [(found.check, found.location.pointer, found.message) for found in bag] == [
+            (
+                "schema",
+                f"component.interface[0].definition.conversion.{key}",
+                f"does not fit 64 bits (got: {value})",
+            )
+        ]
+
+    @pytest.mark.parametrize("key", ["factor", "offset"])
+    def test_a_conversion_s_whole_number_within_64_bits_is_read(self, tree: Path, key: str) -> None:
+        """The two ends of 64 bits, as the float each is nearest."""
+        for value in (2**64 - 1, -(2**63)):
+            conversion = {"kind": "linear", key: value}
+            dictionary, bag = run_analysis(
+                tree,
+                {
+                    "project.ddd.json": project("P", "a.ddd.json"),
+                    "a.ddd.json": component(
+                        "A", declare("local", "X", "uint8", conversion=conversion)
+                    ),
+                },
+            )
+            assert "schema" not in checks(bag), messages(bag)
+            assert dictionary is not None
+            (resolved,) = dictionary.objects
+            assert getattr(resolved.conversion, key) == float(value)
+
     def test_a_limit_one_below_64_bits_is_a_schema_finding(self, tree: Path) -> None:
         """The bottom edge, mirrored: one less than ``-(2**63)`` is refused the same way."""
         dictionary, bag = run_analysis(

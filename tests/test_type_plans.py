@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from conftest import (
+    LONE,
+    LONE_SAID,
     LONG_WHOLE,
     MARK,
     MARK_SAID,
@@ -204,6 +206,17 @@ class TestSettingAKey:
             "invalid",
             "the type 'Temperature_t' in types.ddd.json would not load with that limits: "
             f"{MARK_SAID}: line 1 column 1 (char 0)",
+        )
+
+    def test_a_lone_surrogate_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
+        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
+        holds."""
+        with pytest.raises(PlanRefusalError) as refused:
+            set_key(built, "Temperature_t", "unit", '"' + LONE + '"', cache)
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            "the type 'Temperature_t' in types.ddd.json would not load with that unit: "
+            + LONE_SAID,
         )
 
     def test_a_type_its_file_no_longer_holds_where_the_index_found_it_is_stale(

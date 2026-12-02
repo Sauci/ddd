@@ -114,6 +114,10 @@ real project. ``factor`` defaults to ``1.0`` and ``offset`` to ``0.0``, so
      - ``0.0``
      - The physical value that raw zero stands for.
 
+A whole number written for either fits 64 bits, as every integer a description states does: a
+larger one is refused where it is written, rather than read as the float nearest it, which is
+a number its author did not write.
+
 ``factor`` must not be zero, and a file that says otherwise is refused when it is read:
 
 .. code-block:: text

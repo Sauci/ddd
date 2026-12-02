@@ -43,7 +43,8 @@ TOO_LARGE: Final = (
 model wants a number: the json reader takes it for infinity, and pydantic then refused infinity in
 the words of whichever arm of a union it tried first - a constant and an ``init`` were told it
 should be an integer, quoting python's ``inf``, where a limit was told it should be a finite
-number. A key that wants no number is told what it does want (:func:`said`)."""
+number. A key that wants no number is told what it does want (:func:`said`). The loader says it
+too of a number in an ``extensions`` block, which no model of DDD reads, at the number."""
 
 TOO_DEEP: Final = "this value is nested too deeply to read"
 """What DDD says of a value nested deeper than pydantic validates a model that holds itself, which

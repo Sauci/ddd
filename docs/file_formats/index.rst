@@ -118,15 +118,17 @@ one. A number no double has the bits for, such as ``1e-400``, is refused where i
 naming it, for a related reason: python would read it as zero before the rule that a non-zero
 initial value which its storage rounds to zero is ``init-invalid`` could see it. An object that
 spells one key twice is refused at that key, since json would keep the last spelling in silence
-where a reader sees the first. A whole number of more digits than python converts, 4300 by
-default, is ``schema`` where it is written, since no datatype holds it, and nothing else of its
-file is read. Where the text after one of these is itself not json, or nests too deeply to read,
-there is no place to point at, and the refusal is said of the file; for such a whole number it is
-the text that is refused then, where it stops being json, or for its nesting. A byte order mark in
-front of the file is accepted, on the other hand, since it is
+where a reader sees the first. A string holding one half of a surrogate pair without the other,
+an escape such as ``\ud83d`` alone, is refused where it is written as well, and a key holding
+one is named at the object holding it: python's reader keeps the half, and no utf-8 text holds
+it, so no file, report or answer DDD writes could carry it. A whole number of more digits than
+python converts, 4300 by default, is ``schema`` where it is written, since no datatype holds it,
+and nothing else of its file is read. Where the text after one of these is itself not json, or
+nests too deeply to read, there is no place to point at, and the refusal is said of the file;
+for such a whole number it is the text that is refused then, where it stops being json, or for
+its nesting. A byte order mark in front of the file is accepted, on the other hand, since it is
 what several Windows editors and PowerShell redirection put there and the file is otherwise
-perfectly good json. A second mark after it is no json, and is refused at the start of the
-file.
+perfectly good json. A second mark after it is no json, and is refused at the start of the file.
 
 The schema is published
 -----------------------

@@ -20,6 +20,8 @@ import pytest
 import ddd.gui.session as session_module
 from conftest import (
     EXAMPLES,
+    LONE,
+    LONE_SAID,
     LONG_WHOLE,
     MARK,
     MARK_SAID,
@@ -302,6 +304,16 @@ class TestFindingProjects:
         ((path, reason),) = find_projects(tmp_path).unreadable
         assert path == (tmp_path / "long" / "q.ddd.json").resolve()
         assert reason == f"does not parse: {TOO_MANY_DIGITS}"
+
+    def test_a_lone_surrogate_is_listed_in_the_loaders_words(self, tmp_path: Path) -> None:
+        """6:M5, decision 17.3. A project description holding half of a surrogate pair alone
+        was listed as one to open, which the loader refuses: the start page says why it does
+        not parse, as every other reader says it."""
+        lone = json.dumps({"project": {"name": "Q", "description": LONE}})
+        write_tree(tmp_path, {"good/p.ddd.json": project("P"), "lone/q.ddd.json": lone})
+        ((path, reason),) = find_projects(tmp_path).unreadable
+        assert path == (tmp_path / "lone" / "q.ddd.json").resolve()
+        assert reason == f"does not parse: {LONE_SAID}"
 
     def test_a_file_of_two_byte_order_marks_is_listed_in_the_loaders_words(
         self, tmp_path: Path
@@ -3044,6 +3056,7 @@ class TestReadingAndEditing:
             (UNPARSED[2], "key 'name' appears twice"),
             ('{"component": {"name": "B", "limit": ' + LONG_WHOLE + "}}", TOO_MANY_DIGITS),
             (MARK * 2 + '{"component": {"name": "B"}}', MARK_SAID),
+            (json.dumps({"component": {"name": "B", "description": LONE}}), LONE_SAID),
         ],
     )
     def test_a_file_that_is_not_json_is_read_as_the_loaders_reason(

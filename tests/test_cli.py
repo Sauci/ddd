@@ -27,6 +27,8 @@ from conftest import (
     DEMO,
     EXAMPLES,
     INCONSISTENT,
+    LONE,
+    LONE_SAID,
     LONG_WHOLE,
     MARK,
     MARK_SAID,
@@ -5471,6 +5473,21 @@ def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_w
     assert path.read_bytes() == before
 
 
+def test_assigning_ids_skips_a_lone_surrogate_in_the_loaders_words(tree, capsys):
+    """6:M5, decision 17.3. ``ddd id`` read a description holding half of a surrogate pair alone
+    as json and stamped it, where ``ddd check`` now refuses the string: the reason it skips the
+    file is the loader's own (SPEC 7)."""
+    path = tree / "a.ddd.json"
+    path.write_text(json.dumps(component("A", declare("local", "X", description=LONE)), indent=2))
+    before = path.read_bytes()
+    assert main(["check", str(path), "--standalone"]) == EXIT_FINDINGS
+    finding = f"#component.interface[0].definition.description: error[json-syntax]: {LONE_SAID}"
+    assert finding in capsys.readouterr().err
+    assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
+    assert f"{path}: not readable as json ({LONE_SAID}), skipped" in capsys.readouterr().err
+    assert path.read_bytes() == before
+
+
 def test_assigning_ids_skips_a_file_of_two_byte_order_marks_in_the_loaders_words(tree, capsys):
     """6:M3. ``ddd id`` reads past the one mark a file may begin with, as the loader does, and the
     second was refused in python's words, advice on the codec to decode with: the reason is the
@@ -7877,18 +7894,23 @@ class TestTheStandardStreams:
         assert main(["schema", "component"]) == EXIT_OK
         assert (stdout.encoding, stdout.errors) == ("utf-8", "surrogateescape")
 
+    UNDECODED: ClassVar[str] = chr(0xDCFF)
+    """How python on Linux spells a byte of a name the system's encoding cannot decode: a lone
+    surrogate, which a path the command line names carries into a finding's place."""
+
     def test_a_finding_quoting_a_lone_surrogate_is_reported_with_its_escape(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """An include naming one is the most ordinary such finding: the run reports it and ends
-        at 1, where it ended at 2 on a codec error, and said nothing of the include."""
-        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
+        """A path is where a finding meets one, now that no description holds one (decision
+        17.3): the run reports the file it cannot find and ends at 1, where it ended at 2 on a
+        codec error and said nothing of the file."""
         stderr = self._handed(errors="backslashreplace", newline=None)
         monkeypatch.setattr("sys.stderr", stderr)
-        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        named = tree / f"{self.UNDECODED}.ddd.json"
+        assert main(["check", str(named)]) == EXIT_FINDINGS
         said = self._written(stderr).decode("utf-8").splitlines()
-        assert "#project.includes[0]: error[file-not-found]: " in said[0]
-        assert "\\ud800.ddd.json" in said[0]
+        assert ": error[file-not-found]: " in said[0]
+        assert f"{json.dumps(self.UNDECODED)[1:-1]}.ddd.json' does not exist" in said[0]
         assert said[1:] == ["1 error"]
 
     def test_a_usage_error_quoting_a_lone_surrogate_is_said_with_its_escape(
@@ -7930,12 +7952,12 @@ class TestTheStandardStreams:
     def test_a_finding_on_a_stderr_handed_strict_is_reported_with_its_escape(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
         stderr = self._handed(errors="strict", newline=None)
         monkeypatch.setattr("sys.stderr", stderr)
-        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        named = tree / f"{self.UNDECODED}.ddd.json"
+        assert main(["check", str(named)]) == EXIT_FINDINGS
         said = self._written(stderr).decode("utf-8").splitlines()
-        assert "\\ud800.ddd.json" in said[0]
+        assert f"{json.dumps(self.UNDECODED)[1:-1]}.ddd.json' does not exist" in said[0]
         assert said[1:] == ["1 error"]
 
     def test_stderr_keeps_the_line_ending_it_was_handed(

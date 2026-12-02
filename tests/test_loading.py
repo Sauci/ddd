@@ -14,7 +14,10 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from conftest import (
+    BLOCK_TOO_DEEP,
     EXAMPLES,
+    LONE,
+    LONE_SAID,
     LONG_WHOLE,
     MARK,
     MARK_SAID,
@@ -31,6 +34,7 @@ from conftest import (
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
+from ddd.identity import NOWHERE_TO_POINT
 from ddd.loading import (
     FILE_KINDS,
     NESTED_TOO_DEEPLY,
@@ -364,6 +368,19 @@ class TestARefusalOfTheReaderIsWhereItIsWritten:
             ('{"component": {"a": [1], "a": [2, NaN]}}', "component.a[1]"),
             ('{"component": {"a": 1, "b": 1, "b": 2, "a": 2}}', "component.b"),
             ("NaN", ""),
+            (json.dumps(LONE), ""),
+            ('["a", [' + json.dumps(LONE) + "]]", "[1][0]"),
+            ('{"component": {"a": ' + json.dumps(LONE) + ', "b": NaN}}', "component.b"),
+            ('{"component": {"a": {"b": ' + json.dumps(LONE) + '}, "c": NaN}}', "component.a.b"),
+            ("[" + json.dumps(LONE) + ', {"a": NaN}]', "[1].a"),
+            (
+                '{"component": {"a": [["x", '
+                + json.dumps(LONE)
+                + "], "
+                + json.dumps(chr(0xDC00))
+                + "]}}",
+                "component.a[0][1]",
+            ),
         ],
         ids=[
             "an object closes before the value after it is read",
@@ -371,6 +388,12 @@ class TestARefusalOfTheReaderIsWhereItIsWritten:
             "a value in the spelling json keeps",
             "the first key to come back, not the first written",
             "the whole text",
+            "a lone surrogate that is the whole text",
+            "a lone surrogate in the document's own array",
+            "a value read before the object holding a lone surrogate closes",
+            "a lone surrogate in an object closed before the value after it is read",
+            "a value read before the document's own array is looked at",
+            "the first lone surrogate an array holds, as it is written",
         ],
     )
     def test_the_refusal_placed_is_the_one_the_reader_meets_first(
@@ -431,6 +454,63 @@ class TestARefusalOfTheReaderIsWhereItIsWritten:
             "'NaN' is not valid json; DDD has no representation for it",
         )
         assert (found.location.pointer, found.location.line) == ("", None)
+
+    PLANTED = "a refusal of an object that names none of its members"
+    """What :meth:`planted` refuses an object holding the key ``c`` with."""
+
+    @staticmethod
+    def planted(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        """An object's hook refusing as no hook of the reading does: a plain ``ValueError``, which
+        names no member for the second parse to hold it at."""
+        if any(key == "c" for key, _ in pairs):
+            raise ValueError(TestARefusalOfTheReaderIsWhereItIsWritten.PLANTED)
+        return dict(pairs)
+
+    @classmethod
+    def plant(cls, monkeypatch: pytest.MonkeyPatch) -> None:
+        """:meth:`planted` as both of the reading's hooks of an object: the one a text spelling no
+        lone surrogate is read with, and the one the second parse reads every text with."""
+        monkeypatch.setattr("ddd.loading._reject_duplicate_keys", cls.planted)
+        monkeypatch.setattr("ddd.loading._read_members", cls.planted)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            '{"component": {"name": "A", "x": {"c": 1}}}',
+            '{"component": {"name": "A", "init": NaN, "x": {"c": 1}}}',
+        ],
+        ids=["the first refusal", "after a refusal the second parse holds"],
+    )
+    def test_a_refusal_the_second_parse_cannot_hold_is_said_of_the_file(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, text: str
+    ) -> None:
+        """The second parse holds each hook's refusal where the hook meets it, where it can place
+        it: one of an object's hook that names no member escaped it, and ended the run in a
+        traceback. The file's refusal instead, in the words the reading refused it with."""
+        self.plant(monkeypatch)
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(text)
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.message, found.location) == (
+            "json-syntax",
+            str(refused.value),
+            Location(resolve_path(tree / "a.ddd.json")),
+        )
+
+    def test_one_after_a_number_past_pythons_digits_is_said_and_never_the_number(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The number is ``schema`` where it is written, which the second parse could not reach:
+        the text is refused as it stands, as it is past text that is no json, and never the
+        number at the file."""
+        self.plant(monkeypatch)
+        text = '{"component": {"name": "A", "init": ' + LONG_WHOLE + ', "x": {"c": 1}}}'
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.message, found.location) == (
+            "json-syntax",
+            self.PLANTED,
+            Location(resolve_path(tree / "a.ddd.json")),
+        )
 
     def test_a_key_spelled_twice_in_a_dump_is_refused_at_that_key(self, tree: Path) -> None:
         """An archived dictionary is read by the same parse, and refused at the same place."""
@@ -500,6 +580,156 @@ class TestARefusalOfTheReaderUnderAKeyNoPointerSpells:
             "component",
             f'the key "y.z": {TOO_MANY_DIGITS}',
         )
+
+
+def lone_said(half: str) -> str:
+    """:data:`LONE_SAID` of another half of a surrogate pair, named by its own escape."""
+    return LONE_SAID.replace(json.dumps(LONE)[1:-1], json.dumps(half)[1:-1])
+
+
+class TestALoneSurrogateIsRefusedWhereItIsWritten:
+    """6:M5, decision 17.3. json escapes a character past the basic plane as the two halves of a
+    surrogate pair, and spells one half alone as readily: python's reader keeps that half, and no
+    utf-8 text holds it. Such a file checked clean, and ``ddd list``, ``dump`` and ``generate``
+    then ended at 2 on python's codec error, with no location. Refused by the parser, as
+    ``json-syntax`` where it is written, for every reader of a description alike, the half named
+    by its escape: no report, answer or file DDD writes could carry the character itself."""
+
+    DEFINITION = "component.interface[0].definition"
+
+    @pytest.mark.parametrize(
+        ("written", "pointer", "half"),
+        [
+            (f'"description": {json.dumps(LONE)}', "description", LONE),
+            (f'"unit": {json.dumps(LONE + "x")}', "unit", LONE),
+            (f'"description": {json.dumps("a" + chr(0xDC00))}', "description", chr(0xDC00)),
+            (f'"x": [["a", {json.dumps(LONE)}]]', "x[0][1]", LONE),
+            (
+                f'"extensions": {{"pl": {{"s": [{json.dumps(LONE)}]}}}}',
+                "extensions.pl.s[0]",
+                LONE,
+            ),
+        ],
+        ids=["a description", "a unit", "the other half", "in an array of an array", "in a block"],
+    )
+    def test_a_string_holding_one_is_refused_where_it_is_written(
+        self, tree: Path, written: str, pointer: str, half: str
+    ) -> None:
+        text = json.dumps(component("A", declare("local", "X")), indent=2).replace(
+            '"volatile": false', f'"volatile": false, {written}'
+        )
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.location.pointer, found.message) == (
+            "json-syntax",
+            f"{self.DEFINITION}.{pointer}",
+            lone_said(half),
+        )
+        # Said by its escape, which a report, an answer and a file can each carry.
+        assert found.render().isascii()
+
+    def test_a_key_holding_one_is_named_at_the_object_holding_it(self, tree: Path) -> None:
+        """No pointer a report writes can carry such a key, as none can spell one holding a
+        ``.``: the finding is at the object holding it, and names the key by its escape."""
+        key = json.dumps(LONE + "k")
+        text = '{"component": {"name": "A", "interface": [], ' + key + ": 1}}"
+        found = refused_alone(tree / "a.ddd.json", text)
+        assert (found.check, found.location.pointer, found.message) == (
+            "json-syntax",
+            "component",
+            f"the key {key}: {LONE_SAID}",
+        )
+
+    def test_both_halves_of_a_pair_are_the_one_character_they_spell(self, tree: Path) -> None:
+        """Written as json writes a character past the basic plane, one escape for each half."""
+        face = "\N{GRINNING FACE}"
+        text = json.dumps(component("A", declare("local", "X", description=face)), indent=2)
+        assert json.dumps(face)[1:-1] in text
+        path = tree / "a.ddd.json"
+        path.write_text(text, encoding="utf-8")
+        bag = DiagnosticBag(SeverityPolicy.from_strings(["missing-id=ignore"]))
+        workspace = load_workspace(path, bag)
+        assert workspace is not None
+        assert checks(bag) == []
+        assert workspace.components[0].component.interface[0].definition.description == face
+
+    def test_an_include_holding_one_is_refused_where_it_is_written(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The most ordinary such string, a ``file-not-found`` of a name no utf-8 spells before:
+        the project itself is refused, at the entry, and the run ends at 1 as at any finding."""
+        write_tree(tree, {"p.ddd.json": project("P", LONE + ".ddd.json")})
+        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(f"#project.includes[0]: error[json-syntax]: {LONE_SAID}")
+        assert said[1:] == ["1 error"]
+
+    def test_a_dump_holding_one_is_refused_where_it_holds_it(self, tree: Path) -> None:
+        """An archived dictionary is read by the same parse, and refused at the same place."""
+        path = tree / "baseline.json"
+        path.write_text('{"format": 1, "name": ' + json.dumps(LONE) + "}", encoding="utf-8")
+        bag = DiagnosticBag()
+        assert load_dictionary(path, bag) is None
+        (found,) = bag.sorted
+        assert found.location is not None
+        assert (found.check, found.location.pointer, found.message) == (
+            "json-syntax",
+            "name",
+            LONE_SAID,
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [json.dumps({"a": [LONE]}), '{"a": ["' + LONE + '"]}'],
+        ids=["escaped", "as a value typed holds it"],
+    )
+    def test_every_reader_of_the_text_is_refused_in_the_loaders_sentence(self, text: str) -> None:
+        """``ddd id``, ``ddd gui`` and its edit engine, the language server's edits and the type
+        plans read a description through ``parse_json_text``, which kept the half. A value typed
+        into a page holds the character itself, which the request's own json made of the escape."""
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(text)
+        assert str(refused.value) == LONE_SAID
+        assert not isinstance(refused.value, json.JSONDecodeError)
+
+    def test_bytes_are_looked_through_as_json_decodes_them(self) -> None:
+        """json decodes bytes passing a surrogate through, the three bytes utf-8 refuses for one
+        among them: no reader of a description hands it bytes, and they are looked through all
+        the same."""
+        encoded = b'{"a": "' + LONE.encode("utf-8", "surrogatepass") + b'"}'
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(encoded)  # type: ignore[arg-type]
+        assert str(refused.value) == LONE_SAID
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            '{"a": ["x", {"b": "y"}], "c": 1}',
+            '{"a": "' + "\N{DEGREE SIGN}" + '"}',
+            '{"a": ' + json.dumps("\N{DEGREE SIGN}") + "}",
+        ],
+        ids=["ascii", "a character past ascii", "its escape"],
+    )
+    def test_a_text_that_spells_none_is_read_with_no_hook_looking_for_one(
+        self, text: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One look at the whole text tells that no string of it holds one, which is nearly every
+        description: a look at each of its strings doubled the reading of a large one."""
+
+        def looking(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            raise AssertionError("a hook looked for a lone surrogate")
+
+        monkeypatch.setattr("ddd.loading._read_members", looking)
+        assert parse_json_text(text) == json.loads(text)
+
+    def test_a_text_that_spells_one_is_looked_through_though_it_holds_none(self) -> None:
+        """Both halves of a pair spell a surrogate each, and read as the one character they
+        spell; an escaped backslash before a ``u`` spells one as well, and is a backslash."""
+        face = json.dumps("\N{GRINNING FACE}")
+        backslash = '"' + chr(92) * 2 + 'ud800"'
+        assert parse_json_text("[" + face + ", " + backslash + "]") == [
+            "\N{GRINNING FACE}",
+            chr(92) + "ud800",
+        ]
 
 
 class TestASecondByteOrderMark:
@@ -1993,10 +2223,14 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
             "2 items, not 3 (got: [1, 2, 3])",
         ]
 
-    def test_a_block_nested_deeper_than_a_model_reads_is_said_so(self, tree: Path) -> None:
+    def test_a_block_nested_deeper_than_a_model_reads_is_refused_before_it_is_read(
+        self, tree: Path
+    ) -> None:
         """pydantic gives up on a model holding itself as deep as its guard against recursion
-        lets it, which is set per platform, and says it found a cycle - or, in the pydantic-core
-        2.50 CI installs, that it went past its maximum validation depth, under another type."""
+        lets it, which is set per platform, and said it found a cycle - or, in pydantic-core 2.50,
+        that it went past its maximum validation depth, under another type - at a pointer as deep
+        as it went. The block is held to DDD's own depth first (6:M5), and refused at the block in
+        DDD's sentence: the plugin's model is not asked."""
         write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
         nested: dict[str, Any] = {}
         for _ in range(300):
@@ -2007,12 +2241,7 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
                 "A", declare("local", "X", extensions={"pl": {**SHAPED, "nested": nested}})
             ),
         }
-        (said,) = refused(tree, files)
-        pointer, _, message = said.partition(": ")
-        assert pointer.startswith(f"{DEFINITION}.extensions.pl.nested.inner.inner"), said
-        assert message.startswith(
-            'this value is nested too deeply to read (got: {"inner": {"inner": '
-        ), said
+        assert refused(tree, files) == [f"{DEFINITION}.extensions.pl: {BLOCK_TOO_DEEP}"]
 
     def test_no_finding_speaks_python(self) -> None:
         """Every key of the demo's files, and of the vocabularies the examples ship, written as
@@ -2133,6 +2362,213 @@ class TestAnInitNestedDeeperThanAnyShapeIsRefusedWhereItIsWritten:
         """What an edit is told of a definition it would leave so."""
         definition = written_out(kind="value_block", dimensions=[1], init=lists(65))
         assert definition_problem(definition) == DEEPER
+
+
+TOO_LARGE = (
+    "a number of a magnitude no float64 holds, which reads as infinity; DDD has no representation "
+    "for it"
+)
+"""What a number no double holds is told, where it is written."""
+
+CARRIED_PLUGIN = '''
+"""A plugin whose models take a number as pydantic takes a float, infinity among them, and any
+json under ``nested``, however deep."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from ddd.plugins import Plugin
+
+
+class Carried(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weight: float = 0.0
+    nested: Any = None
+
+
+PLUGIN = Plugin(name="pl", object_model=Carried, project_model=Carried)
+'''
+"""A plugin whose model would carry what no writer can: :class:`Carried` takes ``1e400`` as
+infinity, which a dump writes as ``null``, and a block of any depth under ``nested``."""
+
+
+def deep_block(depth: int) -> dict[str, Any]:
+    """A block ``depth`` levels deep as DDD counts them, itself the first: arrays under ``v``."""
+    return {"v": lists(depth - 1, 0)}
+
+
+class TestABlockHoldsOnlyWhatItsWritersCarry:
+    """6:M5(b) and (c). No model of DDD reads an ``extensions`` block: its plugin's model reads it,
+    or nothing does, and it is carried as written. A number no double holds read as infinity
+    there, which ``ddd dump`` writes as ``null``, and a block nested past the serializer's depth
+    checked clean, and ``ddd dump`` then ended at 2. Each is ``schema`` now, before any model is
+    asked: the number where it is written, and the nesting at the block, held to the depth of
+    DDD's own an ``init`` is held to."""
+
+    RELAXED = ("missing-id=ignore", "unknown-extension=ignore")
+    """The run a block no plugin owns is carried in: as a project relaxing the check asks for."""
+
+    @classmethod
+    def findings(
+        cls, tree: Path, files: dict[str, Any], *, run_plugins: bool = True
+    ) -> list[tuple[str, str, str]]:
+        """Each finding loading ``files``' project reports, as its check, pointer and message."""
+        write_tree(tree, files)
+        bag = DiagnosticBag(SeverityPolicy.from_strings(list(cls.RELAXED)))
+        load_workspace(tree / "project.ddd.json", bag, run_plugins=run_plugins)
+        return [
+            (found.check, found.location.pointer, found.message)
+            for found in bag.sorted
+            if found.location is not None and found.check != "plugin-skipped"
+        ]
+
+    @staticmethod
+    def infinite(files: dict[str, Any]) -> dict[str, Any]:
+        """``files`` with ``"@@"`` written as ``1e400`` and ``"-@@"`` as ``-1e400``."""
+        return {
+            name: json.dumps(document).replace('"-@@"', "-1e400").replace('"@@"', "1e400")
+            for name, document in files.items()
+        }
+
+    @pytest.mark.parametrize(
+        ("block", "where", "key"),
+        [
+            ({"n": "@@"}, ".n", ""),
+            ({"n": [1, "-@@"]}, ".n[1]", ""),
+            ({"n": [{"m": "@@"}]}, ".n[0].m", ""),
+            ({"a.b": "@@"}, "", 'the key "a.b": '),
+        ],
+        ids=["a-number", "a-negative-one-in-an-array", "in-an-object-in-an-array", "a-key-of-dots"],
+    )
+    def test_a_number_no_double_holds_is_refused_where_it_is_written(
+        self, tree: Path, block: dict[str, Any], where: str, key: str
+    ) -> None:
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": block})),
+        }
+        assert self.findings(tree, self.infinite(files)) == [
+            ("schema", f"{DEFINITION}.extensions.pl{where}", f"{key}{TOO_LARGE}")
+        ]
+
+    def test_one_among_the_project_s_settings_is_refused_where_it_is_written(
+        self, tree: Path
+    ) -> None:
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", extensions={"pl": {"n": "@@"}}),
+            "a.ddd.json": component("A", declare("local", "X")),
+        }
+        assert self.findings(tree, self.infinite(files)) == [
+            ("schema", "project.extensions.pl.n", TOO_LARGE)
+        ]
+
+    @pytest.mark.parametrize("run_plugins", [True, False], ids=["read", "skipped"])
+    def test_a_plugin_s_model_taking_it_is_not_asked(self, tree: Path, run_plugins: bool) -> None:
+        """Its model would take it as pydantic takes a float, and the dictionary dumped it as
+        ``null``; a read that runs no plugin carries the block as written."""
+        write_plugin(tree / "tools", "carried.py", CARRIED_PLUGIN)
+        files = {
+            "project.ddd.json": project(
+                "P", "a.ddd.json", plugins=["tools/carried.py"], extensions={"pl": {"weight": "@@"}}
+            ),
+            "a.ddd.json": component(
+                "A", declare("local", "X", extensions={"pl": {"weight": "@@"}})
+            ),
+        }
+        assert self.findings(tree, self.infinite(files), run_plugins=run_plugins) == [
+            ("schema", f"{DEFINITION}.extensions.pl.weight", TOO_LARGE),
+            ("schema", "project.extensions.pl.weight", TOO_LARGE),
+        ]
+
+    def test_every_number_a_double_holds_is_carried(self, tree: Path) -> None:
+        """The largest double and the smallest, and a whole number of any length python reads,
+        which the dictionary writes as its digits."""
+        block = {"n": [1.7976931348623157e308, -5e-324, 2**70]}
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": block})),
+        }
+        assert self.findings(tree, files) == []
+
+    @pytest.mark.parametrize("holder", ["definition", "project"])
+    def test_a_block_deeper_than_ddd_reads_a_value_is_refused_at_the_block(
+        self, tree: Path, holder: str
+    ) -> None:
+        """Past it, the dictionary's serializer gives up writing the block on Windows, 99 levels
+        down, where it had checked clean."""
+        stated = {"pl": deep_block(65)}
+        files = {
+            "project.ddd.json": project(
+                "P", "a.ddd.json", **({"extensions": stated} if holder == "project" else {})
+            ),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "X", **({"extensions": stated} if holder != "project" else {})),
+            ),
+        }
+        where = "project.extensions.pl" if holder == "project" else f"{DEFINITION}.extensions.pl"
+        assert self.findings(tree, files) == [("schema", where, BLOCK_TOO_DEEP)]
+
+    def test_a_block_as_deep_as_ddd_reads_a_value_is_carried(self, tree: Path) -> None:
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", extensions={"pl": deep_block(64)}),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": deep_block(64)})),
+        }
+        assert self.findings(tree, files) == []
+
+    def test_a_block_too_deep_is_refused_for_its_depth_alone(self, tree: Path) -> None:
+        """Before its numbers are looked at, or its plugin's model asked, however deep it goes:
+        the walk goes no deeper than the bound."""
+        write_plugin(tree / "tools", "carried.py", CARRIED_PLUGIN)
+        block = {"weight": "@@", "nested": lists(520, "@@")}
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/carried.py"]),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": block})),
+        }
+        assert self.findings(tree, self.infinite(files)) == [
+            ("schema", f"{DEFINITION}.extensions.pl", BLOCK_TOO_DEEP)
+        ]
+
+    def test_the_check_and_ddd_id_each_refuse_a_block_nested_520_levels(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Under a plugin whose model takes any json, ``ddd check`` read the file clean and its
+        analysis then ended at 2, dumping the block; ``ddd id`` has nowhere to point in it. Each
+        refuses the file now, in its own words: the check at the block, ``ddd id`` for having
+        nowhere to point."""
+        write_plugin(tree / "tools", "carried.py", CARRIED_PLUGIN)
+        block = {"nested": lists(520, 0)}
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", plugins=["tools/carried.py"]),
+            "a.ddd.json": component("A", declare("output", "X", extensions={"pl": block})),
+        }
+        write_tree(tree, files)
+        root = str(tree / "project.ddd.json")
+        assert main(["check", root, "-W", "missing-id=ignore"]) == EXIT_FINDINGS
+        block_pointer = f"{DEFINITION}.extensions.pl"
+        assert f"#{block_pointer}: error[schema]: {BLOCK_TOO_DEEP}" in capsys.readouterr().err
+        assert main(["id", "--assign", str(tree / "a.ddd.json")]) == EXIT_FINDINGS
+        assert f"not readable as json ({NOWHERE_TO_POINT}), skipped" in capsys.readouterr().err
+
+    def test_a_clean_check_hands_the_dump_only_what_it_writes(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The check and the dump of one project agree: where the check refuses the block, the
+        dump writes nothing of it."""
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", declare("local", "X", extensions={"pl": {"n": "@@"}})),
+        }
+        write_tree(tree, self.infinite(files))
+        relaxed = [part for override in self.RELAXED for part in ("-W", override)]
+        root = str(tree / "project.ddd.json")
+        assert main(["check", root, *relaxed]) == EXIT_FINDINGS
+        assert f"error[schema]: {TOO_LARGE}" in capsys.readouterr().err
+        assert main(["dump", root, *relaxed]) == EXIT_FINDINGS
+        assert capsys.readouterr().out == ""
 
 
 class TestPathsAsWritten:

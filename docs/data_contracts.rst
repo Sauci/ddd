@@ -132,19 +132,25 @@ written rather than by a compiler, in a generated header.
 Numbers must be finite
 ----------------------
 
-Every number DDD reads - a limit, an initial value, a conversion factor or offset - is
-refused if it is infinite or NaN. Neither survives the trip to an output, since there is no c
-literal and no a2l number for either, and NaN is actively dangerous on the way there: every
-comparison against it is false, so a NaN limit passes every range check in silence instead
-of failing one. Python's json reader accepts ``NaN``, ``Infinity`` and ``-Infinity`` even
-though json itself does not, so the loader refuses them explicitly, where they are written,
-before pydantic ever sees the document:
+Every number DDD reads - a limit, an initial value, a conversion factor or offset, a number
+in a plugin's ``extensions`` block - is refused if it is infinite or NaN. Neither survives
+the trip to an output, since there is no c literal and no a2l number for either, and NaN is
+actively dangerous on the way there: every comparison against it is false, so a NaN limit
+passes every range check in silence instead of failing one. Python's json reader accepts
+``NaN``, ``Infinity`` and ``-Infinity`` even though json itself does not, so the loader refuses
+them explicitly, where they are written, before pydantic ever sees the document:
 
 .. code-block:: text
 
    $ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
    infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
    1 error
+
+A literal too large for a double, such as ``1e400``, is json, and python's reader takes it for
+infinity: it is refused where it is written all the same, as ``schema``. No model of DDD reads
+an ``extensions`` block, so the loader looks at every number in one itself, before the
+plugin's model does, which would take infinity as a ``float`` and leave the dictionary to
+write it as ``null``.
 
 Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and
 only then as a float, because the range of a 64 bit datatype does not survive a float, and a

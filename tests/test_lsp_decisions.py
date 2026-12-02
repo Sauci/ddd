@@ -11,6 +11,8 @@ import pytest
 from conftest import (
     DOUBLE_BESIDE_SCALED,
     FLOAT_BESIDE_ENUM,
+    LONE,
+    LONE_SAID,
     LONG_WHOLE,
     MARK,
     MARK_SAID,
@@ -431,6 +433,13 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         limits = MARK + '{"min": 0, "max": 5}'
         problem = loading_problem(document, DEFINITION, "limits", limits)
         assert problem == f"{MARK_SAID}: line 1 column 1 (char 0)"
+
+    def test_a_lone_surrogate_is_said_in_the_loaders_words(self, tmp_path: Path) -> None:
+        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
+        holds."""
+        _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
+        document = read(root / "r.ddd.json", {})
+        assert loading_problem(document, DEFINITION, "unit", '"' + LONE + '"') == LONE_SAID
 
     def test_a_declaration_is_refused_the_value_with_the_reason_load(self, tmp_path: Path) -> None:
         built, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)

@@ -214,7 +214,11 @@ parser accepts, is refused the same way (`json-syntax`). So is a file spelling `
 `Infinity`, which JSON does not define, the finding pointing at the value; a number too large
 for the parser's floating point, such as `1e400`, reads as infinity and is refused as `schema`
 where it is written, and a number whose digits are not zero but which the parser reads as zero,
-such as `1e-400`, is refused by name where it is written (`json-syntax`). A whole number of
+such as `1e-400`, is refused by name where it is written (`json-syntax`). A string holding a
+lone surrogate - one half of the pair of `\u` escapes JSON writes for a character beyond the
+basic plane, without the other, as in `"\ud83d"` - is refused where it is written
+(`json-syntax`), and a key holding one is named at the object holding it: no UTF-8 text holds
+that half, so no file, report or answer DDD writes could carry it. A whole number of
 more digits than the parser converts (4300 by default) is refused as `schema` where it is
 written, wherever it stands: no datatype holds it ([section 3.3](#33-data-object-definition)),
 and none of its digits is read. Nothing else of its file is read either, so the file's other
@@ -464,8 +468,9 @@ so a declaration of such an object that leaves its limits to another states them
 a `bits` member ([section 3.7](#37-type-description)).
 
 Every integer a description states - an initial value, a limit, an enumerator's value, a
-constant, a dimension - fits 64 bits; a larger one is `schema` where it is written, because
-no datatype could hold it.
+constant, a dimension, a conversion's `factor` or `offset` - fits 64 bits; a larger one is
+`schema` where it is written, because no datatype could hold it, rather than read as the
+floating point number nearest it.
 
 Every name is a C identifier of at most 128 characters, the bound the A2L format places on
 an identifier, which is tighter than the bound of C. The cap holds wherever a name is
@@ -1339,7 +1344,13 @@ is read, and a failure is `schema` at the failing key inside the block, as is a 
 loaded plugin that declares no model for a definition. A block naming no
 loaded plugin is `unknown-extension`, an error; relaxing it is how a project carries a block
 no installed plugin interprets, which then reaches the dictionary as written. The check
-needs every component, because a component read on its own sees no plugin list.
+needs every component, because a component read on its own sees no plugin list. A block,
+on a definition or on the project, holds only what the dictionary carries, whoever reads it:
+a number too large for the parser's floating point, such as `1e400`, which reads as infinity,
+is `schema` where it is written, and a block nesting more than 64 levels of arrays and
+objects, its own among them - the depth an `init` is held to
+([section 3.3](#33-data-object-definition)) - is `schema` at the block. Either is refused
+before the plugin's model reads the block, and in a read that runs no plugin as well.
 
 A plugin module exposes `PLUGIN`, a `ddd.plugins.Plugin` with a `name`, optional pydantic
 models for the two blocks, the `CheckInfo` entries it reports - each identifier spelled

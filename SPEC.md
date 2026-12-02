@@ -304,9 +304,9 @@ character class, and `**`, which **shall** be a whole path component, matches di
 recursively, on every Python: an entry ending in `**` names no file and is `include-empty`, and
 one holding `**` among other characters, `components/**.ddd.json`, is a pattern the tool cannot
 expand, which counts as matching nothing. `**/*.ddd.json` reaches every depth. A dot prefixed
-file is matched like any other file, and whether matching honours case follows the platform, like the file
-identity above. Only regular files are matched, the file stating the pattern is never
-among the matches, and the matches are processed in sorted
+file is matched like any other file, and whether matching honours case follows the platform,
+like the file identity above. Only regular files are matched, the file stating the pattern is
+never among the matches, and the matches are processed in sorted
 order of their resolved paths, compared by code point of their POSIX spelling as names are
 ([section 5.1](#51-c-code)), so that which component loads first depends neither on how a
 file system happens to enumerate a directory nor on which platform reads it: `Zeta.ddd.json`

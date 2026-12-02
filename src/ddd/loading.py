@@ -2351,7 +2351,7 @@ def expand_include(
         raise ValueError("a '**' is a whole path component, never a part of a name")
     if relative.parts and relative.parts[-1] == "**":
         return []
-    found = list(base.glob(relative.as_posix()))
+    found = list(dict.fromkeys(base.glob(relative.as_posix())))
     # Sorted by the POSIX spelling rather than by the Path, which compares as the platform
     # compares a path: case insensitively on Windows and by code point on Linux, so one project
     # loaded 'alpha' before 'Zeta' here and the other way round there, and the definition file
@@ -2369,7 +2369,8 @@ def expand_include(
 
 def included_files(source: Path, entry: Any) -> list[Path]:
     """The files one ``includes`` entry names, or none for an entry the loader cannot expand -
-    one that is not a string, or a pattern pathlib refuses - which the run has reported already.
+    one that is not a string, or a pattern the loader or pathlib refuses - which the run has
+    reported already.
 
     Beside :func:`expand_include` and public for the same reason it is: whatever asks which files
     a project includes - the unit plans, the vocabulary a shared files tab adds to and the rows

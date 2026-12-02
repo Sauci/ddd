@@ -66,7 +66,15 @@ from ddd.backends.c.model import (
     MemberView,
     ObjectView,
 )
-from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
+from ddd.cli import (
+    EXIT_OK,
+    EXIT_USAGE,
+    _build_parser,
+    _files_of,
+    cmake_module_directory,
+    main,
+    schema_models,
+)
 from ddd.diagnostics import (
     CHECKS,
     CheckInfo,
@@ -81,6 +89,7 @@ from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.loading import FILE_KINDS
+from ddd.lsp import navigation as navigation_module
 from ddd.models import (
     MAX_ELEMENTS,
     Axis,
@@ -17280,3 +17289,27 @@ class TestADoubleStarNamesDirectoriesAlone:
             "(`ddd sources`, one absolute POSIX path per line, sorted by code point of that "
             "spelling as the matches of an `includes` entry are, which lets a build system"
         ) in flattened(SPEC)
+
+    def test_the_docstrings_say_what_the_loader_reads_and_sorts_by(self) -> None:
+        sources = flattened(loading_module.Workspace.sources.__doc__ or "")
+        assert (
+            "Sorted by code point of the POSIX spelling, as the matches of an include are, "
+            "rather than as the platform compares a path."
+        ) in sources
+        expanded = flattened(loading_module.expand_include.__doc__ or "")
+        assert (
+            "A ``**`` is a whole path component and names directories, so an entry ending in "
+            "one names no file, and one that holds it among other characters is refused with "
+            "``ValueError``, on every python."
+        ) in expanded
+        assert "or a pattern the loader or pathlib refuses" in flattened(
+            loading_module.included_files.__doc__ or ""
+        )
+        assert "or one the loader or pathlib refuses" in flattened(_files_of.__doc__ or "")
+        navigation = flattened(navigation_module._files.__doc__ or "")
+        assert "Read by the loader's own rule" in navigation
+        assert "to the files the loader includes and to no other" in navigation
+
+    def test_the_page_says_the_listing_of_sources_is_sorted_by_code_point(self) -> None:
+        page = flattened(PAGES["docs/file_formats/project.rst"])
+        assert "one absolute path per line, sorted by code point and without duplicates" in page

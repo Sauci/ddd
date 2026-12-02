@@ -50,6 +50,7 @@ from ddd.loading import (
     _report_validation_error,
     expand_include,
     fingerprint,
+    included_files,
     load_dictionary,
     load_workspace,
     parse_json_text,
@@ -3102,6 +3103,24 @@ class TestADoubleStarNamesDirectoriesAlone:
     def test_a_double_star_before_a_name_reaches_every_depth(self, tree: Path) -> None:
         names, said = self._included(tree, "components/**/*.ddd.json")
         assert names == ["A", "B"], said
+
+    def test_a_file_two_double_stars_reach_twice_is_one_match(self, tree: Path) -> None:
+        """Python 3.13 and later walk ``**/x/**`` once per way into the directory, so the same
+        file came back twice there and once before."""
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "x"),
+                "components/x/x/z.ddd.json": component("Z"),
+            },
+        )
+        source = tree / "project.ddd.json"
+        assert expand_include(source, "components/**/x/**/*.ddd.json") == [
+            resolve_path(tree / "components/x/x/z.ddd.json")
+        ]
+        assert included_files(source, "components/**/x/**/*.ddd.json") == [
+            resolve_path(tree / "components/x/x/z.ddd.json")
+        ]
 
     def test_a_double_star_reads_the_same_in_the_entry_a_command_expands(self, tree: Path) -> None:
         write_tree(tree, {"project.ddd.json": project("P", "x"), **self.FILES})

@@ -1533,6 +1533,21 @@ class TestNavigation:
         found = definition(self.index_of(root), read(root, {}), root, "project.includes[0]")
         assert {site.path.name for site in found} == {"a.ddd.json", "b.ddd.json"}
 
+    @pytest.mark.parametrize("entry", ["components/**", "components/**.ddd.json"])
+    def test_an_include_the_loader_reads_as_no_file_leads_nowhere(
+        self, tmp_path: Path, entry: str
+    ) -> None:
+        """The jump reads the entry as the loader does, on every python: a trailing ``**`` names
+        directories, and a ``**`` among other characters is refused."""
+        from ddd.lsp.navigation import definition
+
+        write_tree(
+            tmp_path,
+            {"p.ddd.json": project("P", entry), "components/a.ddd.json": component("A")},
+        )
+        root = tmp_path / "p.ddd.json"
+        assert definition(self.index_of(root), read(root, {}), root, "project.includes[0]") == []
+
     def test_an_include_that_cannot_be_relative_leads_nowhere(self, tmp_path: Path) -> None:
         """A description is somebody's input, so an absolute pattern has to be survivable."""
         from ddd.lsp.navigation import definition

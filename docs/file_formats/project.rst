@@ -273,7 +273,7 @@ What the project is built out of
 
 The set of files that were actually read is more than the project file, and a build system
 needs all of them to know when the generated artefacts are out of date. ``ddd sources`` prints
-them, one absolute path per line, sorted and without duplicates - the root file, every
+them, one absolute path per line, sorted by code point and without duplicates - the root file, every
 sub-project and every component:
 
 .. code-block:: text

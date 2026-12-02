@@ -2269,8 +2269,8 @@ def _files_of(argument: Path, skipped: list[str]) -> list[tuple[Path, Path]]:
     character is a pattern the shell left unexpanded, as ``cmd`` and PowerShell leave one: read
     against the directory the run started in (:func:`_started_in`), by the rule the loader reads
     an ``includes`` entry by (:func:`ddd.loading.expand_include`) - ``**`` included - and its
-    matches are sorted. A pattern matching no file, or one pathlib refuses, is added to
-    ``skipped`` in its own words; any other argument is itself, to be reported by what the
+    matches are sorted. A pattern matching no file, or one the loader or pathlib refuses, is added
+    to ``skipped`` in its own words; any other argument is itself, to be reported by what the
     read of it said.
 
     A file of the argument as typed prints as typed; one a pattern found prints as the run's

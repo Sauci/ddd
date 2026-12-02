@@ -8,7 +8,7 @@ import json
 import math
 import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -35,6 +35,7 @@ from ddd.loading import (
     FILE_KINDS,
     NESTED_TOO_DEEPLY,
     FileRead,
+    _Loader,
     _pattern_anchor,
     _report_validation_error,
     fingerprint,
@@ -924,6 +925,231 @@ def test_two_over_deep_entries_naming_the_same_unread_file_are_two_findings(
     assert "'deep.ddd.json' is included 65 levels deep" in rendered
     assert workspace is not None
     assert workspace.components == ()
+
+
+def _chain(prefix: str, length: int, end: str) -> dict[str, Any]:
+    """``length`` projects from ``<prefix>1.ddd.json`` on, each including the next and the last
+    including ``end``: included by the root, the chain puts ``end`` at level ``length + 2``."""
+    files: dict[str, Any] = {
+        f"{prefix}{index}.ddd.json": project(
+            f"{prefix.upper()}{index}", f"{prefix}{index + 1}.ddd.json"
+        )
+        for index in range(1, length)
+    }
+    files[f"{prefix}{length}.ddd.json"] = project(f"{prefix.upper()}{length}", end)
+    return files
+
+
+class _Read(NamedTuple):
+    """What one read of a tree reported, each place written from the tree's own directory, and
+    the components and the projects it read, by name: each sorted, so that two reads of one tree
+    compare whatever order either came to them in."""
+
+    findings: list[str]
+    components: list[str]
+    projects: list[str]
+
+
+def _read_in_both_orders(tree: Path, files: dict[str, Any], *entries: str) -> tuple[_Read, _Read]:
+    """``files`` under a root including ``entries``, read twice, each in a directory of its own:
+    with the root's entries as written, and the other way round."""
+    reads: list[_Read] = []
+    for directory, order in (("as-written", entries), ("swapped", entries[::-1])):
+        base = tree / directory
+        write_tree(base, {**files, "project.ddd.json": project("P", *order)})
+        bag = DiagnosticBag()
+        workspace = load_workspace(base / "project.ddd.json", bag)
+        assert workspace is not None
+        root = base.resolve()
+        reads.append(
+            _Read(
+                sorted(diagnostic.render(root) for diagnostic in bag),
+                sorted(loaded.name for loaded in workspace.components),
+                sorted(loaded.name for loaded in workspace.projects),
+            )
+        )
+    return reads[0], reads[1]
+
+
+def test_a_file_met_first_on_an_over_deep_route_is_read_through_the_shallow_one(
+    tree: Path,
+) -> None:
+    """6:M7: the root reaches ``shared.ddd.json`` twice - directly, at level two, and through a
+    chain of sixty two projects, at level sixty four, the deepest DDD reads - and ``shared``
+    includes ``leaf.ddd.json``. Written chain first, ``shared`` was read at sixty four, its entry
+    naming ``leaf`` crossed the cap, and the root's own entry found ``shared`` read already:
+    ``leaf`` was left out and that entry reported ``include-depth``, which nothing relaxes, where
+    the other order was clean. A project the walk meets at a shallower level than it walked it at
+    is walked again from there, so either way ``leaf`` is read, at level three, and nothing is
+    reported."""
+    files = {
+        "shared.ddd.json": project("Shared", "leaf.ddd.json"),
+        "leaf.ddd.json": component("Leaf", declare("local", "X")),
+        **_chain("d", 62, "shared.ddd.json"),
+    }
+    as_written, swapped = _read_in_both_orders(tree, files, "d1.ddd.json", "shared.ddd.json")
+    assert as_written == swapped
+    assert as_written.findings == []
+    assert as_written.components == ["Leaf"]
+
+
+def test_an_entry_is_reported_for_depth_only_where_it_crosses_on_every_route(
+    tree: Path,
+) -> None:
+    """Two chains the root includes reach ``shared.ddd.json``, at level sixty four and at sixty
+    three, and ``shared`` includes ``middle.ddd.json``, which includes ``bottom.ddd.json``. On the
+    deeper chain the entry that crosses the cap is ``shared``'s, on the other ``middle``'s:
+    ``bottom`` is the one file no route reaches within the cap, and ``middle``'s entry the one
+    crossing it on every route. Read the deeper chain first, the loader reported ``shared``'s
+    entry, ``middle`` left out with it; read the other first, ``middle``'s. Now ``middle``'s alone,
+    either way."""
+    files = {
+        "shared.ddd.json": project("Shared", "middle.ddd.json"),
+        "middle.ddd.json": project("Middle", "bottom.ddd.json"),
+        "bottom.ddd.json": component("Bottom", declare("local", "X")),
+        **_chain("d", 62, "shared.ddd.json"),
+        **_chain("e", 61, "shared.ddd.json"),
+    }
+    as_written, swapped = _read_in_both_orders(tree, files, "d1.ddd.json", "e1.ddd.json")
+    assert as_written == swapped
+    assert as_written.findings == [
+        "middle.ddd.json#project.includes[0]: error[include-depth]: 'bottom.ddd.json' is "
+        "included 65 levels deep; DDD reads at most 64, so this entry and everything under it "
+        "is left out"
+    ]
+    assert as_written.components == []
+    assert "Middle" in as_written.projects
+
+
+def test_a_project_walked_again_carries_its_level_down_and_reads_nothing_twice(
+    tree: Path,
+) -> None:
+    """``shared.ddd.json`` is at level sixty three at the end of a chain of sixty one projects,
+    and at level two under the root. It includes a component and ``sub.ddd.json``, a project
+    whose own entry crosses the cap on the chain. Walked again from level two, ``shared`` walks
+    ``sub`` again from level three, which reads ``leaf.ddd.json`` at four: the shallower level
+    reaches the projects below the one met again, and not only its own entries. Nothing is read
+    a second time for it: the component read at sixty four is no ``duplicate-component``, and
+    each project is in the workspace once."""
+    files = {
+        "shared.ddd.json": project("Shared", "part.ddd.json", "sub.ddd.json"),
+        "part.ddd.json": component("Part", declare("local", "X")),
+        "sub.ddd.json": project("Sub", "leaf.ddd.json"),
+        "leaf.ddd.json": component("Leaf", declare("local", "Y")),
+        **_chain("d", 61, "shared.ddd.json"),
+    }
+    as_written, swapped = _read_in_both_orders(tree, files, "d1.ddd.json", "shared.ddd.json")
+    assert as_written == swapped
+    assert as_written.findings == []
+    assert as_written.components == ["Leaf", "Part"]
+    assert len(as_written.projects) == len(set(as_written.projects)) == 64
+
+
+def _places(read: _Read) -> list[list[str]]:
+    """Each finding of ``read`` by its place and its severity and check alone: what a cycle's
+    message names is the route the walk first met it by, which the order of the entries
+    decides."""
+    return [finding.split(": ", 2)[:2] for finding in read.findings]
+
+
+def test_a_project_walked_again_reports_nothing_a_second_time(tree: Path) -> None:
+    """``shared.ddd.json`` includes ``other.ddd.json``, which includes it back, a pattern that
+    matches no file, and a file that is no json; the root reaches ``shared`` at the end of a
+    chain of three projects and directly. Walking ``shared`` again from the root's own entry
+    reads no file again, expands no pattern again, and follows no entry it followed before but
+    to carry the shallower level on: the cycle, the empty pattern and the broken file are each
+    one finding, whichever order the root's entries are in."""
+    files = {
+        "shared.ddd.json": project(
+            "Shared", "other.ddd.json", "absent/*.ddd.json", "broken.ddd.json"
+        ),
+        "other.ddd.json": project("Other", "shared.ddd.json"),
+        "broken.ddd.json": "{",
+        **_chain("d", 3, "shared.ddd.json"),
+    }
+    for read in _read_in_both_orders(tree, files, "d1.ddd.json", "shared.ddd.json"):
+        assert _places(read) == [
+            ["broken.ddd.json:1:2", "error[json-syntax]"],
+            ["other.ddd.json#project.includes[0]", "error[include-cycle]"],
+            ["shared.ddd.json#project.includes[1]", "error[include-empty]"],
+        ]
+
+
+def test_an_entry_the_cap_held_back_is_followed_once(tree: Path) -> None:
+    """``a.ddd.json``, ``b.ddd.json`` and ``c.ddd.json`` include one another in a ring, which the
+    root reaches at the end of a chain of sixty one projects, through ``m.ddd.json``, and
+    directly. Chain first, ``b``'s entry naming ``c`` is held back by the cap; ``m``'s route
+    then walks ``a`` and ``b`` again from ``c``, following that entry, which closes the ring, and
+    the root's own entry walks them again from shallower still and finds it followed already.
+    One finding at it, either way."""
+    files = {
+        "m.ddd.json": project("M", "c.ddd.json"),
+        "a.ddd.json": project("A", "b.ddd.json"),
+        "b.ddd.json": project("B", "c.ddd.json"),
+        "c.ddd.json": project("C", "a.ddd.json"),
+        **_chain("d", 61, "a.ddd.json"),
+    }
+    for read in _read_in_both_orders(tree, files, "d1.ddd.json", "m.ddd.json", "c.ddd.json"):
+        assert _places(read) == [["b.ddd.json#project.includes[0]", "error[include-cycle]"]]
+
+
+def test_a_cycle_past_the_cap_on_one_route_is_reported_through_the_other(tree: Path) -> None:
+    """``a.ddd.json``, ``b.ddd.json`` and ``c.ddd.json`` include one another in a ring. The root
+    reaches ``a`` at level sixty three, at the end of a chain of sixty one projects, and ``c`` at
+    level three, through ``m.ddd.json``. Chain first, ``b``'s entry naming ``c`` crossed the cap,
+    ``c`` was read through ``m`` all the same, and the ring was never followed round: no finding
+    at all, where the other order reported the cycle. ``a`` and ``b`` are walked again from ``c``
+    on, and the entry the cap held back is followed from there: the cycle is reported at it,
+    either way."""
+    files = {
+        "m.ddd.json": project("M", "c.ddd.json"),
+        "a.ddd.json": project("A", "b.ddd.json"),
+        "b.ddd.json": project("B", "c.ddd.json"),
+        "c.ddd.json": project("C", "a.ddd.json"),
+        **_chain("d", 61, "a.ddd.json"),
+    }
+    as_written, swapped = _read_in_both_orders(tree, files, "d1.ddd.json", "m.ddd.json")
+    assert as_written == swapped
+    assert as_written.findings == [
+        "b.ddd.json#project.includes[0]: error[include-cycle]: include cycle: project.ddd.json "
+        "-> m.ddd.json -> c.ddd.json -> a.ddd.json -> b.ddd.json -> c.ddd.json"
+    ]
+
+
+def test_a_project_is_walked_again_once_a_level_it_rises_and_not_once_a_route(
+    tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ten layers of two projects, each including both projects of the next layer, under
+    ``x.ddd.json``, which the root includes first, and under the root itself, after it. Two to the
+    tenth routes reach the last layer, and the root's own entries put every project a level higher
+    than ``x`` did. A project is walked again only from a route shallower than any it was walked
+    from, so each is walked again once here, and no entry is met more than twice - on its
+    project's first walk and on that walk again - where walking again on every route met the last
+    layer's entries once a route."""
+    files: dict[str, Any] = {"x.ddd.json": project("X", "l1a.ddd.json", "l1b.ddd.json")}
+    for layer in range(1, 11):
+        below = [f"l{layer + 1}{side}.ddd.json" for side in "ab"] if layer < 10 else []
+        for side in "ab":
+            files[f"l{layer}{side}.ddd.json"] = project(f"L{layer}{side.upper()}", *below)
+    files["project.ddd.json"] = project("P", "x.ddd.json", "l1a.ddd.json", "l1b.ddd.json")
+    write_tree(tree, files)
+    met: list[str] = []
+    revisit = _Loader._revisit
+
+    def counted(
+        loader: _Loader, path: Path, parents: tuple[str, ...], stack: tuple[Path, ...]
+    ) -> None:
+        met.append(path.name)
+        revisit(loader, path, parents, stack)
+
+    monkeypatch.setattr(_Loader, "_revisit", counted)
+    bag = DiagnosticBag()
+    workspace = load_workspace(tree / "project.ddd.json", bag)
+    assert checks(bag) == []
+    assert workspace is not None
+    assert len(workspace.projects) == 22
+    entries = sum(len(document["project"]["includes"]) for document in files.values())
+    assert len(met) <= 2 * entries
 
 
 def test_diamond_include_loads_the_component_once(tree: Path) -> None:

@@ -1012,6 +1012,22 @@ def load_workspace(
     ).load(path)
 
 
+@dataclass(slots=True)
+class _Walked:
+    """A project whose entries the walk followed, kept so that a shallower route can walk it
+    again (:meth:`_Loader._revisit`)."""
+
+    name: str
+    depth: int
+    """How many files lay above it on the shallowest route the walk has met it by, the route its
+    entries were last followed from: its level, less one."""
+
+    named: list[tuple[Path, Location]] = field(default_factory=list)
+    """Each file its entries name, with the entry naming it, in the order they are written: an
+    entry's pattern expanded once, so that walking the project again reports nothing of it
+    again."""
+
+
 class _Loader:
     def __init__(
         self,
@@ -1043,7 +1059,13 @@ class _Loader:
         self._constants_by_name: dict[str, LoadedConstant] = {}
         self._seen_paths: set[Path] = set()
         self._read_paths: set[Path] = set()
-        self._deep_includes: list[tuple[Path, Location, int]] = []
+        self._walked: dict[Path, _Walked] = {}
+        """Every project whose entries the walk followed, by its path."""
+        self._deep_includes: dict[tuple[Path, Location], int] = {}
+        """The entries the depth cap held back, by the file each names and the entry, with the
+        level that file would have been at. One leaves when a shallower route follows it
+        (:meth:`_revisit`); what is left once the tree is read is reported where no route read
+        its file (:meth:`_report_deep_includes`)."""
         self._plugins_by_name: dict[str, LoadedPlugin] = {}
         self._plugin_files: dict[Path, None] = {}
         self._project_blocks: dict[str, tuple[dict[str, Any], Location]] = {}
@@ -1441,6 +1463,8 @@ class _Loader:
                 model.project.point_counts, Location(path, "project.point_counts")
             )
 
+        walked = _Walked(loaded.name, len(stack))
+        self._walked[path] = walked
         child_parents = (*parents, loaded.name)
         child_stack = (*stack, path)
         entries: Sequence[str] = model.project.includes
@@ -1451,6 +1475,7 @@ class _Loader:
         for index, pattern in enumerate(entries):
             origin = Location(path, f"project.includes[{index}]")
             for included in self._expand(path, pattern, origin, {path}):
+                walked.named.append((included, origin))
                 self._load_include(included, origin, child_parents, child_stack)
         return loaded
 
@@ -1668,13 +1693,16 @@ class _Loader:
             # Diamond shaped include graphs are fine, the file is simply used once. Kept ahead
             # of the depth cap below as the cheap half of the same rule: a file already read is
             # in the workspace whatever route reaches for it next, so it is never held back as
-            # too deep and _report_deep_includes has one crossing fewer to weigh.
+            # too deep and _report_deep_includes has one crossing fewer to weigh. A project
+            # this route meets at a shallower level than the walk followed it from is walked
+            # again from here, so that what it includes is too.
+            self._revisit(path, parents, stack)
             return
         if len(stack) >= _MAX_INCLUDE_DEPTH:
             # Not reported here: this entry is not followed either way, but some other, shallower
             # entry may still read the file, and then nothing is left out and the finding would
             # be false. Recorded and answered by _report_deep_includes once the tree is read.
-            self._deep_includes.append((path, origin, len(stack) + 1))
+            self._deep_includes[path, origin] = len(stack) + 1
             return
         self._seen_paths.add(path)
 
@@ -1698,6 +1726,38 @@ class _Loader:
         elif kind == "constants":
             self._load_constants(path, data)
 
+    def _revisit(self, path: Path, parents: tuple[str, ...], stack: tuple[Path, ...]) -> None:
+        """Walk a project again where a route meets it at a shallower level than the walk
+        followed its entries from, so that they are followed from there: an entry the depth cap
+        held back is followed now, as any entry is the first time, and every other carries the
+        shallower level on to the project it names, walked again in turn where that is
+        shallower for it too.
+
+        The walk goes depth first, in the order the entries are written, so the first route it
+        meets a project by is the first written rather than the shallowest, and an entry that
+        crossed the cap on that route may be within the cap on another. Walked again from each
+        shallower route it is met by, a project has its entries followed from the shallowest
+        route there is in the end, whichever entry is written first: a file some route reaches
+        within the cap is read, and an entry left to :meth:`_report_deep_includes` crosses the
+        cap on every route.
+
+        Nothing is read a second time: not the project's file, its plugins or its settings, not
+        a file it includes, and no entry it followed before is followed again but to carry the
+        level on - so a cycle, an empty pattern or a file that cannot be read is reported once,
+        where the walk met it first.
+        """
+        walked = self._walked.get(path)
+        if walked is None or walked.depth <= len(stack):
+            return
+        walked.depth = len(stack)
+        child_parents = (*parents, walked.name)
+        child_stack = (*stack, path)
+        for included, origin in walked.named:
+            if self._deep_includes.pop((included, origin), None) is None:
+                self._revisit(included, child_parents, child_stack)
+            else:
+                self._load_include(included, origin, child_parents, child_stack)
+
     def _report_deep_includes(self) -> None:
         """Report the entries that crossed the depth cap on a file nothing else read.
 
@@ -1706,7 +1766,9 @@ class _Loader:
         within the cap on another - so reporting at the crossing makes the finding depend on
         which of two includes the author happened to write first, and says a file was left
         out while it sits in the workspace. A file in ``_seen_paths`` by the end was read,
-        wherever from, so its crossings are dropped.
+        wherever from, so its crossings are dropped. A project a route met at a shallower
+        level than the walk followed it from was walked again from there (:meth:`_revisit`),
+        so an entry still held back crosses the cap on every route that reaches it.
 
         One finding per crossing entry rather than per file left out: an entry is a line
         someone wrote and can shorten, and two over-deep routes onto the same file are two
@@ -1714,7 +1776,7 @@ class _Loader:
         at, and the one it picks is whichever route was walked first - which is the ordering
         this holding back is here to make invisible.
         """
-        for path, origin, depth in self._deep_includes:
+        for (path, origin), depth in self._deep_includes.items():
             if path in self._seen_paths:
                 continue
             self._bag.add(

@@ -250,6 +250,9 @@ a file of any kind as a level, and an entry that crosses the limit is ``include-
 
 That file and everything under it is left out, and the rest of the project is read as usual,
 so a tree that goes too deep in one place is one finding rather than one per file below it.
+A file that several routes reach counts at the shallowest of them, whichever of the entries
+is written first, and what it includes is followed from there: a route that crosses the limit
+onto a file another route reaches within it leaves nothing out, and is no finding.
 ``include-depth`` cannot be relaxed either: the entry is not followed whatever the finding is
 reported as, so relaxing it would hide the absence rather than allow it.
 

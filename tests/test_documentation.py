@@ -10557,6 +10557,88 @@ class TestEveryHomeSaysHowDeepAnInitNests:
             assert claim in source, claim
 
 
+class TestEveryHomeSaysHowDeepAnIncludedFileIs:
+    """6:M7: a file several routes reach counts at the shallowest of them, whichever entry is
+    written first, so ``include-depth`` names an entry only where no route reaches its file within
+    the cap."""
+
+    LOADER = flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
+
+    def test_spec_3_1_says_it(self) -> None:
+        for claim in (
+            "Includes nest at most 64 levels, a file that several routes reach counting at the "
+            "shallowest of them, whichever entry is written first, and what it includes being "
+            "followed from there:",
+            "an entry that crosses the limit is `include-depth` only where no route reaches the "
+            "file it names within the limit, and then that file is not read, nor anything else "
+            "through that entry.",
+        ):
+            assert claim in flattened(SPEC), claim
+
+    def test_the_project_page_says_it(self) -> None:
+        page = flattened(PAGES["docs/file_formats/project.rst"])
+        for claim in (
+            "A file that several routes reach counts at the shallowest of them, whichever of the "
+            "entries is written first, and what it includes is followed from there:",
+            "a route that crosses the limit onto a file another route reaches within it leaves "
+            "nothing out, and is no finding.",
+        ):
+            assert claim in page, claim
+
+    def test_the_check_reference_says_it(self) -> None:
+        assert (
+            "the include tree of a project goes more than 64 levels deep, counting the root as "
+            "the first, a file of any kind as a level, and a file that several routes reach at "
+            "the shallowest of them."
+        ) in flattened(CONSISTENCY_CHECKS)
+
+    def test_the_walk_says_it_walks_a_project_again_from_a_shallower_route(self) -> None:
+        revisit = flattened(loading_module._Loader._revisit.__doc__ or "")
+        for claim in (
+            "Walk a project again where a route meets it at a shallower level than the walk "
+            "followed its entries from, so that they are followed from there:",
+            "an entry the depth cap held back is followed now, as any entry is the first time, "
+            "and every other carries the shallower level on to the project it names, walked "
+            "again in turn where that is shallower for it too.",
+            "The walk goes depth first, in the order the entries are written, so the first route "
+            "it meets a project by is the first written rather than the shallowest, and an entry "
+            "that crossed the cap on that route may be within the cap on another.",
+            "Walked again from each shallower route it is met by, a project has its entries "
+            "followed from the shallowest route there is in the end, whichever entry is written "
+            "first: a file some route reaches within the cap is read, and an entry left to "
+            ":meth:`_report_deep_includes` crosses the cap on every route.",
+            "Nothing is read a second time: not the project's file, its plugins or its settings, "
+            "not a file it includes, and no entry it followed before is followed again but to "
+            "carry the level on - so a cycle, an empty pattern or a file that cannot be read is "
+            "reported once, where the walk met it first.",
+        ):
+            assert claim in revisit, claim
+
+    def test_what_the_walk_keeps_says_what_it_is_for(self) -> None:
+        for claim in (
+            "A project whose entries the walk followed, kept so that a shallower route can walk "
+            "it again (:meth:`_Loader._revisit`).",
+            "How many files lay above it on the shallowest route the walk has met it by, the "
+            "route its entries were last followed from: its level, less one.",
+            "Each file its entries name, with the entry naming it, in the order they are written: "
+            "an entry's pattern expanded once, so that walking the project again reports nothing "
+            "of it again.",
+            "Every project whose entries the walk followed, by its path.",
+            "The entries the depth cap held back, by the file each names and the entry, with the "
+            "level that file would have been at. One leaves when a shallower route follows it "
+            "(:meth:`_revisit`); what is left once the tree is read is reported where no route "
+            "read its file (:meth:`_report_deep_includes`).",
+        ):
+            assert claim in self.LOADER, claim
+
+    def test_the_report_says_what_is_left_crosses_the_cap_on_every_route(self) -> None:
+        assert (
+            "A project a route met at a shallower level than the walk followed it from was walked "
+            "again from there (:meth:`_revisit`), so an entry still held back crosses the cap on "
+            "every route that reaches it."
+        ) in flattened(loading_module._Loader._report_deep_includes.__doc__ or "")
+
+
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
     """A structured variable's layout is interface, read from the dictionary's ``types`` and said
     once at the variable; a member added after every member of the structure of a single

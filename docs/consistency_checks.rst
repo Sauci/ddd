@@ -370,9 +370,9 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``include-depth``
      - error (fixed)
      - the include tree of a project goes more than 64 levels deep, counting the root as the
-       first and a file of any kind as a level. One finding, at the entry that crosses the
-       limit; that file and everything under it is left out, and the rest of the project is
-       read as usual.
+       first, a file of any kind as a level, and a file that several routes reach at the
+       shallowest of them. One finding, at the entry that crosses the limit; that file and
+       everything under it is left out, and the rest of the project is read as usual.
    * - ``include-empty``
      - error
      - an ``includes`` pattern matches no file, which usually means a renamed directory or a

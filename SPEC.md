@@ -263,11 +263,12 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
   file is detected from its content. A
   file reached through several paths is loaded once; file identity is the resolved path,
   that is the absolute path with symbolic links followed, compared as the platform compares
-  paths. Include cycles are an error (`include-cycle`). Includes nest at most 64 levels; a
-  deeper tree is `include-depth` at the entry that crosses the limit, and neither that file
-  nor anything it includes is read - unless some shallower route read that file, in which
-  case nothing is reported and it is used once, as any diamond is. The root of the run is
-  the first level, and a level of any kind counts, a component file as much as a
+  paths. Include cycles are an error (`include-cycle`). Includes nest at most 64 levels, a
+  file that several routes reach counting at the shallowest of them, whichever entry is
+  written first, and what it includes being followed from there: an entry that crosses the
+  limit is `include-depth` only where no route reaches the file it names within the limit,
+  and then that file is not read, nor anything else through that entry. The root of the run
+  is the first level, and a level of any kind counts, a component file as much as a
   sub-project.
 - `"plugins"` (optional): python modules that extend DDD for this project
   ([section 3.11](#311-plugins)).

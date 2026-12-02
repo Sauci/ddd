@@ -17317,6 +17317,157 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
         ) in self.TYPES_MODEL
 
 
+def _name_collision_reason_homes() -> dict[str, str]:
+    """Each home of the reason ``name-collision`` gives for a type's name beside a variable's or
+    a constant's, flattened, a comment's markers taken out."""
+    (readme_row,) = [
+        line for line in README.splitlines() if line.startswith("| error | `name-collision` |")
+    ]
+    return {
+        "the check": flattened(_Analysis._check_type_name_collisions.__doc__ or ""),
+        "the constants' check": flattened(_Analysis._check_constant_collisions.__doc__ or ""),
+        "the kind of a type": flattened(analysis_module._type_held.__doc__ or ""),
+        "the analysis": re.sub(r" # ", " ", flattened(inspect.getsource(analysis_module))),
+        "SPEC 4": flattened(SPEC.split("- `name-collision`:")[1].split("\n- `")[0]),
+        "the reference row": flattened(
+            CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0]
+        ),
+        "the registry": CHECKS["name-collision"].description,
+        "the README": readme_row,
+        "the types page": flattened(PAGES["docs/file_formats/types.rst"]),
+    }
+
+
+class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
+    """7:M15: a variable or a constant named like a declared type is refused for the reason that
+    holds of the type - c's for a structure and an external type, DDD's own for a scalar type,
+    whose name no generated file holds - in every home that gives one; none says a template
+    renders a scalar type's name, which is given to no template and to no backend."""
+
+    @pytest.mark.parametrize(
+        ("home", "claim"),
+        [
+            (
+                "the check",
+                "The shipped types header makes a structure's name a typedef name, and an external "
+                "type's header declares its own, either of them in the namespace c keeps the "
+                "variables in at file scope: the argument the enum names already go through.",
+            ),
+            (
+                "the check",
+                "No generated file holds a scalar type's name, and a variable sharing it is "
+                "refused by a rule of DDD's own, which keeps a project's types in one namespace "
+                "with its variables and its constants.",
+            ),
+            (
+                "the check",
+                "The finding names the kind of the type and the reason that holds of it "
+                "(:func:`_type_held`).",
+            ),
+            (
+                "the constants' check",
+                "A declared constant cannot share a name with anything else the headers declare, "
+                "nor with a scalar type.",
+            ),
+            (
+                "the constants' check",
+                "Of the types, a scalar type is the one no header declares, and it is kept from a "
+                "constant by DDD's own rule, as from a variable (:data:`_DDDS_OWN_NAMESPACE`).",
+            ),
+            (
+                "the kind of a type",
+                "A declared type's kind, as ``name-collision`` names it, and what declares its "
+                "name in the generated c: the shipped types header a structure's, as a typedef, "
+                "and its own header an external type's; ``None`` for a scalar type, whose name "
+                "no generated file holds (:data:`_DDDS_OWN_NAMESPACE`).",
+            ),
+            (
+                "the analysis",
+                '"""Why ``name-collision`` refuses a variable or a constant named like a scalar '
+                "type: no c is written of the type, so the reason is DDD's, as a double "
+                'underscore\'s is."""',
+            ),
+            (
+                "the analysis",
+                "A structure is a typedef at file scope. No generated file holds a scalar type's "
+                "name, so it is held, as a member's is, to what c reserves wherever a name is "
+                "written.",
+            ),
+            (
+                "SPEC 4",
+                "or a system, keeps, or a scalar type is named like a data object or a declared "
+                "constant. Exactly these pairs are compared:",
+            ),
+            (
+                "SPEC 4",
+                "Of a declared type, the shipped types header makes a structure's name a typedef "
+                "name and an external type's header declares its own, while no generated file "
+                "holds a scalar type's name: a data object or a constant named like one is refused "
+                "by a rule of DDD's own, which keeps a project's types in one namespace with its "
+                "data objects and its constants.",
+            ),
+            (
+                "the reference row",
+                "or a system, keeps, or a scalar type is named like a variable or a constant: an "
+                "enumerator and a variable,",
+            ),
+            (
+                "the reference row",
+                "(the shipped types header makes an enum's and a structure's name a typedef name, "
+                "and an external type's header declares its own, in the same file scope namespace "
+                "as the variables; no generated file holds a scalar type's name, and a rule of "
+                "DDD's own keeps a project's types in one namespace with its variables and its "
+                "constants)",
+            ),
+            (
+                "the reference row",
+                "(the constant reaches the generated code as an identifier of its own, in that "
+                "same namespace, and the same rule of DDD's keeps a scalar type's name from it)",
+            ),
+            (
+                "the registry",
+                "file name, a scalar type is named like a variable or a constant, or a generated",
+            ),
+            (
+                "the README",
+                "or the same header, a scalar type is named like a variable or a constant, a "
+                "component's header",
+            ),
+            (
+                "the types page",
+                "a type name and a variable name are the same. The shipped types header makes a "
+                "structure's name a typedef name, and an external type's header declares its own, "
+                "which C keeps at file scope in the same namespace as the variables,",
+            ),
+            (
+                "the types page",
+                "No generated file holds a scalar type's name, and a variable of its name is "
+                "refused by a rule of DDD's own, which keeps a project's types in one namespace "
+                "with its variables and its constants.",
+            ),
+            (
+                "the types page",
+                "error[name-collision]: 'Sample_t' is declared as a variable and is also the name "
+                "of a structure; the shipped types header makes that a typedef name, which c keeps "
+                "in the same namespace as the variable",
+            ),
+        ],
+    )
+    def test_each_home_gives_the_reason_that_holds(self, home: str, claim: str) -> None:
+        assert claim in _name_collision_reason_homes()[home]
+
+    @pytest.mark.parametrize(
+        "home",
+        ["the check", "the analysis", "SPEC 4", "the reference row", "the types page"],
+    )
+    def test_no_home_says_a_template_renders_a_types_name(self, home: str) -> None:
+        said = _name_collision_reason_homes()[home]
+        assert "template renders a type's name" not in said
+        assert "template renders a scalar type's name" not in said
+        assert "renders every declared type's name" not in said
+        assert "though a template renders" not in said
+
+
 class TestTheSmallSentencesOfPass7:
     """7:M11 and 7:M15, and branch 6's entry on a member stating ``export: false``: each
     sentence says what the code does, in every home that has it."""
@@ -17336,18 +17487,6 @@ class TestTheSmallSentencesOfPass7:
         assert "A curve another component only reads, which names the axis of the" in row
         assert "component that produces it, is no conflict, or it could have no reader" in row
 
-    def test_a_scalar_type_is_no_typedef_of_the_shipped_header(self) -> None:
-        said = self.said(_Analysis._check_type_name_collisions.__doc__)
-        assert "A template renders every declared type's name as an identifier" in said
-        assert "makes a typedef of a structure and none of a scalar type" in said
-        assert "Every declared type becomes a typedef" not in said
-        row = self.said(CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0])
-        assert "(the types header makes an enum's and a structure's name a typedef name, and a" in (
-            row
-        )
-        assert "template renders a scalar type's name as well," in row
-        assert "both of which the types header makes typedef names" not in row
-
     def test_the_registry_and_the_readme_say_the_plugin_is_not_among_the_candidates(self) -> None:
         said = "a compared dictionary records a plugin that is not among the candidate's, so that"
         assert CHECKS["missing-plugin"].description.startswith(said)
@@ -17362,13 +17501,6 @@ class TestTheSmallSentencesOfPass7:
             "is `missing-plugin`"
         ) in spec
         assert "recording a plugin the run has not loaded" not in spec
-
-    def test_a_scalar_types_name_is_held_as_a_template_renders_it(self) -> None:
-        source = re.sub(r" # ", " ", self.said(inspect.getsource(_Analysis)))
-        assert "A scalar type is no typedef of the shipped header, though a template renders" in (
-            source
-        )
-        assert "its name reaches no generated c" not in source
 
     def test_the_comparing_page_example_carries_the_point_counts_every_dump_has(self) -> None:
         block = COMPARING_DELIVERIES.split(".. code-block:: json\n", 1)[1]

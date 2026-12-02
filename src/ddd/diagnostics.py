@@ -206,8 +206,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("a2l-keyword", Severity.ERROR,
                "a name reaching the a2l is a keyword or an enumeration value of ASAP2 1.6.1"),
         _check("name-collision", Severity.ERROR,
-               "two generated names collide in the same c namespace or file name, or a generated "
-               "file's name is one a system keeps"),
+               "two generated names collide in the same c namespace or file name, a scalar type "
+               "is named like a variable or a constant, or a generated file's name is one a "
+               "system keeps"),
         _check("duplicate-declaration", Severity.ERROR,
                "a component declares the same variable more than once"),
         _check("consumer-storage", Severity.ERROR,

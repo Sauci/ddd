@@ -2313,6 +2313,104 @@ class TestEnums:
         assert "c 'int'" not in messages(bag)
 
 
+class TestATypesNameBesideAVariablesOrAConstants:
+    """7:M15. A variable or a constant named like a declared type is ``name-collision``, and the
+    finding names the kind of the type and the reason that holds of it: c's for a structure, whose
+    name the shipped types header makes a typedef name, and for an external type, whose header
+    declares it; DDD's own for a scalar type, whose name no generated file holds."""
+
+    KINDS: ClassVar[dict[str, dict[str, Any]]] = {
+        "structure": struct_type("V"),
+        "external type": {"type": "external", "name": "V", "header": "drv.h"},
+        "scalar type": scalar_type("V"),
+    }
+    REASONS: ClassVar[dict[str, str]] = {
+        "structure": "the shipped types header makes that a typedef name",
+        "external type": "its header declares that name",
+    }
+    DDDS_OWN: ClassVar[str] = (
+        "no generated file holds a scalar type's name, and DDD keeps a project's types in one "
+        "namespace with its variables and its constants, a rule of its own"
+    )
+
+    def collided(self, tree: Path, kind: str, *, constant: bool) -> DiagnosticBag:
+        named = (
+            {"c.ddd.json": {"constants": [{"name": "V", "value": 4}]}}
+            if constant
+            else {"a.ddd.json": component("A", declare("local", "V"))}
+        )
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", *named),
+                "t.ddd.json": types(self.KINDS[kind]),
+                **named,
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize("kind", ["structure", "external type", "scalar type"])
+    def test_a_variable_is_told_the_reason_of_its_kind(self, tree: Path, kind: str) -> None:
+        (finding,) = self.collided(tree, kind, constant=False)
+        why = (
+            f"{self.REASONS[kind]}, which c keeps in the same namespace as the variable"
+            if kind in self.REASONS
+            else self.DDDS_OWN
+        )
+        assert (finding.check, finding.message) == (
+            "name-collision",
+            f"'V' is declared as a variable and is also the name of {_a(kind)}; {why}",
+        )
+        assert finding.location.pointer == "component.interface[0].definition.name"
+        ((note, place),) = finding.notes
+        assert note == "type declared here"
+        assert place is not None
+        assert place.path.name == "t.ddd.json"
+
+    @pytest.mark.parametrize("kind", ["structure", "external type", "scalar type"])
+    def test_a_constant_is_told_the_reason_of_its_kind(self, tree: Path, kind: str) -> None:
+        (finding,) = self.collided(tree, kind, constant=True)
+        why = (
+            f"{self.REASONS[kind]}, and both become the same c identifier"
+            if kind in self.REASONS
+            else self.DDDS_OWN
+        )
+        assert (finding.check, finding.message) == (
+            "name-collision",
+            f"'V' is a declared constant and also the name of {_a(kind)}; {why}",
+        )
+        assert finding.location.path.name == "c.ddd.json"
+
+    def test_no_finding_says_a_template_renders_a_scalar_types_name(self, tree: Path) -> None:
+        """A scalar type's name is given to no template and to no backend: the generated c of a
+        variable beside a scalar type, read relaxed, holds the name only as the variable's."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Speed_t")),
+                "a.ddd.json": component("A", declare("local", "Speed_t")),
+            },
+            severities=["name-collision=warning"],
+        )
+        assert "template" not in messages(bag)
+        assert dictionary is not None, messages(bag)
+        held = [
+            line.strip()
+            for file in render_files(dictionary, tree / "gen")
+            if file.path.suffix in {".c", ".h"}
+            for line in file.content.splitlines()
+            if "Speed_t" in line
+        ]
+        assert held, "the variable is declared somewhere"
+        assert all(line.endswith("uint8_t Speed_t;") for line in held), held
+
+
+def _a(kind: str) -> str:
+    """A kind of type with its article, as a finding names it."""
+    return f"an {kind}" if kind[0] in "aeiou" else f"a {kind}"
+
+
 class TestAnEnumNamedLikeAnEnumerator:
     """5:M8. An enum's name and an enumerator's are one c namespace's: the types header makes the
     enum a typedef name beside the enumerators, so an enumerator spelling an enum's name, of that

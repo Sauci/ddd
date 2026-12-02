@@ -279,7 +279,7 @@ class TestResolution:
             },
         )
         assert checks(bag) == ["name-collision"]
-        assert "also the name of a type" in messages(bag)
+        assert "also the name of an external type; its header declares that name" in messages(bag)
 
     def test_a_reserved_external_name_is_reported(self, tree: Path) -> None:
         _, bag = run_analysis(

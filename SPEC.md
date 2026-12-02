@@ -1749,7 +1749,8 @@ Errors:
   and the reverse.
 - `name-collision`: two names that are distinct in the description files become the same
   C identifier or the same generated file, or a generated file's name is one that a header
-  already on the include path, or a system, keeps. Exactly these pairs are compared: enumerators of
+  already on the include path, or a system, keeps, or a scalar type is named like a data
+  object or a declared constant. Exactly these pairs are compared: enumerators of
   different enums, an enumerator and a data object, an enum and an enumerator of one name, of
   that enum or of another, whose typedef name and enumerator share the namespace of the types
   header, a data object and the name of an enum or of a declared type, a declared constant and
@@ -1758,7 +1759,11 @@ Errors:
   names differing only in case, a component's header, `<name>.h`, and a header of the C
   library or the bare name of a header an external type is included from (no directory, a
   leading `./` ignored), without regard to case, and the name of a component or of a project
-  and the names Windows keeps for its devices. Of the pairs of identifiers, the member is
+  and the names Windows keeps for its devices. Of a declared type, the shipped types header
+  makes a structure's name a typedef name and an external type's header declares its own,
+  while no generated file holds a scalar type's name: a data object or a constant named like
+  one is refused by a rule of DDD's own, which keeps a project's types in one namespace with
+  its data objects and its constants. Of the pairs of identifiers, the member is
   the one that is not a clash of
   identifiers - a member has a namespace of its own in C - but of a macro with the text it
   replaces: a constant is emitted as a preprocessor definition in the same types header, so

@@ -248,6 +248,26 @@ def _range_held(conversion: Conversion, raw_min: float, raw_max: float) -> tuple
     return physical_range(conversion, raw_min, raw_max)
 
 
+_DDDS_OWN_NAMESPACE: Final = (
+    "no generated file holds a scalar type's name, and DDD keeps a project's types in one "
+    "namespace with its variables and its constants, a rule of its own"
+)
+"""Why ``name-collision`` refuses a variable or a constant named like a scalar type: no c is
+written of the type, so the reason is DDD's, as a double underscore's is."""
+
+
+def _type_held(entry: LoadedType) -> tuple[str, str | None]:
+    """A declared type's kind, as ``name-collision`` names it, and what declares its name in the
+    generated c: the shipped types header a structure's, as a typedef, and its own header an
+    external type's; ``None`` for a scalar type, whose name no generated file holds
+    (:data:`_DDDS_OWN_NAMESPACE`)."""
+    if entry.structure is not None:
+        return "a structure", "the shipped types header makes that a typedef name"
+    if entry.external is not None:
+        return "an external type", "its header declares that name"
+    return "a scalar type", None
+
+
 def _named_type(ref: DeclarationRef) -> str:
     """The scalar type a declaration names, whose datatype, unit, conversion and limits it was
     resolved with: a declaration only has :attr:`DeclarationRef.resolved` by naming one."""
@@ -1648,9 +1668,9 @@ class _Analysis:
         declared = self._types
         for entry in self._workspace.types:
             if entry.external is None:
-                # A structure is a typedef at file scope. A scalar type is no typedef of the
-                # shipped header, though a template renders its name, so it is held, as a
-                # member's is, to what c reserves wherever a name is written.
+                # A structure is a typedef at file scope. No generated file holds a scalar
+                # type's name, so it is held, as a member's is, to what c reserves wherever a
+                # name is written.
                 self._reserved_name(
                     f"type name '{entry.name}'",
                     entry.name,
@@ -2224,20 +2244,27 @@ class _Analysis:
     def _check_type_name_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
         """A type name and a variable name cannot both be had.
 
-        A template renders every declared type's name as an identifier - the shipped types
-        header makes a typedef of a structure and none of a scalar type - and c keeps a typedef
-        name at file scope in the same namespace as the variables: the identical argument the
-        enum names already go through, and the reason they are checked.
+        The shipped types header makes a structure's name a typedef name, and an external
+        type's header declares its own, either of them in the namespace c keeps the variables
+        in at file scope: the argument the enum names already go through. No generated file
+        holds a scalar type's name, and a variable sharing it is refused by a rule of DDD's own,
+        which keeps a project's types in one namespace with its variables and its constants.
+        The finding names the kind of the type and the reason that holds of it
+        (:func:`_type_held`).
         """
         for name, refs in ordered:
             declared = self._types.get(name)
             if declared is None:
                 continue
+            kind, declared_by = _type_held(declared)
+            why = (
+                f"{declared_by}, which c keeps in the same namespace as the variable"
+                if declared_by is not None
+                else _DDDS_OWN_NAMESPACE
+            )
             self._bag.add(
                 "name-collision",
-                f"'{name}' is declared as a variable and is also the name of a type; a template "
-                f"renders a type's name as an identifier, which c keeps in the same namespace as "
-                f"the variable",
+                f"'{name}' is declared as a variable and is also the name of {kind}; {why}",
                 refs[0].location("definition.name"),
                 notes=[("type declared here", declared.location())],
             )
@@ -2294,14 +2321,17 @@ class _Analysis:
             )
 
     def _check_constant_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
-        """A declared constant cannot share a name with anything else the headers declare.
+        """A declared constant cannot share a name with anything else the headers declare, nor
+        with a scalar type.
 
         The constant reaches the generated code as an identifier of its own, in the same
         file scope namespace as the variables, the typedef names and the enumerators - and
         the example templates emit it as a preprocessor definition, which replaces the other
         occupant textually wherever it appears. Exactly the pairs of the specification are
         compared: a constant against a data object, an enum, an enumerator, a declared type
-        and the member of a structure. A member has a namespace of its own in c, so it is the
+        and the member of a structure. Of the types, a scalar type is the one no header
+        declares, and it is kept from a constant by DDD's own rule, as from a variable
+        (:data:`_DDDS_OWN_NAMESPACE`). A member has a namespace of its own in c, so it is the
         one pair that is not a clash of identifiers but of the macro with the text it
         replaces: ``#define raw 4`` a few lines above ``uint16_t raw;`` leaves ``uint16_t 4;``
         in the same header, which no compiler accepts.
@@ -2340,10 +2370,15 @@ class _Analysis:
                 )
             declared_type = self._types.get(name)
             if declared_type is not None:
+                kind, declared_by = _type_held(declared_type)
+                why = (
+                    f"{declared_by}, and both become the same c identifier"
+                    if declared_by is not None
+                    else _DDDS_OWN_NAMESPACE
+                )
                 self._bag.add(
                     "name-collision",
-                    f"'{name}' is a declared constant and also the name of a type; both "
-                    f"become the same c identifier",
+                    f"'{name}' is a declared constant and also the name of {kind}; {why}",
                     entry.location(),
                     notes=[("type declared here", declared_type.location())],
                 )

@@ -574,15 +574,19 @@ or an a2l file that does not do what the description says - or that does not com
      - error
      - two names that are distinct in the description files would become the same c
        identifier or the same generated file, or a generated file's name is one that a header
-       already on the include path, or a system, keeps: an enumerator and a variable, a
-       variable and the name of an enum or of a declared type (the types header makes an enum's
-       and a structure's name a typedef name, and a template renders a scalar type's name as well,
-       in the same file scope namespace as the variables), an enumerator
+       already on the include path, or a system, keeps, or a scalar type is named like a
+       variable or a constant: an enumerator and a variable, a variable and the name of an
+       enum or of a declared type (the shipped types header makes an enum's and a structure's
+       name a typedef name, and an external type's header declares its own, in the same file
+       scope namespace as the variables; no generated file holds a scalar type's name, and a
+       rule of DDD's own keeps a project's types in one namespace with its variables and its
+       constants), an enumerator
        claimed by two enums (all enumerators share one c namespace), an enum and an
        enumerator of one name, of that enum or of another (the enum's typedef name and the
        enumerator share that namespace in the types header itself), a declared constant and
        a variable, an enum, an enumerator or a declared type (the constant reaches the
-       generated code as an identifier of its own, in that same namespace), a declared
+       generated code as an identifier of its own, in that same namespace, and the same rule
+       of DDD's keeps a scalar type's name from it), a declared
        constant and the member of a structure (a member has a namespace of its own, but the
        constant is a preprocessor definition in the same types header and replaces the
        member's name where the structure declares it), two component names differing only in

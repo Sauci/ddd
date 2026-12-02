@@ -611,9 +611,13 @@ well. All six are errors.
        so it is held to the rest alone. An external type's name is refused only as a keyword,
        its header declaring it.
    * - ``name-collision``
-     - a type name and a variable name are the same. C keeps a typedef name at file scope in the
-       same namespace as the variables, so ``uint16_t Sample_t;`` beside
-       ``typedef struct { ... } Sample_t;`` is a redeclaration rather than two things.
+     - a type name and a variable name are the same. The shipped types header makes a
+       structure's name a typedef name, and an external type's header declares its own, which
+       C keeps at file scope in the same namespace as the variables, so ``uint16_t Sample_t;``
+       beside ``typedef struct { ... } Sample_t;`` is a redeclaration rather than two things.
+       No generated file holds a scalar type's name, and a variable of its name is refused by
+       a rule of DDD's own, which keeps a project's types in one namespace with its variables
+       and its constants.
 
 .. code-block:: text
 
@@ -685,7 +689,7 @@ one of the two and the author needs to see both before choosing which:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   sensing.ddd.json#component.interface[0].definition.name: error[name-collision]: 'Sample_t' is declared as a variable and is also the name of a type; the types header makes that a typedef name, which c keeps in the same namespace as the variable
+   sensing.ddd.json#component.interface[0].definition.name: error[name-collision]: 'Sample_t' is declared as a variable and is also the name of a structure; the shipped types header makes that a typedef name, which c keeps in the same namespace as the variable
        note: types.ddd.json#types[0]: type declared here
    types.ddd.json#types[1].name: error[reserved-identifier]: type name 'uint8_t' is reserved by the c language
    sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Sample_t' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one

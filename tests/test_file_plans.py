@@ -617,9 +617,9 @@ class TestAFindingMovingByOrder:
             (
                 "w.ddd.json",
                 "name-collision",
-                "'V' is declared as a variable and is also the name of a type; a template "
-                "renders a type's name as an identifier, which c keeps in the same namespace as "
-                "the variable",
+                "'V' is declared as a variable and is also the name of a scalar type; no "
+                "generated file holds a scalar type's name, and DDD keeps a project's types in "
+                "one namespace with its variables and its constants, a rule of its own",
             )
         ]
 
@@ -639,9 +639,9 @@ class TestAFindingMovingByOrder:
             (
                 "w.ddd.json",
                 "name-collision",
-                "'V' is declared as a variable and is also the name of a type; a template "
-                "renders a type's name as an identifier, which c keeps in the same namespace as "
-                "the variable",
+                "'V' is declared as a variable and is also the name of a scalar type; no "
+                "generated file holds a scalar type's name, and DDD keeps a project's types in "
+                "one namespace with its variables and its constants, a rule of its own",
             )
         ]
 

@@ -744,7 +744,9 @@ class TestNameChecks:
             },
         )
         assert checks(bag) == ["name-collision"]
-        assert "'Temp_t' is a declared constant and also the name of a type" in messages(bag)
+        assert "'Temp_t' is a declared constant and also the name of a scalar type" in (
+            messages(bag)
+        )
 
     def test_a_constant_cannot_share_a_name_with_a_structure_member(self, tree: Path) -> None:
         """Both are declared in the types header, and one of them is a macro.

@@ -1473,9 +1473,43 @@ class TestTheInitOfAnAxisRises:
         assert checks(self.axis(tree, [0, 10, 20], conversion={"factor": -0.5})) == []
 
     def test_a_truth_value_among_the_points_is_spelled_as_written(self, tree: Path) -> None:
-        bag = self.axis(tree, [2, True], size=2)
+        """On a ``boolean`` axis, which holds a truth value and a count alike."""
+        bag = self.axis(tree, [1, True], size=2, datatype="boolean")
+        assert checks(bag) == ["init-invalid"]
+        assert "do not rise strictly: [0] is 1 and [1] is true" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("init", "said"),
+        [
+            ([1, 300, 2], "init value 300 does not fit into uint8 (0 .. 255)"),
+            (
+                [True, False],
+                "init value true is written as a truth value, but 'Ax' has the numeric datatype "
+                "uint8; 2 of the 2 init values are wrong this way, the others: false",
+            ),
+        ],
+        ids=["a-point-past-the-storage", "truth-values-on-a-number"],
+    )
+    def test_points_the_storage_does_not_hold_are_not_compared(
+        self, tree: Path, init: list[Any], said: str
+    ) -> None:
+        """One mistake, one finding: a point the storage does not hold is ``init-invalid``'s
+        alone, as an init is weighed against its limits only where the storage holds it, and the
+        points are not compared beside it (1:M4)."""
+        bag = self.axis(tree, init, size=len(init))
+        assert checks(bag) == ["init-invalid"]
+        assert f"error[init-invalid]: {said}" in messages(bag), messages(bag)
+        assert "do not rise" not in messages(bag)
+
+    def test_a_scalar_the_storage_does_not_hold_is_told_it_fills_every_point_too(
+        self, tree: Path
+    ) -> None:
+        """The fill compares no point with another: a scalar for an axis is a second mistake
+        beside its value, and each is told (1:M4)."""
+        bag = self.axis(tree, 300, size=4)
         assert checks(bag) == ["init-invalid", "init-invalid"]
-        assert "do not rise strictly: [0] is 2 and [1] is true" in messages(bag), messages(bag)
+        assert "init value 300 does not fit into uint8 (0 .. 255)" in messages(bag)
+        assert "do not rise strictly: the init 300 fills all 4 of them" in messages(bag)
 
     def test_the_a2l_states_no_monotony_for_an_axis(self, tree: Path) -> None:
         """What the rule's homes say: the record of an axis carries no ``MONOTONY``, so the rule

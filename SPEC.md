@@ -552,7 +552,9 @@ Kind specific attributes:
   nothing about what a calibration tool assumes without one. They are weighed raw, as
   written, so under a negative `factor` rising points read as falling values; a scalar fills
   every point with one value, which does not rise once there are two, and an axis stating no
-  `init` states no points to weigh.
+  `init` states no points to weigh. Listed points are compared only where the storage holds
+  every one of them: a point it does not hold is `init-invalid` already, one mistake and one
+  finding, while a scalar's fill, which compares no point with another, is told beside it.
   A `string` object ([section 3.4](#34-conversions)) **may** state its `init` as a JSON
   string instead: printable ASCII, code points 0x20 to 0x7E, and shorter than its dimension
   so that the terminating zero fits, else `init-invalid`; the empty string is allowed, an

@@ -15137,6 +15137,26 @@ class TestEveryHomeOfTheInitRulesSaysThem:
             _as_written.__doc__
         )
 
+    def test_listed_points_are_compared_only_where_the_storage_holds_them(self) -> None:
+        """1:M4: a point the storage does not hold is one mistake, told once; a scalar filling
+        every point is a second, told beside it."""
+        spec = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
+        assert (
+            "Listed points are compared only where the storage holds every one of them: a point "
+            "it does not hold is `init-invalid` already, one mistake and one finding, while a "
+            "scalar's fill, which compares no point with another, is told beside it."
+        ) in spec
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert (
+            "Listed points are compared only where the storage holds every one of them, as an "
+            "init is weighed against its limits only where the storage holds it: a point it does "
+            "not hold is ``init-invalid``'s alone, one mistake and one finding."
+        ) in axis
+        assert (
+            "The fill compares no point with another, and is told beside a scalar the storage "
+            "does not hold: a second mistake, not the first seen again."
+        ) in axis
+
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:
     """The limits half of 1:M4, pinned by claim in each home: ``init-outside-limits`` weighs an

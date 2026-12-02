@@ -4372,10 +4372,14 @@ class _Analysis:
         value the storage cannot hold is. The a2l DDD writes states no ``MONOTONY`` for an axis,
         and the rule claims nothing about what a calibration tool assumes without one. They are
         weighed raw, as the init writes them and the software reads them; under a negative
-        factor rising counts read as falling values, which is the conversion's doing. A scalar
-        fills every point with one value, which does not rise once there are two, while an axis
-        stating no init states no points to weigh: the startup code zeroes it, as it zeroes every
-        object that states none.
+        factor rising counts read as falling values, which is the conversion's doing. Listed
+        points are compared only where the storage holds every one of them, as an init is
+        weighed against its limits only where the storage holds it: a point it does not hold is
+        ``init-invalid``'s alone, one mistake and one finding. A scalar fills every point with
+        one value, which does not rise once there are two, while an axis stating no init states
+        no points to weigh: the startup code zeroes it, as it zeroes every object that states
+        none. The fill compares no point with another, and is told beside a scalar the storage
+        does not hold: a second mistake, not the first seen again.
         """
         definition = ref.definition
         init = definition.init
@@ -4383,6 +4387,9 @@ class _Analysis:
             return
         if isinstance(init, tuple):
             points = definition.scalar_values()
+            faults, _ = _init_by_fault(definition, points)
+            if any(offending for offending, _, _ in faults):
+                return
             fall = next(
                 (at for at in range(1, len(points)) if not points[at - 1] < points[at]), None
             )

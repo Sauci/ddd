@@ -34,6 +34,7 @@ from conftest import (
 )
 from ddd.analysis import analyze
 from ddd.backends import CBackend, GeneratedFile, render
+from ddd.build_info import BuildInfo
 from ddd.cli import (
     EXIT_FINDINGS,
     EXIT_OK,
@@ -55,7 +56,7 @@ from ddd.diagnostics import (
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace
 from ddd.lsp import analyse_standalone
-from ddd.lsp.diagnostics import run_project
+from ddd.lsp.diagnostics import run_build, run_project
 from ddd.models import ComponentFile, ProjectFile
 from ddd.plugins import (
     CheckContext,
@@ -188,6 +189,20 @@ class TestThePluginObject:
         info = CheckInfo("tag/twice", Severity.ERROR, "x")
         with pytest.raises(ValueError, match="registers check 'tag/twice' twice"):
             Plugin(name="tag", checks=(info, info))
+
+    @pytest.mark.parametrize(("stated", "named"), [("warning", "str"), (None, "NoneType")])
+    def test_a_checks_default_severity_is_held_to_a_severity(
+        self, stated: object, named: str
+    ) -> None:
+        """7:M6. ``"warning"`` is a string and no severity: a check registered with one failed
+        the first run that reported it as an unexpected ``AttributeError``, and ``ddd checks``
+        once it had listed the built-in checks. Refused where the entry is made, in the words
+        the bag refuses a finding's severity in."""
+        with pytest.raises(
+            TypeError,
+            match=rf"^the default severity of check 'tag/x' must be a Severity, not {named}$",
+        ):
+            CheckInfo("tag/x", stated, "d")  # type: ignore[arg-type]
 
 
 SELF_AWARE_PLUGIN = """
@@ -721,6 +736,21 @@ class TestThePolicy:
         policy.verify({}, ("tools/tag_plugin.py",))
         with pytest.raises(UnknownCheckError, match="no loaded plugin registers it"):
             policy.verify({}, ())
+
+    def test_verifying_refuses_an_override_of_a_check_registered_as_fixed(self) -> None:
+        """7:M6. In the words an override of a fixed built-in check is refused in: accepted, it
+        changed nothing, and the finding it was written against was reported as it was. While a
+        plugin the run names was skipped, it is accepted unverified, as any override naming a
+        plugin's check is."""
+        fixed = CheckInfo("tag/fixed", Severity.WARNING, "x", overridable=False)
+        policy = SeverityPolicy.from_strings(["tag/fixed=warning"])
+        with pytest.raises(UnknownCheckError) as refused:
+            policy.verify({"tag/fixed": fixed})
+        with pytest.raises(UnknownCheckError) as built_in:
+            SeverityPolicy.from_strings(["schema=error"])
+        assert str(refused.value) == "the severity of check 'tag/fixed' cannot be changed"
+        assert str(built_in.value) == "the severity of check 'schema' cannot be changed"
+        policy.verify({"tag/fixed": fixed}, ("tools/tag_plugin.py",))
 
     def test_a_bag_holds_the_plugins_a_run_did_not_run_in_the_order_it_met_them(self) -> None:
         bag = DiagnosticBag()
@@ -2845,6 +2875,128 @@ class TestWhenAnOverrideIsVerified:
         arguments = ["check", self.broken_project(tree), "--baseline", old, "-W", "no/such=error"]
         assert main(arguments) == EXIT_USAGE
         assert "unknown check 'no/such'" in capsys.readouterr().err
+
+
+FIXED_PLUGIN = '''
+"""A plugin whose one check is reported on every run, at a severity no ``-W`` changes."""
+
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("fixed/always", "reported on every run")
+
+
+PLUGIN = Plugin(
+    name="fixed",
+    checks=(CheckInfo("fixed/always", Severity.WARNING, "always reported", overridable=False),),
+    check=check,
+)
+'''
+
+LOOSE_PLUGIN = """
+from ddd.diagnostics import CheckInfo
+from ddd.plugins import CheckContext, Plugin
+
+LOOSE = CheckInfo("loose/x", "warning", "a check")
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("loose/x", "reported on every run")
+
+
+PLUGIN = Plugin(name="loose", checks=(LOOSE,), check=check)
+"""
+"""A plugin stating its check's default severity as the string, not the ``Severity``, and
+reporting that check on every run."""
+
+
+class TestAPluginsCheckIsHeldToWhatItDeclares:
+    """7:M6. A check a plugin registers as fixed is fixed against a ``-W`` as a built-in one is,
+    and a check whose default severity is no ``Severity`` makes its plugin ``plugin-invalid``,
+    with the reason, where a run reporting it failed as an unexpected ``AttributeError``."""
+
+    @staticmethod
+    def naming(tree: Path, name: str, source: str) -> str:
+        """A project naming the plugin file ``tools/<name>.py``, with one component."""
+        write_plugin(tree / "tools", f"{name}.py", source)
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=[f"tools/{name}.py"]),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        return str(tree / "p.ddd.json")
+
+    def test_an_override_of_a_fixed_check_is_the_usage_error_a_built_in_ones_is(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Accepted, it changed nothing: the finding it named was reported as it was, exit 0,
+        where ``-W schema=ignore`` is refused."""
+        root = self.naming(tree, "fixed", FIXED_PLUGIN)
+        quiet = ["-W", "missing-id=ignore"]
+        assert main(["check", root, *quiet]) == EXIT_OK
+        assert "warning[fixed/always]: reported on every run" in capsys.readouterr().err
+        for severity in ("ignore", "error", "warning"):
+            assert main(["check", root, *quiet, "-W", f"fixed/always={severity}"]) == EXIT_USAGE
+            said = capsys.readouterr().err.splitlines()
+            assert said[-1] == "ddd: the severity of check 'fixed/always' cannot be changed"
+        assert main(["check", root, *quiet, "-W", "schema=ignore"]) == EXIT_USAGE
+        said = capsys.readouterr().err.splitlines()
+        assert said[-1] == "ddd: the severity of check 'schema' cannot be changed"
+
+    def test_it_is_accepted_unverified_while_its_plugin_did_not_run(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = self.naming(tree, "fixed", FIXED_PLUGIN)
+        arguments = ["check", "--no-plugins", root, "-W", "missing-id=ignore"]
+        assert main([*arguments, "-W", "fixed/always=ignore"]) == EXIT_OK
+        said = capsys.readouterr().err
+        assert "warning[plugin-skipped]" in said
+        assert "cannot be changed" not in said
+
+    def test_the_language_server_reports_a_records_override_of_it_at_the_project(
+        self, tree: Path
+    ) -> None:
+        """As it reports a record naming a plugin's check that nothing registers, and with the
+        finding the record named reported as it was."""
+        root = Path(self.naming(tree, "fixed", FIXED_PLUGIN)).resolve()
+        info = BuildInfo(
+            project=root.as_posix(), severity=("fixed/always=ignore", "missing-id=ignore")
+        )
+        run = run_build(info)
+        refused = [
+            (found.message, found.location) for found in run.bag if found.check == "plugin-invalid"
+        ]
+        assert refused == [
+            ("the severity of check 'fixed/always' cannot be changed", Location(root))
+        ]
+        assert "fixed/always" in checks(run.bag)
+
+    def test_a_default_severity_that_is_no_severity_makes_its_plugin_invalid(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Said where the plugin is named, and before ``ddd checks`` lists anything: the first
+        run to report the check failed on it as an unexpected ``AttributeError``, and
+        ``ddd checks`` listed the built-in checks and then failed at the plugin's."""
+        root = self.naming(tree, "loose", LOOSE_PLUGIN)
+        reason = (
+            r"failed to import at line 5 of '[^']*/tools/loose\.py': TypeError: the default "
+            r"severity of check 'loose/x' must be a Severity, not str"
+        )
+        assert main(["check", root]) == EXIT_FINDINGS
+        assert re.search(
+            rf"p\.ddd\.json#project\.plugins\[0\]: error\[plugin-invalid\]: plugin "
+            rf"'tools/loose\.py' {reason}$",
+            capsys.readouterr().err,
+            re.MULTILINE,
+        )
+        assert main(["checks", "--plugin", str(tree / "tools" / "loose.py")]) == EXIT_USAGE
+        listed = capsys.readouterr()
+        assert listed.out == ""
+        assert re.fullmatch(rf"ddd: plugin '[^']*/tools/loose\.py' {reason}\n", listed.err)
 
 
 _GENERATE_SIGNATURE = (

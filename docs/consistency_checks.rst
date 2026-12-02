@@ -1251,7 +1251,8 @@ DDD is meant to be a build step, so the verdict is in the exit code and not only
        unrecognized argument, an output directory that cannot be written to. The command
        line itself could not be used - nothing was checked, and nothing but the error is
        printed; or a plugin, a file or an output could not be used after the analysis
-       ran, or an override naming a plugin check no loaded plugin registers, in which
+       ran, or an override naming a plugin check no loaded plugin registers or one its
+       plugin registers as fixed, in which
        case the findings gathered before the failure are still printed. This case stays
        distinguishable from "checked, and found wanting" by its exit code alone, not by
        what it printed.

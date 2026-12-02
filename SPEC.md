@@ -1330,9 +1330,11 @@ one on the project, and contributing checks, comparison rules and an artefact of
   artefacts and `all`; each check identifier it registers is `<name>/<check>` with
   `<check>` matching `[a-z][a-z0-9]*(-[a-z0-9]+)*`, as a whole.
   Malformed means: no `PLUGIN`, a `PLUGIN` that is not a `Plugin`, a name outside the
-  grammar or reserved, a check identifier outside its grammar, or a check registered twice.
-  `plugin-not-found` and `plugin-invalid` have a fixed severity, because a project cannot be
-  interpreted without the plugins it names.
+  grammar or reserved, a check identifier outside its grammar, a check registered twice, or a
+  check whose default severity is no `Severity` - `"warning"` is a string - which its
+  `CheckInfo` refuses as it is made, so that the module making it fails to import, with the
+  reason. `plugin-not-found` and `plugin-invalid` have a fixed severity, because a project
+  cannot be interpreted without the plugins it names.
 - `"extensions"` (optional): the settings of each plugin, keyed by plugin name - a key
   outside the `[a-z][a-z0-9_]*` a plugin's `name` matches is one no plugin could claim, and
   is `schema` - validated
@@ -1433,8 +1435,10 @@ shares it, ahead of the document. Plugin checks are registered per run rather
 than in the built-in registry, and an override naming a plugin check is accepted
 provisionally and held, once the project is read, to the checks the loaded plugins
 registered: one that no loaded plugin registers is then the usage error an unknown built-in
-check is. It is held to them whether or not the read reported findings of its own, the
-plugins being loaded before the rest of the project is; where a plugin the run names was
+check is, and one naming a check its plugin registers as fixed (`overridable` false) the usage
+error an override of a fixed built-in check is. It is held to them whether or not the read
+reported findings of its own, the plugins being loaded before the rest of the project is;
+where a plugin the run names was
 skipped, which checks it registers is not known, and the override is accepted unverified;
 and where a run reads a baseline as
 well ([section 4.1](#41-comparing-two-deliveries)), the plugins it is held to include the
@@ -1502,9 +1506,10 @@ CMake module's per-component target, which runs `ddd check --standalone`
 ([section 7](#7-tool-interface)), and by the language server for a file belonging to no
 project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
 severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
-naming a built-in check does, asks for it back, and one whose severity cannot be changed is held
-back all the same. `point-counts-mismatch` is not one of them: it compares only a table and an
-axis that each have a producer in the run, so what a run was not shown has no say in it.
+naming a built-in check does, asks for it back, and a `-W` naming one whose severity cannot be
+changed is the usage error an override of a fixed check is ([section 3.11](#311-plugins)).
+`point-counts-mismatch` is not one of them: it compares only a table and an axis that each have
+a producer in the run, so what a run was not shown has no say in it.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back for a component read alone weighs the cause instead, and reports
@@ -3082,7 +3087,8 @@ the parser's own words instead, its usage and then its error, printed as it writ
 Every long option **must** be spelled in full; no abbreviation of one
 is accepted, so that adding an option cannot change what an existing command line means. A
 usage error raised by a step that follows the analysis - a plugin hook
-that raises, an override naming a plugin check that no loaded plugin registers, which
+that raises, an override naming a plugin check that no loaded plugin registers, or one its
+plugin registers as fixed, which
 is held until the project is read ([section 3.11](#311-plugins)) and not held at all by a
 `ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to,
 an address map or an
@@ -3538,10 +3544,12 @@ search discovers are announced as log messages, and a record written by a newer 
 or naming a check this version has not got or its project by a relative path, which a build
 never writes, is skipped and the reason announced with them. A record that is not a build
 record at all is skipped without one: a build wrote it, and nobody fixes it in an editor. A
-record whose severities name a plugin's check that no plugin of the project registers is
+record whose severities name a plugin's check that no plugin of the project registers, or
+change the severity of one its plugin registers as fixed, is
 reported as a `plugin-invalid` finding at the project file, which is the editor's answer to
 what `ddd check` refuses a `-W` for: silently accepted, a build silencing a check by a name
-nothing registers looks exactly like a build silencing one that exists.
+nothing registers looks exactly like a build silencing one that exists, and a build relaxing
+a fixed check like a build that relaxed it.
 A plugin hook that raises or exits the interpreter while a file is checked is reported as a
 `plugin-invalid` finding at the project file rather than ending the session, and so is a model
 of the plugin's own that raises or exits while a block is validated against it

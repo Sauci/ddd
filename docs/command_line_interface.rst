@@ -193,7 +193,8 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
        project was never examined and nothing but the error is printed. A usage error raised
        by a step that follows the analysis instead - a
        plugin hook that raises, an override naming a plugin check no loaded plugin
-       registers, a ``--renames`` file, a dumped dictionary or an artefact that cannot be
+       registers or one its plugin registers as fixed, a ``--renames`` file, a dumped
+       dictionary or an artefact that cannot be
        written, an output path naming a file the run itself read (``dump -o``,
        ``compare --renames``, ``generate --dictionary`` and an artefact of ``generate`` each
        refuse one, naming it, since nothing DDD writes is ever a file it read: a description or

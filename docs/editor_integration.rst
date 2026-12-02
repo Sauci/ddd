@@ -337,7 +337,8 @@ three stages:
   skipped in silence, a record nothing can use looks exactly like a workspace nobody ever
   configured a build in. A file that is not a build record at all is skipped without a word:
   a build wrote it, and nobody fixes it in an editor. A record whose
-  severities name a *plugin's* check that no plugin of the project registers is reported as a
+  severities name a *plugin's* check that no plugin of the project registers, or change the
+  severity of one its plugin registers as fixed, is reported as a
   ``plugin-invalid`` finding on the project file, which is what ``ddd check`` refuses the
   same ``-W`` for.
 * **A containing project.** A file no build record claims is looked for in a containing

@@ -62,12 +62,27 @@ _SEVERITY_RANK: Final[dict[Severity, int]] = {
 }
 
 
+def _refused(what: str, wanted: str, given: object) -> str:
+    return f"{what} must be {wanted}, not {type(given).__name__}"
+
+
 @dataclass(frozen=True, slots=True)
 class CheckInfo:
     """Static description of one consistency check."""
 
     identifier: str
     default_severity: Severity
+    """What the check is reported at where no ``-W`` says otherwise: a :class:`Severity`, which
+    the entry is held to where it is made.
+
+    ``"warning"`` is a string and no severity. A plugin's check registered with one passed
+    every rule a plugin is held to, and failed the first run that reported it as an unexpected
+    ``AttributeError``, and ``ddd checks`` once it had listed the built-in checks. Refused here
+    with a ``TypeError``, it is the failure of the module that makes the entry, which a
+    plugin's is reported as: ``plugin-invalid``, with the reason
+    (:func:`ddd.plugins.load_plugin`).
+    """
+
     description: str
     overridable: bool = True
 
@@ -90,6 +105,11 @@ class CheckInfo:
     what that list is derived from, so that a comparison check added here cannot be left out
     of it.
     """
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.default_severity, Severity):
+            what = f"the default severity of check '{self.identifier}'"
+            raise TypeError(_refused(what, "a Severity", self.default_severity))
 
 
 def _check(
@@ -557,6 +577,13 @@ def _parse_severity(text: str, check: str) -> Severity:
         raise UnknownCheckError(msg) from None
 
 
+def _unchangeable(check: str) -> str:
+    """What an override naming ``check``, a check whose severity cannot be changed, is refused
+    with, in the same words whoever registered it: a built-in check's as the command line is
+    read, a plugin's once its plugin registered it (:meth:`SeverityPolicy.verify`)."""
+    return f"the severity of check '{check}' cannot be changed"
+
+
 @dataclass(frozen=True, slots=True)
 class SeverityPolicy:
     """Maps check identifiers to the severity they are reported with."""
@@ -629,8 +656,7 @@ class SeverityPolicy:
                 msg = f"unknown check '{name}'"
                 raise UnknownCheckError(msg)
             if not info.overridable:
-                msg = f"the severity of check '{name}' cannot be changed"
-                raise UnknownCheckError(msg)
+                raise UnknownCheckError(_unchangeable(name))
             overrides[name] = _parse_severity(severity, name)
         return cls(overrides, strict, standalone)
 
@@ -643,7 +669,10 @@ class SeverityPolicy:
         """Hold every provisional override to the checks the loaded plugins registered.
 
         The same outcome an unknown built-in check gets, reached later: a usage error, not a
-        finding, because the mistake is on the command line and not in the project.
+        finding, because the mistake is on the command line and not in the project. So is an
+        override naming a check its plugin registered as fixed, ``overridable`` false, as one
+        naming a fixed built-in check is: accepted, it changed nothing, and the finding it named
+        was reported at the severity it was written against.
 
         ``skipped`` are the plugins the run names and did not run, as ``--no-plugins`` asks
         (:attr:`DiagnosticBag.skipped`). Which checks a plugin registers is known once it ran, so
@@ -653,9 +682,12 @@ class SeverityPolicy:
         if skipped:
             return
         for name in self.provisional:
-            if name not in registered:
+            info = registered.get(name)
+            if info is None:
                 msg = f"unknown check '{name}': no loaded plugin registers it"
                 raise UnknownCheckError(msg)
+            if not info.overridable:
+                raise UnknownCheckError(_unchangeable(name))
 
     def resolve(self, check: str, info: CheckInfo | None = None) -> Severity:
         """The severity ``check`` is reported with; ``info`` is a plugin's entry for it.
@@ -690,10 +722,6 @@ class SeverityPolicy:
         if self.strict and severity is Severity.WARNING:
             return Severity.ERROR
         return severity
-
-
-def _refused(what: str, wanted: str, given: object) -> str:
-    return f"{what} must be {wanted}, not {type(given).__name__}"
 
 
 def _held_location(what: str, location: object) -> None:

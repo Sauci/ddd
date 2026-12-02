@@ -39,6 +39,7 @@ from pydantic import BaseModel, ValidationError
 
 from conftest import DEMO
 from ddd import __version__
+from ddd import diagnostics as diagnostics_module
 from ddd import file_names as file_names_module
 from ddd import loading as loading_module
 from ddd import object_values as object_values_module
@@ -65,7 +66,14 @@ from ddd.backends.c.model import (
     ObjectView,
 )
 from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
-from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy, index_order
+from ddd.diagnostics import (
+    CHECKS,
+    CheckInfo,
+    Severity,
+    SeverityPolicy,
+    UnknownCheckError,
+    index_order,
+)
 from ddd.gui import depth as gui_depth
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
@@ -13587,8 +13595,8 @@ class TestStandaloneHoldsBackAPluginsCheckToo:
             "by `--standalone`",
             "A plugin's check is held back whether or not its severity can be changed; a `-W` "
             "naming one whose severity can be changed, on the same run, as one naming a built-in "
-            "check does, asks for it back, and one whose severity cannot be changed is held back "
-            "all the same.",
+            "check does, asks for it back, and a `-W` naming one whose severity cannot be changed "
+            "is the usage error an override of a fixed check is ([section 3.11](#311-plugins)).",
             "and every plugin check registered as needing one ([section 4](#4-consistency-checks))",
             "and a plugin's check registered as needing one, held back",
         ),
@@ -13615,13 +13623,14 @@ class TestCheckInfosFlagsAreStated:
 
     SAID: ClassVar[tuple[str, ...]] = (
         "A ``CheckInfo`` is an identifier, a default severity and a description, then three flags",
-        "A check declared with ``overridable=False`` is reported at its default severity "
-        "whatever a ``-W`` says of it",
+        "A check declared with ``overridable=False`` is reported at its default severity, and a "
+        "``-W`` naming it is a usage error once the project is read, the one a ``-W`` naming a "
+        "fixed built-in check is;",
         "``--strict`` still reports a fixed warning as an error",
         "marks a check that reaches the wrong answer when it is not shown every component of a "
         "project",
-        "A ``-W`` naming it on the same run asks for it back, and one declared "
-        "``overridable=False`` is held back all the same",
+        "A ``-W`` naming it on the same run asks for it back, unless it is declared "
+        "``overridable=False``, which a ``-W`` cannot name.",
         "marks a check that grades a difference between two deliveries, which a plugin's "
         "``compare`` hook files, rather than one project",
     )
@@ -13632,10 +13641,25 @@ class TestCheckInfosFlagsAreStated:
             assert phrase in said, f"docs/plugins.rst no longer says: {phrase!r}"
 
     def test_a_fixed_plugin_check_is_what_the_page_says(self) -> None:
-        """The two sentences on ``overridable``, as the policy holds them."""
+        """The two sentences on ``overridable``, as the policy holds them (7:M6): a ``-W`` naming
+        a fixed check is refused once the plugin registered it, in the words a fixed built-in
+        check's is."""
         info = CheckInfo("p/c", Severity.WARNING, "d", overridable=False)
-        assert SeverityPolicy.from_strings(["p/c=ignore"]).resolve("p/c", info) is Severity.WARNING
+        assert SeverityPolicy().resolve("p/c", info) is Severity.WARNING
+        with pytest.raises(UnknownCheckError, match=r"^the severity of check 'p/c' cannot be "):
+            SeverityPolicy.from_strings(["p/c=ignore"]).verify({"p/c": info})
         assert SeverityPolicy(strict=True).resolve("p/c", info) is Severity.ERROR
+
+    def test_the_plugin_page_says_a_default_severity_is_a_severity(self) -> None:
+        """7:M6, as the entry holds it where it is made."""
+        assert (
+            'The default severity is a ``Severity``: ``"warning"`` is a string, which the '
+            "``CheckInfo`` refuses with a ``TypeError`` as it is made, so the module making it "
+            "fails to import and the project naming the plugin is ``plugin-invalid``, with the "
+            "reason."
+        ) in flattened(PAGES["docs/plugins.rst"])
+        with pytest.raises(TypeError, match=r"^the default severity of check 'p/c' must be a "):
+            CheckInfo("p/c", "warning", "d")  # type: ignore[arg-type]
 
     def test_the_registry_says_a_comparison_files_missing_producer_too(self) -> None:
         said = CHECKS["missing-producer"].description
@@ -13643,6 +13667,71 @@ class TestCheckInfosFlagsAreStated:
         assert (
             "an object whose producer the candidate lost while a component still reads it" in said
         )
+
+
+class TestEveryHomeOfAPluginsFixedCheckSaysIt:
+    """7:M6, pinned by claim in each home: an override naming a check a plugin registers as fixed
+    is the usage error an override of a fixed built-in check is, the language server's
+    ``plugin-invalid``, and a default severity that is no ``Severity`` is a malformed plugin."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "a check registered twice, or a check whose default severity is no `Severity` - "
+            '`"warning"` is a string - which its `CheckInfo` refuses as it is made, so that the '
+            "module making it fails to import, with the reason.",
+            "one that no loaded plugin registers is then the usage error an unknown built-in check "
+            "is, and one naming a check its plugin registers as fixed (`overridable` false) the "
+            "usage error an override of a fixed built-in check is.",
+            "A record whose severities name a plugin's check that no plugin of the project "
+            "registers, or change the severity of one its plugin registers as fixed, is reported "
+            "as a `plugin-invalid` finding at the project file,",
+            "and a build relaxing a fixed check like a build that relaxed it.",
+        ),
+        "docs/command_line_interface.rst": (
+            "an override naming a plugin check no loaded plugin registers or one its plugin "
+            "registers as fixed, a ``--renames`` file,",
+        ),
+        "docs/consistency_checks.rst": (
+            "or an override naming a plugin check no loaded plugin registers or one its plugin "
+            "registers as fixed, in which case the findings gathered before the failure are still "
+            "printed.",
+        ),
+        "docs/editor_integration.rst": (
+            "A record whose severities name a *plugin's* check that no plugin of the project "
+            "registers, or change the severity of one its plugin registers as fixed, is reported "
+            "as a ``plugin-invalid`` finding on the project file,",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    def test_the_diagnostics_say_it(self) -> None:
+        entry = flattened(inspect.getsource(CheckInfo))
+        for claim in (
+            "What the check is reported at where no ``-W`` says otherwise: a :class:`Severity`, "
+            "which the entry is held to where it is made.",
+            '``"warning"`` is a string and no severity. A plugin\'s check registered with one '
+            "passed every rule a plugin is held to, and failed the first run that reported it as "
+            "an unexpected ``AttributeError``, and ``ddd checks`` once it had listed the built-in "
+            "checks.",
+            "Refused here with a ``TypeError``, it is the failure of the module that makes the "
+            "entry, which a plugin's is reported as: ``plugin-invalid``, with the reason",
+        ):
+            assert claim in entry, claim
+        verify = flattened(SeverityPolicy.verify.__doc__ or "")
+        assert (
+            "So is an override naming a check its plugin registered as fixed, ``overridable`` "
+            "false, as one naming a fixed built-in check is: accepted, it changed nothing, and the "
+            "finding it named was reported at the severity it was written against."
+        ) in verify
+        assert (
+            "in the same words whoever registered it: a built-in check's as the command line is "
+            "read, a plugin's once its plugin registered it"
+        ) in flattened(diagnostics_module._unchangeable.__doc__ or "")
 
 
 class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
@@ -14247,7 +14336,8 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
     a plugin's check when ``ddd check --baseline`` could not open its project, there being no
     plugin to hold it to."""
     assert (
-        "an override naming a plugin check that no loaded plugin registers, which is held until "
+        "an override naming a plugin check that no loaded plugin registers, or one its plugin "
+        "registers as fixed, which is held until "
         "the project is read ([section 3.11](#311-plugins)) and not held at all by a "
         "`ddd check --baseline` run whose project could not be opened, which has no plugin to "
         "hold it to"

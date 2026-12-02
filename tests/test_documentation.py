@@ -16159,7 +16159,7 @@ class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
             "it is what several Windows editors put there and the file is otherwise perfectly "
             "good json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, "
             "and the file is no utf-8 at all: it is refused, naming the file, and a command that "
-            "writes a description, such as ``ddd dump``, writes it with ``-o`` instead."
+            "writes a file, such as ``ddd dump``, writes it with ``-o`` instead."
         ) in index
         assert "and PowerShell redirection put there" not in index
         dictionary = flattened(PAGES["docs/data_dictionary.rst"])
@@ -16395,6 +16395,22 @@ class TestTheSmallSentencesThatHadDrifted:
                 }
                 parts = [f"{n} {word}{'' if n == 1 else 's'}" for word, n in counted.items() if n]
                 assert block[-1] == ", ".join(parts), (page, block)
+
+    def test_the_faq_says_the_device_it_describes_has_producers_that_carry_an_id(self) -> None:
+        """The described project is no one's to copy, so its clean transcripts say why they are."""
+        faq = PAGES["docs/faq.rst"]
+        note = (
+            "The ``device.ddd.json`` of these transcripts is a project whose producers carry an "
+            "``id``, so no ``missing-id`` info is shown."
+        )
+        assert flattened(faq).count(note) == 3
+        described = [
+            line for line in faq.splitlines() if line.lstrip().startswith("$ ddd check device.")
+        ]
+        assert len(described) == 4
+        assert "info[missing-id]" not in "".join(
+            block for block in re.split(r"\n\n", faq) if "$ ddd check device." in block
+        )
 
     def test_a_project_holding_one_producing_declaration_with_no_id_says_so(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

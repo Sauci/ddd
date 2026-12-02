@@ -116,6 +116,9 @@ calibration tool still using yesterday's a2l:
    1 error
    device.ddd.json cannot replace baseline.json
 
+The ``device.ddd.json`` of these transcripts is a project whose producers carry an ``id``,
+so no ``missing-id`` info is shown.
+
 The other direction happens too: a delivery can be a flawless replacement for the baseline
 and still be internally broken, because the baseline says nothing about the components that
 were added since. Asking both questions in one exit code is what the ``--baseline`` option of
@@ -222,6 +225,9 @@ reported:
        note: sensor_hub.ddd.json#component.interface[0].definition: reference declaration
    1 warning
 
+The ``device.ddd.json`` of these transcripts is a project whose producers carry an ``id``,
+so no ``missing-id`` info is shown.
+
 .. code-block:: c
 
    /* ddd_globals.c */
@@ -258,6 +264,9 @@ Stating limits that differ from the producer's *is* a disagreement, and it is re
    controller.ddd.json#component.interface[0].definition: error[definition-mismatch]: 'InletTemperature' is declared differently by component 'Controller' than by 'SensorHub' (limits: [0, 150] != [-40, 150])
        note: sensor_hub.ddd.json#component.interface[0].definition: reference declaration
    1 error
+
+The ``device.ddd.json`` of these transcripts is a project whose producers carry an ``id``,
+so no ``missing-id`` info is shown.
 
 The limits that reach the a2l are the producer's either way - a consumer never widens or
 narrows what the calibration tool is shown:

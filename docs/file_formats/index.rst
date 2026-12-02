@@ -129,7 +129,7 @@ for such a whole number it is the text that is refused then, where it stops bein
 its nesting. A UTF-8 byte order mark in front of the file is accepted, on the other hand,
 since it is what several Windows editors put there and the file is otherwise perfectly good
 json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, and the file is
-no utf-8 at all: it is refused, naming the file, and a command that writes a description, such
+no utf-8 at all: it is refused, naming the file, and a command that writes a file, such
 as ``ddd dump``, writes it with ``-o`` instead. A second mark after it is no json, and
 is refused at the start of the file.
 

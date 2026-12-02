@@ -949,9 +949,9 @@ process that writes this file, so requiring it to exist would fail every first c
 
 Unlike the description formats and the data dictionary, this document has no published JSON
 schema. Nobody authors it: a build writes it and a tool reads it, so a schema would serve
-neither an editor nor an author. Its `format` key is what a reader checks instead: a whole number of at least 1, so that
-`0`, `-1`, `"1"` and `true` are no format, and a record it does not understand, those included,
-is one it declines rather than misreads.
+neither an editor nor an author. Its `format` key is what a reader checks instead: a whole
+number of at least 1, so that `0`, `-1`, `"1"` and `true` are no format, and a record it
+does not understand, those included, is one it declines rather than misreads.
 
 ### 3.7 Type description
 

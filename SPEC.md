@@ -1563,7 +1563,7 @@ Errors:
 - `missing-producer`: an input object is produced by nobody.
 - `local-conflict`: a component local object is declared by another component as well, or is
   referred to - as an `axis`, an `x_axis`, a `y_axis` or an `input` - by a curve, map or axis
-  another component declares. A reference is a use as much as a declaration is, so the finding
+  that another component produces. A reference is a use as much as a declaration is, so the finding
   sits at the reference, with a note at the local declaration, and nothing is dropped: the
   mistake is the ownership violation, not a missing object.
 - `definition-mismatch`: components disagree on kind, datatype, unit, conversion (compared

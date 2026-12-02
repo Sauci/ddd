@@ -75,6 +75,7 @@ and the conversion), the owning component and the list of components that read i
      "init": null,
      "section": null,
      "raster": null,
+     "point_counts": "none",
      "volatile": false,
      "condition": null,
      "references": {},

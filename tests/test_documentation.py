@@ -9559,13 +9559,22 @@ class TestWhatTheA2lChecksCannotSee:
     ) -> None:
         page = getattr(self, text)
         a2l = self.a2l(tick)
+        who, member = (
+            ("an object or a member that states", "")
+            if text == "SPEC_TEXT"
+            else (
+                "an object that states",
+                "; a member that states it is always skipped, since nothing names a member from "
+                "outside",
+            )
+        )
         assert (
             f"judged from the descriptions alone. It skips what the {a2l} keeps out and holds "
-            f"what the closure over references brings in: an object or a member that states "
+            f"what the closure over references brings in: {who} "
             f"{tick}export: false{tick} for the {a2l} is skipped, unless an exported object "
             f"names it, an axis under an exported curve or a measurement an exported axis names "
-            f"as its {tick}input{tick}, and is held then. It reads neither the image nor the "
-            f"map, so an object a run drops because its build holds none of it "
+            f"as its {tick}input{tick}, and is held then{member}. It reads neither the image nor "
+            f"the map, so an object a run drops because its build holds none of it "
             f"({tick}condition-left-out{tick}) still draws the error, and "
             f"{tick}-W a2l-keyword=ignore{tick} relaxes it for that run"
         ) in page
@@ -13414,8 +13423,9 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
     run was loaded where ``--no-plugins`` skipped it."""
 
     MISSING: ClassVar[str] = (
-        "a compared dictionary records a plugin this run has not loaded, so that plugin's "
-        "comparison rules did not run; none is filed while the candidate's read skipped a plugin"
+        "a compared dictionary records a plugin that is not among the candidate's, so that "
+        "plugin's comparison rules did not run; none is filed while the candidate's read skipped "
+        "a plugin"
     )
     """The registry's wording, as ``ddd checks`` prints it."""
 
@@ -17168,3 +17178,60 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
         assert (
             "that is ``duplicate-type``, reported with a note at the declaration kept."
         ) in self.TYPES_MODEL
+
+
+class TestTheSmallSentencesOfPass7:
+    """7:M11 and 7:M15, and branch 6's entry on a member stating ``export: false``: each
+    sentence says what the code does, in every home that has it."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_local_conflict_names_a_reference_by_what_another_component_produces(self) -> None:
+        spec = self.said(SPEC.split("- `local-conflict`:")[1].split("\n- `")[0])
+        assert "by a curve, map or axis that another component produces." in spec
+        assert "another component declares" not in spec
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``local-conflict``")[1].split("\n   * - ")[0])
+        assert "a curve, map or axis that another component produces and that names it as its" in (
+            row
+        )
+        assert "A curve another component only reads, which names the axis of the" in row
+        assert "component that produces it, is no conflict, or it could have no reader" in row
+
+    def test_a_scalar_type_is_no_typedef_of_the_shipped_header(self) -> None:
+        said = self.said(_Analysis._check_type_name_collisions.__doc__)
+        assert "A template renders every declared type's name as an identifier" in said
+        assert "makes a typedef of a structure and none of a scalar type" in said
+        assert "Every declared type becomes a typedef" not in said
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0])
+        assert "(the types header makes an enum's and a structure's name a typedef name, and a" in (
+            row
+        )
+        assert "template renders a scalar type's name as well," in row
+        assert "both of which the types header makes typedef names" not in row
+
+    def test_the_registry_and_the_readme_say_the_plugin_is_not_among_the_candidates(self) -> None:
+        said = "a compared dictionary records a plugin that is not among the candidate's, so that"
+        assert CHECKS["missing-plugin"].description.startswith(said)
+        assert f"| warning | `missing-plugin` | {said} " in README
+        assert "this run has not loaded" not in CHECKS["missing-plugin"].description
+        assert "this run has not loaded" not in README
+
+    def test_the_comparing_page_example_carries_the_point_counts_every_dump_has(self) -> None:
+        block = COMPARING_DELIVERIES.split(".. code-block:: json\n", 1)[1]
+        example = json.loads(textwrap.dedent(block.split("\n\n", 1)[0]))
+        keys = list(example)
+        assert "point_counts" in keys
+        assert keys.index("point_counts") == keys.index("raster") + 1
+        assert keys[keys.index("raster") + 2] == "volatile"
+
+    def test_a_member_stating_export_false_is_always_skipped(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``a2l-keyword``")[1].split("\n   * - ")[0])
+        assert (
+            "an object that states ``export: false`` for the a2l is skipped, unless an exported "
+            "object names it, an axis under an exported curve or a measurement an exported axis "
+            "names as its ``input``, and is held then; a member that states it is always "
+            "skipped, since nothing names a member from outside."
+        ) in row
+        assert "an object or a member that states ``export: false``" not in row

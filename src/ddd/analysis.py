@@ -2156,8 +2156,9 @@ class _Analysis:
     def _check_type_name_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
         """A type name and a variable name cannot both be had.
 
-        Every declared type becomes a typedef in the generated header, and c keeps a typedef
-        name at file scope in the same namespace as the variables - the identical argument the
+        A template renders every declared type's name as an identifier - the shipped types
+        header makes a typedef of a structure and none of a scalar type - and c keeps a typedef
+        name at file scope in the same namespace as the variables: the identical argument the
         enum names already go through, and the reason they are checked.
         """
         for name, refs in ordered:
@@ -2166,9 +2167,9 @@ class _Analysis:
                 continue
             self._bag.add(
                 "name-collision",
-                f"'{name}' is declared as a variable and is also the name of a type; the types "
-                f"header makes that a typedef name, which c keeps in the same namespace as the "
-                f"variable",
+                f"'{name}' is declared as a variable and is also the name of a type; a template "
+                f"renders a type's name as an identifier, which c keeps in the same namespace as "
+                f"the variable",
                 refs[0].location("definition.name"),
                 notes=[("type declared here", declared.location())],
             )

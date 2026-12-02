@@ -3185,6 +3185,43 @@ class TestLocalReferences:
         )
         assert checks(bag) == ["unused-output"]
 
+    def test_a_curve_another_component_only_reads_over_a_local_axis_is_fine(
+        self, tree: Path
+    ) -> None:
+        """7:M11. Referred to by a curve another component *produces* is the conflict; a curve
+        it reads, which names the axis of the component that produces it, is not, or such a curve
+        could have no reader."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Ax", "uint16", kind="axis", size=4),
+                    declare("output", "Cv", "uint16", kind="curve", axis="Ax"),
+                ),
+                "b.ddd.json": component(
+                    "B", declare("input", "Cv", "uint16", kind="curve", axis="Ax")
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_a_curve_another_component_produces_over_a_local_axis_is_the_conflict(
+        self, tree: Path
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "Ax", "uint16", kind="axis", size=4)),
+                "b.ddd.json": component(
+                    "B", declare("local", "Cv", "uint16", kind="curve", axis="Ax")
+                ),
+            },
+        )
+        assert checks(bag) == ["local-conflict"]
+
     def test_declaring_and_referring_are_two_uses(self, tree: Path) -> None:
         # B declares A's local object as its input and binds a curve to it: the declaration
         # is one use and the reference another, each reported where it is written, as

@@ -560,10 +560,11 @@ or an a2l file that does not do what the description says - or that does not com
        exact and case sensitive, so ``map`` is a name. It holds the project, a component that
        gets a group, an object the a2l carries, each member of a path and a
        ``display_identifier``, judged from the descriptions alone. It skips what the a2l keeps
-       out and holds what the closure over references brings in: an object or a member that
+       out and holds what the closure over references brings in: an object that
        states ``export: false`` for the a2l is skipped, unless an exported object names it, an
        axis under an exported curve or a measurement an exported axis names as its ``input``,
-       and is held then. It reads neither the image nor the map, so an object a run drops
+       and is held then; a member that states it is always skipped, since nothing names a
+       member from outside. It reads neither the image nor the map, so an object a run drops
        because its build holds none of it (``condition-left-out``) still draws the error, and
        ``-W a2l-keyword=ignore`` relaxes it for that run. A member is the finding of the file
        that declares its structure, once. It
@@ -574,8 +575,9 @@ or an a2l file that does not do what the description says - or that does not com
      - two names that are distinct in the description files would become the same c
        identifier or the same generated file, or a generated file's name is one that a header
        already on the include path, or a system, keeps: an enumerator and a variable, a
-       variable and the name of an enum or of a declared type (both of which the types header
-       makes typedef names, in the same file scope namespace as the variables), an enumerator
+       variable and the name of an enum or of a declared type (the types header makes an enum's
+       and a structure's name a typedef name, and a template renders a scalar type's name as well,
+       in the same file scope namespace as the variables), an enumerator
        claimed by two enums (all enumerators share one c namespace), an enum and an
        enumerator of one name, of that enum or of another (the enum's typedef name and the
        enumerator share that namespace in the types header itself), a declared constant and
@@ -646,9 +648,10 @@ or an a2l file that does not do what the description says - or that does not com
      - a variable declared ``local`` by one component is also declared by another. ``local`` is
        a promise that the variable is nobody else's business, and DDD keeps it out of the
        shared headers accordingly. A reference is a use of it as much as a declaration is, so a
-       curve, map or axis of another component that names it as its ``axis``, ``x_axis``,
-       ``y_axis`` or ``input`` is the same conflict, reported at the reference, and the object
-       is not dropped.
+       curve, map or axis that another component produces and that names it as its ``axis``,
+       ``x_axis``, ``y_axis`` or ``input`` is the same conflict, reported at the reference, and
+       the object is not dropped. A curve another component only reads, which names the axis of
+       the component that produces it, is no conflict, or it could have no reader.
    * - ``definition-mismatch``
      - error
      - two components describe the same variable differently in a property that changes what

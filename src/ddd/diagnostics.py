@@ -385,7 +385,7 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "the two sides of a comparison describe differently named projects",
                comparison=True),
         _check("missing-plugin", Severity.WARNING,
-               "a compared dictionary records a plugin this run has not loaded, so that "
+               "a compared dictionary records a plugin that is not among the candidate's, so that "
                "plugin's comparison rules did not run; none is filed while the candidate's "
                "read skipped a plugin",
                comparison=True),

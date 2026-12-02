@@ -280,7 +280,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         # can be its cause: the analysis weighs the cause instead, and says nothing when the
         # run is itself the reason nobody reported it - see ``_silenced_by_construction``.
         # What is left is a declaration a caller's own ``-W`` took out of the dictionary,
-        # which is as true of a component read alone as of a whole project.
+        # which is as true of a component read alone as of a whole project, and one those
+        # checks drop from a project root under ``--standalone``, a run handed every file the
+        # project lists.
         _check("incomplete-project", Severity.INFO,
                "a declaration is missing from the dictionary and the finding that explains "
                "why is not reported"),

@@ -16532,6 +16532,17 @@ class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
             assert claim in said, claim
         assert "Whether this run was handed one component rather than" not in said
 
+    def test_the_registry_says_it_beside_incomplete_project(self) -> None:
+        """The comment above the check's entry, its markers read away."""
+        source = Path(inspect.getsourcefile(SeverityPolicy) or "").read_text(encoding="utf-8")
+        said = flattened(re.sub(r"^\s*# ?", "", source, flags=re.MULTILINE))
+        assert (
+            "What is left is a declaration a caller's own ``-W`` took out of the dictionary, which "
+            "is as true of a component read alone as of a whole project, and one those checks drop "
+            "from a project root under ``--standalone``, a run handed every file the project "
+            "lists."
+        ) in said
+
 
 SCALAR = {"type": "scalar", "datatype": "uint16", "conversion": {"kind": "identity"}}
 """A scalar type's entry but its name, for the duplicates the pages describe."""

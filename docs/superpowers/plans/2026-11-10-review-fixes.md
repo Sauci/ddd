@@ -2609,10 +2609,13 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   it indexes may state different datatypes or conversions under one unit, which is legitimate and
   filed nowhere; what a calibration tool reads of the two, CANape's or INCA's, stays untried, an
   hour of the maintainer's.
-- **Two flakes** (branch 13's CI; R443): `gui/e2e/canvas.spec.ts:722` reads a precondition once with
-  no poll, and failed once on the Edge leg and once on the ubuntu chromium leg, each rerun green;
-  and `TestIPv6Held`'s premise fails when whole suites run side by side, one of them finding a port
-  taken. Branch 16's: `gui/e2e/*` and `tests/*`.
+- **Two flakes** (the journey on branch 13's CI, the test in local runs; R443):
+  `gui/e2e/canvas.spec.ts:722` reads a precondition once with no poll, and failed on branch 13's CI
+  twice, on the Edge leg at `f48eb59a` and on the ubuntu chromium leg at `bc9282ac`, each rerun once
+  and green; `TestIPv6Held` did not fail on CI, only when whole suites ran side by side on one
+  machine, one of them finding a port taken, so its premise is what fails. Branch 16's: `gui/e2e/*`
+  and `tests/*`.
+
 - **Pushed messages** (the final wave; R442): three commit messages already pushed say of `ddd gui`
   more than ruling B7-7 allows. They cannot be changed, and the pull request's body says none of it.
   The controller's.
@@ -4928,7 +4931,6 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   rest of 9c (ruling B13-28): `local-conflict`'s sentences say "produces", `missing-plugin` says the
   plugin is not among the candidate's plugins, the comparing page's example gains `point_counts`,
   and the check reference says a member stating `export: false` is always skipped.
-
 - **R436.** Task 10 (ruling B13-29): each did-you-mean is memoised by spelling for the run, its
   vocabulary sorted once; `_meaningful` asks one set of every proper prefix, built once;
   `_nesting_cycle` walks each cycle once and its docstring is made true, 18:M2's "also" being the
@@ -4975,28 +4977,31 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   ruled and left to the final review. Where a CI run found a leg red, the round mended a test's
   spelling of a location or a path as the suite's others spell it, or the refusal recognised for the
   pydantic CI installed, except task 4's `errno` (R423), where the rule itself moved.
-- **R442.** The final wave took the whole-branch review's two Importants and Minors 1 to 5 and 7, in
-  seven commits (the controller's ruling on its scope); Minor 6 is the pull request's. Its readings:
-  a scalar type's name (R435); the rising axis compared only where `init-invalid` refuses none of
-  the points, a scalar's fill finding staying beside its value; a reading past the largest float
-  said in words in every reader of `raw_reading`; a text holding no run of digits past the limit
-  read by python's own reader (R427); a structured object's presentation compared by neither
-  `storage-mismatch` nor `presentation-ignored`, since the a2l uses no declaration's presentation of
-  one; and four changelog sentences and what the changelog says of `ddd gui` made true to what it
-  does now, as ruling B7-7 asks. One breach of B7-7 remained, in three test names, and a test-only
-  commit dropped the three negative parameters that named them; the two test names that say what
-  `ddd gui` does now stay. The commit messages already pushed, which say more of `ddd gui` than B7-7
-  allows, cannot be changed and are kept out of the pull request's body.
+- **R442.** The final wave took the whole-branch review's two Important findings and all its Minors
+  but one, in seven commits (the controller's ruling on its scope); the one left is the pull
+  request's list of the red middle commits (R443). Its readings: a scalar type's name (R435); the
+  rising axis compared only where `init-invalid` refuses none of the points, a scalar's fill finding
+  staying beside its value; a reading past the largest float said in words in every reader of
+  `raw_reading`; a text holding no run of digits past the limit read by python's own reader (R427);
+  a structured object's presentation compared by neither `storage-mismatch` nor
+  `presentation-ignored`, since the a2l uses no declaration's presentation of one; and four
+  changelog sentences and what the changelog says of `ddd gui` made true to what it does now, as
+  ruling B7-7 asks. One breach of B7-7 remained, in three test names, and a test-only commit dropped
+  the three negative parameters that named them; the two test names that say what `ddd gui` does now
+  stay. The commit messages already pushed, which say more of `ddd gui` than B7-7 allows, cannot be
+  changed and are kept out of the pull request's body.
 - **R443.** As R314, R376 and R411 kept the earlier branches', branch 13's middle commits that leave
-  a gate red stay as they are, and the pull request names each: on `ruff check`, task 2's
-  `29800e5a`, mended by `38485850`; on Windows, 5a's `bcf1869c` through `2ce77731`, one test of a
-  macro-named member, mended by `4637c465`; on the toolbox's one test, 5a's `00008336`, `4dba90fd`,
-  `bcc225d2` and `1c5c16c9`; on Windows, 5b's `dbabf125` through `cfa355ef`, three tests' paths,
-  mended by `205513cd`; on every test leg, 6b's `0e84b5bd`, one test under CI's newer pydantic; and
-  on Windows, 9b's `ddff191b` through `7302ced9`, one test's pattern. The two flakes are the kind
-  branch 12 met (R409): the journey at `gui/e2e/canvas.spec.ts:722`, rerun once and green, its
-  precondition still read with no poll, and `TestIPv6Held`; each stays under *Left open* as branch
-  16's.
+  a gate red stay as they are, and the pull request names each range: on `ruff check`, task 2's
+  `29800e5a`, mended by `38485850`; on the three Windows test legs, task 4's `bcf1869c` through 5a's
+  `2ce77731`, one test of a macro-named member, mended by task 4's `4637c465`; on every leg, 5a's
+  `00008336` through `1c5c16c9`, one toolbox test, mended by `6735bc9f`; on Windows, 5b's `dbabf125`
+  through `cfa355ef`, three tests' paths, mended by `205513cd`; on every test leg, 6b's `60f018ee`
+  through `0e84b5bd`, one test under the newer pydantic CI installs, mended by `af122823`; and on
+  the three Windows test legs, a plugin test whose expected spelling did not match, from 9b's
+  `ddff191b` to 9c's `7302ced9`, mended by `de96e7b7`. The two flakes were met differently and both
+  stay under *Left open* as branch 16's: the journey at `gui/e2e/canvas.spec.ts:722` failed twice on
+  CI, each time rerun once and green, its precondition still read with no poll, and `TestIPv6Held`
+  failed only in local runs of suites side by side, never on CI.
 - **R444.** This dispatch writes branch 13's rulings from R414, its *Left open* entries and a mark
   on each entry of an earlier branch it closed, as R413 had branch 12's written, by one more
   dispatch (the controller's ruling on the plan's records), after the final wave and its one

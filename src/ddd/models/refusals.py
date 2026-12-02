@@ -245,10 +245,10 @@ def _meaningful(items: list[_Placed]) -> list[_Placed]:
     the mistake itself and nothing can be reported under it - and a refusal of a whole object is
     dropped for one that sits at a key of it.
     """
-    # Every proper prefix of every place, once: a place has something under it exactly when it
-    # is one of these. Walked from the longest prefix down, so that the first one met already
-    # is every shorter one met as well - where the places share their keys, as they do in a file
-    # whose definitions all fail, a place adds one prefix rather than all of its own.
+    # The prefixes of the places, each gathered once: a place has something under it exactly
+    # when it is among them. Gathered from the longest down, so that the first one met already
+    # holds every shorter one - where places share their keys, as they do when each definition
+    # of a file breaks a rule of the model's own, a place adds one prefix rather than all.
     under: set[Place] = set()
     for where, _ in items:
         for length in range(len(where) - 1, -1, -1):

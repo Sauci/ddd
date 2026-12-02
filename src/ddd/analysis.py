@@ -741,8 +741,8 @@ def _nesting_cycle(
     follow and is not one; it is reported as ``unknown-type``.
 
     ``start`` is a declared name - the walk is run once per declared type, and each name is
-    walked once between them. Walked with an explicit
-    stack, because the chain leading *into* a cycle is as long as somebody wrote it:
+    walked once between them. Walked with an explicit stack, because the chain leading *into* a
+    cycle is as long as somebody wrote it:
     a type that nests itself has no depth at all, so :data:`_MAX_TYPE_NESTING` refuses nothing
     here and a recursive walk would run out of stack before it found the cycle to report.
 
@@ -770,9 +770,10 @@ def _nesting_cycle(
     N into a ring the same - so a caller that passes ``reaching`` has every name on the chain
     noted there when a cycle is returned: the names on the cycle and those leading into it, each
     mapped to that cycle, the one tuple for all of them. A walk that meets such a name returns
-    its cycle at once, as a start that is one does by its first member. The names
-    walked before the chain turned toward the cycle have been walked clean, so the cycle a name
-    reaches is the one a walk from it would have met first.
+    its cycle at once, and a start that is one does so at the member that led it there, after
+    skipping any it had settled or that nobody declares. The names walked before the chain
+    turned toward the cycle have been walked clean, so the cycle a name reaches is the one a
+    walk from it would have met first.
     """
     chain: list[str] = [start]
     on_chain: set[str] = {start}
@@ -4685,9 +4686,9 @@ class _Suggestions:
     every use, and the answer for a spelling cannot differ from one use to the next: the
     vocabulary is the project's, and it does not change while a run is going. So the first ask
     of a spelling compares it with the vocabulary, and every later one is the answer it was given
-    (a use costs the vocabulary's size once rather than each time, which was minutes of difflib
-    for thousands of uses among thousands of names). The vocabulary is sorted once as well, on
-    the first ask, and not at all where nothing is asked.
+    (a spelling costs one sweep of the vocabulary rather than one per use: 5,000 uses of one
+    missing typename among 3,000 types took ten seconds of difflib to say so). The vocabulary is
+    sorted once as well, on the first ask, and not at all where nothing is asked.
     """
 
     def __init__(

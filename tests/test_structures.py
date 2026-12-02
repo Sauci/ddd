@@ -675,6 +675,65 @@ class TestACycleIsWalkedOnce:
         assert dictionary is not None
         assert sorted(dictionary.comparable) == ["VFine_t.v"]
 
+    @staticmethod
+    def two_rings() -> list[dict[str, Any]]:
+        """``A_t`` and ``B_t`` nest each other, and so do ``C_t`` and ``D_t``: types 0 to 3."""
+        return [
+            struct_type("A_t", nest("next", "B_t")),
+            struct_type("B_t", nest("next", "A_t")),
+            struct_type("C_t", nest("next", "D_t")),
+            struct_type("D_t", nest("next", "C_t")),
+        ]
+
+    def test_two_separate_rings_are_both_reported_where_each_closes(self, tree: Path) -> None:
+        """A cycle is told from another by the name it was first met at, so a second ring is a
+        report of its own, and not the first one's again."""
+        _, bag = run_analysis(tree, self.files(self.two_rings(), "A_t", "C_t"))
+        assert checks(bag) == ["type-cycle", "type-cycle"]
+        found = {
+            diagnostic.message.rpartition(": ")[2]: diagnostic.location.pointer
+            for diagnostic in bag
+            if diagnostic.location
+        }
+        assert found == {"A_t -> B_t -> A_t": "types[0]", "C_t -> D_t -> C_t": "types[2]"}
+
+    def test_a_silenced_ring_is_the_cause_of_its_own_types_alone(self, tree: Path) -> None:
+        """Every dropped variable is answered by the ring its type nests, at that ring."""
+        _, bag = run_analysis(
+            tree,
+            self.files(self.two_rings(), "A_t", "B_t", "C_t", "D_t"),
+            severities=["type-cycle=ignore"],
+        )
+        assert checks(bag) == ["incomplete-project"] * 4
+        pointed = {
+            diagnostic.message.split("'")[1]: [
+                note_location.pointer for _, note_location in diagnostic.notes if note_location
+            ]
+            for diagnostic in bag
+        }
+        assert pointed == {
+            "VA_t": ["types[0]"],
+            "VB_t": ["types[0]"],
+            "VC_t": ["types[2]"],
+            "VD_t": ["types[2]"],
+        }
+
+    def test_a_start_that_was_noted_answers_at_the_member_that_led_it_to_the_cycle(
+        self, tree: Path
+    ) -> None:
+        """``S_t`` is noted while ``Top_t`` is walked, and its own walk skips the clean first
+        member and answers at the second."""
+        entries = [
+            struct_type("Top_t", nest("s", "S_t")),
+            struct_type("S_t", nest("clean", "Clean_t"), nest("into", "R1_t")),
+            struct_type("Clean_t", value_member("v")),
+            *self.ring(2),
+        ]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t", "S_t", "Clean_t"))
+        assert checks(bag) == ["type-cycle"]
+        assert dictionary is not None
+        assert sorted(dictionary.comparable) == ["VClean_t.v"]
+
 
 class TestDiamondShapedNesting:
     """A name two members of one structure nest is walked once, not once per member.

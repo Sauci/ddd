@@ -2593,9 +2593,9 @@ class Counted(tuple[int | str, ...]):
 
 class TestWhatIsOnlyAConsequenceIsDroppedInOnePassOverThePlaces:
     """``_meaningful`` was asked, of every place that holds something, whether any other place
-    sits under it, by walking all the places: the square of them, in a file whose definitions all
-    fail a rule of the model's own, since the refusal of a whole object holds something. Each
-    place's proper prefixes are collected once, and each place asks that set."""
+    sits under it, by walking all the places: the square of them, in a file where each
+    definition breaks a rule of the model's own, since the refusal of a whole object holds
+    something. Each place's proper prefixes are collected once, and each place asks that set."""
 
     @staticmethod
     def whole_definitions(count: int, place: Any = tuple, below: tuple[str, ...] = ()) -> list[Any]:

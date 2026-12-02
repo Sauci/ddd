@@ -3828,8 +3828,8 @@ class TestWhereEachFindingIsDrawn:
 
 class TestEachSuggestionIsMadeOncePerSpelling:
     """A project-wide mistake names one spelling at every use, and every use used to be a
-    sweep of the whole vocabulary of its own - sorted again, and compared again - so a broken
-    project of thousands of uses among thousands of names took minutes to say so. The answer
+    sweep of the whole vocabulary of its own - sorted again, and compared again - so 5,000 uses
+    of one missing typename among 3,000 types took ten seconds to say so. The answer
     for a spelling does not change within a run: it is asked once, and the vocabulary is sorted
     once. Counted in calls, never in seconds."""
 

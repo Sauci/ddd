@@ -1822,6 +1822,45 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         assert "limits" not in report, report
         assert "can replace" in report
 
+    @pytest.mark.parametrize("end", [0.0010000655350000003, 0.0010000655350000005])
+    @pytest.mark.parametrize("the_baseline_states_it", [True, False], ids=["narrowing", "widening"])
+    def test_the_scale_is_the_larger_of_the_two_sides(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        end: float,
+        the_baseline_states_it: bool,
+    ) -> None:
+        """Under the conversion of :attr:`TOP`, one side states a ``max`` of 0.001 and the other
+        ``end``, 6.5535e-8 over it: within 1e-11 of the larger side's largest term, 6553.500065535,
+        and past 1e-11 of the smaller side's, 6553.5. Weighed on the candidate's alone, the
+        baseline stating ``end`` was narrowed; on the baseline's alone, the candidate stating it
+        widened a measurement somebody reads. The larger of the two is taken, so neither is."""
+        conversion = self.TOP[0]
+        wider = {"min": -6553.499, "max": end}
+        nearer = {"min": -6553.499, "max": 0.001}
+        read = not the_baseline_states_it
+        self.writing(
+            tree,
+            "old",
+            "uint16",
+            conversion,
+            read=read,
+            limits=wider if the_baseline_states_it else nearer,
+        )
+        self.writing(
+            tree,
+            "new",
+            "uint16",
+            conversion,
+            read=read,
+            limits=nearer if the_baseline_states_it else wider,
+        )
+        code, report = ruling(tree, capsys, "--strict")
+        assert code == EXIT_OK, report
+        assert "limits" not in report, report
+        assert "can replace" in report
+
     @pytest.mark.parametrize(
         ("datatype", "stated", "narrowed"),
         [

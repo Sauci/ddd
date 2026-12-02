@@ -506,13 +506,27 @@ class TestLimits:
             pytest.param(LinearConversion(factor=1e-3, offset=1e9), 0.0, True, id="offset-1e12"),
             pytest.param(LinearConversion(factor=1.0), 5e10, False, id="count-5e10"),
             pytest.param(LinearConversion(factor=1.0), 2e11, True, id="count-2e11"),
+            pytest.param(
+                LinearConversion(factor=1e-3, offset=9.5e7),
+                4294967295 * 1e-3 + 9.5e7,
+                False,
+                id="value-9.9e10",
+            ),
+            pytest.param(
+                LinearConversion(factor=1e-3, offset=9.8e7),
+                4294967295 * 1e-3 + 9.8e7,
+                True,
+                id="value-1.02e11",
+            ),
         ],
     )
     def test_the_largest_term_spans_a_whole_step_only_past_1e11_of_them(
         self, conversion: LinearConversion, value: float, spanned: bool
     ) -> None:
-        """A step under a value is a narrowing while the count and the offset over the factor
-        stay under 1e11 in magnitude, and the tolerance spans it past that."""
+        """A step under a value is a narrowing while the count, the value and the offset, each in
+        steps of the factor, stay under 1e11 in magnitude, and the tolerance spans it past that: a
+        ``uint32``'s top count with a factor of 1e-3 and an offset of 9.8e7 keeps the count (4.3e9
+        steps) and the offset (9.8e10) under it, and the value (1.02e11) past it."""
         step = conversion.factor
         scale = conversion_module.largest_term(conversion, value)
         assert is_below(value - step, value, scale=scale) is not spanned

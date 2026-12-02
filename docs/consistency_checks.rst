@@ -1018,8 +1018,9 @@ registry can be read in one place.
        Widening is silent, because every value the baseline allowed still fits; this is the
        grade of calibration data and of a measurement nobody reads. The ends are compared with
        the relative tolerance of ``limits-out-of-range``, 1e-11 of the larger end or of the
-       largest term of the sums that computed either - a raw end times the factor, or the
-       offset: most limits are derived, and a candidate that writes down the ones its
+       larger of the two terms the conversion adds up to either end, a stated one included:
+       its offset, and the end less that offset. Most limits are derived, and a candidate
+       that writes down the ones its
        datatype implies is not narrowing the unrounded ends an older baseline carries, nor
        is one writing the round number an end a sum cancels near stands for, ``0.001`` for
        ``0.0010000000002037268``, nor is an end this version keeps whole narrowing the

@@ -371,14 +371,14 @@ RELATIVE_TOLERANCE: Final = 10.0 ** (1 - SIGNIFICANT_DIGITS)
 """How close two physical values have to be before the difference is the arithmetic's: 1e-11 of
 the larger, which one unit in its twelfth significant digit never exceeds.
 
-The bound of rounding a derived end outward at :data:`SIGNIFICANT_DIGITS` digits (decision 8.3):
-an end so rounded and the same end rounded to the nearest, as a dictionary archived before that
-rounding holds it, are one unit of that digit apart at most, so such a baseline still compares
-clean. An end kept whole where its digits run past twelve is half a unit from the nearest at most
-(:func:`_derived_end`), and the tail of the arithmetic and the float a decimal literal parses to
-are far less. Narrow enough that a limit narrowed by 9.3e-10 of it, a ``uint32``'s top of
-4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000 lowered to 999999.9995,
-is a different number, which neither was at the 1e-9 this was."""
+At least twice the gap between an end whose digits run past :data:`SIGNIFICANT_DIGITS`, which
+this version keeps whole (:func:`_derived_end`), and the same end as a dictionary archived
+before holds it, rounded to the nearest twelve digit decimal, half a unit of that digit away at
+most: such a baseline still compares clean. Decision 8.3 has an end round outward, a unit at
+most; this version keeps it whole (R84). The tail of the arithmetic and the float a decimal
+literal parses to are far less. Narrow enough that a limit narrowed by 9.3e-10 of it, a
+``uint32``'s top of 4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000
+lowered to 999999.9995, is a different number, which neither was at the 1e-9 this was."""
 
 
 def is_below(value: float, limit: float, *, scale: float = 0.0) -> bool:
@@ -397,11 +397,12 @@ def is_below(value: float, limit: float, *, scale: float = 0.0) -> bool:
     :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's
     reading, which a sum that cancels needs.
 
-    ``scale`` is the largest term of the sum that computed one of the two numbers
-    (:func:`largest_term`), which the tolerance is taken of as well as of the two: a sum that
-    cancels keeps the rounding of its terms, which a tolerance taken of the sum, near zero,
-    absorbs none of. ``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an
-    init reading's, and a comparison of two deliveries the larger of the two ends' it weighs.
+    ``scale`` is the largest term of the sum a conversion computes one of the two numbers as,
+    whether it computed that number or somebody stated it (:func:`largest_term`), which the
+    tolerance is taken of as well as of the two: a sum that cancels keeps the rounding of its
+    terms, which a tolerance taken of the sum, near zero, absorbs none of.
+    ``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an init reading's, and
+    a comparison of two deliveries the larger of the two ends' it weighs, stated or derived.
     """
     return value < limit and not isclose(
         value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=RELATIVE_TOLERANCE * scale
@@ -425,8 +426,8 @@ def largest_term(conversion: Conversion, value: float) -> float:
     ``sint8`` under factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, the
     tail of terms near 88.9, and 3 counts under factor 0.7 and offset -2.1 read
     ``-4.440892098500626e-16``. Taken of the largest term, the tolerance stays under one raw step,
-    the factor, while the count and the offset over the factor stay under 1e11 in magnitude, and
-    spans a whole step past that.
+    the factor, while the count, the value and the offset, each in steps of the factor, stay under
+    1e11 in magnitude, and spans a whole step past that.
     """
     if isinstance(conversion, LinearConversion):
         return max(abs(value - conversion.offset), abs(conversion.offset))

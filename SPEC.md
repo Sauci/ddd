@@ -2223,17 +2223,18 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
 - `narrowed-limits`: the physical limits got tighter, so calibrated data may no longer
   fit; it is the grade of calibration data and of a measurement nobody reads. The two ends
   are compared with the relative tolerance of `limits-out-of-range`
-  ([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the largest term of
-  the sums that computed either - a raw end times the factor, or the offset - because most
-  limits are derived and a derived end is the product of a float: a candidate that writes
+  ([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the larger of the two
+  terms the conversion adds up to either end, a stated end included - its offset, and the end
+  less that offset - because most limits are derived and a derived end is the product of a
+  float: a candidate that writes
   down the limits its datatype and conversion imply is not narrowing the range of a
   baseline archived before those ends were rounded, nor is one stating the round number
   an end a sum cancels near stands for, `0.001` where a `uint16` under factor `0.1` and
   offset `-6553.499` computes `0.0010000000002037268`; and an end whose digits run past
   twelve, which this version keeps whole, is not narrowing the twelve digit decimal
   nearest it that a baseline archived before carries
-  ([section 3.3](#33-data-object-definition)). The tolerance spans the most an end
-  rounded outward at twelve digits moves from the nearest, one unit in its twelfth digit.
+  ([section 3.3](#33-data-object-definition)). The tolerance is never less than a unit of
+  the larger end's twelfth digit, twice the most such an end lies from that decimal.
   A `uint32` whose `max` goes from 4294967295 to 4294967291 is `narrowed-limits`, as is a
   `float64` whose `max` goes from 1000000 to 999999.9995.
 - `widened-limits`: the physical limits of a measurement somebody reads, or of an output measurement of a component read alone, got wider, so a reader sized for the range of the baseline may

@@ -1389,10 +1389,11 @@ def _compare_object(
     # limits are derived and deriving one goes through a float: a baseline archived before
     # the derived ends were rounded carries 3276.7000000000003 where a candidate that states
     # the limits its datatype implies writes 3276.7, and an exact comparison called that a
-    # narrowing of 3e-13 on every rescaled object of every old delivery. Taken, as the analysis
-    # takes it, of the largest term of the sums that computed either end as well: a ``uint16``
-    # under factor 0.1 and offset -6553.499 computes a top of 0.0010000000002037268, and a
-    # candidate stating the 0.001 that conversion means is not narrowing it. One spelling of the
+    # narrowing of 3e-13 on every rescaled object of every old delivery. The tolerance is also
+    # taken, as the analysis takes it, of the larger of the two terms the conversion adds up to an
+    # end, a stated end included, and of the larger of the two sides' terms: a ``uint16`` under
+    # factor 0.1 and offset -6553.499 computes a top of 0.0010000000002037268, and a candidate
+    # stating the 0.001 that conversion means is not narrowing it. One spelling of the
     # tolerance keeps this check and ``limits-out-of-range`` agreeing about which two computed
     # numbers are the same number; that check holds an integer's raw end exactly, the identity
     # computing nothing.

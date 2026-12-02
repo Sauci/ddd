@@ -14867,17 +14867,17 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
             "factor `0.7` and offset `-88.9` computes a top of `-1.4e-14`, and a `max` of 0 is on "
             "it.",
             "The two ends are compared with the relative tolerance of `limits-out-of-range` "
-            "([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the largest term "
-            "of the sums that computed either - a raw end times the factor, or the offset - "
-            "because most limits are derived",
+            "([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the larger of the "
+            "two terms the conversion adds up to either end, a stated end included - its "
+            "offset, and the end less that offset - because most limits are derived",
             "nor is one stating the round number an end a sum cancels near stands for, `0.001` "
             "where a `uint16` under factor `0.1` and offset `-6553.499` computes "
             "`0.0010000000002037268`;",
             "and an end whose digits run past twelve, which this version keeps whole, is not "
             "narrowing the twelve digit decimal nearest it that a baseline archived before carries "
             "([section 3.3](#33-data-object-definition)).",
-            "The tolerance spans the most an end rounded outward at twelve digits moves from the "
-            "nearest, one unit in its twelfth digit. A `uint32` whose `max` goes from 4294967295 "
+            "The tolerance is never less than a unit of the larger end's twelfth digit, twice the "
+            "most such an end lies from that decimal. A `uint32` whose `max` goes from 4294967295 "
             "to 4294967291 is `narrowed-limits`, as is a `float64` whose `max` goes from 1000000 "
             "to 999999.9995.",
         ),
@@ -14887,8 +14887,9 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
             "limit, so a limit at the edge of a scaled or a floating point range is not refused "
             "for rounding, a limit of 0 that a raw end and an offset cancel to among them.",
             "The ends are compared with the relative tolerance of ``limits-out-of-range``, 1e-11 "
-            "of the larger end or of the largest term of the sums that computed either - a raw end "
-            "times the factor, or the offset:",
+            "of the larger end or of the larger of the two terms the conversion adds up to either "
+            "end, a stated one included: its offset, and the end less that offset. Most limits are "
+            "derived,",
             "nor is one writing the round number an end a sum cancels near stands for, ``0.001`` "
             "for ``0.0010000000002037268``,",
             "nor is an end this version keeps whole narrowing the twelve digit decimal nearest it "
@@ -14924,13 +14925,14 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
             "How close two physical values have to be before the difference is the arithmetic's: "
             f"{RELATIVE_TOLERANCE:g} of the larger, which one unit in its twelfth significant "
             "digit never exceeds.",
-            "The bound of rounding a derived end outward at :data:`SIGNIFICANT_DIGITS` digits "
-            "(decision 8.3): an end so rounded and the same end rounded to the nearest, as a "
-            "dictionary archived before that rounding holds it, are one unit of that digit apart "
-            "at most, so such a baseline still compares clean.",
-            "An end kept whole where its digits run past twelve is half a unit from the nearest at "
-            "most (:func:`_derived_end`), and the tail of the arithmetic and the float a decimal "
-            "literal parses to are far less.",
+            "At least twice the gap between an end whose digits run past "
+            ":data:`SIGNIFICANT_DIGITS`, which this version keeps whole (:func:`_derived_end`), "
+            "and the same end as a dictionary archived before holds it, rounded to the nearest "
+            "twelve digit decimal, half a unit of that digit away at most: such a baseline still "
+            "compares clean.",
+            "Decision 8.3 has an end round outward, a unit at most; this version keeps it whole "
+            "(R84).",
+            "The tail of the arithmetic and the float a decimal literal parses to are far less.",
             "Narrow enough that a limit narrowed by 9.3e-10 of it, a ``uint32``'s top of "
             "4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000 lowered to "
             "999999.9995, is a different number, which neither was at the 1e-9 this was.",
@@ -14938,12 +14940,14 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
             assert claim in source, claim
         below = flattened(is_below.__doc__ or "")
         for claim in (
-            "``scale`` is the largest term of the sum that computed one of the two numbers "
-            "(:func:`largest_term`), which the tolerance is taken of as well as of the two: a sum "
-            "that cancels keeps the rounding of its terms, which a tolerance taken of the sum, "
-            "near zero, absorbs none of.",
+            "``scale`` is the largest term of the sum a conversion computes one of the two numbers "
+            "as, whether it computed that number or somebody stated it (:func:`largest_term`), "
+            "which the tolerance is taken of as well as of the two: a sum that cancels keeps the "
+            "rounding of its terms, which a tolerance taken of the sum, near zero, absorbs none "
+            "of.",
             "``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an init "
-            "reading's, and a comparison of two deliveries the larger of the two ends' it weighs.",
+            "reading's, and a comparison of two deliveries the larger of the two ends' it weighs, "
+            "stated or derived.",
         ):
             assert claim in below, claim
         assert "the tolerance taken of ``scale`` as well, as :func:`is_below` takes it." in (
@@ -14959,8 +14963,8 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
             "``-1.4210854715202004e-14``, the tail of terms near 88.9, and 3 counts under factor "
             "0.7 and offset -2.1 read ``-4.440892098500626e-16``.",
             "Taken of the largest term, the tolerance stays under one raw step, the factor, while "
-            "the count and the offset over the factor stay under 1e11 in magnitude, and spans a "
-            "whole step past that.",
+            "the count, the value and the offset, each in steps of the factor, stay under 1e11 in "
+            "magnitude, and spans a whole step past that.",
         ):
             assert claim in term, claim
         assert (
@@ -14975,10 +14979,11 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
         source = Path(inspect.getsourcefile(compare_module) or "").read_text(encoding="utf-8")
         said = flattened(re.sub(r"^\s*# ?", "", source, flags=re.MULTILINE))
         assert (
-            "Taken, as the analysis takes it, of the largest term of the sums that computed either "
-            "end as well: a ``uint16`` under factor 0.1 and offset -6553.499 computes a top of "
-            "0.0010000000002037268, and a candidate stating the 0.001 that conversion means is not "
-            "narrowing it."
+            "The tolerance is also taken, as the analysis takes it, of the larger of the two terms "
+            "the conversion adds up to an end, a stated end included, and of the larger of the two "
+            "sides' terms: a ``uint16`` under factor 0.1 and offset -6553.499 computes a top "
+            "of 0.0010000000002037268, and a candidate stating the 0.001 that conversion means is "
+            "not narrowing it."
         ) in said
 
     def test_the_analysis_says_it(self) -> None:

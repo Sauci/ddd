@@ -1179,12 +1179,22 @@ class _Walked:
     again."""
 
 
+def keeping_order(path: Path, pointer: str) -> tuple[str, tuple[tuple[bool, int | str], ...]]:
+    """Where a declaration written at ``pointer`` of the file ``path`` stands among those of its
+    name, the first being the one the loader keeps: by the path as text, in code point order,
+    then by the pointer, an index read as the number it is
+    (:func:`~ddd.diagnostics.index_order`).
+
+    Public so that what describes a name by one of its declarations - the Units tab of ``ddd gui``
+    (:func:`ddd.project_units.description_of`) - names the one the loader kept."""
+    return path.as_posix(), index_order(pointer)
+
+
 def _written_order(entry: _Located) -> tuple[str, tuple[tuple[bool, int | str], ...]]:
-    """Where a declaration stands among those of its name: by its file's resolved path, in
-    code point order, then by where the file writes it, an index read as the number it is
-    (:func:`~ddd.diagnostics.index_order`)."""
+    """Where a declaration stands among those of its name, by where it is written
+    (:func:`keeping_order`)."""
     where = entry.location()
-    return where.path.as_posix(), index_order(where.pointer)
+    return keeping_order(where.path, where.pointer)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1195,9 +1205,6 @@ class _Held:
     """``declaration``, ``type`` or ``constant``: the list of the component holding it."""
 
     name: str
-    subject: str
-    """How ``incomplete-project`` names it: ``the declaration of 'Y' by component 'C'``."""
-
     location: Location
 
 
@@ -1205,36 +1212,48 @@ def _held(loaded: LoadedComponent) -> list[_Held]:
     """What a component's file declares, as the file writes it: its declarations, then the
     types and the constants it declares inline."""
     component = loaded.component
-    by = f"component '{component.name}'"
     return [
         *(
-            _Held(
-                "declaration",
-                declaration.definition.name,
-                f"the declaration of '{declaration.definition.name}' by {by}",
-                loaded.declaration_location(index),
-            )
+            _Held("declaration", declaration.definition.name, loaded.declaration_location(index))
             for index, declaration in enumerate(component.interface)
         ),
         *(
-            _Held(
-                "type",
-                entry.name,
-                f"the type '{entry.name}' of {by}",
-                loaded.location(f"component.types[{index}]"),
-            )
+            _Held("type", entry.name, loaded.location(f"component.types[{index}]"))
             for index, entry in enumerate(component.types or ())
         ),
         *(
-            _Held(
-                "constant",
-                entry.name,
-                f"the constant '{entry.name}' of {by}",
-                loaded.location(f"component.constants[{index}]"),
-            )
+            _Held("constant", entry.name, loaded.location(f"component.constants[{index}]"))
             for index, entry in enumerate(component.constants or ())
         ),
     ]
+
+
+def _traced(entry: _Held, component: str, check: str, *, kept_too: bool) -> str:
+    """What ``incomplete-project`` says of a declaration ``entry`` dropped with ``component``,
+    the duplicate's ``check`` relaxed to ``ignore``: only what holds of it.
+
+    One the component kept declares too is dropped for that one, which the data dictionary
+    carries; only a declaration the component kept lacks is not in the data dictionary; and a
+    type or a constant it lacks goes with its component, which says nothing of a file of the
+    project declaring it as well. "A declaration", not "this", where the component kept declares
+    it too: the language server shows the finding at that one as well (``_mirrors``).
+    """
+    why = f"and the {check} that says why is not reported"
+    if kept_too:
+        named = "" if entry.kind == "declaration" else f"{entry.kind} "
+        return (
+            f"a declaration of {named}'{entry.name}' by {component} is dropped for the kept "
+            f"component's own, {why}"
+        )
+    if entry.kind == "declaration":
+        return (
+            f"the declaration of '{entry.name}' by {component} is not in the data dictionary: "
+            f"its component is dropped for the one kept, {why}"
+        )
+    return (
+        f"the {entry.kind} '{entry.name}' of {component} is dropped with its component, for the "
+        f"one kept, {why}"
+    )
 
 
 _HELD_NOUNS: Final = {
@@ -1528,25 +1547,33 @@ class _Loader:
                 first, *dropped = sorted(by_name[name], key=_written_order)
             kept[name] = first
             for entry in dropped:
-                gone = None if held is None else held(entry)
+                gone = None if held is None else (held(entry), held(first))
                 self._drop(entry, first, f"{noun} '{name}'", f"duplicate-{noun}", gone)
         return kept
 
     def _drop(
-        self, dropped: _Located, kept: _Located, what: str, check: str, held: list[_Held] | None
+        self,
+        dropped: _Located,
+        kept: _Located,
+        what: str,
+        check: str,
+        held: tuple[list[_Held], list[_Held]] | None,
     ) -> None:
         """Report a declaration dropped for the one kept of its name, and what went with it.
 
         At the declaration dropped, with a note at the one kept and a note naming what goes: the
-        declaration itself, and with a component everything its file declares (``held``).
+        declaration itself, and with a component everything its file declares (the first of
+        ``held``, the second being what the component kept declares).
         Relaxed to ``ignore``, that finding is not seen, so what it would have named is
         ``incomplete-project`` instead, as a declaration the analysis drops for a cause relaxed
-        to ``ignore`` is: the entry itself, or each declaration the component's file holds.
+        to ``ignore`` is: the entry itself, or each declaration the component's file holds, each
+        worded by what holds of it (:func:`_traced`) and noted at what the component kept
+        declares of its name, else at the component kept.
         """
         kept_here = ("the declaration kept", kept.location())
         gone = "this declaration is dropped"
-        if held:
-            gone = f"{gone}, and with it {_listed(held)}"
+        if held is not None and held[0]:
+            gone = f"{gone}, and with it {_listed(held[0])}"
         notes = [kept_here, (gone, None)]
         reported = self._bag.add(check, f"{what} is already declared", dropped.location(), notes)
         if reported is not None:
@@ -1554,19 +1581,23 @@ class _Loader:
         if held is None:
             self._bag.add(
                 "incomplete-project",
-                f"this declaration of {what} is dropped for the one kept, and the {check} that "
-                f"says why is not reported",
+                f"a declaration of {what} is dropped for the one kept, and the {check} that says "
+                f"why is not reported",
                 dropped.location(),
                 notes=[kept_here],
             )
             return
-        for entry in held:
+        gone_with, kept_with = held
+        also: dict[tuple[str, str], Location] = {}
+        for entry in kept_with:
+            also.setdefault((entry.kind, entry.name), entry.location)
+        for entry in gone_with:
+            there = also.get((entry.kind, entry.name))
             self._bag.add(
                 "incomplete-project",
-                f"{entry.subject} is not in the data dictionary: its component is dropped for the "
-                f"one kept, and the {check} that says why is not reported",
+                _traced(entry, what, check, kept_too=there is not None),
                 entry.location,
-                notes=[kept_here],
+                notes=[("the declaration kept", kept.location() if there is None else there)],
             )
 
     def _register_embedded(self, loaded: LoadedComponent) -> None:

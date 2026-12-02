@@ -52,6 +52,7 @@ from ddd.loading import (
     parse_json_text,
     resolve_path,
 )
+from ddd.lsp.diagnostics import _mirrors
 from ddd.models import (
     ComponentFile,
     ConstantsFile,
@@ -1684,17 +1685,18 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
         ]
 
     DUPLICATED: ClassVar[dict[str, Any]] = {
-        KEPT_FILE: component("Comp", declare("local", "X")),
+        KEPT_FILE: component("Comp", declare("local", "X"), constants=[{"name": "N", "value": 1}]),
         DROPPED_FILE: component(
             "Comp",
+            declare("local", "X", "uint32"),
             declare("local", "Y"),
-            declare("local", "Z"),
             types=[scalar_type("Speed_t")],
-            constants=[{"name": "N", "value": 1}],
+            constants=[{"name": "N", "value": 2}],
         ),
     }
-    """One component declared by two files, the one dropped declaring an object more, a type and a
-    constant besides."""
+    """One component declared by two files. The one dropped declares an object and a constant the
+    one kept declares too, each another way (``X`` a word, ``N`` 2), and an object and a type the
+    one kept lacks."""
 
     @pytest.mark.parametrize("order", INCLUDE_ORDERS)
     def test_the_component_kept_is_the_one_whose_path_sorts_first(
@@ -1707,7 +1709,8 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
             severities=["duplicate-component=warning"],
         )
         assert dictionary is not None
-        assert ([kept.name for kept in dictionary.objects], dictionary.constants) == (["X"], ())
+        assert [(kept.name, kept.datatype) for kept in dictionary.objects] == [("X", "uint8")]
+        assert [(kept.name, kept.value) for kept in dictionary.constants] == [("N", 1)]
         assert [(found.check, found.message, found.location, found.notes) for found in bag] == [
             (
                 "duplicate-component",
@@ -1716,8 +1719,8 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
                 (
                     ("the declaration kept", self.at(tree, KEPT_FILE, "component")),
                     (
-                        "this declaration is dropped, and with it the declarations of 'Y' and "
-                        "'Z', the type 'Speed_t' and the constant 'N'",
+                        "this declaration is dropped, and with it the declarations of 'X' and "
+                        "'Y', the type 'Speed_t' and the constant 'N'",
                         None,
                     ),
                 ),
@@ -1728,44 +1731,49 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
     def test_relaxed_to_ignore_each_declaration_the_dropped_file_holds_is_said(
         self, tree: Path, order: tuple[str, ...]
     ) -> None:
-        """7:M5's first case: the objects of the file dropped were gone with nothing said."""
+        """7:M5's first case: the objects of the file dropped were gone with nothing said. Each is
+        said now, and only for what holds of it: what the component kept declares too is dropped
+        for that one, noted where it is, the object the component kept lacks is not in the data
+        dictionary, and the type it lacks goes with its component, which no file of the project may
+        declare but another may."""
         dictionary, bag = run_analysis(
             tree,
             {"project.ddd.json": project("P", *order), **self.DUPLICATED},
             severities=["duplicate-component=ignore"],
         )
         assert dictionary is not None
-        assert [kept.name for kept in dictionary.objects] == ["X"]
-        why = (
-            "is not in the data dictionary: its component is dropped for the one kept, and the "
-            "duplicate-component that says why is not reported"
-        )
-        kept = (("the declaration kept", self.at(tree, KEPT_FILE, "component")),)
+        assert [(kept.name, kept.datatype) for kept in dictionary.objects] == [("X", "uint8")]
+        why = "and the duplicate-component that says why is not reported"
+        kept = ("the declaration kept", self.at(tree, KEPT_FILE, "component"))
         dropped = resolve_path(tree / DROPPED_FILE)
         assert [(found.check, found.location, found.message, found.notes) for found in bag] == [
             (
                 "incomplete-project",
                 Location(dropped, "component.interface[0]"),
-                f"the declaration of 'Y' by component 'Comp' {why}",
-                kept,
+                f"a declaration of 'X' by component 'Comp' is dropped for the kept component's "
+                f"own, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component.interface[0]")),),
             ),
             (
                 "incomplete-project",
                 Location(dropped, "component.interface[1]"),
-                f"the declaration of 'Z' by component 'Comp' {why}",
-                kept,
+                f"the declaration of 'Y' by component 'Comp' is not in the data dictionary: its "
+                f"component is dropped for the one kept, {why}",
+                (kept,),
             ),
             (
                 "incomplete-project",
                 Location(dropped, "component.types[0]"),
-                f"the type 'Speed_t' of component 'Comp' {why}",
-                kept,
+                f"the type 'Speed_t' of component 'Comp' is dropped with its component, for the "
+                f"one kept, {why}",
+                (kept,),
             ),
             (
                 "incomplete-project",
                 Location(dropped, "component.constants[0]"),
-                f"the constant 'N' of component 'Comp' {why}",
-                kept,
+                f"a declaration of constant 'N' by component 'Comp' is dropped for the kept "
+                f"component's own, {why}",
+                (("the declaration kept", self.at(tree, KEPT_FILE, "component.constants[0]")),),
             ),
         ]
 
@@ -1785,7 +1793,14 @@ class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
             self.at(tree, DROPPED_FILE, f"{kind}[0]"),
             (("the declaration kept", self.at(tree, KEPT_FILE, f"{kind}[0]")),),
         )
-        assert found.message.startswith(f"this declaration of {noun} '")
+        # The language server shows the finding at the entry kept too, its message as it is: a
+        # declaration of the name, not "this" one, is dropped.
+        (copy,) = _mirrors(found)
+        assert (copy.location, copy.message) == (
+            self.at(tree, KEPT_FILE, f"{kind}[0]"),
+            found.message,
+        )
+        assert found.message.startswith(f"a declaration of {noun} '")
         assert found.message.endswith(
             f"' is dropped for the one kept, and the duplicate-{noun} that says why is not reported"
         )

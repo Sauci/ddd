@@ -1965,7 +1965,10 @@ Information:
   at the declaration on every other declaration of it. A declaration the loader drops as the
   duplicate of another is one too, said where it is written: an entry of a vocabulary, which
   the message says is dropped for the one kept, and each declaration, type and constant of a
-  component dropped.
+  component dropped. Of those, the message says that one the component kept declares too is
+  dropped for that one, which the dictionary carries, that a declaration the component kept
+  lacks is not in the data dictionary, and that a type or a constant it lacks goes with its
+  component.
 - `missing-id`: a producing declaration states no `id`, an instance's among them. The key
   is an adoption a project takes up one component at a time, so its absence is reported at
   `info` rather than held against a project that has not started; `-W missing-id=error` is how a project that has

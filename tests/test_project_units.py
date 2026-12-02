@@ -16,12 +16,12 @@ from conftest import (
     value_member,
     write_tree,
 )
-from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity
+from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.findings_by_file import FindingsByFile, Pair
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
 from ddd.lsp.ranges import Document
-from ddd.project_units import places_of, unit_findings
+from ddd.project_units import description_of, places_of, unit_findings
 
 UNIT = "component.interface[0].definition.unit"
 
@@ -121,3 +121,27 @@ def test_a_unit_s_findings_ask_each_file_once_however_many_places_it_holds(
     found = Diagnostic("unknown-unit", Severity.ERROR, "not listed", Location(a, UNIT))
     assert unit_findings(built, "rpm", Counted([(a, found)])) == [(a, found)]
     assert sorted(named) == ["a.ddd.json", "b.ddd.json", "types.ddd.json"]
+
+
+@pytest.mark.parametrize(
+    "order", [("Zeta.ddd.json", "alpha.ddd.json"), ("alpha.ddd.json", "Zeta.ddd.json")]
+)
+def test_a_unit_listed_twice_is_described_by_the_entry_the_loader_keeps(
+    tmp_path: Path, order: tuple[str, str]
+) -> None:
+    """7:M5: of two units files listing ``Nm``, the loader keeps the entry whose file's path sorts
+    first by code point, ``Zeta`` before ``alpha``, whichever is read first. The tab describes the
+    unit by that entry too, not by the one read first."""
+    write_tree(
+        tmp_path,
+        {
+            "p.ddd.json": project("P", *order),
+            "Zeta.ddd.json": {"units": [{"unit": "Nm", "description": "kept: torque"}]},
+            "alpha.ddd.json": {"units": [{"unit": "Nm", "description": "dropped: torque"}]},
+        },
+    )
+    bag = DiagnosticBag(SeverityPolicy.from_strings(["duplicate-unit=warning"]))
+    workspace = load_workspace(tmp_path / "p.ddd.json", bag)
+    assert workspace is not None
+    assert [entry.path.name for entry in workspace.units] == ["Zeta.ddd.json"]
+    assert description_of(index(workspace), "Nm", {}) == "kept: torque"

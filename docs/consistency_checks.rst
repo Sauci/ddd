@@ -923,7 +923,9 @@ Information
        nothing or names the wrong kind, and a curve or an axis referring to one that went are
        each reported in turn. A declaration dropped as the duplicate of another, its
        ``duplicate-*`` relaxed to ``ignore``, is one as well: an entry of a vocabulary dropped
-       for the one kept, and each declaration, type and constant of a component dropped.
+       for the one kept, and each declaration, type and constant of a component dropped. Only a
+       declaration the component kept lacks is said to be missing from the dictionary; one it
+       declares too is said to be dropped for that one.
    * - ``missing-id``
      - info
      - a declaration that produces a variable states no ``id``, so a delivery that renames the

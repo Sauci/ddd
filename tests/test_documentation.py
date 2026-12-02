@@ -43,6 +43,7 @@ from ddd import file_names as file_names_module
 from ddd import loading as loading_module
 from ddd import object_values as object_values_module
 from ddd import pointers as pointers_module
+from ddd import project_units as project_units_module
 from ddd import type_plans as type_plans_module
 from ddd import variable_keys as variable_keys_module
 from ddd.analysis import (
@@ -16653,6 +16654,10 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
             "A declaration the loader drops as the duplicate of another is one too, said where it "
             "is written: an entry of a vocabulary, which the message says is dropped for the one "
             "kept, and each declaration, type and constant of a component dropped.",
+            "Of those, the message says that one the component kept declares too is dropped for "
+            "that one, which the dictionary carries, that a declaration the component kept lacks "
+            "is not in the data dictionary, and that a type or a constant it lacks goes with its "
+            "component.",
         ):
             assert claim in said, claim
 
@@ -16667,6 +16672,8 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
             "A declaration dropped as the duplicate of another, its ``duplicate-*`` relaxed to "
             "``ignore``, is one as well: an entry of a vocabulary dropped for the one kept, and "
             "each declaration, type and constant of a component dropped.",
+            "Only a declaration the component kept lacks is said to be missing from the "
+            "dictionary; one it declares too is said to be dropped for that one.",
         ):
             assert claim in said, claim
         assert "the first one standing" not in said
@@ -16742,12 +16749,13 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
         for claim in (
             "Report a declaration dropped for the one kept of its name, and what went with it.",
             "At the declaration dropped, with a note at the one kept and a note naming what goes: "
-            "the declaration itself, and with a component everything its file declares "
-            "(``held``).",
+            "the declaration itself, and with a component everything its file declares (the "
+            "first of ``held``, the second being what the component kept declares).",
             "Relaxed to ``ignore``, that finding is not seen, so what it would have named is "
             "``incomplete-project`` instead, as a declaration the analysis drops for a cause "
             "relaxed to ``ignore`` is: the entry itself, or each declaration the component's file "
-            "holds.",
+            "holds, each worded by what holds of it (:func:`_traced`) and noted at what the "
+            "component kept declares of its name, else at the component kept.",
         ):
             assert claim in drop, claim
 
@@ -16839,9 +16847,8 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
         for helper, claim in (
             (
                 loading_module._written_order,
-                "Where a declaration stands among those of its name: by its file's resolved path, "
-                "in code point order, then by where the file writes it, an index read as the "
-                "number it is (:func:`~ddd.diagnostics.index_order`).",
+                "Where a declaration stands among those of its name, by where it is written "
+                "(:func:`keeping_order`).",
             ),
             (
                 loading_module._Held,
@@ -16862,10 +16869,43 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
             assert claim in self.said(helper.__doc__), claim
         for claim in (
             "``declaration``, ``type`` or ``constant``: the list of the component holding it.",
-            "How ``incomplete-project`` names it: ``the declaration of 'Y' by component 'C'``.",
             "How :func:`_listed` names one, and more than one, of each kind of :class:`_Held`.",
         ):
             assert claim in self.LOADER, claim
+        assert "How ``incomplete-project`` names it" not in self.LOADER
+
+    def test_the_keeping_order_says_what_it_is_and_who_shares_it(self) -> None:
+        said = self.said(loading_module.keeping_order.__doc__)
+        for claim in (
+            "Where a declaration written at ``pointer`` of the file ``path`` stands among those of "
+            "its name, the first being the one the loader keeps: by the path as text, in code "
+            "point order, then by the pointer, an index read as the number it is "
+            "(:func:`~ddd.diagnostics.index_order`).",
+            "Public so that what describes a name by one of its declarations - the Units tab of "
+            "``ddd gui`` (:func:`ddd.project_units.description_of`) - names the one the loader "
+            "kept.",
+        ):
+            assert claim in said, claim
+        assert (
+            "What the vocabulary says ``unit`` means: the description of the entry the loader "
+            "keeps of those listing it, the first by :func:`~ddd.loading.keeping_order` rather "
+            "than the first read, read from its file;"
+        ) in self.said(project_units_module.description_of.__doc__)
+
+    def test_the_trace_of_a_component_dropped_says_only_what_holds(self) -> None:
+        said = self.said(loading_module._traced.__doc__)
+        for claim in (
+            "What ``incomplete-project`` says of a declaration ``entry`` dropped with "
+            "``component``, the duplicate's ``check`` relaxed to ``ignore``: only what holds of "
+            "it.",
+            "One the component kept declares too is dropped for that one, which the data "
+            "dictionary carries; only a declaration the component kept lacks is not in the data "
+            "dictionary; and a type or a constant it lacks goes with its component, which says "
+            "nothing of a file of the project declaring it as well.",
+            '"A declaration", not "this", where the component kept declares it too: the '
+            "language server shows the finding at that one as well (``_mirrors``).",
+        ):
+            assert claim in said, claim
 
     def test_the_types_model_says_where_its_note_is(self) -> None:
         assert (

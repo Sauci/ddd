@@ -20,6 +20,7 @@ from ddd.diagnostics import Diagnostic
 from ddd.editing import TextEdit
 from ddd.finding_routes import UNIT_CHECKS
 from ddd.findings_by_file import FindingsByFile, Pair
+from ddd.loading import keeping_order
 from ddd.lsp.navigation import Index, Site, UnitSite
 from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import VocabularyProject, adoption, listing_files
@@ -118,11 +119,13 @@ def listed_in_place(built: Index, unit: str, cache: dict[Path, Document]) -> boo
 
 
 def description_of(built: Index, unit: str, cache: dict[Path, Document]) -> str | None:
-    """What the vocabulary says ``unit`` means: the description of the first entry listing it,
+    """What the vocabulary says ``unit`` means: the description of the entry the loader keeps of
+    those listing it, the first by :func:`~ddd.loading.keeping_order` rather than the first read,
     read from its file; ``None`` outside the vocabulary, for an entry that is a spelling alone,
     and where no entry recorded listing it still lists it there - an entry above moved since the
     analysis read the file, and the place holds another unit's description, or none."""
-    for site in built.vocabulary.get(unit, ()):
+    listed = built.vocabulary.get(unit, ())
+    for site in sorted(listed, key=lambda site: keeping_order(site.path, site.pointer)):
         document = read(site.path, cache)
         if _lists(document, site, unit):
             described = document.value_at(f"{site.pointer}.description")

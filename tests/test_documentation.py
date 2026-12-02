@@ -17512,7 +17512,7 @@ class TestThePresentationIgnoredHomes:
         "claim",
         (
             "an input declaration states format or display_identifier in its a2l block, and the "
-            "declaration producing the object states none.",
+            "declaration producing the object leaves that key unstated.",
             "takes how it presents an object from the producer alone",
             "so the answer reaches nothing; one the producer states too is storage-mismatch's.",
             "one finding per key, at the key.",
@@ -17538,7 +17538,7 @@ class TestThePresentationIgnoredHomes:
         "claim",
         (
             "an input declaration states a format or a display_identifier in its a2l block, and "
-            "the component producing the variable states none.",
+            "the component producing the variable leaves that key unstated.",
             "the a2l takes how it presents a variable from the producer alone, so the reader's "
             "answer reaches nothing, where one the producer states too is storage-mismatch's.",
             "one finding per key, at the key.",
@@ -17569,14 +17569,14 @@ class TestThePresentationIgnoredHomes:
             PAGES["docs/file_formats/component.rst"].split("storage-mismatch`` applies the same")[1]
         )[:900]
         assert (
-            "a consumer stating one where the producer states none is told too, by "
+            "a consumer stating one the producer leaves unstated is told too, by "
             "presentation-ignored, an information: the producer's silence is what the a2l keeps, "
             "so the consumer's value is not used."
         ) in note
 
 
 class TestWhatDddIdSaysOfAMissingFile:
-    """B13-34: ``ddd id`` says that a file it was given does not exist, in every home of the
+    """18:M8: ``ddd id`` says that a file it was given does not exist, in every home of the
     words it skips a file with, where it said the file did not read as json."""
 
     def test_the_command_words_a_missing_file(self) -> None:

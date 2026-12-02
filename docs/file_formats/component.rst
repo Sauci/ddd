@@ -389,8 +389,8 @@ both conditions and says which one won.
 .. note::
    ``storage-mismatch`` applies the same principle to how the a2l presents an object - a
    ``format`` string, a ``display_identifier``: a difference between components is reported,
-   and the producer's value is the one that is used. A consumer stating one where the producer
-   states none is told too, by ``presentation-ignored``, an information: the producer's
+   and the producer's value is the one that is used. A consumer stating one the producer
+   leaves unstated is told too, by ``presentation-ignored``, an information: the producer's
    silence is what the a2l keeps, so the consumer's value is not used. Anything that would make
    the consumers actually *wrong* - datatype, unit, conversion, shape, limits, kind,
    ``volatile`` - is an error instead, under ``definition-mismatch``. ``volatile`` is in that

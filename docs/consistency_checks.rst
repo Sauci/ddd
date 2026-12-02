@@ -941,8 +941,8 @@ Information
    * - ``presentation-ignored``
      - info
      - an ``input`` declaration states a ``format`` or a ``display_identifier`` in its ``a2l``
-       block, and the component producing the variable states none. The a2l takes how it
-       presents a variable from the producer alone, so the reader's answer reaches nothing,
+       block, and the component producing the variable leaves that key unstated. The a2l takes
+       how it presents a variable from the producer alone, so the reader's answer reaches nothing,
        where one the producer states too is ``storage-mismatch``'s. One finding per key, at
        the key. A structured variable is not told: the a2l describes its members, and the
        presentation a declaration of the variable states is used by none of them.

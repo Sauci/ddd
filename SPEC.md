@@ -1989,11 +1989,12 @@ Information:
   that renames the object reports a removal and an unrelated addition rather than the rename
   it was.
 - `presentation-ignored`: an `input` declaration states `format` or `display_identifier` in
-  its `a2l` block, and the declaration producing the object states none. The A2L takes how it
-  presents an object from the producer alone ([section 3.3.1.3](#3313-presentation)), so the
-  answer reaches nothing; one the producer states too is `storage-mismatch`'s. One finding
-  per key, at the key. A structured object is not told: the A2L describes its members, and
-  uses the presentation of no declaration of the object.
+  its `a2l` block, and the declaration producing the object leaves that key unstated. The A2L
+  takes how it presents an object from the producer alone
+  ([section 3.3.1.3](#3313-presentation)), so the answer reaches nothing; one the producer
+  states too is `storage-mismatch`'s. One finding per key, at the key. A structured object is
+  not told: the A2L describes its members, and uses the presentation of no declaration of the
+  object.
 
 ### 4.1 Comparing two deliveries
 

@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     StringConstraints,
 )
+from pydantic.config import JsonDict
 
 from ddd.names import PLUGIN_NAME_PATTERN
 
@@ -67,6 +68,14 @@ called is a block no plugin will ever claim, and saying so where it is written b
 a pointer either - ``definition.extensions.a.b`` reads as two keys and ``c[1]`` as an index - so
 the finding refusing one is located at the ``extensions`` holding it, and names the key in its
 message.
+"""
+
+EXTENSION_KEYS_SCHEMA: Final[JsonDict] = {"propertyNames": {"pattern": PLUGIN_NAME_PATTERN}}
+"""What the published schema says of the keys of an ``extensions`` block.
+
+``patternProperties`` alone only describes the keys it matches and lets any other through, so
+a key no plugin could be called, ``Bad-Name``, validated in an editor and was ``schema`` to the
+loader. ``propertyNames`` refuses it where the editor shows it.
 """
 
 OBJECT_ID_ALPHABET: Final = "abcdefghjkmnpqrstvwxyz0123456789"

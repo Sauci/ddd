@@ -264,7 +264,9 @@ keeps for the names it generates:
    $ ddd check reserved.ddd.json  # a component naming objects 'signed' and 'uint8_t'
    reserved.ddd.json#component.interface[0].definition.name: error[reserved-identifier]: variable name 'signed' is reserved by the c language
    reserved.ddd.json#component.interface[1].definition.name: error[reserved-identifier]: variable name 'uint8_t' is reserved by the c language
-   2 errors
+   reserved.ddd.json#component.interface[0].definition.name: info[missing-id]: 'signed' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   reserved.ddd.json#component.interface[1].definition.name: info[missing-id]: 'uint8_t' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 2 infos
 
 So is a name that collides with something else DDD itself generates - an enumerator of an enum
 conversion lives in the same c namespace as a variable:
@@ -274,7 +276,9 @@ conversion lives in the same c namespace as a variable:
    $ ddd check enumcoll.ddd.json  # a variable named after an enumerator of the same project
    enumcoll.ddd.json#component.interface[0].definition.name: error[name-collision]: 'STATE_OFF' is declared as a variable and is also an enumerator of enum 'S_t'; both become the same c identifier
        note: enumcoll.ddd.json#component.interface[1].definition.conversion: enumerator declared here
-   1 error
+   enumcoll.ddd.json#component.interface[0].definition.name: info[missing-id]: 'STATE_OFF' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   enumcoll.ddd.json#component.interface[1].definition.name: info[missing-id]: 'State' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 Two names differing only in case compile perfectly well and are merely a warning, because they
 are legal and occasionally intended - but they are also the classic way for a value to be read
@@ -285,7 +289,9 @@ from the wrong variable for a year:
    $ ddd check similar.ddd.json  # a component declaring both 'ValueA' and 'valuea'
    similar.ddd.json#component.interface[1].definition.name: warning[name-similar]: 'valuea' and 'ValueA' differ only in upper/lower case
        note: similar.ddd.json#component.interface[0].definition: other variable
-   1 warning
+   similar.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ValueA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   similar.ddd.json#component.interface[1].definition.name: info[missing-id]: 'valuea' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 warning, 2 infos
 
 Initial values
 ~~~~~~~~~~~~~~
@@ -340,7 +346,10 @@ number, never ``true`` or ``false``.
    ranges.ddd.json#component.interface[0].definition.init: error[init-invalid]: init value 300 does not fit into uint8 (0 .. 255)
    ranges.ddd.json#component.interface[2].definition.init: error[init-invalid]: init value 1.5 is written as a fractional number, but 'Fractional' has the integer datatype uint8
    ranges.ddd.json#component.interface[1].definition.limits: warning[limits-out-of-range]: limits [0, 200] exceed the range [0, 127.5] that uint8 can represent with this conversion
-   2 errors, 1 warning
+   ranges.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Wide' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   ranges.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Scaled' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   ranges.ddd.json#component.interface[2].definition.name: info[missing-id]: 'Fractional' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 1 warning, 3 infos
 
 The warning in that transcript is the same idea applied to ``limits``: a ``uint8`` scaled by
 0.5 reaches 127.5, so a maximum of 200 is a promise the storage cannot keep. It is a warning
@@ -785,8 +794,11 @@ against it:
 .. code-block:: text
 
    $ ddd check badshape.ddd.json  # a curve whose init has one element fewer than its axis
-   badshape.ddd.json#component.interface[1].definition.init: error[init-invalid]: 'CurveS' has the shape [3] given by its axes: init has 2 elements, expected 3
-   1 error
+   badshape.ddd.json#component.interface[2].definition.init: error[init-invalid]: 'CurveS' has the shape [3] given by its axes: init has 2 elements, expected 3
+   badshape.ddd.json#component.interface[0].definition.name: info[missing-id]: 'AxisS' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   badshape.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Inp' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   badshape.ddd.json#component.interface[2].definition.name: info[missing-id]: 'CurveS' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 3 infos
 
 The ``AXIS_DESCR`` block is where the sharing becomes visible. ``COM_AXIS`` says that the break
 points are not stored inside this characteristic but somewhere else, and ``AXIS_PTS_REF``
@@ -878,14 +890,20 @@ dictionary along with what refers to it, whatever severity the finding is given,
    $ ddd check refs.ddd.json  # curves naming a missing axis and a parameter as their axis
    refs.ddd.json#component.interface[1].definition.axis: error[unknown-reference]: curve 'CurveMissing' refers to 'NoSuchAxis' as its axis, but no component declares 'NoSuchAxis'
    refs.ddd.json#component.interface[2].definition.axis: error[reference-kind]: the axis of curve 'CurveWrong' must be of kind 'axis', but 'NotAnAxis' is of kind 'parameter'
-   2 errors
+   refs.ddd.json#component.interface[0].definition.name: info[missing-id]: 'NotAnAxis' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   refs.ddd.json#component.interface[1].definition.name: info[missing-id]: 'CurveMissing' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   refs.ddd.json#component.interface[2].definition.name: info[missing-id]: 'CurveWrong' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 3 infos
 
 .. code-block:: text
 
    $ ddd check axinput.ddd.json  # axes naming a parameter and a missing object as their input
    axinput.ddd.json#component.interface[1].definition.input: error[reference-kind]: the input of axis 'Ax1' must be of kind 'measurement', but 'NotAMeas' is of kind 'parameter'
    axinput.ddd.json#component.interface[2].definition.input: error[unknown-reference]: axis 'Ax2' refers to 'Nowhere' as its input, but no component declares 'Nowhere'
-   2 errors
+   axinput.ddd.json#component.interface[0].definition.name: info[missing-id]: 'NotAMeas' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   axinput.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Ax1' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   axinput.ddd.json#component.interface[2].definition.name: info[missing-id]: 'Ax2' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 3 infos
 
 Getting the kind wrong is the more interesting of the two, because it is the one that would
 otherwise produce an a2l a calibration tool accepts and then misreads: an ``AXIS_PTS_REF``

@@ -50,7 +50,8 @@ type with no single owner has no component to live inside: the point of declarin
      ]
    }
 
-The file is listed in the ``includes`` of a project, next to its components:
+The list may be empty: such a file loads, reported as ``empty-vocabulary``. The file is listed
+in the ``includes`` of a project, next to its components:
 
 .. code-block:: json
 
@@ -150,7 +151,8 @@ A ``typename`` that names no type any file of the project declares is answered b
 
    $ ddd check project.ddd.json
    a.ddd.json#component.interface[0].definition.typename: error[unknown-type]: 'Count' is declared as 'unit16', which is neither a base datatype nor a type any file of this project declares - did you mean 'uint16' or 'uint64' or 'sint16'?
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Count' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 Scalar types
 ------------
@@ -171,7 +173,9 @@ Scalar types
        type of the project.
    * - ``description``
      - ``""``
-     - Free text saying what the type *is*, offered to the c templates.
+     - Free text saying what the type *is*: documentation for the reader of this file. The
+       editor's hover shows it, and no generated file carries it, a scalar type having no
+       typedef.
    * - ``datatype``
      - required
      - The storage, as one of the base datatypes.
@@ -408,7 +412,8 @@ declaration the checks could say nothing about:
    $ ddd check project.ddd.json
    sensing.ddd.json#component.interface[0].definition: error[type-kind]: 'DriverWord' is declared as 'DriverStatus_t', but that is an external type, whose layout and meaning DDD does not know; only a structure member may name one
        note: types.ddd.json#types[0]: declared here
-   1 error
+   sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'DriverWord' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 DDD generates no typedef for an external type; what it generates is the include. The headers
 of the external types in use reach ``ddd_types.h`` after the standard includes, deduplicated
@@ -628,7 +633,7 @@ is one and a member naming a scalar or an external type adds none - and a deeper
 
 .. code-block:: text
 
-   $ ddd check project.ddd.json   # a chain of sixty five structures, each nesting the next
+   $ ddd check project.ddd.json   # a chain of sixty five structures, each nesting the one before it: T65_t holds T64_t
    types.ddd.json#types[64]: error[schema]: structure 'T65_t' nests 65 levels deep; DDD reads at most 64
    1 error
 
@@ -661,7 +666,9 @@ type so that both ends are on screen:
        note: types.ddd.json#types[0]: declared here
    sensing.ddd.json#component.interface[1].definition: error[type-kind]: 'Preset' is declared as the structure 'Sample_t', but the initial value of a structure is written by the code that starts it
        note: types.ddd.json#types[0]: declared here
-   2 errors
+   sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'History' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   sensing.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Preset' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 2 infos
 
 ``duplicate-type`` and ``name-collision`` both name the other place, since the fix is to rename
 one of the two and the author needs to see both before choosing which:
@@ -679,4 +686,5 @@ one of the two and the author needs to see both before choosing which:
    sensing.ddd.json#component.interface[0].definition.name: error[name-collision]: 'Sample_t' is declared as a variable and is also the name of a type; the types header makes that a typedef name, which c keeps in the same namespace as the variable
        note: types.ddd.json#types[0]: type declared here
    types.ddd.json#types[1].name: error[reserved-identifier]: type name 'uint8_t' is reserved by the c language
-   2 errors
+   sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Sample_t' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 1 info

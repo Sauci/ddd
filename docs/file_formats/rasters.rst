@@ -38,7 +38,8 @@ an on-change raster is, and that is a description rather than an omission. ``des
 free text.
 
 The file is project wide, listed in the ``includes`` of a project like any other description;
-``ddd schema rasters`` prints its published contract. It has no place inside a component, for
+``ddd schema rasters`` prints its published contract. A file that declares no raster loads,
+reported as ``empty-vocabulary``. It has no place inside a component, for
 the reason the :doc:`unit vocabulary <units>` and the :doc:`memory sections <sections>` have
 none: an event channel number is a property of the target's XCP configuration, and a
 component declaring one would be asserting a number it does not decide.

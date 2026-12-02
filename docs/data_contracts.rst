@@ -13,10 +13,13 @@ Every contract is described exactly once, as a pydantic model in the ``ddd.model
 and that one description is shared by every producer and every consumer of the data. The
 loader validates a file against it, the checks read the objects it produced, ``ddd schema``
 exports its json schema, and the reference at the bottom of this page is generated from it.
-Two parts of DDD can therefore never disagree about a file format, and the schema an editor
-validates a description file against while it is being typed is not a second, hand
-maintained copy of the rules: it is derived from the rules themselves, so a field that
-changes cannot leave its documentation or its schema behind.
+The loader and the other parts of DDD therefore share one description of a file format, and
+the schema an editor validates a description file against while it is being typed is not a
+second, hand maintained copy of the rules: it is derived from the rules themselves, so a
+field that changes cannot leave its documentation or its schema behind. Derived is not the
+same as equal: a schema can state a type, a pattern and a range, not every rule the models
+hold, so it accepts a few files the loader refuses, and the loader reads a few values the
+schema refuses (:doc:`file_formats/index` says which). ``ddd check`` decides.
 
 .. uml::
 
@@ -25,6 +28,11 @@ changes cannot leave its documentation or its schema behind.
    package "ddd.models" {
        rectangle "ProjectFile\n(*.ddd.json)" as project_model
        rectangle "ComponentFile\n(*.ddd.json)" as component_model
+       rectangle "TypesFile\n(*.ddd.json)" as types_model
+       rectangle "UnitsFile\n(*.ddd.json)" as units_model
+       rectangle "SectionsFile\n(*.ddd.json)" as sections_model
+       rectangle "ConstantsFile\n(*.ddd.json)" as constants_model
+       rectangle "RastersFile\n(*.ddd.json)" as rasters_model
    }
 
    package "ddd.ir" {
@@ -39,6 +47,11 @@ changes cannot leave its documentation or its schema behind.
 
    project_model --> loader
    component_model --> loader
+   types_model --> loader
+   units_model --> loader
+   sections_model --> loader
+   constants_model --> loader
+   rasters_model --> loader
    loader --> analysis
    analysis --> dictionary_model
    dictionary_model --> c_backend
@@ -118,7 +131,7 @@ put into the a2l is of no use in a project that generates one.
 
 Constraining a value rather than passing it through also keeps one description file from
 being able to damage somebody else's build. The a2l ``FORMAT`` string is checked against
-``^%\d*\.\d+$`` for exactly that reason: it is written into a quoted a2l literal, and a
+``^%[0-9]*\.[0-9]+$`` for exactly that reason: it is written into a quoted a2l literal, and a
 quote or a backslash in it would unbalance the string so that no calibration tool would
 parse the file at all - a whole delivery lost to one typo in one description. For the same
 reason a preprocessor ``condition`` may not contain a line break, ``/*``, ``*/``, ``//`` or
@@ -213,7 +226,7 @@ an alias, the alias is the key that belongs in the json file - ``$schema``, not
    ``pattern = ^[A-Za-z_][A-Za-z0-9_]*$``, which docutils reads as two references to targets
    that do not exist ('A-Za-z_' is a valid reference name followed by an underscore), and the
    documentation is built with warnings as errors. A linker section name does the same
-   through its own character class; a pattern with no such token - a raster name's ``^\S+$``
+   through its own character class; a pattern with no such token - a raster name's ``^[\x21-\x7e]+$``
    - renders as it is. The same information is in the json schema shown below each model.
 
 Project description

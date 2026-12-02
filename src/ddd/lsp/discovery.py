@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Final
+from typing import Annotated, Final
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ddd.build_info import BUILD_INFO_FILENAME, BUILD_INFO_FORMAT, BuildInfo
 from ddd.diagnostics import SeverityPolicy, UnknownCheckError
@@ -67,7 +67,7 @@ class _Stamp(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    format: int = BUILD_INFO_FORMAT
+    format: Annotated[int, Field(ge=1, strict=True)] = BUILD_INFO_FORMAT
 
 
 def load_builds(paths: Iterable[Path], refused: dict[Path, str] | None = None) -> list[BuildInfo]:

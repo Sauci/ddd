@@ -2771,6 +2771,41 @@ class TestBuildInfo:
         assert load_builds([later], refused) == []
         assert "written in format 3 by a newer DDD" in refused[later]
 
+    @pytest.mark.parametrize("stamp", [0, -1, "1", "3", True, 1.0, None])
+    def test_a_record_whose_format_is_no_whole_number_of_at_least_one_is_declined(
+        self, stamp: object, tmp_path: Path
+    ) -> None:
+        """6:M13: a ``format`` of ``0``, ``-1``, ``"1"`` or ``true`` was read as a record of
+        format 1, where SPEC 3.6 has a reader decline what it does not understand.
+
+        Declined as every record this version cannot validate is, in silence: nobody writes one,
+        the CMake module stamps 1 or 2, and a reader that guessed would read it as format 1.
+        """
+        from ddd.build_info import BuildInfo
+        from ddd.lsp.discovery import load_builds
+
+        record = {"format": stamp, "project": (tmp_path / "p.ddd.json").as_posix()}
+        path = tmp_path / "ddd-build.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        with pytest.raises(ValueError, match="format"):
+            BuildInfo.model_validate_json(path.read_text(encoding="utf-8"))
+        refused: dict[Path, str] = {}
+        assert load_builds([path], refused) == []
+        assert refused == {}
+
+    @pytest.mark.parametrize("stamp", [1, 2])
+    def test_a_record_of_a_format_this_version_reads_is_read(
+        self, stamp: int, tmp_path: Path
+    ) -> None:
+        from ddd.lsp.discovery import load_builds
+
+        path = tmp_path / "ddd-build.json"
+        path.write_text(
+            json.dumps({"format": stamp, "project": (tmp_path / "p.ddd.json").as_posix()}),
+            encoding="utf-8",
+        )
+        assert [build.format for build in load_builds([path])] == [stamp]
+
     def test_a_project_that_does_not_exist_yet_is_recorded_anyway(self, tmp_path: Path) -> None:
         """The collected project description is written later in the same configure run.
 

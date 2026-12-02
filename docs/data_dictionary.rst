@@ -31,6 +31,10 @@ implementation:
    ddd dump examples/demo/demo.ddd.json > dictionary.json
    ddd schema dictionary > dictionary.schema.json
 
+The redirection is the bash spelling. In Windows PowerShell 5.1 a ``>`` re-encodes what it
+writes as UTF-16 with a byte order mark, which no description file may be: ``ddd compare``
+refuses the file, naming it, and a script writes it with ``-o`` instead, as described below.
+
 .. code-block:: text
 
    $ ddd dump examples/demo/demo.ddd.json
@@ -56,9 +60,9 @@ implementation:
 to standard error and the redirection above works whether or not the project has any. A
 script writes the file with ``-o dictionary.json`` instead: the same text, as the same bytes
 on every platform, and a file whose content would not change is left untouched, so that what
-reads it does not run again for nothing - a redirection leaves the bytes to the shell, and
-empties the file before the tool has even started. A run that generates anyway writes it
-beside the artefacts with ``ddd generate --dictionary``, in the same write as them, which is
+reads it does not run again for nothing - a redirection leaves the bytes to the shell, which
+is UTF-16 in Windows PowerShell 5.1, and empties the file before the tool has even started. A
+run that generates anyway writes it beside the artefacts with ``ddd generate --dictionary``, in the same write as them, which is
 what the :doc:`cmake integration <build_integration>` does. The
 same file is what :doc:`comparing two deliveries <comparing_deliveries>` needs: archive the
 dictionary of a delivery next to its binary, and a later ``ddd compare`` can answer whether

@@ -190,7 +190,9 @@ parametrises the owning component.
 ## 3 File formats
 
 All description files used by DDD contain plain JSON, encoded UTF-8; a byte order mark is
-tolerated on reading, because Windows editors commonly prepend one. A description file
+tolerated on reading, because Windows editors commonly prepend one. A file Windows
+PowerShell 5.1's `>` wrote is UTF-16, with its own mark, and is refused as any file that is
+not UTF-8 text is; `ddd dump -o FILE` writes the file itself, as UTF-8. A description file
 **must** be named `*.ddd.json` (`file-extension`), compared without regard to case, so
 that it is recognisable as a DDD description in a project that contains JSON for other
 purposes. The top level key of a file
@@ -237,8 +239,15 @@ contract or of the reader, and the finding points at the object holding it. The 
 is published by the tool itself as a JSON schema
 (`ddd schema`), in one file per format, covering project, component, types, units, sections,
 constants, rasters and the data dictionary, and every authored field of it **shall** carry its
-documentation. The binding is per file rather than per directory because the kind of a
-description is stated in its content, not in its name.
+documentation. The schema is not the loader's verdict, and neither is the stricter throughout:
+it does not state every rule the models hold, so it accepts a few files the loader refuses (a
+declaration stating both `datatype` and `typename`, a `factor` of zero), and it publishes the
+keys of an `extensions` block as `propertyNames`, as the loader holds them. The other way round
+the loader reads a few values the schema refuses, and that is deferred: `volatile` and
+`a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a `factor`, an `offset` or a
+limit's `min` or `max` as `true` or a string, and `bits` as `true` or `"1"`. The binding is per
+file rather than per directory because the kind of a description is stated in its content, not
+in its name.
 
 ### 3.1 Project description
 
@@ -940,8 +949,9 @@ process that writes this file, so requiring it to exist would fail every first c
 
 Unlike the description formats and the data dictionary, this document has no published JSON
 schema. Nobody authors it: a build writes it and a tool reads it, so a schema would serve
-neither an editor nor an author. Its `format` key is what a reader checks instead, and a
-record it does not understand is one it declines rather than misreads.
+neither an editor nor an author. Its `format` key is what a reader checks instead: a whole number of at least 1, so that
+`0`, `-1`, `"1"` and `true` are no format, and a record it does not understand, those included,
+is one it declines rather than misreads.
 
 ### 3.7 Type description
 

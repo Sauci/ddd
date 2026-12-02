@@ -733,7 +733,7 @@
               "$ref": "#/$defs/StringConversion"
             }
           ],
-          "description": "Always present: the member's conversion, or the identity when none was given.",
+          "description": "Always present: the conversion the member states, or the one of the scalar type it names.",
           "discriminator": {
             "mapping": {
               "enum": "#/$defs/EnumConversion",
@@ -915,7 +915,7 @@
             }
           ],
           "default": null,
-          "description": "Storage of the member when it is a base one; ``null`` when it names a declared type."
+          "description": "Storage of the member: a base one it states, or the one of the scalar type it names.\n\n``null`` when it names a structure or an external type."
         },
         "type": {
           "anyOf": [
@@ -1066,7 +1066,7 @@
               "$ref": "#/$defs/StringConversion"
             }
           ],
-          "description": "Always present: the declared conversion, or the identity when none was given.",
+          "description": "Always present: the conversion the declaration states, as a base ``datatype`` needs one.",
           "discriminator": {
             "mapping": {
               "enum": "#/$defs/EnumConversion",

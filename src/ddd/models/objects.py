@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from ddd.models.common import (
+    EXTENSION_KEYS_SCHEMA,
     MAX_VALUE_DEPTH,
     SECTION_NAME_PATTERN,
     A2lFormat,
@@ -610,7 +611,9 @@ class DataObject(_Frozen):
     component at a time; ``missing-id`` says where it has not.
     """
 
-    extensions: dict[PluginName, dict[str, Any]] = Field(default_factory=dict)
+    extensions: dict[PluginName, dict[str, Any]] = Field(
+        default_factory=dict, json_schema_extra=EXTENSION_KEYS_SCHEMA
+    )
     """Blocks owned by the project's plugins, keyed by plugin name.
 
     ``{"layout": {"key": 12, "version": 3}}``: what a plugin the project names needs to know

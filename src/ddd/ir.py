@@ -176,7 +176,7 @@ class ResolvedObject(_Frozen):
     """Physical unit, as the declaring components agreed on it."""
 
     conversion: Conversion
-    """Always present: the declared conversion, or the identity when none was given."""
+    """Always present: the conversion the declaration states, as a base ``datatype`` needs one."""
 
     limits: Limits
     """Always present: the explicit limits, or the range the datatype and conversion imply."""
@@ -316,7 +316,10 @@ class ResolvedMember(_Frozen):
     """What the member is, for a comment beside its declaration."""
 
     datatype: Datatype | None = None
-    """Storage of the member when it is a base one; ``null`` when it names a declared type."""
+    """Storage of the member: a base one it states, or the one of the scalar type it names.
+
+    ``null`` when it names a structure or an external type.
+    """
 
     type: str | None = None
     """Name of the structure this member is, when it is one; ``null`` when it is a datatype.
@@ -543,7 +546,7 @@ class ResolvedLeaf(_Frozen):
     """Physical unit, from the member or from the type it names."""
 
     conversion: Conversion
-    """Always present: the member's conversion, or the identity when none was given."""
+    """Always present: the conversion the member states, or the one of the scalar type it names."""
 
     limits: Limits
     """Always present: stated, or derived from the storage - a bitfield's from its width."""

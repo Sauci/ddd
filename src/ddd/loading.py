@@ -1964,9 +1964,10 @@ def _read_text(path: Path, bag: DiagnosticBag, origin: Location | None) -> str |
 def _text_of(data: bytes, path: Path, bag: DiagnosticBag, origin: Location | None) -> str | None:
     """The text a file's bytes hold, or a finding saying why they hold none.
 
-    ``utf-8-sig`` rather than ``utf-8``: a byte order mark is what several Windows editors
-    and PowerShell redirection put in front of a file, and refusing those would be pedantry
-    about a file that is otherwise perfectly good json.
+    ``utf-8-sig`` rather than ``utf-8``: a byte order mark is what several Windows editors put
+    in front of a file, and refusing those would be pedantry about a file that is otherwise
+    perfectly good json. Windows PowerShell 5.1's redirection puts UTF-16's mark there and
+    writes UTF-16, which is no utf-8: it is refused, as any file that is not utf-8 is.
 
     Decoded by :class:`io.TextIOWrapper`, as reading the file as text decodes it, rather than by
     ``bytes.decode``: the wrapper reads a line ended by a carriage return, alone or before a line

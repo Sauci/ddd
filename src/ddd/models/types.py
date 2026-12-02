@@ -390,7 +390,11 @@ class ScalarType(BaseModel):
     """
 
     description: str = ""
-    """Free text describing what the type is, offered to the c templates."""
+    """Free text describing what the type is: documentation for the reader of this file.
+
+    The editor's hover shows it. No file that ``generate`` writes carries it, because a
+    scalar or external type has no typedef.
+    """
 
     datatype: Datatype
     """Storage of the value: one of the base datatypes.
@@ -498,7 +502,11 @@ class ExternalType(BaseModel):
     """
 
     description: str = ""
-    """Free text describing what the type is, offered to the c templates."""
+    """Free text describing what the type is: documentation for the reader of this file.
+
+    The editor's hover shows it. No file that ``generate`` writes carries it, because a
+    scalar or external type has no typedef.
+    """
 
     header: IncludeSpelling
     """The header that defines the type, spelled the way the generated inclusion writes it.

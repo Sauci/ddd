@@ -25,9 +25,9 @@ Two properties are deliberate and easy to lose:
 from __future__ import annotations
 
 import json
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 BUILD_INFO_FORMAT: Final = 2
 """Version of the document format itself.
@@ -59,8 +59,11 @@ class BuildInfo(BaseModel):
         title="DDD build information",
     )
 
-    format: int = 1
+    format: Annotated[int, Field(ge=1, strict=True)] = 1
     """Version of this document format, raised only when its shape changes.
+
+    A whole number of at least 1, as the dictionary's is: ``0``, ``-1``, ``"1"`` and ``true``
+    are no format, and a record stating one is declined rather than read as a record of format 1.
 
     Stamped 2 where ``origin`` is written, and 1 where it is not: what the build writes is read
     by every DDD that could read a record of that shape.

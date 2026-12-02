@@ -116,7 +116,9 @@ file - nobody has to remember to edit the project as well, and nobody can forget
 .. code-block:: text
 
    $ ddd check top.ddd.json
-   ok: 2 variables in 2 components are consistent
+   c/comp1.ddd.json#component.interface[0].definition.name: info[missing-id]: 'A' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   d/two.ddd.json#component.interface[0].definition.name: info[missing-id]: 'B' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 infos
 
 One file is deliberately left out of a pattern's matches: the project file that contains the
 pattern. It sits exactly where a
@@ -202,7 +204,8 @@ two spellings are recognised as the same file and it is loaded once:
 .. code-block:: text
 
    $ ddd check top.ddd.json
-   ok: 1 variable in 1 component is consistent
+   shared/common.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Shared' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 info
 
 Without that rule the component would be loaded twice under the same name and the run would
 fail with ``duplicate-component`` - a finding about the shape of the include graph rather than

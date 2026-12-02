@@ -59,6 +59,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },

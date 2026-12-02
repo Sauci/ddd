@@ -35,7 +35,7 @@ evaluation order into a description format, and a constant cannot name another c
 what cannot be written cannot cycle. ``description`` is where the meaning of a number is
 written down once, instead of being implied by every object that happens to use it. The file is listed in the ``includes`` of a
 project like any other description, and ``ddd schema constants`` prints its published
-contract.
+contract. A file that declares no constant loads, reported as ``empty-vocabulary``.
 
 A declared constant has a second possible home, with entries of exactly this form: the
 ``constants`` list a :doc:`component <component>` may carry for the constants it publishes.
@@ -81,7 +81,8 @@ suggested, and the finding lands on the dimension entry that names it:
 
    $ ddd check p.ddd.json  # a project whose component misspells PRESSURE_CELLS
    a.ddd.json#component.interface[0].definition.dimensions[0]: error[unknown-constant]: 'CellPressure' is dimensioned by 'PRESURE_CELLS', which is not a constant any file of this project declares - did you mean 'PRESSURE_CELLS'?
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'CellPressure' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 A constant a shape names has to be a whole number of at least 1 - the rule a dimension
 written as a literal obeys. The rule belongs to the use rather than to the declaration,
@@ -93,7 +94,8 @@ declaration dropped as it is for an unknown constant:
 
    $ ddd check p.ddd.json  # a project whose component is dimensioned by SPARE_CELLS, which is 0
    a.ddd.json#component.interface[0].definition.dimensions[0]: error[dimension-value]: 'CellPressure' is dimensioned by 'SPARE_CELLS', whose value is 0; a dimension is a whole number of at least 1
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'CellPressure' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 A constant declared a second time, in the same file or another, is refused rather than merged - a
 size that depends on which file loads first is exactly what the vocabulary exists to

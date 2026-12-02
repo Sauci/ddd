@@ -346,7 +346,9 @@ declared spelling:
 
    $ ddd check p.ddd.json
    b.ddd.json#component.interface[0].definition.unit: error[unknown-unit]: 'nm' is not a unit this project declares - did you mean 'Nm'?
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'TorqueA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'TorqueB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 The empty unit stays always allowed: a dimensionless value states no unit rather than a
 spelling of one.
@@ -423,7 +425,10 @@ name an identifier beside them; each is reported as ``name-collision``:
        note: enums.ddd.json#component.interface[0].definition.conversion: first defined here
    enums.ddd.json#component.interface[2].definition.name: error[name-collision]: 'ON' is declared as a variable and is also an enumerator of enum '__state_t'; both become the same c identifier
        note: enums.ddd.json#component.interface[0].definition.conversion: enumerator declared here
-   3 errors
+   enums.ddd.json#component.interface[0].definition.name: info[missing-id]: 'S' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   enums.ddd.json#component.interface[1].definition.name: info[missing-id]: 'M' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   enums.ddd.json#component.interface[2].definition.name: info[missing-id]: 'ON' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   3 errors, 3 infos
 
 The third rule is about a name being reused rather than refused: two components may declare
 the same enum, and they then have to declare the *same* enum, because only one type of that
@@ -436,7 +441,9 @@ out both sides so that it is obvious which of the two moved:
    b.ddd.json#component.interface[0].definition.conversion: error[enum-conflict]: enum 'State_t' is defined with different enumerators
        note: here: OFF=0, ON=1, FAULT=2
        note: a.ddd.json#component.interface[0].definition.conversion: first defined as: OFF=0, ON=1
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'StateA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'StateB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 How do I keep a variable out of the a2l?
 -----------------------------------------

@@ -191,7 +191,7 @@
         },
         "description": {
           "default": "",
-          "description": "Free text describing what the type is, offered to the c templates.",
+          "description": "Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef.",
           "title": "Description",
           "type": "string"
         },
@@ -480,7 +480,7 @@
         },
         "description": {
           "default": "",
-          "description": "Free text describing what the type is, offered to the c templates.",
+          "description": "Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef.",
           "title": "Description",
           "type": "string"
         },

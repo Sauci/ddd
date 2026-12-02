@@ -106,7 +106,9 @@ and no name Windows keeps for a device, ``NUL`` and ``CON`` among them:
    $ ddd check project.ddd.json
    b.ddd.json#component.name: error[name-collision]: components 'Sensorhub' and 'SensorHub' differ only in upper/lower case, so they ask for the same generated header
        note: a.ddd.json#component.name: other component
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'A' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'B' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 interface
 ---------
@@ -151,7 +153,8 @@ mistake - there is no second opinion to have with oneself:
    $ ddd check dupdecl.ddd.json
    dupdecl.ddd.json#component.interface[1]: error[duplicate-declaration]: component 'Dup' declares 'V' twice (as local and as local)
        note: dupdecl.ddd.json#component.interface[0]: first declared here
-   1 error
+   dupdecl.ddd.json#component.interface[0].definition.name: info[missing-id]: 'V' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 scope
 -----
@@ -374,7 +377,8 @@ condition is the one that is generated:
    $ ddd check project.ddd.json
    consumer.ddd.json#component.interface[0].condition: warning[condition-mismatch]: 'ValueX': component 'Consumer' uses condition 'defined(FEATURE_Y)' while 'Producer' uses 'defined(FEATURE_X)'
        note: producer.ddd.json#component.interface[0]: reference declaration
-   1 warning
+   producer.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ValueX' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 warning, 1 info
 
 It is a warning rather than an error because the case does occur legitimately: a consumer whose
 own code is guarded by a wider condition may reasonably repeat the narrower one imprecisely,

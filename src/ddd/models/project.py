@@ -6,7 +6,13 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from ddd.models.common import FileRoot, Identifier, PluginName, hash_excluding_mappings
+from ddd.models.common import (
+    EXTENSION_KEYS_SCHEMA,
+    FileRoot,
+    Identifier,
+    PluginName,
+    hash_excluding_mappings,
+)
 from ddd.models.objects import PointCounts
 
 
@@ -42,7 +48,9 @@ class Project(BaseModel):
     union, because the blocks a plugin interprets may sit in any component.
     """
 
-    extensions: dict[PluginName, dict[str, Any]] = Field(default_factory=dict)
+    extensions: dict[PluginName, dict[str, Any]] = Field(
+        default_factory=dict, json_schema_extra=EXTENSION_KEYS_SCHEMA
+    )
     """The settings of each plugin, keyed by plugin name: ``{"layout": {"max_key": 4095}}``.
 
     Validated against the plugin's project model, defaults filled in, and carried into the

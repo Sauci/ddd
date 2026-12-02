@@ -296,7 +296,9 @@ that the difference does not have to be hunted for:
    b.ddd.json#component.interface[0].definition.conversion: error[enum-conflict]: enum 'State_t' is defined with different enumerators
        note: here: STATE_OFF=0, STATE_ON=2
        note: a.ddd.json#component.interface[0].definition.conversion: first defined as: STATE_OFF=0, STATE_ON=1
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 Two components declaring the **same** set of values are fine, and only one entry reaches the
 templates for them. Where they differ only in how well they are documented, the better
@@ -320,7 +322,9 @@ which is an error, since the constant would otherwise be truncated silently:
    $ ddd check dupenum.ddd.json  # an enumerator too large for its datatype, and two sharing a value
    dupenum.ddd.json#component.interface[1].definition.conversion: error[init-invalid]: enumerator(s) N_A=200 of enum 'N_t' do not fit into sint8
    dupenum.ddd.json#component.interface[0].definition.conversion: warning[enum-duplicate-value]: enum 'M_t': M_A, M_B all have the value 1
-   1 error, 1 warning
+   dupenum.ddd.json#component.interface[0].definition.name: info[missing-id]: 'M' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   dupenum.ddd.json#component.interface[1].definition.name: info[missing-id]: 'N' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 warning, 2 infos
 
 And two enumerators sharing a value is a warning rather than an error, because it is legal c
 and occasionally intended - an alias for a state that has been renamed - but it makes the a2l

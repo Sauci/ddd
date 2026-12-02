@@ -10279,6 +10279,57 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "text begins with (:data:`_BYTE_ORDER_MARK`)."
         ) in said
 
+    @pytest.mark.parametrize(
+        ("home", "claim"),
+        [
+            (
+                "the look",
+                "Whether ``text`` holds a run of more ascii digits than python converts to an "
+                "integer (:func:`sys.get_int_max_str_digits`): the only text in which "
+                ":func:`_read_whole` can refuse a whole number, so that every other text's whole "
+                "numbers are read by python's own reader, with no call each, where the hook asked "
+                "of every one read a document of a million of them in nearly three times the time.",
+            ),
+            (
+                "the look",
+                "One look at the whole text, as for a lone surrogate "
+                "(:func:`_spells_a_surrogate`): encoded, every byte but an ascii digit read as a "
+                "space (:data:`_DIGITS_AS_ZEROS`), and the run looked for as one string of zeros, "
+                "which a byte of a character beyond ascii, a lone surrogate's among them, always "
+                "breaks.",
+            ),
+            ("the look", "Under no bound there is no run to look for."),
+            (
+                "the hook",
+                "Asked of a text alone where it holds a run of that many digits "
+                "(:func:`_holds_too_many_digits`).",
+            ),
+            (
+                "the loader",
+                "# One more says whether a whole number of it can have more digits than python "
+                "converts, and # only then is each counted by the hook; bytes, which json may "
+                "decode from another encoding, # every time.",
+            ),
+            (
+                "the loader",
+                '"""Every byte as :func:`_holds_too_many_digits` reads it: an ascii digit as '
+                '``0``, and every other byte as a space."""',
+            ),
+        ],
+        ids=["why", "how", "no-bound", "the-hook-asked", "the-reading's-comment", "the-table"],
+    )
+    def test_only_a_text_holding_a_long_run_has_its_whole_numbers_counted(
+        self, home: str, claim: str
+    ) -> None:
+        """6:M3: what the look before the reading says, in its docstring, the hook's, the
+        reading's comment and the table's."""
+        homes = {
+            "the look": loading_module._holds_too_many_digits.__doc__,
+            "the hook": loading_module._read_whole.__doc__,
+            "the loader": inspect.getsource(loading_module),
+        }
+        assert claim in flattened(homes[home] or "")
+
     def test_the_loader_says_it(self) -> None:
         said = flattened(loading_module._parse_json.__doc__ or "")
         for claim in (

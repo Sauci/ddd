@@ -35,6 +35,7 @@ from conftest import (
     value_member,
     write_tree,
 )
+from ddd import loading as loading_module
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
@@ -867,6 +868,79 @@ class TestAWholeNumberOfMoreDigitsThanPythonReads:
         sys.set_int_max_str_digits(0)
         try:
             assert parse_json_text(LONG_WHOLE) == int(LONG_WHOLE)
+        finally:
+            sys.set_int_max_str_digits(bound)
+
+    def test_a_text_holding_no_run_past_the_bound_is_read_with_no_call_a_number(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """6:M3: only a text holding a run of more digits than python converts has its whole
+        numbers counted, a call each; python's own reader reads every other text's, the longest
+        number it converts among them."""
+
+        def asked(literal: str) -> int:
+            raise AssertionError(f"the hook was asked of {literal}")
+
+        monkeypatch.setattr(loading_module, "_read_whole", asked)
+        longest = int("7" * sys.get_int_max_str_digits())
+        text = json.dumps({"init": list(range(1000)), "n": -longest})
+        assert parse_json_text(text) == {"init": list(range(1000)), "n": -longest}
+
+    def test_a_run_past_the_bound_anywhere_has_the_numbers_counted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The look reads the text, not its values: a run in a string is enough, and the numbers
+        beside it are counted, each read as python reads it."""
+        asked: list[str] = []
+        counted = loading_module._read_whole
+
+        def counting(literal: str) -> int:
+            asked.append(literal)
+            return counted(literal)
+
+        monkeypatch.setattr(loading_module, "_read_whole", counting)
+        run = "1" * (sys.get_int_max_str_digits() + 1)
+        assert parse_json_text('{"a": "' + run + '", "b": 12}') == {"a": run, "b": 12}
+        assert asked == ["12"]
+
+    @pytest.mark.parametrize(
+        ("text", "held"),
+        [
+            (lambda bound: "1" * (bound + 1), True),
+            (lambda bound: "[" + "1" * bound + ", " + "2" * bound + "]", False),
+            (lambda bound: "-" + "1" * bound, False),
+            (lambda bound: "1" * bound + chr(0x0661) + "1", False),
+            (lambda bound: '{"' + chr(0xE9) + '": ' + "1" * (bound + 1) + "}", True),
+            (lambda bound: '"' + chr(0xD800) + '"' + "1" * (bound + 1), True),
+        ],
+        ids=[
+            "a-run-one-past",
+            "two-runs-at-the-bound",
+            "a-sign-and-the-bound",
+            "a-digit-that-is-no-ascii-digit",
+            "beside-a-character-that-is-no-ascii",
+            "beside-a-lone-surrogate",
+        ],
+    )
+    def test_the_look_finds_a_run_of_ascii_digits_alone(self, text: Any, held: bool) -> None:
+        """Every character but an ascii digit stands between two runs, one that is no ascii in
+        utf-8 among them, a lone surrogate included."""
+        assert loading_module._holds_too_many_digits(text(sys.get_int_max_str_digits())) is held
+
+    def test_bytes_have_their_whole_numbers_counted_every_time(self) -> None:
+        """Bytes are read as json decodes them, perhaps from an encoding other than utf-8, where a
+        run of digits is no run of bytes: their whole numbers are counted every time, so that a
+        number past the limit is refused in the loader's words, as in a text."""
+        text = "[" + "1" * (sys.get_int_max_str_digits() + 1) + "]"
+        with pytest.raises(ValueError) as refused:
+            parse_json_text(text.encode("utf-16"))  # type: ignore[arg-type]
+        assert str(refused.value) == TOO_MANY_DIGITS
+
+    def test_the_look_finds_nothing_under_no_bound(self) -> None:
+        bound = sys.get_int_max_str_digits()
+        sys.set_int_max_str_digits(0)
+        try:
+            assert not loading_module._holds_too_many_digits(LONG_WHOLE)
         finally:
             sys.set_int_max_str_digits(bound)
 

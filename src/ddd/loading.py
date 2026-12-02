@@ -150,11 +150,39 @@ def _read_whole(literal: str) -> int:
     """A json number with neither a fraction nor an exponent, refused where it has more digits
     than python converts to an integer (:func:`sys.get_int_max_str_digits`): counted here, its
     sign apart as python counts them, before ``int()`` is asked, which refuses such a number with
-    advice to raise the bound. Refused in DDD's sentence (:func:`_too_many_digits`) instead."""
+    advice to raise the bound. Refused in DDD's sentence (:func:`_too_many_digits`) instead.
+    Asked of a text alone where it holds a run of that many digits
+    (:func:`_holds_too_many_digits`)."""
     bound = sys.get_int_max_str_digits()
     if bound and len(literal) - literal.startswith("-") > bound:
         raise _TooManyDigitsError(_too_many_digits())
     return int(literal)
+
+
+_DIGITS_AS_ZEROS: Final = bytes(
+    ord("0") if ord("0") <= byte <= ord("9") else ord(" ") for byte in range(256)
+)
+"""Every byte as :func:`_holds_too_many_digits` reads it: an ascii digit as ``0``, and every
+other byte as a space."""
+
+
+def _holds_too_many_digits(text: str) -> bool:
+    """Whether ``text`` holds a run of more ascii digits than python converts to an integer
+    (:func:`sys.get_int_max_str_digits`): the only text in which :func:`_read_whole` can refuse a
+    whole number, so that every other text's whole numbers are read by python's own reader, with
+    no call each, where the hook asked of every one read a document of a million of them in
+    nearly three times the time.
+
+    One look at the whole text, as for a lone surrogate (:func:`_spells_a_surrogate`): encoded,
+    every byte but an ascii digit read as a space (:data:`_DIGITS_AS_ZEROS`), and the run looked
+    for as one string of zeros, which a byte of a character beyond ascii, a lone surrogate's
+    among them, always breaks. Under no bound there is no run to look for.
+    """
+    bound = sys.get_int_max_str_digits()
+    if not bound:
+        return False
+    zeros = text.encode("utf-8", "surrogatepass").translate(_DIGITS_AS_ZEROS)
+    return b"0" * (bound + 1) in zeros
 
 
 def parse_json_text(text: str) -> Any:
@@ -176,12 +204,16 @@ def parse_json_text(text: str) -> Any:
     # then do the hooks look string by string. Bytes, which json decodes passing a surrogate
     # through, are looked through every time.
     looking = not isinstance(text, str) or _spells_a_surrogate(text)
+    # One more says whether a whole number of it can have more digits than python converts, and
+    # only then is each counted by the hook; bytes, which json may decode from another encoding,
+    # every time.
+    counting = not isinstance(text, str) or _holds_too_many_digits(text)
     try:
         data = json.loads(
             text,
             parse_constant=_reject_constant,
             parse_float=_read_float,
-            parse_int=_read_whole,
+            parse_int=_read_whole if counting else None,
             object_pairs_hook=_read_members if looking else _reject_duplicate_keys,
         )
     except RecursionError:

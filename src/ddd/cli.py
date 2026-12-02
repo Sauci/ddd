@@ -2998,7 +2998,7 @@ def _init_cell(entry: Comparable) -> str:
         return "[...]"
     reading = raw_reading(entry.conversion, init, entry.unit)
     stated = format_number(init)
-    return f"{stated} (= {reading})" if reading is not None else stated
+    return f"{stated} ({reading})" if reading is not None else stated
 
 
 def _display_width(text: str) -> int:

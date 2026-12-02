@@ -2246,6 +2246,28 @@ class TestHover:
         )
         assert describe(dictionary, "State").endswith("init `14`")
 
+    def test_a_reading_past_the_largest_float_is_said_in_words(self, tmp_path: Path) -> None:
+        """1:M4: a ``float64`` in degF holds 1e308, which stated limits let it state, and whose
+        reading is no number: the hover says so in the tool's words, never python's ``inf``."""
+        from ddd.lsp.hover import describe
+
+        dictionary = self.resolved(
+            tmp_path,
+            declare(
+                "output",
+                "Hot",
+                datatype="float64",
+                kind="parameter",
+                unit="degF",
+                conversion={"factor": 1.8, "offset": 32},
+                limits={"min": -40, "max": 300},
+                init=1e308,
+            ),
+        )
+        said = describe(dictionary, "Hot")
+        assert said.endswith("init `1e+308` which reads past the largest float")
+        assert "inf" not in said
+
     def test_an_object_with_no_init_is_not_drawn(self, tmp_path: Path) -> None:
         from ddd.lsp.hover import describe
 

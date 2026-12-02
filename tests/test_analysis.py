@@ -1683,21 +1683,24 @@ class TestAnInitAgainstTheLimitsOfItsObject:
                 {"factor": 1.8, "offset": 32},
                 1e308,
                 {"min": -100, "max": 500},
-                "init value 1e+308 (= inf degF) is outside the limits [-100, 500] of 'X'",
+                "init value 1e+308 (which reads past the largest float) is outside the limits "
+                "[-100, 500] of 'X'",
             ),
             (
                 "float64",
                 {"factor": 1.8, "offset": 32},
                 -1e308,
                 {"min": -100, "max": 500},
-                "init value -1e+308 (= -inf degF) is outside the limits [-100, 500] of 'X'",
+                "init value -1e+308 (which reads below the lowest float) is outside the limits "
+                "[-100, 500] of 'X'",
             ),
             (
                 "float32",
                 {"factor": 1e300},
                 1e10,
                 {"min": 0, "max": 1},
-                "init value 10000000000 (= inf degF) is outside the limits [0, 1] of 'X'",
+                "init value 10000000000 (which reads past the largest float) is outside the "
+                "limits [0, 1] of 'X'",
             ),
         ],
         ids=["float64-1e308", "float64-minus-1e308", "float32-under-1e300"],
@@ -1713,10 +1716,13 @@ class TestAnInitAgainstTheLimitsOfItsObject:
     ) -> None:
         """Stated limits take a pair whose derived limits are infinite (8:M8), so an init whose
         product with the factor runs past the largest float reads as infinity: outside any
-        limits, every one of them finite."""
+        limits, every one of them finite. The reading is said in words, never python's ``inf``
+        (1:M4)."""
         bag = self.initialised(tree, datatype, init, limits, unit="degF", conversion=conversion)
         assert checks(bag) == ["init-outside-limits"], messages(bag)
         assert said in messages(bag), messages(bag)
+        (finding,) = bag
+        assert "inf" not in finding.message
 
     def test_a_reading_past_a_limit_of_zero_is_still_outside_it(self, tree: Path) -> None:
         """The tolerance is the arithmetic's, not a margin: 2 counts of 0.7 less 2.1 read -0.7,

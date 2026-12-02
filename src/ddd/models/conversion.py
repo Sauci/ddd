@@ -524,9 +524,22 @@ def raw_reading(conversion: Conversion, raw: float, unit: str = "") -> str | Non
     A decimal factor has no exact binary float, so 3 raw counts of 0.1 compute as
     0.30000000000000004 - an artifact of the arithmetic, not part of the reading. Twelve
     digits erase it while a genuinely long value still shows itself as approximate.
+
+    It is said with the words that lead to it from the raw value: a number or a name after an
+    ``=``, ``= 40 degC`` or ``= STATE_OK``. A count whose product with the factor runs past the
+    largest float, which a ``float64`` under a factor above 1 holds where limits are stated
+    beside the pair, reads as no number, and is said in words: ``which reads past the largest
+    float``, or ``which reads below the lowest float`` on the other side, where python's ``inf``
+    was. The ``init-outside-limits`` finding, ``ddd list``'s init column and the editor's hover
+    each put it after the raw value as it comes.
     """
     if isinstance(conversion, LinearConversion):
-        return f"{format_number(round_physical(conversion.to_physical(raw)))} {unit}".rstrip()
+        reading = conversion.to_physical(raw)
+        if not isfinite(reading):
+            side = "past the largest" if reading > 0 else "below the lowest"
+            return f"which reads {side} float"
+        return f"= {format_number(round_physical(reading))} {unit}".rstrip()
     if isinstance(conversion, EnumConversion):
-        return next((item.name for item in conversion.enumerators if item.value == raw), None)
+        named = next((item.name for item in conversion.enumerators if item.value == raw), None)
+        return None if named is None else f"= {named}"
     return None

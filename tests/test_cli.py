@@ -1994,6 +1994,34 @@ class TestList:
         assert main(["list", str(tmp_path / "project.ddd.json")]) == EXIT_OK
         assert "3 (= 0.3 V)" in capsys.readouterr().out
 
+    def test_a_reading_past_the_largest_float_is_said_in_words(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """1:M4: a ``float64`` in degF holds 1e308, which stated limits let it state, and whose
+        reading is no number: the cell says so in the tool's words, never python's ``inf``."""
+        degf: dict[str, Any] = {
+            "kind": "parameter",
+            "unit": "degF",
+            "conversion": {"factor": 1.8, "offset": 32},
+            "limits": {"min": -40, "max": 300},
+        }
+        write_tree(
+            tmp_path,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Hot", "float64", init=1e308, **degf),
+                    declare("local", "Cold", "float64", init=-1e308, **degf),
+                ),
+            },
+        )
+        assert main(["list", str(tmp_path / "project.ddd.json")]) == EXIT_OK
+        out = capsys.readouterr().out
+        assert "1e+308 (which reads past the largest float)" in out
+        assert "-1e+308 (which reads below the lowest float)" in out
+        assert "inf" not in out
+
     def test_json_payload_is_byte_identical_to_the_published_shape(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

@@ -15264,6 +15264,25 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "in the two places that weigh one" in tolerance
         assert ":func:`reads_outside` takes the same tolerance of the magnitudes" in tolerance
 
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "It is said with the words that lead to it from the raw value: a number or a name "
+            "after an ``=``, ``= 40 degC`` or ``= STATE_OK``.",
+            "A count whose product with the factor runs past the largest float, which a "
+            "``float64`` under a factor above 1 holds where limits are stated beside the pair, "
+            "reads as no number, and is said in words: ``which reads past the largest float``, "
+            "or ``which reads below the lowest float`` on the other side, where python's ``inf`` "
+            "was.",
+            "The ``init-outside-limits`` finding, ``ddd list``'s init column and the editor's "
+            "hover each put it after the raw value as it comes.",
+        ],
+        ids=["the-words-before-a-reading", "a-reading-past-the-largest-float", "its-three-readers"],
+    )
+    def test_a_reading_past_the_largest_float_is_said_in_words(self, claim: str) -> None:
+        """1:M4: what ``raw_reading`` says of a reading, a number, a name, or one that is none."""
+        assert claim in self.said(conversion_module.raw_reading.__doc__)
+
     def test_the_grid_says_the_analysis_only_warns(self) -> None:
         grid = self.said(object_values_module._acceptable.__doc__)
         assert (

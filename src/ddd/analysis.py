@@ -3080,7 +3080,7 @@ class _Analysis:
 
         def spell(value: float | int | bool) -> str:
             reading = raw_reading(conversion, value, definition.unit)
-            return _as_written(value) if reading is None else f"{_as_written(value)} (= {reading})"
+            return _as_written(value) if reading is None else f"{_as_written(value)} ({reading})"
 
         self._report_init(
             outside,

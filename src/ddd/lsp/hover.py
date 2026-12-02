@@ -547,4 +547,4 @@ def _stated_init(entry: ResolvedObject, raw: float) -> str:
     reading = raw_reading(entry.conversion, raw, entry.unit)
     if reading is None:
         return f"{stated} {entry.unit}".rstrip()
-    return f"{stated} = {reading}"
+    return f"{stated} {reading}"

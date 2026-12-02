@@ -597,6 +597,22 @@ class TestTheReadingOfAnInitAgainstALimit:
         assert reads_outside(degf, -1e308, -100, 500)
         assert reads_outside(LinearConversion(factor=1e300), 1e10, 0, 1)
 
+    def test_a_reading_is_said_with_the_words_that_lead_to_it(self) -> None:
+        """1:M4: ``raw_reading`` says a number or a name after an ``=``, and a reading past the
+        largest float, which no number spells, in words, on either side, never python's ``inf``."""
+        from ddd.models import raw_reading
+
+        degf = LinearConversion(factor=1.8, offset=32)
+        assert raw_reading(degf, 100, "degF") == "= 212 degF"
+        assert raw_reading(degf, 1e308, "degF") == "which reads past the largest float"
+        assert raw_reading(degf, -1e308, "degF") == "which reads below the lowest float"
+        state = EnumConversion.model_validate(
+            {"kind": "enum", "name": "S", "enumerators": {"S_OK": 0, "S_FAULT": 15}}
+        )
+        assert raw_reading(state, 15) == "= S_FAULT"
+        assert raw_reading(state, 14) is None
+        assert raw_reading(IdentityConversion(), 1e308) is None
+
     def test_the_limits_own_magnitude_is_one_of_them(self) -> None:
         """1 count of 1 above 1 reads 2: a limit one and a half tolerances under it is past the
         tolerance of the terms, each 1, and inside that of the limit's own magnitude, about 2."""

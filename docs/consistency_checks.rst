@@ -757,8 +757,10 @@ it is either a smell or a decision somebody should have taken consciously.
        conversion, so part of the declared range is unreachable. An integer datatype under the
        identity is held to its raw ends exactly, and an enum to the span of its enumerators,
        since nothing was computed: a ``uint32`` whose ``max`` is 4294967296 is one count past
-       it. Any other end allows a relative tolerance of 1e-9, so a limit at the edge of a scaled
-       or a floating point range is not refused for rounding.
+       it. Any other end allows a relative tolerance of 1e-11, taken of the largest term of the
+       sum that computed it - the raw end times the factor, or the offset - and of the limit,
+       so a limit at the edge of a scaled or a floating point range is not refused for
+       rounding, a limit of 0 that a raw end and an offset cancel to among them.
    * - ``init-outside-limits``
      - warning
      - an initial value the storage holds reads, through its conversion, outside the limits
@@ -1015,9 +1017,15 @@ registry can be read in one place.
      - the physical limits of an object got tighter, so calibrated data may no longer fit.
        Widening is silent, because every value the baseline allowed still fits; this is the
        grade of calibration data and of a measurement nobody reads. The ends are compared with
-       the relative tolerance of ``limits-out-of-range``: most limits are derived, and a
-       candidate that writes down the ones its datatype implies is not narrowing the unrounded
-       ends an older baseline carries. A project that relaxed ``narrowed-limits`` for a
+       the relative tolerance of ``limits-out-of-range``, 1e-11 of the larger end or of the
+       largest term of the sums that computed either - a raw end times the factor, or the
+       offset: most limits are derived, and a candidate that writes down the ones its
+       datatype implies is not narrowing the unrounded ends an older baseline carries, nor
+       is one writing the round number an end a sum cancels near stands for, ``0.001`` for
+       ``0.0010000000002037268``, nor is an end this version keeps whole narrowing the
+       twelve digit decimal nearest it that an older baseline carries. A ``uint32`` whose
+       ``max`` goes from 4294967295 to 4294967291 is ``narrowed-limits``. A project that
+       relaxed ``narrowed-limits`` for a
        measurement a component reads relaxes ``narrowed-read-limits`` and ``widened-limits``
        instead.
    * - ``widened-limits``

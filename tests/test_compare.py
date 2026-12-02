@@ -1696,6 +1696,161 @@ class TestDerivedLimitsCarryTheAnalysisTolerance:
         assert "narrowed-limits" in report
         assert "cannot replace" in report
 
+    def writing(
+        self,
+        tree: Path,
+        name: str,
+        datatype: str,
+        conversion: dict[str, float],
+        *,
+        read: bool,
+        limits: dict[str, float] | None = None,
+    ) -> DataDictionary:
+        """A project whose ``T`` is a ``datatype`` under ``conversion``, stating ``limits`` where
+        given and deriving them otherwise: a parameter, or a measurement ``B`` reads."""
+        scaled: dict[str, Any] = {"conversion": conversion}
+        stated = {} if limits is None else {"limits": limits}
+        if read:
+            producer = declare("output", "T", datatype, **scaled, **stated)
+            files = {
+                f"{name}.ddd.json": project("P", f"{name}-a.ddd.json", f"{name}-b.ddd.json"),
+                f"{name}-a.ddd.json": component("A", producer),
+                f"{name}-b.ddd.json": component("B", declare("input", "T", datatype, **scaled)),
+            }
+        else:
+            parameter = declare("local", "T", datatype, kind="parameter", **scaled, **stated)
+            files = {
+                f"{name}.ddd.json": project("P", f"{name}-a.ddd.json"),
+                f"{name}-a.ddd.json": component("A", parameter),
+            }
+        write_tree(tree, files)
+        return resolve(tree, f"{name}.ddd.json")
+
+    @pytest.mark.parametrize(
+        ("factor", "read", "end", "nearest"),
+        [
+            pytest.param(2.0**-12, False, 1048575.9997558594, 1048575.99976, id="nearest-above"),
+            pytest.param(2.0**-15, True, 131071.99996948242, 131071.999969, id="nearest-below"),
+        ],
+    )
+    def test_an_end_kept_whole_compares_clean_against_the_nearest_an_archive_holds(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        factor: float,
+        read: bool,
+        end: float,
+        nearest: float,
+    ) -> None:
+        """7:M8 and decision 8.3. An end whose digits run past twelve is kept whole, and a
+        dictionary archived before held it rounded to the nearest twelve digit decimal. Above the
+        end, the archive's range is the wider, and the parameter derived now narrows it by 3.9e-12
+        of it; below, the measurement ``B`` reads is widened by 3.7e-12. A tolerance of 1e-12 took
+        either for a change; rounded outward rather than kept whole, an end moves one unit in its
+        twelfth digit at most, which 1e-11 spans."""
+        old = self.writing(tree, "old", "uint32", {"factor": factor}, read=read)
+        assert old.by_name["T"].limits == Limits(min=0, max=end), "kept whole where derived"
+        baseline = self.archived(tree, old, min=0, max=nearest)
+        self.writing(tree, "new", "uint32", {"factor": factor}, read=read)
+        code, report = self.against(tree, capsys, baseline)
+        assert code == EXIT_OK, report
+        assert "limits" not in report, report
+        assert "can replace" in report
+
+    TOP: ClassVar[tuple[dict[str, float], dict[str, float], dict[str, float]]] = (
+        {"factor": 0.1, "offset": -6553.499},
+        {"min": -6553.499, "max": 0.0010000000002037268},
+        {"min": -6553.499, "max": 0.001},
+    )
+    """A ``uint16`` whose top count cancels near 0.001: the conversion, the range it derives and
+    the round one it means."""
+
+    BOTTOM: ClassVar[tuple[dict[str, float], dict[str, float], dict[str, float]]] = (
+        {"factor": -0.1, "offset": 6553.499},
+        {"min": -0.0010000000002037268, "max": 6553.499},
+        {"min": -0.001, "max": 6553.499},
+    )
+    """The same under a negative factor, which takes the cancelling count to the bottom."""
+
+    @pytest.mark.parametrize(
+        ("end", "the_baseline_states_it", "read"),
+        [
+            pytest.param(TOP, False, False, id="the-top-stated-on-a-parameter"),
+            pytest.param(TOP, False, True, id="the-top-stated-on-a-measurement-read"),
+            pytest.param(TOP, True, True, id="the-top-left-out-on-a-measurement-read"),
+            pytest.param(BOTTOM, False, False, id="the-bottom-stated-on-a-parameter"),
+            pytest.param(BOTTOM, True, True, id="the-bottom-left-out-on-a-measurement-read"),
+        ],
+    )
+    def test_the_round_number_an_end_a_sum_cancels_near_stands_for_is_that_end(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        end: tuple[dict[str, float], dict[str, float], dict[str, float]],
+        the_baseline_states_it: bool,
+        read: bool,
+    ) -> None:
+        """7:M8. A ``uint16`` under factor 0.1 and offset -6553.499 computes a top of
+        0.0010000000002037268, 2e-10 of it over the 0.001 the conversion means: the tail of terms
+        near 6553.5. Weighed on the two ends alone, 1e-11 took a candidate stating 0.001 for a
+        narrowing, "cannot replace" under ``--strict``, and a candidate leaving it out, against a
+        baseline stating it, for a widening of a measurement somebody reads. The tolerance is
+        taken of the largest term of the sums that computed either end as well, as
+        ``limits-out-of-range`` takes it: at the top, and at the bottom a negative factor takes
+        the same count to."""
+        conversion, derived, stated = end
+        old = self.writing(
+            tree,
+            "old",
+            "uint16",
+            conversion,
+            read=read,
+            limits=stated if the_baseline_states_it else None,
+        )
+        new = self.writing(
+            tree,
+            "new",
+            "uint16",
+            conversion,
+            read=read,
+            limits=None if the_baseline_states_it else stated,
+        )
+        held = new if the_baseline_states_it else old
+        assert held.by_name["T"].limits == Limits(**derived), "derived, and kept whole"
+        code, report = ruling(tree, capsys, "--strict")
+        assert code == EXIT_OK, report
+        assert "limits" not in report, report
+        assert "can replace" in report
+
+    @pytest.mark.parametrize(
+        ("datatype", "stated", "narrowed"),
+        [
+            pytest.param("uint32", None, 4294967291, id="a-uint32-top-lowered-by-4"),
+            pytest.param("float64", 1000000, 999999.9995, id="a-float64-lowered-by-5e-4"),
+            pytest.param(
+                "uint64", None, 18446744073709551615 - 13700000000, id="a-uint64-top-by-1.37e10"
+            ),
+        ],
+    )
+    def test_a_narrowing_stated_on_purpose_is_narrowed_limits(
+        self,
+        tree: Path,
+        capsys: pytest.CaptureFixture[str],
+        datatype: str,
+        stated: float | None,
+        narrowed: float,
+    ) -> None:
+        """7:M8. 9.3e-10, 5e-10 and 7.4e-10 of the limit, each of which the 1e-9 the tolerance was
+        took for the arithmetic: ``compare --strict`` said the candidate could replace."""
+        was = {} if stated is None else {"limits": {"min": 0, "max": stated}}
+        one_component(tree, "old", declare("local", "X", datatype, kind="parameter", **was))
+        now = {"min": 0, "max": narrowed}
+        one_component(tree, "new", declare("local", "X", datatype, kind="parameter", limits=now))
+        code, report = ruling(tree, capsys, "--strict")
+        assert code == EXIT_FINDINGS, report
+        assert "error[narrowed-limits]: 'X': limits tightened from [0, " in report
+        assert "cannot replace" in report
+
 
 class TestAnInitComparesAsBytes:
     """An init is compared as the storage it produces, not as the way it was spelled.

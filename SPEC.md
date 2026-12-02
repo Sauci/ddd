@@ -1797,8 +1797,11 @@ Warnings:
   datatype under the identity, and an end of an enum's span, an enumerator's value, computed
   nothing and are compared exactly, so a `uint32` whose `max` is 4294967296 is one count past
   its storage, and an enum of 0 .. 3 a `max` of 3.000000001 past its span. Any other end
-  allows a relative tolerance of 1e-9, so a limit spelled exactly at the edge of a floating
-  point range is not refused for rounding.
+  allows a relative tolerance of 1e-11, taken of the largest term of the sum that computed
+  it - the raw end times the factor, or the offset - and of the limit, so a limit spelled
+  exactly at the edge of a floating point range is not refused for rounding, nor a limit of
+  0 that a raw end and an offset cancel to: a `sint8` under factor `0.7` and offset
+  `-88.9` computes a top of `-1.4e-14`, and a `max` of 0 is on it.
 - `init-outside-limits`: an initial value the storage holds reads, through its conversion,
   outside the limits the object resolves to: those its declaration states, those another
   declaration of the object states, or those of the scalar type it names
@@ -2218,11 +2221,21 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   they part named beside them. An object stating no `init` stores zeros, so adding `0`, `[0, 0]`
   or `""` to one that had none moves no byte and is no change, in either direction.
 - `narrowed-limits`: the physical limits got tighter, so calibrated data may no longer
-  fit; it is the grade of calibration data and of a measurement nobody reads. The two ends are compared with the relative tolerance of `limits-out-of-range`
-  ([section 4](#4-consistency-checks)), because most limits are derived and a derived end
-  is the product of a float: a candidate that writes down the limits its datatype and
-  conversion imply is not narrowing the range of a baseline archived before those ends
-  were rounded ([section 3.3](#33-data-object-definition)).
+  fit; it is the grade of calibration data and of a measurement nobody reads. The two ends
+  are compared with the relative tolerance of `limits-out-of-range`
+  ([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the largest term of
+  the sums that computed either - a raw end times the factor, or the offset - because most
+  limits are derived and a derived end is the product of a float: a candidate that writes
+  down the limits its datatype and conversion imply is not narrowing the range of a
+  baseline archived before those ends were rounded, nor is one stating the round number
+  an end a sum cancels near stands for, `0.001` where a `uint16` under factor `0.1` and
+  offset `-6553.499` computes `0.0010000000002037268`; and an end whose digits run past
+  twelve, which this version keeps whole, is not narrowing the twelve digit decimal
+  nearest it that a baseline archived before carries
+  ([section 3.3](#33-data-object-definition)). The tolerance spans the most an end
+  rounded outward at twelve digits moves from the nearest, one unit in its twelfth digit.
+  A `uint32` whose `max` goes from 4294967295 to 4294967291 is `narrowed-limits`, as is a
+  `float64` whose `max` goes from 1000000 to 999999.9995.
 - `widened-limits`: the physical limits of a measurement somebody reads, or of an output measurement of a component read alone, got wider, so a reader sized for the range of the baseline may
   meet a value it was not written for. The
   ends are weighed as `narrowed-limits` weighs them.

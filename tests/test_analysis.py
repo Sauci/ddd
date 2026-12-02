@@ -864,8 +864,8 @@ class TestValueChecks:
 class TestTheRawEndsOfAnIntegerAreExact:
     """18:M5. Under the identity an integer datatype's derived ends are its raw ends, which
     nothing computed and nothing rounded, so a stated limit is held to them exactly: the relative
-    tolerance a computed end is weighed with is four counts wide at the top of a ``uint32`` and
-    billions wide at the top of a ``sint64``, and the a2l wrote such a limit as it was stated."""
+    tolerance a computed end is weighed with is 1.8e8 counts wide at the top of a ``uint64``,
+    and the a2l wrote such a limit as it was stated."""
 
     @staticmethod
     def stated(tree: Path, datatype: str, limits: dict[str, Any]) -> DiagnosticBag:
@@ -1068,6 +1068,71 @@ class TestTheRawEndsOfAnIntegerAreExact:
             ),
         )
         assert checks(bag) == []
+
+
+class TestADerivedEndIsWeighedOnTheTermsThatComputedIt:
+    """Carried with 7:M8 from 1:M4. A derived end that a raw end and an offset cancel to is weighed
+    with the tolerance taken of the larger of the two, as an init's reading is: ``sint8`` under
+    factor 0.7 and offset -88.9 computes a top of ``-1.4210854715202004e-14``, the tail of terms
+    near 88.9, and a tolerance taken of the end alone refused a ``max`` of 0, at 1e-9 as at
+    1e-11."""
+
+    CANCELLING: ClassVar[dict[str, float]] = {"factor": 0.7, "offset": -88.9}
+    SWAPPED: ClassVar[dict[str, float]] = {"factor": -0.7, "offset": 88.9}
+    """A negative factor swaps the ends: the bottom is 127 counts of -0.7 and 88.9, 1.4e-14."""
+
+    @staticmethod
+    def stated(tree: Path, conversion: dict[str, float], limits: dict[str, float]) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", "sint8", conversion=conversion, limits=limits)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        return bag
+
+    def test_a_limit_of_zero_the_top_cancels_to_is_on_the_range(self, tree: Path) -> None:
+        bag = self.stated(tree, self.CANCELLING, {"min": -178.5, "max": 0})
+        assert checks(bag) == [], messages(bag)
+
+    def test_a_limit_of_zero_the_bottom_cancels_to_is_on_the_range(self, tree: Path) -> None:
+        bag = self.stated(tree, self.SWAPPED, {"min": 0, "max": 178.5})
+        assert checks(bag) == [], messages(bag)
+
+    def test_a_limit_past_the_tail_is_out_of_range(self, tree: Path) -> None:
+        """1e-9 past either end is more than 1e-11 of 88.9, and is reported."""
+        bag = self.stated(tree, self.CANCELLING, {"min": -178.5, "max": 1e-9})
+        assert checks(bag) == ["limits-out-of-range"]
+        assert (
+            "limits [-178.5, 1e-09] exceed the range [-178.5, -1.4210854715202004e-14] that sint8 "
+            "can represent with this conversion" in messages(bag)
+        ), messages(bag)
+        bag = self.stated(tree, self.SWAPPED, {"min": -1e-9, "max": 178.5})
+        assert checks(bag) == ["limits-out-of-range"]
+        assert "exceed the range [1.4210854715202004e-14, 178.5]" in messages(bag), messages(bag)
+
+    def test_a_scalar_type_and_a_member_weigh_it_alike(self, tree: Path) -> None:
+        on_it = {"min": -178.5, "max": 0}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type("Cancel_t", "sint8", conversion=self.CANCELLING, limits=on_it),
+                    struct_type(
+                        "S_t",
+                        value_member("x", "sint8", conversion=self.CANCELLING, limits=on_it),
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", typename="Cancel_t"),
+                    declare("local", "S", typename="S_t"),
+                ),
+            },
+        )
+        assert checks(bag) == [], messages(bag)
 
 
 class TestATruthValueAndANumberAreTwoSpellings:

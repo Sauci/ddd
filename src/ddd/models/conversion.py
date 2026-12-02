@@ -367,14 +367,21 @@ def round_physical(value: float) -> float:
     return float(f"{value:.{SIGNIFICANT_DIGITS}g}")
 
 
-RELATIVE_TOLERANCE: Final = 1e-9
-"""How close two physical values have to be before the difference is the arithmetic's.
+RELATIVE_TOLERANCE: Final = 10.0 ** (1 - SIGNIFICANT_DIGITS)
+"""How close two physical values have to be before the difference is the arithmetic's: 1e-11 of
+the larger, which one unit in its twelfth significant digit never exceeds.
 
-Wide enough to absorb the rounding above and the float a decimal literal parses to, narrow
-enough that a limit anybody stated on purpose is still a different number."""
+The bound of rounding a derived end outward at :data:`SIGNIFICANT_DIGITS` digits (decision 8.3):
+an end so rounded and the same end rounded to the nearest, as a dictionary archived before that
+rounding holds it, are one unit of that digit apart at most, so such a baseline still compares
+clean. An end kept whole where its digits run past twelve is half a unit from the nearest at most
+(:func:`_derived_end`), and the tail of the arithmetic and the float a decimal literal parses to
+are far less. Narrow enough that a limit narrowed by 9.3e-10 of it, a ``uint32``'s top of
+4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000 lowered to 999999.9995,
+is a different number, which neither was at the 1e-9 this was."""
 
 
-def is_below(value: float, limit: float) -> bool:
+def is_below(value: float, limit: float, *, scale: float = 0.0) -> bool:
     """Whether ``value`` is under ``limit`` by more than the arithmetic could account for.
 
     The one tolerance the tool weighs a derived limit with, in the two places that weigh one:
@@ -389,53 +396,69 @@ def is_below(value: float, limit: float) -> bool:
     did an enumeration's span, and the analysis holds a limit to them exactly.
     :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's
     reading, which a sum that cancels needs.
+
+    ``scale`` is the largest term of the sum that computed one of the two numbers
+    (:func:`largest_term`), which the tolerance is taken of as well as of the two: a sum that
+    cancels keeps the rounding of its terms, which a tolerance taken of the sum, near zero,
+    absorbs none of. ``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an
+    init reading's, and a comparison of two deliveries the larger of the two ends' it weighs.
     """
-    return value < limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
+    return value < limit and not isclose(
+        value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=RELATIVE_TOLERANCE * scale
+    )
 
 
-def is_above(value: float, limit: float) -> bool:
-    """Whether ``value`` is over ``limit`` by more than the arithmetic could account for."""
-    return value > limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
+def is_above(value: float, limit: float, *, scale: float = 0.0) -> bool:
+    """Whether ``value`` is over ``limit`` by more than the arithmetic could account for, the
+    tolerance taken of ``scale`` as well, as :func:`is_below` takes it."""
+    return value > limit and not isclose(
+        value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=RELATIVE_TOLERANCE * scale
+    )
+
+
+def largest_term(conversion: Conversion, value: float) -> float:
+    """The magnitude of the largest term of the sum ``conversion`` computes ``value`` as: under a
+    linear conversion the count times the factor, which is ``value`` less the offset, or the
+    offset; under any other, which sums nothing, ``value`` itself.
+
+    What a tolerance taken of ``value`` alone misses where the sum cancels (:func:`is_below`):
+    ``sint8`` under factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, the
+    tail of terms near 88.9, and 3 counts under factor 0.7 and offset -2.1 read
+    ``-4.440892098500626e-16``. Taken of the largest term, the tolerance stays under one raw step,
+    the factor, while the count and the offset over the factor stay under 1e11 in magnitude, and
+    spans a whole step past that.
+    """
+    if isinstance(conversion, LinearConversion):
+        return max(abs(value - conversion.offset), abs(conversion.offset))
+    return abs(value)
 
 
 def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -> bool:
     """Whether the reading of the raw value ``raw`` lies outside ``low .. high`` by more than the
     arithmetic that produced it could account for: what ``init-outside-limits`` asks of an init.
 
-    Weighed with :data:`RELATIVE_TOLERANCE`, as :func:`is_below` and :func:`is_above` weigh a
-    derived limit, but taken of the magnitudes that produce the reading - the count times the
-    factor, the offset - and of the limit, not of the reading alone. A reading that cancels is
-    why: 3 counts of 0.7 less 2.1 compute ``-4.440892098500626e-16``, the tail of terms near 2.1,
-    and a tolerance taken of a sum near zero absorbs none of it, so a reading exactly on a limit
-    of 0 was reported for rounding. A reading that is a whole number - an integer's count under
-    the identity or an enumeration, which nothing computed - is compared exactly, as
-    ``limits-out-of-range`` compares a whole end; a value the identity reads as written is
-    weighed on its own magnitude and the limit's, nothing larger being in play.
+    Weighed by :func:`is_below` and :func:`is_above`, with :data:`RELATIVE_TOLERANCE` taken of
+    the magnitudes that produce the reading - the count times the factor, the offset - and of the
+    limit, not of the reading alone (:func:`largest_term`), as ``limits-out-of-range`` weighs a
+    derived end. A reading that cancels is why: 3 counts of 0.7 less 2.1 compute
+    ``-4.440892098500626e-16``, the tail of terms near 2.1, and a tolerance taken of a sum near
+    zero absorbs none of it, so a reading exactly on a limit of 0 was reported for rounding. A
+    reading that is a whole number - an integer's count under the identity or an enumeration,
+    which nothing computed - is compared exactly, as ``limits-out-of-range`` compares a whole
+    end; a value the identity reads as written is weighed on its own magnitude and the limit's,
+    nothing larger being in play.
 
     A reading that is not finite is outside, every limit being finite: a count whose product
     with the factor runs past the largest float reads as infinity, which a conversion with
     derived limits that are not finite comes to once limits are stated beside it
-    (:func:`derived_range_is_finite`). Its distance to a limit and the tolerance taken of the
-    product would both be infinite, neither exceeding the other, and the comparison alone would
-    call the reading inside.
+    (:func:`derived_range_is_finite`). No infinity is close to a finite number, however wide the
+    tolerance taken of the product, which is infinite as well (:func:`math.isclose`).
     """
-    magnitudes: tuple[float, ...]
-    if isinstance(conversion, LinearConversion):
-        product = raw * conversion.factor
-        reading = product + conversion.offset
-        magnitudes = (abs(product), abs(conversion.offset))
-    else:
-        reading = conversion.to_physical(raw)
-        if isinstance(reading, int):
-            return reading < low or reading > high
-        magnitudes = (abs(reading),)
-    if not isfinite(reading):
-        return True
-
-    def beyond(limit: float) -> bool:
-        return abs(reading - limit) > RELATIVE_TOLERANCE * max(*magnitudes, abs(limit))
-
-    return (reading < low and beyond(low)) or (reading > high and beyond(high))
+    reading = conversion.to_physical(raw)
+    if isinstance(reading, int):
+        return reading < low or reading > high
+    scale = largest_term(conversion, reading)
+    return is_below(reading, low, scale=scale) or is_above(reading, high, scale=scale)
 
 
 TAIL_ULPS: Final = 4

@@ -450,8 +450,10 @@ the fewest digits that read back as it: ``uint64`` under ``factor 1`` gives
 digits would state a number short of the top count. Under the identity the ends are the raw
 ends, so a ``float32`` stops at ``FLT_MAX``, ``3.4028234663852886e+38``. The end is what
 reaches the a2l and the dumped dictionary. Limits **stated** by hand are never rounded; they
-are compared against the derived range with a relative tolerance of 1e-9, so a limit copied
-out of an a2l an earlier version wrote is not reported as off the range. The raw ends of an
+are compared against the derived range with a relative tolerance of 1e-11, taken of the
+largest term of the sum that derived the end - the raw end times the factor, or the offset -
+and of the limit, so a limit copied out of an a2l an earlier version wrote is not reported as
+off the range, nor a limit of 0 that a raw end and an offset cancel to. The raw ends of an
 integer datatype under the identity are the exception, and so are the ends of an enum's span,
 its least and greatest enumerator: nothing was computed, so a limit is held to them exactly,
 and a ``uint32`` stating a ``max`` of 4294967296 is ``limits-out-of-range``.

@@ -39,6 +39,7 @@ from pydantic import BaseModel, ValidationError
 
 from conftest import DEMO
 from ddd import __version__
+from ddd import compare as compare_module
 from ddd import diagnostics as diagnostics_module
 from ddd import file_names as file_names_module
 from ddd import loading as loading_module
@@ -96,12 +97,15 @@ from ddd.models import (
 from ddd.models import common as common_module
 from ddd.models import component as component_module
 from ddd.models import constants as constants_module
+from ddd.models import conversion as conversion_module
 from ddd.models import objects as objects_module
 from ddd.models import refusals as refusals_module
 from ddd.models import reserved as reserved_module
 from ddd.models.conversion import (
+    RELATIVE_TOLERANCE,
     derived_range_is_finite,
     infinite_limits_message,
+    is_above,
     is_below,
     reads_outside,
 )
@@ -14771,7 +14775,7 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         assert "computed nothing and are compared exactly" in entry
         assert "an enum of 0 .. 3 a `max` of 3.000000001 past its span" in entry
         assert "is one count past its storage" in entry
-        assert "Any other end allows a relative tolerance of 1e-9" in entry
+        assert "Any other end allows a relative tolerance of 1e-11" in entry
 
     def test_the_reference_row_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
         row = CONSISTENCY_CHECKS.split("* - ``limits-out-of-range``")[1].split("\n   * - ")[0]
@@ -14779,7 +14783,7 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         assert "is held to its raw ends exactly, and an enum to the span of its" in said
         assert "since nothing was computed" in said
         assert "is one count past it" in said
-        assert "Any other end allows a relative tolerance of 1e-9" in said
+        assert "Any other end allows a relative tolerance of 1e-11" in said
 
     def test_spec_3_takes_the_pair_where_limits_are_stated_beside_it(self) -> None:
         paragraph = self.said(
@@ -14845,6 +14849,150 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         tolerance = self.said(is_below.__doc__)
         assert "from disagreeing about which computed values are equal" in tolerance
         assert "computed nothing, and nor did an enumeration's span, and the analysis" in tolerance
+
+
+class TestEveryHomeOfTheNarrowedToleranceSaysIt:
+    """7:M8, and the derived end carried with it from 1:M4, pinned by claim in each home: the
+    tolerance is 1e-11, the bound of rounding a derived end outward at twelve digits, which the
+    three narrowings of 7:M8 exceed, and a derived end is weighed on the largest term of the sum
+    that computed it."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Any other end allows a relative tolerance of 1e-11, taken of the largest term of the "
+            "sum that computed it - the raw end times the factor, or the offset - and of the "
+            "limit, so a limit spelled exactly at the edge of a floating point range is not "
+            "refused for rounding, nor a limit of 0 that a raw end and an offset cancel to: a "
+            "`sint8` under "
+            "factor `0.7` and offset `-88.9` computes a top of `-1.4e-14`, and a `max` of 0 is on "
+            "it.",
+            "The two ends are compared with the relative tolerance of `limits-out-of-range` "
+            "([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the largest term "
+            "of the sums that computed either - a raw end times the factor, or the offset - "
+            "because most limits are derived",
+            "nor is one stating the round number an end a sum cancels near stands for, `0.001` "
+            "where a `uint16` under factor `0.1` and offset `-6553.499` computes "
+            "`0.0010000000002037268`;",
+            "and an end whose digits run past twelve, which this version keeps whole, is not "
+            "narrowing the twelve digit decimal nearest it that a baseline archived before carries "
+            "([section 3.3](#33-data-object-definition)).",
+            "The tolerance spans the most an end rounded outward at twelve digits moves from the "
+            "nearest, one unit in its twelfth digit. A `uint32` whose `max` goes from 4294967295 "
+            "to 4294967291 is `narrowed-limits`, as is a `float64` whose `max` goes from 1000000 "
+            "to 999999.9995.",
+        ),
+        "docs/consistency_checks.rst": (
+            "Any other end allows a relative tolerance of 1e-11, taken of the largest term of the "
+            "sum that computed it - the raw end times the factor, or the offset - and of the "
+            "limit, so a limit at the edge of a scaled or a floating point range is not refused "
+            "for rounding, a limit of 0 that a raw end and an offset cancel to among them.",
+            "The ends are compared with the relative tolerance of ``limits-out-of-range``, 1e-11 "
+            "of the larger end or of the largest term of the sums that computed either - a raw end "
+            "times the factor, or the offset:",
+            "nor is one writing the round number an end a sum cancels near stands for, ``0.001`` "
+            "for ``0.0010000000002037268``,",
+            "nor is an end this version keeps whole narrowing the twelve digit decimal nearest it "
+            "that an older baseline carries. A ``uint32`` whose ``max`` goes from 4294967295 to "
+            "4294967291 is ``narrowed-limits``.",
+        ),
+        "docs/file_formats/conversions.rst": (
+            "are compared against the derived range with a relative tolerance of 1e-11, taken of "
+            "the largest term of the sum that derived the end - the raw end times the factor, or "
+            "the offset - and of the limit, so a limit copied out of an a2l an earlier version "
+            "wrote is not reported as off the range, nor a limit of 0 that a raw end and an offset "
+            "cancel to.",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    def test_the_published_tolerance_is_the_one_the_code_weighs_with(self) -> None:
+        """A changed constant reaches every page that states it, or this fails."""
+        tolerance = f"{RELATIVE_TOLERANCE:g}"
+        for text in (SPEC, CONSISTENCY_CHECKS, PAGES["docs/file_formats/conversions.rst"]):
+            assert f"a relative tolerance of {tolerance}," in flattened(text)
+        for text in (SPEC, CONSISTENCY_CHECKS):
+            assert f"{tolerance} of the larger" in flattened(text)
+
+    def test_the_conversions_say_it(self) -> None:
+        source = flattened(Path(inspect.getsourcefile(is_below) or "").read_text(encoding="utf-8"))
+        for claim in (
+            "How close two physical values have to be before the difference is the arithmetic's: "
+            f"{RELATIVE_TOLERANCE:g} of the larger, which one unit in its twelfth significant "
+            "digit never exceeds.",
+            "The bound of rounding a derived end outward at :data:`SIGNIFICANT_DIGITS` digits "
+            "(decision 8.3): an end so rounded and the same end rounded to the nearest, as a "
+            "dictionary archived before that rounding holds it, are one unit of that digit apart "
+            "at most, so such a baseline still compares clean.",
+            "An end kept whole where its digits run past twelve is half a unit from the nearest at "
+            "most (:func:`_derived_end`), and the tail of the arithmetic and the float a decimal "
+            "literal parses to are far less.",
+            "Narrow enough that a limit narrowed by 9.3e-10 of it, a ``uint32``'s top of "
+            "4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000 lowered to "
+            "999999.9995, is a different number, which neither was at the 1e-9 this was.",
+        ):
+            assert claim in source, claim
+        below = flattened(is_below.__doc__ or "")
+        for claim in (
+            "``scale`` is the largest term of the sum that computed one of the two numbers "
+            "(:func:`largest_term`), which the tolerance is taken of as well as of the two: a sum "
+            "that cancels keeps the rounding of its terms, which a tolerance taken of the sum, "
+            "near zero, absorbs none of.",
+            "``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an init "
+            "reading's, and a comparison of two deliveries the larger of the two ends' it weighs.",
+        ):
+            assert claim in below, claim
+        assert "the tolerance taken of ``scale`` as well, as :func:`is_below` takes it." in (
+            flattened(is_above.__doc__ or "")
+        )
+        term = flattened(conversion_module.largest_term.__doc__ or "")
+        for claim in (
+            "The magnitude of the largest term of the sum ``conversion`` computes ``value`` as: "
+            "under a linear conversion the count times the factor, which is ``value`` less the "
+            "offset, or the offset; under any other, which sums nothing, ``value`` itself.",
+            "What a tolerance taken of ``value`` alone misses where the sum cancels "
+            "(:func:`is_below`): ``sint8`` under factor 0.7 and offset -88.9 derives a top of "
+            "``-1.4210854715202004e-14``, the tail of terms near 88.9, and 3 counts under factor "
+            "0.7 and offset -2.1 read ``-4.440892098500626e-16``.",
+            "Taken of the largest term, the tolerance stays under one raw step, the factor, while "
+            "the count and the offset over the factor stay under 1e11 in magnitude, and spans a "
+            "whole step past that.",
+        ):
+            assert claim in term, claim
+        assert (
+            "Weighed by :func:`is_below` and :func:`is_above`, with :data:`RELATIVE_TOLERANCE` "
+            "taken of the magnitudes that produce the reading - the count times the factor, the "
+            "offset - and of the limit, not of the reading alone (:func:`largest_term`), as "
+            "``limits-out-of-range`` weighs a derived end."
+        ) in flattened(reads_outside.__doc__ or "")
+
+    def test_the_comparison_says_it(self) -> None:
+        """The comment above the two weighings, its markers read away."""
+        source = Path(inspect.getsourcefile(compare_module) or "").read_text(encoding="utf-8")
+        said = flattened(re.sub(r"^\s*# ?", "", source, flags=re.MULTILINE))
+        assert (
+            "Taken, as the analysis takes it, of the largest term of the sums that computed either "
+            "end as well: a ``uint16`` under factor 0.1 and offset -6553.499 computes a top of "
+            "0.0010000000002037268, and a candidate stating the 0.001 that conversion means is not "
+            "narrowing it."
+        ) in said
+
+    def test_the_analysis_says_it(self) -> None:
+        fit = flattened(_Analysis._check_limits_fit.__doc__ or "")
+        for claim in (
+            "so a limit is held to it exactly: a relative tolerance is 1.8e8 counts wide at the "
+            "top of a ``uint64``.",
+            "Only an end the conversion computed went through a float, and is weighed with the "
+            "tolerance the arithmetic needs, taken of the largest term of the sum that computed it "
+            "as well (:func:`~ddd.models.largest_term`), as an init's reading is: ``sint8`` under "
+            "factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, and a "
+            "``max`` of 0 is on it.",
+        ):
+            assert claim in fit, claim
 
 
 class TestEveryHomeOfTheInitRulesSaysThem:
@@ -15026,7 +15174,10 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "weighed on its own magnitude and the limit's" in reading
         assert "A reading that is not finite is outside, every limit being finite" in reading
         assert "a count whose product with the factor runs past the largest float" in reading
-        assert "would both be infinite, neither exceeding the other" in reading
+        assert (
+            "No infinity is close to a finite number, however wide the tolerance taken of the "
+            "product, which is infinite as well (:func:`math.isclose`)."
+        ) in reading
         tolerance = self.said(is_below.__doc__)
         assert "in the two places that weigh one" in tolerance
         assert ":func:`reads_outside` takes the same tolerance of the magnitudes" in tolerance

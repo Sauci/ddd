@@ -487,6 +487,46 @@ class TestLimits:
             assert not is_above(old, high)
             assert not is_below(old, high)
 
+    def test_the_tolerance_is_one_part_in_1e11(self) -> None:
+        """7:M8. One unit in the twelfth significant digit of a number starting with 1, and never
+        less than a unit of any other: 9e-6 under 1e6 is the same number, 1.1e-5 under it is not,
+        where 1e-9 took up to 1e-3 for the arithmetic. At the top of a ``uint64`` it spans 1.8e8
+        counts, which is why ``limits-out-of-range`` holds a limit to an integer's raw end
+        exactly."""
+        assert not is_below(1e6 - 0.9e-5, 1e6)
+        assert is_below(1e6 - 1.1e-5, 1e6)
+        top = 18446744073709551615
+        assert not is_below(top - 10**8, top)
+        assert is_below(top - 2 * 10**8, top)
+
+    @pytest.mark.parametrize(
+        ("conversion", "value", "spanned"),
+        [
+            pytest.param(LinearConversion(factor=1e-3, offset=1e7), 0.0, False, id="offset-1e10"),
+            pytest.param(LinearConversion(factor=1e-3, offset=1e9), 0.0, True, id="offset-1e12"),
+            pytest.param(LinearConversion(factor=1.0), 5e10, False, id="count-5e10"),
+            pytest.param(LinearConversion(factor=1.0), 2e11, True, id="count-2e11"),
+        ],
+    )
+    def test_the_largest_term_spans_a_whole_step_only_past_1e11_of_them(
+        self, conversion: LinearConversion, value: float, spanned: bool
+    ) -> None:
+        """A step under a value is a narrowing while the count and the offset over the factor
+        stay under 1e11 in magnitude, and the tolerance spans it past that."""
+        step = conversion.factor
+        scale = conversion_module.largest_term(conversion, value)
+        assert is_below(value - step, value, scale=scale) is not spanned
+
+    def test_the_largest_term_is_what_the_sum_was_computed_of(self) -> None:
+        """The count times the factor - the value less the offset - or the offset, of a linear
+        conversion; the value itself of any other."""
+        terms = conversion_module.largest_term
+        top = 127 * 0.7 - 88.9
+        assert top == -1.4210854715202004e-14
+        assert terms(LinearConversion(factor=0.7, offset=-88.9), top) == 88.9
+        assert terms(LinearConversion(factor=2.0, offset=1.0), 7.0) == 6.0
+        assert terms(IdentityConversion(), -3.5) == 3.5
+
     def test_negative_factor_swaps_the_limits(self) -> None:
         limits = definition(conversion={"factor": -1.0}).physical_limits()
         assert (limits.min, limits.max) == (-255.0, 0.0)
@@ -525,8 +565,10 @@ class TestTheReadingOfAnInitAgainstALimit:
         assert not reads_outside(conversion, 17, 0, 10)
 
     def test_a_whole_reading_nothing_computed_is_weighed_exactly(self) -> None:
-        """Four counts past at the top of a ``uint32``, which a relative tolerance spans."""
+        """A count past at the top of a ``uint64``, which a relative tolerance spans, and four past
+        a ``uint32``'s."""
         identity = IdentityConversion()
+        assert reads_outside(identity, 18446744073709551615, 0, 18446744073709551614)
         assert reads_outside(identity, 4294967295, 0, 4294967291)
         assert not reads_outside(identity, 4294967291, 0, 4294967291)
         assert reads_outside(identity, True, 0, 0)
@@ -552,6 +594,17 @@ class TestTheReadingOfAnInitAgainstALimit:
         tolerance = conversion_module.RELATIVE_TOLERANCE
         assert not reads_outside(conversion, 1, 0, 2.0 - 1.5 * tolerance)
         assert reads_outside(conversion, 1, 0, 2.0 - 2.5 * tolerance)
+
+    @pytest.mark.parametrize("top", [4294967295, 2147483647], ids=["uint32", "sint32"])
+    def test_one_count_past_a_limit_of_zero_is_outside_at_the_top_of_32_bits(
+        self, top: int
+    ) -> None:
+        """Carried with 7:M8 from 1:M4. Under 0.1 and the offset that takes the top count to 0,
+        the terms near 4.3e8 and 2.1e8 hide ``top`` x 1e-11 counts, under one; at 1e-9 they hid
+        4 counts of a ``uint32`` and 2 of a ``sint32``."""
+        conversion = LinearConversion(factor=0.1, offset=-(top * 0.1))
+        assert not reads_outside(conversion, top, 0, 0)
+        assert reads_outside(conversion, top - 1, 0, 0)
 
     def test_the_tolerance_is_the_one_relative_tolerance(
         self, monkeypatch: pytest.MonkeyPatch

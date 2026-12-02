@@ -79,6 +79,7 @@ from ddd.models import (
     is_above,
     is_below,
     is_reserved_identifier,
+    largest_term,
     physical_range,
     raw_reading,
     reads_outside,
@@ -1146,11 +1147,11 @@ class _Analysis:
                 continue
             assert member.conversion is not None
             storage = _Storage.of_member(member)
-            low, high = _range_held(member.conversion, storage.raw_min, storage.raw_max)
             self._check_limits_fit(
                 member.limits,
-                low,
-                high,
+                member.conversion,
+                storage.raw_min,
+                storage.raw_max,
                 storage.phrase,
                 entry.location(f"members[{index}].limits"),
             )
@@ -1176,9 +1177,13 @@ class _Analysis:
             self._register_enum(conversion, location, storage)
             self._check_enum_fits(conversion, storage, location)
         if declared.limits is not None:
-            low, high = _range_held(conversion, datatype.raw_min, datatype.raw_max)
             self._check_limits_fit(
-                declared.limits, low, high, datatype.value, entry.location("limits")
+                declared.limits,
+                conversion,
+                datatype.raw_min,
+                datatype.raw_max,
+                datatype.value,
+                entry.location("limits"),
             )
 
     def _check_string_members(self, entry: LoadedType) -> None:
@@ -3074,11 +3079,23 @@ class _Analysis:
             return
         assert definition.conversion is not None
         storage = definition.storage
-        low, high = _range_held(definition.conversion, storage.raw_min, storage.raw_max)
-        self._check_limits_fit(definition.limits, low, high, storage.value, location)
+        self._check_limits_fit(
+            definition.limits,
+            definition.conversion,
+            storage.raw_min,
+            storage.raw_max,
+            storage.value,
+            location,
+        )
 
     def _check_limits_fit(
-        self, limits: Limits, low: float, high: float, phrase: str, location: Location
+        self,
+        limits: Limits,
+        conversion: Conversion,
+        raw_min: float,
+        raw_max: float,
+        phrase: str,
+        location: Location,
     ) -> None:
         """Report limits the storage cannot hold, in one spelling wherever they are written.
 
@@ -3091,12 +3108,23 @@ class _Analysis:
         An end that is a whole number - an integer's raw end under the identity, or an
         enumerator's value at an end of an enumeration's span (:func:`_range_held`) - computed
         nothing and rounded nothing, so a limit is held to it exactly: a relative tolerance is
-        four counts wide at the top of a ``uint32``, and billions wide at the top of a 64 bit
-        integer. Only an end the conversion computed went through a float, and is weighed with
-        the tolerance the arithmetic needs.
+        1.8e8 counts wide at the top of a ``uint64``. Only an end the conversion computed went
+        through a float, and is weighed with the tolerance the arithmetic needs, taken of the
+        largest term of the sum that computed it as well (:func:`~ddd.models.largest_term`), as
+        an init's reading is: ``sint8`` under factor 0.7 and offset -88.9 derives a top of
+        ``-1.4210854715202004e-14``, and a ``max`` of 0 is on it.
         """
-        below = limits.min < low if isinstance(low, int) else is_below(limits.min, low)
-        above = limits.max > high if isinstance(high, int) else is_above(limits.max, high)
+        low, high = _range_held(conversion, raw_min, raw_max)
+        below = (
+            limits.min < low
+            if isinstance(low, int)
+            else is_below(limits.min, low, scale=largest_term(conversion, low))
+        )
+        above = (
+            limits.max > high
+            if isinstance(high, int)
+            else is_above(limits.max, high, scale=largest_term(conversion, high))
+        )
         if below or above:
             self._bag.add(
                 "limits-out-of-range",

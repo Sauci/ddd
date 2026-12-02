@@ -634,6 +634,38 @@ class TestAReadersPresentationUnderASilentProducer:
         )
         assert checks(bag) == []
 
+    def test_a_structured_objects_two_answers_are_not_compared(self, tree: Path) -> None:
+        """18:M8: nor is ``storage-mismatch`` told of a structured object, whose message said the
+        producer's value was used, though the a2l describes the members and presents the object
+        by none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two
+        display identifiers, are no finding."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "t.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "output",
+                        "S",
+                        typename="S_t",
+                        a2l={"format": "%5.1", "display_identifier": "Sa"},
+                    ),
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare(
+                        "input",
+                        "S",
+                        typename="S_t",
+                        a2l={"format": "%8.3", "display_identifier": "Sb"},
+                    ),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
     def test_the_info_can_be_relaxed_and_strict_leaves_it_an_info(self, tree: Path) -> None:
         info = CHECKS["presentation-ignored"]
         assert info.default_severity is Severity.INFO

@@ -733,6 +733,8 @@ it is either a smell or a decision somebody should have taken consciously.
        the a2l presents it - a ``format`` string, a ``display_identifier`` - rather than the
        meaning of the value. This is a warning and not an error because the outcome is
        defined: the producer's value is the one that is generated, and the message says so.
+       A structured variable is not compared: the a2l describes its members, and the
+       presentation a declaration of the variable states is used by none of them.
    * - ``condition-mismatch``
      - warning
      - the declarations of one variable carry different preprocessor conditions, so the

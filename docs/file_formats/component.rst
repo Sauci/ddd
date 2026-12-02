@@ -391,7 +391,9 @@ both conditions and says which one won.
    ``format`` string, a ``display_identifier``: a difference between components is reported,
    and the producer's value is the one that is used. A consumer stating one the producer
    leaves unstated is told too, by ``presentation-ignored``, an information: the producer's
-   silence is what the a2l keeps, so the consumer's value is not used. Anything that would make
+   silence is what the a2l keeps, so the consumer's value is not used. A structured object is
+   told by neither: the a2l describes its members, and the presentation a declaration of the
+   object states is used by none of them. Anything that would make
    the consumers actually *wrong* - datatype, unit, conversion, shape, limits, kind,
    ``volatile`` - is an error instead, under ``definition-mismatch``. ``volatile`` is in that
    list because it is interface and not storage: it reaches every consumer's own header as

@@ -691,7 +691,9 @@ a different answer is told so by `storage-mismatch`. A declaration stating neith
 defers: only two stated answers can disagree, and a consumer's statement never replaces a
 producer's silence in the output, which keeps the emitted presentation the producer's
 alone. A consumer stating a key the producer leaves unstated is told so by
-`presentation-ignored`, an information, since its answer then reaches nothing. The check names of
+`presentation-ignored`, an information, since its answer then reaches nothing. A structured
+object is told by neither: the A2L describes its members, and uses the presentation of no
+declaration of the object. The check names of
 [section 4](#4-consistency-checks) use *storage* more broadly than this section's groups:
 `storage-mismatch` polices presentation, and `changed-storage` of
 [section 4.1](#41-comparing-two-deliveries) covers the volatility as well. Identifiers are
@@ -1785,7 +1787,8 @@ Warnings:
   skipped one carries a block naming no loaded plugin into the dictionary as written rather
   than reporting it as `unknown-extension`.
 - `storage-mismatch`: components disagree on how the A2L presents the object; the producer
-  wins.
+  wins. A structured object is not compared: the A2L describes its members, and uses the
+  presentation of no declaration of the object.
 - `section-alignment`: an object needs stricter alignment than its section guarantees. This
   is a warning rather than an error because the need is the description's estimate, and the
   compiler's word on the real layout is final.

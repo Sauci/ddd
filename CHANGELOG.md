@@ -2917,9 +2917,11 @@ A build of DDD from its sources, and a release of it:
   said so.  It is an information, reported at the key where it is written, with a note at the
   producer's declaration, and it stops no build, `--strict` included.  A second writer's
   declaration, one where the producer states the key, a variable with no producer and a structured
-  object's declarations are not told, the a2l using the presentation of none of them.  A project
-  that wants the reader's presentation states it on the producer, and `-W
-  presentation-ignored=ignore` silences the information; `ddd checks` lists one more identifier.
+  object's declarations are not told, the a2l using the presentation of none of them, and for that
+  reason `storage-mismatch` no longer compares a structured object's two answers either, where it
+  said the producer's was used: one warning fewer, and nothing to migrate.  A project that wants
+  the reader's presentation states it on the producer, and `-W presentation-ignored=ignore`
+  silences the information; `ddd checks` lists one more identifier.
 
 * **A reference into an object two components declare `local` is reported whatever order the project
   lists them in, and a message that named what a check counts says it.**  The check asked the first

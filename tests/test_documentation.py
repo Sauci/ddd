@@ -17672,6 +17672,64 @@ class TestThePresentationIgnoredHomes:
         ) in note
 
 
+class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
+    """18:M8: ``storage-mismatch`` compares no presentation key of a structured object, whose
+    members the a2l describes, as ``presentation-ignored`` tells none: each home of either says
+    so."""
+
+    plain = staticmethod(TestThePresentationIgnoredHomes.plain)
+
+    def test_spec_3_says_neither_check_tells_one(self) -> None:
+        section = self.plain(SPEC.split("##### 3.3.1.3 Presentation")[1].split("\n#")[0])
+        assert (
+            "a structured object is told by neither: the a2l describes its members, and uses the "
+            "presentation of no declaration of the object."
+        ) in section
+
+    def test_spec_4_says_storage_mismatch_compares_none(self) -> None:
+        entry = self.plain(SPEC.split("- `storage-mismatch`:")[1].split("\n- `")[0])
+        assert (
+            "a structured object is not compared: the a2l describes its members, and uses the "
+            "presentation of no declaration of the object."
+        ) in entry
+
+    def test_the_reference_row_says_it(self) -> None:
+        row = self.plain(
+            CONSISTENCY_CHECKS.split("* - ``storage-mismatch``")[1].split("\n   * - ")[0]
+        )
+        assert (
+            "a structured variable is not compared: the a2l describes its members, and the "
+            "presentation a declaration of the variable states is used by none of them."
+        ) in row
+
+    def test_the_component_page_says_it(self) -> None:
+        note = self.plain(
+            PAGES["docs/file_formats/component.rst"].split("storage-mismatch`` applies the same")[1]
+        )[:1100]
+        assert (
+            "a structured object is told by neither: the a2l describes its members, and the "
+            "presentation a declaration of the object states is used by none of them."
+        ) in note
+
+    def test_the_changelog_says_one_warning_fewer(self) -> None:
+        unreleased = flattened(CHANGELOG.split("## Unreleased")[1].split("\n## ")[0])
+        assert (
+            "and for that reason `storage-mismatch` no longer compares a structured object's two "
+            "answers either, where it said the producer's was used: one warning fewer, and "
+            "nothing to migrate."
+        ) in unreleased
+
+    def test_the_comparison_says_why(self) -> None:
+        said = flattened(_Analysis._compare.__doc__ or "")
+        assert (
+            "Their presentation, ``storage-mismatch``'s, is compared only where the a2l presents "
+            "the object by a declaration's (``presented``): of a structured object it describes "
+            "the members, and uses the presentation of no declaration of the object, the "
+            "producer's included, so two answers there differ about nothing the a2l writes, as "
+            ":meth:`_check_ignored_presentation` already leaves such an object untold."
+        ) in said
+
+
 class TestWhatDddIdSaysOfAMissingFile:
     """18:M8: ``ddd id`` says that a file it was given does not exist, in every home of the
     words it skips a file with, where it said the file did not read as json."""

@@ -3738,7 +3738,7 @@ class _Analysis:
         reference = producer or refs[0]
         for ref in refs:
             if ref is not reference:
-                self._compare(reference, ref)
+                self._compare(reference, ref, presented=False)
 
         # The surviving declarations, where the census answers the finding below: the
         # dictionary lists the readers it carries, and a dropped one is not among them.
@@ -4250,7 +4250,7 @@ class _Analysis:
             self._check_init_shape(ref, shape)
             self._check_axis_points(ref)
             if ref is not reference:
-                self._compare(reference, ref)
+                self._compare(reference, ref, presented=True)
                 self._check_ignored_presentation(producer, ref)
             if limits_reference is not None and ref is not limits_reference:
                 self._compare_limits(limits_reference, ref)
@@ -4451,8 +4451,17 @@ class _Analysis:
                 location,
             )
 
-    def _compare(self, reference: DeclarationRef, other: DeclarationRef) -> None:
-        """Compare two declarations of the same data object."""
+    def _compare(
+        self, reference: DeclarationRef, other: DeclarationRef, *, presented: bool
+    ) -> None:
+        """Compare two declarations of the same data object.
+
+        Their presentation, ``storage-mismatch``'s, is compared only where the a2l presents the
+        object by a declaration's (``presented``): of a structured object it describes the
+        members, and uses the presentation of no declaration of the object, the producer's
+        included, so two answers there differ about nothing the a2l writes, as
+        :meth:`_check_ignored_presentation` already leaves such an object untold.
+        """
         note = [("reference declaration", reference.location("definition"))]
 
         interface = differing(_INTERFACE_FIELDS, reference.definition, other.definition)
@@ -4466,7 +4475,9 @@ class _Analysis:
                 notes=note,
             )
 
-        storage = differing(_STORAGE_FIELDS, reference.definition, other.definition)
+        storage = (
+            differing(_STORAGE_FIELDS, reference.definition, other.definition) if presented else []
+        )
         if storage:
             named = " and ".join(field.name for field in storage)
             self._bag.add(

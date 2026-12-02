@@ -260,7 +260,7 @@ def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, 
     if first is None:
         return "json-syntax", str(error), Location(path)
     refused, trail = first
-    pointer, key = _located(_unwound(trail))
+    pointer, key = _located(_unwound(trail), said_last=refused.of_key)
     return refused.check, f"{key}{refused.reason}", Location(path, pointer)
 
 
@@ -279,7 +279,8 @@ def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
 class _RefusedKeyError(ValueError):
     """A key of an object the reading refuses: a ``ValueError`` to every reader of
     :func:`parse_json_text`, and the key it is about to the loader's second parse, which places
-    the refusal at that key (:func:`_first_refusal`)."""
+    the refusal at that key (:func:`_first_refusal`), or at the object holding it where no pointer
+    spells the key (:func:`_located`)."""
 
     def __init__(self, key: str, reason: str) -> None:
         super().__init__(reason)
@@ -329,11 +330,13 @@ def _too_many_digits() -> str:
 @dataclass(frozen=True, slots=True)
 class _Refused:
     """What the second parse holds in place of a value the reading refuses: the check it is
-    refused under, why, and where it came in the order the parse met the refusals."""
+    refused under, why, and where it came in the order the parse met the refusals - and whether
+    it refuses a key, whose reason names it."""
 
     order: int
     check: str
     reason: str
+    of_key: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,9 +361,9 @@ class _Holding:
     def __init__(self) -> None:
         self._met = 0
 
-    def _held(self, check: str, reason: str) -> _Refused:
+    def _held(self, check: str, reason: str, *, of_key: bool = False) -> _Refused:
         self._met += 1
-        return _Refused(self._met, check, reason)
+        return _Refused(self._met, check, reason, of_key)
 
     def _read[Read](
         self, hook: Callable[[str], Read], literal: str, check: str = "json-syntax"
@@ -387,7 +390,8 @@ class _Holding:
         try:
             _reject_duplicate_keys(pairs)
         except _RefusedKeyError as refusal:
-            return _Members(pairs, (refusal.key, self._held("json-syntax", str(refusal))))
+            held = self._held("json-syntax", str(refusal), of_key=True)
+            return _Members(pairs, (refusal.key, held))
         return _Members(pairs)
 
 
@@ -1942,15 +1946,18 @@ def resolve_path(path: Path) -> Path:
         return Path(path)
 
 
-def _located(place: Place) -> tuple[str, str]:
+def _located(place: Place, *, said_last: bool = False) -> tuple[str, str]:
     """The pointer of a place, and the key it stops short of: a key the grammar of a pointer
     cannot spell (:func:`ddd.pointers.segments`) - one holding a ``.`` or a bracket, or none at
     all - is no step of a pointer, which would read ``a.b`` as two keys and ``c[1]`` as an index
-    into ``c``. The finding is then at the object holding the key, and says which key it means.
+    into ``c``. The finding is then at the object holding the key, and says which key it means -
+    but where that is the place's last key and the finding's own words name it already
+    (``said_last``): a key spelled twice is named by its refusal.
     """
     for position, segment in enumerate(place):
         if isinstance(segment, str) and segments(segment) != [segment]:
-            return _pointer(place[:position]), f"the key {written(segment)}: "
+            named = said_last and position == len(place) - 1
+            return _pointer(place[:position]), "" if named else f"the key {written(segment)}: "
     return _pointer(place), ""
 
 

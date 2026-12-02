@@ -89,8 +89,8 @@ because a line number in a file that is often generated or reformatted means ver
 whereas ``component.interface[0].definiton`` is exactly where the key sits whatever the
 formatting. Both halves of the mistake are reported: the key that should not be there, and the
 key that is now missing because of it. A key no such path can spell - one holding a ``.`` or a
-bracket, which a path reads as two keys or as an index - is named in the message instead, and
-the finding points at the object holding it.
+bracket, which a path reads as two keys or as an index, or no character at all - is named in the
+message instead, and the finding points at the object holding it.
 
 Those two halves are also why a key like ``volatile`` is required and has no default. A
 misspelled ``volatille`` is caught twice over - the key that was written is not one DDD knows,

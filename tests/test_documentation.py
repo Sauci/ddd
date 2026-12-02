@@ -10315,8 +10315,9 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
 
     def test_the_check_reference_says_where_a_key_no_pointer_spells_is_named(self) -> None:
         assert (
-            "A key no pointer can spell, holding a ``.`` or a bracket, is named in the message of "
-            "a finding at or under it, which points at the object holding the key."
+            "A key no pointer can spell - one holding a ``.`` or a bracket, or no character at "
+            "all - is named in the message of a finding at or under it, which points at the "
+            "object holding the key."
         ) in flattened(PAGES["docs/consistency_checks.rst"])
 
     def test_the_reader_says_where_a_key_no_pointer_spells_is_named(self) -> None:
@@ -10325,12 +10326,29 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
             "key, and names it, as a refusal of the models is (:func:`_located`)."
         ) in flattened(loading_module._refused_where.__doc__ or "")
 
+    def test_a_key_the_reader_refuses_says_where_it_is_placed(self) -> None:
+        """The review's round: the second parse places a refusal of a key at that key, or at the
+        object holding it where no pointer spells it; and a key spelled twice is named once."""
+        refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
+        assert (
+            "which places the refusal at that key (:func:`_first_refusal`), or at the object "
+            "holding it where no pointer spells the key (:func:`_located`)."
+        ) in refused_key
+        held = flattened(loading_module._Refused.__doc__ or "")
+        assert "- and whether it refuses a key, whose reason names it." in held
+        located = flattened(loading_module._located.__doc__ or "")
+        assert (
+            "but where that is the place's last key and the finding's own words name it already "
+            "(``said_last``): a key spelled twice is named by its refusal."
+        ) in located
+
     def test_the_check_reference_says_it(self) -> None:
         page = flattened(PAGES["docs/consistency_checks.rst"])
         assert (
             "One finding per violated constraint, each pointing at the offending key, a missing "
-            "one included; a key no pointer can spell, holding a ``.`` or a bracket, is named in "
-            "the message, and the finding points at the object holding it."
+            "one included; a key no pointer can spell, holding a ``.`` or a bracket or no "
+            "character at all, is named in the message, and the finding points at the object "
+            "holding it."
         ) in page
 
     def test_the_file_format_page_shows_what_the_check_prints_of_a_misspelt_key(
@@ -10343,8 +10361,8 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
             "Closing the objects turns every one of those into a finding that names the offending "
             "key and points at it:",
             "A key no such path can spell - one holding a ``.`` or a bracket, which a path reads "
-            "as two keys or as an index - is named in the message instead, and the finding points "
-            "at the object holding it.",
+            "as two keys or as an index, or no character at all - is named in the message "
+            "instead, and the finding points at the object holding it.",
         ):
             assert claim in page, claim
         definiton = {"scope": "output", "definiton": {"name": "ValueA", "datatype": "uint8"}}

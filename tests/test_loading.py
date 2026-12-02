@@ -454,7 +454,13 @@ class TestARefusalOfTheReaderUnderAKeyNoPointerSpells:
             (
                 '{"component": {"name": "A", "interface": [], "a.b": 1, "a.b": 2}}',
                 "component",
-                "the key \"a.b\": key 'a.b' appears twice in one object; json would silently "
+                "key 'a.b' appears twice in one object; json would silently keep the last "
+                "spelling, so decide which one stays",
+            ),
+            (
+                '{"component": {"name": "A", "interface": [], "a.b": {"x": 1, "x": 2}}}',
+                "component",
+                "the key \"a.b\": key 'x' appears twice in one object; json would silently "
                 "keep the last spelling, so decide which one stays",
             ),
             (
@@ -469,11 +475,13 @@ class TestARefusalOfTheReaderUnderAKeyNoPointerSpells:
                 "representation for it",
             ),
         ],
-        ids=["a-key-twice", "a-value-under-it", "a-key-of-nothing"],
+        ids=["a-key-twice", "a-key-twice-under-it", "a-value-under-it", "a-key-of-nothing"],
     )
     def test_a_refusal_under_such_a_key_is_located_at_the_object_holding_it(
         self, tree: Path, text: str, pointer: str, message: str
     ) -> None:
+        """Named once: a key spelled twice is named by its own refusal, which is not prefixed with
+        it again; one under it is named by the prefix."""
         found = refused_alone(tree / "a.ddd.json", text)
         assert (found.check, found.location.pointer, found.message) == (
             "json-syntax",

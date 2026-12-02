@@ -16473,3 +16473,60 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
             "another component produces, would otherwise be told that the producer it was not "
             "shown disagrees with it."
         ) in flattened(_Analysis._check_point_counts.__doc__ or "")
+
+
+class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
+    """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
+    read alone, so a declaration one of them drops is ``incomplete-project``. The claim is
+    ``test_cli.py``'s ``TestStandalone``, both roots over one component."""
+
+    def test_spec_4_says_it(self) -> None:
+        after = SPEC.split("`incomplete-project` is not one of them")[1]
+        paragraph = flattened(after.split("\n\n")[0])
+        for claim in (
+            "a run that holds them back for a component read alone weighs the cause instead",
+            "A project root under `--standalone` keeps the nine held back and is no component "
+            "read alone: it was handed every file it lists, so a declaration one of the nine "
+            "drops there is `incomplete-project`.",
+        ):
+            assert claim in paragraph, claim
+
+    def test_spec_7_says_it(self) -> None:
+        assert (
+            "Given a project root, `--standalone` holds the same checks back project-wide, which "
+            "is rarely wanted, and a declaration one of them drops is `incomplete-project` all "
+            "the same, the run having been handed every file the project lists "
+            "([section 4](#4-consistency-checks))."
+        ) in flattened(SPEC)
+
+    def test_the_check_reference_says_it(self) -> None:
+        page = flattened(CONSISTENCY_CHECKS)
+        for claim in (
+            "Of a component checked alone, a declaration one of the nine drops is left out of the "
+            "dictionary in silence as well,",
+            "Given a project root, the flag holds the nine back all the same and keeps that trace "
+            "for them: the run was handed every file the project lists, so what no file declares "
+            "is missing from the project. The trace stays as well for the other cause it has,",
+        ):
+            assert claim in page, claim
+
+    def test_the_analysis_says_it(self) -> None:
+        assert (
+            "A project root read under the same floor is no component read alone: "
+            "``--standalone`` holds the checks back for the whole project, and the run was handed "
+            "every file the project lists, so what a declaration names and no file declares is "
+            "missing from the project rather than from the run. A declaration dropped for it is "
+            "an omission there, and is said."
+        ) in flattened(_Analysis._silenced_by_construction.__doc__ or "")
+
+    def test_the_policy_says_it(self) -> None:
+        said = flattened(inspect.getsource(SeverityPolicy))
+        for claim in (
+            "Whether this run reads under the floor of ``--standalone``, which holds back the "
+            "checks that need every component (:meth:`resolve`).",
+            "Only a run handed one component is that reason: a project root read under the floor "
+            "was handed every file it lists, and the analysis tells the two apart by the root it "
+            "reads.",
+        ):
+            assert claim in said, claim
+        assert "Whether this run was handed one component rather than" not in said

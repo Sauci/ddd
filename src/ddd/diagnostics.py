@@ -564,13 +564,16 @@ class SeverityPolicy:
     """Report warnings as errors."""
 
     standalone: bool = False
-    """Whether this run was handed one component rather than the project it belongs to.
+    """Whether this run reads under the floor of ``--standalone``, which holds back the checks
+    that need every component (:meth:`resolve`).
 
     What :data:`STANDALONE_POLICY` silences is then silenced by the run itself rather than by
     anybody's opinion of the check, and an analysis that reasons about a silenced finding has
     to be able to tell the two apart: a declaration dropped because a constant lives in a file
     nobody handed over is not an omission to report, where the same declaration dropped
-    because the caller relaxed ``dimension-value`` is exactly one.
+    because the caller relaxed ``dimension-value`` is exactly one. Only a run handed one
+    component is that reason: a project root read under the floor was handed every file it
+    lists, and the analysis tells the two apart by the root it reads.
     """
 
     floored: frozenset[str] = frozenset()

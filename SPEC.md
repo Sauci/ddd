@@ -1507,10 +1507,13 @@ back all the same. `point-counts-mismatch` is not one of them: it compares only 
 axis that each have a producer in the run, so what a run was not shown has no say in it.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
-run that holds them back weighs the cause instead, and reports nothing where it is itself the
-reason nobody did - a declaration dropped because its constant lives in a file nobody handed
-over is not an omission. What is left is a declaration a caller's own `-W` took out of the
-dictionary, which is as true of a component read alone as of a whole project.
+run that holds them back for a component read alone weighs the cause instead, and reports
+nothing where it is itself the reason nobody did - a declaration dropped because its constant
+lives in a file nobody handed over is not an omission. What is left is a declaration a caller's
+own `-W` took out of the dictionary, which is as true of a component read alone as of a whole
+project. A project root under `--standalone` keeps the nine held back and is no component read
+alone: it was handed every file it lists, so a declaration one of the nine drops there is
+`incomplete-project`.
 
 A declaration dropped as unresolvable still counts for the ownership checks: a consumer of
 an object whose producing declaration was dropped is not `missing-producer`, an output
@@ -2969,7 +2972,9 @@ project, and every plugin check registered as needing one
 ([section 4](#4-consistency-checks)), the
 same set the editor holds back ([section 7.2](#72-editor-integration)); an explicit `-W` on
 the same run still wins. Given a project root, `--standalone` holds the same checks back
-project-wide, which is rarely wanted.
+project-wide, which is rarely wanted, and a declaration one of them drops is
+`incomplete-project` all the same, the run having been handed every file the project lists
+([section 4](#4-consistency-checks)).
 
 `ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` take
 `--no-plugins`, which imports none of the plugins a project names and reports each as

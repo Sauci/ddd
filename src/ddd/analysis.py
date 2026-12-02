@@ -2410,8 +2410,19 @@ class _Analysis:
         those leaves the listing, the dump and every backend a row short - which is exactly
         what ``incomplete-project`` exists to say, whether the run was given one component or
         a whole project.
+
+        A project root read under the same floor is no component read alone: ``--standalone``
+        holds the checks back for the whole project, and the run was handed every file the
+        project lists, so what a declaration names and no file declares is missing from the
+        project rather than from the run. A declaration dropped for it is an omission there,
+        and is said.
         """
-        return self._bag.policy.standalone and CHECKS[check].needs_every_component
+        return (
+            self._bag.policy.standalone
+            # A component root reads no project, and a project root is the first it reads.
+            and not self._workspace.projects
+            and CHECKS[check].needs_every_component
+        )
 
     def _shape_resolves(self, ref: DeclarationRef) -> bool:
         """Whether every constant this declaration's shape names is declared.

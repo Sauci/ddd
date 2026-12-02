@@ -143,6 +143,38 @@ class TestStandalone:
         assert "info[incomplete-project]" in captured
         assert "the dimension-value that says why is not reported" in captured
 
+    def test_a_project_root_keeps_the_trace_of_what_the_nine_drop(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Handed a project root, the flag holds the nine back project-wide, and the run is still
+        handed every file the project lists: a variable naming a type that no file declares is
+        missing from the project rather than from the run, and leaves the dictionary with the
+        trace any omission leaves. Its component read alone drops it in silence, since for all
+        that run knows the type is declared in a file it was not handed."""
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "c.ddd.json"),
+                "c.ddd.json": component(
+                    "C",
+                    declare("local", "K", "uint16"),
+                    declare("local", "V", typename="Missing_t"),
+                ),
+            },
+        )
+        alone = main(["check", str(tree / "c.ddd.json"), "--standalone", "-W", "missing-id=ignore"])
+        said = capsys.readouterr().err
+        assert (alone, said) == (EXIT_OK, "ok: 1 variable in 1 component is consistent\n")
+        whole = main(["check", str(tree / "p.ddd.json"), "--standalone", "-W", "missing-id=ignore"])
+        said = capsys.readouterr().err
+        assert whole == EXIT_OK
+        assert said.splitlines()[-1] == "1 info"
+        assert (
+            "c.ddd.json#component.interface[1].definition.typename: info[incomplete-project]: the "
+            "declaration of 'V' by component 'C' is not in the data dictionary: the unknown-type "
+            "that says why is not reported"
+        ) in said
+
     def test_an_explicit_override_still_wins(self, capsys: pytest.CaptureFixture[str]) -> None:
         """``--standalone`` sets the floor; ``-W`` on the same run says what the caller wants."""
         code = main(["check", str(self.PUMP), "--standalone", "-W", "unknown-section=warning"])

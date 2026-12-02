@@ -215,13 +215,16 @@ analysis, so everything DDD can decide from the file in front of it is still rep
 plugin registers with ``needs_every_component`` is held back with them (see :doc:`plugins`).
 Beside
 ``--baseline``, a producer the candidate lost is said by the comparison instead, as an error the
-floor does not reach (``missing-producer`` below). A declaration one of the nine drops is left
-out of the dictionary in silence as well, because
+floor does not reach (``missing-producer`` below). Of a component checked alone, a declaration
+one of the nine drops is left out of the dictionary in silence as well, because
 ``incomplete-project`` - the trace a dropped declaration leaves when the finding that says
 why is silenced - has nothing to say where the missing file is the reason: the constant, the
-raster or the type is declared, in a file this run was not handed. The trace stays for the
-other cause it has, a check the caller's own ``-W`` relaxed, which takes a variable out of
-``ddd list`` and ``ddd dump`` whether the run was given one component or a whole project.
+raster or the type is declared, in a file this run was not handed. Given a project root, the
+flag holds the nine back all the same and keeps that trace for them: the run was handed every
+file the project lists, so what no file declares is missing from the project. The trace stays
+as well for the other cause it has, a check the caller's own ``-W`` relaxed, which takes a
+variable out of ``ddd list`` and ``ddd dump`` whether the run was given one component or a
+whole project.
 Whether a check needs the whole project is stated where the check itself is - ``ddd checks``
 marks each one ``(project)`` - and that is what keeps this set, the one the language server
 holds back for a file no build claims (see :doc:`editor_integration`) and the one the

@@ -13210,10 +13210,10 @@ class TestARunThatRunsNoPlugin:
                 "`--no-plugins` runs none of them.",
                 "which beside a project candidate is a usage error, because the project names its "
                 "own, and so is it beside `--no-plugins`, which runs none on either side;",
-                "a compared dictionary recording a plugin the run has not loaded is "
-                "`missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save one the "
-                "baseline records while the candidate's read skipped a plugin, which may be that "
-                "one.",
+                "a compared dictionary recording a plugin that is not among the candidate's "
+                "plugins is `missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save "
+                "one the baseline records while the candidate's read skipped a plugin, which may "
+                "be that one.",
                 "A plugin the candidate names and its read skipped (`--no-plugins`) is not "
                 "missing: a plugin's name is known once it ran, so while the candidate's read "
                 "skipped one, none is reported for a plugin the baseline records, any of them "
@@ -17217,6 +17217,21 @@ class TestTheSmallSentencesOfPass7:
         assert f"| warning | `missing-plugin` | {said} " in README
         assert "this run has not loaded" not in CHECKS["missing-plugin"].description
         assert "this run has not loaded" not in README
+
+    def test_the_spec_says_missing_plugin_of_a_plugin_not_among_the_candidates(self) -> None:
+        spec = self.said(SPEC)
+        assert (
+            "a compared dictionary recording a plugin that is not among the candidate's plugins "
+            "is `missing-plugin`"
+        ) in spec
+        assert "recording a plugin the run has not loaded" not in spec
+
+    def test_a_scalar_types_name_is_held_as_a_template_renders_it(self) -> None:
+        source = re.sub(r" # ", " ", self.said(inspect.getsource(_Analysis)))
+        assert "A scalar type is no typedef of the shipped header, though a template renders" in (
+            source
+        )
+        assert "its name reaches no generated c" not in source
 
     def test_the_comparing_page_example_carries_the_point_counts_every_dump_has(self) -> None:
         block = COMPARING_DELIVERIES.split(".. code-block:: json\n", 1)[1]

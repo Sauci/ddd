@@ -1469,8 +1469,8 @@ editor validates a block as it is typed; the dictionary schema stays open. A com
 candidate is a project runs that project's plugins, and one whose candidate is an archived
 dump loads them with `ddd compare --plugin`, which beside a project candidate is a usage
 error, because the project names its own, and so is it beside `--no-plugins`, which runs none
-on either side; a compared dictionary recording a plugin the
-run has not loaded is `missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save one
+on either side; a compared dictionary recording a plugin that is not among the
+candidate's plugins is `missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save one
 the baseline records while the candidate's read skipped a plugin, which may be that one. The
 api is documented in the plugins page of the documentation; `examples/plugins/ddd_layout.py`
 is a worked example, and `examples/layout` a project that names it.

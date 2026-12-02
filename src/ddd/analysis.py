@@ -1584,9 +1584,9 @@ class _Analysis:
         declared = self._types
         for entry in self._workspace.types:
             if entry.external is None:
-                # A structure is a typedef at file scope. A scalar type is no typedef: its name
-                # reaches no generated c, and is held, as a member's is, to what c reserves
-                # wherever a name is written.
+                # A structure is a typedef at file scope. A scalar type is no typedef of the
+                # shipped header, though a template renders its name, so it is held, as a
+                # member's is, to what c reserves wherever a name is written.
                 self._reserved_name(
                     f"type name '{entry.name}'",
                     entry.name,

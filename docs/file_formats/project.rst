@@ -64,8 +64,8 @@ The keys
    * - ``extensions``
      - ``{}``
      - Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and validated
-       against its own model, a number no double holds and a block nested more than 64 levels
-       deep refused first.
+       against its own model, a number that reads as infinity, a whole number past 64 bits and
+       a block nested more than 64 levels deep refused first.
    * - ``point_counts``
      - none
      - Where the project's curves, maps and axes store their point counts by default:

@@ -8,7 +8,7 @@ import json
 import math
 import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, NamedTuple
+from typing import Any, ClassVar, NamedTuple
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -32,7 +32,7 @@ from conftest import (
     write_tree,
 )
 from ddd.analysis import analyze
-from ddd.cli import EXIT_FINDINGS, main
+from ddd.cli import EXIT_FINDINGS, EXIT_OK, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.identity import NOWHERE_TO_POINT
 from ddd.loading import (
@@ -2483,15 +2483,67 @@ class TestABlockHoldsOnlyWhatItsWritersCarry:
             ("schema", "project.extensions.pl.weight", TOO_LARGE),
         ]
 
-    def test_every_number_a_double_holds_is_carried(self, tree: Path) -> None:
-        """The largest double and the smallest, and a whole number of any length python reads,
-        which the dictionary writes as its digits."""
-        block = {"n": [1.7976931348623157e308, -5e-324, 2**70]}
+    def test_every_number_a_writer_carries_is_carried(self, tree: Path) -> None:
+        """The largest double and the smallest, and the two ends of 64 bits."""
+        block = {"n": [1.7976931348623157e308, -5e-324, 2**64 - 1, -(2**63)]}
         files = {
             "project.ddd.json": project("P", "a.ddd.json"),
             "a.ddd.json": component("A", declare("local", "X", extensions={"pl": block})),
         }
         assert self.findings(tree, files) == []
+
+    PAST: ClassVar[list[tuple[int, str]]] = [
+        (10**400, "1" + "0" * 56 + "..."),
+        (int("9" * 4300), "9" * 57 + "..."),
+        (2**64, "18446744073709551616"),
+        (-(2**63) - 1, "-9223372036854775809"),
+    ]
+    """Whole numbers past 64 bits, and how a finding quotes each: the first 57 characters of one
+    longer than 60, as a finding of the models quotes a value."""
+
+    @pytest.mark.parametrize(
+        ("number", "quoted"),
+        PAST,
+        ids=["401 digits", "as many digits as python reads", "one past", "one below"],
+    )
+    def test_a_whole_number_past_64_bits_is_refused_where_it_is_written(
+        self, tree: Path, number: int, quoted: str
+    ) -> None:
+        """6:M5. Every integer a description states fits 64 bits, a block's as much as any other:
+        one past them was carried as its digits, a number no datatype holds and no consumer
+        reading 64 bits reads, and checked clean. Refused where it is written, in the sentence the
+        models refuse every other such integer with, and quoted as they quote it."""
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json", extensions={"pl": {"top": number}}),
+            "a.ddd.json": component(
+                "A", declare("local", "X", extensions={"pl": {"n": [1, number, 2]}})
+            ),
+        }
+        said = f"does not fit 64 bits (got: {quoted})"
+        assert self.findings(tree, files) == [
+            ("schema", f"{DEFINITION}.extensions.pl.n[1]", said),
+            ("schema", "project.extensions.pl.top", said),
+        ]
+
+    def test_a_block_s_whole_numbers_at_the_ends_of_64_bits_are_written_as_themselves(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The check clean and the dump writing each as its own digits, which a reader of 64 bits
+        reads back as the number written: the largest signed whole number, the least, and the
+        largest unsigned one."""
+        numbers = [2**63 - 1, -(2**63), 2**64 - 1]
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", declare("output", "X", extensions={"pl": {"n": numbers}})),
+        }
+        write_tree(tree, files)
+        relaxed = [part for override in self.RELAXED for part in ("-W", override)]
+        root = str(tree / "project.ddd.json")
+        assert main(["check", root, *relaxed]) == EXIT_OK
+        capsys.readouterr()
+        assert main(["dump", root, *relaxed]) == EXIT_OK
+        (dumped,) = json.loads(capsys.readouterr().out)["objects"]
+        assert dumped["extensions"] == {"pl": {"n": numbers}}
 
     @pytest.mark.parametrize("holder", ["definition", "project"])
     def test_a_block_deeper_than_ddd_reads_a_value_is_refused_at_the_block(

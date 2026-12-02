@@ -360,8 +360,9 @@ or an a2l file that does not do what the description says - or that does not com
        it. It
        also fires on an archived dictionary written by a newer DDD than the one reading it, on
        a whole number of more digits than python converts, at the number, the rest of its file
-       not read, and on an ``extensions`` block holding a number no double holds, at the
-       number, or nesting more than 64 levels of arrays and objects, at the block.
+       not read, and on an ``extensions`` block holding a number python's reader takes for
+       infinity, such as ``1e400``, or a whole number past 64 bits, each at the number, or
+       nesting more than 64 levels of arrays and objects, at the block.
        It is also what refuses a string conversion on anything but a one dimensional byte
        array, or beside a unit, limits or a display format.
    * - ``include-cycle``

@@ -468,9 +468,9 @@ so a declaration of such an object that leaves its limits to another states them
 a `bits` member ([section 3.7](#37-type-description)).
 
 Every integer a description states - an initial value, a limit, an enumerator's value, a
-constant, a dimension, a conversion's `factor` or `offset` - fits 64 bits; a larger one is
-`schema` where it is written, because no datatype could hold it, rather than read as the
-floating point number nearest it.
+constant, a dimension, a conversion's `factor` or `offset`, a whole number in an `extensions`
+block - fits 64 bits; a larger one is `schema` where it is written, because no datatype could
+hold it, rather than read as the floating point number nearest it or carried as its digits.
 
 Every name is a C identifier of at most 128 characters, the bound the A2L format places on
 an identifier, which is tighter than the bound of C. The cap holds wherever a name is
@@ -1347,10 +1347,10 @@ no installed plugin interprets, which then reaches the dictionary as written. Th
 needs every component, because a component read on its own sees no plugin list. A block,
 on a definition or on the project, holds only what the dictionary carries, whoever reads it:
 a number too large for the parser's floating point, such as `1e400`, which reads as infinity,
-is `schema` where it is written, and a block nesting more than 64 levels of arrays and
-objects, its own among them - the depth an `init` is held to
-([section 3.3](#33-data-object-definition)) - is `schema` at the block. Either is refused
-before the plugin's model reads the block, and in a read that runs no plugin as well.
+and a whole number past 64 bits are each `schema` where they are written, and a block nesting
+more than 64 levels of arrays and objects, its own among them, is `schema` at the block - the
+bound and the depth an `init` is held to ([section 3.3](#33-data-object-definition)). Each is
+refused before the plugin's model reads the block, and in a read that runs no plugin as well.
 
 A plugin module exposes `PLUGIN`, a `ddd.plugins.Plugin` with a `name`, optional pydantic
 models for the two blocks, the `CheckInfo` entries it reports - each identifier spelled

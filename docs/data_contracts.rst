@@ -146,11 +146,12 @@ them explicitly, where they are written, before pydantic ever sees the document:
    infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
    1 error
 
-A literal too large for a double, such as ``1e400``, is json, and python's reader takes it for
-infinity: it is refused where it is written all the same, as ``schema``. No model of DDD reads
-an ``extensions`` block, so the loader looks at every number in one itself, before the
-plugin's model does, which would take infinity as a ``float`` and leave the dictionary to
-write it as ``null``.
+A literal such as ``1e400``, whose exponent puts it past every double, is json, and python's
+reader takes it for infinity: it is refused where it is written all the same, as ``schema``. No
+model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
+before the plugin's model does, which would take infinity as a ``float`` and leave the
+dictionary to write it as ``null``. A whole number in a block is held to 64 bits as well, as
+every integer a description states is.
 
 Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and
 only then as a float, because the range of a 64 bit datatype does not survive a float, and a

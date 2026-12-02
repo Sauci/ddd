@@ -178,7 +178,8 @@ def within_64_bits(value: Any) -> Any:
     before either arm runs, closes that gap instead of leaving it to whichever arm happens
     to try the value first. ``bool`` is excluded because ``isinstance(value, int)`` is true
     for it as well, and a plain truth value is never out of range. A float that stands alone,
-    with no int arm before it, is guarded the same way (:data:`Real`).
+    with no int arm before it, is guarded the same way (:data:`Real`), and so is a whole number
+    of an ``extensions`` block, which no model of DDD reads: the loader asks this of it.
     """
     if (
         isinstance(value, int)

@@ -39,8 +39,8 @@ from ddd.models import (
     UnitsFile,
     discriminator_tags,
 )
-from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than
-from ddd.models.refusals import TOO_LARGE, Place, refusals, written
+from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than, within_64_bits
+from ddd.models.refusals import TOO_LARGE, Place, quoted, refusals, written
 from ddd.plugins import (
     Plugin,
     PluginError,
@@ -1787,7 +1787,8 @@ class _Loader:
 
         A block holding what no writer carries is refused for that first, whoever owns it
         (:func:`_uncarried`), and nothing else is asked of it: neither who owns it, nor its
-        plugin's model, which would read a number no double holds as infinity."""
+        plugin's model, which would take ``1e400`` for infinity, and a whole number past 64 bits
+        as it is."""
         uncarried = list(_uncarried(block))
         for place, sentence in uncarried:
             self._bag.add(*_schema_at(location.path, location.pointer, place, sentence))
@@ -2061,42 +2062,75 @@ def _schema_at(path: Path, prefix: str, place: Place, sentence: str) -> tuple[st
 def _uncarried(block: dict[str, Any]) -> Iterator[tuple[Place, str]]:
     """Each place of the ``extensions`` block ``block`` no writer carries, and why: the block
     itself where it nests deeper than DDD reads a value (:data:`_BLOCK_TOO_DEEP`), and otherwise
-    each number in it that python's reader took for infinity
-    (:data:`~ddd.models.refusals.TOO_LARGE`).
+    each number in it no writer carries (:func:`_not_carried`).
 
     No model of DDD reads a block - its plugin's does, which may take what it likes, or none does
     and the block is carried as written - so this walk is what holds every block to what the
-    dictionary, and a plugin's backend reading it, can write: ``ddd dump`` wrote such a number as
-    ``null``, and its serializer gave up on a block nested past its own depth, which on Windows is
-    99 levels, though the check was clean. Held to the depth of DDD's own an ``init`` is held to,
-    so that the walk after it goes no deeper. Every number a double holds is carried, and so is a
-    whole number of any length python reads, which the dictionary writes as its digits."""
+    dictionary, and a plugin's backend reading it, can write. ``ddd dump`` wrote a number python's
+    reader took for infinity as ``null``, and a whole number past 64 bits as its digits, which no
+    datatype holds; and its serializer gave up on a block nested past its own depth, 96 levels for
+    an object's on Windows. The check was clean each time. Held first to the depth of DDD's own an
+    ``init`` is held to, so that the walk after it goes no deeper."""
     if nested_deeper_than(block, MAX_VALUE_DEPTH):
         yield (), _BLOCK_TOO_DEEP
         return
     stack: list[tuple[Any, Place]] = [(block, ())]
     while stack:
         node, place = stack.pop()
-        if isinstance(node, float) and math.isinf(node):
-            yield place, TOO_LARGE
-        elif isinstance(node, dict):
+        if isinstance(node, dict):
             stack.extend((value, (*place, key)) for key, value in node.items())
-        elif isinstance(node, list) and not _CARRIED.issuperset(map(type, node)):
-            stack.extend((value, (*place, index)) for index, value in enumerate(node))
+        elif isinstance(node, list):
+            if not _carried_as_a_whole(node):
+                stack.extend((value, (*place, index)) for index, value in enumerate(node))
+        else:
+            refused = _not_carried(node)
+            if refused is not None:
+                yield place, refused
 
 
-_CARRIED = frozenset({int, str, bool, type(None)})
-"""The kinds of element an array of a block holds that every writer carries as they are, and that
-hold nothing else: an array of nothing but these is passed over in one look at its kinds."""
+def _not_carried(value: Any) -> str | None:
+    """Why no writer carries ``value``, a value of a block that holds no other, in the words the
+    models refuse it with where they read it: a number python's reader took for infinity
+    (:data:`~ddd.models.refusals.TOO_LARGE`), and a whole number past 64 bits
+    (:func:`~ddd.models.common.within_64_bits`), quoted as they quote it; ``None`` where every
+    writer carries it."""
+    if isinstance(value, float) and math.isinf(value):
+        return TOO_LARGE
+    try:
+        within_64_bits(value)
+    except ValueError as refused:
+        return quoted(str(refused), value)
+    return None
+
+
+def _carried_as_a_whole(array: list[Any]) -> bool:
+    """Whether every element of ``array``, an array of a block, is one every writer carries as it
+    is, told without a look at each: an array of nothing but strings, truth values and ``null``,
+    or of numbers alone whose least and greatest a writer carries, every other lying between
+    them. An array of a million numbers costs a pass over its kinds, and one for each end."""
+    kinds = set(map(type, array))
+    if kinds <= _PLAIN:
+        return True
+    return kinds <= _NUMBERS and all(_not_carried(end) is None for end in (min(array), max(array)))
+
+
+_PLAIN = frozenset({str, bool, type(None)})
+"""The kinds of element of an array of a block that no writer refuses: text, the two truth values
+and ``null``."""
+
+_NUMBERS = frozenset({int, float, bool})
+"""The kinds of element of an array of a block that compare as numbers, a truth value among
+them."""
 
 _BLOCK_TOO_DEEP = (
     f"an extensions block nests at most {MAX_VALUE_DEPTH} levels of arrays and objects, its own "
     "among them; this one nests deeper"
 )
 """What the loader says of an ``extensions`` block nested deeper than DDD reads a value
-(:data:`~ddd.models.common.MAX_VALUE_DEPTH`), at the block: past that depth the dictionary's
-serializer gives up writing it on Windows, and pydantic validating a plugin's model that holds
-itself gives up at a depth of its own, set per platform, as it does on an ``init``."""
+(:data:`~ddd.models.common.MAX_VALUE_DEPTH`), at the block. That depth is DDD's own, and sits below
+the two that gave up on such a block: the dictionary's serializer, which writes an object's block 96
+levels deep on Windows, and pydantic's guard against recursion, which validates a plugin's model
+that holds itself 99 levels deep on Windows and 255 elsewhere."""
 
 
 def expand_include(

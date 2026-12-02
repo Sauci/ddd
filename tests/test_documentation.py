@@ -10308,9 +10308,10 @@ class TestEveryHomeRefusesALoneSurrogate:
 
 
 class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
-    """6:M5(b), (c) and (d): a number no double holds in an ``extensions`` block is ``schema`` where
-    it is written, a block nested past DDD's depth for a value is ``schema`` at the block, and a
-    factor or an offset is held to 64 bits, as every integer a description states is."""
+    """6:M5(b), (c) and (d): a number python's reader takes for infinity in an ``extensions``
+    block, and a whole number past 64 bits there, are ``schema`` where they are written, a block
+    nested past DDD's depth for a value is ``schema`` at the block, and a factor or an offset is
+    held to 64 bits, as every integer a description states is."""
 
     SPEC_TEXT = flattened(SPEC)
 
@@ -10318,32 +10319,35 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
         for claim in (
             "A block, on a definition or on the project, holds only what the dictionary carries, "
             "whoever reads it: a number too large for the parser's floating point, such as "
-            "`1e400`, which reads as infinity, is `schema` where it is written, and a block "
-            "nesting more than 64 levels of arrays and objects, its own among them - the depth an "
-            "`init` is held to ([section 3.3](#33-data-object-definition)) - is `schema` at the "
-            "block.",
-            "Either is refused before the plugin's model reads the block, and in a read that runs "
+            "`1e400`, which reads as infinity, and a whole number past 64 bits are each `schema` "
+            "where they are written, and a block nesting more than 64 levels of arrays and "
+            "objects, its own among them, is `schema` at the block - the bound and the depth an "
+            "`init` is held to ([section 3.3](#33-data-object-definition)).",
+            "Each is refused before the plugin's model reads the block, and in a read that runs "
             "no plugin as well.",
         ):
             assert claim in self.SPEC_TEXT, claim
 
-    def test_spec_3_3_holds_a_factor_and_an_offset_to_64_bits(self) -> None:
+    def test_spec_3_3_holds_a_factor_an_offset_and_a_block_s_whole_number_to_64_bits(self) -> None:
         assert (
             "Every integer a description states - an initial value, a limit, an enumerator's "
-            "value, a constant, a dimension, a conversion's `factor` or `offset` - fits 64 bits; a "
-            "larger one is `schema` where it is written, because no datatype could hold it, rather "
-            "than read as the floating point number nearest it."
+            "value, a constant, a dimension, a conversion's `factor` or `offset`, a whole number "
+            "in an `extensions` block - fits 64 bits; a larger one is `schema` where it is "
+            "written, because no datatype could hold it, rather than read as the floating point "
+            "number nearest it or carried as its digits."
         ) in self.SPEC_TEXT
 
     def test_the_pages_say_what_a_block_holds(self) -> None:
         for page, claim in (
             (
                 "docs/plugins.rst",
-                "Whoever reads it, a block holds only what the dictionary carries: a number no "
-                "double holds, such as ``1e400``, which python's reader takes for infinity, is "
-                "``schema`` where it is written, and a block nesting more than 64 levels of arrays "
-                "and objects, its own among them, is ``schema`` at the block - each before the "
-                "plugin's model is asked, so that a model's ``float`` is never handed an infinity.",
+                "Whoever reads it, a block holds only what the dictionary carries: a number too "
+                "large for a double, such as ``1e400``, which python's reader takes for infinity, "
+                "and a whole number past 64 bits are each ``schema`` where they are written, and a "
+                "block nesting more than 64 levels of arrays and objects, its own among them, is "
+                "``schema`` at the block - each before the plugin's model is asked, so that a "
+                "model's ``float`` is never handed an infinity, nor its ``int`` a number no "
+                "datatype holds.",
             ),
             (
                 "docs/data_contracts.rst",
@@ -10353,33 +10357,38 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
             ),
             (
                 "docs/data_contracts.rst",
-                "A literal too large for a double, such as ``1e400``, is json, and python's reader "
-                "takes it for infinity: it is refused where it is written all the same, as "
-                "``schema``. No model of DDD reads an ``extensions`` block, so the loader looks at "
-                "every number in one itself, before the plugin's model does, which would take "
-                "infinity as a ``float`` and leave the dictionary to write it as ``null``.",
+                "A literal such as ``1e400``, whose exponent puts it past every double, is json, "
+                "and python's reader takes it for infinity: it is refused where it is written all "
+                "the same, as ``schema``. No model of DDD reads an "
+                "``extensions`` block, so the loader looks at every number in one itself, before "
+                "the plugin's model does, which would take infinity as a ``float`` and leave the "
+                "dictionary to write it as ``null``. A whole number in a block is held to 64 bits "
+                "as well, as every integer a description states is.",
             ),
             (
                 "docs/data_dictionary.rst",
-                "They hold of a plugin's ``extensions`` blocks too: every number in the "
-                "dictionary is one a double holds, since ``ddd check`` refuses one that is not "
-                "where it is written, which the dump would have written as ``null``.",
+                "They hold of a plugin's ``extensions`` blocks too: no number in the dictionary "
+                "is infinite, which the dump would have written as ``null``, and none is a whole "
+                "number past 64 bits, since ``ddd check`` refuses either where it is written. A "
+                "whole number is written as its digits, so a consumer keeps one of 64 bits whole, "
+                "as DDD does, rather than reading it as a double.",
             ),
             (
                 "docs/file_formats/variable_definition.rst",
                 "Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and "
-                "validated against its own model, a number no double holds and a block nested "
-                "more than 64 levels deep refused first.",
+                "validated against its own model, a number that reads as infinity, a whole number "
+                "past 64 bits and a block nested more than 64 levels deep refused first.",
             ),
             (
                 "docs/file_formats/project.rst",
                 "Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and "
-                "validated against its own model, a number no double holds and a block nested "
-                "more than 64 levels deep refused first.",
+                "validated against its own model, a number that reads as infinity, a whole number "
+                "past 64 bits and a block nested more than 64 levels deep refused first.",
             ),
             (
                 "docs/consistency_checks.rst",
-                "and on an ``extensions`` block holding a number no double holds, at the number, "
+                "and on an ``extensions`` block holding a number python's reader takes for "
+                "infinity, such as ``1e400``, or a whole number past 64 bits, each at the number, "
                 "or nesting more than 64 levels of arrays and objects, at the block.",
             ),
             (
@@ -10403,13 +10412,30 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
             "``offset`` of ``18446744073709551617`` was read as ``1.8446744073709552e+19``, a "
             "number its author did not write, which the dump and the a2l then carried.",
             "A float that stands alone, with no int arm before it, is guarded the same way "
-            "(:data:`Real`).",
+            "(:data:`Real`), and so is a whole number of an ``extensions`` block, which no model "
+            "of DDD reads: the loader asks this of it.",
         ):
             assert claim in common, claim
-        assert (
+        refusals_source = flattened(
+            Path(refusals_module.__file__ or "").read_text(encoding="utf-8")
+        )
+        for claim in (
             "The loader says it too of a number in an ``extensions`` block, which no model of DDD "
-            "reads, at the number."
-        ) in flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+            "reads, at the number.",
+            "``sentence``, and after it ``value`` as the file spells it, as a finding of the "
+            "models quotes what it refuses: for a refusal the loader makes beside the models, of a "
+            "value no model reads, so that it reads as theirs do.",
+        ):
+            assert claim in refusals_source, claim
+
+    def test_the_loader_says_how_deep_a_block_is_held_and_why(self) -> None:
+        """The depth is DDD's own, below the two that gave up on a block."""
+        assert (
+            "That depth is DDD's own, and sits below the two that gave up on such a block: the "
+            "dictionary's serializer, which writes an object's block 96 levels deep on Windows, "
+            "and pydantic's guard against recursion, which validates a plugin's model that holds "
+            "itself 99 levels deep on Windows and 255 elsewhere."
+        ) in flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
 
     def test_the_gui_says_a_file_s_block_is_one_every_answer_carries(self) -> None:
         assert (

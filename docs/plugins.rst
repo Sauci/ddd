@@ -64,10 +64,11 @@ keys: a block says what the object *is*, and a component that only reads it has 
 over that. A block naming no loaded plugin is ``unknown-extension``; relaxing that check is
 how a project deliberately carries a block no installed plugin interprets, which then reaches
 the dictionary as written. Whoever reads it, a block holds only what the dictionary carries: a
-number no double holds, such as ``1e400``, which python's reader takes for infinity, is
-``schema`` where it is written, and a block nesting more than 64 levels of arrays and objects,
-its own among them, is ``schema`` at the block - each before the plugin's model is asked, so
-that a model's ``float`` is never handed an infinity.
+number too large for a double, such as ``1e400``, which python's reader takes for infinity,
+and a whole number past 64 bits are each ``schema`` where they are written, and a block nesting
+more than 64 levels of arrays and objects, its own among them, is ``schema`` at the block -
+each before the plugin's model is asked, so that a model's ``float`` is never handed an
+infinity, nor its ``int`` a number no datatype holds.
 
 Writing one
 -----------

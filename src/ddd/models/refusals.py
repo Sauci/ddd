@@ -326,6 +326,13 @@ def _quoted(sentence: str, value: Any, *, quoting: bool) -> str:
     return sentence if shown is None else f"{sentence} (got: {shown})"
 
 
+def quoted(sentence: str, value: Any) -> str:
+    """``sentence``, and after it ``value`` as the file spells it, as a finding of the models
+    quotes what it refuses: for a refusal the loader makes beside the models, of a value no model
+    reads, so that it reads as theirs do."""
+    return _quoted(sentence, value, quoting=True)
+
+
 def _expected(item: ErrorDetails) -> str:
     """The tags a tagged union expects, listed as the ``enum`` of a key lists its values - where
     pydantic lists python's spelling of each, an enumeration's member and its value."""

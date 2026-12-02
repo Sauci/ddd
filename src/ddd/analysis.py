@@ -4571,7 +4571,7 @@ class _Analysis:
                 )
 
     def _check_input_units(self, variables: list[Variable]) -> None:
-        """An axis and the measurement that indexes it are one quantity, so they state one unit.
+        """An axis states the unit of its input measurement: the two are one quantity.
 
         ASAP2 1.6.1 expects the two conversions of an axis and its input quantity to lead to the
         same result, and the a2l writes both: a measurement in rpm under an axis in Hz is a

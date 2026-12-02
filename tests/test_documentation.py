@@ -477,6 +477,13 @@ class TestTheInputMismatchHomes:
         assert "should state one unit" in paragraph
         assert "input-mismatch" in paragraph
 
+    def test_the_check_opens_on_the_unit_an_axis_states(self) -> None:
+        """The first line of the check's docstring, worded in the check's own terms (8:I1)."""
+        doc = inspect.getdoc(_Analysis._check_input_units) or ""
+        assert doc.splitlines()[0] == (
+            "An axis states the unit of its input measurement: the two are one quantity."
+        )
+
 
 class TestTheCheckReference:
     """The reference page promises the registry in one place, so the registry is what it is held to.

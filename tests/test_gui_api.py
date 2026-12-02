@@ -1709,6 +1709,21 @@ class TestOpeningWithoutTheWalk:
 
 
 class TestState:
+    def test_a_key_of_a_long_bracketed_number_is_listed_as_any_finding(
+        self, tmp_path: Path
+    ) -> None:
+        """17:M2: the project's ``schema`` finding of the unknown key is counted in its state and
+        listed among its findings, at the object holding the key, as any other finding is."""
+        long_key = "includes[" + "1" * 4301 + "]"
+        api = opened(
+            tmp_path, {"p.ddd.json": {"project": {"name": "P", "includes": [], long_key: 1}}}
+        )
+        reply = get(api, "/api/state")
+        assert reply.status == 200
+        assert reply.body["counts"] == {"error": 1, "warning": 0, "info": 0}
+        ((check, pointer),) = [(found["check"], found["pointer"]) for found in every_finding(api)]
+        assert (check, pointer) == ("schema", "project")
+
     def test_the_state_lists_every_file_and_counts_every_finding(
         self, api: Api, root: Path
     ) -> None:

@@ -223,7 +223,7 @@ A delivery comparison:
     and `ddd check --baseline --strict` of a project unchanged since exits 1 after the upgrade,
     until the baseline is dumped again with this version; the dumped dictionary is format 10, which
     0.11.0 refuses as the dictionary of a newer DDD, and a format 9 dictionary reads back unchanged.
-  - "The limits tolerance is one unit in the twelfth significant digit": a limit narrowed by between
+  - "The limits tolerance is one unit in the twelfth significant digit": a limit moved by between
     1e-11 and 1e-9 of its end is newly reported by `narrowed-limits`, `narrowed-read-limits` and
     `widened-limits`, which under `--strict` fails a comparison that passed, and a stated limit past
     a computed end by more than that is newly a `limits-out-of-range` warning: a narrowing made on
@@ -2670,8 +2670,7 @@ A build of DDD from its sources, and a release of it:
   reserved-identifier=warning` or `=ignore` for a run, and a script that matched the words for a
   double underscore matches the check identifier.  The editor's rename, the Types and Shared files
   tabs and the declare panel refuse `_speed` and the library's names for a variable, a type or a
-  constant, and the page's new component named `errno` is refused as reserved, where it was refused
-  as a C header's name.
+  constant, and the page's new component named `errno` is newly refused, as reserved.
 
 * **`limits-out-of-range` holds a limit to an integer's end, and to an enumeration's, exactly.**
   The tolerance meant for a computed end let a limit one count past an integer's range through
@@ -2762,23 +2761,24 @@ A build of DDD from its sources, and a release of it:
   refuse.  Every condition the examples and the pages write is still taken.
 
 * **A refusal of the json reader points at what it refuses, and a number of too many digits is
-  `schema`.**  A key spelled twice, `NaN`, `Infinity`, `-Infinity`, a number no double holds and two
-  byte order marks are still `json-syntax`, and the finding now carries the pointer of the key or
-  the value, `file#pointer` in the text report and `location.pointer` in the json one, where it
-  named the file alone; text that is no json keeps its line and column.  Under a key holding a `.`
-  or a bracket, which no pointer spells, it is placed at the object holding the key, and the message
-  starts `the key "<key>": `.  A whole number of more digits than python's limit allows, 4,300 by
-  default, was `json-syntax` at the file in python's advice to raise its limit, and is `schema` at
-  the number, quoting none of its digits, nothing else of its file being read, so that the file's
-  other findings wait for the next run; an archived dictionary holding one is refused the same way,
-  and `ddd id`, `ddd gui` and the editor say the same sentence, as they say the same of a byte order
-  mark.  A key spelling a bracketed run of more digits than python's limit allows ended `ddd check`
-  at 2, with nothing on standard output under `--format json`, left the file unpublished in `ddd
-  lsp` and left `ddd gui`'s `GET /api/state` answering nothing; it is the `schema` finding of the
-  unknown key, exit 1, and a bracketed run of more digits than an index can have (19 on a 64-bit
-  python) is read as text in a pointer.  Both refusals are errors no override relaxes, so a run's
-  exit status is unchanged; a script that matched the check identifier of the digit refusal matches
-  `schema`, and one that matched one of those pointers matches the new.
+  `schema`.**  A key spelled twice, `NaN`, `Infinity`, `-Infinity` and a number no double holds,
+  `1e-400`, are still `json-syntax`, and the finding now carries the pointer of the key or the
+  value, `file#pointer` in the text report and `location.pointer` in the json one, where it named
+  the file alone; text that is no json, two byte order marks among it, keeps its line and column.
+  Under a key holding a `.` or a bracket, which no pointer spells, it is placed at the object
+  holding the key, and the message starts `the key "<key>": `.  A whole number of more digits than
+  python's limit allows, 4,300 by default, was `json-syntax` at the file in python's advice to raise
+  its limit, and is `schema` at the number, quoting none of its digits, nothing else of its file
+  being read, so that the file's other findings wait for the next run; an archived dictionary
+  holding one is refused the same way, and `ddd id`, `ddd gui` and the editor say the same sentence,
+  as they say the same of a byte order mark.  A key spelling a bracketed run of more digits than
+  python's limit allows ended `ddd check` at 2, with nothing on standard output under `--format
+  json`, and left the file unpublished in `ddd lsp`; it is the `schema` finding of the unknown key,
+  exit 1, which `ddd gui` lists among the project's findings as it lists any other, and a bracketed
+  run of more digits than an index can have (19 on a 64-bit python) is read as text in a pointer.
+  Both refusals are errors no override relaxes, so a run's exit status is unchanged; a script that
+  matched the check identifier of the digit refusal matches `schema`, and one that matched one of
+  those pointers matches the new.
 
 * **A refusal of the models is said in DDD's words, and placed at what the file has.**  No check
   identifier and no exit status changes, and a `schema` finding's message is no longer pydantic's:
@@ -2813,11 +2813,11 @@ A build of DDD from its sources, and a release of it:
   `ddd dump` then ended at 2 (past 99 levels on Windows, 255 elsewhere), as did `ddd check` under a
   plugin's model of any json.  Both are `schema` where they are written, before a plugin's model
   reads the block, under `--no-plugins` too, and no `-W` relaxes them; `ddd gui` has no dictionary
-  for such a project, where `GET /api/dictionary` answered up to 96 levels and 409 past them.  A
-  whole number past 64 bits written for a factor or an offset was read as the float nearest it,
-  `18446744073709551617` as `1.8446744073709552e+19`, and is `schema`; an archived dictionary
-  holding one is refused when read, and a dump DDD wrote holds the float, which reads as before.
-  Write a finite number and a shallower block, and a float or a number within 64 bits.
+  for such a project, which does not load.  A whole number past 64 bits written for a factor or an
+  offset was read as the float nearest it, `18446744073709551617` as `1.8446744073709552e+19`, and
+  is `schema`; an archived dictionary holding one is refused when read, and a dump DDD wrote holds
+  the float, which reads as before.  Write a finite number and a shallower block, and a float or a
+  number within 64 bits.
 
 * **A file that several routes of includes reach counts at the shallowest of them, whichever entry
   is written first.**  The loader followed a project's entries from the first route that met a file,
@@ -2927,14 +2927,15 @@ A build of DDD from its sources, and a release of it:
   lists them in, and a message that named what a check counts says it.**  The check asked the first
   local declaration alone, so an object declared `local` by two components, referred to by a third,
   or by one of the two, was reported once in one include order and twice in the other; every `local`
-  declaration is asked now, and the project reports the same in both orders, the note at the first
-  in load order.  `unused-output` says "declared as input by nobody" where it said "read by nobody":
-  it counts `input` declarations, and a curve, a map or an axis naming the output is none, as the
-  component reading only a curve over the axis was told.  `ddd id --assign` says `does not exist,
-  skipped` of a file that is missing, where it said `not readable as json (No such file or
-  directory), skipped`; any other cause keeps the system's words.  A dictionary's member stating
-  both a `datatype` and a `type`, which no DDD wrote, is refused where it is read.  Migrating costs
-  a script that matched the old words for an output, or for a missing file, the new.
+  declaration is asked now, and the reference is reported in both orders, its note at the first
+  local, in load order, of a component other than the one referring.  `unused-output` says "declared
+  as input by nobody" where it said "read by nobody": it counts `input` declarations, and a curve, a
+  map or an axis naming the output is none, as the component reading only a curve over the axis was
+  told.  `ddd id --assign` says `does not exist, skipped` of a file that is missing, where it said
+  `not readable as json (No such file or directory), skipped`; any other cause keeps the system's
+  words.  A dictionary's member stating both a `datatype` and a `type`, which no DDD wrote, is
+  refused where it is read.  Migrating costs a script that matched the old words for an output, or
+  for a missing file, the new.
 
 * **A broken large project is analysed in a time that grows with its size.**  The consistency checks
   asked a vocabulary for its nearest name once per use of a spelling, walked a cycle of types once

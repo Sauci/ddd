@@ -3486,6 +3486,58 @@ REVIEW_PHRASE = "a review of the whole tool"
 """How an entry that closes a finding of the 2026-09-15 review says where it comes from."""
 
 
+class TestBranch13sEntriesSayOnlyWhatHolds:
+    """17:M2, 6:M5, 6:M3, 6:M4, 7:M8, 1:M3, 7:M10 and 18:M8: six sentences of the release note
+    say what the tree does, and of ``ddd gui`` what it does and what its reader sees today,
+    never the trigger of a weakness or its measurement."""
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "A key spelled twice, `NaN`, `Infinity`, `-Infinity` and a number no double holds, "
+            "`1e-400`, are still `json-syntax`, and the finding now carries the pointer of the key "
+            "or the value,",
+            "text that is no json, two byte order marks among it, keeps its line and column.",
+            "and left the file unpublished in `ddd lsp`; it is the `schema` finding of the unknown "
+            "key, exit 1, which `ddd gui` lists among the project's findings as it lists any "
+            "other,",
+            "`ddd gui` has no dictionary for such a project, which does not load.",
+            "a limit moved by between 1e-11 and 1e-9 of its end is newly reported by "
+            "`narrowed-limits`, `narrowed-read-limits` and `widened-limits`",
+            "and the page's new component named `errno` is newly refused, as reserved.",
+            "every `local` declaration is asked now, and the reference is reported in both orders, "
+            "its note at the first local, in load order, of a component other than the one "
+            "referring.",
+        ],
+        ids=[
+            "the-reader's-refusals",
+            "two-byte-order-marks",
+            "a-long-bracketed-key",
+            "a-block-refused",
+            "a-limit-moved",
+            "a-component-named-errno",
+            "two-locals",
+        ],
+    )
+    def test_the_entry_says_what_holds(self, claim: str) -> None:
+        assert claim in flattened(UNRELEASED)
+
+    @pytest.mark.parametrize(
+        "said",
+        [
+            "answering nothing",
+            "answered up to 96 levels",
+            "409 past them",
+            "a number no double holds and two byte order marks",
+            "a limit narrowed by between 1e-11",
+            "where it was refused as a C header's name",
+            "the project reports the same in both orders",
+        ],
+    )
+    def test_the_entry_no_longer_says(self, said: str) -> None:
+        assert said not in flattened(UNRELEASED)
+
+
 class TestTheReleaseNote:
     """The unreleased entries are held to the tree they describe.
 

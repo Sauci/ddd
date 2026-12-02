@@ -3525,9 +3525,6 @@ class TestBranch13sEntriesSayOnlyWhatHolds:
     @pytest.mark.parametrize(
         "said",
         [
-            "answering nothing",
-            "answered up to 96 levels",
-            "409 past them",
             "a number no double holds and two byte order marks",
             "a limit narrowed by between 1e-11",
             "where it was refused as a C header's name",

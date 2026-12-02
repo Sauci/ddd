@@ -892,8 +892,8 @@ class TestTheRawEndsOfAnIntegerAreExact:
             ),
             (
                 "sint64",
-                {"min": 0, "max": 9223372041854775807},
-                "[0, 9223372041854775807] exceed the range "
+                {"min": 0, "max": 9223372036904775807},
+                "[0, 9223372036904775807] exceed the range "
                 "[-9223372036854775808, 9223372036854775807]",
             ),
             (
@@ -906,18 +906,35 @@ class TestTheRawEndsOfAnIntegerAreExact:
                 {"min": 0, "max": 1.8446744073709552e19},
                 "[0, 1.8446744073709552e+19] exceed the range [0, 18446744073709551615]",
             ),
+            (
+                "sint64",
+                {"min": -9.223372036854778e18, "max": 1},
+                "[-9.223372036854778e+18, 1] exceed the range "
+                "[-9223372036854775808, 9223372036854775807]",
+            ),
+            (
+                "sint32",
+                {"min": -2147483648.01, "max": 0},
+                "[-2147483648.01, 0] exceed the range [-2147483648, 2147483647]",
+            ),
         ],
         ids=[
             "uint32-four-past",
             "uint32-one-past",
-            "sint64-5e9-past",
+            "sint64-5e7-past",
             "sint32-one-under",
             "uint64-as-a-float",
+            "sint64-min-as-a-float",
+            "sint32-a-fraction-under",
         ],
     )
     def test_a_limit_a_count_past_the_raw_end_is_out_of_range(
         self, tree: Path, datatype: str, limits: dict[str, Any], said: str
     ) -> None:
+        """A whole end is held exactly at either end: ``sint64-5e7-past``, ``uint64-as-a-float``,
+        ``sint64-min-as-a-float`` and ``sint32-a-fraction-under`` lie inside the relative
+        tolerance of 1e-11 a computed end is weighed with (5.4e-12, 5.4e-20, 2.2e-16 and 4.7e-12
+        of the end), so only the exact comparison of a whole end reports them (18:M5, 7:M8)."""
         bag = self.stated(tree, datatype, limits)
         assert checks(bag) == ["limits-out-of-range"]
         assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
@@ -980,14 +997,14 @@ class TestTheRawEndsOfAnIntegerAreExact:
             (
                 "uint8",
                 {"OFF": 0, "ON": 3},
-                {"min": 0, "max": 3.000000001},
-                "[0, 3.000000001] exceed the range [0, 3]",
+                {"min": 0, "max": 3.000000000001},
+                "[0, 3.000000000001] exceed the range [0, 3]",
             ),
             (
                 "uint8",
                 {"OFF": 1, "ON": 3},
-                {"min": 0.999999999, "max": 3},
-                "[0.999999999, 3] exceed the range [1, 3]",
+                {"min": 0.999999999999, "max": 3},
+                "[0.999999999999, 3] exceed the range [1, 3]",
             ),
         ],
         ids=["two-past-2**31", "a-fraction-past-3", "a-fraction-under-1"],
@@ -1001,7 +1018,9 @@ class TestTheRawEndsOfAnIntegerAreExact:
         said: str,
     ) -> None:
         """An enumeration's span runs between two enumerators' values, whole numbers that
-        nothing computed, so a limit is held to it as to an integer's raw end."""
+        nothing computed, so a limit is held to it as to an integer's raw end: the fractions
+        past 3 and under 1 lie inside the relative tolerance of 1e-11 (3.3e-13 and 1e-12 of the
+        end), so only the exact comparison reports them, at either end (18:M5, 7:M8)."""
         enum = {"kind": "enum", "name": "Mode_t", "enumerators": enumerators}
         _, bag = run_analysis(
             tree,

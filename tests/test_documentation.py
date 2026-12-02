@@ -16428,3 +16428,48 @@ class TestTheSmallSentencesThatHadDrifted:
         said = capsys.readouterr().err.splitlines()
         assert said[-1] == "1 info"
         assert "ok:" not in "".join(said)
+
+
+class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
+    """7:M3: ``point-counts-mismatch`` compares only a table and an axis that each have a producer
+    in the run, so a component read alone is not told that a producer it was not shown disagrees
+    with it. The claim is ``test_point_counts.py``'s, both ways round."""
+
+    def test_spec_4_says_it_is_none_of_the_checks_held_back(self) -> None:
+        assert (
+            "`point-counts-mismatch` is not one of them: it compares only a table and an axis "
+            "that each have a producer in the run, so what a run was not shown has no say in it."
+        ) in flattened(SPEC)
+
+    def test_spec_4_says_it_in_the_checks_entry(self) -> None:
+        entry = flattened(SPEC.split("- `point-counts-mismatch`:")[1].split("\n- `")[0])
+        assert (
+            "Only a table and an axis that each have a producer in the run are compared: one that "
+            "has none, such as an axis or a curve a component read alone reads from another, "
+            "resolves to the default because nothing in the run states another, not because "
+            "anybody chose it."
+        ) in entry
+
+    def test_the_check_reference_says_it(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``point-counts-mismatch``")[1].split("\n   * - ")[0]
+        assert (
+            "Only a table and an axis that each have a producer in the run are compared, so a "
+            "component checked alone is not told that a producer it was not shown disagrees with "
+            "it: what it reads from another component resolves to the default because nothing in "
+            "the run states another."
+        ) in flattened(row)
+
+    def test_the_data_dictionary_page_says_it(self) -> None:
+        assert (
+            "``point-counts-mismatch`` warns when a curve or a map resolves to one convention and "
+            "one of its axes to the other, where the run holds a producer of both."
+        ) in flattened(PAGES["docs/data_dictionary.rst"])
+
+    def test_the_check_says_it(self) -> None:
+        assert (
+            "Only a table and an axis that both have a producer in this run are compared. One "
+            "that has none resolves to the default because nothing in the run states another, "
+            "not because anybody chose it: a component read alone, reading an axis or a curve "
+            "another component produces, would otherwise be told that the producer it was not "
+            "shown disagrees with it."
+        ) in flattened(_Analysis._check_point_counts.__doc__ or "")

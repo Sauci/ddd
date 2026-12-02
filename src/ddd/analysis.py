@@ -4498,6 +4498,11 @@ class _Analysis:
         a ``boolean`` has no room for a count, and a ``uint8`` axis of 300 points writes 44.
         A float holds any count a shape can have. The second is a warning: ASAP2 describes a
         mix, one record layout per object, but an interpolation routine reads one convention.
+
+        Only a table and an axis that both have a producer in this run are compared. One that
+        has none resolves to the default because nothing in the run states another, not because
+        anybody chose it: a component read alone, reading an axis or a curve another component
+        produces, would otherwise be told that the producer it was not shown disagrees with it.
         """
         by_name = {variable.name: variable for variable in variables}
         for variable in variables:
@@ -4516,11 +4521,17 @@ class _Analysis:
                             reference.location("definition"),
                         )
                         break
+            if variable.producer is None:
+                continue
             for key, axis_name in variable.definition.references.items():
                 if key == "input":
                     continue
                 axis = by_name.get(axis_name)
-                if axis is not None and axis.point_counts is not variable.point_counts:
+                if (
+                    axis is not None
+                    and axis.producer is not None
+                    and axis.point_counts is not variable.point_counts
+                ):
                     self._bag.add(
                         "point-counts-mismatch",
                         f"'{variable.name}' stores its point counts "

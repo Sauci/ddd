@@ -816,7 +816,11 @@ it is either a smell or a decision somebody should have taken consciously.
    * - ``point-counts-mismatch``
      - warning
      - a curve or a map stores its point counts one way and one of its axes the other. The a2l
-       describes each as resolved; the interpolation routine is unlikely to read both.
+       describes each as resolved; the interpolation routine is unlikely to read both. Only a
+       table and an axis that each have a producer in the run are compared, so a component
+       checked alone is not told that a producer it was not shown disagrees with it: what it
+       reads from another component resolves to the default because nothing in the run
+       states another.
    * - ``reference-left-out``
      - warning
      - a curve or a map is left out of the a2l because its axis was (``condition-left-out``),

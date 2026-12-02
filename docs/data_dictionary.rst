@@ -224,8 +224,9 @@ governs:
 Two :doc:`consistency checks <consistency_checks>` come with the setting:
 ``point-counts-unrepresentable`` refuses a table whose datatype cannot hold one of its
 counts, and ``point-counts-mismatch`` warns when a curve or a map resolves to one convention
-and one of its axes to the other. From format 9 on, every resolved object carries the
-``point_counts`` it was given, ``"none"`` for every kind but a curve, a map or an axis.
+and one of its axes to the other, where the run holds a producer of both. From format 9 on,
+every resolved object carries the ``point_counts`` it was given, ``"none"`` for every kind but
+a curve, a map or an axis.
 
 The format field
 ----------------

@@ -1503,7 +1503,8 @@ CMake module's per-component target, which runs `ddd check --standalone`
 project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
 severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
 naming a built-in check does, asks for it back, and one whose severity cannot be changed is held
-back all the same.
+back all the same. `point-counts-mismatch` is not one of them: it compares only a table and an
+axis that each have a producer in the run, so what a run was not shown has no say in it.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back weighs the cause instead, and reports nothing where it is itself the
@@ -1836,7 +1837,10 @@ Warnings:
   relaxes it with `-W input-mismatch=ignore`.
 - `point-counts-mismatch`: a curve or a map stores its point counts one way and one of its
   axes the other. The A2L describes each as resolved; an interpolation routine is unlikely
-  to read both.
+  to read both. Only a table and an axis that each have a producer in the run are compared:
+  one that has none, such as an axis or a curve a component read alone reads from another,
+  resolves to the default because nothing in the run states another, not because anybody
+  chose it.
 - `reference-left-out`: a curve or a map is left out of the A2L because the axis it refers
   to was (`condition-left-out`), the build holding the curve or the map all the same. It is
   one finding per axis, naming the axis, its condition and what goes with it, a map over two

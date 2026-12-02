@@ -97,7 +97,8 @@ class TestLoading:
         assert declared_constant.location().pointer == "component.constants[0]"
 
     def test_a_standalone_file_cannot_redeclare_an_embedded_name(self, tree: Path) -> None:
-        """Embedded loads first here, so the standalone declaration is the duplicate."""
+        """The component's path sorts first here, so the standalone declaration is the
+        duplicate."""
         _, bag = run_analysis(
             tree,
             {
@@ -109,22 +110,23 @@ class TestLoading:
         assert checks(bag) == ["duplicate-type"]
         rendered = messages(bag)
         assert "shared.ddd.json#types[0]: error[duplicate-type]" in rendered
-        assert "lib.ddd.json#component.types[0]: first declared here" in rendered
+        assert "lib.ddd.json#component.types[0]: the declaration kept" in rendered
 
     def test_a_component_cannot_redeclare_a_standalone_name(self, tree: Path) -> None:
-        """The other order: the standalone file declared first, the embedded entry loses."""
+        """The other way round: the standalone file's path sorts first, so the embedded entry
+        loses, though the component is read first."""
         _, bag = run_analysis(
             tree,
             {
-                "project.ddd.json": project("P", "shared.ddd.json", "lib.ddd.json"),
-                "shared.ddd.json": {"constants": [constant("CELLS")]},
+                "project.ddd.json": project("P", "lib.ddd.json", "common.ddd.json"),
+                "common.ddd.json": {"constants": [constant("CELLS")]},
                 "lib.ddd.json": component("Lib", constants=[constant("CELLS", 12)]),
             },
         )
         assert checks(bag) == ["duplicate-constant"]
         rendered = messages(bag)
         assert "lib.ddd.json#component.constants[0]: error[duplicate-constant]" in rendered
-        assert "shared.ddd.json#constants[0]: first declared here" in rendered
+        assert "common.ddd.json#constants[0]: the declaration kept" in rendered
 
     def test_two_components_cannot_embed_the_same_name(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -138,7 +140,7 @@ class TestLoading:
         assert checks(bag) == ["duplicate-type"]
         rendered = messages(bag)
         assert "b.ddd.json#component.types[0]: error[duplicate-type]" in rendered
-        assert "a.ddd.json#component.types[0]: first declared here" in rendered
+        assert "a.ddd.json#component.types[0]: the declaration kept" in rendered
 
     def test_one_component_cannot_embed_a_constant_twice(self, tree: Path) -> None:
         """Within one list the registry answers, exactly as within one constants file."""
@@ -152,7 +154,7 @@ class TestLoading:
         assert checks(bag) == ["duplicate-constant"]
         rendered = messages(bag)
         assert "a.ddd.json#component.constants[1]: error[duplicate-constant]" in rendered
-        assert "a.ddd.json#component.constants[0]: first declared here" in rendered
+        assert "a.ddd.json#component.constants[0]: the declaration kept" in rendered
 
     def test_a_refused_duplicate_component_registers_nothing(self, tree: Path) -> None:
         """A component that is refused whole contributes no types and no constants either."""

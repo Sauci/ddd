@@ -592,7 +592,7 @@ def check_distinct_type_names(entries: tuple[StructType | ScalarType | ExternalT
     One rule for the two places a list of type entries can be written - a types file, and the
     ``types`` a component declares inline - so the second spelling of a name is refused where
     it is written, in either home. The same name declared by two *lists* is not this rule's
-    business: that is ``duplicate-type``, reported with a note at the first declaration.
+    business: that is ``duplicate-type``, reported with a note at the declaration kept.
     """
     seen: set[str] = set()
     for entry in entries:

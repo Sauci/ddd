@@ -105,7 +105,8 @@ prevent:
 
    $ ddd check p.ddd.json  # a project whose two constants files both declare PRESSURE_CELLS
    two.ddd.json#constants[0]: error[duplicate-constant]: constant 'PRESSURE_CELLS' is already declared
-       note: one.ddd.json#constants[0]: first declared here
+       note: one.ddd.json#constants[0]: the declaration kept
+       note: this declaration is dropped
    1 error
 
 A name and its value are different spellings of one size, so declarations of one object have

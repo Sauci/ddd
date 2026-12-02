@@ -838,9 +838,9 @@ A sections file may declare no section; it loads, and is `empty-vocabulary`.
 - `"section"` (required): the name as the linker script spells it. It is a linker name
   rather than a C identifier, so `.calib` is a normal spelling, and it contains no
   whitespace, only letters, digits, `.`, `_` and `$`, because the generated C writes it
-  into a string literal (`schema`). A section is declared exactly once: every declaration after the
-  first, whether it appears in the same file or in another, is `duplicate-section`, with a
-  note at the first.
+  into a string literal (`schema`). A section is declared exactly once: every declaration but
+  the one kept ([section 4](#4-consistency-checks)), whether it appears in the same file or in
+  another, is `duplicate-section`, with a note at the one kept.
 - `"access"` (required): `read-write` or `read-only`, from the point of view of the running
   software. Whether a calibration tool can write a read-only section, for example through
   an emulation overlay or a calibratable flash, is a property of the target and is
@@ -1135,8 +1135,8 @@ loads, and is `empty-vocabulary`. An entry is a bare spelling, or an object
 adding a `description`, which is where the meaning of a unit is written down once, instead
 of being implied by every object that happens to use it. An empty spelling is `schema`.
 Case counts: `mV` and `MV` are different units. A unit is declared exactly once: every
-declaration after the first, whether it appears in the same file or in another, is
-`duplicate-unit`, with a note at the first.
+declaration but the one kept ([section 4](#4-consistency-checks)), whether it appears in the
+same file or in another, is `duplicate-unit`, with a note at the one kept.
 
 Declaring the vocabulary is opt-in: a project without a units file keeps its units free. A
 units file opts the project in whatever it declares, one declaring nothing included, and then
@@ -1171,9 +1171,9 @@ tool as the root of a run it is refused, with a hint that it belongs in a projec
 
 - `"name"` (required): a C identifier. The name reaches the generated C, so the length cap
   of [section 3.3](#33-data-object-definition), `reserved-identifier` and `name-collision`
-  apply to it. A constant is declared exactly once: every declaration of its name after
-  the first, whether it appears in the same file or in another, is `duplicate-constant`,
-  with a note at the first.
+  apply to it. A constant is declared exactly once: every declaration of its name but the
+  one kept ([section 4](#4-consistency-checks)), whether it appears in the same file or in
+  another, is `duplicate-constant`, with a note at the one kept.
 - `"value"` (required): a number, written as one - a whole number of either sign that a 64
   bit target can hold, signed or unsigned, or a finite number written with a fraction. How
   the number is written decides which it is: `2` is a whole number, and anything carrying a
@@ -1523,6 +1523,17 @@ built from the one that resolved rather than from whichever the project includes
 object whose producing declaration was dropped is left out of the dictionary whole, every
 declaration of it with it, because the consumers' copies describe storage nothing defines;
 a second declaration of a dropped name is `duplicate-declaration` as it would be of any other.
+
+A name the files declare more than once - a component by two files, or a type, a unit, a
+section, a constant or a raster by two entries - is `duplicate-component`, `duplicate-type`,
+`duplicate-unit`, `duplicate-section`, `duplicate-constant` or `duplicate-raster`, reported by
+the first stage, and whatever its severity, one declaration of the name is kept: the one in the
+file whose resolved path sorts first by code point, and of two in one file the one written
+first, so that the order the includes are read in decides nothing. Each other declaration is
+dropped and is the finding, with a note at the one kept and a note naming what was dropped,
+for a component everything its file declares. Relaxed to `ignore`, each declaration dropped
+is `incomplete-project` instead: an entry of a vocabulary, and each declaration, type and
+constant of a component.
 
 The `schema` check carries every violation of the published file contracts
 ([section 3](#3-file-formats)), including the rules this document states in prose, such as
@@ -1951,7 +1962,10 @@ Information:
   reference names nothing or names the wrong kind, and an object referring to one that
   went - a curve over such an axis, an axis indexed by such a measurement - at the
   reference that pulled it down on its producing declaration, and
-  at the declaration on every other declaration of it.
+  at the declaration on every other declaration of it. A declaration the loader drops as the
+  duplicate of another is one too, said where it is written: an entry of a vocabulary, which
+  the message says is dropped for the one kept, and each declaration, type and constant of a
+  component dropped.
 - `missing-id`: a producing declaration states no `id`, an instance's among them. The key
   is an adoption a project takes up one component at a time, so its absence is reported at
   `info` rather than held against a project that has not started; `-W missing-id=error` is how a project that has

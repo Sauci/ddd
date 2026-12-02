@@ -276,10 +276,12 @@ relaxable. ``file-extension``, ``include-empty``, ``duplicate-component``, ``dup
 ``unknown-extension`` all complain about a file tree DDD read perfectly well, it just does not
 like the shape of what it found: a description named ``foo.json`` instead of ``foo.ddd.json``
 is fully understood; an include pattern that is legitimately empty in one variant of a project
-is a normal thing to allow; a second declaration of a component, a type or a unit is read and
-dropped, the first one standing; and a block for a plugin the project does not load is kept as
-written. (``duplicate-declaration``, ``duplicate-id`` and ``duplicate-event`` are named alike
-but belong to the interface checks below, which need the assembled project.)
+is a normal thing to allow; of a component, a type or a unit declared twice, the declaration
+whose file's path sorts first by code point stands, the earlier of two in one file, whichever
+is read first, and the other is read and dropped, the finding naming what went; and a block for
+a plugin the project does not load is kept as written. (``duplicate-declaration``,
+``duplicate-id`` and ``duplicate-event`` are named alike but belong to the interface checks
+below, which need the assembled project.)
 
 Trying to change a fixed check is a usage error rather than a silently ignored request, as is
 naming a check or a severity that does not exist - the value of stable identifiers would be
@@ -389,8 +391,9 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``duplicate-type``
      - error
      - two different files declare a type of the same name. Which of two answers the generated
-       c would get is not something an include order should decide, so the second is refused
-       rather than allowed to win. One file declaring a name twice is the other half of the
+       c would get is not something an include order should decide, so the declaration whose
+       file's path sorts later by code point is refused rather than allowed to win, whichever
+       is read first. One file declaring a name twice is the other half of the
        same rule and is not this check: a types file is validated as a whole before anything
        looks at what other files declare, so the repeat is a ``schema`` error located at that
        file, where ``duplicate-unit``, ``duplicate-section``, ``duplicate-constant`` and
@@ -918,7 +921,9 @@ Information
        dictionary omits this way, not only the one that was dropped: a variable of a poisoned
        type, the consumers of a dropped producer, a curve or an axis whose own reference names
        nothing or names the wrong kind, and a curve or an axis referring to one that went are
-       each reported in turn.
+       each reported in turn. A declaration dropped as the duplicate of another, its
+       ``duplicate-*`` relaxed to ``ignore``, is one as well: an entry of a vocabulary dropped
+       for the one kept, and each declaration, type and constant of a component dropped.
    * - ``missing-id``
      - info
      - a declaration that produces a variable states no ``id``, so a delivery that renames the

@@ -583,8 +583,9 @@ well. All six are errors.
      - what it means
    * - ``duplicate-type``
      - two files declare a type of the same name. Which of two layouts, or of two units, the
-       generated c would get is not something an include order should decide, so the second is
-       refused rather than allowed to win.
+       generated c would get is not something an include order should decide, so the
+       declaration whose file's path sorts later by code point is refused rather than allowed
+       to win, whichever is read first.
    * - ``unknown-type``
      - a ``typename`` names no type any file of the project declares,
        whether it is written on a member or on a declaration. It is refused rather than skipped:
@@ -677,7 +678,8 @@ one of the two and the author needs to see both before choosing which:
 
    $ ddd check project.ddd.json
    types.ddd.json#types[0]: error[duplicate-type]: type 'Temperature_t' is already declared
-       note: shared.ddd.json#types[0]: first declared here
+       note: shared.ddd.json#types[0]: the declaration kept
+       note: this declaration is dropped
    1 error
 
 .. code-block:: text

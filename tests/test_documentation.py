@@ -16530,3 +16530,344 @@ class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
         ):
             assert claim in said, claim
         assert "Whether this run was handed one component rather than" not in said
+
+
+SCALAR = {"type": "scalar", "datatype": "uint16", "conversion": {"kind": "identity"}}
+"""A scalar type's entry but its name, for the duplicates the pages describe."""
+
+DUPLICATE_TRANSCRIPTS = {
+    "docs/file_formats/types.rst": (
+        "project.ddd.json",
+        {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["types.ddd.json"]}},
+            "types.ddd.json": {"types": [{**SCALAR, "name": "Temperature_t"}]},
+            "shared.ddd.json": {"types": [{**SCALAR, "name": "Temperature_t"}]},
+        },
+    ),
+    "docs/file_formats/component.rst": (
+        "project.ddd.json",
+        {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["shared.ddd.json"]}},
+            "shared.ddd.json": {"types": [{**SCALAR, "name": "Torque_t"}]},
+            "pump.ddd.json": {
+                "component": {
+                    "name": "Pump",
+                    "interface": [],
+                    "types": [{**SCALAR, "name": "Torque_t"}],
+                }
+            },
+        },
+    ),
+    "docs/file_formats/project.rst": (
+        "project.ddd.json",
+        {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["second.ddd.json"]}},
+            "first.ddd.json": {"component": {"name": "Sensing", "interface": []}},
+            "second.ddd.json": {
+                "component": {
+                    "name": "Sensing",
+                    "interface": [{"scope": "output", "definition": _measurement(name="Speed")}],
+                }
+            },
+        },
+    ),
+    "docs/file_formats/constants.rst": (
+        "p.ddd.json",
+        {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["two.ddd.json"]}},
+            "one.ddd.json": {"constants": [{"name": "PRESSURE_CELLS", "value": 8}]},
+            "two.ddd.json": {"constants": [{"name": "PRESSURE_CELLS", "value": 8}]},
+        },
+    ),
+    "docs/file_formats/units.rst": (
+        "p.ddd.json",
+        {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["two.ddd.json"]}},
+            "one.ddd.json": {"units": ["Nm"]},
+            "two.ddd.json": {"units": ["Nm"]},
+        },
+    ),
+}
+"""Each page's duplicate, as its transcript describes the files, the project listing the file
+dropped first: the second file it lists, the one kept, is added by the test."""
+
+
+class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
+    """7:M5 and decision 7.3: of a name declared twice, the declaration kept is the one whose
+    file's path sorts first by code point, the earlier of two in one file; the one dropped is the
+    finding, with a note at the one kept and one naming what went, and relaxed to ``ignore`` each
+    declaration dropped is ``incomplete-project``. The claims are ``test_loading.py``'s
+    ``TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder``, in both include orders."""
+
+    @pytest.mark.parametrize("page", sorted(DUPLICATE_TRANSCRIPTS))
+    def test_each_pages_transcript_is_what_the_tool_prints(
+        self,
+        page: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Run with the file dropped read first, the other order than the one a reader assumes,
+        so that the note at the declaration kept is the rule's and not the walk's."""
+        root, files = DUPLICATE_TRANSCRIPTS[page]
+        listed = files[root]["project"]["includes"]
+        kept = next(name for name in files if name not in (root, *listed))
+        written = {**files, root: {"project": {"name": "P", "includes": [*listed, kept]}}}
+        for name, document in written.items():
+            (tmp_path / name).write_text(json.dumps(document), encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        assert main(["check", root]) == 1
+        printed = capsys.readouterr().err.splitlines()
+        assert "\n".join(f"   {line}" for line in printed) in PAGES[page]
+
+    def test_spec_3_says_it_of_each_vocabulary(self) -> None:
+        said = flattened(SPEC)
+        for noun, start in (
+            ("section", "A section is declared exactly once: every declaration but the one kept"),
+            ("unit", "A unit is declared exactly once: every declaration but the one kept"),
+            (
+                "constant",
+                "A constant is declared exactly once: every declaration of its name but the one "
+                "kept",
+            ),
+        ):
+            assert (
+                f"{start} ([section 4](#4-consistency-checks)), whether it appears in the same "
+                f"file or in another, is `duplicate-{noun}`, with a note at the one kept."
+            ) in said, noun
+
+    def test_spec_4_says_it(self) -> None:
+        said = flattened(SPEC)
+        for claim in (
+            "A name the files declare more than once - a component by two files, or a type, a "
+            "unit, a section, a constant or a raster by two entries - is `duplicate-component`, "
+            "`duplicate-type`, `duplicate-unit`, `duplicate-section`, `duplicate-constant` or "
+            "`duplicate-raster`, reported by the first stage, and whatever its severity, one "
+            "declaration of the name is kept: the one in the file whose resolved path sorts first "
+            "by code point, and of two in one file the one written first, so that the order the "
+            "includes are read in decides nothing.",
+            "Each other declaration is dropped and is the finding, with a note at the one kept and "
+            "a note naming what was dropped, for a component everything its file declares.",
+            "Relaxed to `ignore`, each declaration dropped is `incomplete-project` instead: an "
+            "entry of a vocabulary, and each declaration, type and constant of a component.",
+            "A declaration the loader drops as the duplicate of another is one too, said where it "
+            "is written: an entry of a vocabulary, which the message says is dropped for the one "
+            "kept, and each declaration, type and constant of a component dropped.",
+        ):
+            assert claim in said, claim
+
+    def test_the_check_reference_says_it(self) -> None:
+        said = flattened(CONSISTENCY_CHECKS)
+        for claim in (
+            "of a component, a type or a unit declared twice, the declaration whose file's path "
+            "sorts first by code point stands, the earlier of two in one file, whichever is read "
+            "first, and the other is read and dropped, the finding naming what went;",
+            "so the declaration whose file's path sorts later by code point is refused rather than "
+            "allowed to win, whichever is read first.",
+            "A declaration dropped as the duplicate of another, its ``duplicate-*`` relaxed to "
+            "``ignore``, is one as well: an entry of a vocabulary dropped for the one kept, and "
+            "each declaration, type and constant of a component dropped.",
+        ):
+            assert claim in said, claim
+        assert "the first one standing" not in said
+
+    def test_the_file_format_pages_say_it(self) -> None:
+        for page, claim in (
+            (
+                "docs/file_formats/types.rst",
+                "so the declaration whose file's path sorts later by code point is refused rather "
+                "than allowed to win, whichever is read first.",
+            ),
+            (
+                "docs/file_formats/component.rst",
+                "A name declared twice is refused wherever each declaration lives, embedded or "
+                "standalone: the one whose file's path sorts first by code point is kept, "
+                "whichever is read first, and the other is the finding, with a note at the one "
+                "kept:",
+            ),
+            (
+                "docs/file_formats/project.rst",
+                "Of ``first.ddd.json`` and ``second.ddd.json``, each declaring a component "
+                "``Sensing``, the one whose path sorts first by code point is kept, whichever is "
+                "read first, and the finding names what the other declared, here one measurement:",
+            ),
+        ):
+            assert claim in flattened(PAGES[page]), page
+
+    LOADER = flattened(
+        re.sub(
+            r"^\s*# ?",
+            "",
+            Path(loading_module.__file__ or "").read_text(encoding="utf-8"),
+            flags=re.MULTILINE,
+        )
+    )
+    """The loader's source, its comments read as prose: the marker of each of their lines gone."""
+    TYPES_MODEL = flattened(
+        (Path(loading_module.__file__ or "").parent / "models" / "types.py").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_the_settlement_says_what_it_keeps_and_when(self) -> None:
+        loader = loading_module._Loader
+        settle = self.said(loader._settle.__doc__)
+        for claim in (
+            "Keep one declaration of each name declared more than once, and report every other.",
+            "Once the tree is read rather than as each file is, so that the one kept is a property "
+            "of the files and not of the order the includes are read in: of the declarations of a "
+            "name, it is the one in the file whose resolved path sorts first by code point, and of "
+            "two in one file the one written first (:func:`_written_order`).",
+            "Each other is dropped, whatever its ``duplicate-<noun>`` is reported as "
+            "(:meth:`_drop`).",
+            "The components go first: one dropped takes the types and constants it declares with "
+            "it, and only those of the components kept join the vocabularies "
+            "(:meth:`_register_embedded`).",
+        ):
+            assert claim in settle, claim
+        kept = self.said(loader._kept.__doc__)
+        for claim in (
+            "The declaration kept of each name, by name, each other dropped (:meth:`_drop`).",
+            "``held`` names what a declaration's file holds that goes with it, a component's "
+            "declarations; an entry of a vocabulary holds nothing more.",
+            "The names are weighed in sorted order, so that the findings are filed alike whichever "
+            "order the files were read in.",
+        ):
+            assert claim in kept, claim
+        drop = self.said(loader._drop.__doc__)
+        for claim in (
+            "Report a declaration dropped for the one kept of its name, and what went with it.",
+            "At the declaration dropped, with a note at the one kept and a note naming what goes: "
+            "the declaration itself, and with a component everything its file declares "
+            "(``held``).",
+            "Relaxed to ``ignore``, that finding is not seen, so what it would have named is "
+            "``incomplete-project`` instead, as a declaration the analysis drops for a cause "
+            "relaxed to ``ignore`` is: the entry itself, or each declaration the component's file "
+            "holds.",
+        ):
+            assert claim in drop, claim
+
+    def test_what_the_loader_gathers_says_what_it_is_for(self) -> None:
+        for claim in (
+            "Every component read, in the order read; once the tree is read, the ones kept "
+            "(:meth:`_settle`).",
+            "Every entry each vocabulary is declared with, in the order read, a name declared "
+            "twice among them twice: once the tree is read, :meth:`_settle` keeps one of each "
+            "name in the registries below.",
+            "``units`` keeps one declaration of a spelling, the one the duplicate rule keeps, "
+            "which is all the check against the vocabulary needs;",
+        ):
+            assert claim in self.LOADER, claim
+        embedded = self.said(loading_module._Loader._register_embedded.__doc__)
+        for claim in (
+            "Declare the types and constants a component kept declares inline.",
+            "Beside the entries of the vocabulary files, so that a name declared twice is weighed "
+            "by the one duplicate rule wherever each declaration lives - embedded against "
+            "embedded, embedded against a vocabulary file, either way round (:meth:`_settle`).",
+        ):
+            assert claim in embedded, claim
+        vocabulary = self.said(loading_module._Loader._load_vocabulary.__doc__)
+        for claim in (
+            "Read one vocabulary file and add each entry it declares to ``declared``.",
+            "The one shape behind the vocabulary loaders below: validate the file and wrap every "
+            "entry together with where it was declared.",
+            "A name two entries declare is weighed once the tree is read (:meth:`_settle`), so "
+            "that which of them stands does not depend on the order the files are read in.",
+        ):
+            assert claim in vocabulary, claim
+
+    def test_each_vocabulary_loader_says_which_declaration_stands(self) -> None:
+        loader = loading_module._Loader
+        for method, claims in (
+            (
+                loader._load_types,
+                (
+                    "Read a type description and declare what it holds.",
+                    "A type is declared under its name, and of two files declaring ``Engine_t`` "
+                    "the one whose path sorts first keeps it, the other refused rather than "
+                    "quietly winning or losing: which of two layouts the generated c gets is not "
+                    "something an include order should decide.",
+                ),
+            ),
+            (
+                loader._load_units,
+                (
+                    "Read a unit vocabulary and declare what it holds.",
+                    "A unit is declared under its spelling, and a second declaration of ``Nm`` is "
+                    "refused rather than merged:",
+                    "Each entry is kept among :attr:`Workspace.unit_entries`, the one refused too, "
+                    "since a rename rewrites it, and the file among :attr:`Workspace.units_files`, "
+                    "whatever it declares.",
+                ),
+            ),
+            (
+                loader._load_sections,
+                (
+                    "Read a section description and declare what it holds.",
+                    "A section is declared under its name, and a second declaration of ``.calib`` "
+                    "is refused rather than merged:",
+                ),
+            ),
+            (
+                loader._load_rasters,
+                (
+                    "Read a raster description and declare what it holds.",
+                    "A raster is declared under its name, and a second declaration of ``10ms`` is "
+                    "refused rather than merged, because the two would carry different event "
+                    "numbers; the one kept is the one whose file's path sorts first, never the one "
+                    "that loaded first.",
+                ),
+            ),
+            (
+                loader._load_constants,
+                (
+                    "Read a constant vocabulary and declare what it holds.",
+                    "A constant is declared under its name, and a second declaration of "
+                    "``PRESSURE_CELLS`` is refused rather than merged:",
+                ),
+            ),
+        ):
+            said = self.said(method.__doc__)
+            for claim in claims:
+                assert claim in said, claim
+
+    def test_the_helpers_say_what_they_answer(self) -> None:
+        for helper, claim in (
+            (
+                loading_module._written_order,
+                "Where a declaration stands among those of its name: by its file's resolved path, "
+                "in code point order, then by where the file writes it, an index read as the "
+                "number it is (:func:`~ddd.diagnostics.index_order`).",
+            ),
+            (
+                loading_module._Held,
+                "A declaration a component's file holds, which goes where the component is "
+                "dropped.",
+            ),
+            (
+                loading_module._held,
+                "What a component's file declares, as the file writes it: its declarations, then "
+                "the types and the constants it declares inline.",
+            ),
+            (
+                loading_module._listed,
+                "``the declarations of 'Y' and 'Z', the type 'Speed_t' and the constant 'N'``.",
+            ),
+            (loading_module._and, "``A``, ``A and B``, ``A, B and C``."),
+        ):
+            assert claim in self.said(helper.__doc__), claim
+        for claim in (
+            "``declaration``, ``type`` or ``constant``: the list of the component holding it.",
+            "How ``incomplete-project`` names it: ``the declaration of 'Y' by component 'C'``.",
+            "How :func:`_listed` names one, and more than one, of each kind of :class:`_Held`.",
+        ):
+            assert claim in self.LOADER, claim
+
+    def test_the_types_model_says_where_its_note_is(self) -> None:
+        assert (
+            "that is ``duplicate-type``, reported with a note at the declaration kept."
+        ) in self.TYPES_MODEL

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import copy
+import itertools
 import json
 import math
 import sys
@@ -28,6 +29,8 @@ from conftest import (
     messages,
     project,
     run_analysis,
+    scalar_type,
+    types,
     value_member,
     write_tree,
 )
@@ -39,6 +42,7 @@ from ddd.loading import (
     FILE_KINDS,
     NESTED_TOO_DEEPLY,
     FileRead,
+    Workspace,
     _Loader,
     _pattern_anchor,
     _report_validation_error,
@@ -1544,6 +1548,267 @@ class TestAVocabularyFileDeclaringNothing:
         )
         assert dictionary is not None
         assert checks(bag) == []
+
+
+KEPT_FILE = "Zeta.ddd.json"
+"""The file the duplicate rule keeps a declaration of: ``Z`` is 0x5A and ``a`` 0x61, so it sorts
+first by code point, where a comparison that folds case, as Windows compares a path, would put it
+second."""
+
+DROPPED_FILE = "alpha.ddd.json"
+"""The file the duplicate rule drops a declaration of."""
+
+INCLUDE_ORDERS = [
+    pytest.param((KEPT_FILE, DROPPED_FILE), id="kept-read-first"),
+    pytest.param((DROPPED_FILE, KEPT_FILE), id="dropped-read-first"),
+]
+"""The two orders a project can include the two files in, neither of which decides anything."""
+
+
+class TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder:
+    """7:M5 and decision 7.3: of a name declared twice the loader keeps one declaration, whatever
+    its duplicate's severity, and it is the one in the file whose resolved path sorts first by code
+    point, the one written first of two in one file - never the one read first. The one dropped is
+    the finding, with a note at the one kept and a note naming what went with it; relaxed to
+    ``ignore``, each declaration dropped is ``incomplete-project`` instead."""
+
+    @staticmethod
+    def read(
+        tree: Path, files: dict[str, Any], order: tuple[str, ...], *severities: str
+    ) -> tuple[Workspace, DiagnosticBag]:
+        write_tree(tree, {"project.ddd.json": project("P", *order), **files})
+        bag = DiagnosticBag(SeverityPolicy.from_strings(severities))
+        workspace = load_workspace(tree / "project.ddd.json", bag)
+        assert workspace is not None
+        return workspace, bag
+
+    @staticmethod
+    def at(tree: Path, name: str, pointer: str) -> Location:
+        return Location(resolve_path(tree / name), pointer)
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    @pytest.mark.parametrize("kind", sorted(ONE_ENTRY_EACH))
+    def test_each_vocabulary_keeps_the_entry_whose_path_sorts_first(
+        self, tree: Path, kind: str, order: tuple[str, ...]
+    ) -> None:
+        noun = kind.removesuffix("s")
+        entry = {kind: [ONE_ENTRY_EACH[kind]]}
+        workspace, bag = self.read(
+            tree, {KEPT_FILE: entry, DROPPED_FILE: entry}, order, f"duplicate-{noun}=warning"
+        )
+        assert [kept.path.name for kept in getattr(workspace, kind)] == [KEPT_FILE]
+        assert [(found.check, found.location, found.notes) for found in bag] == [
+            (
+                f"duplicate-{noun}",
+                self.at(tree, DROPPED_FILE, f"{kind}[0]"),
+                (
+                    ("the declaration kept", self.at(tree, KEPT_FILE, f"{kind}[0]")),
+                    ("this declaration is dropped", None),
+                ),
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        "order", list(itertools.permutations(("a.ddd.json", "b.ddd.json", "c.ddd.json")))
+    )
+    def test_every_declaration_dropped_names_the_one_kept(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """Three declarations of one constant: the findings are written once the tree is read, so
+        each declaration dropped names the one kept, never one that stood when it was read."""
+        files = {
+            name: {"constants": [{"name": "N", "value": value}]}
+            for value, name in enumerate(("a.ddd.json", "b.ddd.json", "c.ddd.json"), start=1)
+        }
+        workspace, bag = self.read(tree, files, order, "duplicate-constant=warning")
+        assert [kept.value for kept in workspace.constants] == [1]
+        kept = ("the declaration kept", self.at(tree, "a.ddd.json", "constants[0]"))
+        assert [(found.location, found.notes[0]) for found in bag] == [
+            (self.at(tree, "b.ddd.json", "constants[0]"), kept),
+            (self.at(tree, "c.ddd.json", "constants[0]"), kept),
+        ]
+
+    @pytest.mark.parametrize("order", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")])
+    def test_the_findings_are_filed_alike_whichever_file_is_read_first(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """Two names repeated, written in opposite orders by the two files: the names are weighed
+        in sorted order, not in the order the walk met them."""
+        files = {
+            "a.ddd.json": {"constants": [{"name": "M", "value": 1}, {"name": "N", "value": 2}]},
+            "b.ddd.json": {"constants": [{"name": "N", "value": 3}, {"name": "M", "value": 4}]},
+        }
+        _, bag = self.read(tree, files, order, "duplicate-constant=warning")
+        assert [found.location for found in bag] == [
+            self.at(tree, "b.ddd.json", "constants[1]"),
+            self.at(tree, "b.ddd.json", "constants[0]"),
+        ]
+
+    @pytest.mark.parametrize(
+        "order", [("sub/x.ddd.json", "sub-x.ddd.json"), ("sub-x.ddd.json", "sub/x.ddd.json")]
+    )
+    def test_the_path_is_weighed_as_the_text_it_spells(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """By code point over the whole path, separators included: ``-`` is 0x2D and ``/`` 0x2F,
+        so ``sub-x.ddd.json`` is kept over ``sub/x.ddd.json``, which a comparison of the two paths
+        part by part, as pathlib compares them, would put first."""
+        entry = {"constants": [{"name": "N", "value": 1}]}
+        workspace, bag = self.read(
+            tree,
+            {"sub/x.ddd.json": entry, "sub-x.ddd.json": entry},
+            order,
+            "duplicate-constant=warning",
+        )
+        assert [kept.path for kept in workspace.constants] == [
+            resolve_path(tree / "sub-x.ddd.json")
+        ]
+        assert [found.location for found in bag] == [
+            self.at(tree, "sub/x.ddd.json", "constants[0]")
+        ]
+
+    def test_of_two_in_one_file_the_one_written_first_is_kept(self, tree: Path) -> None:
+        """By position, read as the number it is: the entry at 2 is kept over the one at 10, which
+        sorts first as text."""
+        units = [f"u{position}" for position in range(11)]
+        units[2] = units[10] = "Nm"
+        workspace, bag = self.read(
+            tree, {"u.ddd.json": {"units": units}}, ("u.ddd.json",), "duplicate-unit=warning"
+        )
+        assert [kept.index for kept in workspace.units if kept.unit == "Nm"] == [2]
+        assert [(found.location, found.notes[0]) for found in bag] == [
+            (
+                self.at(tree, "u.ddd.json", "units[10]"),
+                ("the declaration kept", self.at(tree, "u.ddd.json", "units[2]")),
+            )
+        ]
+
+    DUPLICATED: ClassVar[dict[str, Any]] = {
+        KEPT_FILE: component("Comp", declare("local", "X")),
+        DROPPED_FILE: component(
+            "Comp",
+            declare("local", "Y"),
+            declare("local", "Z"),
+            types=[scalar_type("Speed_t")],
+            constants=[{"name": "N", "value": 1}],
+        ),
+    }
+    """One component declared by two files, the one dropped declaring an object more, a type and a
+    constant besides."""
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    def test_the_component_kept_is_the_one_whose_path_sorts_first(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """And the declaration dropped names everything its file declares, which goes with it."""
+        dictionary, bag = run_analysis(
+            tree,
+            {"project.ddd.json": project("P", *order), **self.DUPLICATED},
+            severities=["duplicate-component=warning"],
+        )
+        assert dictionary is not None
+        assert ([kept.name for kept in dictionary.objects], dictionary.constants) == (["X"], ())
+        assert [(found.check, found.message, found.location, found.notes) for found in bag] == [
+            (
+                "duplicate-component",
+                "component 'Comp' is already declared",
+                self.at(tree, DROPPED_FILE, "component"),
+                (
+                    ("the declaration kept", self.at(tree, KEPT_FILE, "component")),
+                    (
+                        "this declaration is dropped, and with it the declarations of 'Y' and "
+                        "'Z', the type 'Speed_t' and the constant 'N'",
+                        None,
+                    ),
+                ),
+            )
+        ]
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    def test_relaxed_to_ignore_each_declaration_the_dropped_file_holds_is_said(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """7:M5's first case: the objects of the file dropped were gone with nothing said."""
+        dictionary, bag = run_analysis(
+            tree,
+            {"project.ddd.json": project("P", *order), **self.DUPLICATED},
+            severities=["duplicate-component=ignore"],
+        )
+        assert dictionary is not None
+        assert [kept.name for kept in dictionary.objects] == ["X"]
+        why = (
+            "is not in the data dictionary: its component is dropped for the one kept, and the "
+            "duplicate-component that says why is not reported"
+        )
+        kept = (("the declaration kept", self.at(tree, KEPT_FILE, "component")),)
+        dropped = resolve_path(tree / DROPPED_FILE)
+        assert [(found.check, found.location, found.message, found.notes) for found in bag] == [
+            (
+                "incomplete-project",
+                Location(dropped, "component.interface[0]"),
+                f"the declaration of 'Y' by component 'Comp' {why}",
+                kept,
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.interface[1]"),
+                f"the declaration of 'Z' by component 'Comp' {why}",
+                kept,
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.types[0]"),
+                f"the type 'Speed_t' of component 'Comp' {why}",
+                kept,
+            ),
+            (
+                "incomplete-project",
+                Location(dropped, "component.constants[0]"),
+                f"the constant 'N' of component 'Comp' {why}",
+                kept,
+            ),
+        ]
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    @pytest.mark.parametrize("kind", sorted(ONE_ENTRY_EACH))
+    def test_relaxed_to_ignore_the_entry_dropped_is_said(
+        self, tree: Path, kind: str, order: tuple[str, ...]
+    ) -> None:
+        noun = kind.removesuffix("s")
+        entry = {kind: [ONE_ENTRY_EACH[kind]]}
+        _, bag = self.read(
+            tree, {KEPT_FILE: entry, DROPPED_FILE: entry}, order, f"duplicate-{noun}=ignore"
+        )
+        (found,) = bag
+        assert (found.check, found.location, found.notes) == (
+            "incomplete-project",
+            self.at(tree, DROPPED_FILE, f"{kind}[0]"),
+            (("the declaration kept", self.at(tree, KEPT_FILE, f"{kind}[0]")),),
+        )
+        assert found.message.startswith(f"this declaration of {noun} '")
+        assert found.message.endswith(
+            f"' is dropped for the one kept, and the duplicate-{noun} that says why is not reported"
+        )
+
+    @pytest.mark.parametrize("order", INCLUDE_ORDERS)
+    def test_a_type_declared_twice_lays_out_its_objects_one_way_in_either_order(
+        self, tree: Path, order: tuple[str, ...]
+    ) -> None:
+        """7:M5's second case: an object of the type was a byte or a word by the order of the
+        two includes."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", *order, "c.ddd.json"),
+                KEPT_FILE: types(scalar_type("T_t", "uint8")),
+                DROPPED_FILE: types(scalar_type("T_t", "uint32")),
+                "c.ddd.json": component("C", declare("local", "X", typename="T_t")),
+            },
+            severities=["duplicate-type=warning"],
+        )
+        assert dictionary is not None
+        assert [(kept.name, kept.datatype) for kept in dictionary.objects] == [("X", "uint8")]
+        assert checks(bag) == ["duplicate-type"]
 
 
 class TestSchemaBinding:

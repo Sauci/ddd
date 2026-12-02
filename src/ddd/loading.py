@@ -11,11 +11,11 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from io import BytesIO, TextIOWrapper
 from pathlib import Path, PurePath
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from pydantic import BaseModel, ValidationError
 
-from ddd.diagnostics import DiagnosticBag, Location
+from ddd.diagnostics import DiagnosticBag, Location, index_order
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     AnyDataObject,
@@ -889,8 +889,9 @@ class Workspace:
     unit_entries: tuple[LoadedUnit, ...] = ()
     """Every entry of the units files that loaded, in the order they were read.
 
-    ``units`` keeps the first declaration of a spelling, which is all the check against the
-    vocabulary needs; a unit listed twice is a ``duplicate-unit`` finding and is here twice.
+    ``units`` keeps one declaration of a spelling, the one the duplicate rule keeps, which is
+    all the check against the vocabulary needs; a unit listed twice is a ``duplicate-unit``
+    finding and is here twice.
     Renaming a unit needs both: an entry left out of the rename would still list the old
     spelling, in a file the rename said it had rewritten.
     """
@@ -1178,6 +1179,88 @@ class _Walked:
     again."""
 
 
+def _written_order(entry: _Located) -> tuple[str, tuple[tuple[bool, int | str], ...]]:
+    """Where a declaration stands among those of its name: by its file's resolved path, in
+    code point order, then by where the file writes it, an index read as the number it is
+    (:func:`~ddd.diagnostics.index_order`)."""
+    where = entry.location()
+    return where.path.as_posix(), index_order(where.pointer)
+
+
+@dataclass(frozen=True, slots=True)
+class _Held:
+    """A declaration a component's file holds, which goes where the component is dropped."""
+
+    kind: str
+    """``declaration``, ``type`` or ``constant``: the list of the component holding it."""
+
+    name: str
+    subject: str
+    """How ``incomplete-project`` names it: ``the declaration of 'Y' by component 'C'``."""
+
+    location: Location
+
+
+def _held(loaded: LoadedComponent) -> list[_Held]:
+    """What a component's file declares, as the file writes it: its declarations, then the
+    types and the constants it declares inline."""
+    component = loaded.component
+    by = f"component '{component.name}'"
+    return [
+        *(
+            _Held(
+                "declaration",
+                declaration.definition.name,
+                f"the declaration of '{declaration.definition.name}' by {by}",
+                loaded.declaration_location(index),
+            )
+            for index, declaration in enumerate(component.interface)
+        ),
+        *(
+            _Held(
+                "type",
+                entry.name,
+                f"the type '{entry.name}' of {by}",
+                loaded.location(f"component.types[{index}]"),
+            )
+            for index, entry in enumerate(component.types or ())
+        ),
+        *(
+            _Held(
+                "constant",
+                entry.name,
+                f"the constant '{entry.name}' of {by}",
+                loaded.location(f"component.constants[{index}]"),
+            )
+            for index, entry in enumerate(component.constants or ())
+        ),
+    ]
+
+
+_HELD_NOUNS: Final = {
+    "declaration": ("the declaration of", "the declarations of"),
+    "type": ("the type", "the types"),
+    "constant": ("the constant", "the constants"),
+}
+"""How :func:`_listed` names one, and more than one, of each kind of :class:`_Held`."""
+
+
+def _listed(held: Sequence[_Held]) -> str:
+    """``the declarations of 'Y' and 'Z', the type 'Speed_t' and the constant 'N'``."""
+    quoted: dict[str, list[str]] = {}
+    for entry in held:
+        quoted.setdefault(entry.kind, []).append(f"'{entry.name}'")
+    groups = [
+        f"{_HELD_NOUNS[kind][len(names) > 1]} {_and(names)}" for kind, names in quoted.items()
+    ]
+    return _and(groups)
+
+
+def _and(parts: Sequence[str]) -> str:
+    """``A``, ``A and B``, ``A, B and C``."""
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
 class _Loader:
     def __init__(
         self,
@@ -1198,12 +1281,20 @@ class _Loader:
         self._root_includes = includes
         self._files_read = files_read
         self._components: list[LoadedComponent] = []
+        """Every component read, in the order read; once the tree is read, the ones kept
+        (:meth:`_settle`)."""
         self._projects: list[LoadedProject] = []
-        self._components_by_name: dict[str, LoadedComponent] = {}
+        # Every entry each vocabulary is declared with, in the order read, a name declared twice
+        # among them twice: once the tree is read, :meth:`_settle` keeps one of each name in the
+        # registries below.
+        self._types: list[LoadedType] = []
+        self._unit_entries: list[LoadedUnit] = []
+        self._sections: list[LoadedSection] = []
+        self._rasters: list[LoadedRaster] = []
+        self._constants: list[LoadedConstant] = []
+        self._units_files: list[Path] = []
         self._types_by_name: dict[str, LoadedType] = {}
         self._units_by_name: dict[str, LoadedUnit] = {}
-        self._unit_entries: list[LoadedUnit] = []
-        self._units_files: list[Path] = []
         self._sections_by_name: dict[str, LoadedSection] = {}
         self._rasters_by_name: dict[str, LoadedRaster] = {}
         self._constants_by_name: dict[str, LoadedConstant] = {}
@@ -1245,6 +1336,7 @@ class _Loader:
             # component alone, which is what makes a self-contained library file listable
             # and checkable by itself. Standalone vocabularies cannot reach such a run - only
             # a project lists them - so those registries are left at their empty defaults.
+            self._settle()
             self._validate_blocks(root)
             return Workspace(
                 root=root,
@@ -1271,6 +1363,7 @@ class _Loader:
         if project is None:
             return None
         self._report_deep_includes()
+        self._settle()
         self._validate_blocks(root)
         return Workspace(
             root=root,
@@ -1375,46 +1468,124 @@ class _Loader:
             return None
 
         loaded = LoadedComponent(path=path, component=model.component, parents=parents)
-        previous = self._components_by_name.get(loaded.name)
-        if previous is not None:
-            self._bag.add(
-                "duplicate-component",
-                f"component '{loaded.name}' is already declared",
-                loaded.location(),
-                notes=[("first declared here", previous.location())],
-            )
-            return None
-        self._components_by_name[loaded.name] = loaded
         self._components.append(loaded)
-        self._register_embedded(loaded)
         return loaded
 
-    def _register_embedded(self, loaded: LoadedComponent) -> None:
-        """Register the types and constants a component declares inline.
+    def _settle(self) -> None:
+        """Keep one declaration of each name declared more than once, and report every other.
 
-        Into the same registries the standalone files feed, at the moment the component
-        loads, so that declaring a name twice is refused with a note at whichever home
-        declared it first - embedded against embedded, embedded against standalone, and the
-        other way around, all through the one duplicate rule. Only the location differs:
-        ``component.types[0]`` instead of ``types[0]``.
+        Once the tree is read rather than as each file is, so that the one kept is a property of
+        the files and not of the order the includes are read in: of the declarations of a name,
+        it is the one in the file whose resolved path sorts first by code point, and of two in
+        one file the one written first (:func:`_written_order`). Each other is dropped, whatever
+        its ``duplicate-<noun>`` is reported as (:meth:`_drop`).
+
+        The components go first: one dropped takes the types and constants it declares with it,
+        and only those of the components kept join the vocabularies (:meth:`_register_embedded`).
+        """
+        kept = self._kept(
+            self._components, key=lambda loaded: loaded.name, noun="component", held=_held
+        )
+        self._components = [loaded for loaded in self._components if kept[loaded.name] is loaded]
+        for loaded in self._components:
+            self._register_embedded(loaded)
+        self._types_by_name = self._kept(self._types, key=lambda entry: entry.name, noun="type")
+        self._units_by_name = self._kept(
+            self._unit_entries, key=lambda entry: entry.unit, noun="unit"
+        )
+        self._sections_by_name = self._kept(
+            self._sections, key=lambda entry: entry.section, noun="section"
+        )
+        self._rasters_by_name = self._kept(
+            self._rasters, key=lambda entry: entry.raster, noun="raster"
+        )
+        self._constants_by_name = self._kept(
+            self._constants, key=lambda entry: entry.name, noun="constant"
+        )
+
+    def _kept[LoadedT: _Located](
+        self,
+        declared: Sequence[LoadedT],
+        *,
+        key: Callable[[LoadedT], str],
+        noun: str,
+        held: Callable[[LoadedT], list[_Held]] | None = None,
+    ) -> dict[str, LoadedT]:
+        """The declaration kept of each name, by name, each other dropped (:meth:`_drop`).
+
+        ``held`` names what a declaration's file holds that goes with it, a component's
+        declarations; an entry of a vocabulary holds nothing more. The names are weighed in
+        sorted order, so that the findings are filed alike whichever order the files were read
+        in.
+        """
+        by_name: dict[str, list[LoadedT]] = {}
+        for entry in declared:
+            by_name.setdefault(key(entry), []).append(entry)
+        kept: dict[str, LoadedT] = {}
+        for name in sorted(by_name):
+            first, *dropped = by_name[name]
+            if dropped:
+                first, *dropped = sorted(by_name[name], key=_written_order)
+            kept[name] = first
+            for entry in dropped:
+                gone = None if held is None else held(entry)
+                self._drop(entry, first, f"{noun} '{name}'", f"duplicate-{noun}", gone)
+        return kept
+
+    def _drop(
+        self, dropped: _Located, kept: _Located, what: str, check: str, held: list[_Held] | None
+    ) -> None:
+        """Report a declaration dropped for the one kept of its name, and what went with it.
+
+        At the declaration dropped, with a note at the one kept and a note naming what goes: the
+        declaration itself, and with a component everything its file declares (``held``).
+        Relaxed to ``ignore``, that finding is not seen, so what it would have named is
+        ``incomplete-project`` instead, as a declaration the analysis drops for a cause relaxed
+        to ``ignore`` is: the entry itself, or each declaration the component's file holds.
+        """
+        kept_here = ("the declaration kept", kept.location())
+        gone = "this declaration is dropped"
+        if held:
+            gone = f"{gone}, and with it {_listed(held)}"
+        notes = [kept_here, (gone, None)]
+        reported = self._bag.add(check, f"{what} is already declared", dropped.location(), notes)
+        if reported is not None:
+            return
+        if held is None:
+            self._bag.add(
+                "incomplete-project",
+                f"this declaration of {what} is dropped for the one kept, and the {check} that "
+                f"says why is not reported",
+                dropped.location(),
+                notes=[kept_here],
+            )
+            return
+        for entry in held:
+            self._bag.add(
+                "incomplete-project",
+                f"{entry.subject} is not in the data dictionary: its component is dropped for the "
+                f"one kept, and the {check} that says why is not reported",
+                entry.location,
+                notes=[kept_here],
+            )
+
+    def _register_embedded(self, loaded: LoadedComponent) -> None:
+        """Declare the types and constants a component kept declares inline.
+
+        Beside the entries of the vocabulary files, so that a name declared twice is weighed by
+        the one duplicate rule wherever each declaration lives - embedded against embedded,
+        embedded against a vocabulary file, either way round (:meth:`_settle`). Only the
+        location differs: ``component.types[0]`` instead of ``types[0]``.
         """
         component = loaded.component
-        for index, declared_type in enumerate(component.types or ()):
-            self._register(
-                LoadedType(loaded.path, index, declared_type, container="component.types"),
-                key=lambda entry: entry.name,
-                registry=self._types_by_name,
-                noun="type",
-            )
-        for index, declared_constant in enumerate(component.constants or ()):
-            self._register(
-                LoadedConstant(
-                    loaded.path, index, declared_constant, container="component.constants"
-                ),
-                key=lambda entry: entry.name,
-                registry=self._constants_by_name,
-                noun="constant",
-            )
+        self._types.extend(
+            LoadedType(loaded.path, index, declared, container="component.types")
+            for index, declared in enumerate(component.types or ())
+        )
+        self._constants.extend(
+            LoadedConstant(loaded.path, index, declared, container="component.constants")
+            for index, declared in enumerate(component.constants or ())
+        )
 
     def _load_vocabulary[ModelT: BaseModel, EntryT, LoadedT: _Located](
         self,
@@ -1425,16 +1596,15 @@ class _Loader:
         file_model: type[ModelT],
         entries: Callable[[ModelT], tuple[EntryT, ...]],
         wrap: Callable[[Path, int, EntryT], LoadedT],
-        key: Callable[[LoadedT], str],
-        registry: dict[str, LoadedT],
+        declared: list[LoadedT],
         noun: str,
     ) -> None:
-        """Read one vocabulary file and register each entry it declares under its key.
+        """Read one vocabulary file and add each entry it declares to ``declared``.
 
-        The one shape behind the vocabulary loaders below: validate the file, wrap every entry
-        together with where it was declared, and refuse the second declaration of a key as
-        ``duplicate-<noun>`` - with a note at the first - rather than letting one of them
-        quietly win.
+        The one shape behind the vocabulary loaders below: validate the file and wrap every
+        entry together with where it was declared. A name two entries declare is weighed once
+        the tree is read (:meth:`_settle`), so that which of them stands does not depend on the
+        order the files are read in.
 
         A file whose list is empty loads, and is filed here as ``empty-vocabulary``: once, for
         all five kinds, rather than by each loader. ``kind`` is the top level key that made the
@@ -1454,40 +1624,15 @@ class _Loader:
                 f"{kind} file '{path.name}' declares no {noun}",
                 Location(path, kind),
             )
-        for index, declared in enumerate(listed):
-            self._register(wrap(path, index, declared), key=key, registry=registry, noun=noun)
-
-    def _register[LoadedT: _Located](
-        self,
-        loaded: LoadedT,
-        *,
-        key: Callable[[LoadedT], str],
-        registry: dict[str, LoadedT],
-        noun: str,
-    ) -> None:
-        """Register one declared entry under its key, or refuse the second declaration.
-
-        The registries are shared by the standalone files and the entries a component
-        declares inline, so the ``duplicate-<noun>`` rule - refused with a note at the
-        first - holds across the homes without either knowing about the other.
-        """
-        previous = registry.get(key(loaded))
-        if previous is not None:
-            self._bag.add(
-                f"duplicate-{noun}",
-                f"{noun} '{key(loaded)}' is already declared",
-                loaded.location(),
-                notes=[("first declared here", previous.location())],
-            )
-            return
-        registry[key(loaded)] = loaded
+        declared.extend(wrap(path, index, entry) for index, entry in enumerate(listed))
 
     def _load_types(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a type description and register what it declares.
+        """Read a type description and declare what it holds.
 
-        A type is registered under its name, so the second file to declare ``Engine_t`` is
-        refused rather than quietly winning or losing: which of two layouts the generated c
-        would get is not something an include order should decide.
+        A type is declared under its name, and of two files declaring ``Engine_t`` the one whose
+        path sorts first keeps it, the other refused rather than quietly winning or losing:
+        which of two layouts the generated c gets is not something an include order should
+        decide.
         """
         self._load_vocabulary(
             path,
@@ -1496,18 +1641,18 @@ class _Loader:
             file_model=TypesFile,
             entries=lambda model: model.types,
             wrap=LoadedType,
-            key=lambda loaded: loaded.name,
-            registry=self._types_by_name,
+            declared=self._types,
             noun="type",
         )
 
     def _load_units(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a unit vocabulary and register what it declares.
+        """Read a unit vocabulary and declare what it holds.
 
-        A unit is registered under its spelling, so the second file to declare ``Nm`` is
-        refused rather than merged: two files declaring one unit is either a copy that will
-        drift or a disagreement about its description, and neither is worth keeping quiet. The
-        file is kept among :attr:`Workspace.units_files`, whatever it declares.
+        A unit is declared under its spelling, and a second declaration of ``Nm`` is refused
+        rather than merged: two files declaring one unit is either a copy that will drift or a
+        disagreement about its description, and neither is worth keeping quiet. Each entry is
+        kept among :attr:`Workspace.unit_entries`, the one refused too, since a rename rewrites
+        it, and the file among :attr:`Workspace.units_files`, whatever it declares.
         """
         self._units_files.append(path)
         self._load_vocabulary(
@@ -1516,26 +1661,17 @@ class _Loader:
             kind="units",
             file_model=UnitsFile,
             entries=lambda model: model.units,
-            wrap=self._unit_entry,
-            key=lambda loaded: loaded.unit,
-            registry=self._units_by_name,
+            wrap=LoadedUnit,
+            declared=self._unit_entries,
             noun="unit",
         )
 
-    def _unit_entry(self, path: Path, index: int, declared: UnitDeclaration) -> LoadedUnit:
-        """One entry of a units file, kept whether or not the registry takes it: the second
-        declaration of a spelling is refused there, and is still an entry a rename rewrites."""
-        entry = LoadedUnit(path, index, declared)
-        self._unit_entries.append(entry)
-        return entry
-
     def _load_sections(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a section description and register what it declares.
+        """Read a section description and declare what it holds.
 
-        A section is registered under its name; the second file to declare ``.calib`` is
-        refused rather than merged: two files declaring one section is either a copy that
-        will drift or a disagreement about its properties, and neither is worth keeping
-        quiet.
+        A section is declared under its name, and a second declaration of ``.calib`` is refused
+        rather than merged: two files declaring one section is either a copy that will drift or
+        a disagreement about its properties, and neither is worth keeping quiet.
         """
         self._load_vocabulary(
             path,
@@ -1544,17 +1680,16 @@ class _Loader:
             file_model=SectionsFile,
             entries=lambda model: model.sections,
             wrap=LoadedSection,
-            key=lambda loaded: loaded.section,
-            registry=self._sections_by_name,
+            declared=self._sections,
             noun="section",
         )
 
     def _load_rasters(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a raster description and register what it declares.
+        """Read a raster description and declare what it holds.
 
-        A raster is registered under its name; the second file to declare ``10ms`` is refused
-        rather than merged, because the two would carry different event numbers and the one
-        that won would depend on which file loaded first.
+        A raster is declared under its name, and a second declaration of ``10ms`` is refused
+        rather than merged, because the two would carry different event numbers; the one kept
+        is the one whose file's path sorts first, never the one that loaded first.
         """
         self._load_vocabulary(
             path,
@@ -1563,18 +1698,17 @@ class _Loader:
             file_model=RastersFile,
             entries=lambda model: model.rasters,
             wrap=LoadedRaster,
-            key=lambda loaded: loaded.raster,
-            registry=self._rasters_by_name,
+            declared=self._rasters,
             noun="raster",
         )
 
     def _load_constants(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a constant vocabulary and register what it declares.
+        """Read a constant vocabulary and declare what it holds.
 
-        A constant is registered under its name; the second file to declare
-        ``PRESSURE_CELLS`` is refused rather than merged: two files declaring one constant
-        is either a copy that will drift or a disagreement about its value, and a size that
-        depends on which file loads first is exactly what the vocabulary exists to prevent.
+        A constant is declared under its name, and a second declaration of ``PRESSURE_CELLS``
+        is refused rather than merged: two files declaring one constant is either a copy that
+        will drift or a disagreement about its value, and a size that depends on which file
+        loads first is exactly what the vocabulary exists to prevent.
         """
         self._load_vocabulary(
             path,
@@ -1583,8 +1717,7 @@ class _Loader:
             file_model=ConstantsFile,
             entries=lambda model: model.constants,
             wrap=LoadedConstant,
-            key=lambda loaded: loaded.name,
-            registry=self._constants_by_name,
+            declared=self._constants,
             noun="constant",
         )
 

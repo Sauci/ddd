@@ -157,7 +157,7 @@ class TestTheFile:
         assert checks(bag) == ["duplicate-constant"]
         rendered = messages(bag)
         assert "constant 'N' is already declared" in rendered
-        assert "one.ddd.json#constants[0]: first declared here" in rendered
+        assert "one.ddd.json#constants[0]: the declaration kept" in rendered
 
 
 class TestTheSpelling:

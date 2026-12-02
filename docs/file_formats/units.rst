@@ -56,5 +56,6 @@ A unit declared a second time, in the same file or another, is refused rather th
 
    $ ddd check p.ddd.json  # a project whose two units files both declare 'Nm'
    two.ddd.json#units[0]: error[duplicate-unit]: unit 'Nm' is already declared
-       note: one.ddd.json#units[0]: first declared here
+       note: one.ddd.json#units[0]: the declaration kept
+       note: this declaration is dropped
    1 error

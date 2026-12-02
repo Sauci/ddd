@@ -214,13 +214,17 @@ tolerated but expected.
 
 The check that does fire is the one that matters: two **different** files declaring the same
 component name. That is a real collision, since a component name decides the name of the
-generated header, and the second file would silently overwrite the first:
+generated header, and the second file would silently overwrite the first. Of ``first.ddd.json``
+and ``second.ddd.json``, each declaring a component ``Sensing``, the one whose path sorts first
+by code point is kept, whichever is read first, and the finding names what the other declared,
+here one measurement:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
    second.ddd.json#component: error[duplicate-component]: component 'Sensing' is already declared
-       note: first.ddd.json#component: first declared here
+       note: first.ddd.json#component: the declaration kept
+       note: this declaration is dropped, and with it the declaration of 'Speed'
    1 error
 
 Cycles are reported, not followed

@@ -470,14 +470,16 @@ appear inside a component:
    own_units.ddd.json#component.units: error[schema]: Extra inputs are not permitted (got: ["rpm"])
    1 error
 
-A name declared twice is refused wherever the second declaration lives, embedded or
-standalone, with a note at whichever home declared it first:
+A name declared twice is refused wherever each declaration lives, embedded or standalone: the
+one whose file's path sorts first by code point is kept, whichever is read first, and the other
+is the finding, with a note at the one kept:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
    shared.ddd.json#types[0]: error[duplicate-type]: type 'Torque_t' is already declared
-       note: pump.ddd.json#component.types[0]: first declared here
+       note: pump.ddd.json#component.types[0]: the declaration kept
+       note: this declaration is dropped
    1 error
 
 Checking a component on its own

@@ -196,10 +196,8 @@ class TestModelEdges:
     def test_identity_and_enum_conversions_leave_the_value_alone(self) -> None:
         identity = IdentityConversion()
         assert identity.to_physical(7) == 7
-        assert identity.to_raw(7) == 7
         enum = EnumConversion(name="E", enumerators=[{"name": "A", "value": 3}])
         assert enum.to_physical(3) == 3
-        assert enum.to_raw(3) == 3
         assert enum.describe() == "enum(E)"
 
     def test_an_enum_that_is_not_an_object_at_all(self) -> None:

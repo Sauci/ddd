@@ -100,7 +100,6 @@ def test_nested_sub_project(tree: Path) -> None:
     workspace = load_workspace(tree / "project.ddd.json", bag)
     assert workspace is not None
     assert [loaded.name for loaded in workspace.components] == ["A", "B"]
-    assert workspace.components[1].parents == ("Top", "Sub")
 
 
 def test_glob_include(tree: Path) -> None:
@@ -1404,11 +1403,9 @@ def test_a_project_is_walked_again_once_a_level_it_rises_and_not_once_a_route(
     met: list[str] = []
     revisit = _Loader._revisit
 
-    def counted(
-        loader: _Loader, path: Path, parents: tuple[str, ...], stack: tuple[Path, ...]
-    ) -> None:
+    def counted(loader: _Loader, path: Path, stack: tuple[Path, ...]) -> None:
         met.append(path.name)
-        revisit(loader, path, parents, stack)
+        revisit(loader, path, stack)
 
     monkeypatch.setattr(_Loader, "_revisit", counted)
     bag = DiagnosticBag()

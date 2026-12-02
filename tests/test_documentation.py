@@ -14993,6 +14993,33 @@ class TestEveryHomeOfTheNarrowedToleranceSaysIt:
             "``limits-out-of-range`` weighs a derived end."
         ) in flattened(reads_outside.__doc__ or "")
 
+    def test_the_conversion_module_says_what_its_variants_answer(self) -> None:
+        said = flattened(conversion_module.__doc__ or "")
+        for claim in (
+            "each one answers two questions: ``to_physical``, the physical value a raw value "
+            "stands for, and ``describe``, a short phrase naming the rule.",
+            "They share no base class, because the variants are pydantic models whose only "
+            "shared state is their tag: inheritance would put a ``kind`` field where each "
+            "variant needs its own literal.",
+        ):
+            assert claim in said, claim
+        assert "to_raw" not in said
+        assert "Protocol" not in said
+
+    def test_two_locations_do_not_order(self) -> None:
+        """Only the place of a ``json-syntax`` finding has a line, the others none, so an order
+        over the fields raises where such a pair meets and orders the rest by accident: none is
+        stated, and sorting is by a key."""
+        where = Path("a.ddd.json")
+        syntax = diagnostics_module.Location(where, "x", 3, 1)
+        plain = diagnostics_module.Location(where, "x")
+        other = diagnostics_module.Location(Path("b.ddd.json"), "x")
+        with pytest.raises(TypeError):
+            plain < other  # type: ignore[operator]  # noqa: B015
+        with pytest.raises(TypeError):
+            sorted([syntax, plain])  # type: ignore[type-var]
+        assert sorted([syntax, plain], key=lambda found: found.line or 0) == [plain, syntax]
+
     def test_the_comparison_says_it(self) -> None:
         """The comment above the two weighings, its markers read away."""
         source = Path(inspect.getsourcefile(compare_module) or "").read_text(encoding="utf-8")

@@ -33,7 +33,6 @@ from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     MAX_DIMENSIONS,
     ComponentFile,
-    ConversionRule,
     DataObject,
     Datatype,
     EnumConversion,
@@ -359,7 +358,6 @@ class TestConversions:
     def test_physical_conversion(self) -> None:
         conversion = LinearConversion(factor=0.25, offset=-40.0)
         assert conversion.to_physical(4) == -39.0
-        assert conversion.to_raw(-39.0) == 4
 
     def test_a_string_conversion_is_spelled_with_its_kind(self) -> None:
         """A string has no key of its own to be inferred from, so ``{}`` stays the identity."""
@@ -367,7 +365,6 @@ class TestConversions:
 
         parsed = definition(conversion={"kind": "string"}, dimensions=[8])
         assert isinstance(parsed.conversion, StringConversion)
-        assert isinstance(parsed.conversion, ConversionRule)
         assert parsed.conversion.describe() == "string"
         assert isinstance(definition(conversion={}).conversion, IdentityConversion)
 
@@ -381,7 +378,6 @@ class TestConversions:
 
         conversion = StringConversion(kind="string")
         assert conversion.to_physical(86) == 86
-        assert conversion.to_raw(86) == 86
         assert conversion_identity(conversion) == {"kind": "string"}
         assert physical_range(conversion, 0, 255) == (0, 255)
         assert raw_reading(conversion, 86) is None
@@ -1245,23 +1241,6 @@ class TestAConditionAPreprocessorRefuses:
             if condition_refusal(condition) is not None
         }
         assert refused == {}
-
-
-class TestConversionInterface:
-    @pytest.mark.parametrize(
-        "conversion",
-        [
-            IdentityConversion(),
-            LinearConversion(factor=0.5, offset=-40.0),
-            EnumConversion(name="E", enumerators={"A": 0}),
-        ],
-    )
-    def test_every_variant_answers_the_same_three_questions(
-        self, conversion: ConversionRule
-    ) -> None:
-        assert isinstance(conversion, ConversionRule)
-        assert conversion.to_raw(conversion.to_physical(4)) == pytest.approx(4)
-        assert conversion.describe()
 
 
 class TestObjectIdentity:

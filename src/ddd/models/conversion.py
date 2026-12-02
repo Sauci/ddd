@@ -1,16 +1,17 @@
 """Conversions between the raw (implementation) and the physical value of a data object.
 
-The four variants form a tagged union discriminated on ``kind``, and each one answers the
-same three questions - the interface :class:`ConversionRule` spells out. It is a Protocol
-rather than a base class because the variants are pydantic models whose only shared state is
-their tag: inheritance would put a ``kind`` field where each variant needs its own literal.
+The four variants form a tagged union discriminated on ``kind``, and each one answers two
+questions: ``to_physical``, the physical value a raw value stands for, and ``describe``, a
+short phrase naming the rule. They share no base class, because the variants are pydantic
+models whose only shared state is their tag: inheritance would put a ``kind`` field where
+each variant needs its own literal.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from math import isclose, isfinite, ulp
-from typing import Annotated, Any, Final, Literal, Protocol, runtime_checkable
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
@@ -26,23 +27,6 @@ from ddd.models.common import (
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", use_attribute_docstrings=True)
-
-
-@runtime_checkable
-class ConversionRule(Protocol):
-    """What every conversion variant can do, whatever its kind."""
-
-    def to_physical(self, raw: float) -> float:
-        """The physical value a raw value stands for."""
-        ...
-
-    def to_raw(self, physical: float) -> float:
-        """The raw value needed to represent a physical one."""
-        ...
-
-    def describe(self) -> str:
-        """A short phrase naming the rule, for diagnostics."""
-        ...
 
 
 ENUMERATOR_VALUE_MIN: Final = -(2**63)
@@ -95,9 +79,6 @@ class IdentityConversion(_Frozen):
     def to_physical(self, raw: float) -> float:
         return raw
 
-    def to_raw(self, physical: float) -> float:
-        return physical
-
     def describe(self) -> str:
         return "identity"
 
@@ -124,9 +105,6 @@ class LinearConversion(_Frozen):
 
     def to_physical(self, raw: float) -> float:
         return raw * self.factor + self.offset
-
-    def to_raw(self, physical: float) -> float:
-        return (physical - self.offset) / self.factor
 
     def describe(self) -> str:
         return f"linear(factor={format_number(self.factor)}, offset={format_number(self.offset)})"
@@ -236,9 +214,6 @@ class EnumConversion(_Frozen):
     def to_physical(self, raw: float) -> float:
         return raw
 
-    def to_raw(self, physical: float) -> float:
-        return physical
-
     def describe(self) -> str:
         return f"enum({self.name})"
 
@@ -264,9 +239,6 @@ class StringConversion(_Frozen):
     def to_physical(self, raw: float) -> float:
         return raw
 
-    def to_raw(self, physical: float) -> float:
-        return physical
-
     def describe(self) -> str:
         return "string"
 
@@ -291,8 +263,6 @@ Conversion = Annotated[
 ]
 """Raw to physical conversion; ``kind`` may be omitted when the shape is unambiguous, which
 a string never is."""
-
-IDENTITY = IdentityConversion()
 
 
 def conversion_identity(conversion: Conversion) -> object:

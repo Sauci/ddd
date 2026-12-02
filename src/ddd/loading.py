@@ -664,8 +664,6 @@ class LoadedComponent:
 
     path: Path
     component: Component
-    parents: tuple[str, ...]
-    """Names of the projects that led to this component, outermost first."""
 
     @property
     def name(self) -> str:
@@ -687,7 +685,6 @@ class LoadedProject:
 
     path: Path
     project: Project
-    parents: tuple[str, ...]
 
     @property
     def name(self) -> str:
@@ -1173,7 +1170,6 @@ class _Walked:
     """A project whose entries the walk followed, kept so that a shallower route can walk it
     again (:meth:`_Loader._revisit`)."""
 
-    name: str
     depth: int
     """How many files lay above it on the shallowest route the walk has met it by, the route its
     entries were last followed from: its level, less one."""
@@ -1353,7 +1349,7 @@ class _Loader:
             return None
 
         if kind == "component":
-            component = self._load_component(root, data, parents=())
+            component = self._load_component(root, data)
             if component is None:
                 return None
             # The types and constants the component declares inline resolve in a run on the
@@ -1383,7 +1379,7 @@ class _Loader:
                 locations=self._locations(),
             )
 
-        project = self._load_project(root, data, parents=(), stack=())
+        project = self._load_project(root, data, stack=())
         if project is None:
             return None
         self._report_deep_includes()
@@ -1482,16 +1478,14 @@ class _Loader:
         )
         return None
 
-    def _load_component(
-        self, path: Path, data: dict[str, Any], parents: tuple[str, ...]
-    ) -> LoadedComponent | None:
+    def _load_component(self, path: Path, data: dict[str, Any]) -> LoadedComponent | None:
         try:
             model = ComponentFile.model_validate(data)
         except ValidationError as error:
             self._report_validation_error(path, error, data)
             return None
 
-        loaded = LoadedComponent(path=path, component=model.component, parents=parents)
+        loaded = LoadedComponent(path=path, component=model.component)
         self._components.append(loaded)
         return loaded
 
@@ -1761,7 +1755,6 @@ class _Loader:
         self,
         path: Path,
         data: dict[str, Any],
-        parents: tuple[str, ...],
         stack: tuple[Path, ...],
     ) -> LoadedProject | None:
         try:
@@ -1770,7 +1763,7 @@ class _Loader:
             self._report_validation_error(path, error, data)
             return None
 
-        loaded = LoadedProject(path=path, project=model.project, parents=parents)
+        loaded = LoadedProject(path=path, project=model.project)
         self._projects.append(loaded)
 
         for index, spelling in enumerate(model.project.plugins):
@@ -1782,9 +1775,8 @@ class _Loader:
                 model.project.point_counts, Location(path, "project.point_counts")
             )
 
-        walked = _Walked(loaded.name, len(stack))
+        walked = _Walked(len(stack))
         self._walked[path] = walked
-        child_parents = (*parents, loaded.name)
         child_stack = (*stack, path)
         entries: Sequence[str] = model.project.includes
         if not stack and self._root_includes is not None:
@@ -1795,7 +1787,7 @@ class _Loader:
             origin = Location(path, f"project.includes[{index}]")
             for included in self._expand(path, pattern, origin, {path}):
                 walked.named.append((included, origin))
-                self._load_include(included, origin, child_parents, child_stack)
+                self._load_include(included, origin, child_stack)
         return loaded
 
     def _locations(self) -> dict[str, Location]:
@@ -2011,7 +2003,6 @@ class _Loader:
         self,
         path: Path,
         origin: Location,
-        parents: tuple[str, ...],
         stack: tuple[Path, ...],
     ) -> None:
         if path in stack:
@@ -2025,7 +2016,7 @@ class _Loader:
             # too deep and _report_deep_includes has one crossing fewer to weigh. A project
             # this route meets at a shallower level than the walk followed it from is walked
             # again from here, so that what it includes is too.
-            self._revisit(path, parents, stack)
+            self._revisit(path, stack)
             return
         if len(stack) >= _MAX_INCLUDE_DEPTH:
             # Not reported here: this entry is not followed either way, but some other, shallower
@@ -2041,9 +2032,9 @@ class _Loader:
         self._check_extension(path)
         kind = self._detect_kind(path, data)
         if kind == "component":
-            self._load_component(path, data, parents)
+            self._load_component(path, data)
         elif kind == "project":
-            self._load_project(path, data, parents, stack)
+            self._load_project(path, data, stack)
         elif kind == "types":
             self._load_types(path, data)
         elif kind == "units":
@@ -2055,7 +2046,7 @@ class _Loader:
         elif kind == "constants":
             self._load_constants(path, data)
 
-    def _revisit(self, path: Path, parents: tuple[str, ...], stack: tuple[Path, ...]) -> None:
+    def _revisit(self, path: Path, stack: tuple[Path, ...]) -> None:
         """Walk a project again where a route meets it at a shallower level than the walk
         followed its entries from, so that they are followed from there: an entry the depth cap
         held back is followed now, as any entry is the first time, and every other carries the
@@ -2079,13 +2070,12 @@ class _Loader:
         if walked is None or walked.depth <= len(stack):
             return
         walked.depth = len(stack)
-        child_parents = (*parents, walked.name)
         child_stack = (*stack, path)
         for included, origin in walked.named:
             if self._deep_includes.pop((included, origin), None) is None:
-                self._revisit(included, child_parents, child_stack)
+                self._revisit(included, child_stack)
             else:
-                self._load_include(included, origin, child_parents, child_stack)
+                self._load_include(included, origin, child_stack)
 
     def _report_deep_includes(self) -> None:
         """Report the entries that crossed the depth cap on a file nothing else read.

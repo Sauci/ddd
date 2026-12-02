@@ -447,7 +447,7 @@ _INDEX: Final = re.compile(rf"\[(\d{{1,{INDEX_DIGITS}}})\]")
 """An index as a pointer spells one, its digits the group: ``[2]``."""
 
 
-@dataclass(frozen=True, slots=True, order=True)
+@dataclass(frozen=True, slots=True)
 class Location:
     """Where a diagnostic comes from."""
 

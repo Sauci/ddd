@@ -12,9 +12,7 @@ from ddd.models.common import (
 from ddd.models.component import Component, ComponentFile, Declaration, Scope
 from ddd.models.constants import ConstantDeclaration, ConstantsFile
 from ddd.models.conversion import (
-    IDENTITY,
     Conversion,
-    ConversionRule,
     EnumConversion,
     Enumerator,
     IdentityConversion,
@@ -102,7 +100,6 @@ __all__ = [
     "C_IDENTIFIER_PATTERN",
     "C_KEYWORDS",
     "IDENTIFIER_MAX_LENGTH",
-    "IDENTITY",
     "IDENTITY_METHOD_PREFIX",
     "MAX_DIMENSIONS",
     "MAX_ELEMENTS",
@@ -118,7 +115,6 @@ __all__ = [
     "ConstantDeclaration",
     "ConstantsFile",
     "Conversion",
-    "ConversionRule",
     "Curve",
     "DataObject",
     "Datatype",

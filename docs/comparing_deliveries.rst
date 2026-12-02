@@ -815,7 +815,7 @@ older working tree - the 1.3 delivery, shipped as ``examples/pressure/v1.3`` - w
 .. code-block:: text
 
    $ ddd check examples/pressure/v1.3/pressure.ddd.json
-   examples/pressure/v1.3/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValveDuty' is written by component 'Controller' but read by nobody
+   examples/pressure/v1.3/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValveDuty' is written by component 'Controller' but declared as input by nobody
    1 warning
 
 Used as the baseline of a comparison, that warning does not reappear:

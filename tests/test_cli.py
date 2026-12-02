@@ -5305,7 +5305,7 @@ class TestIdExpandsAPatternTheShellLeftAlone:
     ) -> None:
         monkeypatch.chdir(tree)
         assert main(["id", "--assign", "missing.ddd.json"]) == EXIT_FINDINGS
-        assert "missing.ddd.json: not readable as json (" in capsys.readouterr().err
+        assert "missing.ddd.json: does not exist, skipped\n" in capsys.readouterr().err
 
 
 def test_assigning_ids_twice_changes_nothing(tree):
@@ -5875,12 +5875,35 @@ def test_the_renames_file_is_written_with_the_line_endings_ddd_always_writes(tre
 
 
 def test_assigning_ids_to_a_missing_file_says_so(tree, capsys):
+    """A file that is not there is not a file that does not read as json, which the run said of
+    it in the system's own words: it says that the file does not exist, as the loader does."""
     missing = tree / "missing.ddd.json"
-    with pytest.raises(OSError) as absent:
-        missing.read_bytes()
     assert main(["id", "--assign", str(missing)]) == EXIT_FINDINGS
-    said = f"{missing}: not readable as json ({absent.value.strerror}), skipped"
-    assert said in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert said == f"{missing}: does not exist, skipped\nwrote 0 ids\n"
+
+
+def test_a_path_that_is_there_and_cannot_be_read_keeps_the_systems_words(tree, capsys):
+    """Missing is one reason the read fails, and the only one worded on its own: a directory,
+    which linux refuses to read as an error of its own and windows as a denied access, is still
+    reported as the system says it."""
+    folder = tree / "components.ddd.json"
+    folder.mkdir()
+    with pytest.raises(OSError) as refused:
+        folder.read_bytes()
+    assert main(["id", "--assign", str(folder)]) == EXIT_FINDINGS
+    said = capsys.readouterr().err
+    assert (
+        said == f"{folder}: not readable as json ({refused.value.strerror}), skipped\nwrote 0 ids\n"
+    )
+
+
+def test_a_missing_file_among_others_leaves_them_stamped(tree, capsys):
+    write_tree(tree, {"a.ddd.json": component("A", declare("output", "X"))})
+    missing = tree / "missing.ddd.json"
+    assert main(["id", "--assign", str(missing), str(tree / "a.ddd.json")]) == EXIT_FINDINGS
+    assert capsys.readouterr().err == f"{missing}: does not exist, skipped\nwrote 1 id\n"
+    assert '"id"' in (tree / "a.ddd.json").read_text(encoding="utf-8")
 
 
 def test_assigning_ids_skips_a_definition_without_a_name(tree, capsys):

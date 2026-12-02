@@ -181,10 +181,10 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
    * - ``1``
      - findings: at least one diagnostic of severity ``error`` survived the severity policy.
        ``ddd sources`` and ``ddd artefacts`` also exit ``1`` when the root file cannot be read
-       at all, and ``ddd id`` when one of the files it was given was not readable as json, or
-       could not be written back, or a pattern it was given matched no file, and had to be
-       skipped - the others are stamped either way, and it reports each skipped file without a
-       diagnostic.
+       at all, and ``ddd id`` when one of the files it was given did not exist, was not
+       readable as json, or could not be written back, or a pattern it was given matched no
+       file, and had to be skipped - the others are stamped either way, and it reports each
+       skipped file without a diagnostic.
    * - ``2``
      - the command line itself was wrong: a missing or malformed argument, an unknown
        severity, or an unknown check that names no plugin, in ``-W``, a fixed check
@@ -354,9 +354,10 @@ The commands
        nothing. A file that is read-only where it has an id to write into it, or that is not
        json as ``ddd check`` reads it - one that spells a key twice in an object, or holds
        ``NaN`` - is reported and left as it is, and the others are stamped, each with the reason
-       it was skipped: the loader's own for a file that is not read as json, ``changed while it
-       was being stamped`` for one saved while the command was at it, and ``cannot be written``
-       for the others, so that a read-only file is reported where it has an id to write into it,
+       it was skipped: ``does not exist`` for a file that is missing, the loader's own for a
+       file that is not read as json, ``changed while it was being stamped`` for one saved
+       while the command was at it, and ``cannot be written`` for the others, so that a
+       read-only file is reported where it has an id to write into it,
        and a read-only file with nothing to stamp is left alone, the run exiting ``0``. An
        argument naming no file but holding one of ``*``, ``?`` and ``[`` is read as a pattern,
        against the directory the run started in, as ``cmd`` and PowerShell, which leave it
@@ -1079,12 +1080,12 @@ still wins over it.
    $ ddd check examples/demo/components/controller.ddd.json
    examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
    examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
    2 errors, 6 warnings
 
    $ ddd check examples/demo/components/controller.ddd.json --standalone

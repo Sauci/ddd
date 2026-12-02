@@ -93,6 +93,26 @@ class TestProducersAndConsumers:
         assert checks(bag) == ["unused-output"]
         assert next(iter(bag)).severity is Severity.WARNING
 
+    def test_an_output_only_referred_to_is_said_to_be_declared_as_input_by_nobody(
+        self, tree: Path
+    ) -> None:
+        """Decision 18.2: a reference is not a use, and the message says what the check counts.
+        B's curve is over A's axis, which no ``input`` declaration names: B reads the curve, and
+        the axis it is bound to was said to be read by nobody."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "Ax", "uint16", kind="axis", size=4)],
+                b=[declare("local", "Gain", "uint16", kind="curve", axis="Ax")],
+            ),
+        )
+        (finding,) = bag
+        assert finding.check == "unused-output"
+        assert finding.message == (
+            "'Ax' is written by component 'A' but declared as input by nobody"
+        )
+        assert "read by nobody" not in finding.message
+
     def test_unused_local_is_fine(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree, two_components(a=[declare("local", "X")], b=[declare("local", "Y")])
@@ -475,6 +495,154 @@ class TestInputUnits:
         strict = self.indexed(tree, {"unit": "rpm"}, axis, strict=True)
         assert [diagnostic.severity for diagnostic in strict] == [Severity.ERROR]
         relaxed = self.indexed(tree, {"unit": "rpm"}, axis, ("input-mismatch=ignore",), strict=True)
+        assert checks(relaxed) == []
+
+
+class TestAReadersPresentationUnderASilentProducer:
+    """Decision 18.3: the a2l takes how it presents an object from the producer alone, so a
+    reader's ``format`` or ``display_identifier`` the producer leaves unstated reaches nothing,
+    and nothing said so. ``presentation-ignored`` does, an info, at the key the reader wrote."""
+
+    @staticmethod
+    def shared(
+        tree: Path,
+        producer: dict[str, Any],
+        reader: dict[str, Any],
+        severities: tuple[str, ...] = (),
+        *,
+        strict: bool = False,
+    ) -> tuple[Any, DiagnosticBag]:
+        """A writes 'X' with the keys ``producer`` gives it, B reads it with ``reader``'s."""
+        return run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "X", **producer)),
+                "b.ddd.json": component("B", declare("input", "X", **reader)),
+            },
+            severities=severities,
+            strict=strict,
+        )
+
+    def test_a_readers_format_under_a_silent_producer_is_an_info_at_the_key(
+        self, tree: Path
+    ) -> None:
+        dictionary, bag = self.shared(tree, {}, {"a2l": {"format": "%8.3"}})
+        (finding,) = bag
+        assert finding.check == "presentation-ignored"
+        assert finding.severity is Severity.INFO
+        assert finding.message == (
+            "'X': component 'B' specifies a2l format '%8.3', which the a2l does not use: the "
+            "producer 'A' specifies none"
+        )
+        assert finding.location.path.name == "b.ddd.json"
+        assert finding.location.pointer == "component.interface[0].definition.a2l.format"
+        ((note, place),) = finding.notes
+        assert note == "reference declaration"
+        assert place is not None
+        assert place.path.name == "a.ddd.json"
+        assert place.pointer == "component.interface[0].definition"
+        assert dictionary is not None
+        assert dictionary.by_name["X"].a2l.format is None
+
+    def test_a_readers_display_identifier_under_a_silent_producer_likewise(
+        self, tree: Path
+    ) -> None:
+        dictionary, bag = self.shared(tree, {}, {"a2l": {"display_identifier": "Xd"}})
+        (finding,) = bag
+        assert finding.check == "presentation-ignored"
+        assert finding.message == (
+            "'X': component 'B' specifies a2l display_identifier 'Xd', which the a2l does not "
+            "use: the producer 'A' specifies none"
+        )
+        assert finding.location.pointer == (
+            "component.interface[0].definition.a2l.display_identifier"
+        )
+        assert dictionary is not None
+        assert dictionary.by_name["X"].a2l.display_identifier is None
+
+    def test_each_key_ignored_is_a_finding_of_its_own(self, tree: Path) -> None:
+        _, bag = self.shared(tree, {}, {"a2l": {"format": "%8.3", "display_identifier": "Xd"}})
+        assert checks(bag) == ["presentation-ignored", "presentation-ignored"]
+        assert sorted(finding.location.pointer.rsplit(".", 1)[1] for finding in bag) == [
+            "display_identifier",
+            "format",
+        ]
+
+    def test_a_key_the_producer_states_is_storage_mismatchs_and_not_this(self, tree: Path) -> None:
+        """Two stated answers disagree, and the producer's is used: ``storage-mismatch`` says so,
+        and only the key the producer leaves unstated is this check's."""
+        _, bag = self.shared(
+            tree,
+            {"a2l": {"format": "%4.1"}},
+            {"a2l": {"format": "%8.3", "display_identifier": "Xd"}},
+        )
+        assert sorted(checks(bag)) == ["presentation-ignored", "storage-mismatch"]
+        (ignored,) = (finding for finding in bag if finding.check == "presentation-ignored")
+        assert ignored.location.pointer.endswith(".definition.a2l.display_identifier")
+
+    def test_a_reader_agreeing_with_the_producer_is_no_finding(self, tree: Path) -> None:
+        _, bag = self.shared(tree, {"a2l": {"format": "%8.3"}}, {"a2l": {"format": "%8.3"}})
+        assert checks(bag) == []
+
+    def test_a_reader_stating_only_export_is_no_finding(self, tree: Path) -> None:
+        """``export`` is everybody's answer, combined rather than taken from the producer."""
+        _, bag = self.shared(tree, {}, {"a2l": {"export": True}})
+        assert checks(bag) == []
+
+    def test_a_second_writer_is_no_reader(self, tree: Path) -> None:
+        """Two writers are ``multiple-producers``, an error whatever else they state: what the
+        second states of the a2l is that finding's, and this check is a reader's."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X")], b=[declare("output", "X", a2l={"format": "%8.3"})]
+            ),
+            severities=["multiple-producers=warning"],
+        )
+        assert sorted(checks(bag)) == ["multiple-producers", "unused-output"]
+
+    def test_with_no_producer_there_is_no_silence_to_be_ignored_under(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("input", "X", a2l={"format": "%8.3"})], b=[declare("input", "X")]
+            ),
+        )
+        assert checks(bag) == ["missing-producer", "missing-producer"]
+
+    def test_a_structured_objects_reader_is_not_told(self, tree: Path) -> None:
+        """The a2l writes a structured object's members, and the presentation a declaration of
+        the object states is used by none of them, the producer's included: the reason the info
+        gives would not be the reason."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "t.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "a.ddd.json": component("A", declare("output", "S", typename="S_t")),
+                "b.ddd.json": component(
+                    "B",
+                    declare(
+                        "input",
+                        "S",
+                        typename="S_t",
+                        a2l={"format": "%8.3", "display_identifier": "Sd"},
+                    ),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_the_info_can_be_relaxed_and_strict_leaves_it_an_info(self, tree: Path) -> None:
+        info = CHECKS["presentation-ignored"]
+        assert info.default_severity is Severity.INFO
+        assert info.overridable
+        assert not info.needs_every_component
+        reader = {"a2l": {"format": "%8.3"}}
+        _, strict = self.shared(tree / "strict", {}, reader, strict=True)
+        assert [finding.severity for finding in strict] == [Severity.INFO]
+        _, relaxed = self.shared(tree / "relaxed", {}, reader, ("presentation-ignored=ignore",))
         assert checks(relaxed) == []
 
 
@@ -3272,6 +3440,82 @@ class TestLocalReferences:
             assert "c.ddd.json#component.interface[0].definition.axis" in rendered, rendered
             assert checks(bag).count("local-conflict") == 2
 
+    @staticmethod
+    def two_locals(tree: Path, includes: tuple[str, ...]) -> DiagnosticBag:
+        """A and B both declare 'X' local, one declaration-form local-conflict already, and A's
+        curve is over 'X'."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", *includes),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", "uint16", kind="axis", size=4),
+                    declare("local", "Cv", "uint16", kind="curve", axis="X"),
+                ),
+                "b.ddd.json": component("B", declare("local", "X", "uint16", kind="axis", size=4)),
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        "includes", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")], ids=str
+    )
+    def test_a_reference_into_another_components_local_is_reported_whatever_the_order(
+        self, tree: Path, includes: tuple[str, ...]
+    ) -> None:
+        """The local declarations of 'X' were asked through the first the project lists: A first,
+        A's curve read as over A's own 'X' and went unsaid; B first, it was B's, and said. 'X' is
+        local to B either way, and a curve A produces refers to it, so the reference is reported
+        in both orders, its note at B's declaration."""
+        bag = self.two_locals(tree, includes)
+        assert checks(bag) == ["local-conflict", "local-conflict"], messages(bag)
+        (reference,) = (
+            finding for finding in bag if finding.location.pointer.endswith(".definition.axis")
+        )
+        assert reference.location.path.name == "a.ddd.json"
+        assert reference.location.pointer == "component.interface[1].definition.axis"
+        assert reference.message == (
+            "'X' is local to component 'B' but is also used as the axis of 'Cv' by component 'A'"
+        )
+        ((note, place),) = reference.notes
+        assert note == "declared local here"
+        assert place is not None
+        assert place.path.name == "b.ddd.json"
+        assert place.pointer == "component.interface[0]"
+
+    @pytest.mark.parametrize(
+        ("includes", "named"),
+        [
+            (("a.ddd.json", "b.ddd.json", "c.ddd.json"), "A"),
+            (("b.ddd.json", "a.ddd.json", "c.ddd.json"), "B"),
+        ],
+        ids=["a_first", "b_first"],
+    )
+    def test_a_reference_names_the_first_local_another_component_declares(
+        self, tree: Path, includes: tuple[str, ...], named: str
+    ) -> None:
+        """C's curve is over 'X', which A and B both declare local: reported in either order, as
+        the declaration-form finding is, and named after the first of them in load order."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", *includes),
+                "a.ddd.json": component("A", declare("local", "X", "uint16", kind="axis", size=4)),
+                "b.ddd.json": component("B", declare("local", "X", "uint16", kind="axis", size=4)),
+                "c.ddd.json": component(
+                    "C", declare("local", "Cv", "uint16", kind="curve", axis="X")
+                ),
+            },
+        )
+        (reference,) = (
+            finding for finding in bag if finding.location.pointer.endswith(".definition.axis")
+        )
+        assert reference.message.startswith(f"'X' is local to component '{named}' but")
+        ((_, place),) = reference.notes
+        assert place is not None
+        assert place.path.name == f"{named.lower()}.ddd.json"
+
     def test_a_map_key_naming_a_local_axis_conflicts_the_other_key_may_not(
         self, tree: Path
     ) -> None:
@@ -3663,6 +3907,17 @@ DRAWN_AT: dict[str, tuple[str, dict[str, Any], str]] = {
             "b.ddd.json": component("B", declare("input", "X", a2l={"format": "%8.3"})),
         },
         "b.ddd.json#component.interface[0].definition",
+    ),
+    # At the key the reader wrote, which is what it would edit; storage-mismatch's place is the
+    # definition, which holds the two answers' disagreement rather than one key.
+    "presentation-ignored": (
+        "presentation-ignored",
+        {
+            "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+            "a.ddd.json": component("A", declare("output", "X")),
+            "b.ddd.json": component("B", declare("input", "X", a2l={"display_identifier": "Xd"})),
+        },
+        "b.ddd.json#component.interface[0].definition.a2l.display_identifier",
     ),
     "condition-mismatch": (
         "condition-mismatch",

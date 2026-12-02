@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from pydantic import ValidationError
 
 from conftest import (
     checks,
@@ -29,7 +30,9 @@ from conftest import (
 )
 from ddd import analysis
 from ddd.diagnostics import DiagnosticBag
+from ddd.ir import ResolvedMember
 from ddd.loading import LoadedType, load_workspace
+from ddd.models import Datatype
 
 
 def nest(name: str, type_name: str) -> dict[str, Any]:
@@ -2692,3 +2695,62 @@ class TestScalarTypeChecks:
         header = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
         assert "MODE_RUNNING = 1" in header["ddd_types.h"]
         assert "MODE_RUNNING = 7" not in header["ddd_types.h"]
+
+
+class TestTheDictionaryHoldsAMemberToOneStorage:
+    """A member of the dictionary is a value, a structure or an external type, and exactly one
+    of them, as its contract says: a ``datatype`` beside a ``type`` was the one pair it let
+    through, a member no analysis writes and no reader of the file could place."""
+
+    def test_a_member_stating_a_datatype_and_a_type_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="a 'datatype' or a 'type', not both"):
+            ResolvedMember(name="x", datatype=Datatype.UINT8, type="T")
+
+    def test_each_storage_alone_is_a_member(self) -> None:
+        assert ResolvedMember(name="x", datatype=Datatype.UINT8).type is None
+        assert ResolvedMember(name="x", type="T").datatype is None
+        assert ResolvedMember(name="x", external="Drv_t", header="drv.h").datatype is None
+
+
+class TestTheDictionaryCarriesEveryEnumTheProjectDeclares:
+    """The dictionary's ``enums`` are every enumeration the project declares, which the types
+    header declares in turn: one an object carries, and one no object of the dictionary does - a
+    scalar type nothing names, a structure nobody instantiates, a declaration the analysis
+    dropped."""
+
+    @staticmethod
+    def enum(name: str) -> dict[str, Any]:
+        return {"kind": "enum", "name": name, "enumerators": {f"{name.upper()}_OFF": 0}}
+
+    def test_an_enum_no_object_carries_is_in_the_dictionary(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type("Mode_t", "uint8", conversion=self.enum("Mode_e")),
+                    struct_type(
+                        "S_t", value_member("m", "uint8", conversion=self.enum("Member_e"))
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local",
+                        "Cv",
+                        "uint8",
+                        kind="curve",
+                        axis="Nowhere",
+                        conversion=self.enum("Dropped_e"),
+                    ),
+                ),
+            },
+            severities=["unknown-reference=ignore"],
+        )
+        assert checks(bag) == ["incomplete-project"], messages(bag)
+        assert dictionary is not None
+        assert dictionary.objects == ()
+        assert [enum.name for enum in dictionary.enums] == ["Dropped_e", "Member_e", "Mode_e"]
+        header = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
+        for name in ("Dropped_e", "Member_e", "Mode_e"):
+            assert f"}} {name};" in header["ddd_types.h"]

@@ -2246,10 +2246,14 @@ def _command_id(args: argparse.Namespace) -> int:
 
 
 def _why_skipped(skipped: Skipped) -> str:
-    """The words of a file ``ddd id`` did not stamp: what the edit engine's code for the refusal
-    says of it, and, for a file DDD does not read as json, the loader's own reason."""
+    """The words of a file ``ddd id`` did not stamp: that it does not exist, for a file that is
+    missing, what the edit engine's code for the refusal says of it, and, for a file DDD does not
+    read as json, the loader's own reason."""
     from ddd.editing import STALE, UNREADABLE
+    from ddd.identity import MISSING
 
+    if skipped.code == MISSING:
+        return "does not exist, skipped"
     if skipped.code == UNREADABLE:
         return f"not readable as json ({skipped.detail}), skipped"
     if skipped.code == STALE:

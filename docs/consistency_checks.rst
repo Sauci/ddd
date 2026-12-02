@@ -162,7 +162,7 @@ it has consciously decided to live with.
 
    $ ddd check examples/inconsistent/project.ddd.json --strict -W unused-output=info
    ...
-   examples/inconsistent/component_a.ddd.json#component.interface[1]: info[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+   examples/inconsistent/component_a.ddd.json#component.interface[1]: info[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
    4 errors, 1 info
 
 The policy belongs to the project rather than to the engineer who happens to be typing: whoever
@@ -200,7 +200,7 @@ definition not part of the file:
    $ ddd check examples/demo/components/controller.ddd.json
    examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
    examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
    ...
    2 errors, 6 warnings
 
@@ -745,10 +745,11 @@ it is either a smell or a decision somebody should have taken consciously.
        whose input it left out with no input quantity.
    * - ``unused-output``
      - warning
-     - a variable is declared ``output`` by its producer and read by no component. Either a
-       consumer forgot to declare it, or the variable exists for measurement only, in which
-       case ``local`` says so more honestly. A consumer whose own declaration could not resolve
-       still counts as a reader, so the producer is not told that nobody reads it.
+     - a variable is declared ``output`` by its producer and ``input`` by no component: a
+       curve, a map or an axis naming it is no ``input`` declaration. Either a consumer forgot
+       to declare it, or the variable exists for measurement only, in which case ``local``
+       says so more honestly. A consumer whose own declaration could not resolve still counts
+       as a reader, so the producer is not told that nobody declares it as input.
    * - ``enum-duplicate-value``
      - warning
      - two enumerators of one enum share the same numeric value. Legal c, and occasionally
@@ -937,6 +938,14 @@ Information
        variable is compared as a removal and an unrelated addition. ``ddd id --assign`` writes
        the identities; a project that has adopted them raises the check to ``error``, so that a
        new declaration cannot go out without one.
+   * - ``presentation-ignored``
+     - info
+     - an ``input`` declaration states a ``format`` or a ``display_identifier`` in its ``a2l``
+       block, and the component producing the variable states none. The a2l takes how it
+       presents a variable from the producer alone, so the reader's answer reaches nothing,
+       where one the producer states too is ``storage-mismatch``'s. One finding per key, at
+       the key. A structured variable is not told: the a2l describes its members, and the
+       presentation a declaration of the variable states is used by none of them.
 
 Checks of the delivery comparison
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1184,7 +1193,7 @@ gives:
    examples/inconsistent/component_c.ddd.json#component.interface[1]: error[missing-producer]: 'MissingValue' is read by component 'ComponentC' but no component declares it as output
    examples/inconsistent/component_c.ddd.json#component.interface[2]: error[local-conflict]: 'Scratch' is local to component 'ComponentA' but is also declared as input by component 'ComponentC'
        note: examples/inconsistent/component_a.ddd.json#component.interface[2]: declared local here
-   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
    4 errors, 1 warning
 
 Five findings, and each one is a different kind of mistake.

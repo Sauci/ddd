@@ -39,9 +39,11 @@ from pydantic import BaseModel, ValidationError
 
 from conftest import DEMO
 from ddd import __version__
+from ddd import analysis as analysis_module
 from ddd import compare as compare_module
 from ddd import diagnostics as diagnostics_module
 from ddd import file_names as file_names_module
+from ddd import identity as identity_module
 from ddd import loading as loading_module
 from ddd import object_values as object_values_module
 from ddd import pointers as pointers_module
@@ -71,6 +73,7 @@ from ddd.cli import (
     EXIT_USAGE,
     _build_parser,
     _files_of,
+    _why_skipped,
     cmake_module_directory,
     main,
     schema_models,
@@ -88,6 +91,7 @@ from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
+from ddd.ir import DataDictionary, ResolvedMember
 from ddd.loading import FILE_KINDS
 from ddd.lsp import navigation as navigation_module
 from ddd.models import (
@@ -17340,3 +17344,278 @@ class TestADoubleStarNamesDirectoriesAlone:
     def test_the_page_says_the_listing_of_sources_is_sorted_by_code_point(self) -> None:
         page = flattened(PAGES["docs/file_formats/project.rst"])
         assert "one absolute path per line, sorted by code point and without duplicates" in page
+
+
+class TestTheSmallSentencesOfPass18:
+    """18:M8: each sentence of the dictionary's contract and of the analysis says what the code
+    does, and a parameter only passed on is gone."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_a_dictionary_member_states_one_storage_and_the_validator_says_which_pairs(
+        self,
+    ) -> None:
+        member = self.said(ResolvedMember.__doc__)
+        assert "Exactly one of ``datatype``, ``type`` and ``external`` is stated" in member
+        validator = self.said(ResolvedMember._a_member_states_one_storage.__doc__)
+        assert (
+            "A member is spelled exactly one way - a base datatype, a structure, or an external "
+            "type - so two of the three stated at once, or a header without the name it defines, "
+            "is a document contradicting itself."
+        ) in validator
+        assert "an external name next to either of the others" not in validator
+
+    def test_the_dictionarys_enums_are_every_enumeration_the_project_declares(self) -> None:
+        enums = self.said(DataDictionary.model_fields["enums"].description)
+        assert enums == (
+            "Every enumeration the project declares, one per name, sorted by name. Whether or not "
+            "an object of this dictionary carries it: a scalar type nothing names, a member of a "
+            "structure nobody instantiates and a declaration the analysis dropped declare one "
+            "too, and the types header declares them all."
+        )
+
+    def test_two_keys_are_refused_on_a_structured_declaration(self) -> None:
+        fits = self.said(_Analysis._structure_fits.__doc__)
+        assert (
+            "Two of the keys a definition may carry are refused on a structured one rather than "
+            "ignored. ``init``, because what a structure starts as is written by the code that "
+            "starts it and the contract has no form for stating it per member; and ``kind``, "
+            "every kind but the two, because"
+        ) in fits
+        assert "Three of the keys" not in fits
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "The local declarations are read from the census, in load order, the way the "
+            "declaration-form finding reads them, and every one of them is asked: the reference "
+            "is reported where any of them is another component's, with a note at the first "
+            "such, so that which file the project lists first cannot decide whether the "
+            "reference is reported.",
+            "Asked of the first alone, two components declaring one name ``local`` - a "
+            "``local-conflict`` already - let the order decide: the referrer's own declaration "
+            "listed first, its reference into the other's went unsaid.",
+        ),
+    )
+    def test_a_reference_is_weighed_against_every_local_declaration(self, claim: str) -> None:
+        assert claim in self.said(_Analysis._check_local_reference.__doc__)
+
+    def test_a_producers_silence_is_the_presentation_the_a2l_keeps(self) -> None:
+        source = re.sub(r" # ", " ", self.said(inspect.getsource(analysis_module)))
+        assert (
+            "Both fields are optional, and only two *stated* answers can disagree. Unlike "
+            "``limits``, which take a reader's stated set where the producer states none, they "
+            "take the producer's silence for its answer: the a2l's presentation is the "
+            "producer's alone, so a reader stating a field the producer leaves unstated reaches "
+            "nothing, which ``presentation-ignored`` tells it."
+        ) in source
+        assert "leaving it to whoever states it" not in source
+
+    def test_the_walk_of_a_structure_takes_no_reference_it_only_passed_on(self) -> None:
+        assert "reference" not in inspect.signature(_Analysis._flatten).parameters
+
+
+class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
+    """Decision 18.2: a reference is not a use, and every home of ``unused-output`` says what the
+    check counts - a declaration as ``input`` - rather than that nobody reads the object, which a
+    reader of a curve bound to the axis does."""
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return " ".join(text.replace("`", "").lower().split())
+
+    def test_the_registry_says_declared_as_input(self) -> None:
+        assert CHECKS["unused-output"].description == (
+            "an output variable is declared as input by no component"
+        )
+
+    def test_spec_4_says_declared_as_input(self) -> None:
+        line = SPEC.split("- `unused-output`:")[1].split("\n- `")[0]
+        assert self.plain(line) == (
+            "an output is declared as input by nobody: a curve, a map or an axis naming it is no "
+            "input declaration."
+        )
+
+    def test_the_readme_row_says_declared_as_input(self) -> None:
+        assert "| warning | `unused-output` | an output nobody declares as input |" in README
+
+    def test_the_check_says_what_it_counts(self) -> None:
+        assert flattened(_Analysis._check_unused.__doc__ or "").startswith(
+            "An output no component declares as an input, which a reference to it is not: legal,"
+        )
+
+    def reference_row(self) -> str:
+        row = CONSISTENCY_CHECKS.split("* - ``unused-output``")[1].split("\n   * - ")[0]
+        return self.plain(row)
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "a variable is declared output by its producer and input by no component: a curve, a "
+            "map or an axis naming it is no input declaration.",
+            "so the producer is not told that nobody declares it as input.",
+        ),
+    )
+    def test_the_reference_row_says_declared_as_input(self, claim: str) -> None:
+        assert claim in self.reference_row()
+
+    def test_the_reference_row_no_longer_says_read(self) -> None:
+        assert "read by no component" not in self.reference_row()
+        assert "nobody reads it" not in self.reference_row()
+
+    @pytest.mark.parametrize(
+        "page",
+        [
+            "docs/command_line_interface.rst",
+            "docs/comparing_deliveries.rst",
+            "docs/concept.rst",
+            "docs/consistency_checks.rst",
+            "docs/faq.rst",
+            "docs/file_formats/component.rst",
+        ],
+    )
+    def test_each_transcript_quotes_the_message_as_the_check_writes_it(self, page: str) -> None:
+        text = PAGES[page]
+        assert "unused-output]: " in text
+        assert "but declared as input by nobody" in text
+        assert "but read by nobody" not in text
+
+
+class TestThePresentationIgnoredHomes:
+    """Decision 18.3: every home of ``presentation-ignored``, claim by claim, as
+    ``input-mismatch``'s are held - no general pin holds a sentence only one check has."""
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return " ".join(text.replace("`", "").replace("**", "").lower().split())
+
+    def test_the_registry_describes_the_info(self) -> None:
+        info = CHECKS["presentation-ignored"]
+        assert info.default_severity is Severity.INFO
+        assert info.description == (
+            "an input declaration states an a2l format or display_identifier that its producer "
+            "leaves unstated, which the a2l does not use"
+        )
+
+    def test_the_readme_row(self) -> None:
+        assert (
+            "| info | `presentation-ignored` | an `input` declaration states an a2l `format` or "
+            "`display_identifier` that its producer leaves unstated, which the a2l does not use |"
+        ) in README
+
+    def spec_entry(self) -> str:
+        return self.plain(SPEC.split("- `presentation-ignored`:")[1].split("\n- `")[0])
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "an input declaration states format or display_identifier in its a2l block, and the "
+            "declaration producing the object states none.",
+            "takes how it presents an object from the producer alone",
+            "so the answer reaches nothing; one the producer states too is storage-mismatch's.",
+            "one finding per key, at the key.",
+            "a structured object is not told: the a2l describes its members, and uses the "
+            "presentation of no declaration of the object.",
+        ),
+    )
+    def test_the_spec_entry_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.spec_entry()
+
+    def test_the_spec_says_it_where_it_says_whose_presentation_is_used(self) -> None:
+        section = self.plain(SPEC.split("##### 3.3.1.3 Presentation")[1].split("\n#")[0])
+        assert (
+            "a consumer stating a key the producer leaves unstated is told so by "
+            "presentation-ignored, an information, since its answer then reaches nothing."
+        ) in section
+
+    def reference_row(self) -> str:
+        row = CONSISTENCY_CHECKS.split("* - ``presentation-ignored``")[1].split("\n   * - ")[0]
+        return self.plain(row)
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "an input declaration states a format or a display_identifier in its a2l block, and "
+            "the component producing the variable states none.",
+            "the a2l takes how it presents a variable from the producer alone, so the reader's "
+            "answer reaches nothing, where one the producer states too is storage-mismatch's.",
+            "one finding per key, at the key.",
+            "a structured variable is not told: the a2l describes its members, and the "
+            "presentation a declaration of the variable states is used by none of them.",
+        ),
+    )
+    def test_the_reference_row_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.reference_row()
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "The a2l takes how it presents an object from the producer alone, a silence included, "
+            "so what a reader states there reaches nothing: where the producer states the key "
+            "too, ``storage-mismatch`` says whose answer is used,",
+            "An info, one per key, at the key the reader wrote,",
+            "Asked of a plain object alone, by :meth:`_build_variable`: of a structured object "
+            "the a2l describes the members, and the presentation a declaration of the object "
+            "states is used by none of them, the producer's included,",
+        ),
+    )
+    def test_the_check_says_why_and_of_which_objects(self, claim: str) -> None:
+        assert claim in flattened(_Analysis._check_ignored_presentation.__doc__ or "")
+
+    def test_the_component_page_says_the_consumer_is_told(self) -> None:
+        note = self.plain(
+            PAGES["docs/file_formats/component.rst"].split("storage-mismatch`` applies the same")[1]
+        )[:900]
+        assert (
+            "a consumer stating one where the producer states none is told too, by "
+            "presentation-ignored, an information: the producer's silence is what the a2l keeps, "
+            "so the consumer's value is not used."
+        ) in note
+
+
+class TestWhatDddIdSaysOfAMissingFile:
+    """B13-34: ``ddd id`` says that a file it was given does not exist, in every home of the
+    words it skips a file with, where it said the file did not read as json."""
+
+    def test_the_command_words_a_missing_file(self) -> None:
+        missing = identity_module.Skipped(identity_module.MISSING, "No such file or directory")
+        assert _why_skipped(missing) == "does not exist, skipped"
+
+    def test_the_command_says_how_it_words_a_missing_file(self) -> None:
+        said = flattened(_why_skipped.__doc__ or "")
+        assert "that it does not exist, for a file that is missing" in said
+
+    def test_the_identity_module_says_what_its_code_answers(self) -> None:
+        source = flattened(inspect.getsource(identity_module))
+        assert (
+            '"""What :func:`assign` answers for a file that does not exist: no word of the edit '
+            "engine's, which is never handed the file."
+        ) in source
+
+    def test_the_identity_module_names_the_code_among_the_reasons(self) -> None:
+        said = flattened(identity_module.Skipped.__doc__ or "")
+        assert (
+            ":data:`MISSING`, a file that does not exist, or a link to none, which ``ddd check`` "
+            "reports as ``file-not-found``: not a file that does not read as json"
+        ) in said
+
+    def test_spec_7_gives_the_reason(self) -> None:
+        assert (
+            "each with the reason it was skipped: `does not exist` for a file that is missing, "
+            "the loader's own for a file that is not read as json,"
+        ) in flattened(SPEC)
+
+    def test_the_command_page_gives_the_reason(self) -> None:
+        assert (
+            "each with the reason it was skipped: ``does not exist`` for a file that is missing, "
+            "the loader's own for a file that is not read as json,"
+        ) in flattened(COMMAND_LINE_INTERFACE)
+
+    def test_the_command_page_gives_the_exit_code(self) -> None:
+        page = flattened(COMMAND_LINE_INTERFACE)
+        assert (
+            "and ``ddd id`` when one of the files it was given did not exist, was not readable "
+            "as json, or could not be written back,"
+        ) in page

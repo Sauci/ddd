@@ -1402,7 +1402,7 @@
     },
     "enums": {
       "default": [],
-      "description": "Distinct enumerations used by the objects, sorted by name.",
+      "description": "Every enumeration the project declares, one per name, sorted by name.\n\nWhether or not an object of this dictionary carries it: a scalar type nothing names, a member\nof a structure nobody instantiates and a declaration the analysis dropped declare one too,\nand the types header declares them all.",
       "items": {
         "$ref": "#/$defs/EnumConversion"
       },

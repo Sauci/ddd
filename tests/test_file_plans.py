@@ -425,7 +425,11 @@ class TestJudgingAProject:
             "r.ddd.json": component("R", declare("input", "X"), declare("output", "Y")),
         }
         assert judged(tmp_path, files, "r.ddd.json", "unused-output") == [
-            ("a.ddd.json", "unused-output", "'X' is written by component 'A' but read by nobody")
+            (
+                "a.ddd.json",
+                "unused-output",
+                "'X' is written by component 'A' but declared as input by nobody",
+            )
         ]
 
     def test_a_plugins_finding_at_an_entry_keeps_its_position(self, tmp_path: Path) -> None:

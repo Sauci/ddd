@@ -201,7 +201,7 @@ rule above appears in one run:
    examples/inconsistent/component_c.ddd.json#component.interface[1]: error[missing-producer]: 'MissingValue' is read by component 'ComponentC' but no component declares it as output
    examples/inconsistent/component_c.ddd.json#component.interface[2]: error[local-conflict]: 'Scratch' is local to component 'ComponentA' but is also declared as input by component 'ComponentC'
        note: examples/inconsistent/component_a.ddd.json#component.interface[2]: declared local here
-   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
    4 errors, 1 warning
 
 What the scope does to the generated code
@@ -389,10 +389,12 @@ both conditions and says which one won.
 .. note::
    ``storage-mismatch`` applies the same principle to how the a2l presents an object - a
    ``format`` string, a ``display_identifier``: a difference between components is reported,
-   and the producer's value is the one that is used. Anything that would make the consumers
-   actually *wrong* - datatype, unit, conversion, shape, limits, kind, ``volatile`` - is an
-   error instead, under ``definition-mismatch``. ``volatile`` is in that list because it is
-   interface and not storage: it reaches every consumer's own header as
+   and the producer's value is the one that is used. A consumer stating one where the producer
+   states none is told too, by ``presentation-ignored``, an information: the producer's
+   silence is what the a2l keeps, so the consumer's value is not used. Anything that would make
+   the consumers actually *wrong* - datatype, unit, conversion, shape, limits, kind,
+   ``volatile`` - is an error instead, under ``definition-mismatch``. ``volatile`` is in that
+   list because it is interface and not storage: it reaches every consumer's own header as
    ``extern volatile uint16_t ValueB[4]``, and that is what tells the code reading the object
    not to keep the value it read the first time. A producer saying ``true`` and a consumer
    saying ``false`` is two components compiled against two different meanings of the same
@@ -493,12 +495,12 @@ dominate the output:
 .. code-block:: text
 
    $ ddd check examples/demo/components/controller.ddd.json -W missing-producer=ignore
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
    6 warnings
 
 ``unused-output`` is the mirror image of the same situation and can be silenced the same way;

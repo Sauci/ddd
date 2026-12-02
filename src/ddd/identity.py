@@ -64,9 +64,12 @@ class Skipped(NamedTuple):
     """What :func:`assign` returns for a file it did not stamp, instead of a count, which is not
     zero: a file with nothing to stamp is zero, and is left exactly as it was.
 
-    ``code`` is the edit engine's word for the kind of refusal (:mod:`ddd.editing`), and
-    ``detail`` what the system or the loader said of it, for the caller to word as it will:
+    ``code`` is the edit engine's word for the kind of refusal (:mod:`ddd.editing`), or
+    :data:`MISSING`, and ``detail`` what the system or the loader said of it, for the caller
+    to word as it will:
 
+    - :data:`MISSING`, a file that does not exist, or a link to none, which ``ddd check``
+      reports as ``file-not-found``: not a file that does not read as json;
     - :data:`~ddd.editing.UNREADABLE`, a file DDD does not read as json - one that is not json at
       all, and one the loader refuses although python's parser reads it, a key spelled twice in
       one object or ``NaN``, which ``ddd check`` reports as ``json-syntax``. ``ranges.read``
@@ -84,6 +87,10 @@ class Skipped(NamedTuple):
     code: str
     detail: str
 
+
+MISSING = "missing"
+"""What :func:`assign` answers for a file that does not exist: no word of the edit engine's,
+which is never handed the file."""
 
 NOWHERE_TO_POINT = "no position in it can be located"
 """What :func:`assign` says of a document the loader reads but the scanner locates nothing in:
@@ -164,6 +171,8 @@ def assign(path: Path) -> int | Skipped:
         raw = path.read_bytes()
         text = raw.decode("utf-8-sig")
         parse_json_text(text)
+    except FileNotFoundError as error:
+        return Skipped(MISSING, error.strerror or str(error))
     except OSError as error:
         return Skipped(UNREADABLE, error.strerror or str(error))
     except ValueError as error:  # a decoding error is one

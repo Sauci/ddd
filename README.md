@@ -622,7 +622,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | warning | `storage-mismatch` | components disagree on how the a2l shows the object; the producer wins |
 | warning | `section-alignment` | an object needs stricter alignment than its section guarantees |
 | warning | `condition-mismatch` | declarations of one variable, or an object and what it refers to, use different conditions |
-| warning | `unused-output` | an output nobody reads |
+| warning | `unused-output` | an output nobody declares as input |
 | warning | `limits-out-of-range` | limits exceed what the datatype can represent |
 | warning | `init-outside-limits` | an initial value reads, through its conversion, outside the limits stated for its object, or, where none are, outside the span of its enumeration |
 | warning | `enum-duplicate-value` | two enumerators share a value |
@@ -640,6 +640,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | info | `empty-vocabulary` | a types, units, constants, sections or rasters file declares nothing |
 | info | `incomplete-project` | a variable is missing from the dictionary and the finding that says why is silenced |
 | info | `missing-id` | a producing declaration or instance states no `id` |
+| info | `presentation-ignored` | an `input` declaration states an a2l `format` or `display_identifier` that its producer leaves unstated, which the a2l does not use |
 
 When components disagree, the declaration of the **producing** component is the reference:
 its definition is the one that gets generated, and the diagnostics point at the deviating

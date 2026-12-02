@@ -394,9 +394,11 @@ _INTERFACE_FIELDS: tuple[ComparedField[DataObject], ...] = (
 # values genuinely cannot both be used and there is no reason to stop a build over it.
 # ``export`` is not among them: any component may ask for an object to reach the a2l, so two
 # declarations differing about it are not disagreeing - see
-# :func:`~ddd.models.objects.resolve_export`. Both fields are optional the way ``limits``
-# defer: a declaration that leaves one unstated is leaving it to whoever states it, and only
-# two *stated* answers can disagree.
+# :func:`~ddd.models.objects.resolve_export`. Both fields are optional, and only two *stated*
+# answers can disagree. Unlike ``limits``, which take a reader's stated set where the producer
+# states none, they take the producer's silence for its answer: the a2l's presentation is the
+# producer's alone, so a reader stating a field the producer leaves unstated reaches nothing,
+# which ``presentation-ignored`` tells it.
 _STORAGE_FIELDS: tuple[ComparedField[DataObject], ...] = (
     ComparedField(
         "a2l format",
@@ -2765,11 +2767,11 @@ class _Analysis:
     def _structure_fits(self, ref: DeclarationRef, named: str, declared: LoadedType) -> bool:
         """Whether this declaration can be the structure it names.
 
-        Three of the keys a definition may carry have no meaning on a structured one, and each
-        is refused rather than ignored. ``init``, because what a structure starts as is written
-        by the code that starts it and the contract has no form for stating it per member; and
-        every kind but the two, because a curve, a map, an axis or a value block refers to
-        other objects or is an array of one datatype, and a structure is neither.
+        Two of the keys a definition may carry are refused on a structured one rather than
+        ignored. ``init``, because what a structure starts as is written by the code that starts
+        it and the contract has no form for stating it per member; and ``kind``, every kind but
+        the two, because a curve, a map, an axis or a value block refers to other objects or is
+        an array of one datatype, and a structure is neither.
 
         ``dimensions`` is *not* refused: an array of structures contributes its elements, each
         at its own path, which is the same thing an array of them inside a structure does.
@@ -3581,21 +3583,28 @@ class _Analysis:
         that private axis, which is exactly the coupling the scope forbids. Reported where the
         reference is written, with a note at the local declaration, and nothing is dropped:
         as between two declarations, the finding is the ownership violation, not a missing
-        object. The local declaration is read from the census, in load order, the way the
-        declaration-form finding reads it, so that which file the project lists first cannot
-        decide whether the reference is reported.
+        object. The local declarations are read from the census, in load order, the way the
+        declaration-form finding reads them, and every one of them is asked: the reference is
+        reported where any of them is another component's, with a note at the first such, so
+        that which file the project lists first cannot decide whether the reference is reported.
+        Asked of the first alone, two components declaring one name ``local`` - a
+        ``local-conflict`` already - let the order decide: the referrer's own declaration listed
+        first, its reference into the other's went unsaid.
         """
-        locals_ = [ref for ref in self._census.get(target, []) if ref.scope is Scope.LOCAL]
-        if not locals_:
-            return
-        if locals_[0].component_name == reference.component_name:
+        others = (
+            ref
+            for ref in self._census.get(target, [])
+            if ref.scope is Scope.LOCAL and ref.component_name != reference.component_name
+        )
+        owner = next(others, None)
+        if owner is None:
             return
         self._bag.add(
             "local-conflict",
-            f"'{target}' is local to component '{locals_[0].component_name}' but is also used "
+            f"'{target}' is local to component '{owner.component_name}' but is also used "
             f"as the {key} of '{definition.name}' by component '{reference.component_name}'",
             reference.location(f"definition.{key}"),
-            notes=[("declared local here", locals_[0].location())],
+            notes=[("declared local here", owner.location())],
         )
 
     def _report_absences(
@@ -3698,11 +3707,13 @@ class _Analysis:
     def _check_unused(
         self, name: str, producer: DeclarationRef | None, consumers: list[DeclarationRef]
     ) -> None:
-        """An output no component reads: legal, and said out loud rather than left to linger."""
+        """An output no component declares as an input, which a reference to it is not: legal, and
+        said out loud rather than left to linger."""
         if producer is not None and producer.scope is Scope.OUTPUT and not consumers:
             self._bag.add(
                 "unused-output",
-                f"'{name}' is written by component '{producer.component_name}' but read by nobody",
+                f"'{name}' is written by component '{producer.component_name}' but declared as "
+                "input by nobody",
                 producer.location(),
             )
 
@@ -3763,7 +3774,7 @@ class _Analysis:
         leaves: list[ResolvedLeaf] = []
         if self._type_leaves[named]:
             for suffix in _element_paths(instance.shape):
-                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, reference)
+                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves)
         self._check_a2l_instance(instance, leaves, reference)
         return instance, leaves
 
@@ -3773,7 +3784,6 @@ class _Analysis:
         entry: LoadedType,
         path: str,
         out: list[ResolvedLeaf],
-        reference: DeclarationRef,
         chain: tuple[tuple[LoadedType, int, Member], ...] = (),
         scope: _A2lScope | None = None,
     ) -> None:
@@ -3852,7 +3862,6 @@ class _Analysis:
                     self._types[member.typename],
                     f"{here}{suffix}",
                     out,
-                    reference,
                     (*chain, (entry, position, member)),
                     below
                     if below.shown is None
@@ -4242,6 +4251,7 @@ class _Analysis:
             self._check_axis_points(ref)
             if ref is not reference:
                 self._compare(reference, ref)
+                self._check_ignored_presentation(producer, ref)
             if limits_reference is not None and ref is not limits_reference:
                 self._compare_limits(limits_reference, ref)
             self._check_init_within_limits(ref, limits_reference)
@@ -4470,6 +4480,41 @@ class _Analysis:
                 f"'{reference.component_name}' uses {describe_condition(reference.condition)}",
                 other.location("condition") if other.condition else other.location(),
                 notes=[("reference declaration", reference.location())],
+            )
+
+    def _check_ignored_presentation(
+        self, producer: DeclarationRef | None, ref: DeclarationRef
+    ) -> None:
+        """A reader's ``format`` or ``display_identifier`` that its producer leaves unstated.
+
+        The a2l takes how it presents an object from the producer alone, a silence included, so
+        what a reader states there reaches nothing: where the producer states the key too,
+        ``storage-mismatch`` says whose answer is used, and where it states none, nothing said
+        so, and a reader met its format missing from the a2l. An info, one per key, at the key
+        the reader wrote, since the build is no worse for it; a project that wants the reader's
+        answer writes it on the producer.
+
+        Asked of a plain object alone, by :meth:`_build_variable`: of a structured object the a2l
+        describes the members, and the presentation a declaration of the object states is used
+        by none of them, the producer's included, so this reason would not be the reason.
+        """
+        if producer is None or ref.scope is not Scope.INPUT:
+            return
+        stated = ref.definition.a2l
+        produced = producer.definition.a2l
+        for key, said, answered in (
+            ("format", stated.format, produced.format),
+            ("display_identifier", stated.display_identifier, produced.display_identifier),
+        ):
+            if said is None or answered is not None:
+                continue
+            self._bag.add(
+                "presentation-ignored",
+                f"'{ref.name}': component '{ref.component_name}' specifies a2l {key} '{said}', "
+                f"which the a2l does not use: the producer '{producer.component_name}' "
+                f"specifies none",
+                ref.location(f"definition.a2l.{key}"),
+                notes=[("reference declaration", producer.location("definition"))],
             )
 
     def _check_similar_names(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:

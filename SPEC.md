@@ -688,7 +688,8 @@ The presentation keys are those of the `a2l` block, on which no generated C depe
 a different answer is told so by `storage-mismatch`. A declaration stating neither key
 defers: only two stated answers can disagree, and a consumer's statement never replaces a
 producer's silence in the output, which keeps the emitted presentation the producer's
-alone. The check names of
+alone. A consumer stating a key the producer leaves unstated is told so by
+`presentation-ignored`, an information, since its answer then reaches nothing. The check names of
 [section 4](#4-consistency-checks) use *storage* more broadly than this section's groups:
 `storage-mismatch` polices presentation, and `changed-storage` of
 [section 4.1](#41-comparing-two-deliveries) covers the volatility as well. Identifiers are
@@ -1794,7 +1795,8 @@ Warnings:
   compiled out (`condition-left-out`), leaves the referrer out too, or writes an axis with
   no input quantity. The one id serves both comparisons: `-W condition-mismatch=ignore`
   silences both.
-- `unused-output`: an output is read by nobody.
+- `unused-output`: an output is declared as input by nobody: a curve, a map or an axis
+  naming it is no `input` declaration.
 - `limits-out-of-range`: limits exceed what the datatype can represent under the
   conversion; for an enum that is the span of its enumerators. The raw end of an integer
   datatype under the identity, and an end of an enum's span, an enumerator's value, computed
@@ -1986,6 +1988,12 @@ Information:
   finished migrating turns the same finding into its gate. Left unstated, a later delivery
   that renames the object reports a removal and an unrelated addition rather than the rename
   it was.
+- `presentation-ignored`: an `input` declaration states `format` or `display_identifier` in
+  its `a2l` block, and the declaration producing the object states none. The A2L takes how it
+  presents an object from the producer alone ([section 3.3.1.3](#3313-presentation)), so the
+  answer reaches nothing; one the producer states too is `storage-mismatch`'s. One finding
+  per key, at the key. A structured object is not told: the A2L describes its members, and
+  uses the presentation of no declaration of the object.
 
 ### 4.1 Comparing two deliveries
 
@@ -2953,7 +2961,8 @@ description is left alone, and a file that is not json as `ddd check` reads it -
 spells a key twice in an object, or holds `NaN`, among them - that nests more deeply than
 a position in it can be located, or that cannot be written back, a read-only file among
 them, is reported while the others are stamped, the run exiting 1, each with the reason it was
-skipped: the loader's own for a file that is not read as json, `changed while it was being
+skipped: `does not exist` for a file that is missing, the loader's own for a file that is not
+read as json, `changed while it was being
 stamped` for one saved while the command was at it, and `cannot be written` for the others, so
 that a read-only file is reported where it has an id to write into it, and a read-only file with
 nothing to stamp is left alone, the run exiting 0; an argument naming no file but holding one of

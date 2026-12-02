@@ -252,7 +252,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("condition-mismatch", Severity.WARNING,
                "declarations of one variable, or an object and what it refers to, use different "
                "preprocessor conditions"),
-        _check("unused-output", Severity.WARNING, "an output variable is read by no component",
+        _check("unused-output", Severity.WARNING,
+               "an output variable is declared as input by no component",
                needs_every_component=True),
         _check("enum-duplicate-value", Severity.WARNING,
                "two enumerators of one enum share the same value"),
@@ -308,6 +309,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "why is not reported"),
         _check("missing-id", Severity.INFO,
                "a declaration that produces a variable states no identity for it"),
+        _check("presentation-ignored", Severity.INFO,
+               "an input declaration states an a2l format or display_identifier that its "
+               "producer leaves unstated, which the a2l does not use"),
         _check("renamed-object", Severity.WARNING,
                "an object of the baseline is offered under a different name; no component read "
                "it, and it is not an output of a component read alone",

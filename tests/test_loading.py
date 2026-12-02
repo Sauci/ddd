@@ -1571,14 +1571,17 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
         no word of the name it may also be."""
         assert declared(tree, definition) == [said]
 
-    def test_a_union_refusing_a_value_in_a_rule_of_its_own_says_its_first_branch(
-        self, tree: Path
+    @pytest.mark.parametrize("written", [True, False])
+    def test_a_constant_written_as_true_or_false_is_told_it_should_be_a_number(
+        self, tree: Path, written: bool
     ) -> None:
-        """A constant's fractional branch refuses a whole number in a sentence of its own, which a
-        json ``true`` is to python: no branch's kind and no branch's bound, so the first branch
-        says it, as it did."""
-        said = declared(tree, written_out(), constants=[{"name": "K", "value": True}])
-        assert said == ["component.constants[0].value: Input should be a valid integer (got: true)"]
+        """Whole or fractional, as a constant may be: the fractional branch refused a json
+        ``true`` as the whole number python's ``bool`` is, in a sentence of its own, and the first
+        branch was left to say it should be a valid integer."""
+        said = declared(tree, written_out(), constants=[{"name": "K", "value": written}])
+        assert said == [
+            f"component.constants[0].value: Input should be a number (got: {json.dumps(written)})"
+        ]
 
     def test_a_constant_too_large_says_its_bound(self, tree: Path) -> None:
         said = declared(tree, written_out(), constants=[{"name": "K", "value": 2**64}])
@@ -1627,16 +1630,74 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
             "no representation for it"
         ]
 
-    def test_an_unknown_key_holding_one_is_unknown_first(self, tree: Path) -> None:
-        """The key is the mistake, whatever it holds."""
+    @pytest.mark.parametrize(
+        ("where", "definition"),
+        [
+            (f"{DEFINITION}.dimensions[0]", {"dimensions": ["@@"]}),
+            (f"{DEFINITION}.dimensions[1]", {"dimensions": [1, "-@@"]}),
+            (f"{DEFINITION}.size", {"kind": "axis", "dimensions": ..., "size": "@@"}),
+        ],
+        ids=["a-dimension", "a-negative-one", "an-axis-size"],
+    )
+    def test_a_number_no_double_holds_is_said_so_where_a_name_may_stand_too(
+        self, tree: Path, where: str, definition: dict[str, Any]
+    ) -> None:
+        """A dimension is a whole number or the name of a constant, and each branch refused an
+        infinity for its kind: the sentence naming both quoted python's spelling of it, which DDD's
+        own reader refuses as no json."""
+        stated = written_out(**{"kind": "value_block", "dimensions": [2], **definition})
+        text = json.dumps(component("A", {"scope": "local", "definition": stated}))
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": text.replace('"-@@"', "-1e400").replace('"@@"', "1e400"),
+        }
+        assert refused(tree, files) == [
+            f"{where}: a number of a magnitude no float64 holds, which reads as infinity; DDD has "
+            "no representation for it"
+        ]
+
+    @pytest.mark.parametrize(
+        ("key", "said"),
+        [
+            ("name", "Input should be a valid string"),
+            ("volatile", "Input should be a valid boolean"),
+            (
+                "datatype",
+                "Input should be 'boolean', 'uint8', 'sint8', 'uint16', 'sint16', 'uint32', "
+                "'sint32', 'uint64', 'sint64', 'float32' or 'float64'",
+            ),
+            (
+                "kind",
+                "Input should be 'measurement', 'parameter', 'value_block', 'curve', 'map' or "
+                "'axis'",
+            ),
+        ],
+    )
+    def test_a_key_taking_no_number_is_told_what_it_takes(
+        self, tree: Path, key: str, said: str
+    ) -> None:
+        """Not that the number is too large: the key wants something else, and the number is not
+        quoted, since json has no spelling of it to quote."""
+        definition = written_out(**{key: "@@"})
+        text = json.dumps(component("A", {"scope": "local", "definition": definition}))
+        files = {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": text.replace('"@@"', "1e400"),
+        }
+        assert refused(tree, files) == [f"{DEFINITION}.{key}: {said}"]
+
+    @pytest.mark.parametrize("holding", ["1e400", '{"a": [1, -1e400]}'])
+    def test_an_unknown_key_holding_one_is_unknown_first(self, tree: Path, holding: str) -> None:
+        """The key is the mistake, whatever it holds, and what it holds is not quoted where the
+        quotation would show a number json has no spelling of."""
         text = json.dumps(component("A", {"scope": "local", "definition": written_out()}))
         files = {
             "project.ddd.json": project("P", "a.ddd.json"),
-            "a.ddd.json": text.replace('"volatile": false', '"volatile": false, "colour": 1e400'),
+            "a.ddd.json": text.replace(
+                '"volatile": false', f'"volatile": false, "colour": {holding}'
+            ),
         }
-        assert refused(tree, files) == [
-            f"{DEFINITION}.colour: Extra inputs are not permitted (got: Infinity)"
-        ]
+        assert refused(tree, files) == [f"{DEFINITION}.colour: Extra inputs are not permitted"]
 
     @pytest.mark.parametrize(
         ("text", "found"),
@@ -1678,7 +1739,8 @@ class TestARefusalOfTheModelsIsSaidInDDDsWords:
 
     def test_a_block_nested_deeper_than_a_model_reads_is_said_so(self, tree: Path) -> None:
         """pydantic gives up on a model holding itself as deep as its guard against recursion
-        lets it, which is set per platform, and says it found a cycle."""
+        lets it, which is set per platform, and says it found a cycle - or, in the pydantic-core
+        2.50 CI installs, that it went past its maximum validation depth, under another type."""
         write_plugin(tree / "tools", "shaped.py", SHAPED_PLUGIN)
         nested: dict[str, Any] = {}
         for _ in range(300):

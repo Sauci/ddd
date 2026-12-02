@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
+from pydantic_core import PydanticCustomError
 
 from conftest import (
     EXAMPLES,
@@ -2386,12 +2387,24 @@ class TestTheValueARefusalQuotes:
             ([1, None, 1.5], "[1, null, 1.5]"),
             ((1, 2), "[1, 2]"),
             ({1: 2}, '{"1": 2}'),
-            (inf, "Infinity"),
             ("25°C", '"25°C"'),
         ],
     )
     def test_a_value_is_spelled_as_json_spells_it(self, value: Any, spelled: str) -> None:
         assert written(value) == spelled
+
+    @pytest.mark.parametrize("value", [inf, -inf, {"a": [1, -inf]}, ["x", inf]])
+    def test_a_number_no_double_holds_is_not_spelled(self, value: Any) -> None:
+        """The file wrote ``1e400``, or any literal past a double, and python's reader kept only
+        that it is infinite: json has no spelling of it, and python's own, ``Infinity``, is what
+        DDD's reader refuses as no json."""
+        assert written(value) is None
+
+    def test_a_number_no_double_holds_past_what_is_shown_is_not_asked_about(self) -> None:
+        assert (
+            written([*range(100), inf])
+            == "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16..."
+        )
 
     def test_a_character_that_does_not_print_is_escaped(self) -> None:
         """As python's spelling escaped it, so that a line feed does not end a finding's line and
@@ -2446,6 +2459,46 @@ class TestWhichOfTwoRefusalsStands:
             ],
         )
         assert refusals(error, document) == [(("x", "axis"), "Field required")]
+
+
+class TestANestingPydanticGivesUpOnIsSaidSoByEveryPydantic:
+    """pydantic-core 2.46 refuses a value nested past its guard against recursion as
+    ``recursion_loop``, a cyclic reference; the 2.50 CI installs says ``Recursion error - maximum
+    validation depth exceeded``, under a type of another name, which CI's log does not print - a
+    type the table does not know stands in for it. Both are said in DDD's sentence."""
+
+    @pytest.mark.parametrize(
+        "kind",
+        [
+            "recursion_loop",
+            PydanticCustomError(
+                "a_type_the_table_does_not_know",
+                "Recursion error - maximum validation depth exceeded",
+            ),
+        ],
+        ids=["pydantic-core-2.46", "pydantic-core-2.50"],
+    )
+    def test_either_refusal_is_said_in_ddd_s_sentence(self, kind: Any) -> None:
+        document = {"x": {"inner": {"inner": {}}}}
+        error = ValidationError.from_exception_data(
+            "X", [{"type": kind, "loc": ("x", "inner"), "input": document["x"]["inner"]}]
+        )
+        assert refusals(error, document) == [
+            (("x", "inner"), 'this value is nested too deeply to read (got: {"inner": {}})')
+        ]
+
+    def test_another_refusal_the_table_does_not_know_keeps_pydantic_s_words(self) -> None:
+        error = ValidationError.from_exception_data(
+            "X",
+            [
+                {
+                    "type": PydanticCustomError("a_type_the_table_does_not_know", "Input is odd"),
+                    "loc": ("x",),
+                    "input": 1,
+                }
+            ],
+        )
+        assert refusals(error) == [(("x",), "Input is odd (got: 1)")]
 
 
 def nested(depth: int) -> Any:

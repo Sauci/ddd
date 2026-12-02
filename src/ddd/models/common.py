@@ -208,7 +208,8 @@ as a value ``ddd gui`` writes in an edit (:data:`ddd.gui.depth.MAX_DEPTH`). An `
 deeper is refused where it is written, in DDD's sentence, before pydantic validates it: pydantic
 validates a value that holds itself as deep as its guard against recursion lets it, which is set
 per platform - 99 levels on Windows and 255 elsewhere (``recursion_guard.rs``) - and calls one
-deeper a cyclic reference, at a pointer as deep as it went. The same file had two answers on two
+deeper a cyclic reference, or in pydantic-core 2.50 a value past its maximum validation depth, at a
+pointer as deep as it went. The same file had two answers on two
 systems, and neither named its mistake. A test measures the running validator against this bound
 on each system the suite runs on.
 """

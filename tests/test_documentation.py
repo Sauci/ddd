@@ -85,6 +85,7 @@ from ddd.models import (
 )
 from ddd.models import common as common_module
 from ddd.models import component as component_module
+from ddd.models import constants as constants_module
 from ddd.models import objects as objects_module
 from ddd.models import refusals as refusals_module
 from ddd.models import reserved as reserved_module
@@ -10422,6 +10423,41 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
             "value no arm takes is told what each arm takes (:func:`ddd.models.refusals.said`)."
         ) in source
 
+    def test_the_words_say_what_is_done_with_a_number_no_double_holds(self) -> None:
+        """6:M3(a), the review's round: said where a number was wanted, and never quoted."""
+        source = flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "A key that wants no number is told what it does want (:func:`said`).",
+            "A number no double holds, read as infinity, is said to be one (:data:`TOO_LARGE`) "
+            "wherever a branch wanted a number of it: a dimension's, a whole number or a name, as "
+            "much as a limit's. Where none did - a ``name``, a ``volatile`` - the key's own "
+            "refusal is said, which names what it wants, and the number is not quoted "
+            "(:func:`written`).",
+            "The errors an infinity meets in a branch that wants a number: a whole one, strict, or "
+            "one that is finite.",
+            "and for one showing a number no double holds, which json has no spelling of "
+            "(:func:`written`).",
+            "as the file spells it, where asked and where json has a spelling of it.",
+            "``None`` where what is shown of it holds a number no double holds: the file wrote "
+            "``1e400``, or another literal past a double, and python's reader kept only that it "
+            "is infinite, which json has no spelling of - python's own, ``Infinity``, is what "
+            "DDD's reader refuses as no json.",
+            "What :func:`_scalar` raises of a number no double holds, which json has no spelling "
+            "of.",
+        ):
+            assert claim in source, claim
+
+    def test_a_constant_s_fractional_branch_says_it_leaves_a_truth_value_to_its_kind(self) -> None:
+        """6:M2, the review's round."""
+        said = flattened(constants_module._refuse_whole_number.__doc__ or "")
+        assert (
+            "A json ``true`` or ``false`` is no whole number, though python's ``bool`` is an "
+            "``int``: left to the strict arm, which refuses it for its kind as the whole arm does, "
+            "so that a constant written ``true`` is told it should be a number "
+            "(:func:`ddd.models.refusals.said`), where this refused it as a whole number and the "
+            "first arm was left to say it should be an integer."
+        ) in said
+
     def test_the_name_of_a_block_says_where_a_key_it_refuses_is_refused(self) -> None:
         source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
         assert (
@@ -10467,7 +10503,9 @@ class TestEveryHomeSaysHowDeepAnInitNests:
             "(:data:`ddd.gui.depth.MAX_DEPTH`).",
             "pydantic validates a value that holds itself as deep as its guard against recursion "
             "lets it, which is set per platform - 99 levels on Windows and 255 elsewhere "
-            "(``recursion_guard.rs``) - and calls one deeper a cyclic reference,",
+            "(``recursion_guard.rs``) - and calls one deeper a cyclic reference, or in "
+            "pydantic-core 2.50 a value past its maximum validation depth, at a pointer as deep "
+            "as it went.",
         ):
             assert claim in source, claim
 
@@ -10478,6 +10516,27 @@ class TestEveryHomeSaysHowDeepAnInitNests:
             "an ``init`` is held to a depth of DDD's own before it is validated "
             "(:data:`ddd.models.common.MAX_VALUE_DEPTH`), and never reaches this."
         ) in flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+
+    def test_the_words_for_a_nesting_say_how_each_pydantic_refuses_it(self) -> None:
+        """CI's pydantic-core 2.50 refused it in words of its own, under a type the table did not
+        know, and a block nested 300 levels deep was told so in pydantic's words."""
+        source = flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "which pydantic-core 2.46 words as a cyclic reference, though nothing is cyclic, and "
+            "2.50 as a maximum validation depth exceeded (:data:`_RECURSION`):",
+            "How pydantic-core begins its message of a value nested past its guard against "
+            "recursion, whatever type it files the refusal under: 2.46 files it as "
+            "``recursion_loop``, and 2.50 says ``Recursion error - maximum validation depth "
+            "exceeded`` under a type of another name. A refusal of a type :data:`_SAID` does not "
+            "know whose message begins so is said as ``recursion_loop``'s is, so that a pydantic "
+            "the table was not written against says the nesting in DDD's sentence too.",
+            "and where they say a value was nested past pydantic's guard against recursion under "
+            "a type the table does not know (:data:`_RECURSION`).",
+            "Keyed by the type, which pydantic keeps from one release to the next where it "
+            "rewords its messages - but for a nesting's, which pydantic-core 2.50 files under "
+            "another type as well, and which is known by its message too (:data:`_RECURSION`).",
+        ):
+            assert claim in source, claim
 
 
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:

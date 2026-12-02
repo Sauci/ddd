@@ -40,14 +40,23 @@ TOO_LARGE: Final = (
     "representation for it"
 )
 """What DDD says of a number too large for any datatype to hold, such as ``1e400``, wherever a
-model reads it: the json reader takes it for infinity, and pydantic then refused infinity in the
-words of whichever arm of a union it tried first - a constant and an ``init`` were told it should
-be an integer, quoting python's ``inf``, where a limit was told it should be a finite number."""
+model wants a number: the json reader takes it for infinity, and pydantic then refused infinity in
+the words of whichever arm of a union it tried first - a constant and an ``init`` were told it
+should be an integer, quoting python's ``inf``, where a limit was told it should be a finite
+number. A key that wants no number is told what it does want (:func:`said`)."""
 
 TOO_DEEP: Final = "this value is nested too deeply to read"
 """What DDD says of a value nested deeper than pydantic validates a model that holds itself, which
-it words as a cyclic reference, though nothing is cyclic: an ``init`` is held to a depth of DDD's
-own before it is validated (:data:`ddd.models.common.MAX_VALUE_DEPTH`), and never reaches this."""
+pydantic-core 2.46 words as a cyclic reference, though nothing is cyclic, and 2.50 as a maximum
+validation depth exceeded (:data:`_RECURSION`): an ``init`` is held to a depth of DDD's own before
+it is validated (:data:`ddd.models.common.MAX_VALUE_DEPTH`), and never reaches this."""
+
+_RECURSION: Final = "Recursion error"
+"""How pydantic-core begins its message of a value nested past its guard against recursion,
+whatever type it files the refusal under: 2.46 files it as ``recursion_loop``, and 2.50 says
+``Recursion error - maximum validation depth exceeded`` under a type of another name. A refusal of
+a type :data:`_SAID` does not know whose message begins so is said as ``recursion_loop``'s is, so
+that a pydantic the table was not written against says the nesting in DDD's sentence too."""
 
 _KIND_OF: Final = {
     "int_type": "a whole number",
@@ -61,9 +70,9 @@ _KIND_OF: Final = {
 """What the arm of a union refusing a value for its kind takes, by the error it refuses it with:
 what a sentence naming every arm of a union says each takes (:func:`said`)."""
 
-_NOT_PARTICULAR: Final = frozenset({*_KIND_OF, "value_error"})
-"""The errors of a union's arm that say nothing of a value of the arm's kind: that the value is
-not of it, or a sentence of the model's own, which may be about anything."""
+_NUMBER: Final = frozenset({"int_type", "finite_number"})
+"""The errors an infinity meets in a branch that wants a number: a whole one, strict, or one that
+is finite."""
 
 _TAGGED: Final = frozenset({"union_tag_invalid", "union_tag_not_found"})
 """The errors of a tagged union, about the key it is tagged by."""
@@ -254,27 +263,33 @@ def _meaningful(items: list[_Placed]) -> list[_Placed]:
 def said(items: Sequence[ErrorDetails], *, quoting: bool = True) -> str:
     """What the errors pydantic reported of one place refuse, in one sentence of DDD's words.
 
+    A number no double holds, read as infinity, is said to be one (:data:`TOO_LARGE`) wherever a
+    branch wanted a number of it: a dimension's, a whole number or a name, as much as a limit's.
+    Where none did - a ``name``, a ``volatile`` - the key's own refusal is said, which names what
+    it wants, and the number is not quoted (:func:`written`).
+
     One error is said as its own (:func:`_said_one`). Several are the branches of a union that is
     not discriminated, each refusing the one value. Where a branch refused it for something else
     than its kind - a whole number below a dimension's bound of 1, a name the pattern of an
-    identifier refuses, a number no double holds - the value was of that branch's kind, and that
-    branch's refusal is what the reader acts on: a dimension written as ``"a b"`` was told it should
-    be a valid integer, by the first branch, with no word of the constant it may also name. Where
-    every branch refused it for its kind, one sentence names what each takes: a limit written as
-    text was told the same, though it may be a fractional number. A union refusing a value in a
-    sentence of the model's own as well is said as its first branch says it.
+    identifier refuses - the value was of that branch's kind, and that branch's refusal is what the
+    reader acts on: a dimension written as ``"a b"`` was told it should be a valid integer, by the
+    first branch, with no word of the constant it may also name. Where every branch refused it for
+    its kind, one sentence names what each takes: a limit written as text was told the same, though
+    it may be a fractional number.
     """
+    value = items[0].get("input")
+    if isinstance(value, float) and math.isinf(value) and any(i["type"] in _NUMBER for i in items):
+        return TOO_LARGE
     if len(items) > 1:
-        particular = next((item for item in items if item["type"] not in _NOT_PARTICULAR), None)
+        particular = next((item for item in items if item["type"] not in _KIND_OF), None)
         if particular is not None:
             return _said_one(particular, quoting=quoting)
-        if all(item["type"] in _KIND_OF for item in items):
-            kinds = [_KIND_OF[item["type"]] for item in items]
-            if "a number" in kinds:
-                # A whole number is a number: the branch taking any number takes it too.
-                kinds = ["a number" if kind == "a whole number" else kind for kind in kinds]
-            sentence = f"Input should be {_either(list(dict.fromkeys(kinds)))}"
-            return _quoted(sentence, items[0].get("input"), quoting=quoting)
+        kinds = [_KIND_OF[item["type"]] for item in items]
+        if "a number" in kinds:
+            # A whole number is a number: the branch taking any number takes it too.
+            kinds = ["a number" if kind == "a whole number" else kind for kind in kinds]
+        sentence = f"Input should be {_either(list(dict.fromkeys(kinds)))}"
+        return _quoted(sentence, value, quoting=quoting)
     return _said_one(items[0], quoting=quoting)
 
 
@@ -282,19 +297,19 @@ def _said_one(item: ErrorDetails, *, quoting: bool) -> str:
     """What one error refuses, in DDD's words: pydantic's own where a reader can act on them as
     they stand - a key that is required, a key no model has, a string the pattern of a name
     refuses - and DDD's where pydantic's name a python type, quote python's spelling or say how
-    pydantic went about it (:data:`_SAID`).
+    pydantic went about it (:data:`_SAID`), and where they say a value was nested past pydantic's
+    guard against recursion under a type the table does not know (:data:`_RECURSION`).
 
     The value comes after the sentence as the file spells it, but for a key that is missing, which
-    has none, and for a number no double holds, which the file spells as no reader of it can."""
+    has none, and for one showing a number no double holds, which json has no spelling of
+    (:func:`written`)."""
     kind = item["type"]
     if kind in {"missing", "union_tag_not_found"}:
         return "Field required"
     value = item.get("input")
-    if kind != "extra_forbidden" and isinstance(value, float) and math.isinf(value):
-        # A json number a double cannot hold, read as infinity. An unknown key holding one is
-        # unknown first: the key is the mistake, and the value is quoted as any other is.
-        return TOO_LARGE
     say = _SAID.get(kind)
+    if say is None and item["msg"].startswith(_RECURSION):
+        say = _SAID["recursion_loop"]
     sentence = item["msg"] if say is None else say(item)
     key = _tagged_by(item)
     if isinstance(value, dict) and key in value:
@@ -304,8 +319,10 @@ def _said_one(item: ErrorDetails, *, quoting: bool) -> str:
 
 
 def _quoted(sentence: str, value: Any, *, quoting: bool) -> str:
-    """``sentence``, and after it what the value was, as the file spells it, where asked."""
-    return f"{sentence} (got: {written(value)})" if quoting else sentence
+    """``sentence``, and after it what the value was, as the file spells it, where asked and where
+    json has a spelling of it."""
+    shown = written(value) if quoting else None
+    return sentence if shown is None else f"{sentence} (got: {shown})"
 
 
 def _expected(item: ErrorDetails) -> str:
@@ -347,8 +364,9 @@ _SAID: Final[dict[str, Callable[[ErrorDetails], str]]] = {
 an object it calls a dictionary or an instance of a class, an array it calls a tuple or a list,
 the tags of a union it lists as python spells an enumeration, a bound it says it checked "after
 validation", a rule's own sentence it prefixes with ``Value error, ``, and a nesting it calls a
-cyclic reference. Keyed by the type, which holds from one release of pydantic to the next, where
-its messages do not."""
+cyclic reference. Keyed by the type, which pydantic keeps from one release to the next where it
+rewords its messages - but for a nesting's, which pydantic-core 2.50 files under another type as
+well, and which is known by its message too (:data:`_RECURSION`)."""
 
 
 def _either(words: Sequence[str]) -> str:
@@ -357,10 +375,13 @@ def _either(words: Sequence[str]) -> str:
     return f"{', '.join(first)} or {last}" if first else last
 
 
-def written(value: Any, limit: int = 60) -> str:
+def written(value: Any, limit: int = 60) -> str | None:
     """``value`` as json spells it, as the file holds it, cut to ``limit`` characters: ``null``,
     ``true``, ``"a b"``, ``{"name": "V"}``, where python's spelling is ``None``, ``True``,
-    ``'a b'`` and ``{'name': 'V'}``.
+    ``'a b'`` and ``{'name': 'V'}``. ``None`` where what is shown of it holds a number no double
+    holds: the file wrote ``1e400``, or another literal past a double, and python's reader kept only
+    that it is infinite, which json has no spelling of - python's own, ``Infinity``, is what DDD's
+    reader refuses as no json.
 
     Every character a string holds that does not print is escaped, as python's spelling escapes
     it: a line feed in a quoted value would otherwise end a finding's line in the middle, and an
@@ -370,12 +391,19 @@ def written(value: Any, limit: int = 60) -> str:
     spelling the whole of it to quote sixty characters."""
     shown: list[str] = []
     length = 0
-    for piece in _pieces(value, limit):
-        shown.append(piece)
-        length += len(piece)
-        if length > limit:
-            return "".join(shown)[: limit - 3] + "..."
+    try:
+        for piece in _pieces(value, limit):
+            shown.append(piece)
+            length += len(piece)
+            if length > limit:
+                return "".join(shown)[: limit - 3] + "..."
+    except _InfiniteError:
+        return None
     return "".join(shown)
+
+
+class _InfiniteError(Exception):
+    """What :func:`_scalar` raises of a number no double holds, which json has no spelling of."""
 
 
 @dataclass(slots=True)
@@ -436,6 +464,8 @@ def _scalar(value: Any, limit: int) -> str:
             character if character.isprintable() else json.dumps(character)[1:-1]
             for character in json.dumps(cut, ensure_ascii=False)
         )
+    if isinstance(value, float) and math.isinf(value):
+        raise _InfiniteError
     if value is None or isinstance(value, bool | int | float):
         return json.dumps(value)
     return _scalar(repr(value), limit)

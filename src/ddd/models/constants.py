@@ -35,8 +35,13 @@ def _refuse_whole_number(value: Any) -> Any:
     first arm refuses - the ones past what 64 bits hold - would land in the second instead
     and come back rounded.  The file would then mean a number nobody wrote, which is the one
     outcome a description format cannot have.
+
+    A json ``true`` or ``false`` is no whole number, though python's ``bool`` is an ``int``: left
+    to the strict arm, which refuses it for its kind as the whole arm does, so that a constant
+    written ``true`` is told it should be a number (:func:`ddd.models.refusals.said`), where this
+    refused it as a whole number and the first arm was left to say it should be an integer.
     """
-    if isinstance(value, int):
+    if isinstance(value, int) and not isinstance(value, bool):
         raise ValueError("a whole number is not a fractional value")
     return value
 

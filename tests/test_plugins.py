@@ -2980,7 +2980,11 @@ class TestAPluginsCheckIsHeldToWhatItDeclares:
     ) -> None:
         """Said where the plugin is named, and before ``ddd checks`` lists anything: the first
         run to report the check failed on it as an unexpected ``AttributeError``, and
-        ``ddd checks`` listed the built-in checks and then failed at the plugin's."""
+        ``ddd checks`` listed the built-in checks and then failed at the plugin's.
+
+        The line names the plugin as ``--plugin`` spelled it, separators and a ``.`` segment
+        included, and the file its failure is in as a forward-slashed path: on Windows the
+        first is backslashed, which a pattern spelling it with ``/`` missed."""
         root = self.naming(tree, "loose", LOOSE_PLUGIN)
         reason = (
             r"failed to import at line 5 of '[^']*/tools/loose\.py': TypeError: the default "
@@ -2993,10 +2997,11 @@ class TestAPluginsCheckIsHeldToWhatItDeclares:
             capsys.readouterr().err,
             re.MULTILINE,
         )
-        assert main(["checks", "--plugin", str(tree / "tools" / "loose.py")]) == EXIT_USAGE
+        spelling = f"{tree / 'tools'}{os.sep}.{os.sep}loose.py"
+        assert main(["checks", "--plugin", spelling]) == EXIT_USAGE
         listed = capsys.readouterr()
         assert listed.out == ""
-        assert re.fullmatch(rf"ddd: plugin '[^']*/tools/loose\.py' {reason}\n", listed.err)
+        assert re.fullmatch(rf"ddd: plugin '{re.escape(spelling)}' {reason}\n", listed.err)
 
 
 _GENERATE_SIGNATURE = (

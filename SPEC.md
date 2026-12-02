@@ -300,8 +300,11 @@ path written into `includes` by a build system ([section 7.1](#71-build-system-i
 is. An entry of `includes` containing one of `*`, `?` or `[` and naming no file is a wildcard
 pattern, expanded
 with the usual shell rules: `*` and `?` match within one path component, `[...]` is a
-character class, and `**` matches directories recursively. A dot prefixed file is matched
-like any other file, and whether matching honours case follows the platform, like the file
+character class, and `**`, which **shall** be a whole path component, matches directories
+recursively, on every Python: an entry ending in `**` names no file and is `include-empty`, and
+one holding `**` among other characters, `components/**.ddd.json`, is a pattern the tool cannot
+expand, which counts as matching nothing. `**/*.ddd.json` reaches every depth. A dot prefixed
+file is matched like any other file, and whether matching honours case follows the platform, like the file
 identity above. Only regular files are matched, the file stating the pattern is never
 among the matches, and the matches are processed in sorted
 order of their resolved paths, compared by code point of their POSIX spelling as names are
@@ -2962,7 +2965,8 @@ formats and of the dictionary (`ddd schema`, one kind to stdout or every kind wr
 a directory with `ddd schema all -o`, each file named `ddd_<kind>.schema.json`; `--plugin`
 closing the extension blocks over the named plugins' models); listing
 the description files a project is built out of
-(`ddd sources`, one sorted absolute POSIX path per line, which lets a build system
+(`ddd sources`, one absolute POSIX path per line, sorted by code point of that spelling as
+the matches of an `includes` entry are, which lets a build system
 re-run its configure step when one changes; in JSON the paths are a `sources` list
 beside the findings, and in text the findings follow the listing on stderr the same way;
 the plugin modules the project names ([section 3.11](#311-plugins)) are among them,

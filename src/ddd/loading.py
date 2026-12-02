@@ -990,8 +990,10 @@ class Workspace:
 
         What a build system needs in order to know when to run DDD again: the root file
         alone is not enough, because a project pulls its components in through ``includes``.
+        Sorted by code point of the POSIX spelling, as the matches of an include are, rather than
+        as the platform compares a path.
         """
-        return tuple(sorted({self.root, *self.read_paths, *self.plugin_paths}))
+        return tuple(sorted({self.root, *self.read_paths, *self.plugin_paths}, key=Path.as_posix))
 
     def __hash__(self) -> int:
         """Every field but the three mappings, which cannot be hashed."""
@@ -2321,7 +2323,9 @@ def expand_include(
     finding the units file a new unit goes into - reads an entry by the loader's own rule, and
     cannot come to another answer than the run that checks the project. A pattern pathlib
     refuses to expand raises what pathlib raised: ``OSError``, ``ValueError`` or
-    ``NotImplementedError``.
+    ``NotImplementedError``. A ``**`` is a whole path component and names directories, so an
+    entry ending in one names no file, and one that holds it among other characters is refused
+    with ``ValueError``, on every python.
     """
     raw = Path(pattern)
     candidate = raw if raw.is_absolute() else source.parent / raw
@@ -2339,6 +2343,14 @@ def expand_include(
     anchor = raw.anchor
     base = _pattern_anchor(source.parent, raw)
     relative = raw.relative_to(anchor) if anchor else raw
+    # A `**` is a whole path component naming directories, whichever python reads it: pathlib
+    # answers a trailing one with directories alone up to 3.12 and with files too from 3.13, and
+    # refuses a partial one (`**.ddd.json`) before 3.13 where 3.13 reads it as `*`. Decided here,
+    # before pathlib is asked, so that one project is one project on every python.
+    if any("**" in part and part != "**" for part in relative.parts):
+        raise ValueError("a '**' is a whole path component, never a part of a name")
+    if relative.parts and relative.parts[-1] == "**":
+        return []
     found = list(base.glob(relative.as_posix()))
     # Sorted by the POSIX spelling rather than by the Path, which compares as the platform
     # compares a path: case insensitively on Windows and by code point on Linux, so one project

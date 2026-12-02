@@ -17250,3 +17250,33 @@ class TestTheSmallSentencesOfPass7:
             "skipped, since nothing names a member from outside."
         ) in row
         assert "an object or a member that states ``export: false``" not in row
+
+
+class TestADoubleStarNamesDirectoriesAlone:
+    """What each home says of ``**`` in an include and of the order ``ddd sources`` lists in."""
+
+    def test_spec_says_a_trailing_double_star_names_no_file(self) -> None:
+        text = flattened(SPEC)
+        assert (
+            "`**`, which **shall** be a whole path component, matches directories recursively, "
+            "on every Python: an entry ending in `**` names no file and is `include-empty`, and "
+            "one holding `**` among other characters, `components/**.ddd.json`, is a pattern the "
+            "tool cannot expand, which counts as matching nothing. `**/*.ddd.json` reaches every "
+            "depth."
+        ) in text
+
+    def test_the_page_says_the_same(self) -> None:
+        page = flattened(PAGES["docs/file_formats/project.rst"])
+        assert (
+            "A ``**`` is a whole path component, and it names directories: ``**/*.ddd.json`` "
+            "reaches every depth, an entry ending in ``**`` matches no file "
+            "(``include-empty``), and one holding it among other characters, such as "
+            "``components/**.ddd.json``, cannot be expanded (``include-empty`` too), on every "
+            "Python."
+        ) in page
+
+    def test_spec_says_sources_are_sorted_by_code_point(self) -> None:
+        assert (
+            "(`ddd sources`, one absolute POSIX path per line, sorted by code point of that "
+            "spelling as the matches of an `includes` entry are, which lets a build system"
+        ) in flattened(SPEC)

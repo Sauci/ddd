@@ -8,6 +8,7 @@ import itertools
 import json
 import math
 import sys
+from dataclasses import replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, ClassVar, NamedTuple
 
@@ -47,6 +48,7 @@ from ddd.loading import (
     _pattern_anchor,
     _read_float,
     _report_validation_error,
+    expand_include,
     fingerprint,
     load_dictionary,
     load_workspace,
@@ -3057,6 +3059,80 @@ class TestWhereAWildcardIncludeStartsWalking:
         assert _pattern_anchor(PureWindowsPath("C:/proj"), PureWindowsPath("D:/lib/*.json")) == (
             PureWindowsPath("D:/")
         )
+
+
+class TestADoubleStarNamesDirectoriesAlone:
+    """A ``**`` is a whole path component naming directories, on every python.
+
+    ``Path.glob`` answers a trailing ``**`` with directories alone up to python 3.12 and with
+    files too from 3.13, and refuses ``components/**.ddd.json`` before 3.13 where 3.13 reads it
+    as ``*.ddd.json``, so one project was ``include-empty`` on one leg and loaded on the next.
+    The loader answers before it asks pathlib, so the tests below hold on each leg of the run.
+    """
+
+    FILES: ClassVar[dict[str, Any]] = {
+        "components/a.ddd.json": component("A", declare("output", "X")),
+        "components/deeper/b.ddd.json": component("B", declare("input", "X")),
+    }
+
+    def _included(self, tree: Path, pattern: str) -> tuple[list[str], str]:
+        dictionary, bag = run_analysis(
+            tree, {"project.ddd.json": project("P", pattern), **self.FILES}
+        )
+        names = [] if dictionary is None else [loaded.name for loaded in dictionary.components]
+        return names, messages(bag)
+
+    @pytest.mark.parametrize("pattern", ["components/**", "**", "components/**/**"])
+    def test_a_trailing_double_star_matches_no_file(self, tree: Path, pattern: str) -> None:
+        names, said = self._included(tree, pattern)
+        assert names == []
+        assert f"error[include-empty]: pattern '{pattern}' matches no file" in said
+
+    @pytest.mark.parametrize("pattern", ["components/**.ddd.json", "components/a**", "**a.json"])
+    def test_a_double_star_among_other_characters_is_refused(
+        self, tree: Path, pattern: str
+    ) -> None:
+        names, said = self._included(tree, pattern)
+        assert names == []
+        assert (
+            f"error[include-empty]: cannot expand pattern '{pattern}': a '**' is a whole "
+            "path component, never a part of a name"
+        ) in said
+
+    def test_a_double_star_before_a_name_reaches_every_depth(self, tree: Path) -> None:
+        names, said = self._included(tree, "components/**/*.ddd.json")
+        assert names == ["A", "B"], said
+
+    def test_a_double_star_reads_the_same_in_the_entry_a_command_expands(self, tree: Path) -> None:
+        write_tree(tree, {"project.ddd.json": project("P", "x"), **self.FILES})
+        source = tree / "project.ddd.json"
+        assert expand_include(source, "components/**/*.ddd.json") == [
+            resolve_path(tree / "components/a.ddd.json"),
+            resolve_path(tree / "components/deeper/b.ddd.json"),
+        ]
+        assert expand_include(source, "components/**") == []
+        with pytest.raises(ValueError, match=r"a '\*\*' is a whole path component"):
+            expand_include(source, "components/**.ddd.json")
+
+
+class TestTheSourcesAreListedByCodePoint:
+    """``ddd sources`` lists as the loader loads: by the POSIX spelling, whichever platform
+    compares paths another way (a ``PureWindowsPath`` compares without regard to case)."""
+
+    def test_a_workspace_of_windows_paths_is_sorted_by_code_point(self, tree: Path) -> None:
+        _, bag = run_analysis(tree, {"project.ddd.json": project("P", "*.ddd.json")})
+        workspace = load_workspace(tree / "project.ddd.json", bag)
+        assert workspace is not None
+        names = ["_under", "alpha", "Beta", "p", "Zeta"]
+        windows = replace(
+            workspace,
+            root=PureWindowsPath("C:/proj/p.ddd.json"),
+            read_paths=tuple(PureWindowsPath(f"C:/proj/{name}.ddd.json") for name in names),
+            plugin_paths=(),
+        )
+        assert [path.as_posix() for path in windows.sources()] == [
+            f"C:/proj/{name}.ddd.json" for name in ("Beta", "Zeta", "_under", "alpha", "p")
+        ]
 
 
 class TestWhatADumpedDictionaryIsToldAboutItself:

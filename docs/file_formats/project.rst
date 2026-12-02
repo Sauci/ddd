@@ -99,7 +99,11 @@ Wildcards
 ~~~~~~~~~
 
 Shell style wildcards are expanded: ``*`` for any part of a name, ``?`` for a single
-character, ``[...]`` for a character class, and ``**`` for any number of directory levels.
+character, ``[...]`` for a character class, and ``**`` for any number of directory levels. A
+``**`` is a whole path component, and it names directories: ``**/*.ddd.json`` reaches every depth,
+an entry ending in ``**`` matches no file (``include-empty``), and one holding it among other
+characters, such as ``components/**.ddd.json``, cannot be expanded (``include-empty`` too), on every
+Python.
 An entry holding one of ``*``, ``?`` or ``[`` is a pattern; anything else is a literal path.
 With ``components/*.ddd.json``, adding a component to the project is a matter of adding its
 file - nobody has to remember to edit the project as well, and nobody can forget to.

@@ -2611,11 +2611,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   hour of the maintainer's.
 - **Two flakes** (the journey on branch 13's CI, the test in local runs; R443):
   `gui/e2e/canvas.spec.ts:722` reads a precondition once with no poll, and failed on branch 13's CI
-  twice, on the Edge leg at `f48eb59a` and on the ubuntu chromium leg at `bc9282ac`, each rerun once
-  and green; `TestIPv6Held` did not fail on CI, only when whole suites ran side by side on one
-  machine, one of them finding a port taken, so its premise is what fails. Branch 16's: `gui/e2e/*`
-  and `tests/*`.
-
+  three times, on the Edge leg at `f48eb59a`, on the ubuntu chromium leg at `bc9282ac` and on the
+  Windows chromium leg at `e2f6b8e9` (CI run 46998801765, the records' head), each rerun once and
+  green; `TestIPv6Held` did not fail on CI, only when whole suites ran side by side on one machine,
+  one of them finding a port taken, so its premise is what fails. Branch 16's: `gui/e2e/*` and
+  `tests/*`.
 - **Pushed messages** (the final wave; R442): three commit messages already pushed say of `ddd gui`
   more than ruling B7-7 allows. They cannot be changed, and the pull request's body says none of it.
   The controller's.
@@ -4999,9 +4999,10 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   through `0e84b5bd`, one test under the newer pydantic CI installs, mended by `af122823`; and on
   the three Windows test legs, a plugin test whose expected spelling did not match, from 9b's
   `ddff191b` to 9c's `7302ced9`, mended by `de96e7b7`. The two flakes were met differently and both
-  stay under *Left open* as branch 16's: the journey at `gui/e2e/canvas.spec.ts:722` failed twice on
-  CI, each time rerun once and green, its precondition still read with no poll, and `TestIPv6Held`
-  failed only in local runs of suites side by side, never on CI.
+  stay under *Left open* as branch 16's: the journey at `gui/e2e/canvas.spec.ts:722` failed three
+  times on CI, the third on the Windows chromium leg at `e2f6b8e9` (run 46998801765, the records'
+  head), each time rerun once and green, its precondition still read with no poll, and
+  `TestIPv6Held` failed only in local runs of suites side by side, never on CI.
 - **R444.** This dispatch writes branch 13's rulings from R414, its *Left open* entries and a mark
   on each entry of an earlier branch it closed, as R413 had branch 12's written, by one more
   dispatch (the controller's ruling on the plan's records), after the final wave and its one
@@ -5024,6 +5025,7 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 10, `fix/gui-plans-and-answers` | #96 | 2026-11-22, into master (`ea3840af`) | Pass 14's findings and what branch 10 covers: what `ddd gui`'s server notices, answers and refuses, what a plan costs and carries, and what the page is told (`3:I1`, `3:I2`, `3:M9`, `14:I2`, `14:I3`, `14:I4`, `14:I5`, `14:I6`, `14:M12`, `14:M14`, `2:I9`, `2:I10`, `2:M2`, `15:I4`, `3:I8`, `16:I8`, `14:M1`, `14:M2`, `14:M3`, `14:M5`, `14:M7`, `14:M8`, `14:M9`, `14:M11`, `14:M15`), named by id alone (decision M4); its re-review found every finding addressed and nothing new, so no residual passes to branch 11's D0 |
 | 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
 | 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
+| 13, `fix/loader-and-checks` | #101 | open into master, which holds branch 12 through #100's merge (`314cb366`) | What branch 13 covers: the loader's words, the checks' reach, and the analysis's cost: the loader's words, what a text, a model, an include and a published record say and refuse (`6:M1`, `6:M2`, `6:M3`, `6:M4`, `6:M7`, `17:M2`, `17:M7`, `17:M8`, `6:M5`, `6:M8`, `6:M9`, `6:M10`, `6:M12`, `6:M13`, `17:M5`, `17:M10`); the checks' reach, what each check weighs and refuses, and what its sentence claims (`8:I1`, `8:I2`, `17:M9`, `1:M3`, `7:M10`, `6:M11`, `1:M4`, `1:M8`, `5:M8`, `5:M16`, `18:M1`, `5:M17`, `6:M6`, `7:M13`, `7:M14`, `8:M8`, `18:M5`, `7:M3`, `7:M4`, `7:M5`, `7:M6`, `7:M8`, `7:M11`, `7:M15`, `18:M8`); the analysis's cost, the member index, the filter, the walks and the calls nothing makes (`18:I1`, `17:M1`, `18:M2`, `17:M6`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R443) |
 
 ## Self-review
 

@@ -6,7 +6,20 @@ from pathlib import Path
 
 import pytest
 
-from conftest import component, declare, project, scalar_type, types, write_tree
+from conftest import (
+    LONE,
+    LONE_SAID,
+    LONG_WHOLE,
+    MARK,
+    MARK_SAID,
+    TOO_MANY_DIGITS,
+    component,
+    declare,
+    project,
+    scalar_type,
+    types,
+    write_tree,
+)
 from ddd.diagnostics import DiagnosticBag
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
@@ -134,7 +147,8 @@ class TestSettingAKey:
         assert (refused.value.code, refused.value.message) == (
             "invalid",
             "the type 'Wide_t' in types.ddd.json would not load with that conversion: the limits "
-            "derived from 'float64' and this conversion are not finite",
+            "derived from 'float64' and this conversion are not finite; state finite limits "
+            "beside it",
         )
         assert set_key(built, "Wide_t", "conversion", '{"factor": 0.5}', cache).edits
 
@@ -167,6 +181,42 @@ class TestSettingAKey:
             "the type 'Temperature_t' in types.ddd.json would not load with that limits: key "
             "'min' appears twice in one object; json would silently keep the last spelling, so "
             "decide which one stays",
+        )
+
+    def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(
+        self, built, cache
+    ) -> None:
+        """6:M3. Said as the loader says it, where python's words were advice to raise its
+        bound."""
+        with pytest.raises(PlanRefusalError) as refused:
+            set_key(
+                built, "Temperature_t", "limits", '{"min": 0, "max": ' + LONG_WHOLE + "}", cache
+            )
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            "the type 'Temperature_t' in types.ddd.json would not load with that limits: "
+            + TOO_MANY_DIGITS,
+        )
+
+    def test_a_byte_order_mark_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
+        """6:M3. Python's words for it were advice on the codec to decode with."""
+        with pytest.raises(PlanRefusalError) as refused:
+            set_key(built, "Temperature_t", "limits", MARK + '{"min": 0, "max": 5}', cache)
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            "the type 'Temperature_t' in types.ddd.json would not load with that limits: "
+            f"{MARK_SAID}: line 1 column 1 (char 0)",
+        )
+
+    def test_a_lone_surrogate_typed_is_refused_in_the_loaders_words(self, built, cache) -> None:
+        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
+        holds."""
+        with pytest.raises(PlanRefusalError) as refused:
+            set_key(built, "Temperature_t", "unit", '"' + LONE + '"', cache)
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            "the type 'Temperature_t' in types.ddd.json would not load with that unit: "
+            + LONE_SAID,
         )
 
     def test_a_type_its_file_no_longer_holds_where_the_index_found_it_is_stale(

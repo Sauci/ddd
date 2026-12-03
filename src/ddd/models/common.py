@@ -21,6 +21,7 @@ from pydantic import (
     Field,
     StringConstraints,
 )
+from pydantic.config import JsonDict
 
 from ddd.names import PLUGIN_NAME_PATTERN
 
@@ -63,10 +64,18 @@ PluginName = Annotated[str, StringConstraints(pattern=PLUGIN_NAME_PATTERN)]
 
 The same spelling :mod:`ddd.plugins` holds a plugin's own name to: a key no plugin could be
 called is a block no plugin will ever claim, and saying so where it is written beats an
-``unknown-extension`` the reader goes looking for a declaration of. It also keeps the key out
-of the pointer a finding about the block is located at - ``definition.extensions.a.b`` reads
-as two keys and ``c[1]`` as an index, so a punctuated name left an editor underlining
-something else.
+``unknown-extension`` the reader goes looking for a declaration of. A key it refuses is no step of
+a pointer either - ``definition.extensions.a.b`` reads as two keys and ``c[1]`` as an index - so
+the finding refusing one is located at the ``extensions`` holding it, and names the key in its
+message.
+"""
+
+EXTENSION_KEYS_SCHEMA: Final[JsonDict] = {"propertyNames": {"pattern": PLUGIN_NAME_PATTERN}}
+"""What the published schema says of the keys of an ``extensions`` block.
+
+``patternProperties`` alone only describes the keys it matches and lets any other through, so
+a key no plugin could be called, ``Bad-Name``, validated in an editor and was ``schema`` to the
+loader. ``propertyNames`` refuses it where the editor shows it.
 """
 
 OBJECT_ID_ALPHABET: Final = "abcdefghjkmnpqrstvwxyz0123456789"
@@ -166,15 +175,6 @@ at all. The same text is published in the schemas, where ``\\d`` is ``[0-9]``, s
 out also makes the two agree.
 """
 
-Real = Annotated[float, Field(allow_inf_nan=False)]
-"""A finite number.
-
-Infinity and NaN are refused wherever a number is read. Neither survives the trip to an
-output - there is no c literal and no a2l number for them - and NaN is worse than useless
-on the way there, because every comparison against it is false: a NaN limit passes every
-range check in silence instead of failing one.
-"""
-
 
 def within_64_bits(value: Any) -> Any:
     """Refuse a whole number outside 64 bits before the union it guards can try its float arm.
@@ -186,7 +186,9 @@ def within_64_bits(value: Any) -> Any:
     bits later, as a ``float`` rather than the whole number its author wrote. Checking here,
     before either arm runs, closes that gap instead of leaving it to whichever arm happens
     to try the value first. ``bool`` is excluded because ``isinstance(value, int)`` is true
-    for it as well, and a plain truth value is never out of range.
+    for it as well, and a plain truth value is never out of range. A float that stands alone,
+    with no int arm before it, is guarded the same way (:data:`Real`), and so is a whole number
+    of an ``extensions`` block, which no model of DDD reads: the loader asks this of it.
     """
     if (
         isinstance(value, int)
@@ -196,6 +198,66 @@ def within_64_bits(value: Any) -> Any:
         msg = "does not fit 64 bits"
         raise ValueError(msg)
     return value
+
+
+Real = Annotated[float, Field(allow_inf_nan=False), BeforeValidator(within_64_bits)]
+"""A finite number, and a whole one written for it held to 64 bits.
+
+Infinity and NaN are refused wherever a number is read. Neither survives the trip to an
+output - there is no c literal and no a2l number for them - and NaN is worse than useless
+on the way there, because every comparison against it is false: a NaN limit passes every
+range check in silence instead of failing one.
+
+A whole number past 64 bits is refused as every integer a description states is
+(:func:`within_64_bits`): a float takes one as the float nearest it, so an ``offset`` of
+``18446744073709551617`` was read as ``1.8446744073709552e+19``, a number its author did not
+write, which the dump and the a2l then carried.
+"""
+
+
+MAX_VALUE_DEPTH: Final = 64
+"""How deep a value a description states may nest, counted from the value: each array or object in
+it is a level, so ``[[1]]`` is two. An ``init`` is held to it (:data:`~ddd.models.InitValue`), and
+so is an ``extensions`` block, which the loader holds to it before any plugin's model reads it.
+
+Sixty-four is at least as deep as the ``init`` of an array of the most dimensions DDD carries
+(:data:`~ddd.models.MAX_DIMENSIONS`) is written out in full, one array per dimension, and as deep
+as a value ``ddd gui`` writes in an edit (:data:`ddd.gui.depth.MAX_DEPTH`). An ``init`` nested
+deeper is refused where it is written, in DDD's sentence, before pydantic validates it: pydantic
+validates a value that holds itself as deep as its guard against recursion lets it, which is set
+per platform - 99 levels on Windows and 255 elsewhere (``recursion_guard.rs``) - and calls one
+deeper a cyclic reference, or in pydantic-core 2.50 a value past its maximum validation depth, at a
+pointer as deep as it went. The same file had two answers on two
+systems, and neither named its mistake. A test measures the running validator against this bound
+on each system the suite runs on.
+"""
+
+
+def nested_deeper_than(value: Any, levels: int) -> bool:
+    """Whether ``value`` nests arrays and objects more than ``levels`` deep, counted as
+    :data:`MAX_VALUE_DEPTH` counts them.
+
+    Walked with a stack of its own, so that no value is too deep to ask about however far down the
+    question looks, and no further down than one level past ``levels``. A level holding nothing
+    but numbers and text is looked at in one pass over its kinds rather than item by item, so that
+    an ``init`` of ten million numbers costs little more than the kinds of its elements.
+    """
+    if not isinstance(value, _NESTING):
+        return False
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        node, level = stack.pop()
+        if level > levels:
+            return True
+        children = node.values() if isinstance(node, dict) else node
+        if any(issubclass(kind, _NESTING) for kind in set(map(type, children))):
+            stack.extend((child, level + 1) for child in children if isinstance(child, _NESTING))
+    return False
+
+
+_NESTING: Final = (dict, list, tuple)
+"""The kinds of value a level of nesting is: an object, and an array as json reads it or as a
+caller writes it."""
 
 
 Number = Annotated[

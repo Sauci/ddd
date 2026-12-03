@@ -47,6 +47,7 @@ from ddd.models import (
     spelled_dimensions,
 )
 from ddd.models.common import RASTER_NAME_LENGTH, RASTER_NAME_PATTERN, SECTION_NAME_PATTERN
+from ddd.models.reserved import reserved_by_c
 from ddd.plugins import PluginError
 
 _WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
@@ -983,7 +984,7 @@ def definition(built: Index, document: Document, path: Path, pointer: str) -> li
     value = document.value_at(pointer)
     if isinstance(value, str):
         if pointer.startswith(_INCLUDES):
-            return _files(path.parent, value)
+            return _files(path, value)
         # A dimension spelled as a name goes to the constant it names, wherever the
         # constants file lives - the constant is what is under the pointer. A name nobody
         # declares goes nowhere; the unknown-constant finding is already saying why.
@@ -1263,8 +1264,10 @@ def rename_problem(built: Index, name: str, kind: str = "variable") -> str | Non
         # The loader refuses a declared type wearing the name of storage it is not; the rename
         # has to refuse it first, or the files it rewrote would not load.
         return f"'{name}' spells a base datatype, which a declared type may not be called"
-    if is_reserved_identifier(name):
+    if reserved_by_c(name, file_scope=True):
         return f"'{name}' is reserved by c or by a header DDD generates"
+    if is_reserved_identifier(name, file_scope=True):
+        return f"'{name}' holds a double underscore, which DDD keeps for the names it generates"
     if name in built.declarations:
         # Silently merging two objects into one is the worst outcome available here: it
         # compiles, it links, and two components share storage neither of them meant to.
@@ -1409,21 +1412,12 @@ def locations(sites: Iterable[Site], cache: dict[Path, Document]) -> list[dict[s
     ]
 
 
-def _files(base: Path, pattern: str) -> list[Site]:
-    """The files a path in a description names, relative to the file that names it.
+def _files(source: Path, entry: str) -> list[Site]:
+    """The files an ``includes`` entry of the description ``source`` names.
 
-    Expanded rather than resolved, because an ``includes`` entry is a pattern:
-    ``components/*.ddd.json`` is the ordinary way to write one, and a jump that worked only
-    for the entries somebody had spelled out in full would miss the common case. A plain path
-    is a pattern that matches one file, so the two need no telling apart.
+    Read by the loader's own rule (:func:`ddd.loading.included_files`), so that the jump goes to
+    the files the loader includes and to no other: ``components/*.ddd.json`` is the ordinary way
+    to write an entry, and one the loader refuses or finds empty has nowhere to go, as a file the
+    entry names that does not exist has not.
     """
-    try:
-        matches = sorted(base.glob(pattern))
-    except (ValueError, NotImplementedError):
-        # An absolute pattern, or an empty one. Both are refusals from pathlib rather than
-        # answers, and NotImplementedError is not a ValueError, so both have to be named: a
-        # description file is somebody's input, and an unrelatable path in one must not take
-        # the editor's server down with it. The loader will have something to say about the
-        # file; the jump simply has nowhere to go.
-        return []
-    return [Site(found.resolve(), "") for found in matches if found.is_file()]
+    return [Site(found, "") for found in included_files(source, entry) if found.is_file()]

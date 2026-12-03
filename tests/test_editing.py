@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import ddd.editing as editing
+from conftest import LONE, LONE_SAID, LONG_WHOLE, MARK, MARK_SAID, TOO_MANY_DIGITS
 from ddd.backends.base import STAGING_SUFFIX as ARTEFACT_STAGING_SUFFIX
 from ddd.editing import (
     INVALID,
@@ -622,6 +623,57 @@ class TestRefusals:
         with pytest.raises(EditError) as refused:
             edited(text, Operation("set", "a.b", "1"))
         assert refused.value.code == UNREADABLE
+
+    def test_a_whole_number_past_pythons_digits_is_refused_in_the_loaders_words(self):
+        """6:M3. A file holding one, and a value that is one, are refused as the loader refuses
+        the number: python's words were advice to raise its bound."""
+        with pytest.raises(EditError) as refused:
+            edited('{"a": ' + LONG_WHOLE + "}", Operation("set", "a", "1"))
+        assert (refused.value.code, str(refused.value)) == (
+            UNREADABLE,
+            f"the file is not json DDD reads, so no pointer names a place in it: {TOO_MANY_DIGITS}",
+        )
+        with pytest.raises(EditError) as refused:
+            edited('{"a": 1}', Operation("set", "a", LONG_WHOLE))
+        assert (refused.value.code, str(refused.value)) == (
+            INVALID,
+            f"{LONG_WHOLE!r} is not one json value: {TOO_MANY_DIGITS}",
+        )
+
+    def test_a_byte_order_mark_the_json_begins_with_is_refused_in_the_loaders_words(self):
+        """6:M3. A file's text, the one mark it may begin with read past, and a value typed with
+        one: python's words were advice on the codec to decode with."""
+        with pytest.raises(EditError) as refused:
+            edited(MARK + '{"a": 1}', Operation("set", "a", "2"))
+        assert (refused.value.code, str(refused.value)) == (
+            UNREADABLE,
+            "the file is not json DDD reads, so no pointer names a place in it: "
+            f"{MARK_SAID}: line 1 column 1 (char 0)",
+        )
+        with pytest.raises(EditError) as refused:
+            edited('{"a": 1}', Operation("set", "a", MARK + "2"))
+        assert (refused.value.code, str(refused.value)) == (
+            INVALID,
+            f"{MARK + '2'!r} is not one json value: {MARK_SAID}: line 1 column 1 (char 0)",
+        )
+
+    def test_a_lone_surrogate_is_refused_in_the_loaders_words(self):
+        """6:M5, decision 17.3. A file holding half of a surrogate pair alone was edited as json,
+        and a value holding one was written as no utf-8 text holds it: each is refused as the
+        loader refuses the string."""
+        with pytest.raises(EditError) as refused:
+            edited(json.dumps({"a": LONE}), Operation("set", "a", "1"))
+        assert (refused.value.code, str(refused.value)) == (
+            UNREADABLE,
+            f"the file is not json DDD reads, so no pointer names a place in it: {LONE_SAID}",
+        )
+        typed = '"' + LONE + '"'
+        with pytest.raises(EditError) as refused:
+            edited('{"a": 1}', Operation("set", "a", typed))
+        assert (refused.value.code, str(refused.value)) == (
+            INVALID,
+            f"{typed!r} is not one json value: {LONE_SAID}",
+        )
 
     def test_an_edit_that_would_spell_a_key_twice_is_unverified(self, monkeypatch):
         """Read back by python's parser, the text kept the last spelling of the key and compared

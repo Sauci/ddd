@@ -597,17 +597,17 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | error | `unknown-constant` | a shape names a constant no file declares |
 | error | `dimension-value` | a shape names a constant whose value is no array length |
 | error | `unknown-raster` | a definition or a component names a measurement raster no file declares |
-| error | `section-access` | a measurement is placed in a section the software cannot write |
+| error | `section-access` | a measurement is placed in a section the software cannot write, or shares a read-write one with calibration data, which the example templates define const |
 | error | `type-kind` | a declared type is used where its shape does not fit |
 | error | `type-cycle` | structures nest each other, so neither has a size |
 | error | `enum-conflict` | one enum name, two different sets of enumerators |
-| error | `init-invalid` | an initial value or enumerator does not fit the datatype or the shape |
+| error | `init-invalid` | an initial value or enumerator does not fit the datatype or the shape - `true` on a number and `1.0` on a `boolean` among them - or the points of an axis do not rise |
 | error | `point-counts-unrepresentable` | a table stores its point counts in a datatype that cannot hold them |
 | error | `unknown-reference` | a curve, map or axis refers to an object nobody declares |
 | error | `reference-kind` | a reference points at an object of the wrong kind |
-| error | `reserved-identifier` | a name is a c keyword, one of the names `<stdint.h>` or `<stdbool.h>` declares or brings in (`<stddef.h>`'s `size_t` among them), or one C11 7.1.3 reserves for the implementation - any name containing a double underscore, or starting with an underscore followed by a capital letter |
+| error | `reserved-identifier` | a name is a c keyword, one of the names `<stdint.h>` or `<stdbool.h>` declares or brings in (`<stddef.h>`'s `size_t` among them), or one C11 7.1.3 reserves where it is written: one starting with two underscores, or with one underscore and a capital letter, anywhere, and at file scope - a variable, a structure, an enum, an enumerator, a constant - one starting with an underscore, or a name of the C library such as `time` or `log`, which a source including its header beside a generated one meets declared twice; or a name holding a double underscore, which DDD keeps for the names it generates, a rule of its own and not c's; an external type's name only as a keyword |
 | error | `a2l-keyword` | a name reaching the a2l, as an identifier or a part of one, is a keyword or an enumeration value of ASAP2 1.6.1 (`MAP`, `VALUE`, `IDENTICAL`, `ROOT` and `MODULE` among them) |
-| error | `name-collision` | two generated names would be the same c identifier or the same header |
+| error | `name-collision` | two generated names would be the same c identifier or the same header, a scalar type is named like a variable or a constant, a component's header is a header of the C library or an external type's, or a name is one Windows keeps for a device |
 | error | `consumer-storage` | an `input` declaration states `init` or `section`, which only the producing component decides |
 | error | `consumer-raster` | an input declaration states a measurement raster only the producer decides |
 | error | `consumer-identity` | an `input` declaration states an `id`, which only the producing component decides |
@@ -622,12 +622,14 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | warning | `storage-mismatch` | components disagree on how the a2l shows the object; the producer wins |
 | warning | `section-alignment` | an object needs stricter alignment than its section guarantees |
 | warning | `condition-mismatch` | declarations of one variable, or an object and what it refers to, use different conditions |
-| warning | `unused-output` | an output nobody reads |
+| warning | `unused-output` | an output nobody declares as input |
 | warning | `limits-out-of-range` | limits exceed what the datatype can represent |
+| warning | `init-outside-limits` | an initial value reads, through its conversion, outside the limits stated for its object, or, where none are, outside the span of its enumeration |
 | warning | `enum-duplicate-value` | two enumerators share a value |
 | warning | `name-similar` | two variables differ only in upper/lower case |
 | warning | `a2l-unrepresentable` | an object needs more dimensions than the generated a2l version has, or a size past 65,535 for a `MATRIX_DIM`, `NUMBER` or `MaxAxisPoints`, or the a2l carries a string past 255 characters, an identifier past 1024 or a part of one past 128 (an array index counted within it) |
 | warning | `reference-left-out` | a curve or map is left out of the a2l with its axis, which the build left out, while the build holds it |
+| warning | `input-mismatch` | an axis and the measurement its `input` names state different units |
 | warning | `point-counts-mismatch` | a curve or map and one of its axes store their point counts differently |
 | warning | `address-missing` | an object in the a2l gets no address from the address map or the image the run was given |
 | warning | `elf-mismatch` | the image the a2l takes its addresses from holds a variable with another size, encoding, qualifiers or shape than its description states, or describes it in two ways |
@@ -638,6 +640,7 @@ carries the same three as `overridable`, `needs_every_component` and `comparison
 | info | `empty-vocabulary` | a types, units, constants, sections or rasters file declares nothing |
 | info | `incomplete-project` | a variable is missing from the dictionary and the finding that says why is silenced |
 | info | `missing-id` | a producing declaration or instance states no `id` |
+| info | `presentation-ignored` | an `input` declaration states an a2l `format` or `display_identifier` that its producer leaves unstated, which the a2l does not use |
 
 When components disagree, the declaration of the **producing** component is the reference:
 its definition is the one that gets generated, and the diagnostics point at the deviating
@@ -685,7 +688,7 @@ for the baseline - and graded, because the changes are not equally bad:
 | warning | `changed-condition` | the preprocessor condition changed; one added or replaced on an object a component reads, or on an output of a component read alone, is narrowed-condition instead |
 | warning | `changed-a2l` | the a2l entry changed |
 | warning | `project-mismatch` | the two sides name different projects, so the baseline may be the wrong file |
-| warning | `missing-plugin` | a compared dictionary records a plugin this run has not loaded, so that plugin's comparison rules did not run; none is filed while the candidate's read skipped a plugin |
+| warning | `missing-plugin` | a compared dictionary records a plugin that is not among the candidate's, so that plugin's comparison rules did not run; none is filed while the candidate's read skipped a plugin |
 | info | `added-object` | the candidate declares something new |
 | info | `added-constant` | the candidate declares a constant the baseline did not |
 | info | `narrowed-read-limits` | the limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for |

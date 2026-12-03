@@ -121,6 +121,54 @@ A description, a template and what the tool writes from them:
   - "`--standalone` holds back a plugin's check that needs every component, as it holds back the
     built-in ones": a gate that ran `--standalone` and counted on such a finding names the check
     with `-W`, or runs over the whole project.
+  - "An axis and the measurement it is indexed by are told apart when they state different units": a
+    project that meets the new warning `input-mismatch` states the unit the same on both sides, or
+    relaxes it with `-W input-mismatch=ignore` where the two are meant to differ; it stops a
+    `--strict` build.
+  - "A component named after a header of the C library, and a component or a project named after a
+    Windows device, are a `name-collision`, and `ddd gui` will not create one": a component whose
+    header is one of C11's, or the bare name of one an external type is included from, and a
+    component or a project named after a Windows device, is renamed, or the check relaxed with `-W
+    name-collision=warning` or `=ignore`, which relaxes its other pairs too.
+  - "`reserved-identifier` follows the C standard's rule by scope": a variable, a structure, an
+    enum, an enumerator or a constant named `_speed`, `time`, `log` or by another name the C library
+    declares, and anything named `errno`, is renamed, or the check relaxed for the run; an external
+    type named `size_t` or `wchar_t` is allowed, and a project that relaxed the check to keep one
+    drops the override.
+  - "`limits-out-of-range` holds a limit to an integer's end, and to an enumeration's, exactly": a
+    limit one count past an integer's range or an enumeration's span, a `uint32` `max` of
+    4294967296, is newly a warning that stops a `--strict` build: state a limit the storage holds,
+    or relax the check.
+  - "An initial value outside the limits of its object is a warning, `init-outside-limits`": an init
+    outside its object's limits, or an enumeration's init no enumerator holds, is newly a warning
+    that stops a `--strict` build: correct the init or the limits, or relax the check with `-W
+    init-outside-limits=ignore`.
+  - "`init-invalid` refuses a truth value on a number, a fraction on a `boolean`, and an axis that
+    does not rise": `true` on a number is written `1`, `1.0` on a boolean is written `1`, and an
+    axis's points are listed lowest first, each above the one before, or left out.
+  - "`section-access` refuses calibration data placed beside a measurement in one read-write
+    section": calibration data and a measurement are placed in different sections, or a project
+    whose templates spell the qualifier otherwise relaxes `section-access`.
+  - "An enum and an enumerator may not share a name, and an axis may not take an array or a string
+    as its input": one of the enum and the enumerator sharing a name is renamed, and an axis's
+    `input` names a scalar measurement, or none.
+  - "A structure member's shape is capped as a declaration's, and a shape that mixes a constant with
+    numbers is counted": a member of more than 64 dimensions or 10,000,000 elements, or a shape
+    whose numbers alone pass that count, is split.
+  - "A condition no preprocessor takes is refused where it is written": a condition ending in `??/`,
+    or one that no preprocessor takes, is corrected; a macro of the project's own that stands for an
+    operator is written as the operator.
+  - "A string holding half a surrogate pair, a number no double holds in a block, a block nested too
+    deep and a factor or an offset past 64 bits are refused where they are written": the character a
+    surrogate pair spells is written, or the half deleted; a block holds finite numbers and nests at
+    most 64 levels; a factor or an offset past 64 bits is written as the float meant.
+  - "A relaxed duplicate keeps the declaration of the file whose path sorts first by code point, and
+    says what it drops": a project relaxing a `duplicate-*` whose include order disagreed with the
+    path order drops the duplicate rather than rely on which one stands.
+  - "An include ending in a double star names directories alone on every python, and a list of
+    sources is ordered by code point": an include ending in `**` is written
+    `components/**/*.ddd.json`, and one with `**` among other characters is written
+    `components/**/*.ddd.json` or `components/*.ddd.json`.
 
 A delivery comparison:
 
@@ -175,6 +223,11 @@ A delivery comparison:
     and `ddd check --baseline --strict` of a project unchanged since exits 1 after the upgrade,
     until the baseline is dumped again with this version; the dumped dictionary is format 10, which
     0.11.0 refuses as the dictionary of a newer DDD, and a format 9 dictionary reads back unchanged.
+  - "The limits tolerance is one unit in the twelfth significant digit": a limit moved by between
+    1e-11 and 1e-9 of its end is newly reported by `narrowed-limits`, `narrowed-read-limits` and
+    `widened-limits`, which under `--strict` fails a comparison that passed, and a stated limit past
+    a computed end by more than that is newly a `limits-out-of-range` warning: a narrowing made on
+    purpose is accepted as one, and a limit is brought onto its computed end.
 
 A script or a client reading what the tool prints:
 
@@ -305,6 +358,41 @@ A script or a client reading what the tool prints:
   - "`ddd id --assign` takes a pattern, and says why it skipped a file": a script that matched the
     line for a file not read as json exactly matches what it starts with, `not readable as json
     (<reason>), skipped`.
+  - "A `float64` under a factor above 1 is described when the declaration states its limits": a
+    script that matched the refusal of limits derived past the largest float whole matches the check
+    identifier, `schema`, and the location at the `conversion`.
+  - "A refusal of the json reader points at what it refuses, and a number of too many digits is
+    `schema`": a script that matched the check identifier of the refusal of a whole number of more
+    than 4,300 digits matches `schema`, and one that matched the pointer of a refusal of a key
+    holding a `.` or a bracket matches the object holding it.
+  - "A refusal of the models is said in DDD's words, and placed at what the file has": a script that
+    matched a `schema` message's text, or one of the pointers that changed, matches the new; one
+    that matched `init-invalid` for an `init` nested more than 64 levels deep matches `schema`,
+    which a relaxed run exits 1 on.
+  - "A string holding half a surrogate pair, a number no double holds in a block, a block nested too
+    deep and a factor or an offset past 64 bits are refused where they are written": a script that
+    checked a file holding half a surrogate pair clean sees exit 1.
+  - "A file that several routes of includes reach counts at the shallowest of them, whichever entry
+    is written first": a script that matched an `include-depth` by its place, or a tree that relied
+    on a deep route leaving a file out, meets the new reading.
+  - "A `ddd-build.json` record's `format` is a whole number of at least 1": a record stating `0`,
+    `-1`, `"1"` or `true`, written by hand or by another tool, is declined.
+  - "`--standalone` compares a table with its axis only where the run holds a producer of both, and
+    keeps the trace of what it drops from a project root": a script that expected no finding from a
+    project root under `--standalone`, or raised `incomplete-project`, meets it, and a build that
+    counted on `point-counts-mismatch` there no longer gets it.
+  - "A relaxed duplicate keeps the declaration of the file whose path sorts first by code point, and
+    says what it drops": a script that matched the note `first declared here` matches `the
+    declaration kept`.
+  - "An include ending in a double star names directories alone on every python, and a list of
+    sources is ordered by code point": `ddd id --assign 'components/**'` skips and exits 1 on python
+    3.13 and 3.14, and a script that read `ddd sources` in the order of its spelling,
+    case-insensitively on Windows, reads it by code point.
+  - "A reference into an object two components declare `local` is reported whatever order the
+    project lists them in, and a message that named what a check counts says it": a script that
+    matched `read by nobody` for an unused output, or `not readable as json (No such file or
+    directory), skipped` for a file `ddd id --assign` could not find, matches `declared as input by
+    nobody` or `does not exist, skipped`.
 
 A plugin's author:
 
@@ -322,6 +410,13 @@ A plugin's author:
   - "`--standalone` holds back a plugin's check that needs every component, as it holds back the
     built-in ones": a check registered with `needs_every_component` is not run under `--standalone`,
     and names the `-W` that brings it back where it can.
+  - "A plugin's check is held to what it registers": a plugin that builds a `CheckInfo` with a
+    default severity that is no `Severity` writes `Severity.WARNING`, and a `-W` or a build's
+    `SEVERITY` entry naming a check registered with `overridable=False` is dropped.
+  - "`ddd.models` no longer exports the conversion interface nothing calls, and a loaded component
+    keeps no `parents`": a plugin that imports `ConversionRule` or `IDENTITY`, calls `to_raw`, reads
+    `parents` of a loaded component or project, or orders two `Location`s by `<` or `sorted()`,
+    drops them or sorts by a key.
 
 An editor, or a client of `ddd lsp`:
 
@@ -2535,6 +2630,320 @@ A build of DDD from its sources, and a release of it:
   into it, and one with nothing to stamp is left alone, the run exiting 0.  Migrating costs a script
   that matched the line for a file not read as json exactly: it now carries the reason in
   parentheses, `not readable as json (<reason>), skipped`, and is matched by what it starts with.
+
+* **An axis and the measurement it is indexed by are told apart when they state different units.**
+  A new warning, `input-mismatch`, is reported where an axis whose `input` names a measurement
+  states another unit than that measurement does, an axis in Hz indexed by a measurement in rpm,
+  which a calibration tool would plot on the wrong scale without a word.  A different datatype or
+  scaling on one unit is no finding, and a side that states no unit defers to the other.  A project
+  meeting it states the unit the same on both sides or, where the two are meant to differ, relaxes
+  it with `-W input-mismatch=ignore`; the warning stops a `--strict` build, and `ddd checks` lists
+  one more identifier.
+
+* **A component named after a header of the C library, and a component or a project named after a
+  Windows device, are a `name-collision`, and `ddd gui` will not create one.**  The generated
+  headers' directory comes ahead of the system's on the include path, so a component named `string`
+  or `Math` hid `<string.h>` or `<math.h>` from every file that included it, and one named `NUL` or
+  `con` asked a Windows for the device where it wanted the file.  A component whose header,
+  `<name>.h`, is one of the 29 headers of C11 (`assert` to `wctype`) or the bare name of one an
+  external type is included from (no directory, a leading `./` ignored), compared without regard to
+  case, and a component or a project called `NUL`, `CON`, `PRN`, `AUX`, `COM0` to `COM9` or `LPT0`
+  to `LPT9`, in any case, is now an error at its name, and the page refuses to create a component of
+  such a name.  Migrating costs a rename, the generated header following the name; or, for a project
+  that never leaves Linux and keeps its names, `-W name-collision=warning` or `=ignore`, which
+  relaxes this check's other pairs too.  The line `ddd checks` prints for the check is longer, and
+  no identifier was added.
+
+* **`reserved-identifier` follows the C standard's rule by scope.**  The standard also reserves, at
+  file scope, a name starting with an underscore and every name its library declares with external
+  linkage, which `reserved-identifier` let through.  A variable, a structure, an enum, an enumerator
+  or a constant named `_speed`, `time` or `log`, or by any name the library declares with external
+  linkage, is now an error, and `errno` is one wherever it is written: a member's, a scalar type's,
+  a component's and a project's name included.  A structure member and a scalar type keep to the
+  names reserved in any scope and the keywords, so `_speed` and `log` stay allowed there, and so
+  does a component's or a project's, `_pump` included.  An external type may now be named `size_t`,
+  `wchar_t` or `ptrdiff_t`, or by a vendor's `__x_t`, being refused only as a keyword, and a project
+  that relaxed the check to keep such an entry drops the override.  `Speed__raw` is still refused,
+  now for DDD's own reason, which the finding states: "holds a double underscore, which DDD keeps
+  for the names it generates", where it read "is reserved by the c language"; so do the plan
+  creating a component and the rename.  Migrating costs a rename of each name now refused, or `-W
+  reserved-identifier=warning` or `=ignore` for a run, and a script that matched the words for a
+  double underscore matches the check identifier.  The editor's rename, the Types and Shared files
+  tabs and the declare panel refuse `_speed` and the library's names for a variable, a type or a
+  constant, and the page's new component named `errno` is newly refused, as reserved.
+
+* **`limits-out-of-range` holds a limit to an integer's end, and to an enumeration's, exactly.**
+  The tolerance meant for a computed end let a limit one count past an integer's range through
+  unreported.  Under the identity an integer datatype's ends are its raw ends, compared without a
+  tolerance, so a `uint32` `max` of 4294967296 to 4294967299, a `sint64` one up to 5e9 past its top
+  and a `uint64` `max` written as the float `1.8446744073709552e+19` are newly a warning, on a
+  declaration, a scalar type and a structure member, a bitfield's width included; and a limit a
+  count or a fraction past the least or the greatest enumerator of an enumeration is one too.  The
+  warning stops a `--strict` build: state a limit the storage holds, or relax the check for a run
+  with `-W limits-out-of-range=ignore`.  A scaled or a floating end keeps a tolerance, which a later
+  entry narrows.
+
+* **An initial value outside the limits of its object is a warning, `init-outside-limits`.**  An
+  init the storage holds, whose reading through the conversion lies outside the limits the object
+  resolves to, its own, another declaration's or its scalar type's, was passed in silence, the
+  specification saying that an init is compared with no limit.  It is reported at the `init`, with a
+  note at the limits where they are stated elsewhere.  Where no limits are stated, an enumeration's
+  init is weighed against the span of its enumerators, with a note naming the enum, so that an init
+  no enumerator holds is newly a warning.  A reading is weighed with the relative tolerance of the
+  terms that produce it, so that one a count and an offset cancel to a limit of 0 is no finding, and
+  a reading that overflows to infinity, which a pair with limits stated beside it can hold, is one.
+  The warning stops a `--strict` build: correct the init or the limits, or relax the check with `-W
+  init-outside-limits=ignore`.  `ddd checks` lists one more identifier.
+
+* **`init-invalid` refuses a truth value on a number, a fraction on a `boolean`, and an axis that
+  does not rise.**  `"init": true` or `false` on any datatype but `boolean`, which reached the c as
+  `1U` or `1.0F`, and `1.0`, `0.0` or `-0.0` on a `boolean`, are newly errors: write `1` or `0` on a
+  number, and `true`, `false`, `1` or `0` on a boolean.  An axis whose `init` lists points that fall
+  or repeat, or holds one scalar for two points or more, is newly an error too: list the points
+  lowest first, each above the one before, as raw counts, or state none, which the startup code
+  zeroes.  `-W init-invalid=warning` relaxes the check for a run, and the line `ddd checks` prints
+  for it now names the axis.
+
+* **A `float64` under a factor above 1 is described when the declaration states its limits.**  A
+  conversion whose derived limits overflow, a `float64` in degF, was refused as `schema` even with
+  `limits` written.  It is accepted wherever the declaration, the scalar type or the member writing
+  the pair states `limits`, and a reader of such an object states its limits too, each place being
+  asked alone; the editor's and `ddd gui`'s fixes offer such a value there.  Nothing is newly
+  refused.  The refusal of limits derived past the largest float now ends "; state finite limits
+  beside it", and a script that matched the sentence whole matches the check identifier, `schema`,
+  and the location at the `conversion`.
+
+* **`section-access` refuses calibration data placed beside a measurement in one read-write
+  section.**  The example templates define a parameter, a value block, an axis, a curve and a map
+  `const` and a measurement without it, which gcc and clang refuse to hold in one section.  Such a
+  declaration, a structured parameter included, placed in a `read-write` section that also holds a
+  measurement is now an error at its `section`, naming the measurement there that is first by name,
+  with a note at the measurement's; a reader's `section`, refused as `consumer-storage`, places
+  nothing and is not weighed.  Place the two in different sections; a project whose templates spell
+  the qualifier otherwise relaxes `section-access`, which relaxes the read-only rule with it.  The
+  line `ddd checks` prints is wider.
+
+* **An enum and an enumerator may not share a name, and an axis may not take an array or a string as
+  its input.**  An enumerator named like an enum, of that enum or of another, wherever either is
+  stated, is newly a `name-collision` at the enum stating the enumerator, the generated types header
+  not compiling.  An axis whose `input` names a measurement with `dimensions`, one element or a
+  constant's included, or a `string` one, is newly a `reference-kind` error, the axis and the curves
+  and maps over it being dropped.  Rename one of the two names; name a scalar measurement, or none
+  (`NO_INPUT_QUANTITY`).
+
+* **A structure member's shape is capped as a declaration's, and a shape that mixes a constant with
+  numbers is counted.**  A member of more than 64 dimensions or 10,000,000 elements of its own is
+  newly `schema` at its `dimensions`, whether or not a variable names the structure, with every type
+  nesting it; a member of more than three dimensions was `a2l-unrepresentable` alone, and one of a
+  few hundred dimensions of large counts ended `ddd check` at 2.  A declaration whose numbers alone
+  pass 10,000,000 elements is refused in a new sentence, "has at least N elements, each constant of
+  its shape counted as one; DDD carries at most 10000000", by `ddd check` and by whatever writes a
+  definition, the editor's fixes and `ddd gui`'s plans, which planned it without a word, and a
+  script that matched the old count for such a shape no longer matches.  A structure none of whose
+  members holds a leaf, opaque all the way down, is passed over where a variable is flattened, so
+  that a run over such nesting that never returned returns at once.  Split the member or the
+  structure.
+
+* **A condition no preprocessor takes is refused where it is written.**  A condition ending in
+  `??/`, a backslash to a compiler that reads trigraphs (`-std=c11`, the CI flags), joined the
+  declaration after the `#if` to it, and one with unbalanced parentheses, an operator missing an
+  operand, `defined` without one identifier, two operands side by side, a token no `#if` expression
+  holds outside a macro's arguments, or an unclosed character constant, string literal or header
+  name, stopped the compiler in a generated header, while `ddd check --strict` passed both.  Each is
+  now `schema` at the condition, "a preprocessor refuses this condition", and the file no longer
+  loads, so that a project that never compiled that header fails `ddd check` where it used to fail
+  the build.  A condition is read with and without its trigraphs replaced, with and without C23's
+  digit separators and with and without the words of `<iso646.h>` (`and`, `or`, `not`) as the
+  operators they stand for, and is refused only where no reading is an expression; a macro of the
+  project's own that stands for an operator is read as an operand, so write the operator.  No macro
+  is expanded and the reading is no full grammar: an unmatched `?` or `:`, a number that is no
+  integer constant and a call of a macro the build does not define are still the compiler's to
+  refuse.  Every condition the examples and the pages write is still taken.
+
+* **A refusal of the json reader points at what it refuses, and a number of too many digits is
+  `schema`.**  A key spelled twice, `NaN`, `Infinity`, `-Infinity` and a number no double holds,
+  `1e-400`, are still `json-syntax`, and the finding now carries the pointer of the key or the
+  value, `file#pointer` in the text report and `location.pointer` in the json one, where it named
+  the file alone; text that is no json, two byte order marks among it, keeps its line and column.
+  Under a key holding a `.` or a bracket, which no pointer spells, it is placed at the object
+  holding the key, and the message starts `the key "<key>": `.  A whole number of more digits than
+  python's limit allows, 4,300 by default, was `json-syntax` at the file in python's advice to raise
+  its limit, and is `schema` at the number, quoting none of its digits, nothing else of its file
+  being read, so that the file's other findings wait for the next run; an archived dictionary
+  holding one is refused the same way, and `ddd id`, `ddd gui` and the editor say the same sentence,
+  as they say the same of a byte order mark.  A key spelling a bracketed run of more digits than
+  python's limit allows ended `ddd check` at 2, with nothing on standard output under `--format
+  json`, and left the file unpublished in `ddd lsp`; it is the `schema` finding of the unknown key,
+  exit 1, which `ddd gui` lists among the project's findings as it lists any other, and a bracketed
+  run of more digits than an index can have (19 on a 64-bit python) is read as text in a pointer.
+  Both refusals are errors no override relaxes, so a run's exit status is unchanged; a script that
+  matched the check identifier of the digit refusal matches `schema`, and one that matched one of
+  those pointers matches the new.
+
+* **A refusal of the models is said in DDD's words, and placed at what the file has.**  No check
+  identifier and no exit status changes, and a `schema` finding's message is no longer pydantic's:
+  `Value error, ` is gone, a value is spelt as json writes it, in `(got: ...)` (`null`, `true`, `"a
+  b"`), an object, an array and a bound on a length are named as json names them, a tagged union
+  lists its kinds, a union refusing a value of no branch's kind names what each branch takes, and a
+  number such as `1e400` is said to be one no float64 holds.  A missing key is at the key,
+  `definition.axis` where it was `definition`, a missing or unknown `kind` or `type` is at that key,
+  a unit written as a string is at `units[i]`, and `file-kind` names the top level of a file that is
+  no object as json does.  The language server's and `ddd gui`'s refusals of an edit say the same
+  words.  An `init` nested more than 64 levels is `schema` at the init, in one sentence, on every
+  system, where it was `init-invalid` from the analysis up to pydantic's guard against recursion
+  (254 levels on Linux, about 98 on Windows), and past it `schema` at a deep pointer; at 50,000
+  levels `ddd check` ended at 2.  A relaxed `init-invalid` no longer covers one deeper than 64:
+  under `-W init-invalid=warning` such an init was a warning and the run exited 0, and it is
+  `schema`, which no `-W` relaxes, and the run exits 1.  An archive dumped from such a run is
+  refused when read, and the published component schema's `init` description says so.  Migrating
+  costs a script that matched a message's text or one of those pointers, or `init-invalid` for a
+  nesting past 64, the new words.
+
+* **A string holding half a surrogate pair, a number no double holds in a block, a block nested too
+  deep and a factor or an offset past 64 bits are refused where they are written.**  The json format
+  spells one half of a surrogate pair, such as `\ud83d`, as an escape, and python's reader kept it:
+  such a file checked clean, and `ddd list`, `dump` with or without `-o`, `generate c` and `generate
+  a2l` then ended at 2 on python's codec error, with no location.  It is `json-syntax` at the
+  string, or at the object holding a key, which the message names by its escape, and `ddd id`, `ddd
+  gui` and its edits, the type plans, the language server and an archived dictionary refuse it in
+  the same sentence: write the character the pair spells, or delete the half.  A script that checked
+  such a file clean sees exit 1.  An `extensions` block holds only what the dictionary carries: a
+  number no double holds, `1e400`, read as infinity and was dumped as `null`, and a block nested
+  more than 64 levels of arrays and objects checked clean under `unknown-extension` relaxed, and
+  `ddd dump` then ended at 2 (past 99 levels on Windows, 255 elsewhere), as did `ddd check` under a
+  plugin's model of any json.  Both are `schema` where they are written, before a plugin's model
+  reads the block, under `--no-plugins` too, and no `-W` relaxes them; `ddd gui` has no dictionary
+  for such a project, which does not load.  A whole number past 64 bits written for a factor or an
+  offset was read as the float nearest it, `18446744073709551617` as `1.8446744073709552e+19`, and
+  is `schema`; an archived dictionary holding one is refused when read, and a dump DDD wrote holds
+  the float, which reads as before.  Write a finite number and a shallower block, and a float or a
+  number within 64 bits.
+
+* **A file that several routes of includes reach counts at the shallowest of them, whichever entry
+  is written first.**  The loader followed a project's entries from the first route that met a file,
+  and a file that route put past 64 levels was left out with `include-depth`, an error no `-W`
+  relaxes, though a shallower route reached it within the limit; the same tree with its entries the
+  other way round was clean.  Such a file is now read and nothing is reported, its declarations
+  reach the analysis and `ddd sources` lists it.  Where an `include-depth` still stands it names an
+  entry crossing the limit on every route, which may be one further down than before, and a cycle
+  the depth limit hid on the route written first is reported as `include-cycle`, in either order.
+  Migrating costs nothing unless a script matched an `include-depth` by its place, or a tree relied
+  on a deep route leaving a file out.
+
+* **A `ddd-build.json` record's `format` is a whole number of at least 1.**  A record stating `0`,
+  `-1`, `"1"` or `true` was read as format 1, and is now declined, skipped as any record this
+  version cannot validate, and the language server's stamp is held to the same.  The CMake module
+  writes none of them, so migrating costs a record written by hand or by another tool.
+
+* **`--standalone` compares a table with its axis only where the run holds a producer of both, and
+  keeps the trace of what it drops from a project root.**  A component checked alone that reads an
+  axis or a curve another component produces was warned `point-counts-mismatch`, that object having
+  resolved to the default only because nothing in the run stated another, so that a clean project's
+  component failed `ddd check --standalone --strict`; it is no longer.  In a whole project an axis
+  or a table nobody produces (`-W missing-producer=ignore`) is no longer compared either.  A project
+  root under `--standalone` still holds the nine checks back project-wide, and a declaration one of
+  them drops, a variable of a type no file of the project declares, is now `incomplete-project`, an
+  info, where the run said `ok` and nothing else; a component checked alone is unchanged.  Migrating
+  costs nothing unless a build counted on the warning, or a script expected no finding there or
+  raised `incomplete-project`.
+
+* **A relaxed duplicate keeps the declaration of the file whose path sorts first by code point, and
+  says what it drops.**  Of a component, type, unit, section, constant or raster declared twice and
+  relaxed, the declaration kept is the one in the file whose resolved path sorts first by code
+  point, the one written first of two in one file, whatever order the includes are read in; it used
+  to be the one read first.  A project relaxing a `duplicate-*` whose include order disagreed with
+  the path order now resolves to the other declaration, which is another layout of the type, value
+  of the constant, properties of the section, event of the raster or another component's
+  declarations, and the finding moves to the declaration dropped; where the two orders agree,
+  nothing moves.  The note `first declared here` is `the declaration kept`, and a second note names
+  what was dropped, for a component everything its file declares; relaxed to `ignore`, each
+  declaration dropped is `incomplete-project`, and the Units tab of `ddd gui` describes a unit
+  listed twice by the entry kept.  Drop the duplicate rather than rely on which one stands, and
+  match `the declaration kept` where a script matched the old note.
+
+* **The limits tolerance is one unit in the twelfth significant digit.**  `narrowed-limits`,
+  `narrowed-read-limits` and `widened-limits` weigh two ends with a relative tolerance of 1e-11,
+  where it was 1e-9, of the larger end, or of the largest term of the sums that computed either, so
+  a limit narrowed by between the two is newly reported, among them a `uint32` `max` from 4294967295
+  to 4294967291 and a `float64` `max` from 1000000 to 999999.9995, which under `--strict` fails a
+  comparison that passed.  A baseline archived before derived ends were kept whole still compares
+  clean, and so does a candidate stating the round number an end that a cancelling sum stands for
+  (0.001 for 0.0010000000002037268).  A narrowing made on purpose is reported as one.
+  `limits-out-of-range` allows 1e-11 past an end a conversion computed, taken of the largest term of
+  the sum that computed it and of the limit: a limit past a scaled or floating end by more is newly
+  a warning, and one of 0, or near it, that a raw end and an offset cancel to (a `max` of 0 on a
+  `sint8` under factor 0.7 and offset -88.9) no longer is.  Bring a stated limit that passes its
+  computed end onto it.
+
+* **A plugin's check is held to what it registers.**  A `CheckInfo` whose `default_severity` is no
+  `Severity`, a plugin module building one with `"warning"`, is refused as it is made, with
+  `TypeError: the default severity of check '<check>' must be a Severity, not str`: the module fails
+  to import, a project naming it is `plugin-invalid` with that reason, and `ddd checks --plugin`
+  refuses it, exit 2, before listing anything, where the first run reporting the check failed as an
+  unexpected `AttributeError`.  A `-W` naming a check a plugin registers with `overridable=False` is
+  the usage error a fixed built-in check's override is, once the project is read (exit 2, `ddd: the
+  severity of check '<check>' cannot be changed`), and the language server reports a build record
+  carrying one as `plugin-invalid` at the project file, where it was accepted and changed nothing;
+  while a plugin the run names is skipped (`--no-plugins`) it is still accepted unverified.  Write
+  `Severity.WARNING`, or any member, and drop that `-W` and the build's `SEVERITY` entry naming it.
+
+* **An include ending in a double star names directories alone on every python, and a list of
+  sources is ordered by code point.**  `components/**` matched files on python 3.13 and 3.14 and
+  directories alone on the others, so the same project read differently by interpreter; it now names
+  directories alone everywhere, matches no file and is `include-empty`.  A project that relied on it
+  reading files writes `components/**/*.ddd.json`.  A `**` among other characters,
+  `components/**.ddd.json`, was read as `*` on 3.13 and refused on 3.12, and is refused on every
+  python, `include-empty` with "cannot expand pattern": write `components/**/*.ddd.json` or
+  `components/*.ddd.json`.  `ddd id --assign 'components/**'` takes the pattern the same way, so on
+  3.13 and 3.14 it skips and exits 1, where it stamped the files.  `ddd sources`, and the list a
+  workspace gives, is ordered by the code point of the POSIX spelling of each path, as the includes
+  are loaded, on Linux too, where `demo.ddd.json` comes before `demo/...`, and on Windows, where it
+  listed without regard to case and lists `Beta, Zeta, _under, alpha`.
+
+* **`ddd.models` no longer exports the conversion interface nothing calls, and a loaded component
+  keeps no `parents`.**  `ConversionRule` and `IDENTITY` are no longer exported, and a conversion
+  has no `to_raw`: a plugin that imports the two names, or calls `to_raw`, drops them, computing the
+  raw value from the inverse of `to_physical`, or comparing with `IdentityConversion()`;
+  `conversion_identity`, `IdentityConversion`, `to_physical` and `describe` stay.  `LoadedComponent`
+  and `LoadedProject` lose `parents`, the names of the projects above them, which nothing read: a
+  plugin that read it takes the names from the project tree it walks.  Two `Location`s no longer
+  order, so `<` and `sorted()` over them raise `TypeError` where they raised for a pair of which one
+  had a line already: sort by a key, as `DiagnosticBag.sorted` does, for instance by the path, the
+  pointer and the position.  A `Location` stays hashable and equal by value.
+
+* **A reader's presentation that the a2l does not use is told, once per key.**  A new information,
+  `presentation-ignored`: an `input` declaration that states an a2l `format` or `display_identifier`
+  its producer leaves unstated reached nothing, the a2l keeping the producer's silence, and nothing
+  said so.  It is an information, reported at the key where it is written, with a note at the
+  producer's declaration, and it stops no build, `--strict` included.  A second writer's
+  declaration, one where the producer states the key, a variable with no producer and a structured
+  object's declarations are not told, the a2l using the presentation of none of them, and for that
+  reason `storage-mismatch` no longer compares a structured object's two answers either, where it
+  said the producer's was used: one warning fewer, and nothing to migrate.  A project that wants
+  the reader's presentation states it on the producer, and `-W presentation-ignored=ignore`
+  silences the information; `ddd checks` lists one more identifier.
+
+* **A reference into an object two components declare `local` is reported whatever order the project
+  lists them in, and a message that named what a check counts says it.**  The check asked the first
+  local declaration alone, so an object declared `local` by two components, referred to by a third,
+  or by one of the two, was reported once in one include order and twice in the other; every `local`
+  declaration is asked now, and the reference is reported in both orders, its note at the first
+  local, in load order, of a component other than the one referring.  `unused-output` says "declared
+  as input by nobody" where it said "read by nobody": it counts `input` declarations, and a curve, a
+  map or an axis naming the output is none, as the component reading only a curve over the axis was
+  told.  `ddd id --assign` says `does not exist, skipped` of a file that is missing, where it said
+  `not readable as json (No such file or directory), skipped`; any other cause keeps the system's
+  words.  A dictionary's member stating both a `datatype` and a `type`, which no DDD wrote, is
+  refused where it is read.  Migrating costs a script that matched the old words for an output, or
+  for a missing file, the new.
+
+* **A broken large project is analysed in a time that grows with its size.**  The consistency checks
+  asked a vocabulary for its nearest name once per use of a spelling, walked a cycle of types once
+  from each member and from each type leading into it, and walked every structure for each constant,
+  so that a project of thousands of types, units or constants that used one name missing from them,
+  or one ring of thousands of structures, took seconds to minutes in `ddd check`, in the language
+  server and in `ddd gui`.  Each is asked, walked and read once.  What the checks report, and in
+  which order, is unchanged.  Nothing to migrate.
 
 * **A file that cannot be written is refused before anything is, on every system, and what is
   written is synced.**  On Windows a read-only file was staged, refused at the rename after

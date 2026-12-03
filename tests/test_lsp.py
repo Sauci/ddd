@@ -1533,6 +1533,21 @@ class TestNavigation:
         found = definition(self.index_of(root), read(root, {}), root, "project.includes[0]")
         assert {site.path.name for site in found} == {"a.ddd.json", "b.ddd.json"}
 
+    @pytest.mark.parametrize("entry", ["components/**", "components/**.ddd.json"])
+    def test_an_include_the_loader_reads_as_no_file_leads_nowhere(
+        self, tmp_path: Path, entry: str
+    ) -> None:
+        """The jump reads the entry as the loader does, on every python: a trailing ``**`` names
+        directories, and a ``**`` among other characters is refused."""
+        from ddd.lsp.navigation import definition
+
+        write_tree(
+            tmp_path,
+            {"p.ddd.json": project("P", entry), "components/a.ddd.json": component("A")},
+        )
+        root = tmp_path / "p.ddd.json"
+        assert definition(self.index_of(root), read(root, {}), root, "project.includes[0]") == []
+
     def test_an_include_that_cannot_be_relative_leads_nowhere(self, tmp_path: Path) -> None:
         """A description is somebody's input, so an absolute pattern has to be survivable."""
         from ddd.lsp.navigation import definition
@@ -2231,6 +2246,28 @@ class TestHover:
         )
         assert describe(dictionary, "State").endswith("init `14`")
 
+    def test_a_reading_past_the_largest_float_is_said_in_words(self, tmp_path: Path) -> None:
+        """1:M4: a ``float64`` in degF holds 1e308, which stated limits let it state, and whose
+        reading is no number: the hover says so in the tool's words, never python's ``inf``."""
+        from ddd.lsp.hover import describe
+
+        dictionary = self.resolved(
+            tmp_path,
+            declare(
+                "output",
+                "Hot",
+                datatype="float64",
+                kind="parameter",
+                unit="degF",
+                conversion={"factor": 1.8, "offset": 32},
+                limits={"min": -40, "max": 300},
+                init=1e308,
+            ),
+        )
+        said = describe(dictionary, "Hot")
+        assert said.endswith("init `1e+308` which reads past the largest float")
+        assert "inf" not in said
+
     def test_an_object_with_no_init_is_not_drawn(self, tmp_path: Path) -> None:
         from ddd.lsp.hover import describe
 
@@ -2785,6 +2822,9 @@ class TestRename:
             ("has space", "not a usable c identifier"),
             ("int", "reserved"),
             ("uint16_t", "reserved"),
+            ("_speed", "reserved by c"),
+            ("time", "reserved by c"),
+            ("Speed__raw", "holds a double underscore, which DDD keeps for the names it generates"),
             ("Ax", "already declared"),
             ("Mode_t", "the name of enum 'Mode_t'"),
             ("MODE_OFF", "an enumerator of enum 'Mode_t'"),

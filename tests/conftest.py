@@ -7,7 +7,10 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
+import sys
 import threading
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -88,6 +91,47 @@ def declare(
     if condition is not None:
         entry["condition"] = condition
     return entry
+
+
+LONG_WHOLE: Final = "1" * 5000
+"""A whole number of more digits than python converts to an integer by default, 4,300."""
+
+TOO_MANY_DIGITS: Final = (
+    f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does not "
+    "read; no datatype holds more than 64 bits"
+)
+"""What every reader of a description says of :data:`LONG_WHOLE`: the loader at the number, and
+every other reader of ``parse_json_text`` in its refusal - never python's advice to raise its
+bound."""
+
+MARK: Final = "\N{BYTE ORDER MARK}"
+"""A byte order mark, as a text holds it once decoded."""
+
+MARK_SAID: Final = (
+    "the json begins with a byte order mark, and DDD reads past only the one a file may start "
+    "with: delete this one"
+)
+"""What every reader of a description says of a text that begins with :data:`MARK`: a file of two,
+one read past, and a value typed with one - never python's advice on the codec to decode with."""
+
+LONE: Final = chr(0xD800)
+"""One half of a surrogate pair standing alone, as python's reader keeps it where json escapes it
+with no other half after it: no utf-8 text holds it."""
+
+LONE_SAID: Final = (
+    f"'{json.dumps(LONE)[1:-1]}' is a lone surrogate, which no utf-8 text holds; DDD has no "
+    "representation for it"
+)
+"""What every reader of a description says of a string holding :data:`LONE`, the surrogate named
+by its escape: the loader at the string, and every other reader of ``parse_json_text`` in its
+refusal (decision 17.3)."""
+
+BLOCK_TOO_DEEP: Final = (
+    "an extensions block nests at most 64 levels of arrays and objects, its own among them; this "
+    "one nests deeper"
+)
+"""What the loader says of an ``extensions`` block nested deeper than DDD reads a value, at the
+block (6:M5)."""
 
 
 MODE_T: Final = {
@@ -426,6 +470,34 @@ def render_files(
     dictionary: DataDictionary, output_dir: Path, **options: Any
 ) -> list[GeneratedFile]:
     return render(dictionary, build_backends(**options), output_dir)
+
+
+CI_C_FLAGS = [
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Werror",
+    "-Wconversion",
+    "-Wshadow",
+    "-Wcast-qual",
+    "-Wstrict-prototypes",
+]
+"""The warning set ``docker/compile.sh`` verifies the generated c with."""
+
+
+def compiled(directory: Path, source: str) -> subprocess.CompletedProcess[str]:
+    """Compile ``source`` as a translation unit beside the generated files, under the CI flags."""
+    gcc = shutil.which("gcc")
+    assert gcc, "no gcc on the path: the generated c is proved by compiling it"
+    unit = directory / "unit.c"
+    unit.write_text(source, encoding="utf-8")
+    return subprocess.run(
+        [gcc, *CI_C_FLAGS, f"-I{directory}", "-c", str(unit), "-o", os.devnull],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 # The language-server side of a fixture. Three test modules besides tests/test_lsp.py ask a

@@ -12,9 +12,7 @@ from ddd.models.common import (
 from ddd.models.component import Component, ComponentFile, Declaration, Scope
 from ddd.models.constants import ConstantDeclaration, ConstantsFile
 from ddd.models.conversion import (
-    IDENTITY,
     Conversion,
-    ConversionRule,
     EnumConversion,
     Enumerator,
     IdentityConversion,
@@ -27,8 +25,10 @@ from ddd.models.conversion import (
     infinite_limits_message,
     is_above,
     is_below,
+    largest_term,
     physical_range,
     raw_reading,
+    reads_outside,
     round_physical,
 )
 from ddd.models.objects import (
@@ -70,6 +70,7 @@ from ddd.models.objects import (
     spelled_dimensions,
     stored_counts,
     string_type_problem,
+    written_elements_problem,
 )
 from ddd.models.project import Project, ProjectFile
 from ddd.models.rasters import RasterDeclaration, RastersFile
@@ -99,7 +100,6 @@ __all__ = [
     "C_IDENTIFIER_PATTERN",
     "C_KEYWORDS",
     "IDENTIFIER_MAX_LENGTH",
-    "IDENTITY",
     "IDENTITY_METHOD_PREFIX",
     "MAX_DIMENSIONS",
     "MAX_ELEMENTS",
@@ -115,7 +115,6 @@ __all__ = [
     "ConstantDeclaration",
     "ConstantsFile",
     "Conversion",
-    "ConversionRule",
     "Curve",
     "DataObject",
     "Datatype",
@@ -179,8 +178,10 @@ __all__ = [
     "is_above",
     "is_below",
     "is_reserved_identifier",
+    "largest_term",
     "physical_range",
     "raw_reading",
+    "reads_outside",
     "refuse_string_misuse",
     "resolve_export",
     "round_physical",
@@ -189,4 +190,5 @@ __all__ = [
     "stored_counts",
     "string_type_problem",
     "type_problem",
+    "written_elements_problem",
 ]

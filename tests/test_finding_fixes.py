@@ -823,9 +823,9 @@ class TestAMismatchThatWouldNotLoad:
     def test_a_datatype_is_not_taken_from_a_double_by_a_scaled_reader(self, tmp_path: Path) -> None:
         # The first button of the reader, until the analysis refused what it wrote: the writer's
         # float64 under a factor of two has limits past the largest float, 'the limits derived
-        # from 'float64' and this conversion are not finite' - a ``schema`` the models do not say,
-        # because it is the analysis that derives the limits. What is left settles the same
-        # disagreement by the writer's conversion.
+        # from 'float64' and this conversion are not finite; state finite limits beside it' - a
+        # ``schema`` the models do not say, because it is the analysis that derives the limits.
+        # What is left settles the same disagreement by the writer's conversion.
         assert self.titles(tmp_path, "r.ddd.json", **DOUBLE_BESIDE_SCALED) == [
             "Use the conversion declared in w"
         ]

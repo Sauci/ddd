@@ -32,10 +32,13 @@ from ddd.diagnostics import Location, Severity
 from ddd.findings_by_file import FindingsByFile
 from ddd.gui.session import Filed, Revision, SourceFile
 from ddd.loading import resolve_path
+from ddd.pointers import INDEX_DIGITS
 
-_ENTRY: Final = re.compile(r"project\.includes\[(0|[1-9][0-9]*)\]")
+_ENTRY: Final = re.compile(rf"project\.includes\[(0|[1-9][0-9]{{0,{INDEX_DIGITS - 1}}})\]")
 """The pointer of one entry of a project description's ``includes``, matched whole: its index in
-ascii digits with no leading zero, which is the one way ``f"project.includes[{i}]"`` spells it."""
+ascii digits with no leading zero, which is the one way ``f"project.includes[{i}]"`` spells it, and
+of no more digits than an index can need (:data:`~ddd.pointers.INDEX_DIGITS`). A longer run is a
+key, the unknown key it is, and never reaches ``int()``, which refuses one of more than 4,300."""
 
 
 @dataclass(frozen=True, slots=True)

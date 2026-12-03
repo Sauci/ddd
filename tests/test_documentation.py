@@ -39,7 +39,26 @@ from pydantic import BaseModel, ValidationError
 
 from conftest import DEMO
 from ddd import __version__
-from ddd.analysis import _MAX_LEAVES
+from ddd import analysis as analysis_module
+from ddd import compare as compare_module
+from ddd import diagnostics as diagnostics_module
+from ddd import file_names as file_names_module
+from ddd import identity as identity_module
+from ddd import loading as loading_module
+from ddd import object_values as object_values_module
+from ddd import pointers as pointers_module
+from ddd import project_units as project_units_module
+from ddd import type_plans as type_plans_module
+from ddd import variable_keys as variable_keys_module
+from ddd.analysis import (
+    _MAX_LEAVES,
+    _Analysis,
+    _as_written,
+    _init_by_fault,
+    _is_truth_value,
+    _named_type,
+    _range_held,
+)
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -49,14 +68,61 @@ from ddd.backends.c.model import (
     MemberView,
     ObjectView,
 )
-from ddd.cli import EXIT_OK, EXIT_USAGE, _build_parser, cmake_module_directory, main, schema_models
-from ddd.diagnostics import CHECKS, CheckInfo, Severity, SeverityPolicy
+from ddd.cli import (
+    EXIT_OK,
+    EXIT_USAGE,
+    _build_parser,
+    _files_of,
+    _why_skipped,
+    cmake_module_directory,
+    main,
+    schema_models,
+)
+from ddd.diagnostics import (
+    CHECKS,
+    CheckInfo,
+    Severity,
+    SeverityPolicy,
+    UnknownCheckError,
+    index_order,
+)
+from ddd.gui import depth as gui_depth
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
+from ddd.ir import DataDictionary, ResolvedMember
 from ddd.loading import FILE_KINDS
-from ddd.models import MAX_ELEMENTS, Component, DataObject, Datatype, ObjectKind, ScalarType
+from ddd.lsp import navigation as navigation_module
+from ddd.models import (
+    MAX_ELEMENTS,
+    Axis,
+    Component,
+    DataObject,
+    Datatype,
+    Declaration,
+    Member,
+    ObjectKind,
+    ScalarType,
+    definition_problem,
+    type_problem,
+)
+from ddd.models import common as common_module
+from ddd.models import component as component_module
+from ddd.models import constants as constants_module
+from ddd.models import conversion as conversion_module
+from ddd.models import objects as objects_module
+from ddd.models import refusals as refusals_module
+from ddd.models import reserved as reserved_module
+from ddd.models.conversion import (
+    RELATIVE_TOLERANCE,
+    derived_range_is_finite,
+    infinite_limits_message,
+    is_above,
+    is_below,
+    reads_outside,
+)
+from ddd.models.reserved import external_header_key, names_a_c_library_header
 from ddd.toolbox.findings import FINDINGS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -298,6 +364,124 @@ class TestHowLongACheckIdentifierLives:
         assert "within a major version" not in text, (
             f"{document} promises an identifier only until the next major version, which is a "
             f"shorter life than the specification gives it"
+        )
+
+
+class TestEveryHomeGradesEachCheckAsTheRegistryDoes:
+    """The severity a home states beside a check is the registry's, for every check.
+
+    Only the comparison tables were held to it; a check added later was graded by hand in
+    the README column, in SPEC 4's lists and in the reference page's rows, and nothing
+    said when one disagreed. A check that cannot be relaxed is not in the tables, and its
+    absence is the registry's too.
+    """
+
+    TABLED = sorted(name for name, info in CHECKS.items() if info.overridable)
+
+    @pytest.mark.parametrize("check", TABLED)
+    def test_the_readme_column_is_the_registrys(self, check: str) -> None:
+        rows = {
+            name: severity
+            for severity, name in re.findall(
+                r"^\| (error|warning|info) \| `([a-z0-9-]+)` \|", README, re.MULTILINE
+            )
+        }
+        assert rows[check] == CHECKS[check].default_severity.value
+
+    @pytest.mark.parametrize("check", TABLED)
+    def test_the_reference_pages_row_is_the_registrys(self, check: str) -> None:
+        rows = dict(
+            re.findall(r"\* - ``([a-z0-9-]+)``\n\s+- (error|warning|info)\n", CONSISTENCY_CHECKS)
+        )
+        assert rows[check] == CHECKS[check].default_severity.value
+
+    def test_the_spec_lists_each_check_under_a_heading_of_its_severity(self) -> None:
+        section = SPEC.split("## 4 Consistency checks")[1].split("### 4.1 Comparing")[0]
+        headings = {"Errors:": "error", "Warnings:": "warning", "Information:": "info"}
+        current = ""
+        listed: dict[str, set[str]] = {}
+        for line in section.splitlines():
+            if line in headings:
+                current = headings[line]
+            elif (found := re.match(r"- `([a-z0-9-]+)`:", line)) and found.group(1) in CHECKS:
+                listed.setdefault(found.group(1), set()).add(current)
+        assert "input-mismatch" in listed
+        wrong = {
+            name: (under, CHECKS[name].default_severity.value)
+            for name, under in listed.items()
+            if under != {CHECKS[name].default_severity.value}
+        }
+        assert not wrong, f"listed under a heading of another severity (under, registry): {wrong}"
+
+
+class TestTheInputMismatchHomes:
+    """What each home says of ``input-mismatch``, claim by claim: no general pin holds a sentence
+    only one check has, and a sentence nothing pins is one a later edit can delete."""
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return " ".join(text.replace("`", "").replace("**", "").lower().split())
+
+    def spec_entry(self) -> str:
+        entry = SPEC.split("- `input-mismatch`:")[1].split("\n- `")[0]
+        return self.plain(entry)
+
+    def reference_row(self) -> str:
+        row = CONSISTENCY_CHECKS.split("* - ``input-mismatch``")[1].split("\n   * - ")[0]
+        return self.plain(row)
+
+    CLAIMS = (
+        "compared to the letter",
+        "expects the two to lead to the same result",
+        "a side stating no unit defers to the other",
+        "no finding",
+        "names both conversions",
+        "-w input-mismatch=ignore",
+        "wrong cell",
+    )
+
+    @pytest.mark.parametrize("claim", CLAIMS)
+    def test_the_spec_entry_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.spec_entry()
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "compared to the letter",
+            "lead to the same result",
+            "a side stating none defers to the other",
+            "no finding",
+            "names both",
+            "-w input-mismatch=ignore",
+            "wrong cell",
+        ),
+    )
+    def test_the_reference_row_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.reference_row()
+
+    def test_the_spec_names_the_check_where_it_says_what_input_must_be(self) -> None:
+        bullet = self.plain(SPEC.split("- `input` names the measurement")[1].split("\n- ")[0])
+        assert "should state one unit" in bullet
+        assert "input-mismatch" in bullet
+
+    def test_the_a2l_page_says_the_two_conversions_are_expected_to_agree(self) -> None:
+        text = self.plain(PAGES["docs/generated_artefacts.rst"])
+        paragraph = text.split("an axis and the measurement named by its input")[1][:600]
+        assert "lead to the same result" in paragraph
+        assert "input-mismatch" in paragraph
+        assert "no finding" in paragraph
+
+    def test_the_variable_page_says_an_axis_and_its_input_state_one_unit(self) -> None:
+        text = self.plain(PAGES["docs/file_formats/variable_definition.rst"])
+        paragraph = text.split("the axis and its input are one quantity")[1][:200]
+        assert "should state one unit" in paragraph
+        assert "input-mismatch" in paragraph
+
+    def test_the_check_opens_on_the_unit_an_axis_states(self) -> None:
+        """The first line of the check's docstring, worded in the check's own terms (8:I1)."""
+        doc = inspect.getdoc(_Analysis._check_input_units) or ""
+        assert doc.splitlines()[0] == (
+            "An axis states the unit of its input measurement: the two are one quantity."
         )
 
 
@@ -3300,6 +3484,55 @@ branches write into one section goes stale here.
 
 REVIEW_PHRASE = "a review of the whole tool"
 """How an entry that closes a finding of the 2026-09-15 review says where it comes from."""
+
+
+class TestBranch13sEntriesSayOnlyWhatHolds:
+    """17:M2, 6:M5, 6:M3, 6:M4, 7:M8, 1:M3, 7:M10 and 18:M8: six sentences of the release note
+    say what the tree does, and of ``ddd gui`` what it does and what its reader sees today,
+    never the trigger of a weakness or its measurement."""
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "A key spelled twice, `NaN`, `Infinity`, `-Infinity` and a number no double holds, "
+            "`1e-400`, are still `json-syntax`, and the finding now carries the pointer of the key "
+            "or the value,",
+            "text that is no json, two byte order marks among it, keeps its line and column.",
+            "and left the file unpublished in `ddd lsp`; it is the `schema` finding of the unknown "
+            "key, exit 1, which `ddd gui` lists among the project's findings as it lists any "
+            "other,",
+            "`ddd gui` has no dictionary for such a project, which does not load.",
+            "a limit moved by between 1e-11 and 1e-9 of its end is newly reported by "
+            "`narrowed-limits`, `narrowed-read-limits` and `widened-limits`",
+            "and the page's new component named `errno` is newly refused, as reserved.",
+            "every `local` declaration is asked now, and the reference is reported in both orders, "
+            "its note at the first local, in load order, of a component other than the one "
+            "referring.",
+        ],
+        ids=[
+            "the-reader's-refusals",
+            "two-byte-order-marks",
+            "a-long-bracketed-key",
+            "a-block-refused",
+            "a-limit-moved",
+            "a-component-named-errno",
+            "two-locals",
+        ],
+    )
+    def test_the_entry_says_what_holds(self, claim: str) -> None:
+        assert claim in flattened(UNRELEASED)
+
+    @pytest.mark.parametrize(
+        "said",
+        [
+            "a number no double holds and two byte order marks",
+            "a limit narrowed by between 1e-11",
+            "where it was refused as a C header's name",
+            "the project reports the same in both orders",
+        ],
+    )
+    def test_the_entry_no_longer_says(self, said: str) -> None:
+        assert said not in flattened(UNRELEASED)
 
 
 class TestTheReleaseNote:
@@ -8579,7 +8812,7 @@ WHOLE_NUMBER_KEYS = [
 """Every key the loader reads as a strict integer, which no json schema can say.
 
 ``integer`` in json schema admits a zero fraction, so an editor bound to the schema accepts
-``4.0`` where ``ddd check`` says "Input should be a valid integer". The file formats index
+``4.0`` where ``ddd check`` refuses it. The file formats index
 says a rule a constraint cannot carry is written into the description of the key it hangs
 off instead; these are the keys it hangs off.
 """
@@ -9395,13 +9628,22 @@ class TestWhatTheA2lChecksCannotSee:
     ) -> None:
         page = getattr(self, text)
         a2l = self.a2l(tick)
+        who, member = (
+            ("an object or a member that states", "")
+            if text == "SPEC_TEXT"
+            else (
+                "an object that states",
+                "; a member that states it is always skipped, since nothing names a member from "
+                "outside",
+            )
+        )
         assert (
             f"judged from the descriptions alone. It skips what the {a2l} keeps out and holds "
-            f"what the closure over references brings in: an object or a member that states "
+            f"what the closure over references brings in: {who} "
             f"{tick}export: false{tick} for the {a2l} is skipped, unless an exported object "
             f"names it, an axis under an exported curve or a measurement an exported axis names "
-            f"as its {tick}input{tick}, and is held then. It reads neither the image nor the "
-            f"map, so an object a run drops because its build holds none of it "
+            f"as its {tick}input{tick}, and is held then{member}. It reads neither the image nor "
+            f"the map, so an object a run drops because its build holds none of it "
             f"({tick}condition-left-out{tick}) still draws the error, and "
             f"{tick}-W a2l-keyword=ignore{tick} relaxes it for that run"
         ) in page
@@ -9935,7 +10177,7 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
             "written (`json-syntax`) as `NaN` is, because the reader would otherwise take it for "
             "the zero it rounds to before this rule saw it; a zero in any spelling is kept.",
             "and a number whose digits are not zero but which the parser reads as zero, such as "
-            "`1e-400`, is refused by name (`json-syntax`).",
+            "`1e-400`, is refused by name where it is written (`json-syntax`).",
         ):
             assert sentence in self.SPEC_TEXT, sentence
 
@@ -9956,6 +10198,811 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
             "rule that a non-zero initial value which its storage rounds to zero is "
             "``init-invalid`` could see it."
         ) in self.FORMATS
+
+
+class TestEveryHomeOfTheBoundOfAnIndexSaysIt:
+    """17:M2: a bracketed run of more digits than an index of a list can need is text in a
+    pointer, to the grammar and to the sort key of a finding alike."""
+
+    def test_the_grammar_of_a_pointer_says_it(self) -> None:
+        source = flattened(Path(pointers_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "A bracketed run of more digits is no index, and the grammar reads it as text" in (
+            source
+        )
+
+    def test_the_sort_key_of_a_finding_says_it(self) -> None:
+        ordered = flattened(index_order.__doc__ or "")
+        assert (
+            "Nor is a bracketed run of more digits than an index can need "
+            "(:data:`~ddd.pointers.INDEX_DIGITS`) one: it is text"
+        ) in ordered
+
+
+class TestEveryHomeSaysWhereTheReaderRefuses:
+    """6:M3 and 6:M4: what python's reader takes and DDD's refuses is refused where it is
+    written, a second byte order mark in DDD's words, and a whole number of more digits than
+    python converts as ``schema`` at the number, nothing else of its file read."""
+
+    SPEC_TEXT = flattened(SPEC)
+
+    def test_spec_3_points_at_what_it_refuses(self) -> None:
+        for claim in (
+            "the file is refused (`json-syntax`) rather than read with the surviving value, the "
+            "finding pointing at the key that is repeated.",
+            "A file that is not valid UTF-8, that begins with a second byte order mark, or whose "
+            "nesting exceeds the depth the parser accepts, is refused the same way",
+            "So is a file spelling `NaN` or `Infinity`, which JSON does not define, the finding "
+            "pointing at the value;",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_spec_3_refuses_a_number_of_more_digits_than_the_parser_converts(self) -> None:
+        for claim in (
+            "A whole number of more digits than the parser converts (4300 by default) is refused "
+            "as `schema` where it is written, wherever it stands: no datatype holds it "
+            "([section 3.3](#33-data-object-definition)), and none of its digits is read.",
+            "Nothing else of its file is read either, so the file's other findings wait for the "
+            "next run.",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_spec_3_says_where_a_refusal_has_no_place_to_point_at(self) -> None:
+        assert (
+            "Where the text after one of these refusals is not JSON, or nests deeper than the "
+            "parser reads, there is no place to point at: the refusal is reported at the file, "
+            "except a whole number past the parser's digits, for which the file is refused as its "
+            "text stands - at the line and column where it stops being JSON, or for its nesting."
+        ) in self.SPEC_TEXT
+
+    def test_the_file_format_page_says_it(self) -> None:
+        page = flattened(PAGES["docs/file_formats/index.rst"])
+        for claim in (
+            "``NaN``, ``Infinity`` and ``-Infinity``, which python's json reader would otherwise "
+            "accept, are refused where they are written:",
+            "An object that spells one key twice is refused at that key, since json would keep "
+            "the last spelling in silence where a reader sees the first.",
+            "A whole number of more digits than python converts, 4300 by default, is ``schema`` "
+            "where it is written, since no datatype holds it, and nothing else of its file is "
+            "read.",
+            "A second mark after it is no json, and is refused at the start of the file.",
+            "Where the text after one of these is itself not json, or nests too deeply to read, "
+            "there is no place to point at, and the refusal is said of the file; for such a whole "
+            "number it is the text that is refused then, where it stops being json, or for its "
+            "nesting.",
+        ):
+            assert claim in page, claim
+
+    def test_the_check_reference_says_it(self) -> None:
+        page = flattened(PAGES["docs/consistency_checks.rst"])
+        for claim in (
+            "A finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key "
+            "or the value it refuses as well. One about text that is no json at all carries a "
+            "line and a column instead, the place the parser stopped at, because there is no "
+            "document to give a pointer into; or neither, at the file, where the text is not "
+            "utf-8, nests deeper than the parser reads, or is no json past a refusal, which then "
+            "has no place to point at:",
+            "or it is json DDD refuses: an object spelling one key twice, ``NaN``, ``Infinity``, "
+            "a number no double holds, a string holding a lone surrogate, or a second byte order "
+            "mark. The finding carries the line "
+            "and the column the parser stopped at, or the pointer of the key or the value it "
+            "refuses; or neither, at the file, where the text is not utf-8 (the message names the "
+            "byte), nests too deeply to read, or is no json past a refusal, which then has no "
+            "place to point at.",
+            "on a whole number of more digits than python converts, at the number, the rest of "
+            "its file not read,",
+        ):
+            assert claim in page, claim
+
+    def test_the_data_contracts_page_shows_where_an_infinity_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's transcript is an illustration, which the transcripts do not run: run here,
+        over a file holding ``Infinity`` as a limit, as its comment says."""
+        page = PAGES["docs/data_contracts.rst"]
+        assert "so the loader refuses them explicitly, where they are written, before" in (
+            flattened(page)
+        )
+        shown = next(line.strip() for line in page.splitlines() if "infinity.ddd.json#" in line)
+        declaration = {
+            "scope": "local",
+            "definition": {
+                "kind": "measurement",
+                "name": "X",
+                "datatype": "float32",
+                "volatile": False,
+                "limits": {"min": 0, "max": "@@"},
+            },
+        }
+        text = json.dumps({"component": {"name": "A", "interface": [declaration]}})
+        (tmp_path / "infinity.ddd.json").write_text(text.replace('"@@"', "Infinity"))
+        monkeypatch.chdir(tmp_path)
+        assert main(["check", "infinity.ddd.json"]) == 1
+        assert capsys.readouterr().err.splitlines()[0] == shown
+
+    def test_the_reading_says_every_reader_is_refused_in_the_loaders_words(self) -> None:
+        said = flattened(loading_module.parse_json_text.__doc__ or "")
+        assert (
+            "Two refusals python's reader words for a programmer are said in DDD's sentences, the "
+            "loader's, so every reader says of them what ``ddd check`` says: a whole number of "
+            "more digits than python converts (:func:`_read_whole`), and a byte order mark the "
+            "text begins with (:data:`_BYTE_ORDER_MARK`)."
+        ) in said
+
+    @pytest.mark.parametrize(
+        ("home", "claim"),
+        [
+            (
+                "the look",
+                "Whether ``text`` holds a run of more ascii digits than python converts to an "
+                "integer (:func:`sys.get_int_max_str_digits`): the only text in which "
+                ":func:`_read_whole` can refuse a whole number, so that every other text's whole "
+                "numbers are read by python's own reader, with no call each, where the hook asked "
+                "of every one read a document of a million of them in nearly three times the time.",
+            ),
+            (
+                "the look",
+                "One look at the whole text, as for a lone surrogate "
+                "(:func:`_spells_a_surrogate`): encoded, every byte but an ascii digit read as a "
+                "space (:data:`_DIGITS_AS_ZEROS`), and the run looked for as one string of zeros, "
+                "which a byte of a character beyond ascii, a lone surrogate's among them, always "
+                "breaks.",
+            ),
+            ("the look", "Under no bound there is no run to look for."),
+            (
+                "the hook",
+                "Asked of a text alone where it holds a run of that many digits "
+                "(:func:`_holds_too_many_digits`).",
+            ),
+            (
+                "the loader",
+                "# One more says whether a whole number of it can have more digits than python "
+                "converts, and # only then is each counted by the hook; bytes, which json may "
+                "decode from another encoding, # every time.",
+            ),
+            (
+                "the loader",
+                '"""Every byte as :func:`_holds_too_many_digits` reads it: an ascii digit as '
+                '``0``, and every other byte as a space."""',
+            ),
+        ],
+        ids=["why", "how", "no-bound", "the-hook-asked", "the-reading's-comment", "the-table"],
+    )
+    def test_only_a_text_holding_a_long_run_has_its_whole_numbers_counted(
+        self, home: str, claim: str
+    ) -> None:
+        """6:M3: what the look before the reading says, in its docstring, the hook's, the
+        reading's comment and the table's."""
+        homes = {
+            "the look": loading_module._holds_too_many_digits.__doc__,
+            "the hook": loading_module._read_whole.__doc__,
+            "the loader": inspect.getsource(loading_module),
+        }
+        assert claim in flattened(homes[home] or "")
+
+    def test_the_loader_says_it(self) -> None:
+        said = flattened(loading_module._parse_json.__doc__ or "")
+        for claim in (
+            "is refused where it is written, which a second parse finds (:func:`_first_refusal`), "
+            "in the words every reader of :func:`parse_json_text` is given;",
+            "So is a whole number of more digits than python converts, as ``schema`` and in the "
+            "loader's own words:",
+            "Where there is no document past it to point into, the text is refused as it stands, "
+            "never the number at the file (:func:`_refused_where`).",
+        ):
+            assert claim in said, claim
+
+
+class TestEveryHomeRefusesALoneSurrogate:
+    """6:M5, decision 17.3: a string holding half of a surrogate pair alone is refused where it
+    is written, by the parser every reader of a description reads with, and a key holding one is
+    named at the object holding it."""
+
+    def test_spec_3_says_it(self) -> None:
+        assert (
+            "A string holding a lone surrogate - one half of the pair of `\\u` escapes JSON writes "
+            'for a character beyond the basic plane, without the other, as in `"\\ud83d"` - is '
+            "refused where it is written (`json-syntax`), and a key holding one is named at the "
+            "object holding it: no UTF-8 text holds that half, so no file, report or answer DDD "
+            "writes could carry it."
+        ) in flattened(SPEC)
+
+    def test_the_file_format_page_says_it(self) -> None:
+        assert (
+            "A string holding one half of a surrogate pair without the other, an escape such as "
+            "``\\ud83d`` alone, is refused where it is written as well, and a key holding one "
+            "is named at the object holding it: python's reader keeps the half, and no utf-8 text "
+            "holds it, so no file, report or answer DDD writes could carry it."
+        ) in flattened(PAGES["docs/file_formats/index.rst"])
+
+    def test_the_reading_says_it(self) -> None:
+        assert (
+            "Stricter than python's own reader four times over: ``NaN`` and ``Infinity`` are "
+            "refused, so is a magnitude no double has (``1e-400``), so is an object spelling one "
+            "key twice, and so is a string holding a lone surrogate (the hooks say why)."
+        ) in flattened(loading_module.parse_json_text.__doc__ or "")
+        assert (
+            "a key spelled twice, ``NaN``, a number no double holds, a lone surrogate - is refused "
+            "where it is written"
+        ) in flattened(loading_module._parse_json.__doc__ or "")
+
+    def test_the_reader_says_where_it_places_one(self) -> None:
+        refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
+        assert (
+            "Or a string the key's value holds, at the indexes ``under`` it - the value itself "
+            "where there are none - which is no refusal of the key: its reason does not name the "
+            "key (``of_key``)."
+        ) in refused_key
+        located = flattened(loading_module._located.__doc__ or "")
+        for claim in (
+            "Nor is one holding a lone surrogate, which no report, answer or file carries "
+            "(:func:`_lone_surrogate`).",
+            "The finding is then at the object holding the key, and says which key it means, by "
+            "its escape",
+        ):
+            assert claim in located, claim
+
+    def test_the_reader_says_a_refusal_it_cannot_place_is_the_files(self) -> None:
+        assert (
+            "So is a refusal of a hook the second parse cannot hold, a ``ValueError`` naming no "
+            "place for it, which would otherwise end the run in a traceback: said at the file, in "
+            "the words of the refusal the reading raised."
+        ) in flattened(loading_module._refused_where.__doc__ or "")
+
+
+class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
+    """6:M5(b), (c) and (d): a number python's reader takes for infinity in an ``extensions``
+    block, and a whole number past 64 bits there, are ``schema`` where they are written, a block
+    nested past DDD's depth for a value is ``schema`` at the block, and a factor or an offset is
+    held to 64 bits, as every integer a description states is."""
+
+    SPEC_TEXT = flattened(SPEC)
+
+    def test_spec_3_11_says_what_a_block_holds(self) -> None:
+        for claim in (
+            "A block, on a definition or on the project, holds only what the dictionary carries, "
+            "whoever reads it: a number too large for the parser's floating point, such as "
+            "`1e400`, which reads as infinity, and a whole number past 64 bits are each `schema` "
+            "where they are written, and a block nesting more than 64 levels of arrays and "
+            "objects, its own among them, is `schema` at the block - the bound and the depth an "
+            "`init` is held to ([section 3.3](#33-data-object-definition)).",
+            "Each is refused before the plugin's model reads the block, and in a read that runs "
+            "no plugin as well.",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_spec_3_3_holds_a_factor_an_offset_and_a_block_s_whole_number_to_64_bits(self) -> None:
+        assert (
+            "Every integer a description states - an initial value, a limit, an enumerator's "
+            "value, a constant, a dimension, a conversion's `factor` or `offset`, a whole number "
+            "in an `extensions` block - fits 64 bits; a larger one is `schema` where it is "
+            "written, because no datatype could hold it, rather than read as the floating point "
+            "number nearest it or carried as its digits."
+        ) in self.SPEC_TEXT
+
+    def test_the_pages_say_what_a_block_holds(self) -> None:
+        for page, claim in (
+            (
+                "docs/plugins.rst",
+                "Whoever reads it, a block holds only what the dictionary carries: a number too "
+                "large for a double, such as ``1e400``, which python's reader takes for infinity, "
+                "and a whole number past 64 bits are each ``schema`` where they are written, and a "
+                "block nesting more than 64 levels of arrays and objects, its own among them, is "
+                "``schema`` at the block - each before the plugin's model is asked, so that a "
+                "model's ``float`` is never handed an infinity, nor its ``int`` a number no "
+                "datatype holds.",
+            ),
+            (
+                "docs/data_contracts.rst",
+                "Every number DDD reads - a limit, an initial value, a conversion factor or "
+                "offset, a number in a plugin's ``extensions`` block - is refused if it is "
+                "infinite or NaN.",
+            ),
+            (
+                "docs/data_contracts.rst",
+                "A literal such as ``1e400``, whose exponent puts it past every double, is json, "
+                "and python's reader takes it for infinity: it is refused where it is written all "
+                "the same, as ``schema``. No model of DDD reads an "
+                "``extensions`` block, so the loader looks at every number in one itself, before "
+                "the plugin's model does, which would take infinity as a ``float`` and leave the "
+                "dictionary to write it as ``null``. A whole number in a block is held to 64 bits "
+                "as well, as every integer a description states is.",
+            ),
+            (
+                "docs/data_dictionary.rst",
+                "They hold of a plugin's ``extensions`` blocks too: no number in the dictionary "
+                "is infinite, which the dump would have written as ``null``, and none is a whole "
+                "number past 64 bits, since ``ddd check`` refuses either where it is written. A "
+                "whole number is written as its digits, so a consumer keeps one of 64 bits whole, "
+                "as DDD does, rather than reading it as a double.",
+            ),
+            (
+                "docs/file_formats/variable_definition.rst",
+                "Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and "
+                "validated against its own model, a number that reads as infinity, a whole number "
+                "past 64 bits and a block nested more than 64 levels deep refused first.",
+            ),
+            (
+                "docs/file_formats/project.rst",
+                "Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and "
+                "validated against its own model, a number that reads as infinity, a whole number "
+                "past 64 bits and a block nested more than 64 levels deep refused first.",
+            ),
+            (
+                "docs/consistency_checks.rst",
+                "and on an ``extensions`` block holding a number python's reader takes for "
+                "infinity, such as ``1e400``, or a whole number past 64 bits, each at the number, "
+                "or nesting more than 64 levels of arrays and objects, at the block.",
+            ),
+            (
+                "docs/file_formats/conversions.rst",
+                "A whole number written for either fits 64 bits, as every integer a description "
+                "states does: a larger one is refused where it is written, rather than read as the "
+                "float nearest it, which is a number its author did not write.",
+            ),
+        ):
+            assert claim in flattened(PAGES[page]), (page, claim)
+
+    def test_the_models_say_it(self) -> None:
+        common = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "An ``init`` is held to it (:data:`~ddd.models.InitValue`), and so is an "
+            "``extensions`` block, which the loader holds to it before any plugin's model reads "
+            "it.",
+            "A finite number, and a whole one written for it held to 64 bits.",
+            "A whole number past 64 bits is refused as every integer a description states is "
+            "(:func:`within_64_bits`): a float takes one as the float nearest it, so an "
+            "``offset`` of ``18446744073709551617`` was read as ``1.8446744073709552e+19``, a "
+            "number its author did not write, which the dump and the a2l then carried.",
+            "A float that stands alone, with no int arm before it, is guarded the same way "
+            "(:data:`Real`), and so is a whole number of an ``extensions`` block, which no model "
+            "of DDD reads: the loader asks this of it.",
+        ):
+            assert claim in common, claim
+        refusals_source = flattened(
+            Path(refusals_module.__file__ or "").read_text(encoding="utf-8")
+        )
+        for claim in (
+            "The loader says it too of a number in an ``extensions`` block, which no model of DDD "
+            "reads, at the number.",
+            "``sentence``, and after it ``value`` as the file spells it, as a finding of the "
+            "models quotes what it refuses: for a refusal the loader makes beside the models, of a "
+            "value no model reads, so that it reads as theirs do.",
+        ):
+            assert claim in refusals_source, claim
+
+    def test_the_loader_says_how_deep_a_block_is_held_and_why(self) -> None:
+        """The depth is DDD's own, below the two that gave up on a block."""
+        assert (
+            "That depth is DDD's own, and sits below the two that gave up on such a block: the "
+            "dictionary's serializer, which writes an object's block 96 levels deep on Windows, "
+            "and pydantic's guard against recursion, which validates a plugin's model that holds "
+            "itself 99 levels deep on Windows and 255 elsewhere."
+        ) in flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
+
+    def test_the_gui_says_a_file_s_block_is_one_every_answer_carries(self) -> None:
+        assert (
+            "The loader holds a block a file states to 64 levels "
+            "(:data:`ddd.models.common.MAX_VALUE_DEPTH`), which every answer carries: the rule "
+            "stands for what a plugin's model makes of one, which may nest deeper than the block "
+            "it read."
+        ) in flattened(gui_depth.block_too_deep.__doc__ or "")
+
+
+PYTHON_SPELLINGS = (
+    "Value error, ",
+    "(got: '",
+    "(got: {'",
+    "(got: ['",
+    "(got: None",
+    "(got: True",
+    "(got: False",
+    "(got: inf",
+    "Unable to extract tag",
+    "Input tag",
+    "instance of",
+    "valid tuple",
+    "valid list",
+    "valid dictionary",
+    "after validation",
+    "Recursion error",
+    "NoneType",
+    "found list",
+)
+"""What a finding of the models said in python's and pydantic's words (6:M2): a rule's sentence
+behind ``Value error,``, python's spelling of a value, a tagged union's account of its tag, a python
+type's name, a bound checked after validation, and a nesting called a cyclic reference."""
+
+
+def check_printed(
+    directory: Path,
+    files: dict[str, Any],
+    root: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> list[str]:
+    """What ``ddd check root`` prints of ``files``, written into ``directory`` and checked from
+    there."""
+    for name, document in files.items():
+        (directory / name).write_text(json.dumps(document, indent=2), encoding="utf-8")
+    monkeypatch.chdir(directory)
+    main(["check", root])
+    printed = capsys.readouterr()
+    return (printed.out + printed.err).splitlines()
+
+
+def shown_after(page: str, opening: str) -> list[str]:
+    """The lines of the transcript that follows ``opening`` on ``page``, its command among them,
+    as the page shows them."""
+    block = PAGES[page].split(opening, 1)[1].split(".. code-block:: text\n\n", 1)[1]
+    return [line.strip() for line in block.split("\n\n", 1)[0].splitlines()]
+
+
+class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
+    """6:M1, 6:M2, 17:M7: a finding of the models points at the key it is about, a missing one
+    included, or names a key no pointer spells at the object holding it, and says what it refuses
+    in DDD's words, the value quoted as the file spells it."""
+
+    SPEC_TEXT = flattened(SPEC)
+
+    def test_spec_3_says_where_a_finding_of_the_contract_points(self) -> None:
+        for claim in (
+            "A finding of the contract points at the key it is about, a missing one included.",
+            "A key a pointer cannot spell - one holding a `.`, a `[` or a `]`, or no character at "
+            "all - is named in the message of a finding at or under it, of the contract or of the "
+            "reader, and the finding points at the object holding it.",
+        ):
+            assert claim in self.SPEC_TEXT, claim
+
+    def test_the_check_reference_says_where_a_key_no_pointer_spells_is_named(self) -> None:
+        assert (
+            "A key no pointer can spell - one holding a ``.`` or a bracket, or no character at "
+            "all - is named in the message of a finding at or under it, which points at the "
+            "object holding the key."
+        ) in flattened(PAGES["docs/consistency_checks.rst"])
+
+    def test_the_reader_says_where_a_key_no_pointer_spells_is_named(self) -> None:
+        assert (
+            "A refusal at or under a key no pointer spells is located at the object holding the "
+            "key, and names it, as a refusal of the models is (:func:`_located`)."
+        ) in flattened(loading_module._refused_where.__doc__ or "")
+
+    def test_a_key_the_reader_refuses_says_where_it_is_placed(self) -> None:
+        """The review's round: the second parse places a refusal of a key at that key, or at the
+        object holding it where no pointer spells it; and a key spelled twice is named once."""
+        refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
+        assert (
+            "which places the refusal at that key (:func:`_first_refusal`), or at the object "
+            "holding it where no pointer spells the key (:func:`_located`)."
+        ) in refused_key
+        held = flattened(loading_module._Refused.__doc__ or "")
+        assert "- and whether it refuses a key, whose reason names it." in held
+        located = flattened(loading_module._located.__doc__ or "")
+        assert (
+            "but where that is the place's last key and the finding's own words name it already "
+            "(``said_last``): a key spelled twice is named by its refusal."
+        ) in located
+
+    def test_the_check_reference_says_it(self) -> None:
+        page = flattened(PAGES["docs/consistency_checks.rst"])
+        assert (
+            "One finding per violated constraint, each pointing at the offending key, a missing "
+            "one included; a key no pointer can spell, holding a ``.`` or a bracket or no "
+            "character at all, is named in the message, and the finding points at the object "
+            "holding it."
+        ) in page
+
+    def test_the_file_format_page_shows_what_the_check_prints_of_a_misspelt_key(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's illustration, run over the file it describes: ``definition`` spelt
+        ``definiton``, which is two findings, each at its key."""
+        page = flattened(PAGES["docs/file_formats/index.rst"])
+        for claim in (
+            "Closing the objects turns every one of those into a finding that names the offending "
+            "key and points at it:",
+            "A key no such path can spell - one holding a ``.`` or a bracket, which a path reads "
+            "as two keys or as an index, or no character at all - is named in the message "
+            "instead, and the finding points at the object holding it.",
+        ):
+            assert claim in page, claim
+        definiton = {"scope": "output", "definiton": {"name": "ValueA", "datatype": "uint8"}}
+        files = {"typo.ddd.json": {"component": {"name": "A", "interface": [definiton]}}}
+        printed = check_printed(tmp_path, files, "typo.ddd.json", monkeypatch, capsys)
+        shown = shown_after("docs/file_formats/index.rst", "names the offending key and points")
+        assert shown == ["$ ddd check typo.ddd.json", *printed]
+
+    def test_the_faq_shows_what_the_check_prints_of_a_datatype_with_no_conversion(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The rule's own sentence, which pydantic prefixed with ``Value error,``."""
+        speed = {"name": "Speed", "kind": "measurement", "datatype": "uint16", "volatile": False}
+        files = {
+            "a.ddd.json": {
+                "component": {"name": "A", "interface": [{"scope": "output", "definition": speed}]}
+            }
+        }
+        printed = check_printed(tmp_path, files, "a.ddd.json", monkeypatch, capsys)
+        shown = shown_after("docs/faq.rst", "an answer to state rather than a default to fall into")
+        assert shown == ["$ ddd check a.ddd.json", *printed]
+
+    def test_the_types_page_shows_what_the_check_prints_of_an_entry_with_no_type(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """At the ``type`` the entry lacks, which a tagged union refused at the entry, saying it
+        was unable to extract a tag using a discriminator."""
+        page = flattened(PAGES["docs/file_formats/types.rst"])
+        assert "An entry with no ``type`` is therefore refused at the ``type`` it lacks," in page
+        member = {
+            "name": "a",
+            "member": "value",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+        }
+        files = {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["types.ddd.json"]}},
+            "types.ddd.json": {"types": [{"name": "S_t", "members": [member]}]},
+        }
+        printed = check_printed(tmp_path, files, "project.ddd.json", monkeypatch, capsys)
+        shown = shown_after("docs/file_formats/types.rst", "whichever\none it came closest to")
+        assert shown == ["$ ddd check project.ddd.json", *printed]
+
+    @pytest.mark.parametrize("page", sorted(PAGES))
+    def test_no_page_shows_a_finding_in_python_s_words(self, page: str) -> None:
+        shown = [
+            line
+            for line in PAGES[page].splitlines()
+            if re.search(r"\b(error|warning|info)\[[a-z0-9/-]+\]", line)
+        ]
+        spoken = [line for line in shown if any(word in line for word in PYTHON_SPELLINGS)]
+        assert spoken == []
+
+    def test_the_loader_says_where_and_how(self) -> None:
+        reported = flattened(loading_module._report_validation_error.__doc__ or "")
+        assert "One ``schema`` finding per place, in DDD's words" in reported
+
+    def test_the_question_an_edit_asks_says_it_in_the_loader_s_words(self) -> None:
+        said = flattened(objects_module.first_refused.__doc__ or "")
+        assert (
+            "in the words ``ddd check`` files it in (:func:`ddd.models.refusals.refusals`) - a "
+            "rule crossing keys in the english sentence it raised, and a key of the wrong shape in "
+            "DDD's words rather than pydantic's - less the value it was, which the question has "
+            "just been handed."
+        ) in said
+
+    def test_an_init_says_the_order_of_its_arms_decides_nothing(self) -> None:
+        """17:M8: it was listed first so that a whole number past 64 bits would be refused by its
+        bound, which answers before any arm is tried."""
+        source = flattened(Path(objects_module.__file__ or "").read_text(encoding="utf-8"))
+        assert (
+            "own datatype is known - by :func:`~ddd.models.common.within_64_bits`, before any arm "
+            "is tried, so that it is told it does not fit 64 bits whatever the object's datatype. "
+            "The order of the arms decides nothing a reader is told: each arm takes a value of "
+            "its own kind alone, a json ``true`` the boolean's and a ``1`` the integer's, and a "
+            "value no arm takes is told what each arm takes (:func:`ddd.models.refusals.said`)."
+        ) in source
+
+    def test_the_words_say_what_is_done_with_a_number_no_double_holds(self) -> None:
+        """6:M3(a), the review's round: said where a number was wanted, and never quoted."""
+        source = flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "A key that wants no number is told what it does want (:func:`said`).",
+            "A number no double holds, read as infinity, is said to be one (:data:`TOO_LARGE`) "
+            "wherever a branch wanted a number of it: a dimension's, a whole number or a name, as "
+            "much as a limit's. Where none did - a ``name``, a ``volatile`` - the key's own "
+            "refusal is said, which names what it wants, and the number is not quoted "
+            "(:func:`written`).",
+            "The errors an infinity meets in a branch that wants a number: a whole one, strict, or "
+            "one that is finite.",
+            "and for one showing a number no double holds, which json has no spelling of "
+            "(:func:`written`).",
+            "as the file spells it, where asked and where json has a spelling of it.",
+            "``None`` where what is shown of it holds a number no double holds: the file wrote "
+            "``1e400``, or another literal past a double, and python's reader kept only that it "
+            "is infinite, which json has no spelling of - python's own, ``Infinity``, is what "
+            "DDD's reader refuses as no json.",
+            "What :func:`_scalar` raises of a number no double holds, which json has no spelling "
+            "of.",
+        ):
+            assert claim in source, claim
+
+    def test_a_constant_s_fractional_branch_says_it_leaves_a_truth_value_to_its_kind(self) -> None:
+        """6:M2, the review's round."""
+        said = flattened(constants_module._refuse_whole_number.__doc__ or "")
+        assert (
+            "A json ``true`` or ``false`` is no whole number, though python's ``bool`` is an "
+            "``int``: left to the strict arm, which refuses it for its kind as the whole arm does, "
+            "so that a constant written ``true`` is told it should be a number "
+            "(:func:`ddd.models.refusals.said`), where this refused it as a whole number and the "
+            "first arm was left to say it should be an integer."
+        ) in said
+
+    def test_the_name_of_a_block_says_where_a_key_it_refuses_is_refused(self) -> None:
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        assert (
+            "A key it refuses is no step of a pointer either - ``definition.extensions.a.b`` "
+            "reads as two keys and ``c[1]`` as an index - so the finding refusing one is located "
+            "at the ``extensions`` holding it, and names the key in its message."
+        ) in source
+
+
+class TestEveryHomeSaysHowDeepAnInitNests:
+    """6:M3(d): an ``init`` nests at most 64 levels deep, one list per dimension of the most a shape
+    states, and a deeper one is refused at the ``init``, in DDD's sentence, before pydantic's own
+    guard against recursion can answer."""
+
+    def test_spec_3_3_says_it(self) -> None:
+        assert (
+            "It nests at most 64 levels of lists, one per dimension of the most a shape states, "
+            "and a deeper one is `schema` at the `init`, before its shape is weighed."
+        ) in flattened(SPEC)
+
+    def test_the_variable_page_says_it(self) -> None:
+        page = flattened(PAGES["docs/file_formats/variable_definition.rst"])
+        assert (
+            "A list nested more than 64 levels deep, one level per dimension of the most a shape "
+            "states, is refused at the ``init`` before its shape is weighed."
+        ) in page
+
+    def test_the_published_init_says_it(self) -> None:
+        described = published("component")["$defs"]["Measurement"]["properties"]["init"]
+        assert (
+            "Nested at most 64 levels deep, one list per dimension of the most a shape states: a "
+            "deeper one is refused at the ``init``."
+        ) in flattened(described["description"])
+
+    def test_the_bound_says_what_it_is_and_why(self) -> None:
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "How deep a value a description states may nest, counted from the value: each array "
+            "or object in it is a level, so ``[[1]]`` is two.",
+            "Sixty-four is at least as deep as the ``init`` of an array of the most dimensions DDD "
+            "carries (:data:`~ddd.models.MAX_DIMENSIONS`) is written out in full, one array per "
+            "dimension, and as deep as a value ``ddd gui`` writes in an edit "
+            "(:data:`ddd.gui.depth.MAX_DEPTH`).",
+            "pydantic validates a value that holds itself as deep as its guard against recursion "
+            "lets it, which is set per platform - 99 levels on Windows and 255 elsewhere "
+            "(``recursion_guard.rs``) - and calls one deeper a cyclic reference, or in "
+            "pydantic-core 2.50 a value past its maximum validation depth, at a pointer as deep "
+            "as it went.",
+        ):
+            assert claim in source, claim
+
+    def test_the_words_for_a_nesting_pydantic_gives_up_on_say_an_init_never_reaches_them(
+        self,
+    ) -> None:
+        assert (
+            "an ``init`` is held to a depth of DDD's own before it is validated "
+            "(:data:`ddd.models.common.MAX_VALUE_DEPTH`), and never reaches this."
+        ) in flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+
+    def test_the_words_for_a_nesting_say_how_each_pydantic_refuses_it(self) -> None:
+        """CI's pydantic-core 2.50 refused it in words of its own, under a type the table did not
+        know, and a block nested 300 levels deep was told so in pydantic's words."""
+        source = flattened(Path(refusals_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "which pydantic-core 2.46 words as a cyclic reference, though nothing is cyclic, and "
+            "2.50 as a maximum validation depth exceeded (:data:`_RECURSION`):",
+            "How pydantic-core begins its message of a value nested past its guard against "
+            "recursion, whatever type it files the refusal under: 2.46 files it as "
+            "``recursion_loop``, and 2.50 says ``Recursion error - maximum validation depth "
+            "exceeded`` under a type of another name. A refusal of a type :data:`_SAID` does not "
+            "know whose message begins so is said as ``recursion_loop``'s is, so that a pydantic "
+            "the table was not written against says the nesting in DDD's sentence too.",
+            "and where they say a value was nested past pydantic's guard against recursion under "
+            "a type the table does not know (:data:`_RECURSION`).",
+            "Keyed by the type, which pydantic keeps from one release to the next where it "
+            "rewords its messages - but for a nesting's, which pydantic-core 2.50 files under "
+            "another type as well, and which is known by its message too (:data:`_RECURSION`).",
+        ):
+            assert claim in source, claim
+
+
+class TestEveryHomeSaysHowDeepAnIncludedFileIs:
+    """6:M7: a file several routes reach counts at the shallowest of them, whichever entry is
+    written first, so ``include-depth`` names an entry only where no route reaches its file within
+    the cap."""
+
+    LOADER = flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
+
+    def test_spec_3_1_says_it(self) -> None:
+        for claim in (
+            "Includes nest at most 64 levels, a file that several routes reach counting at the "
+            "shallowest of them, whichever entry is written first, and what it includes being "
+            "followed from there:",
+            "an entry that crosses the limit is `include-depth` only where no route reaches the "
+            "file it names within the limit, and then that file is not read, nor anything else "
+            "through that entry.",
+        ):
+            assert claim in flattened(SPEC), claim
+
+    def test_the_project_page_says_it(self) -> None:
+        page = flattened(PAGES["docs/file_formats/project.rst"])
+        for claim in (
+            "A file that several routes reach counts at the shallowest of them, whichever of the "
+            "entries is written first, and what it includes is followed from there:",
+            "a route that crosses the limit onto a file another route reaches within it leaves "
+            "nothing out, and is no finding.",
+        ):
+            assert claim in page, claim
+
+    def test_the_check_reference_says_it(self) -> None:
+        assert (
+            "the include tree of a project goes more than 64 levels deep, counting the root as "
+            "the first, a file of any kind as a level, and a file that several routes reach at "
+            "the shallowest of them."
+        ) in flattened(CONSISTENCY_CHECKS)
+
+    def test_the_walk_says_it_walks_a_project_again_from_a_shallower_route(self) -> None:
+        revisit = flattened(loading_module._Loader._revisit.__doc__ or "")
+        for claim in (
+            "Walk a project again where a route meets it at a shallower level than the walk "
+            "followed its entries from, so that they are followed from there:",
+            "an entry the depth cap held back is followed now, as any entry is the first time, "
+            "and every other carries the shallower level on to the project it names, walked "
+            "again in turn where that is shallower for it too.",
+            "The walk goes depth first, in the order the entries are written, so the first route "
+            "it meets a project by is the first written rather than the shallowest, and an entry "
+            "that crossed the cap on that route may be within the cap on another.",
+            "Walked again from each shallower route it is met by, a project has its entries "
+            "followed from the shallowest route there is in the end, whichever entry is written "
+            "first: a file some route reaches within the cap is read, and an entry left to "
+            ":meth:`_report_deep_includes` crosses the cap on every route.",
+            "Nothing is read a second time: not the project's file, its plugins or its settings, "
+            "not a file it includes, and no entry it followed before is followed again but to "
+            "carry the level on - so a cycle, an empty pattern or a file that cannot be read is "
+            "reported once, where the walk met it first.",
+        ):
+            assert claim in revisit, claim
+
+    def test_what_the_walk_keeps_says_what_it_is_for(self) -> None:
+        for claim in (
+            "A project whose entries the walk followed, kept so that a shallower route can walk "
+            "it again (:meth:`_Loader._revisit`).",
+            "How many files lay above it on the shallowest route the walk has met it by, the "
+            "route its entries were last followed from: its level, less one.",
+            "Each file its entries name, with the entry naming it, in the order they are written: "
+            "an entry's pattern expanded once, so that walking the project again reports nothing "
+            "of it again.",
+            "Every project whose entries the walk followed, by its path.",
+            "The entries the depth cap held back, by the file each names and the entry, with the "
+            "level that file would have been at. One leaves when a shallower route follows it "
+            "(:meth:`_revisit`); what is left once the tree is read is reported where no route "
+            "read its file (:meth:`_report_deep_includes`).",
+        ):
+            assert claim in self.LOADER, claim
+
+    def test_the_report_says_what_is_left_crosses_the_cap_on_every_route(self) -> None:
+        assert (
+            "A project a route met at a shallower level than the walk followed it from was walked "
+            "again from there (:meth:`_revisit`), so an entry still held back crosses the cap on "
+            "every route that reaches it."
+        ) in flattened(loading_module._Loader._report_deep_includes.__doc__ or "")
+
+
+class TestTheLoaderSaysWhatReachesTheIncludeCapAndWhatIsNoFinding:
+    """17:M8: only a chain of distinct files reaches the include cap, a project included back
+    under a second spelling of its path being a cycle the first time round; and a plugin's own
+    model that raises is the one problem of a load that ends it rather than reaching the bag,
+    unless the caller asks for it as a finding."""
+
+    def test_the_cap_says_what_a_level_is_and_what_reaches_it(self) -> None:
+        source = flattened(Path(loading_module.__file__ or "").read_text(encoding="utf-8"))
+        for claim in (
+            "How many levels deep a run follows the ``includes`` of a project: the root is the "
+            "first, and a file of any kind is a level.",
+            "a tree this deep is a mistake, and a mistake deserves an answer that names it.",
+            "Only a chain of that many distinct files reaches it: a file is known by its "
+            "resolved path, so a project included back by a file it includes, under whatever "
+            "spelling of its path, is ``include-cycle`` the first time round.",
+        ):
+            assert claim in source, claim
+
+    def test_the_load_says_what_of_it_is_no_finding(self) -> None:
+        assert (
+            "Returns ``None`` only when the root file itself is unusable; every other problem but "
+            "a plugin's own model that raises (below) is reported through ``bag``, so that as "
+            "many findings as possible are collected in one run."
+        ) in flattened(loading_module.load_workspace.__doc__ or "")
 
 
 class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
@@ -11474,9 +12521,9 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
             (
                 "A key set is asked of the models as the entry would be left, as ``settled_at`` "
                 "asks of a definition: ``ddd.models.type_problem`` validates the entry by its "
-                "``type`` and, for a scalar type, holds the limits its datatype and conversion "
-                "derive finite, as the analysis does, and ``set_key`` refuses what it refuses, "
-                "``invalid``, in the models' words.",
+                "``type`` and, for a scalar type stating no limits, holds the limits its datatype "
+                "and conversion derive finite, as the analysis does, and ``set_key`` refuses what "
+                "it refuses, ``invalid``, in the models' words.",
                 "It is asked of the entry as it stands too, and an answer the change leaves as it "
                 "was refuses nothing: a type the analysis refuses already is planned a change "
                 "leaving that refusal as it was, and one mending it.",
@@ -12283,10 +13330,10 @@ class TestARunThatRunsNoPlugin:
                 "`--no-plugins` runs none of them.",
                 "which beside a project candidate is a usage error, because the project names its "
                 "own, and so is it beside `--no-plugins`, which runs none on either side;",
-                "a compared dictionary recording a plugin the run has not loaded is "
-                "`missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save one the "
-                "baseline records while the candidate's read skipped a plugin, which may be that "
-                "one.",
+                "a compared dictionary recording a plugin that is not among the candidate's "
+                "plugins is `missing-plugin` ([section 4.1](#41-comparing-two-deliveries)), save "
+                "one the baseline records while the candidate's read skipped a plugin, which may "
+                "be that one.",
                 "A plugin the candidate names and its read skipped (`--no-plugins`) is not "
                 "missing: a plugin's name is known once it ran, so while the candidate's read "
                 "skipped one, none is reported for a plugin the baseline records, any of them "
@@ -12496,8 +13543,9 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
     run was loaded where ``--no-plugins`` skipped it."""
 
     MISSING: ClassVar[str] = (
-        "a compared dictionary records a plugin this run has not loaded, so that plugin's "
-        "comparison rules did not run; none is filed while the candidate's read skipped a plugin"
+        "a compared dictionary records a plugin that is not among the candidate's, so that "
+        "plugin's comparison rules did not run; none is filed while the candidate's read skipped "
+        "a plugin"
     )
     """The registry's wording, as ``ddd checks`` prints it."""
 
@@ -12681,8 +13729,8 @@ class TestStandaloneHoldsBackAPluginsCheckToo:
             "by `--standalone`",
             "A plugin's check is held back whether or not its severity can be changed; a `-W` "
             "naming one whose severity can be changed, on the same run, as one naming a built-in "
-            "check does, asks for it back, and one whose severity cannot be changed is held back "
-            "all the same.",
+            "check does, asks for it back, and a `-W` naming one whose severity cannot be changed "
+            "is the usage error an override of a fixed check is ([section 3.11](#311-plugins)).",
             "and every plugin check registered as needing one ([section 4](#4-consistency-checks))",
             "and a plugin's check registered as needing one, held back",
         ),
@@ -12709,13 +13757,14 @@ class TestCheckInfosFlagsAreStated:
 
     SAID: ClassVar[tuple[str, ...]] = (
         "A ``CheckInfo`` is an identifier, a default severity and a description, then three flags",
-        "A check declared with ``overridable=False`` is reported at its default severity "
-        "whatever a ``-W`` says of it",
+        "A check declared with ``overridable=False`` is reported at its default severity, and a "
+        "``-W`` naming it is a usage error once the project is read, the one a ``-W`` naming a "
+        "fixed built-in check is;",
         "``--strict`` still reports a fixed warning as an error",
         "marks a check that reaches the wrong answer when it is not shown every component of a "
         "project",
-        "A ``-W`` naming it on the same run asks for it back, and one declared "
-        "``overridable=False`` is held back all the same",
+        "A ``-W`` naming it on the same run asks for it back, unless it is declared "
+        "``overridable=False``, which a ``-W`` cannot name.",
         "marks a check that grades a difference between two deliveries, which a plugin's "
         "``compare`` hook files, rather than one project",
     )
@@ -12726,10 +13775,25 @@ class TestCheckInfosFlagsAreStated:
             assert phrase in said, f"docs/plugins.rst no longer says: {phrase!r}"
 
     def test_a_fixed_plugin_check_is_what_the_page_says(self) -> None:
-        """The two sentences on ``overridable``, as the policy holds them."""
+        """The two sentences on ``overridable``, as the policy holds them (7:M6): a ``-W`` naming
+        a fixed check is refused once the plugin registered it, in the words a fixed built-in
+        check's is."""
         info = CheckInfo("p/c", Severity.WARNING, "d", overridable=False)
-        assert SeverityPolicy.from_strings(["p/c=ignore"]).resolve("p/c", info) is Severity.WARNING
+        assert SeverityPolicy().resolve("p/c", info) is Severity.WARNING
+        with pytest.raises(UnknownCheckError, match=r"^the severity of check 'p/c' cannot be "):
+            SeverityPolicy.from_strings(["p/c=ignore"]).verify({"p/c": info})
         assert SeverityPolicy(strict=True).resolve("p/c", info) is Severity.ERROR
+
+    def test_the_plugin_page_says_a_default_severity_is_a_severity(self) -> None:
+        """7:M6, as the entry holds it where it is made."""
+        assert (
+            'The default severity is a ``Severity``: ``"warning"`` is a string, which the '
+            "``CheckInfo`` refuses with a ``TypeError`` as it is made, so the module making it "
+            "fails to import and the project naming the plugin is ``plugin-invalid``, with the "
+            "reason."
+        ) in flattened(PAGES["docs/plugins.rst"])
+        with pytest.raises(TypeError, match=r"^the default severity of check 'p/c' must be a "):
+            CheckInfo("p/c", "warning", "d")  # type: ignore[arg-type]
 
     def test_the_registry_says_a_comparison_files_missing_producer_too(self) -> None:
         said = CHECKS["missing-producer"].description
@@ -12737,6 +13801,71 @@ class TestCheckInfosFlagsAreStated:
         assert (
             "an object whose producer the candidate lost while a component still reads it" in said
         )
+
+
+class TestEveryHomeOfAPluginsFixedCheckSaysIt:
+    """7:M6, pinned by claim in each home: an override naming a check a plugin registers as fixed
+    is the usage error an override of a fixed built-in check is, the language server's
+    ``plugin-invalid``, and a default severity that is no ``Severity`` is a malformed plugin."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "a check registered twice, or a check whose default severity is no `Severity` - "
+            '`"warning"` is a string - which its `CheckInfo` refuses as it is made, so that the '
+            "module making it fails to import, with the reason.",
+            "one that no loaded plugin registers is then the usage error an unknown built-in check "
+            "is, and one naming a check its plugin registers as fixed (`overridable` false) the "
+            "usage error an override of a fixed built-in check is.",
+            "A record whose severities name a plugin's check that no plugin of the project "
+            "registers, or change the severity of one its plugin registers as fixed, is reported "
+            "as a `plugin-invalid` finding at the project file,",
+            "and a build relaxing a fixed check like a build that relaxed it.",
+        ),
+        "docs/command_line_interface.rst": (
+            "an override naming a plugin check no loaded plugin registers or one its plugin "
+            "registers as fixed, a ``--renames`` file,",
+        ),
+        "docs/consistency_checks.rst": (
+            "or an override naming a plugin check no loaded plugin registers or one its plugin "
+            "registers as fixed, in which case the findings gathered before the failure are still "
+            "printed.",
+        ),
+        "docs/editor_integration.rst": (
+            "A record whose severities name a *plugin's* check that no plugin of the project "
+            "registers, or change the severity of one its plugin registers as fixed, is reported "
+            "as a ``plugin-invalid`` finding on the project file,",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    def test_the_diagnostics_say_it(self) -> None:
+        entry = flattened(inspect.getsource(CheckInfo))
+        for claim in (
+            "What the check is reported at where no ``-W`` says otherwise: a :class:`Severity`, "
+            "which the entry is held to where it is made.",
+            '``"warning"`` is a string and no severity. A plugin\'s check registered with one '
+            "passed every rule a plugin is held to, and failed the first run that reported it as "
+            "an unexpected ``AttributeError``, and ``ddd checks`` once it had listed the built-in "
+            "checks.",
+            "Refused here with a ``TypeError``, it is the failure of the module that makes the "
+            "entry, which a plugin's is reported as: ``plugin-invalid``, with the reason",
+        ):
+            assert claim in entry, claim
+        verify = flattened(SeverityPolicy.verify.__doc__ or "")
+        assert (
+            "So is an override naming a check its plugin registered as fixed, ``overridable`` "
+            "false, as one naming a fixed built-in check is: accepted, it changed nothing, and the "
+            "finding it named was reported at the severity it was written against."
+        ) in verify
+        assert (
+            "in the same words whoever registered it: a built-in check's as the command line is "
+            "read, a plugin's once its plugin registered it"
+        ) in flattened(diagnostics_module._unchangeable.__doc__ or "")
 
 
 class TestAListOfWhatAddHandedBackIsSaidToBeFiled:
@@ -13341,7 +14470,8 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
     a plugin's check when ``ddd check --baseline`` could not open its project, there being no
     plugin to hold it to."""
     assert (
-        "an override naming a plugin check that no loaded plugin registers, which is held until "
+        "an override naming a plugin check that no loaded plugin registers, or one its plugin "
+        "registers as fixed, which is held until "
         "the project is read ([section 3.11](#311-plugins)) and not held at all by a "
         "`ddd check --baseline` run whose project could not be opened, which has no plugin to "
         "hold it to"
@@ -13396,3 +14526,3432 @@ def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() 
         "a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and "
         "PowerShell leave one"
     ) in flattened(README)
+
+
+def _between(text: str, start: str, end: str) -> str:
+    """The part of ``text`` from the line ``start`` begins to the line ``end`` begins."""
+    first = text.index(start)
+    return flattened(text[first : text.index(end, first)])
+
+
+_LIBRARY = re.compile(r"header of the C\s+library")
+_EXTERNAL = re.compile(r"external\s+type\s+is\s+included\s+from")
+_CASE = re.compile(r"without\s+regard\s+to\s+case")
+_DEVICE = re.compile(r"Windows\s+(?:keeps\s+for|device)")
+_TEMPLATES = re.compile(
+    r"asks\s+of\s+``<name>\.h``,\s+the\s+name\s+the\s+example\s+templates\s+give"
+)
+_EXTERNAL_TYPES = re.compile(r"external\s+type's")
+_DOT_SLASH = re.compile(r"leading\s+(?:``|`)\./(?:``|`)\s+ignored")
+_LEAD = re.compile(r"generated\s+file's\s+name\s+is\s+one\s+that")
+_MEMBER = re.compile(r"Of\s+the\s+pairs\s+of\s+identifiers,\s+the\s+member\s+is\s+the\s+one")
+_A_TEMPLATE_MAY = re.compile(r"with\s+the\s+example\s+templates\s+\(a\s+template\s+may\s+name\s+it")
+_EVERY_PAIR = re.compile(r"relaxes\s+every\s+other\s+pair")
+
+
+def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
+    """Each home of what ``name-collision`` asks of a generated file's name, with the text it
+    says it in and the claims it is the home of."""
+    everything = (_LIBRARY, _EXTERNAL, _CASE, _DEVICE)
+    return {
+        "SPEC 3.1": (_between(SPEC, "### 3.1 ", "### 3.2 "), (_DEVICE,)),
+        "SPEC 3.2": (
+            _between(SPEC, "### 3.2 ", "### 3.3 "),
+            (*everything, _DOT_SLASH, _A_TEMPLATE_MAY),
+        ),
+        "SPEC 4": (
+            _between(SPEC, "## 4 Consistency checks", "### 4.1 "),
+            (*everything, _DOT_SLASH, _LEAD, _MEMBER),
+        ),
+        "SPEC 5.1": (
+            _between(SPEC, "### 5.1 ", "### 5.2 "),
+            (_LIBRARY, _EXTERNAL_TYPES, _CASE, _DEVICE),
+        ),
+        "README.md": (flattened(README), (_LIBRARY, _EXTERNAL_TYPES, _DEVICE)),
+        "docs/consistency_checks.rst": (
+            flattened(CONSISTENCY_CHECKS),
+            (*everything, _DOT_SLASH, _LEAD),
+        ),
+        "docs/generated_artefacts.rst": (
+            flattened(PAGES["docs/generated_artefacts.rst"]),
+            (*everything, _TEMPLATES, _DOT_SLASH, _EVERY_PAIR),
+        ),
+        "docs/file_formats/component.rst": (
+            flattened(PAGES["docs/file_formats/component.rst"]),
+            everything,
+        ),
+        "docs/file_formats/project.rst": (
+            flattened(PAGES["docs/file_formats/project.rst"]),
+            (_DEVICE,),
+        ),
+    }
+
+
+class TestWhatNameCollisionAsksOfAGeneratedFilesName:
+    """8:I2 and 17:M9: a component's header, ``<name>.h``, stands in for a header of the C library
+    or an external type's wherever the include path finds it first, and a name Windows keeps for
+    a device is one a system may not hold a file under. Each home says the half it is the home
+    of, so a reader of one is not left to find the other in another."""
+
+    @pytest.mark.parametrize("home", sorted(_name_collision_homes()))
+    def test_each_home_says_what_it_is_the_home_of(self, home: str) -> None:
+        text, claims = _name_collision_homes()[home]
+        for claim in claims:
+            assert claim.search(text), f"{home} no longer says {claim.pattern!r}"
+
+    def test_the_registry_says_a_file_name_may_be_one_a_system_keeps(self) -> None:
+        description = CHECKS["name-collision"].description
+        assert "collide in the same c namespace or file name" in description
+        assert description.endswith("or a generated file's name is one a system keeps")
+
+
+_FILE_SCOPE_UNDERSCORE = re.compile(r"file scope[^.]*?(?:beginning|starting) with an underscore")
+_C_LIBRARY = re.compile(r"C library declares with external linkage|name of the C library")
+_DDDS_OWN = re.compile(r"double underscore[^.]*?(?:DDD's own|of its own|DDD keeps)")
+_NOT_CS = re.compile(r"not C's|not c's|rather than c's|rather than of c")
+_RELIED_ON = re.compile(r"scale macros[^.]*?include guard")
+_EXTERNAL_KEYWORD = re.compile(r"external type's name[^.]*?keyword")
+_SIZE_T = re.compile(r"size_t`{1,2} from `{1,2}<stddef\.h>")
+_OWN_SCOPE = re.compile(
+    r"structure member, a scalar type, a component and a project are held to what [cC] reserves "
+    r"wherever"
+)
+_FUTURE = re.compile(r"future directions")
+_DECLARED_TWICE = re.compile(
+    r"a source including (?:the library's|its) header beside (?:a|the) "
+    r"generated one meets declared twice"
+)
+_ERRNO_EVERYWHERE = re.compile(r"`{1,2}errno`{1,2} is refused wherever it is written")
+_MINGW_DEFINES_ERRNO = re.compile(
+    r"MinGW's headers, which the generated header includes, define it[^.]*?stops the generated "
+    r"header itself"
+)
+_MEMBER_MACRO = re.compile(
+    r"macro of the C library that takes no arguments[^.]*?left to the project"
+)
+_ANY_USE = re.compile(
+    r"(?:begins|beginning|starting) with two underscores, or with one(?: underscore)? and a "
+    r"capital"
+)
+_OLD_READING = re.compile(
+    r"(?:C11 7\.1\.3 reserves for the implementation|reserved for the implementation by C11 "
+    r"7\.1\.3|families the C standard reserves for the implementation everywhere)[^.]*?double "
+    r"underscore"
+)
+"""The reading the homes gave of C11 7.1.3 before 7:M10, a double underscore anywhere called c's."""
+
+
+def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]]:
+    """Each home of what ``reserved-identifier`` refuses, with the text it says it in and the
+    claims it is the home of."""
+    return {
+        "SPEC 3.7": (
+            _between(SPEC, "### 3.7 ", "### 3.8 "),
+            (re.compile(r"holds to the C keywords alone"), _SIZE_T),
+        ),
+        "SPEC 4": (
+            _between(SPEC, "## 4 Consistency checks", "### 4.1 "),
+            (
+                re.compile(r"by the scopes of C11 7\.1\.3, or one DDD keeps for itself"),
+                _ANY_USE,
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                re.compile(r"meets declared twice"),
+                re.compile(r"may declare as a macro instead"),
+                re.compile(r"Annex K"),
+                _FUTURE,
+                _OWN_SCOPE,
+                re.compile(r"no identifier at the file scope of the generated C"),
+                _MEMBER_MACRO,
+                re.compile(r"C reserves it only where the macro's header is included"),
+                _ERRNO_EVERYWHERE,
+                _MINGW_DEFINES_ERRNO,
+                re.compile(r"a scalar type reaches no generated header \(\[section 3\.3\.1\.1\]"),
+                re.compile(r"Data objects, structures, enums, enumerators and constants share"),
+                _DDDS_OWN,
+                _NOT_CS,
+                _RELIED_ON,
+                re.compile(r"`Speed__raw` is refused, for that reason"),
+                _EXTERNAL_KEYWORD,
+                _SIZE_T,
+                re.compile(r"sets are fixed by the standard"),
+                re.compile(r"as above; not to `display_identifier`"),
+            ),
+        ),
+        "README.md": (
+            flattened(README),
+            (
+                _ANY_USE,
+                _FILE_SCOPE_UNDERSCORE,
+                re.compile(r"at file scope - a variable, a structure, an enum"),
+                _C_LIBRARY,
+                _DECLARED_TWICE,
+                _DDDS_OWN,
+                _NOT_CS,
+                _EXTERNAL_KEYWORD,
+            ),
+        ),
+        "docs/consistency_checks.rst": (
+            flattened(CONSISTENCY_CHECKS),
+            (
+                re.compile(r"by the scopes of C11 7\.1\.3, or one DDD keeps for itself"),
+                _ANY_USE,
+                _FILE_SCOPE_UNDERSCORE,
+                re.compile(r"which a variable, a structure, an enum, an enumerator and a constant"),
+                _C_LIBRARY,
+                _DECLARED_TWICE,
+                _FUTURE,
+                _OWN_SCOPE,
+                _MEMBER_MACRO,
+                _ERRNO_EVERYWHERE,
+                _MINGW_DEFINES_ERRNO,
+                _DDDS_OWN,
+                _NOT_CS,
+                _RELIED_ON,
+                _EXTERNAL_KEYWORD,
+                _SIZE_T,
+            ),
+        ),
+        "docs/faq.rst": (
+            flattened(PAGES["docs/faq.rst"]),
+            (
+                re.compile(r"nor one DDD keeps for itself"),
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                _DECLARED_TWICE,
+                _DDDS_OWN,
+                _NOT_CS,
+                re.compile(r"``<name>__FACTOR`` among them, rely on it"),
+            ),
+        ),
+        "docs/file_formats/types.rst": (
+            flattened(PAGES["docs/file_formats/types.rst"]),
+            (
+                re.compile(r"refuses it only as a c keyword"),
+                _SIZE_T,
+                _FILE_SCOPE_UNDERSCORE,
+                _C_LIBRARY,
+                _DDDS_OWN,
+                re.compile(r"already applied to variable and enum names applies to it unchanged"),
+                re.compile(r"A scalar type is no typedef, so it is held to the rest alone"),
+                _EXTERNAL_KEYWORD,
+            ),
+        ),
+        "docs/file_formats/variable_definition.rst": (
+            flattened(PAGES["docs/file_formats/variable_definition.rst"]),
+            (_FILE_SCOPE_UNDERSCORE, _C_LIBRARY, _DDDS_OWN),
+        ),
+        "docs/templates.rst": (
+            flattened(PAGES["docs/templates.rst"]),
+            (
+                _DDDS_OWN,
+                _NOT_CS,
+                re.compile(r"every name the generated c declares for a project"),
+                re.compile(r"``Valve__Hub`` would take the guard of ``Valve_Hub``"),
+            ),
+        ),
+        "examples/templates/_macros.jinja2": (
+            flattened((ROOT / "examples" / "templates" / "_macros.jinja2").read_text("utf-8")),
+            (_DDDS_OWN, re.compile(r"every name the generated C declares for a project")),
+        ),
+        "docs/developer_documentation.rst": (
+            flattened(PAGES["docs/developer_documentation.rst"]),
+            (re.compile(r"the names and headers of the C library"),),
+        ),
+    }
+
+
+class TestWhatReservedIdentifierRefusesByWhereANameIsWritten:
+    """1:M3, 7:M10 and 6:M11: each home of ``reserved-identifier`` says C11 7.1.3's reading by
+    scope - a leading underscore and a name of the C library refused at file scope, a member, a
+    component and a project held to what c reserves everywhere, an external type's name to the
+    keywords - and says that a double underscore further in is DDD's own rule, not c's."""
+
+    @pytest.mark.parametrize("home", sorted(_reserved_identifier_homes()))
+    def test_each_home_says_what_it_is_the_home_of(self, home: str) -> None:
+        text, claims = _reserved_identifier_homes()[home]
+        for claim in claims:
+            assert claim.search(text), f"{home} no longer says {claim.pattern!r}"
+
+    @pytest.mark.parametrize("home", sorted(_reserved_identifier_homes()))
+    def test_no_home_calls_a_double_underscore_anywhere_c_s(self, home: str) -> None:
+        text, _ = _reserved_identifier_homes()[home]
+        assert not _OLD_READING.search(text), home
+
+    def test_the_registry_says_who_keeps_a_name(self) -> None:
+        description = CHECKS["reserved-identifier"].description
+        assert "one c reserves where it is written for the implementation or its library" in (
+            description
+        )
+        assert description.endswith(
+            "or one holding a double underscore, which DDD keeps for the names it generates"
+        )
+
+    def test_the_guard_the_templates_page_names_is_the_one_both_names_take(self) -> None:
+        """The page says ``Valve__Hub`` would take ``Valve_Hub``'s guard: measured here."""
+        from ddd.backends.c.literals import component_guard
+
+        assert component_guard("Valve__Hub") == component_guard("Valve_Hub")
+
+
+class TestTheDocstringsOfReservedIdentifierSayWhoKeepsAName:
+    """Each sentence of a docstring that states what ``reserved-identifier`` refuses, pinned by its
+    claim: the module's, its judges', its tables', and the analysis's."""
+
+    @staticmethod
+    def said(doc: str | None) -> str:
+        return flattened(doc or "")
+
+    def test_the_module_says_c11_reserves_by_scope_and_ddd_keeps_one_family(self) -> None:
+        said = self.said(reserved_module.__doc__)
+        assert "as C11 7.1.3 reserves by scope" in said
+        assert re.search(r"at file scope, which a project's objects, structures, enums", said)
+        assert "which C11 reserves for any use" in said
+        assert "DDD keeps one family of its own wherever a name is written" in said
+
+    def test_the_library_s_table_says_what_it_holds_and_why(self) -> None:
+        source = flattened(Path(reserved_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "The names C11's library declares with external linkage" in source
+        assert "either as a macro or with external linkage" in source
+        assert "Neither Annex K's functions" in source
+        assert "redeclared as different kind of symbol" in source
+        assert "not at file scope alone with the C library's names" in source
+        assert "``errno`` is ``<errno.h>``'s and stays a project's own risk" not in source
+        assert "and refused wherever a name is written, not at file scope alone" in source
+        assert "glibc's ``(*__errno_location ())`` and MinGW's ``(*_errno())``" in source
+        assert "on MinGW the generated header's own includes define it" in source
+        assert "Every other macro of the C library that takes no arguments stays a" in source
+        assert "the macro expanding where the member is declared" in source
+
+    def test_the_judges_say_who_keeps_a_name_and_where(self) -> None:
+        by_c = self.said(reserved_module.reserved_by_c.__doc__)
+        assert "At file scope, unless ``file_scope`` is false" in by_c
+        assert "A structure member, a scalar type, a component and a project are at no" in by_c
+        assert "a scalar type's name reaches no generated c" in by_c
+        assert "``errno`` (:data:`STDDEF_NAMES` says why)" in by_c
+        either = self.said(reserved_module.is_reserved_identifier.__doc__)
+        assert "The double underscore is DDD's own rule, not c's" in either
+        assert "``Valve__Hub`` would share the guard of ``Valve_Hub``" in either
+        assert "held to :data:`C_KEYWORDS` alone" in either
+
+    def test_the_analysis_says_whose_words_a_finding_takes(self) -> None:
+        said = self.said(_Analysis._reserved_name.__doc__)
+        assert "in the words of whoever keeps it from a project: c, or DDD" in said
+        member = self.said(_Analysis._check_member_names.__doc__)
+        assert "but away from file scope" in member
+        assert "``_speed`` and ``time`` are a member's to take" in member
+        assert "c reserves in every scope once its header is included" in member
+        assert "as a member's name it is left to the project" in member
+        assert "``errno`` is refused all the same" in member
+        assert "MinGW's own includes of the generated header define" in member
+
+
+class TestTheDocstringsOfTheNameChecksSayWhatTheyAsk:
+    """Each sentence of a docstring that states what ``name-collision`` asks of a generated file's
+    name, pinned by its claim: the analysis's, the judges' and the module's of the device names."""
+
+    @staticmethod
+    def said(doc: str | None) -> str:
+        return flattened(doc or "")
+
+    def test_the_check_of_a_components_name_says_what_it_asks(self) -> None:
+        said = self.said(_Analysis._check_component_names.__doc__)
+        assert "C11_HEADER_NAMES" in said
+        assert re.search(r"external\s+type\s+is\s+included\s+from", said)
+        assert re.search(r"leading\s+``\./``\s+ignored", said)
+        assert "device_named" in said
+        assert "``<name>.h``" in said
+
+    def test_the_device_check_says_which_files_are_named_after_the_name(self) -> None:
+        said = self.said(_Analysis._device_name.__doc__)
+        assert "header of a component, and the a2l of a project" in said
+        assert "Windows 11 makes a plain file of it" in said
+        assert "an older Windows does not" in said
+
+    def test_the_judges_of_the_headers_say_what_they_judge(self) -> None:
+        library = self.said(names_a_c_library_header.__doc__)
+        assert "without regard to case" in library
+        assert "C11_HEADER_NAMES" in library
+        key = self.said(external_header_key.__doc__)
+        assert re.search(r"leading\s+``\./``", key)
+        assert "a bare name is one with no directory" in key
+        assert "angle brackets" in key
+        module = self.said(reserved_module.__doc__)
+        assert "C11_HEADER_NAMES" in module
+
+    def test_the_header_names_say_what_they_are(self) -> None:
+        source = flattened(Path(reserved_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "The 29 standard headers of C11 (its clause 7.1.2)" in source
+        assert "takes the generated ``Signal.h`` for ``<signal.h>``" in source
+        assert "Windows's, macOS's by default" in source
+
+    def test_the_module_of_the_names_files_cannot_hold_lists_its_users(self) -> None:
+        source = flattened(Path(file_names_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "by the check of a component's and a project's name (``name-collision``)" in source
+        assert "of the name of a component and of a project, whose headers and a2l file" in source
+
+
+class TestEveryHomeOfTheLimitsRulesSaysThem:
+    """18:M5 and 8:M8, pinned by claim in each home: a limit is held to an integer's raw end
+    exactly, and limits stated beside a conversion whose derived ones are not finite take it."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_4_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
+        entry = self.said(SPEC.split("- `limits-out-of-range`:")[1].split("\n- `")[0])
+        assert "under the identity, and an end of an enum's span, an enumerator's value" in entry
+        assert "computed nothing and are compared exactly" in entry
+        assert "an enum of 0 .. 3 a `max` of 3.000000001 past its span" in entry
+        assert "is one count past its storage" in entry
+        assert "Any other end allows a relative tolerance of 1e-11" in entry
+
+    def test_the_reference_row_holds_a_limit_to_an_integers_raw_end_exactly(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``limits-out-of-range``")[1].split("\n   * - ")[0]
+        said = self.said(row)
+        assert "is held to its raw ends exactly, and an enum to the span of its" in said
+        assert "since nothing was computed" in said
+        assert "is one count past it" in said
+        assert "Any other end allows a relative tolerance of 1e-11" in said
+
+    def test_spec_3_takes_the_pair_where_limits_are_stated_beside_it(self) -> None:
+        paragraph = self.said(
+            SPEC.split("Derived limits are the raw range pushed through")[1].split("\n\n")[0]
+        )
+        assert "unless limits are stated in the same place" in paragraph
+        assert "stated ones are what the object resolves to" in paragraph
+        assert "`float64` in `degF`" in paragraph
+        assert "Each place is asked on its own" in paragraph
+        assert "leaves its limits to another states them too" in paragraph
+
+    def test_the_conversions_page_says_both_rules(self) -> None:
+        page = self.said(PAGES["docs/file_formats/conversions.rst"])
+        assert "a ``float64`` under any factor whose magnitude is above 1 has no finite end" in page
+        assert "unless ``limits`` are stated beside it, and those are then what the object" in page
+        assert "The raw ends of an integer datatype under the identity are the exception" in page
+        assert "so a limit is held to them exactly" in page
+        assert "and so are the ends of an enum's span, its least and greatest enumerator" in page
+
+    def test_the_pages_of_the_fixes_say_where_the_rule_applies(self) -> None:
+        editor = self.said(EDITOR_INTEGRATION)
+        assert "have to stay finite where the declaration states none" in editor
+        assert "under a factor of two into a declaration stating no limits" in editor
+        command_line = self.said(COMMAND_LINE_INTERFACE)
+        assert "under a factor of two where the declaration states no limits" in command_line
+        developer = self.said(PAGES["docs/developer_documentation.rst"])
+        assert "that are not finite on a declaration stating none of its own" in developer
+
+    def test_the_docstrings_say_where_the_rule_applies(self) -> None:
+        declaration = self.said(_Analysis._limits_stay_finite.__doc__)
+        assert "where the declaration states no limits of its own" in declaration
+        assert "a declaration stating them is taken" in declaration
+        assert "A declaration leaving them to another is still asked" in declaration
+        assert "each taken where it states limits of its own" in self.said(
+            _Analysis._refuse_infinite_type_limits.__doc__
+        )
+        assert "where the definition states none" in self.said(definition_problem.__doc__)
+        assert "states its own datatype and conversion and no limits" in self.said(
+            objects_module._refused_by_the_analysis.__doc__
+        )
+        type_entry = self.said(type_problem.__doc__)
+        assert "for a scalar type stating no limits" in type_entry
+        assert "Stated limits are what the type fixes, and are finite" in type_entry
+        assert "unless the place writing it states limits" in self.said(
+            derived_range_is_finite.__doc__
+        )
+        assert "It names the remedy, since there is one: limits stated beside the pair" in (
+            self.said(infinite_limits_message.__doc__)
+        )
+        assert infinite_limits_message(Datatype.FLOAT64).endswith("; state finite limits beside it")
+        assert "stating no limits, loads and is refused at its conversion" in self.said(
+            type_plans_module.set_key.__doc__
+        )
+
+    def test_the_docstrings_say_an_integers_raw_end_is_held_exactly(self) -> None:
+        fit = self.said(_Analysis._check_limits_fit.__doc__)
+        assert "so a limit is held to it exactly" in fit
+        assert "or an enumerator's value at an end of an enumeration's span" in fit
+        held = self.said(_range_held.__doc__)
+        assert "An enumeration's span in the whole numbers its least and greatest" in held
+        assert "holds a limit to it exactly, as to an integer's raw end" in held
+        assert "gives the same span as floats, the limits a dictionary carries" in held
+        tolerance = self.said(is_below.__doc__)
+        assert "from disagreeing about which computed values are equal" in tolerance
+        assert "computed nothing, and nor did an enumeration's span, and the analysis" in tolerance
+
+
+class TestEveryHomeOfTheNarrowedToleranceSaysIt:
+    """7:M8, and the derived end carried with it from 1:M4, pinned by claim in each home: the
+    tolerance is 1e-11, the bound of rounding a derived end outward at twelve digits, which the
+    three narrowings of 7:M8 exceed, and a derived end is weighed on the largest term of the sum
+    that computed it."""
+
+    SAID: ClassVar[dict[str, tuple[str, ...]]] = {
+        "SPEC.md": (
+            "Any other end allows a relative tolerance of 1e-11, taken of the largest term of the "
+            "sum that computed it - the raw end times the factor, or the offset - and of the "
+            "limit, so a limit spelled exactly at the edge of a floating point range is not "
+            "refused for rounding, nor a limit of 0 that a raw end and an offset cancel to: a "
+            "`sint8` under "
+            "factor `0.7` and offset `-88.9` computes a top of `-1.4e-14`, and a `max` of 0 is on "
+            "it.",
+            "The two ends are compared with the relative tolerance of `limits-out-of-range` "
+            "([section 4](#4-consistency-checks)), 1e-11 of the larger end or of the larger of the "
+            "two terms the conversion adds up to either end, a stated end included - its "
+            "offset, and the end less that offset - because most limits are derived",
+            "nor is one stating the round number an end a sum cancels near stands for, `0.001` "
+            "where a `uint16` under factor `0.1` and offset `-6553.499` computes "
+            "`0.0010000000002037268`;",
+            "and an end whose digits run past twelve, which this version keeps whole, is not "
+            "narrowing the twelve digit decimal nearest it that a baseline archived before carries "
+            "([section 3.3](#33-data-object-definition)).",
+            "The tolerance is never less than a unit of the larger end's twelfth digit, twice the "
+            "most such an end lies from that decimal. A `uint32` whose `max` goes from 4294967295 "
+            "to 4294967291 is `narrowed-limits`, as is a `float64` whose `max` goes from 1000000 "
+            "to 999999.9995.",
+        ),
+        "docs/consistency_checks.rst": (
+            "Any other end allows a relative tolerance of 1e-11, taken of the largest term of the "
+            "sum that computed it - the raw end times the factor, or the offset - and of the "
+            "limit, so a limit at the edge of a scaled or a floating point range is not refused "
+            "for rounding, a limit of 0 that a raw end and an offset cancel to among them.",
+            "The ends are compared with the relative tolerance of ``limits-out-of-range``, 1e-11 "
+            "of the larger end or of the larger of the two terms the conversion adds up to either "
+            "end, a stated one included: its offset, and the end less that offset. Most limits are "
+            "derived,",
+            "nor is one writing the round number an end a sum cancels near stands for, ``0.001`` "
+            "for ``0.0010000000002037268``,",
+            "nor is an end this version keeps whole narrowing the twelve digit decimal nearest it "
+            "that an older baseline carries. A ``uint32`` whose ``max`` goes from 4294967295 to "
+            "4294967291 is ``narrowed-limits``.",
+        ),
+        "docs/file_formats/conversions.rst": (
+            "are compared against the derived range with a relative tolerance of 1e-11, taken of "
+            "the largest term of the sum that derived the end - the raw end times the factor, or "
+            "the offset - and of the limit, so a limit copied out of an a2l an earlier version "
+            "wrote is not reported as off the range, nor a limit of 0 that a raw end and an offset "
+            "cancel to.",
+        ),
+    }
+
+    @pytest.mark.parametrize("page", sorted(SAID))
+    def test_the_page_says_it(self, page: str) -> None:
+        said = flattened(SPEC if page == "SPEC.md" else PAGES[page])
+        for phrase in self.SAID[page]:
+            assert phrase in said, f"{page} no longer says: {phrase!r}"
+
+    def test_the_published_tolerance_is_the_one_the_code_weighs_with(self) -> None:
+        """A changed constant reaches every page that states it, or this fails."""
+        tolerance = f"{RELATIVE_TOLERANCE:g}"
+        for text in (SPEC, CONSISTENCY_CHECKS, PAGES["docs/file_formats/conversions.rst"]):
+            assert f"a relative tolerance of {tolerance}," in flattened(text)
+        for text in (SPEC, CONSISTENCY_CHECKS):
+            assert f"{tolerance} of the larger" in flattened(text)
+
+    def test_the_conversions_say_it(self) -> None:
+        source = flattened(Path(inspect.getsourcefile(is_below) or "").read_text(encoding="utf-8"))
+        for claim in (
+            "How close two physical values have to be before the difference is the arithmetic's: "
+            f"{RELATIVE_TOLERANCE:g} of the larger, which one unit in its twelfth significant "
+            "digit never exceeds.",
+            "At least twice the gap between an end whose digits run past "
+            ":data:`SIGNIFICANT_DIGITS`, which this version keeps whole (:func:`_derived_end`), "
+            "and the same end as a dictionary archived before holds it, rounded to the nearest "
+            "twelve digit decimal, half a unit of that digit away at most: such a baseline still "
+            "compares clean.",
+            "Decision 8.3 has an end round outward, a unit at most; this version keeps it whole "
+            "(R84).",
+            "The tail of the arithmetic and the float a decimal literal parses to are far less.",
+            "Narrow enough that a limit narrowed by 9.3e-10 of it, a ``uint32``'s top of "
+            "4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000 lowered to "
+            "999999.9995, is a different number, which neither was at the 1e-9 this was.",
+        ):
+            assert claim in source, claim
+        below = flattened(is_below.__doc__ or "")
+        for claim in (
+            "``scale`` is the largest term of the sum a conversion computes one of the two numbers "
+            "as, whether it computed that number or somebody stated it (:func:`largest_term`), "
+            "which the tolerance is taken of as well as of the two: a sum that cancels keeps the "
+            "rounding of its terms, which a tolerance taken of the sum, near zero, absorbs none "
+            "of.",
+            "``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an init "
+            "reading's, and a comparison of two deliveries the larger of the two ends' it weighs, "
+            "stated or derived.",
+        ):
+            assert claim in below, claim
+        assert "the tolerance taken of ``scale`` as well, as :func:`is_below` takes it." in (
+            flattened(is_above.__doc__ or "")
+        )
+        term = flattened(conversion_module.largest_term.__doc__ or "")
+        for claim in (
+            "The magnitude of the largest term of the sum ``conversion`` computes ``value`` as: "
+            "under a linear conversion the count times the factor, which is ``value`` less the "
+            "offset, or the offset; under any other, which sums nothing, ``value`` itself.",
+            "What a tolerance taken of ``value`` alone misses where the sum cancels "
+            "(:func:`is_below`): ``sint8`` under factor 0.7 and offset -88.9 derives a top of "
+            "``-1.4210854715202004e-14``, the tail of terms near 88.9, and 3 counts under factor "
+            "0.7 and offset -2.1 read ``-4.440892098500626e-16``.",
+            "Taken of the largest term, the tolerance stays under one raw step, the factor, while "
+            "the count, the value and the offset, each in steps of the factor, stay under 1e11 in "
+            "magnitude, and spans a whole step past that.",
+        ):
+            assert claim in term, claim
+        assert (
+            "Weighed by :func:`is_below` and :func:`is_above`, with :data:`RELATIVE_TOLERANCE` "
+            "taken of the magnitudes that produce the reading - the count times the factor, the "
+            "offset - and of the limit, not of the reading alone (:func:`largest_term`), as "
+            "``limits-out-of-range`` weighs a derived end."
+        ) in flattened(reads_outside.__doc__ or "")
+
+    def test_the_conversion_module_says_what_its_variants_answer(self) -> None:
+        said = flattened(conversion_module.__doc__ or "")
+        for claim in (
+            "each one answers two questions: ``to_physical``, the physical value a raw value "
+            "stands for, and ``describe``, a short phrase naming the rule.",
+            "They share no base class, because the variants are pydantic models whose only "
+            "shared state is their tag: inheritance would put a ``kind`` field where each "
+            "variant needs its own literal.",
+        ):
+            assert claim in said, claim
+        assert "to_raw" not in said
+        assert "Protocol" not in said
+
+    def test_two_locations_do_not_order(self) -> None:
+        """Only the place of a ``json-syntax`` finding has a line, the others none, so an order
+        over the fields raises where such a pair meets and orders the rest by accident: none is
+        stated, and sorting is by a key."""
+        where = Path("a.ddd.json")
+        syntax = diagnostics_module.Location(where, "x", 3, 1)
+        plain = diagnostics_module.Location(where, "x")
+        other = diagnostics_module.Location(Path("b.ddd.json"), "x")
+        with pytest.raises(TypeError):
+            plain < other  # type: ignore[operator]  # noqa: B015
+        with pytest.raises(TypeError):
+            sorted([syntax, plain])  # type: ignore[type-var]
+        assert sorted([syntax, plain], key=lambda found: found.line or 0) == [plain, syntax]
+
+    def test_the_comparison_says_it(self) -> None:
+        """The comment above the two weighings, its markers read away."""
+        source = Path(inspect.getsourcefile(compare_module) or "").read_text(encoding="utf-8")
+        said = flattened(re.sub(r"^\s*# ?", "", source, flags=re.MULTILINE))
+        assert (
+            "The tolerance is also taken, as the analysis takes it, of the larger of the two terms "
+            "the conversion adds up to an end, a stated end included, and of the larger of the two "
+            "sides' terms: a ``uint16`` under factor 0.1 and offset -6553.499 computes a top "
+            "of 0.0010000000002037268, and a candidate stating the 0.001 that conversion means is "
+            "not narrowing it."
+        ) in said
+
+    def test_the_analysis_says_it(self) -> None:
+        fit = flattened(_Analysis._check_limits_fit.__doc__ or "")
+        for claim in (
+            "so a limit is held to it exactly: a relative tolerance is 1.8e8 counts wide at the "
+            "top of a ``uint64``.",
+            "Only an end the conversion computed went through a float, and is weighed with the "
+            "tolerance the arithmetic needs, taken of the largest term of the sum that computed it "
+            "as well (:func:`~ddd.models.largest_term`), as an init's reading is: ``sint8`` under "
+            "factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, and a "
+            "``max`` of 0 is on it.",
+        ):
+            assert claim in fit, claim
+
+
+class TestEveryHomeOfTheInitRulesSaysThem:
+    """5:M17 and the axis half of 1:M4, pinned by claim in each home: a truth value and a number
+    are two spellings, each its own datatype's, and the points an axis states rise strictly."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_says_how_a_boolean_and_a_number_are_written(self) -> None:
+        paragraph = self.said(SPEC.split("The C column is the ISO spelling")[1].split("\n\n")[0])
+        assert "`1.0` is a number written with a fraction, which no truth value is" in paragraph
+        assert "Every other datatype's initial value is a number, never `true` or `false`" in (
+            paragraph
+        )
+        assert "`1U` or `1.0F`, that the description never wrote" in paragraph
+
+    def test_spec_3_says_the_points_of_an_axis_rise(self) -> None:
+        bullet = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
+        assert "On an `axis` the points the `init` states **must** rise strictly" in bullet
+        assert "The rule is DDD's own, for the interpolation that searches an axis's" in bullet
+        assert "the A2L DDD writes states no `MONOTONY` for an axis, and the rule claims" in bullet
+        assert "nothing about what a calibration tool assumes without one" in bullet
+        assert "ASAP2 describes" not in bullet
+        assert "under a negative `factor` rising points read as falling values" in bullet
+        assert "a scalar fills every point with one value, which does not rise once there" in bullet
+        assert "an axis stating no `init` states no points to weigh" in bullet
+
+    def test_spec_4_lists_both_rules_under_init_invalid(self) -> None:
+        entry = self.said(SPEC.split("- `init-invalid`:")[1].split("\n- `")[0])
+        assert "written other than `true`, `false`, `1` or `0` - `1.0` among them" in entry
+        assert "or another datatype's as `true` or `false`" in entry
+        assert "the points an axis's initial value states do not rise strictly" in entry
+
+    def test_the_reference_row_lists_both_rules(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``init-invalid``")[1].split("\n   * - ")[0]
+        said = self.said(row)
+        assert "anything but ``true``, ``false``, ``1`` or ``0`` for a bool, ``1.0`` among" in said
+        assert "``true`` or ``false`` for any other datatype" in said
+        assert "the points an axis's initialiser states do not rise strictly" in said
+        assert "a scalar filling two points or more among them" in said
+
+    def test_the_readme_row_lists_both_rules(self) -> None:
+        (row,) = [line for line in README.splitlines() if line.startswith("| error | `init-inv")]
+        assert "`true` on a number and `1.0` on a `boolean` among them" in row
+        assert "or the points of an axis do not rise" in row
+
+    def test_the_registry_says_the_points_of_an_axis_rise(self) -> None:
+        assert "the points of an axis do not rise" in CHECKS["init-invalid"].description
+
+    def test_the_variable_page_says_both_rules(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "a ``boolean`` takes ``true``, ``false``, ``1`` or ``0``, and not ``1.0``" in page
+        assert "every other datatype takes a number, never ``true`` or ``false``" in page
+        assert "The ``init`` states the points lowest first, each above the one before" in page
+        assert "for the interpolation that searches them in that order - a rule of DDD's" in page
+        assert "the a2l stating no ``MONOTONY`` for an axis" in page
+        assert "because a calibration tool and the software's interpolation search" not in page
+        assert "points that fall or stand still are ``init-invalid``, and so is a scalar" in page
+        assert "They are raw counts, as every ``init`` is" in page
+
+    def test_the_docstrings_say_both_rules(self) -> None:
+        init = self.said(_Analysis._check_init.__doc__)
+        assert "A truth value and a number are two spellings, each its own datatype's" in init
+        assert "``true`` reached the generated c of a ``uint8`` as ``1U``" in init
+        assert "``1.0`` passed on a ``boolean`` where it is refused on a ``uint8``" in init
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert "The rule is DDD's own, for the interpolation that searches an axis's" in axis
+        assert "The a2l DDD writes states no ``MONOTONY`` for an axis, and the rule" in axis
+        assert "claims nothing about what a calibration tool assumes without one" in axis
+        assert "ASAP2 describes" not in axis
+        assert "They are weighed raw" in axis
+        assert "under a negative factor rising counts read as falling values" in axis
+        assert "A scalar fills every point with one value, which does not rise once" in axis
+        assert "an axis stating no init states no points to weigh" in axis
+        truth = self.said(_is_truth_value.__doc__)
+        assert "``1.0`` being a number written as a fraction, which a truth value is not" in truth
+        assert "a truth value as json spells one, ``true`` or ``false``" in self.said(
+            _as_written.__doc__
+        )
+
+    def test_listed_points_are_compared_only_where_the_storage_holds_them(self) -> None:
+        """1:M4: a point the storage does not hold is one mistake, told once; a scalar filling
+        every point is a second, told beside it."""
+        spec = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
+        assert (
+            "Listed points are compared only where the storage holds every one of them: a point "
+            "it does not hold is `init-invalid` already, one mistake and one finding, while a "
+            "scalar's fill, which compares no point with another, is told beside it."
+        ) in spec
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert (
+            "Listed points are compared only where the storage holds every one of them, as an "
+            "init is weighed against its limits only where the storage holds it: a point it does "
+            "not hold is ``init-invalid``'s alone, one mistake and one finding."
+        ) in axis
+        assert (
+            "The fill compares no point with another, and is told beside a scalar the storage "
+            "does not hold: a second mistake, not the first seen again."
+        ) in axis
+
+
+class TestEveryHomeOfInitOutsideLimitsSaysIt:
+    """The limits half of 1:M4, pinned by claim in each home: ``init-outside-limits`` weighs an
+    init the storage holds, on its reading, against the limits its object resolves to."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_weighs_an_init_against_the_limits(self) -> None:
+        bullet = self.said(SPEC.split("- `init` is a scalar or a nested list")[1].split("\n- `")[0])
+        assert "It is weighed against the limits through its conversion" in bullet
+        assert "is `init-outside-limits`, a warning" in bullet
+        assert "by another declaration of the object or by the scalar type it names" in bullet
+        assert "the value can be stored and the limits are the range a calibration tool" in bullet
+        assert "The reading is weighed exactly where it is a whole number" in bullet
+        assert "taken of the magnitudes that produced it - the count times the factor" in bullet
+        assert "so a reading at a limit is no finding for rounding, a limit of 0 among" in bullet
+        assert "3 counts of 0.7 less 2.1 compute -4.4e-16, and are on it" in bullet
+        assert "limits nobody states are derived from the storage and hold every value" in bullet
+        assert "but an enum conversion's, which are the span of its enumerators and are" in bullet
+        assert "an object stating no `init` states nothing to weigh" in bullet
+        assert "Within that span it is not compared against the enumerators themselves" in bullet
+        assert "a value no enumerator names is no finding" in bullet
+        assert "compared neither against the limits" not in bullet
+
+    def test_spec_4_says_what_the_warning_weighs(self) -> None:
+        entry = self.said(SPEC.split("- `init-outside-limits`:")[1].split("\n- `")[0])
+        assert "reads, through its conversion, outside the limits the object resolves to" in entry
+        assert "those another declaration of the object states, or those of the scalar" in entry
+        assert "so it is no `init-invalid`" in entry
+        assert "a `--strict` build stops at it" in entry
+        assert "`-W init-outside-limits=ignore` relaxes it" in entry
+        assert "exactly where it is a whole number" in entry
+        assert "taken of the magnitudes that produced it and of the limit, not of the" in entry
+        assert "`32767` counts of `0.1` against a `max` of `3276.7`, or 3 counts of" in entry
+        assert "less `2.1`, which compute `-4.4e-16`, against a `min` of 0" in entry
+        assert "A value the storage does not hold is `init-invalid` alone" in entry
+        assert "limits nobody states hold every value the storage does, but an enum" in entry
+        assert "and where nobody states any, the span of the enumerators of its enum" in entry
+        assert "a note names the enum whose span an init is weighed against" in entry
+
+    def test_the_reference_row_says_what_the_warning_weighs(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``init-outside-limits``")[1].split("\n   * - ")[0]
+        said = self.said(row)
+        assert "reads, through its conversion, outside the limits the object resolves to" in said
+        assert "named in a note, another declaration's or those of the scalar type" in said
+        assert "and where nobody states any, the span of the enumerators of an enum" in said
+        assert "a note naming the enum - a value no enumerator names within it is no" in said
+        assert "so the object starts where the tool would not set it" in said
+        assert "exactly where it is a whole number" in said
+        assert "taken of the magnitudes that produced it - the count times the factor" in said
+        assert "a limit of 0 that a count and an offset cancel to among them" in said
+        assert "``init-invalid`` alone" in said
+        assert "``-W init-outside-limits=ignore`` relaxes it" in said
+
+    def test_the_readme_row_and_the_registry_say_what_the_warning_weighs(self) -> None:
+        (row,) = [line for line in README.splitlines() if line.startswith("| warning | `init-o")]
+        weighs = (
+            "reads, through its conversion, outside the limits stated for its object, or, where "
+            "none are, outside the span of its enumeration"
+        )
+        assert weighs in row
+        assert weighs in CHECKS["init-outside-limits"].description
+
+    def test_the_variable_page_says_the_two_are_weighed(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "DDD weighs the one against the other through the conversion" in page
+        assert "``-500`` here, is ``init-outside-limits``, a warning" in page
+        assert "since the storage holds it and a calibration tool would not offer it" in page
+
+    def test_the_docstrings_say_what_the_warning_weighs(self) -> None:
+        check = self.said(_Analysis._check_init_within_limits.__doc__)
+        assert "The storage holds the value, so it is no ``init-invalid``" in check
+        assert "the declaration, another declaration of the object, or the scalar type" in check
+        assert "an integer's count under a conversion that computes nothing, is compared" in check
+        assert "the relative tolerance taken of the magnitudes that produced it and of the" in check
+        assert "a limit of 0 that the count and the offset cancel to among them" in check
+        assert "a derived range holds every value the storage does but an enumeration's" in check
+        assert "an init is weighed against that span as against stated limits" in check
+        assert "so a value between two of them is no finding" in check
+        assert "a declaration only has :attr:`DeclarationRef.resolved` by naming one" in (
+            self.said(_named_type.__doc__)
+        )
+        assert "Only the values the storage holds are weighed" in check
+        assert "``init-invalid``, unless ``check`` names another" in self.said(
+            _Analysis._report_init.__doc__
+        )
+        sorting = self.said(_init_by_fault.__doc__)
+        assert "for the check that refuses the rest and for ``init-outside-limits``" in sorting
+        assert "a value is wrong in the first way that holds of it" in sorting
+        reading = self.said(reads_outside.__doc__)
+        assert "taken of the magnitudes that produce the reading" in reading
+        assert "the count times the factor, the offset - and of the limit" in reading
+        assert "``-4.440892098500626e-16``, the tail of terms near 2.1" in reading
+        assert "which nothing computed - is compared exactly" in reading
+        assert "weighed on its own magnitude and the limit's" in reading
+        assert "A reading that is not finite is outside, every limit being finite" in reading
+        assert "a count whose product with the factor runs past the largest float" in reading
+        assert (
+            "No infinity is close to a finite number, however wide the tolerance taken of the "
+            "product, which is infinite as well (:func:`math.isclose`)."
+        ) in reading
+        tolerance = self.said(is_below.__doc__)
+        assert "in the two places that weigh one" in tolerance
+        assert ":func:`reads_outside` takes the same tolerance of the magnitudes" in tolerance
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "It is said with the words that lead to it from the raw value: a number or a name "
+            "after an ``=``, ``= 40 degC`` or ``= STATE_OK``.",
+            "A count whose product with the factor runs past the largest float, which a "
+            "``float64`` under a factor above 1 holds where limits are stated beside the pair, "
+            "reads as no number, and is said in words: ``which reads past the largest float``, "
+            "or ``which reads below the lowest float`` on the other side, where python's ``inf`` "
+            "was.",
+            "The ``init-outside-limits`` finding, ``ddd list``'s init column and the editor's "
+            "hover each put it after the raw value as it comes.",
+        ],
+        ids=["the-words-before-a-reading", "a-reading-past-the-largest-float", "its-three-readers"],
+    )
+    def test_a_reading_past_the_largest_float_is_said_in_words(self, claim: str) -> None:
+        """1:M4: what ``raw_reading`` says of a reading, a number, a name, or one that is none."""
+        assert claim in self.said(conversion_module.raw_reading.__doc__)
+
+    def test_the_grid_says_the_analysis_only_warns(self) -> None:
+        grid = self.said(object_values_module._acceptable.__doc__)
+        assert (
+            "the analysis weighs an init against them only to warn (``init-outside-limits``)"
+            in (grid)
+        )
+        source = flattened(Path(object_values_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "Shown, never enforced: the analysis weighs an init against them only to warn" in (
+            source
+        )
+
+
+class TestEveryHomeOfTheSharedSectionRuleSaysIt:
+    """1:M8, pinned by claim in each home: ``section-access`` files calibration data placed in a
+    ``read-write`` section beside a measurement, which the example templates' ``const`` makes a
+    section type conflict."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_says_why_the_two_share_no_section(self) -> None:
+        placement = self.said(SPEC.split("Two checks tie placement")[1].split("\n\n")[0])
+        assert "A `read-write` section takes calibration data, `const` data in RAM being" in (
+            placement
+        )
+        assert "a mirrored calibration, but not beside a measurement" in placement
+        assert "the example templates define calibration data `const` and a measurement" in (
+            placement
+        )
+        assert "gcc and clang refuse a `const` and a writable object in one section, a" in (
+            placement
+        )
+        assert "a calibration object placed in a `read-write` section that also holds a" in (
+            placement
+        )
+        assert "is `section-access` too, at its `section`, naming that measurement" in placement
+        assert "a project whose templates spell the qualifier otherwise relaxes the check" in (
+            placement
+        )
+
+    def test_spec_4_says_what_the_check_files(self) -> None:
+        entry = self.said(SPEC.split("- `section-access`:")[1].split("\n- `")[0])
+        assert "or a calibration object in a `read-write` section that also holds a" in entry
+        assert "which the example templates make a section type conflict for gcc and" in entry
+        assert "they define the one `const` and the other not" in entry
+
+    def test_the_reference_row_says_what_the_check_files(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``section-access``")[1].split("\n   * - ")[0])
+        assert "``const`` data in RAM is a mirrored calibration. But not beside a measurement" in (
+            row
+        )
+        assert "the example templates define calibration data ``const`` and a measurement" in row
+        assert "gcc and clang refuse a ``const`` and a writable object in one section" in row
+        assert "so a calibration object in a ``read-write`` section that also holds a" in row
+        assert "is reported at its ``section``, with a note at the measurement's" in row
+        assert "A project whose templates spell the qualifier otherwise relaxes it." in row
+
+    def test_every_home_says_a_reader_s_claim_places_nothing(self) -> None:
+        placement = self.said(SPEC.split("Two checks tie placement")[1].split("\n\n")[0])
+        assert "A reader's `section`, which `consumer-storage` refuses, places nothing, so it" in (
+            placement
+        )
+        assert "is not weighed in the pair" in placement
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``section-access``")[1].split("\n   * - ")[0])
+        assert "A reader's ``section``, refused as ``consumer-storage``, places nothing and is" in (
+            row
+        )
+        assert "not weighed in the pair." in row
+        check = self.said(_Analysis._check_sections.__doc__)
+        assert "A reader's ``section`` places nothing - ``consumer-storage`` refuses the claim" in (
+            check
+        )
+        assert "and the object lies where its producer puts it - so it is not weighed in the" in (
+            check
+        )
+
+    def test_the_readme_row_and_the_registry_say_it(self) -> None:
+        (row,) = [line for line in README.splitlines() if line.startswith("| error | `section-a")]
+        shares = (
+            "or shares a read-write one with calibration data, which the example templates "
+            "define const"
+        )
+        assert shares in row
+        assert shares in CHECKS["section-access"].description
+
+    def test_the_sections_page_says_it(self) -> None:
+        page = self.said(PAGES["docs/file_formats/sections.rst"])
+        assert "But not in a read-write section that holds a measurement as well" in page
+        assert "gcc and clang refuse the two in one section as a section type conflict" in page
+        assert "So that is ``section-access`` too, at the calibration object's ``section``" in (
+            page
+        )
+        assert "with a note at the measurement's; a project whose templates spell the" in page
+
+    def test_the_sections_page_shows_what_the_check_prints(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's project, its ``Gain`` placed in ``.fast_ram`` beside ``Speed``."""
+        from conftest import write_tree
+
+        files = json.loads(json.dumps(SECTIONS_PROJECT))
+        files["a.ddd.json"]["component"]["interface"][1]["definition"]["section"] = ".fast_ram"
+        write_tree(tmp_path, files)
+        monkeypatch.chdir(tmp_path)
+        main(["check", "p.ddd.json"])
+        printed = capsys.readouterr()
+        lines = (printed.out + printed.err).splitlines()
+        page = PAGES["docs/file_formats/sections.rst"]
+        shown = page.split("# the same project with 'Gain' in '.fast_ram', beside 'Speed'\n")[1]
+        finding, note = (line.strip() for line in shown.splitlines()[:2])
+        assert finding in lines
+        assert note in [line.strip() for line in lines]
+
+    def test_the_faq_says_it(self) -> None:
+        faq = self.said(PAGES["docs/faq.rst"])
+        assert "and so is calibration data placed in a ``read-write`` section beside a" in faq
+        assert "which the example templates define ``const`` and the measurement not, a" in faq
+        assert "section type conflict for gcc and clang" in faq
+
+    def test_the_docstring_says_it(self) -> None:
+        check = self.said(_Analysis._check_sections.__doc__)
+        assert "A ``read-write`` section takes calibration data - ``const`` data in RAM is a" in (
+            check
+        )
+        assert "and measurements, but not the two together" in check
+        assert "the example templates define calibration data ``const`` and a measurement" in (
+            check
+        )
+        assert "gcc and clang refuse a ``const`` and a writable object in one section" in check
+        assert "So each calibration object placed beside a measurement is ``section-access``" in (
+            check
+        )
+        assert "naming the measurement there that is first by name, so that the order the" in (
+            check
+        )
+        assert "with a note at its placement" in check
+        assert "A project whose templates spell the qualifier otherwise relaxes the check." in (
+            check
+        )
+
+
+class TestEveryHomeOfTheEnumNameRuleSaysIt:
+    """5:M8, pinned by claim in each home: an enum and an enumerator of one name, of that enum or
+    of another, are ``name-collision``, the typedef name and the enumerator sharing the types
+    header's namespace."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_4_lists_the_pair_among_those_compared(self) -> None:
+        entry = self.said(SPEC.split("- `name-collision`:")[1].split("\n- `")[0])
+        assert "an enum and an enumerator of one name, of that enum or of another, whose" in entry
+        assert "typedef name and enumerator share the namespace of the types header" in entry
+
+    def test_the_reference_row_lists_the_pair(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0])
+        assert "an enum and an enumerator of one name, of that enum or of another" in row
+        assert "(the enum's typedef name and the enumerator share that namespace in the types" in (
+            row
+        )
+
+    def test_the_faq_says_an_enum_is_not_named_like_an_enumerator(self) -> None:
+        faq = self.said(PAGES["docs/faq.rst"])
+        assert "no variable may be named like an enumerator, and no enum either, of its own" in faq
+        assert "since the ``typedef enum`` makes the enum's name an identifier beside them" in faq
+        assert "each is reported as ``name-collision``" in faq
+
+    def test_the_docstring_says_it(self) -> None:
+        check = self.said(_Analysis._check_enumerator_collisions.__doc__)
+        assert "and an enum cannot share one with an enumerator" in check
+        assert "The types header makes an enum's name a typedef name beside the enumerators" in (
+            check
+        )
+        assert "so an enumerator spelling it, of that enum or of another, is the same clash" in (
+            check
+        )
+        assert "which gcc refuses as a symbol redeclared as another kind" in check
+        assert "Filed at the enum that states the enumerator, with a note at the enum it names" in (
+            check
+        )
+        assert "an enum stated twice is one typedef, and one finding" in check
+
+
+class TestEveryHomeOfTheScalarInputRuleSaysIt:
+    """7:M13, pinned by claim in each home: the ``input`` of an axis is a scalar measurement, so
+    an array and a string are ``reference-kind`` as a structured object is."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_holds_the_input_to_a_scalar(self) -> None:
+        bullet = self.said(SPEC.split("- `input` names the measurement that indexes an axis")[1])
+        bullet = bullet.split(" - `")[0]
+        assert "It **must** be a scalar one as well: an array is refused the same way" in bullet
+        assert "because the input quantity names a measurement whole and never one of its" in (
+            bullet
+        )
+        assert "and so is a `string` object, which holds text rather than a number" in bullet
+
+    def test_spec_4_says_an_array_and_a_string_are_the_wrong_kind(self) -> None:
+        entry = self.said(SPEC.split("- `unknown-reference`, `reference-kind`:")[1])
+        entry = entry.split(" - `")[0]
+        assert "So are an array and a `string` object, though each has a record" in entry
+        assert "the input quantity names a measurement whole, never one of its elements" in entry
+        assert "and a string holds text, where an axis is indexed by one number" in entry
+
+    def test_the_reference_row_says_it(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``reference-kind``")[1].split("\n   * - ")[0])
+        assert "So are an array and a string, which have a record each" in row
+        assert "the a2l's input quantity names a measurement whole, never one of its" in row
+        assert "and a string holds text, where an axis is indexed by one number" in row
+
+    def test_the_variable_page_says_it(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "It has to be a scalar too: an array is refused the same way" in page
+        assert "since the a2l's input quantity names a measurement whole and never one of its" in (
+            page
+        )
+        assert "and so is a string, which holds text rather than a number" in page
+
+    def test_the_input_list_names_what_it_lists_beyond_a_scalar(self) -> None:
+        listed = self.said(variable_keys_module._objects.__doc__)
+        assert (
+            "A measurement that is an instance of a declared structure, an array or a string"
+            in (listed)
+        )
+        assert "is listed with the rest, although an ``input`` may name none of them" in listed
+
+    def test_the_model_and_the_check_say_it(self) -> None:
+        field = self.said(Axis.model_fields["input"].description)
+        assert "And a scalar one: an array is refused the same way" in field
+        assert "the input quantity naming a measurement whole and never one of its elements" in (
+            field
+        )
+        assert "and so is a string, which holds text rather than a number" in field
+        check = self.said(_Analysis._refuse_reference.__doc__)
+        assert "The measurement an axis names as its ``input`` is held to one value besides" in (
+            check
+        )
+        assert "a structured object, an array and a string are each the wrong kind for it" in (
+            check
+        )
+        assert "the input quantity of the a2l names an array whole and never one of its" in check
+        assert "and a string holds text" in check
+        assert "Refused before the units of the two are compared, so a refused input is one" in (
+            check
+        )
+
+
+class TestEveryHomeOfTheMemberCapsSaysThem:
+    """Decision 18.1 (5:M16, 18:M1), pinned by claim in each home: a member's shape is held to a
+    declaration's caps over the member alone, and a structure of no leaf is not spread out; the
+    element cap's reason is the one that holds of an array of values."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_spec_3_3_gives_the_cap_its_reason_and_names_the_member(self) -> None:
+        bullet = self.said(SPEC.split("- `dimensions` is a list of sizes")[1].split("\n- `")[0])
+        assert "an array of values is one A2L record and one `MATRIX_DIM` however long it is" in (
+            bullet
+        )
+        assert "but the generated C writes one literal per element of an `init` a scalar fills" in (
+            bullet
+        )
+        assert (
+            "the dictionary and the A2L carry an entry per member per element of an array of"
+            in (bullet)
+        )
+        assert "because the dictionary, the A2L and the generated code carry every element" not in (
+            bullet
+        )
+        assert "A structure member's shape is held to the same two limits, over the member" in (
+            bullet
+        )
+
+    def test_spec_3_7_holds_the_member_to_the_caps(self) -> None:
+        paragraph = self.said(SPEC.split("A member's shape is held to the limits of a")[1])
+        paragraph = paragraph.split("A member naming an external type is opaque bytes")[0]
+        assert "at most 64 dimensions and 10 000 000 elements, counted over the member alone" in (
+            paragraph
+        )
+        assert "not over the variables of its structure, which their own shapes and the leaves" in (
+            paragraph
+        )
+        assert "A longer or a larger one is `schema` at the member's `dimensions`, whether or" in (
+            paragraph
+        )
+        assert "the structure is unusable, as is every type nesting it, so a declaration" in (
+            paragraph
+        )
+        assert "A structure that has no leaf, every member below it opaque, is not spread out" in (
+            paragraph
+        )
+        assert "whether a member nests it or a declaration names it: it would add nothing" in (
+            paragraph
+        )
+
+    def test_spec_3_7_and_the_types_page_give_the_leaf_cap_its_reason(self) -> None:
+        """The generated c declares an array of structures once: the dictionary and the a2l are
+        what carry an entry for every leaf."""
+        paragraph = self.said(
+            SPEC.split("An array of structures contributes at most 100 000 leaves")[1]
+        ).split(" A leaf is one value member")[0]
+        assert paragraph == ", because the dictionary and the A2L carry an entry for every leaf."
+        page = self.said(PAGES["docs/file_formats/types.rst"])
+        assert "because the dictionary and the a2l carry an entry for every leaf; a wider" in page
+        assert "the a2l and the generated code carry every leaf" not in page
+
+    def test_the_faq_counts_the_member_in_its_five_places(self) -> None:
+        answer = self.said(PAGES["docs/faq.rst"].split("How large may an array be?")[1])
+        assert "the dimensions of one shape, a structure member's as well" in answer
+        assert "the elements of an array, a member's counted over the member alone" in answer
+        assert "or, past a cap at a structure member, the structure is unusable and every" in (
+            answer
+        )
+
+    def test_the_types_page_holds_the_member_to_the_caps(self) -> None:
+        page = self.said(PAGES["docs/file_formats/types.rst"])
+        assert "A member's own shape is held to the caps of a declaration's - at most 64" in page
+        assert "counted over the member alone and not over the variables of its structure" in page
+        assert "A longer or a larger one is ``schema`` at the member's ``dimensions``, whether" in (
+            page
+        )
+        assert "and the structure is unusable, a declaration naming it dropped as for a chain" in (
+            page
+        )
+        assert "A structure that has no leaf, its members opaque all the way down, adds" in page
+        assert (
+            "nothing at any of its elements, and is not spread out, whether a member nests it"
+            in (page)
+        )
+        assert "or a declaration names it" in page
+
+    def test_the_variable_page_gives_the_cap_its_reason(self) -> None:
+        page = self.said(PAGES["docs/file_formats/variable_definition.rst"])
+        assert "an array of values is one a2l record and one ``MATRIX_DIM`` however long it is" in (
+            page
+        )
+        assert "but the generated c writes one literal per element of an ``init`` a scalar" in (
+            page
+        )
+        assert "and an array of structures is spread out into an entry per member per element" in (
+            page
+        )
+        assert (
+            "because the dictionary, the a2l and the generated code carry every one of them"
+            not in (page)
+        )
+
+    def test_the_member_s_docstring_says_it(self) -> None:
+        field = self.said(Member.model_fields["dimensions"].description)
+        assert "and the shape is held to a declaration's caps: at most 64 dimensions and" in field
+        assert "counted over the member alone and not over the variables of its structure" in (
+            field
+        )
+        assert "the 10 000 000 element cap is a declaration's and a map's alone" not in field
+
+    def test_the_caps_docstrings_say_it(self) -> None:
+        source = flattened(Path(objects_module.__file__ or "").read_text(encoding="utf-8"))
+        assert '"""How many elements one array holds, a structure member\'s as well as a' in source
+        assert "although an array of values is one record and one ``MATRIX_DIM`` however long" in (
+            source
+        )
+        assert "A member's shape is held to it over the member alone: a variable of its" in source
+        assert "structure is weighed by its own shape, and in the leaves it contributes" in source
+        assert "The dictionary, the a2l and the generated code carry every element" not in source
+        assert '"""How many dimensions one shape states, a structure member\'s as well as a' in (
+            source
+        )
+        named = self.said(objects_module.dimensions_problem.__doc__)
+        assert "``named`` is how the sentence names the array: ``'V'`` for a declaration," in named
+        assert "``member 'm' of structure 'T'`` for a structure member, whose shape is held to" in (
+            named
+        )
+        counted = self.said(objects_module.elements_problem.__doc__)
+        assert "of a declaration or of a member, ``named`` as :func:`dimensions_problem` names" in (
+            counted
+        )
+
+    def test_the_analysis_docstrings_say_a_variable_of_no_leaf_is_not_spread_out(self) -> None:
+        instance = self.said(_Analysis._build_instance.__doc__)
+        assert (
+            "A structure that counts no leaf, every member below it opaque, is not spread out"
+            in (instance)
+        )
+        assert "as a member nesting one is not (:meth:`_flatten`)" in instance
+        assert "it has no member the a2l describes, and walking its elements, as many as the" in (
+            instance
+        )
+        assert "element cap lets an array hold, was the whole cost" in instance
+        fits = self.said(_Analysis._shape_fits.__doc__)
+        assert "and by its elements after, the cap every array has, which alone answers for a" in (
+            fits
+        )
+        assert "what still bounds the element paths" not in fits
+
+    def test_the_analysis_docstrings_say_it(self) -> None:
+        member = self.said(_Analysis._check_member_dimensions.__doc__)
+        assert "Every constant a member's shape names is declared, and the shape is one DDD" in (
+            member
+        )
+        assert "A shape that resolves is held to the caps a declaration's is" in member
+        assert "over the member alone and not times the variables of the structure, which" in (
+            member
+        )
+        assert "``schema`` at the member's ``dimensions``, and the structure poisoned as for a" in (
+            member
+        )
+        assert "Weighed here, before the leaves are counted, since the count multiplies the" in (
+            member
+        )
+        assert "a member of three hundred dimensions of the largest count was a number of" in (
+            member
+        )
+        walk = self.said(_Analysis._flatten.__doc__)
+        assert (
+            "A member nesting a structure that counts no leaf, every member below it opaque,"
+            in (walk)
+        )
+        assert "is passed over: it adds nothing at any of its elements, and walking them was" in (
+            walk
+        )
+        assert "since neither leaf cap weighs a structure of none - two such members a level" in (
+            walk
+        )
+        assert "and arrays of them at three levels were billions of paths" in walk
+
+
+class TestEveryHomeOfTheMixedShapeRuleSaysIt:
+    """Branch 1's entry, pinned by claim in each home: the models refuse a shape whose numbers
+    alone pass the cap, each constant it names counted as one, in the sentence the analysis files
+    whatever the constant comes to."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_the_models_say_it(self) -> None:
+        problem = self.said(definition_problem.__doc__)
+        assert "and a shape past the caps by its numbers alone, each constant it names" in problem
+        assert "the number a constant a shape names comes to, the leaves of a structure" in problem
+        refused = self.said(objects_module._refused_by_the_analysis.__doc__)
+        assert "the dimensions its shape states and the elements its numbers come to, each" in (
+            refused
+        )
+        assert "constant counted as one, which a constant of any value can only multiply" in (
+            refused
+        )
+        assert "the number a constant comes to, the leaves of a structure" in refused
+        written = self.said(objects_module.written_elements_problem.__doc__)
+        assert "A constant that dimensions anything is a whole number of at least 1, so it can" in (
+            written
+        )
+        assert "only multiply what the numbers of a shape come to" in written
+        assert "a shape whose numbers alone pass the cap is past it whatever the constant is" in (
+            written
+        )
+        assert "and is the definition's to refuse before the project says what the constant" in (
+            written
+        )
+        assert "A shape of numbers alone is said in :func:`elements_problem`'s sentence" in written
+        assert "and one naming a constant in a sentence of the least it comes to" in written
+
+    def test_the_analysis_says_it(self) -> None:
+        fits = self.said(_Analysis._shape_fits.__doc__)
+        assert "the dimensions it states, and the elements its numbers come to, each constant" in (
+            fits
+        )
+        assert "an array of values whose numbers alone pass the cap is said in the models'" in fits
+        assert "sentence whatever its constants come to" in fits
+        assert "and only one within it by its numbers is weighed as its constants resolve" in fits
+        assert "An array of structures is weighed in leaves first, which the models cannot do" in (
+            fits
+        )
+        assert "the structure being another entry: they refuse it too, where its numbers pass" in (
+            fits
+        )
+        assert "the cap, in the sentence of its elements" in fits
+
+    def test_the_pages_say_it(self) -> None:
+        developer = flattened(PAGES["docs/developer_documentation.rst"])
+        assert "a shape past the caps by its numbers alone, each constant it names counted as" in (
+            developer
+        )
+        assert "a shape of numbers past the caps" not in developer
+        editor = flattened(EDITOR_INTEGRATION)
+        assert "a shape stays within the caps on its dimensions and on the elements its" in editor
+        assert "numbers come to, a constant it names counted as one" in editor
+        assert "a shape written in numbers stays within the caps" not in editor
+
+
+class TestEveryHomeOfTheConditionRulesSaysThem:
+    """6:M6 and 7:M14, pinned by claim in each home: a condition may end neither in a backslash
+    nor in ``??/``, which a compiler reading trigraphs takes for one, since either splices the
+    line after the ``#if`` into it; and it has to be an expression a preprocessor takes, read
+    without the build's macros, both ways a build may read a trigraph and both ways it may read
+    the words of ``<iso646.h>``."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    @staticmethod
+    def taken(condition: str) -> bool:
+        """Whether a declaration may state ``condition``."""
+        try:
+            Declaration.model_validate(
+                {
+                    "scope": "output",
+                    "condition": condition,
+                    "definition": {
+                        "name": "Value",
+                        "kind": "measurement",
+                        "datatype": "uint8",
+                        "conversion": {},
+                        "volatile": False,
+                    },
+                }
+            )
+        except ValidationError:
+            return False
+        return True
+
+    def condition_bullet(self) -> str:
+        return self.said(SPEC.split('- `"condition"` (optional):')[1].split('\n- `"')[0])
+
+    def test_spec_3_refuses_a_trailing_trigraph(self) -> None:
+        assert "**must not** end in `\\`, or in `??/`, which a compiler reading trigraphs" in (
+            self.condition_bullet()
+        )
+        assert "takes for one (`schema`)" in self.condition_bullet()
+
+    def test_spec_3_holds_a_condition_to_an_expression_a_preprocessor_takes(self) -> None:
+        bullet = self.condition_bullet()
+        assert "It **must** also be an expression a preprocessor takes (`schema`), or the" in (
+            bullet
+        )
+        assert "compiler stops in a generated file: its parentheses balance, an operand stands" in (
+            bullet
+        )
+        assert "at either end and on either side of every binary operator, no two operands" in (
+            bullet
+        )
+        assert "stand side by side, `defined` takes one identifier, bare or in parentheses," in (
+            bullet
+        )
+        assert "every token outside a macro's arguments is one an `#if` expression holds, and" in (
+            bullet
+        )
+        assert "no character constant, string literal or header name is left open." in bullet
+        assert "DDD expands no macro of the build's, so an identifier is an operand and one" in (
+            bullet
+        )
+        assert "followed by `(` the call of a function-like macro, whose arguments may be any" in (
+            bullet
+        )
+        assert "tokens that balance their parentheses; a character constant and" in bullet
+        assert "`__has_include(<x.h>)` are taken as written." in bullet
+        assert "The words `<iso646.h>` defines as operators - `and`, `or`, `not`, `bitand`," in (
+            bullet
+        )
+        assert "`bitor`, `xor`, `compl`, `not_eq` and the assignments `and_eq`, `or_eq` and" in (
+            bullet
+        )
+        assert "`xor_eq` - are read as those operators too, except as the identifier `defined`" in (
+            bullet
+        )
+        assert (
+            "A build reads trigraphs or does not, reads C23's digit separators in a number or"
+            in (bullet)
+        )
+        assert (
+            "does not, and includes `<iso646.h>` or does not, so the condition is read each of"
+            in (bullet)
+        )
+        assert (
+            "those ways, every one with every other, and refused only where no reading is an"
+            in (bullet)
+        )
+
+    def test_the_component_page_refuses_a_trailing_trigraph(self) -> None:
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert "and so are ``#``, a trailing ``\\`` or ``??/``, and an expression no" in page
+        assert "``??/`` is the same backslash to a compiler that reads trigraphs, as one does" in (
+            page
+        )
+        assert "under ``-std=c11``, which replaces it before it joins any lines." in page
+
+    def test_the_component_page_says_what_a_preprocessor_refuses(self) -> None:
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert "and an expression no preprocessor takes:" in page
+        assert "An expression no preprocessor takes is refused because the compiler would" in page
+        assert "otherwise stop on it in a generated header, at a line nobody wrote" in page
+        assert (
+            "parentheses that do not balance, an operator missing an operand on either side,"
+            in (page)
+        )
+        assert (
+            "``defined`` without its one identifier, two operands with nothing between them,"
+            in (page)
+        )
+        assert "as in the last line above, a quote or a header name left open, or, outside a" in (
+            page
+        )
+        assert "macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a" in page
+        assert (
+            "DDD expands no macro of the build's: an identifier is an operand, ``FEATURE(2)``"
+            in (page)
+        )
+        assert "is the call of a function-like macro whose arguments may be anything that" in page
+        assert (
+            "and a character constant and ``__has_include(<sensor.h>)`` are taken as written"
+            in (page)
+        )
+        assert "The words ``<iso646.h>`` defines as operators - ``and``, ``or``, ``not``," in page
+        assert "and the assignments ``and_eq``, ``or_eq`` and ``xor_eq``, which no ``#if``" in page
+        assert (
+            "are read as those operators too, except as the identifier ``defined`` takes, so"
+            in (page)
+        )
+        assert "``defined(A) and not defined(B)`` is taken." in page
+        assert "A macro of the build's own that stands for an operator is still read as the" in page
+        assert "operand it is spelled like." in page
+        assert "A build reads trigraphs or does not, reads C23's digit separators in a number" in (
+            page
+        )
+        assert (
+            "or does not, and includes ``<iso646.h>`` or does not, so a condition is read each"
+            in (page)
+        )
+        assert "of those ways, every one with every other, and taken if any reading is an" in page
+        assert (
+            "``F(1'a')`` is the call of a number and a character constant to a build reading"
+            in (page)
+        )
+        assert "no digit separators." in page
+        assert "write ``&&``" not in page
+
+    def test_the_component_page_s_examples_are_what_it_says(self) -> None:
+        for condition in (
+            "defined(FEATURE_X) && !defined(NO_FEATURE_X)",
+            "FEATURE(2)",
+            "__has_include(<sensor.h>)",
+            "'A' == 65",
+            "A ??! B",
+            "'??/' != 0",
+            "defined(A) and not defined(B)",
+            "F(1'a')",
+        ):
+            assert self.taken(condition), condition
+        for condition in ("A = 1", '"x" == A', "defined(FEAT_X) \\"):
+            assert not self.taken(condition), condition
+
+    def test_spec_3_and_the_page_say_what_the_reading_leaves_to_the_compiler(self) -> None:
+        bullet = self.condition_bullet()
+        assert "The reading is no full grammar, and some forms it takes are the compiler's to" in (
+            bullet
+        )
+        assert "refuse: an unmatched `?` or `:`, a number that is no integer constant (`1e5`," in (
+            bullet
+        )
+        assert "`08`), the empty character constant `''`, and a call of a macro the build does" in (
+            bullet
+        )
+        assert "not define." in bullet
+        page = self.said(PAGES["docs/file_formats/component.rst"])
+        assert "The reading is no full grammar, and a compiler still refuses some forms it" in page
+        assert (
+            "takes: an unmatched ``?`` or ``:``, a number that is no integer constant, such as"
+            in (page)
+        )
+        assert (
+            "``1e5`` or ``08``, the empty character constant ``''``, and a call of a macro the"
+            in (page)
+        )
+        assert "build does not define." in page
+        for condition in ("A ? B", "A : B", "1e5 > 0", "08", "'' == 0", "G(1)"):
+            assert self.taken(condition), condition
+
+    ILLUSTRATED: ClassVar[list[str]] = [
+        "defined(FEATURE_X)",
+        "defined(A)\n#undef NDEBUG",
+        "defined(B) /* sneaky */",
+        "defined(C) ??/",
+        "defined(D) defined(E)",
+    ]
+    """The conditions of the component page's ``cond.ddd.json``, one a build takes and then one
+    of each refusal the page shows."""
+
+    def test_the_component_page_shows_what_the_check_prints(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's illustration of the refusals, run over a component stating them."""
+        interface = [
+            {
+                "scope": "output",
+                "condition": condition,
+                "definition": {
+                    "name": f"Value{index}",
+                    "kind": "measurement",
+                    "datatype": "uint8",
+                    "conversion": {},
+                    "volatile": False,
+                },
+            }
+            for index, condition in enumerate(self.ILLUSTRATED)
+        ]
+        document = {"component": {"name": "Cond", "interface": interface}}
+        (tmp_path / "cond.ddd.json").write_text(json.dumps(document), encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        main(["check", "cond.ddd.json"])
+        printed = capsys.readouterr()
+        page = PAGES["docs/file_formats/component.rst"]
+        shown = page.split("   $ ddd check cond.ddd.json\n")[1].split("\n\n")[0]
+        assert [line.strip() for line in shown.splitlines()] == (
+            printed.out + printed.err
+        ).splitlines()
+
+    def test_the_data_contracts_page_refuses_a_trailing_trigraph(self) -> None:
+        page = self.said(PAGES["docs/data_contracts.rst"])
+        assert "Nor may it end in ``\\``, or in ``??/``, which a compiler reading trigraphs" in (
+            page
+        )
+        assert "takes for one: either splices the line after the ``#if`` into the condition." in (
+            page
+        )
+
+    def test_the_data_contracts_page_says_a_preprocessor_has_to_take_it(self) -> None:
+        page = self.said(PAGES["docs/data_contracts.rst"])
+        assert "It has to be an expression a preprocessor takes, too, so that a mistake in it" in (
+            page
+        )
+        assert "is reported where it is written rather than by a compiler, in a generated" in page
+
+    def test_the_model_says_it(self) -> None:
+        field = self.said(Declaration.model_fields["condition"].description)
+        assert "cannot end in ``\\`` or in ``??/``, a backslash to a compiler that reads" in field
+        assert "trigraphs, and cannot contain ``#``" in field
+        assert "It has to be an expression a preprocessor takes, as well: its parentheses" in (
+            field
+        )
+        assert "balance, an operand stands on either side of every binary operator," in field
+        assert "``defined`` takes one identifier and no two operands stand side by side." in field
+        assert "No macro is expanded, so an identifier is an operand and one followed by ``(``" in (
+            field
+        )
+        assert "the call of a function-like macro, and a character constant and" in field
+        assert (
+            "``__has_include(<x.h>)`` are taken as written; ``and``, ``or``, ``not`` and the"
+            in (field)
+        )
+        assert "other words ``<iso646.h>`` defines as operators are read as words and as those" in (
+            field
+        )
+        assert "operators, as a build may include it or not." in field
+        validator = self.said(Declaration._condition_is_a_single_expression.__doc__)
+        assert (
+            "and so does a trailing ``??/``, the trigraph C11 reads as a backslash before "
+            "anything else"
+        ) in validator
+        assert "What is left has to be an expression a preprocessor takes, as" in validator
+        assert ":func:`_condition_problem` reads one, or the compiler stops on it in a" in (
+            validator
+        )
+        assert "generated header, at a line nobody wrote." in validator
+
+    def test_the_reading_says_it(self) -> None:
+        problem = self.said(component_module._condition_problem.__doc__)
+        assert "What a preprocessor refuses in ``condition``, or ``None`` if it is an" in problem
+        assert "A build reads trigraphs or does not - C11 does, its GNU dialects and C23 do" in (
+            problem
+        )
+        assert "reads C23's digit separators or does not, and includes ``<iso646.h>`` or does" in (
+            problem
+        )
+        assert "not, so the condition is read in all eight ways and refused only where no" in (
+            problem
+        )
+        assert "``A ??! B`` is ``A | B`` to a build reading trigraphs, ``'??/'`` a character" in (
+            problem
+        )
+        assert "constant to one reading none, ``F(1'a')`` the call of a number and a character" in (
+            problem
+        )
+        assert "constant to one reading no digit separators, and ``A and B`` is ``A && B`` to" in (
+            problem
+        )
+        assert "The problem said is the one of the condition as written, its numbers read as" in (
+            problem
+        )
+        assert "C23 reads them; a condition that reading takes is read no further." in problem
+        expression = self.said(component_module._expression_problem.__doc__)
+        assert "What a preprocessor refuses in ``text``, read as written, or ``None``." in (
+            expression
+        )
+        assert "A small reading rather than a grammar: the parentheses balance, an operand" in (
+            expression
+        )
+        assert "stands at either end and on either side of every binary operator, ``defined``" in (
+            expression
+        )
+        assert "takes one identifier, no two operands stand side by side, every token outside" in (
+            expression
+        )
+        assert "a macro's arguments is one an ``#if`` expression holds, and nothing is left" in (
+            expression
+        )
+        assert "No macro is expanded - but, with ``iso646``, the words of ``<iso646.h>``, each" in (
+            expression
+        )
+        assert "the operator it stands for wherever the walk meets it, which is never as the" in (
+            expression
+        )
+        assert "identifier ``defined`` takes - so an identifier is an operand, as it is to a" in (
+            expression
+        )
+        assert "preprocessor that defines no macro of its name, and one followed by ``(`` is a" in (
+            expression
+        )
+        assert "What it does not weigh - an unmatched ``?`` or ``:``, a number no integer" in (
+            expression
+        )
+        assert (
+            "constant spells, as ``1e5`` or ``08``, an empty character constant, the call of"
+            in (expression)
+        )
+        assert "a name no build defines - a compiler still stops on." in expression
+        tokens = self.said(component_module._tokens.__doc__)
+        assert "up to a quote or a header name nothing closes, which no preprocessor reads" in (
+            tokens
+        )
+        assert "A header name is read where a preprocessor reads one, in the parenthesis of" in (
+            tokens
+        )
+        assert "but not in a macro's arguments - any other identifier's parenthesis - which" in (
+            tokens
+        )
+        assert "are read as the rest of the line is." in tokens
+        assert "With ``iso646``, a word ``<iso646.h>`` defines opens no macro's arguments, a" in (
+            tokens
+        )
+        assert "build including the header reading an operator there; with ``separators``, a" in (
+            tokens
+        )
+        assert "number runs on through C23's digit separators." in tokens
+        defined = self.said(component_module._after_defined.__doc__)
+        assert "after its identifier, bare or in parentheses, or nowhere." in defined
+        call = self.said(component_module._after_call.__doc__)
+        assert "a macro takes any tokens that balance their parentheses." in call
+
+    def test_the_reading_s_vocabulary_says_it(self) -> None:
+        source = flattened(Path(component_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "C11's nine trigraphs: what a compiler reading them puts for ``??`` and each of" in (
+            source
+        )
+        assert "these, before it joins any lines." in source
+        assert "A character of an identifier: a letter, a digit, an underscore, the dollar" in (
+            source
+        )
+        assert "sign gcc takes, a universal character name, or any character past ASCII, of" in (
+            source
+        )
+        assert "which a compiler refuses what is no letter." in source
+        assert (
+            "A number, keyed by whether it runs on through C23's digit separators or, as C11"
+            in (source)
+        )
+        assert "reads one, ends at a quote, which then opens a character constant." in source
+        assert "One token of a condition, or the spaces between two, keyed as :data:`_NUMBERS`" in (
+            source
+        )
+        assert "is. A number runs through the letters and digits after its first; a quote" in (
+            source
+        )
+        assert "nothing closes is a punctuator of its own, as is any other character." in source
+        assert "The operators whose parenthesis holds a header name, which runs to its ``>``" in (
+            source
+        )
+        assert 'or its closing ``"`` whatever it holds between.' in source
+        assert "The punctuators that can only start an operand: before one, an operator is" in (
+            source
+        )
+        assert "The operator ``<iso646.h>`` defines each of these words to, which a build" in (
+            source
+        )
+        assert "including it reads in its place - the three assignments among them operators" in (
+            source
+        )
+        assert "no ``#if`` takes." in source
+
+
+def _component_document(definition: dict[str, Any]) -> dict[str, Any]:
+    return {"component": {"name": "C", "interface": [{"scope": "local", "definition": definition}]}}
+
+
+def _measurement(**keys: Any) -> dict[str, Any]:
+    definition: dict[str, Any] = {
+        "name": "V",
+        "kind": "measurement",
+        "datatype": "uint8",
+        "conversion": {},
+        "volatile": False,
+    }
+    definition.update(keys)
+    return definition
+
+
+def _the_schema_accepts(kind: str, document: dict[str, Any]) -> bool:
+    from ddd.cli import schema_text
+
+    validator = jsonschema.Draft202012Validator(json.loads(schema_text(kind)))
+    return validator.is_valid(document)
+
+
+def _the_loader_accepts(kind: str, document: dict[str, Any]) -> bool:
+    from ddd.models import ComponentFile, TypesFile
+
+    model = {"component": ComponentFile, "types": TypesFile}[kind]
+    try:
+        model.model_validate(document)
+    except ValidationError:
+        return False
+    return True
+
+
+class TestTheSchemaIsNotTheLoadersVerdict:
+    """6:M9, 6:M10 and decision 6.1: each page that says how the published schema and the loader
+    stand to each other says it as it is, neither is the stricter throughout, and the loader's
+    residue over the schema is named as deferred, with its keys."""
+
+    @pytest.mark.parametrize(
+        "keys",
+        [
+            {"typename": "T_t"},
+            {"conversion": {"kind": "linear", "factor": 0}},
+        ],
+        ids=["datatype beside typename", "a factor of zero"],
+    )
+    def test_the_schema_accepts_what_the_loader_refuses(self, keys: dict[str, Any]) -> None:
+        document = _component_document(_measurement(**keys))
+        assert _the_schema_accepts("component", document)
+        assert not _the_loader_accepts("component", document)
+
+    @pytest.mark.parametrize("spelling", [0, 1, 0.0, "1", "no", "true"])
+    @pytest.mark.parametrize("where", ["volatile", "export"])
+    def test_the_loader_reads_a_boolean_the_schema_refuses(self, where: str, spelling: Any) -> None:
+        keys = {"volatile": spelling} if where == "volatile" else {"a2l": {"export": spelling}}
+        document = _component_document(_measurement(**keys))
+        assert not _the_schema_accepts("component", document)
+        assert _the_loader_accepts("component", document)
+
+    @pytest.mark.parametrize("spelling", [True, "1", "1.5", "1_000"])
+    @pytest.mark.parametrize("where", ["factor", "offset", "min", "max"])
+    def test_the_loader_reads_a_number_the_schema_refuses(self, where: str, spelling: Any) -> None:
+        if where in ("factor", "offset"):
+            keys = {"conversion": {"kind": "linear", where: spelling}}
+        else:
+            keys = {"limits": {"min": 0, "max": 100000, where: spelling}}
+        document = _component_document(_measurement(**keys))
+        assert not _the_schema_accepts("component", document)
+        assert _the_loader_accepts("component", document)
+
+    @pytest.mark.parametrize("spelling", [True, "1"])
+    def test_the_loader_reads_a_bit_count_the_schema_refuses(self, spelling: Any) -> None:
+        member = {"name": "f", "member": "bits", "datatype": "uint8", "bits": spelling}
+        member["conversion"] = {"kind": "identity"}
+        document = {"types": [{"type": "struct", "name": "S_t", "members": [member]}]}
+        assert not _the_schema_accepts("types", document)
+        assert _the_loader_accepts("types", document)
+
+    def test_a_key_that_is_strict_in_the_loader_is_strict_in_the_schema(self) -> None:
+        document = _component_document(_measurement(dimensions=["4"]))
+        assert not _the_schema_accepts("component", document)
+        assert not _the_loader_accepts("component", document)
+
+    def test_the_pages_say_which_way_each_is_stricter(self) -> None:
+        index = flattened(PAGES["docs/file_formats/index.rst"])
+        for claim in (
+            "The schema and the loader are not the same check, and each is stricter than the "
+            "other somewhere.",
+            "Some rules cannot be expressed as a constraint",
+            "The keys of an ``extensions`` block are held to the spelling of a plugin name by the "
+            "schema as by the loader, as ``propertyNames``",
+            "Some a constraint could state and the schema does not: that exactly one of "
+            "``datatype`` and ``typename`` is stated, that a ``factor`` is not zero.",
+            "The other way round, the loader reads what the schema refuses, for the keys below.",
+            'a boolean ``volatile`` or ``a2l`` ``export`` written as ``0``, ``1``, ``"no"`` or '
+            '``"true"``; a number written as a string or as ``true``, in ``factor``, '
+            "``offset``, ``limits`` ``min`` and ``max``, or in ``bits``, where ``true`` is a "
+            "field of one bit.",
+            "This is known and deferred, as it has been",
+        ):
+            assert claim in index, claim
+        contracts = flattened(PAGES["docs/data_contracts.rst"])
+        assert "never disagree" not in contracts
+        assert (
+            "Derived is not the same as equal: a schema can state a type, a pattern and a "
+            "range, not every rule the models hold, so it accepts a few files the loader "
+            "refuses, and the loader reads a few values the schema refuses"
+        ) in contracts
+
+    def test_the_spec_says_it_and_names_the_deferred_keys(self) -> None:
+        spec = flattened(SPEC)
+        for claim in (
+            "The schema is not the loader's verdict, and neither is the stricter throughout: "
+            "it does not state every rule the models hold",
+            "a declaration stating both `datatype` and `typename`, a `factor` of zero",
+            "it publishes the keys of an `extensions` block as `propertyNames`, as the loader "
+            "holds them",
+            "the loader reads a few values the schema refuses, and that is deferred: `volatile` "
+            'and `a2l.export` as `0`, `1`, `0.0`, `"1"`, `"no"` or `"true"`, a `factor`, '
+            "an `offset` or a limit's `min` or `max` as `true` or a string, and `bits` as "
+            '`true` or `"1"`.',
+        ):
+            assert claim in spec, claim
+
+    def test_the_generator_says_it_and_no_longer_says_they_cannot_disagree(self) -> None:
+        from ddd.models import schema as schema_module
+
+        source = flattened(inspect.getdoc(schema_module.PublishedSchema) or "")
+        assert "cannot disagree" not in source
+        assert (
+            "The schema is the looser where it states no rule the models hold, such as the "
+            "exactly one of ``datatype`` and ``typename``, and the loader is the looser where "
+            "it still reads a boolean or a number the schema refuses"
+        ) in source
+
+
+class TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt:
+    """6:M9: ``patternProperties`` alone lets a key it does not match through, so a block named
+    ``Bad-Name`` validated in an editor and was ``schema`` to the loader."""
+
+    @staticmethod
+    def blocks(node: Any) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        if isinstance(node, dict):
+            extensions = node.get("properties", {}).get("extensions")
+            if isinstance(extensions, dict):
+                found.append(extensions)
+            for value in node.values():
+                found.extend(TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt.blocks(value))
+        elif isinstance(node, list):
+            for value in node:
+                found.extend(TestAnExtensionsKeyIsRefusedWhereTheEditorShowsIt.blocks(value))
+        return found
+
+    @pytest.mark.parametrize("kind", ["project", "component"])
+    def test_every_block_publishes_its_keys_as_property_names(self, kind: str) -> None:
+        from ddd.cli import schema_text
+        from ddd.names import PLUGIN_NAME_PATTERN
+
+        blocks = self.blocks(json.loads(schema_text(kind)))
+        assert blocks
+        for block in blocks:
+            assert block["propertyNames"] == {"pattern": PLUGIN_NAME_PATTERN}
+            assert PLUGIN_NAME_PATTERN in block["patternProperties"]
+
+    def test_the_shipped_schemas_say_so_too(self) -> None:
+        for kind in ("project", "component"):
+            shipped = json.loads((ROOT / "schemas" / f"ddd_{kind}.schema.json").read_text("utf-8"))
+            assert all("propertyNames" in block for block in self.blocks(shipped))
+
+    def test_a_block_named_badly_is_refused_by_the_schema_as_by_the_loader(self) -> None:
+        bad = _component_document(_measurement(extensions={"Bad-Name": {}}))
+        good = _component_document(_measurement(extensions={"layout": {}}))
+        assert not _the_schema_accepts("component", bad)
+        assert not _the_loader_accepts("component", bad)
+        assert _the_schema_accepts("component", good)
+        assert _the_loader_accepts("component", good)
+        project = {"project": {"name": "P", "extensions": {"Bad-Name": {}}}}
+        assert not _the_schema_accepts("project", project)
+        from ddd.models import ProjectFile
+
+        with pytest.raises(ValidationError):
+            ProjectFile.model_validate(project)
+
+
+class TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile:
+    """6:M8: the description of a scalar or an external type reaches no generated file, and is
+    published as documentation for the reader of the file, not as offered to the c templates."""
+
+    MARKERS: ClassVar[dict[str, str]] = {
+        "scalar": "SCALARTYPEDESC",
+        "external": "EXTERNALTYPEDESC",
+        "struct": "STRUCTTYPEDESC",
+    }
+
+    def test_no_file_generate_all_writes_carries_it_and_a_structure_s_is_carried(
+        self, tmp_path: Path
+    ) -> None:
+        types = [
+            {
+                "type": "scalar",
+                "name": "Speed_t",
+                "description": self.MARKERS["scalar"],
+                "datatype": "uint16",
+                "conversion": {"kind": "identity"},
+            },
+            {
+                "type": "external",
+                "name": "Driver_t",
+                "description": self.MARKERS["external"],
+                "header": "driver.h",
+            },
+            {
+                "type": "struct",
+                "name": "Sample_t",
+                "description": self.MARKERS["struct"],
+                "members": [
+                    {"name": "speed", "member": "value", "typename": "Speed_t"},
+                    {"name": "driver", "member": "value", "typename": "Driver_t"},
+                ],
+            },
+        ]
+        definitions = [
+            {"name": "Rpm", "kind": "measurement", "typename": "Speed_t", "volatile": True},
+            {"name": "Latest", "kind": "measurement", "typename": "Sample_t", "volatile": True},
+        ]
+        (tmp_path / "types.ddd.json").write_text(json.dumps({"types": types}), encoding="utf-8")
+        interface = [{"scope": "local", "definition": d} for d in definitions]
+        (tmp_path / "a.ddd.json").write_text(
+            json.dumps({"component": {"name": "A", "interface": interface}}), encoding="utf-8"
+        )
+        (tmp_path / "p.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "includes": ["types.ddd.json", "a.ddd.json"]}}),
+            encoding="utf-8",
+        )
+        templates = example_template_directory()
+        assert templates is not None
+        output = tmp_path / "gen"
+        arguments = ["generate", "all", str(tmp_path / "p.ddd.json"), "-o", str(output)]
+        arguments += ["-t", str(templates), "--dictionary", str(output / "P.dictionary.json")]
+        assert main(arguments) == EXIT_OK
+        written = {path: path.read_text(encoding="utf-8") for path in output.rglob("*.*")}
+        assert any(path.name == "P.dictionary.json" for path in written)
+        carried = {
+            marker
+            for text in written.values()
+            for marker in self.MARKERS.values()
+            if marker in text
+        }
+        assert carried == {self.MARKERS["struct"]}
+
+    def test_the_models_and_both_schemas_say_so(self) -> None:
+        from ddd.cli import schema_text
+        from ddd.models import ExternalType
+
+        said = (
+            "Free text describing what the type is: documentation for the reader of this file."
+            "\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, "
+            "because a scalar or external type has no typedef."
+        )
+        for model in (ScalarType, ExternalType):
+            assert flattened(model.model_fields["description"].description or "") == flattened(said)
+        for kind in ("types", "component"):
+            descriptions = {
+                flattened(node["description"])
+                for node in self.nodes(json.loads(schema_text(kind)))
+                if isinstance(node.get("description"), str)
+                and node["description"].startswith("Free text describing what the type is")
+            }
+            assert descriptions == {flattened(said)}
+        shipped = (ROOT / "schemas" / "ddd_types.schema.json").read_text(encoding="utf-8")
+        assert "describing what the type is, offered to the c templates" not in shipped
+
+    @staticmethod
+    def nodes(node: Any) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        if isinstance(node, dict):
+            found.append(node)
+            for value in node.values():
+                found.extend(
+                    TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile.nodes(value)
+                )
+        elif isinstance(node, list):
+            for value in node:
+                found.extend(
+                    TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile.nodes(value)
+                )
+        return found
+
+    def test_the_types_page_says_so(self) -> None:
+        assert (
+            "Free text saying what the type *is*: documentation for the reader of this file. The "
+            "editor's hover shows it, and no generated file carries it, a scalar type having no "
+            "typedef."
+        ) in flattened(PAGES["docs/file_formats/types.rst"])
+
+
+class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
+    """6:M12: the byte order mark Windows PowerShell 5.1's ``>`` puts in front of a file is
+    UTF-16's, and the file is not utf-8: it is refused, where the pages said a mark that
+    PowerShell redirection put there was accepted."""
+
+    def test_a_utf_8_mark_is_read_and_a_utf_16_file_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        text = json.dumps({"project": {"name": "P"}})
+        (tmp_path / "bom.ddd.json").write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
+        (tmp_path / "redirected.ddd.json").write_bytes(b"\xff\xfe" + text.encode("utf-16-le"))
+        assert main(["check", str(tmp_path / "bom.ddd.json")]) == EXIT_OK
+        capsys.readouterr()
+        assert main(["check", str(tmp_path / "redirected.ddd.json")]) == 1
+        said = capsys.readouterr().err
+        assert "is not valid utf-8" in said
+        assert "DDD description files are utf-8" in said
+
+    def test_the_pages_the_spec_and_the_loader_say_so(self) -> None:
+        index = flattened(PAGES["docs/file_formats/index.rst"])
+        assert (
+            "A UTF-8 byte order mark in front of the file is accepted, on the other hand, since "
+            "it is what several Windows editors put there and the file is otherwise perfectly "
+            "good json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, "
+            "and the file is no utf-8 at all: it is refused, naming the file, and a command that "
+            "writes a file, such as ``ddd dump``, writes it with ``-o`` instead."
+        ) in index
+        assert "and PowerShell redirection put there" not in index
+        dictionary = flattened(PAGES["docs/data_dictionary.rst"])
+        for claim in (
+            "The redirection is the bash spelling. In Windows PowerShell 5.1 a ``>`` re-encodes "
+            "what it writes as UTF-16 with a byte order mark, which no description file may be: "
+            "``ddd compare`` refuses the file, naming it, and a script writes it with ``-o`` "
+            "instead",
+            "a redirection leaves the bytes to the shell, which is UTF-16 in Windows PowerShell "
+            "5.1, and empties the file before the tool has even started.",
+        ):
+            assert claim in dictionary, claim
+        assert (
+            "A file Windows PowerShell 5.1's `>` wrote is UTF-16, with its own mark, and is "
+            "refused as any file that is not UTF-8 text is; `ddd dump -o FILE` writes the file "
+            "itself, as UTF-8."
+        ) in flattened(SPEC)
+        read = flattened(inspect.getdoc(loading_module._text_of) or "")
+        assert "PowerShell redirection put in front of a file" not in read
+        assert (
+            "Windows PowerShell 5.1's redirection puts UTF-16's mark there and writes UTF-16, "
+            "which is no utf-8: it is refused, as any file that is not utf-8 is."
+        ) in read
+
+
+class TestABuildRecordSFormatIsAWholeNumberOfAtLeastOne:
+    """6:M13: the last of its sentences, a record's ``format``, declined where it is no format."""
+
+    def test_the_spec_and_the_page_say_what_is_declined(self) -> None:
+        assert (
+            "Its `format` key is what a reader checks instead: a whole number of at least 1, so "
+            'that `0`, `-1`, `"1"` and `true` are no format, and a record it does not '
+            "understand, those included, is one it declines rather than misreads."
+        ) in flattened(SPEC)
+        assert (
+            "The ``format`` of a record is a whole number of at least 1: a record stating ``0``, "
+            '``-1``, ``"1"`` or ``true`` there is declined, skipped as any record this version '
+            "cannot validate is, and not read as a record of format 1. The CMake module writes "
+            "none of them."
+        ) in flattened(PAGES["docs/build_integration.rst"])
+
+    def test_the_model_says_it(self) -> None:
+        from ddd.build_info import BuildInfo
+
+        said = flattened(BuildInfo.model_fields["format"].description or "")
+        assert (
+            'A whole number of at least 1, as the dictionary\'s is: ``0``, ``-1``, ``"1"`` and '
+            "``true`` are no format, and a record stating one is declined rather than read as a "
+            "record of format 1."
+        ) in said
+
+
+class TestTheSmallSentencesThatHadDrifted:
+    """6:M13: the format pattern as the message says it, the seven kinds of the diagram, the
+    raster pattern, the nesting a chain of structures reports, the dictionary's conversion and
+    member storage, an empty vocabulary file, and a transcript's ``info[missing-id]``."""
+
+    def test_the_pages_quote_the_patterns_the_models_hold(self) -> None:
+        contracts = PAGES["docs/data_contracts.rst"]
+        assert f"``{common_module.A2L_FORMAT_PATTERN}``" in contracts
+        assert f"``{common_module.RASTER_NAME_PATTERN}``" in contracts
+        assert (
+            common_module.A2L_FORMAT_PATTERN in PAGES["docs/file_formats/variable_definition.rst"]
+        )
+        assert r"^%\d*\.\d+$" not in "".join(PAGES.values())
+        assert r"``^\S+$``" not in contracts
+
+    def test_the_diagram_draws_every_kind_of_description_file(self) -> None:
+        contracts = PAGES["docs/data_contracts.rst"]
+        diagram = contracts[contracts.index(".. uml::") : contracts.index("The data dictionary on")]
+        for model in (
+            "ProjectFile",
+            "ComponentFile",
+            "TypesFile",
+            "UnitsFile",
+            "SectionsFile",
+            "ConstantsFile",
+            "RastersFile",
+        ):
+            assert f'rectangle "{model}\\n(*.ddd.json)"' in diagram, model
+        assert len(FILE_KINDS) == 7
+        assert diagram.count("--> loader") == 7
+
+    @staticmethod
+    def chain(directory: Path, *, nesting: str) -> str:
+        """Sixty five structures: each nesting the one declared before it, or the one after."""
+        types = []
+        for number in range(1, 66):
+            inner = number - 1 if nesting == "previous" else number + 1
+            member: dict[str, Any] = {"name": "m", "member": "value"}
+            if 1 <= inner <= 65:
+                member["typename"] = f"T{inner}_t"
+            else:
+                member |= {"datatype": "uint8", "conversion": {"kind": "identity"}}
+            types.append({"type": "struct", "name": f"T{number}_t", "members": [member]})
+        (directory / "types.ddd.json").write_text(json.dumps({"types": types}), encoding="utf-8")
+        (directory / "project.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "includes": ["types.ddd.json"]}}), encoding="utf-8"
+        )
+        return str(directory / "project.ddd.json")
+
+    def test_a_chain_reports_the_last_structure_where_each_nests_the_one_before(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", self.chain(tmp_path, nesting="previous")]) == 1
+        said = capsys.readouterr().err
+        assert "types[64]: error[schema]: structure 'T65_t' nests 65 levels deep" in said
+        page = flattened(PAGES["docs/file_formats/types.rst"])
+        assert "each nesting the one before it: T65_t holds T64_t" in page
+        assert "each nesting the next" not in page
+
+    def test_each_nesting_the_next_is_reported_at_the_first_which_is_what_the_page_does_not_show(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", self.chain(tmp_path, nesting="next")]) == 1
+        assert "types[0]: error[schema]: structure 'T1_t' nests 65 levels deep" in (
+            capsys.readouterr().err
+        )
+
+    def test_the_dictionary_says_what_a_conversion_and_a_member_s_storage_are(self) -> None:
+        from ddd.cli import schema_text
+
+        dictionary = json.loads(schema_text("dictionary"))
+        said = {
+            flattened(node["description"])
+            for node in TestADescriptionOfAScalarOrExternalTypeIsForTheReaderOfTheFile.nodes(
+                dictionary
+            )
+            if isinstance(node.get("description"), str)
+        }
+        assert not any("or the identity when none was given" in text for text in said)
+        assert (
+            "Always present: the conversion the declaration states, as a base ``datatype`` needs "
+            "one."
+        ) in said
+        assert (
+            "Always present: the conversion the member states, or the one of the scalar type it "
+            "names."
+        ) in said
+        assert not any(text.endswith("``null`` when it names a declared type.") for text in said)
+        assert any(
+            text.startswith(
+                "Storage of the member: a base one it states, or the one of the "
+                "scalar type it names."
+            )
+            and "``null`` when it names a structure or an external type." in text
+            for text in said
+        )
+
+    @pytest.mark.parametrize(
+        ("kind", "page"),
+        [
+            ("sections", "sections"),
+            ("types", "types"),
+            ("constants", "constants"),
+            ("rasters", "rasters"),
+            ("units", "units"),
+        ],
+    )
+    def test_a_file_declaring_nothing_loads_and_its_page_says_so(
+        self, kind: str, page: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tmp_path / "empty.ddd.json").write_text(json.dumps({kind: []}), encoding="utf-8")
+        (tmp_path / "p.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "includes": ["empty.ddd.json"]}}), encoding="utf-8"
+        )
+        assert main(["check", str(tmp_path / "p.ddd.json")]) == EXIT_OK
+        assert "empty.ddd.json#" + kind + ": info[empty-vocabulary]" in capsys.readouterr().err
+        said = flattened(PAGES[f"docs/file_formats/{page}.rst"])
+        assert "loads, reported as ``empty-vocabulary``" in said
+
+    TRANSCRIPTS: ClassVar[dict[str, list[str]]] = {
+        "docs/faq.rst": ["1 error, 2 infos", "1 error, 2 infos", "3 errors, 3 infos"],
+        "docs/file_formats/component.rst": [
+            "1 error, 1 info",
+            "1 error, 2 infos",
+            "1 warning, 1 info",
+        ],
+        "docs/file_formats/constants.rst": ["1 error, 1 info", "1 error, 1 info"],
+        "docs/file_formats/conversions.rst": ["1 error, 1 warning, 2 infos", "1 error, 2 infos"],
+        "docs/file_formats/project.rst": ["1 info", "2 infos"],
+        "docs/file_formats/sections.rst": [
+            "1 error, 3 infos",
+            "1 error, 3 infos",
+            "1 error, 3 infos",
+            "1 warning, 3 infos",
+        ],
+        "docs/file_formats/types.rst": [
+            "1 error, 1 info",
+            "1 error, 1 info",
+            "2 errors, 1 info",
+            "2 errors, 2 infos",
+        ],
+        "docs/file_formats/units.rst": ["1 error, 1 info"],
+        "docs/file_formats/variable_definition.rst": [
+            "1 error, 2 infos",
+            "1 error, 3 infos",
+            "1 warning, 2 infos",
+            "2 errors, 1 warning, 3 infos",
+            "2 errors, 2 infos",
+            "2 errors, 3 infos",
+            "2 errors, 3 infos",
+        ],
+    }
+    """The summary line of each transcript a page shows of a project nobody ships, which holds a
+    producing declaration with no ``id``: each is one run against a scratch project, and prints
+    ``info[missing-id]`` for it."""
+
+    @staticmethod
+    def blocks_with_a_missing_id(text: str) -> list[list[str]]:
+        lines = text.split("\n")
+        found = []
+        for number, line in enumerate(lines):
+            if not line.lstrip().startswith("$ ddd check"):
+                continue
+            block = []
+            for following in lines[number + 1 :]:
+                if not following.strip() or following.lstrip().startswith("$ "):
+                    break
+                block.append(following.strip())
+            if any("info[missing-id]" in shown for shown in block):
+                found.append(block)
+        return found
+
+    def test_each_transcript_of_an_unshipped_project_shows_the_info_it_gets(self) -> None:
+        for page, summaries in self.TRANSCRIPTS.items():
+            blocks = self.blocks_with_a_missing_id(PAGES[page])
+            assert sorted(block[-1] for block in blocks) == sorted(summaries), page
+            for block in blocks:
+                counted = {
+                    word: sum(f": {word}[" in shown for shown in block)
+                    for word in ("error", "warning", "info")
+                }
+                parts = [f"{n} {word}{'' if n == 1 else 's'}" for word, n in counted.items() if n]
+                assert block[-1] == ", ".join(parts), (page, block)
+
+    def test_the_faq_says_the_device_it_describes_has_producers_that_carry_an_id(self) -> None:
+        """The described project is no one's to copy, so its clean transcripts say why they are."""
+        faq = PAGES["docs/faq.rst"]
+        note = (
+            "The ``device.ddd.json`` of these transcripts is a project whose producers carry an "
+            "``id``, so no ``missing-id`` info is shown."
+        )
+        assert flattened(faq).count(note) == 3
+        described = [
+            line for line in faq.splitlines() if line.lstrip().startswith("$ ddd check device.")
+        ]
+        assert len(described) == 4
+        assert "info[missing-id]" not in "".join(
+            block for block in re.split(r"\n\n", faq) if "$ ddd check device." in block
+        )
+
+    def test_a_project_holding_one_producing_declaration_with_no_id_says_so(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        definition = _measurement(name="Shared")
+        interface = [{"scope": "local", "definition": definition}]
+        (tmp_path / "common.ddd.json").write_text(
+            json.dumps({"component": {"name": "Common", "interface": interface}}), encoding="utf-8"
+        )
+        (tmp_path / "top.ddd.json").write_text(
+            json.dumps({"project": {"name": "Top", "includes": ["common.ddd.json"]}}),
+            encoding="utf-8",
+        )
+        assert main(["check", str(tmp_path / "top.ddd.json")]) == EXIT_OK
+        said = capsys.readouterr().err.splitlines()
+        assert said[-1] == "1 info"
+        assert "ok:" not in "".join(said)
+
+
+class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
+    """7:M3: ``point-counts-mismatch`` compares only a table and an axis that each have a producer
+    in the run, so a component read alone is not told that a producer it was not shown disagrees
+    with it. The claim is ``test_point_counts.py``'s, both ways round."""
+
+    def test_spec_4_says_it_is_none_of_the_checks_held_back(self) -> None:
+        assert (
+            "`point-counts-mismatch` is not one of them: it compares only a table and an axis "
+            "that each have a producer in the run, so what a run was not shown has no say in it."
+        ) in flattened(SPEC)
+
+    def test_spec_4_says_it_in_the_checks_entry(self) -> None:
+        entry = flattened(SPEC.split("- `point-counts-mismatch`:")[1].split("\n- `")[0])
+        assert (
+            "Only a table and an axis that each have a producer in the run are compared: one that "
+            "has none, such as an axis or a curve a component read alone reads from another, "
+            "resolves to the default because nothing in the run states another, not because "
+            "anybody chose it."
+        ) in entry
+
+    def test_the_check_reference_says_it(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``point-counts-mismatch``")[1].split("\n   * - ")[0]
+        assert (
+            "Only a table and an axis that each have a producer in the run are compared, so a "
+            "component checked alone is not told that a producer it was not shown disagrees with "
+            "it: what it reads from another component resolves to the default because nothing in "
+            "the run states another."
+        ) in flattened(row)
+
+    def test_the_data_dictionary_page_says_it(self) -> None:
+        assert (
+            "``point-counts-mismatch`` warns when a curve or a map resolves to one convention and "
+            "one of its axes to the other, where the run holds a producer of both."
+        ) in flattened(PAGES["docs/data_dictionary.rst"])
+
+    def test_the_check_says_it(self) -> None:
+        assert (
+            "Only a table and an axis that both have a producer in this run are compared. One "
+            "that has none resolves to the default because nothing in the run states another, "
+            "not because anybody chose it: a component read alone, reading an axis or a curve "
+            "another component produces, would otherwise be told that the producer it was not "
+            "shown disagrees with it."
+        ) in flattened(_Analysis._check_point_counts.__doc__ or "")
+
+
+class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
+    """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
+    read alone, so a declaration one of them drops is ``incomplete-project``. The claim is
+    ``test_cli.py``'s ``TestStandalone``, both roots over one component."""
+
+    def test_spec_4_says_it(self) -> None:
+        after = SPEC.split("`incomplete-project` is not one of them")[1]
+        paragraph = flattened(after.split("\n\n")[0])
+        for claim in (
+            "a run that holds them back for a component read alone weighs the cause instead",
+            "A project root under `--standalone` keeps the nine held back and is no component "
+            "read alone: it was handed every file it lists, so a declaration one of the nine "
+            "drops there is `incomplete-project`.",
+        ):
+            assert claim in paragraph, claim
+
+    def test_spec_7_says_it(self) -> None:
+        assert (
+            "Given a project root, `--standalone` holds the same checks back project-wide, which "
+            "is rarely wanted, and a declaration one of them drops is `incomplete-project` all "
+            "the same, the run having been handed every file the project lists "
+            "([section 4](#4-consistency-checks))."
+        ) in flattened(SPEC)
+
+    def test_the_check_reference_says_it(self) -> None:
+        page = flattened(CONSISTENCY_CHECKS)
+        for claim in (
+            "Of a component checked alone, a declaration one of the nine drops is left out of the "
+            "dictionary in silence as well,",
+            "Given a project root, the flag holds the nine back all the same and keeps that trace "
+            "for them: the run was handed every file the project lists, so what no file declares "
+            "is missing from the project. The trace stays as well for the other cause it has,",
+        ):
+            assert claim in page, claim
+
+    def test_the_analysis_says_it(self) -> None:
+        assert (
+            "A project root read under the same floor is no component read alone: "
+            "``--standalone`` holds the checks back for the whole project, and the run was handed "
+            "every file the project lists, so what a declaration names and no file declares is "
+            "missing from the project rather than from the run. A declaration dropped for it is "
+            "an omission there, and is said."
+        ) in flattened(_Analysis._silenced_by_construction.__doc__ or "")
+
+    def test_the_policy_says_it(self) -> None:
+        said = flattened(inspect.getsource(SeverityPolicy))
+        for claim in (
+            "Whether this run reads under the floor of ``--standalone``, which holds back the "
+            "checks that need every component (:meth:`resolve`).",
+            "Only a run handed one component is that reason: a project root read under the floor "
+            "was handed every file it lists, and the analysis tells the two apart by the root it "
+            "reads.",
+        ):
+            assert claim in said, claim
+        assert "Whether this run was handed one component rather than" not in said
+
+    def test_the_registry_says_it_beside_incomplete_project(self) -> None:
+        """The comment above the check's entry, its markers read away."""
+        source = Path(inspect.getsourcefile(SeverityPolicy) or "").read_text(encoding="utf-8")
+        said = flattened(re.sub(r"^\s*# ?", "", source, flags=re.MULTILINE))
+        assert (
+            "What is left is a declaration a caller's own ``-W`` took out of the dictionary, which "
+            "is as true of a component read alone as of a whole project, and one those checks drop "
+            "from a project root under ``--standalone``, a run handed every file the project "
+            "lists."
+        ) in said
+
+
+SCALAR = {"type": "scalar", "datatype": "uint16", "conversion": {"kind": "identity"}}
+"""A scalar type's entry but its name, for the duplicates the pages describe."""
+
+DUPLICATE_TRANSCRIPTS = {
+    "docs/file_formats/types.rst": (
+        "project.ddd.json",
+        {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["types.ddd.json"]}},
+            "types.ddd.json": {"types": [{**SCALAR, "name": "Temperature_t"}]},
+            "shared.ddd.json": {"types": [{**SCALAR, "name": "Temperature_t"}]},
+        },
+    ),
+    "docs/file_formats/component.rst": (
+        "project.ddd.json",
+        {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["shared.ddd.json"]}},
+            "shared.ddd.json": {"types": [{**SCALAR, "name": "Torque_t"}]},
+            "pump.ddd.json": {
+                "component": {
+                    "name": "Pump",
+                    "interface": [],
+                    "types": [{**SCALAR, "name": "Torque_t"}],
+                }
+            },
+        },
+    ),
+    "docs/file_formats/project.rst": (
+        "project.ddd.json",
+        {
+            "project.ddd.json": {"project": {"name": "P", "includes": ["second.ddd.json"]}},
+            "first.ddd.json": {"component": {"name": "Sensing", "interface": []}},
+            "second.ddd.json": {
+                "component": {
+                    "name": "Sensing",
+                    "interface": [{"scope": "output", "definition": _measurement(name="Speed")}],
+                }
+            },
+        },
+    ),
+    "docs/file_formats/constants.rst": (
+        "p.ddd.json",
+        {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["two.ddd.json"]}},
+            "one.ddd.json": {"constants": [{"name": "PRESSURE_CELLS", "value": 8}]},
+            "two.ddd.json": {"constants": [{"name": "PRESSURE_CELLS", "value": 8}]},
+        },
+    ),
+    "docs/file_formats/units.rst": (
+        "p.ddd.json",
+        {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["two.ddd.json"]}},
+            "one.ddd.json": {"units": ["Nm"]},
+            "two.ddd.json": {"units": ["Nm"]},
+        },
+    ),
+}
+"""Each page's duplicate, as its transcript describes the files, the project listing the file
+dropped first: the second file it lists, the one kept, is added by the test."""
+
+
+class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
+    """7:M5 and decision 7.3: of a name declared twice, the declaration kept is the one whose
+    file's path sorts first by code point, the earlier of two in one file; the one dropped is the
+    finding, with a note at the one kept and one naming what went, and relaxed to ``ignore`` each
+    declaration dropped is ``incomplete-project``. The claims are ``test_loading.py``'s
+    ``TestARelaxedDuplicateKeepsTheSameDeclarationInEitherOrder``, in both include orders."""
+
+    @pytest.mark.parametrize("page", sorted(DUPLICATE_TRANSCRIPTS))
+    def test_each_pages_transcript_is_what_the_tool_prints(
+        self,
+        page: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Run with the file dropped read first, the other order than the one a reader assumes,
+        so that the note at the declaration kept is the rule's and not the walk's."""
+        root, files = DUPLICATE_TRANSCRIPTS[page]
+        listed = files[root]["project"]["includes"]
+        kept = next(name for name in files if name not in (root, *listed))
+        written = {**files, root: {"project": {"name": "P", "includes": [*listed, kept]}}}
+        for name, document in written.items():
+            (tmp_path / name).write_text(json.dumps(document), encoding="utf-8")
+        monkeypatch.chdir(tmp_path)
+        assert main(["check", root]) == 1
+        printed = capsys.readouterr().err.splitlines()
+        assert "\n".join(f"   {line}" for line in printed) in PAGES[page]
+
+    def test_spec_3_says_it_of_each_vocabulary(self) -> None:
+        said = flattened(SPEC)
+        for noun, start in (
+            ("section", "A section is declared exactly once: every declaration but the one kept"),
+            ("unit", "A unit is declared exactly once: every declaration but the one kept"),
+            (
+                "constant",
+                "A constant is declared exactly once: every declaration of its name but the one "
+                "kept",
+            ),
+        ):
+            assert (
+                f"{start} ([section 4](#4-consistency-checks)), whether it appears in the same "
+                f"file or in another, is `duplicate-{noun}`, with a note at the one kept."
+            ) in said, noun
+
+    def test_spec_4_says_it(self) -> None:
+        said = flattened(SPEC)
+        for claim in (
+            "A name the files declare more than once - a component by two files, or a type, a "
+            "unit, a section, a constant or a raster by two entries - is `duplicate-component`, "
+            "`duplicate-type`, `duplicate-unit`, `duplicate-section`, `duplicate-constant` or "
+            "`duplicate-raster`, reported by the first stage, and whatever its severity, one "
+            "declaration of the name is kept: the one in the file whose resolved path sorts first "
+            "by code point, and of two in one file the one written first, so that the order the "
+            "includes are read in decides nothing.",
+            "Each other declaration is dropped and is the finding, with a note at the one kept and "
+            "a note naming what was dropped, for a component everything its file declares.",
+            "Relaxed to `ignore`, each declaration dropped is `incomplete-project` instead: an "
+            "entry of a vocabulary, and each declaration, type and constant of a component.",
+            "A declaration the loader drops as the duplicate of another is one too, said where it "
+            "is written: an entry of a vocabulary, which the message says is dropped for the one "
+            "kept, and each declaration, type and constant of a component dropped.",
+            "Of those, the message says that one the component kept declares too is dropped for "
+            "that one, which the dictionary carries, that a declaration the component kept lacks "
+            "is not in the data dictionary, and that a type or a constant it lacks goes with its "
+            "component.",
+        ):
+            assert claim in said, claim
+
+    def test_the_check_reference_says_it(self) -> None:
+        said = flattened(CONSISTENCY_CHECKS)
+        for claim in (
+            "of a component, a type or a unit declared twice, the declaration whose file's path "
+            "sorts first by code point stands, the earlier of two in one file, whichever is read "
+            "first, and the other is read and dropped, the finding naming what went;",
+            "so the declaration whose file's path sorts later by code point is refused rather than "
+            "allowed to win, whichever is read first.",
+            "A declaration dropped as the duplicate of another, its ``duplicate-*`` relaxed to "
+            "``ignore``, is one as well: an entry of a vocabulary dropped for the one kept, and "
+            "each declaration, type and constant of a component dropped.",
+            "Only a declaration the component kept lacks is said to be missing from the "
+            "dictionary; one it declares too is said to be dropped for that one.",
+        ):
+            assert claim in said, claim
+        assert "the first one standing" not in said
+
+    def test_the_file_format_pages_say_it(self) -> None:
+        for page, claim in (
+            (
+                "docs/file_formats/types.rst",
+                "so the declaration whose file's path sorts later by code point is refused rather "
+                "than allowed to win, whichever is read first.",
+            ),
+            (
+                "docs/file_formats/component.rst",
+                "A name declared twice is refused wherever each declaration lives, embedded or "
+                "standalone: the one whose file's path sorts first by code point is kept, "
+                "whichever is read first, and the other is the finding, with a note at the one "
+                "kept:",
+            ),
+            (
+                "docs/file_formats/project.rst",
+                "Of ``first.ddd.json`` and ``second.ddd.json``, each declaring a component "
+                "``Sensing``, the one whose path sorts first by code point is kept, whichever is "
+                "read first, and the finding names what the other declared, here one measurement:",
+            ),
+        ):
+            assert claim in flattened(PAGES[page]), page
+
+    LOADER = flattened(
+        re.sub(
+            r"^\s*# ?",
+            "",
+            Path(loading_module.__file__ or "").read_text(encoding="utf-8"),
+            flags=re.MULTILINE,
+        )
+    )
+    """The loader's source, its comments read as prose: the marker of each of their lines gone."""
+    TYPES_MODEL = flattened(
+        (Path(loading_module.__file__ or "").parent / "models" / "types.py").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_the_settlement_says_what_it_keeps_and_when(self) -> None:
+        loader = loading_module._Loader
+        settle = self.said(loader._settle.__doc__)
+        for claim in (
+            "Keep one declaration of each name declared more than once, and report every other.",
+            "Once the tree is read rather than as each file is, so that the one kept is a property "
+            "of the files and not of the order the includes are read in: of the declarations of a "
+            "name, it is the one in the file whose resolved path sorts first by code point, and of "
+            "two in one file the one written first (:func:`_written_order`).",
+            "Each other is dropped, whatever its ``duplicate-<noun>`` is reported as "
+            "(:meth:`_drop`).",
+            "The components go first: one dropped takes the types and constants it declares with "
+            "it, and only those of the components kept join the vocabularies "
+            "(:meth:`_register_embedded`).",
+        ):
+            assert claim in settle, claim
+        kept = self.said(loader._kept.__doc__)
+        for claim in (
+            "The declaration kept of each name, by name, each other dropped (:meth:`_drop`).",
+            "``held`` names what a declaration's file holds that goes with it, a component's "
+            "declarations; an entry of a vocabulary holds nothing more.",
+            "The names are weighed in sorted order, so that the findings are filed alike whichever "
+            "order the files were read in.",
+        ):
+            assert claim in kept, claim
+        drop = self.said(loader._drop.__doc__)
+        for claim in (
+            "Report a declaration dropped for the one kept of its name, and what went with it.",
+            "At the declaration dropped, with a note at the one kept and a note naming what goes: "
+            "the declaration itself, and with a component everything its file declares (the "
+            "first of ``held``, the second being what the component kept declares).",
+            "Relaxed to ``ignore``, that finding is not seen, so what it would have named is "
+            "``incomplete-project`` instead, as a declaration the analysis drops for a cause "
+            "relaxed to ``ignore`` is: the entry itself, or each declaration the component's file "
+            "holds, each worded by what holds of it (:func:`_traced`) and noted at what the "
+            "component kept declares of its name, else at the component kept.",
+        ):
+            assert claim in drop, claim
+
+    def test_what_the_loader_gathers_says_what_it_is_for(self) -> None:
+        for claim in (
+            "Every component read, in the order read; once the tree is read, the ones kept "
+            "(:meth:`_settle`).",
+            "Every entry each vocabulary is declared with, in the order read, a name declared "
+            "twice among them twice: once the tree is read, :meth:`_settle` keeps one of each "
+            "name in the registries below.",
+            "``units`` keeps one declaration of a spelling, the one the duplicate rule keeps, "
+            "which is all the check against the vocabulary needs;",
+        ):
+            assert claim in self.LOADER, claim
+        embedded = self.said(loading_module._Loader._register_embedded.__doc__)
+        for claim in (
+            "Declare the types and constants a component kept declares inline.",
+            "Beside the entries of the vocabulary files, so that a name declared twice is weighed "
+            "by the one duplicate rule wherever each declaration lives - embedded against "
+            "embedded, embedded against a vocabulary file, either way round (:meth:`_settle`).",
+        ):
+            assert claim in embedded, claim
+        vocabulary = self.said(loading_module._Loader._load_vocabulary.__doc__)
+        for claim in (
+            "Read one vocabulary file and add each entry it declares to ``declared``.",
+            "The one shape behind the vocabulary loaders below: validate the file and wrap every "
+            "entry together with where it was declared.",
+            "A name two entries declare is weighed once the tree is read (:meth:`_settle`), so "
+            "that which of them stands does not depend on the order the files are read in.",
+        ):
+            assert claim in vocabulary, claim
+
+    def test_each_vocabulary_loader_says_which_declaration_stands(self) -> None:
+        loader = loading_module._Loader
+        for method, claims in (
+            (
+                loader._load_types,
+                (
+                    "Read a type description and declare what it holds.",
+                    "A type is declared under its name, and of two files declaring ``Engine_t`` "
+                    "the one whose path sorts first keeps it, the other refused rather than "
+                    "quietly winning or losing: which of two layouts the generated c gets is not "
+                    "something an include order should decide.",
+                ),
+            ),
+            (
+                loader._load_units,
+                (
+                    "Read a unit vocabulary and declare what it holds.",
+                    "A unit is declared under its spelling, and a second declaration of ``Nm`` is "
+                    "refused rather than merged:",
+                    "Each entry is kept among :attr:`Workspace.unit_entries`, the one refused too, "
+                    "since a rename rewrites it, and the file among :attr:`Workspace.units_files`, "
+                    "whatever it declares.",
+                ),
+            ),
+            (
+                loader._load_sections,
+                (
+                    "Read a section description and declare what it holds.",
+                    "A section is declared under its name, and a second declaration of ``.calib`` "
+                    "is refused rather than merged:",
+                ),
+            ),
+            (
+                loader._load_rasters,
+                (
+                    "Read a raster description and declare what it holds.",
+                    "A raster is declared under its name, and a second declaration of ``10ms`` is "
+                    "refused rather than merged, because the two would carry different event "
+                    "numbers; the one kept is the one whose file's path sorts first, never the one "
+                    "that loaded first.",
+                ),
+            ),
+            (
+                loader._load_constants,
+                (
+                    "Read a constant vocabulary and declare what it holds.",
+                    "A constant is declared under its name, and a second declaration of "
+                    "``PRESSURE_CELLS`` is refused rather than merged:",
+                ),
+            ),
+        ):
+            said = self.said(method.__doc__)
+            for claim in claims:
+                assert claim in said, claim
+
+    def test_the_helpers_say_what_they_answer(self) -> None:
+        for helper, claim in (
+            (
+                loading_module._written_order,
+                "Where a declaration stands among those of its name, by where it is written "
+                "(:func:`keeping_order`).",
+            ),
+            (
+                loading_module._Held,
+                "A declaration a component's file holds, which goes where the component is "
+                "dropped.",
+            ),
+            (
+                loading_module._held,
+                "What a component's file declares, as the file writes it: its declarations, then "
+                "the types and the constants it declares inline.",
+            ),
+            (
+                loading_module._listed,
+                "``the declarations of 'Y' and 'Z', the type 'Speed_t' and the constant 'N'``.",
+            ),
+            (loading_module._and, "``A``, ``A and B``, ``A, B and C``."),
+        ):
+            assert claim in self.said(helper.__doc__), claim
+        for claim in (
+            "``declaration``, ``type`` or ``constant``: the list of the component holding it.",
+            "How :func:`_listed` names one, and more than one, of each kind of :class:`_Held`.",
+        ):
+            assert claim in self.LOADER, claim
+        assert "How ``incomplete-project`` names it" not in self.LOADER
+
+    def test_the_keeping_order_says_what_it_is_and_who_shares_it(self) -> None:
+        said = self.said(loading_module.keeping_order.__doc__)
+        for claim in (
+            "Where a declaration written at ``pointer`` of the file ``path`` stands among those of "
+            "its name, the first being the one the loader keeps: by the path as text, in code "
+            "point order, then by the pointer, an index read as the number it is "
+            "(:func:`~ddd.diagnostics.index_order`).",
+            "Public so that what describes a name by one of its declarations - the Units tab of "
+            "``ddd gui`` (:func:`ddd.project_units.description_of`) - names the one the loader "
+            "kept.",
+        ):
+            assert claim in said, claim
+        assert (
+            "What the vocabulary says ``unit`` means: the description of the entry the loader "
+            "keeps of those listing it, the first by :func:`~ddd.loading.keeping_order` rather "
+            "than the first read, read from its file;"
+        ) in self.said(project_units_module.description_of.__doc__)
+
+    def test_the_trace_of_a_component_dropped_says_only_what_holds(self) -> None:
+        said = self.said(loading_module._traced.__doc__)
+        for claim in (
+            "What ``incomplete-project`` says of a declaration ``entry`` dropped with "
+            "``component``, the duplicate's ``check`` relaxed to ``ignore``: only what holds of "
+            "it.",
+            "One the component kept declares too is dropped for that one, which the data "
+            "dictionary carries; only a declaration the component kept lacks is not in the data "
+            "dictionary; and a type or a constant it lacks goes with its component, which says "
+            "nothing of a file of the project declaring it as well.",
+            '"A declaration", not "this", where the component kept declares it too: the '
+            "language server shows the finding at that one as well (``_mirrors``).",
+        ):
+            assert claim in said, claim
+
+    def test_the_types_model_says_where_its_note_is(self) -> None:
+        assert (
+            "that is ``duplicate-type``, reported with a note at the declaration kept."
+        ) in self.TYPES_MODEL
+
+
+def _name_collision_reason_homes() -> dict[str, str]:
+    """Each home of the reason ``name-collision`` gives for a type's name beside a variable's or
+    a constant's, flattened, a comment's markers taken out."""
+    (readme_row,) = [
+        line for line in README.splitlines() if line.startswith("| error | `name-collision` |")
+    ]
+    return {
+        "the check": flattened(_Analysis._check_type_name_collisions.__doc__ or ""),
+        "the constants' check": flattened(_Analysis._check_constant_collisions.__doc__ or ""),
+        "the kind of a type": flattened(analysis_module._type_held.__doc__ or ""),
+        "the analysis": re.sub(r" # ", " ", flattened(inspect.getsource(analysis_module))),
+        "SPEC 4": flattened(SPEC.split("- `name-collision`:")[1].split("\n- `")[0]),
+        "the reference row": flattened(
+            CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0]
+        ),
+        "the registry": CHECKS["name-collision"].description,
+        "the README": readme_row,
+        "the types page": flattened(PAGES["docs/file_formats/types.rst"]),
+    }
+
+
+class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
+    """7:M15: a variable or a constant named like a declared type is refused for the reason that
+    holds of the type - c's for a structure and an external type, DDD's own for a scalar type,
+    whose name no generated file holds - in every home that gives one; none says a template
+    renders a scalar type's name, which is given to no template and to no backend."""
+
+    @pytest.mark.parametrize(
+        ("home", "claim"),
+        [
+            (
+                "the check",
+                "The shipped types header makes a structure's name a typedef name, and an external "
+                "type's header declares its own, either of them in the namespace c keeps the "
+                "variables in at file scope: the argument the enum names already go through.",
+            ),
+            (
+                "the check",
+                "No generated file holds a scalar type's name, and a variable sharing it is "
+                "refused by a rule of DDD's own, which keeps a project's types in one namespace "
+                "with its variables and its constants.",
+            ),
+            (
+                "the check",
+                "The finding names the kind of the type and the reason that holds of it "
+                "(:func:`_type_held`).",
+            ),
+            (
+                "the constants' check",
+                "A declared constant cannot share a name with anything else the headers declare, "
+                "nor with a scalar type.",
+            ),
+            (
+                "the constants' check",
+                "Of the types, a scalar type is the one no header declares, and it is kept from a "
+                "constant by DDD's own rule, as from a variable (:data:`_DDDS_OWN_NAMESPACE`).",
+            ),
+            (
+                "the kind of a type",
+                "A declared type's kind, as ``name-collision`` names it, and what declares its "
+                "name in the generated c: the shipped types header a structure's, as a typedef, "
+                "and its own header an external type's; ``None`` for a scalar type, whose name "
+                "no generated file holds (:data:`_DDDS_OWN_NAMESPACE`).",
+            ),
+            (
+                "the analysis",
+                '"""Why ``name-collision`` refuses a variable or a constant named like a scalar '
+                "type: no c is written of the type, so the reason is DDD's, as a double "
+                'underscore\'s is."""',
+            ),
+            (
+                "the analysis",
+                "A structure is a typedef at file scope. No generated file holds a scalar type's "
+                "name, so it is held, as a member's is, to what c reserves wherever a name is "
+                "written.",
+            ),
+            (
+                "SPEC 4",
+                "or a system, keeps, or a scalar type is named like a data object or a declared "
+                "constant. Exactly these pairs are compared:",
+            ),
+            (
+                "SPEC 4",
+                "Of a declared type, the shipped types header makes a structure's name a typedef "
+                "name and an external type's header declares its own, while no generated file "
+                "holds a scalar type's name: a data object or a constant named like one is refused "
+                "by a rule of DDD's own, which keeps a project's types in one namespace with its "
+                "data objects and its constants.",
+            ),
+            (
+                "the reference row",
+                "or a system, keeps, or a scalar type is named like a variable or a constant: an "
+                "enumerator and a variable,",
+            ),
+            (
+                "the reference row",
+                "(the shipped types header makes an enum's and a structure's name a typedef name, "
+                "and an external type's header declares its own, in the same file scope namespace "
+                "as the variables; no generated file holds a scalar type's name, and a rule of "
+                "DDD's own keeps a project's types in one namespace with its variables and its "
+                "constants)",
+            ),
+            (
+                "the reference row",
+                "(the constant reaches the generated code as an identifier of its own, in that "
+                "same namespace, and the same rule of DDD's keeps a scalar type's name from it)",
+            ),
+            (
+                "the registry",
+                "file name, a scalar type is named like a variable or a constant, or a generated",
+            ),
+            (
+                "the README",
+                "or the same header, a scalar type is named like a variable or a constant, a "
+                "component's header",
+            ),
+            (
+                "the types page",
+                "a type name and a variable name are the same. The shipped types header makes a "
+                "structure's name a typedef name, and an external type's header declares its own, "
+                "which C keeps at file scope in the same namespace as the variables,",
+            ),
+            (
+                "the types page",
+                "No generated file holds a scalar type's name, and a variable of its name is "
+                "refused by a rule of DDD's own, which keeps a project's types in one namespace "
+                "with its variables and its constants.",
+            ),
+            (
+                "the types page",
+                "error[name-collision]: 'Sample_t' is declared as a variable and is also the name "
+                "of a structure; the shipped types header makes that a typedef name, which c keeps "
+                "in the same namespace as the variable",
+            ),
+        ],
+    )
+    def test_each_home_gives_the_reason_that_holds(self, home: str, claim: str) -> None:
+        assert claim in _name_collision_reason_homes()[home]
+
+    @pytest.mark.parametrize(
+        "home",
+        ["the check", "the analysis", "SPEC 4", "the reference row", "the types page"],
+    )
+    def test_no_home_says_a_template_renders_a_types_name(self, home: str) -> None:
+        said = _name_collision_reason_homes()[home]
+        assert "template renders a type's name" not in said
+        assert "template renders a scalar type's name" not in said
+        assert "renders every declared type's name" not in said
+        assert "though a template renders" not in said
+
+
+class TestTheSmallSentencesOfPass7:
+    """7:M11 and 7:M15, and branch 6's entry on a member stating ``export: false``: each
+    sentence says what the code does, in every home that has it."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_local_conflict_names_a_reference_by_what_another_component_produces(self) -> None:
+        spec = self.said(SPEC.split("- `local-conflict`:")[1].split("\n- `")[0])
+        assert "by a curve, map or axis that another component produces." in spec
+        assert "another component declares" not in spec
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``local-conflict``")[1].split("\n   * - ")[0])
+        assert "a curve, map or axis that another component produces and that names it as its" in (
+            row
+        )
+        assert "A curve another component only reads, which names the axis of the" in row
+        assert "component that produces it, is no conflict, or it could have no reader" in row
+
+    def test_the_registry_and_the_readme_say_the_plugin_is_not_among_the_candidates(self) -> None:
+        said = "a compared dictionary records a plugin that is not among the candidate's, so that"
+        assert CHECKS["missing-plugin"].description.startswith(said)
+        assert f"| warning | `missing-plugin` | {said} " in README
+        assert "this run has not loaded" not in CHECKS["missing-plugin"].description
+        assert "this run has not loaded" not in README
+
+    def test_the_spec_says_missing_plugin_of_a_plugin_not_among_the_candidates(self) -> None:
+        spec = self.said(SPEC)
+        assert (
+            "a compared dictionary recording a plugin that is not among the candidate's plugins "
+            "is `missing-plugin`"
+        ) in spec
+        assert "recording a plugin the run has not loaded" not in spec
+
+    def test_the_comparing_page_example_carries_the_point_counts_every_dump_has(self) -> None:
+        block = COMPARING_DELIVERIES.split(".. code-block:: json\n", 1)[1]
+        example = json.loads(textwrap.dedent(block.split("\n\n", 1)[0]))
+        keys = list(example)
+        assert "point_counts" in keys
+        assert keys.index("point_counts") == keys.index("raster") + 1
+        assert keys[keys.index("raster") + 2] == "volatile"
+
+    def test_a_member_stating_export_false_is_always_skipped(self) -> None:
+        row = self.said(CONSISTENCY_CHECKS.split("* - ``a2l-keyword``")[1].split("\n   * - ")[0])
+        assert (
+            "an object that states ``export: false`` for the a2l is skipped, unless an exported "
+            "object names it, an axis under an exported curve or a measurement an exported axis "
+            "names as its ``input``, and is held then; a member that states it is always "
+            "skipped, since nothing names a member from outside."
+        ) in row
+        assert "an object or a member that states ``export: false``" not in row
+
+
+class TestADoubleStarNamesDirectoriesAlone:
+    """What each home says of ``**`` in an include and of the order ``ddd sources`` lists in."""
+
+    def test_spec_says_a_trailing_double_star_names_no_file(self) -> None:
+        text = flattened(SPEC)
+        assert (
+            "`**`, which **shall** be a whole path component, matches directories recursively, "
+            "on every Python: an entry ending in `**` names no file and is `include-empty`, and "
+            "one holding `**` among other characters, `components/**.ddd.json`, is a pattern the "
+            "tool cannot expand, which counts as matching nothing. `**/*.ddd.json` reaches every "
+            "depth."
+        ) in text
+
+    def test_the_page_says_the_same(self) -> None:
+        page = flattened(PAGES["docs/file_formats/project.rst"])
+        assert (
+            "A ``**`` is a whole path component, and it names directories: ``**/*.ddd.json`` "
+            "reaches every depth, an entry ending in ``**`` matches no file "
+            "(``include-empty``), and one holding it among other characters, such as "
+            "``components/**.ddd.json``, cannot be expanded (``include-empty`` too), on every "
+            "Python."
+        ) in page
+
+    def test_spec_says_sources_are_sorted_by_code_point(self) -> None:
+        assert (
+            "(`ddd sources`, one absolute POSIX path per line, sorted by code point of that "
+            "spelling as the matches of an `includes` entry are, which lets a build system"
+        ) in flattened(SPEC)
+
+    def test_the_docstrings_say_what_the_loader_reads_and_sorts_by(self) -> None:
+        sources = flattened(loading_module.Workspace.sources.__doc__ or "")
+        assert (
+            "Sorted by code point of the POSIX spelling, as the matches of an include are, "
+            "rather than as the platform compares a path."
+        ) in sources
+        expanded = flattened(loading_module.expand_include.__doc__ or "")
+        assert (
+            "A ``**`` is a whole path component and names directories, so an entry ending in "
+            "one names no file, and one that holds it among other characters is refused with "
+            "``ValueError``, on every python."
+        ) in expanded
+        assert "or a pattern the loader or pathlib refuses" in flattened(
+            loading_module.included_files.__doc__ or ""
+        )
+        assert "or one the loader or pathlib refuses" in flattened(_files_of.__doc__ or "")
+        navigation = flattened(navigation_module._files.__doc__ or "")
+        assert "Read by the loader's own rule" in navigation
+        assert "to the files the loader includes and to no other" in navigation
+
+    def test_the_page_says_the_listing_of_sources_is_sorted_by_code_point(self) -> None:
+        page = flattened(PAGES["docs/file_formats/project.rst"])
+        assert "one absolute path per line, sorted by code point and without duplicates" in page
+
+
+class TestTheSmallSentencesOfPass18:
+    """18:M8: each sentence of the dictionary's contract and of the analysis says what the code
+    does, and a parameter only passed on is gone."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_a_dictionary_member_states_one_storage_and_the_validator_says_which_pairs(
+        self,
+    ) -> None:
+        member = self.said(ResolvedMember.__doc__)
+        assert "Exactly one of ``datatype``, ``type`` and ``external`` is stated" in member
+        validator = self.said(ResolvedMember._a_member_states_one_storage.__doc__)
+        assert (
+            "A member is spelled exactly one way - a base datatype, a structure, or an external "
+            "type - so two of the three stated at once, or a header without the name it defines, "
+            "is a document contradicting itself."
+        ) in validator
+        assert "an external name next to either of the others" not in validator
+
+    def test_the_dictionarys_enums_are_every_enumeration_the_project_declares(self) -> None:
+        enums = self.said(DataDictionary.model_fields["enums"].description)
+        assert enums == (
+            "Every enumeration the project declares, one per name, sorted by name. Whether or not "
+            "an object of this dictionary carries it: a scalar type nothing names, a member of a "
+            "structure nobody instantiates and a declaration the analysis dropped declare one "
+            "too, and the types header declares them all."
+        )
+
+    def test_two_keys_are_refused_on_a_structured_declaration(self) -> None:
+        fits = self.said(_Analysis._structure_fits.__doc__)
+        assert (
+            "Two of the keys a definition may carry are refused on a structured one rather than "
+            "ignored. ``init``, because what a structure starts as is written by the code that "
+            "starts it and the contract has no form for stating it per member; and ``kind``, "
+            "every kind but the two, because"
+        ) in fits
+        assert "Three of the keys" not in fits
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "The local declarations are read from the census, in load order, the way the "
+            "declaration-form finding reads them, and every one of them is asked: the reference "
+            "is reported where any of them is another component's, with a note at the first "
+            "such, so that which file the project lists first cannot decide whether the "
+            "reference is reported.",
+            "Asked of the first alone, two components declaring one name ``local`` - a "
+            "``local-conflict`` already - let the order decide: the referrer's own declaration "
+            "listed first, its reference into the other's went unsaid.",
+        ),
+    )
+    def test_a_reference_is_weighed_against_every_local_declaration(self, claim: str) -> None:
+        assert claim in self.said(_Analysis._check_local_reference.__doc__)
+
+    def test_a_producers_silence_is_the_presentation_the_a2l_keeps(self) -> None:
+        source = re.sub(r" # ", " ", self.said(inspect.getsource(analysis_module)))
+        assert (
+            "Both fields are optional, and only two *stated* answers can disagree. Unlike "
+            "``limits``, which take a reader's stated set where the producer states none, they "
+            "take the producer's silence for its answer: the a2l's presentation is the "
+            "producer's alone, so a reader stating a field the producer leaves unstated reaches "
+            "nothing, which ``presentation-ignored`` tells it."
+        ) in source
+        assert "leaving it to whoever states it" not in source
+
+    def test_the_walk_of_a_structure_takes_no_reference_it_only_passed_on(self) -> None:
+        assert "reference" not in inspect.signature(_Analysis._flatten).parameters
+
+
+class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
+    """Decision 18.2: a reference is not a use, and every home of ``unused-output`` says what the
+    check counts - a declaration as ``input`` - rather than that nobody reads the object, which a
+    reader of a curve bound to the axis does."""
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return " ".join(text.replace("`", "").lower().split())
+
+    def test_the_registry_says_declared_as_input(self) -> None:
+        assert CHECKS["unused-output"].description == (
+            "an output variable is declared as input by no component"
+        )
+
+    def test_spec_4_says_declared_as_input(self) -> None:
+        line = SPEC.split("- `unused-output`:")[1].split("\n- `")[0]
+        assert self.plain(line) == (
+            "an output is declared as input by nobody: a curve, a map or an axis naming it is no "
+            "input declaration."
+        )
+
+    def test_the_readme_row_says_declared_as_input(self) -> None:
+        assert "| warning | `unused-output` | an output nobody declares as input |" in README
+
+    def test_the_check_says_what_it_counts(self) -> None:
+        assert flattened(_Analysis._check_unused.__doc__ or "").startswith(
+            "An output no component declares as an input, which a reference to it is not: legal,"
+        )
+
+    def reference_row(self) -> str:
+        row = CONSISTENCY_CHECKS.split("* - ``unused-output``")[1].split("\n   * - ")[0]
+        return self.plain(row)
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "a variable is declared output by its producer and input by no component: a curve, a "
+            "map or an axis naming it is no input declaration.",
+            "so the producer is not told that nobody declares it as input.",
+        ),
+    )
+    def test_the_reference_row_says_declared_as_input(self, claim: str) -> None:
+        assert claim in self.reference_row()
+
+    def test_the_reference_row_no_longer_says_read(self) -> None:
+        assert "read by no component" not in self.reference_row()
+        assert "nobody reads it" not in self.reference_row()
+
+    @pytest.mark.parametrize(
+        "page",
+        [
+            "docs/command_line_interface.rst",
+            "docs/comparing_deliveries.rst",
+            "docs/concept.rst",
+            "docs/consistency_checks.rst",
+            "docs/faq.rst",
+            "docs/file_formats/component.rst",
+        ],
+    )
+    def test_each_transcript_quotes_the_message_as_the_check_writes_it(self, page: str) -> None:
+        text = PAGES[page]
+        assert "unused-output]: " in text
+        assert "but declared as input by nobody" in text
+        assert "but read by nobody" not in text
+
+
+class TestThePresentationIgnoredHomes:
+    """Decision 18.3: every home of ``presentation-ignored``, claim by claim, as
+    ``input-mismatch``'s are held - no general pin holds a sentence only one check has."""
+
+    @staticmethod
+    def plain(text: str) -> str:
+        return " ".join(text.replace("`", "").replace("**", "").lower().split())
+
+    def test_the_registry_describes_the_info(self) -> None:
+        info = CHECKS["presentation-ignored"]
+        assert info.default_severity is Severity.INFO
+        assert info.description == (
+            "an input declaration states an a2l format or display_identifier that its producer "
+            "leaves unstated, which the a2l does not use"
+        )
+
+    def test_the_readme_row(self) -> None:
+        assert (
+            "| info | `presentation-ignored` | an `input` declaration states an a2l `format` or "
+            "`display_identifier` that its producer leaves unstated, which the a2l does not use |"
+        ) in README
+
+    def spec_entry(self) -> str:
+        return self.plain(SPEC.split("- `presentation-ignored`:")[1].split("\n- `")[0])
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "an input declaration states format or display_identifier in its a2l block, and the "
+            "declaration producing the object leaves that key unstated.",
+            "takes how it presents an object from the producer alone",
+            "so the answer reaches nothing; one the producer states too is storage-mismatch's.",
+            "one finding per key, at the key.",
+            "a structured object is not told: the a2l describes its members, and uses the "
+            "presentation of no declaration of the object.",
+        ),
+    )
+    def test_the_spec_entry_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.spec_entry()
+
+    def test_the_spec_says_it_where_it_says_whose_presentation_is_used(self) -> None:
+        section = self.plain(SPEC.split("##### 3.3.1.3 Presentation")[1].split("\n#")[0])
+        assert (
+            "a consumer stating a key the producer leaves unstated is told so by "
+            "presentation-ignored, an information, since its answer then reaches nothing."
+        ) in section
+
+    def reference_row(self) -> str:
+        row = CONSISTENCY_CHECKS.split("* - ``presentation-ignored``")[1].split("\n   * - ")[0]
+        return self.plain(row)
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "an input declaration states a format or a display_identifier in its a2l block, and "
+            "the component producing the variable leaves that key unstated.",
+            "the a2l takes how it presents a variable from the producer alone, so the reader's "
+            "answer reaches nothing, where one the producer states too is storage-mismatch's.",
+            "one finding per key, at the key.",
+            "a structured variable is not told: the a2l describes its members, and the "
+            "presentation a declaration of the variable states is used by none of them.",
+        ),
+    )
+    def test_the_reference_row_makes_the_claim(self, claim: str) -> None:
+        assert claim in self.reference_row()
+
+    @pytest.mark.parametrize(
+        "claim",
+        (
+            "The a2l takes how it presents an object from the producer alone, a silence included, "
+            "so what a reader states there reaches nothing: where the producer states the key "
+            "too, ``storage-mismatch`` says whose answer is used,",
+            "An info, one per key, at the key the reader wrote,",
+            "Asked of a plain object alone, by :meth:`_build_variable`: of a structured object "
+            "the a2l describes the members, and the presentation a declaration of the object "
+            "states is used by none of them, the producer's included,",
+        ),
+    )
+    def test_the_check_says_why_and_of_which_objects(self, claim: str) -> None:
+        assert claim in flattened(_Analysis._check_ignored_presentation.__doc__ or "")
+
+    def test_the_component_page_says_the_consumer_is_told(self) -> None:
+        note = self.plain(
+            PAGES["docs/file_formats/component.rst"].split("storage-mismatch`` applies the same")[1]
+        )[:900]
+        assert (
+            "a consumer stating one the producer leaves unstated is told too, by "
+            "presentation-ignored, an information: the producer's silence is what the a2l keeps, "
+            "so the consumer's value is not used."
+        ) in note
+
+
+class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
+    """18:M8: ``storage-mismatch`` compares no presentation key of a structured object, whose
+    members the a2l describes, as ``presentation-ignored`` tells none: each home of either says
+    so."""
+
+    plain = staticmethod(TestThePresentationIgnoredHomes.plain)
+
+    def test_spec_3_says_neither_check_tells_one(self) -> None:
+        section = self.plain(SPEC.split("##### 3.3.1.3 Presentation")[1].split("\n#")[0])
+        assert (
+            "a structured object is told by neither: the a2l describes its members, and uses the "
+            "presentation of no declaration of the object."
+        ) in section
+
+    def test_spec_4_says_storage_mismatch_compares_none(self) -> None:
+        entry = self.plain(SPEC.split("- `storage-mismatch`:")[1].split("\n- `")[0])
+        assert (
+            "a structured object is not compared: the a2l describes its members, and uses the "
+            "presentation of no declaration of the object."
+        ) in entry
+
+    def test_the_reference_row_says_it(self) -> None:
+        row = self.plain(
+            CONSISTENCY_CHECKS.split("* - ``storage-mismatch``")[1].split("\n   * - ")[0]
+        )
+        assert (
+            "a structured variable is not compared: the a2l describes its members, and the "
+            "presentation a declaration of the variable states is used by none of them."
+        ) in row
+
+    def test_the_component_page_says_it(self) -> None:
+        note = self.plain(
+            PAGES["docs/file_formats/component.rst"].split("storage-mismatch`` applies the same")[1]
+        )[:1100]
+        assert (
+            "a structured object is told by neither: the a2l describes its members, and the "
+            "presentation a declaration of the object states is used by none of them."
+        ) in note
+
+    def test_the_changelog_says_one_warning_fewer(self) -> None:
+        unreleased = flattened(CHANGELOG.split("## Unreleased")[1].split("\n## ")[0])
+        assert (
+            "and for that reason `storage-mismatch` no longer compares a structured object's two "
+            "answers either, where it said the producer's was used: one warning fewer, and "
+            "nothing to migrate."
+        ) in unreleased
+
+    def test_the_comparison_says_why(self) -> None:
+        said = flattened(_Analysis._compare.__doc__ or "")
+        assert (
+            "Their presentation, ``storage-mismatch``'s, is compared only where the a2l presents "
+            "the object by a declaration's (``presented``): of a structured object it describes "
+            "the members, and uses the presentation of no declaration of the object, the "
+            "producer's included, so two answers there differ about nothing the a2l writes, as "
+            ":meth:`_check_ignored_presentation` already leaves such an object untold."
+        ) in said
+
+
+class TestWhatDddIdSaysOfAMissingFile:
+    """18:M8: ``ddd id`` says that a file it was given does not exist, in every home of the
+    words it skips a file with, where it said the file did not read as json."""
+
+    def test_the_command_words_a_missing_file(self) -> None:
+        missing = identity_module.Skipped(identity_module.MISSING, "No such file or directory")
+        assert _why_skipped(missing) == "does not exist, skipped"
+
+    def test_the_command_says_how_it_words_a_missing_file(self) -> None:
+        said = flattened(_why_skipped.__doc__ or "")
+        assert "that it does not exist, for a file that is missing" in said
+
+    def test_the_identity_module_says_what_its_code_answers(self) -> None:
+        source = flattened(inspect.getsource(identity_module))
+        assert (
+            '"""What :func:`assign` answers for a file that does not exist: no word of the edit '
+            "engine's, which is never handed the file."
+        ) in source
+
+    def test_the_identity_module_names_the_code_among_the_reasons(self) -> None:
+        said = flattened(identity_module.Skipped.__doc__ or "")
+        assert (
+            ":data:`MISSING`, a file that does not exist, or a link to none, which ``ddd check`` "
+            "reports as ``file-not-found``: not a file that does not read as json"
+        ) in said
+
+    def test_spec_7_gives_the_reason(self) -> None:
+        assert (
+            "each with the reason it was skipped: `does not exist` for a file that is missing, "
+            "the loader's own for a file that is not read as json,"
+        ) in flattened(SPEC)
+
+    def test_the_command_page_gives_the_reason(self) -> None:
+        assert (
+            "each with the reason it was skipped: ``does not exist`` for a file that is missing, "
+            "the loader's own for a file that is not read as json,"
+        ) in flattened(COMMAND_LINE_INTERFACE)
+
+    def test_the_command_page_gives_the_exit_code(self) -> None:
+        page = flattened(COMMAND_LINE_INTERFACE)
+        assert (
+            "and ``ddd id`` when one of the files it was given did not exist, was not readable "
+            "as json, or could not be written back,"
+        ) in page

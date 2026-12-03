@@ -819,28 +819,31 @@ test("a finding in a variable's panel leads to the unit it names, on the Units t
   ).toBeVisible();
 });
 
-test("a component whose unit holds half of a surrogate pair draws its page, the unit's finding as text", async ({
+test("a component whose unit holds half of a surrogate pair is refused where the unit is written, its finding drawn", async ({
   page,
   copiedGui,
 }) => {
   // PumpSpeed states a unit of U+D800 and `x`, before the server starts. `JSON.stringify` writes
-  // the lone half as its json escape, plain text in a file that stays utf-8, and the loader reads
-  // it back as it is: the first analysis files `unknown-unit` there, leading to a unit no address
-  // can carry. Decision 17.3 (branch 12's task 9, branch 13's task 7) refuses such a string at the
-  // parser: the task landing it turns this journey into one of the file refused.
+  // the lone half as its json escape, plain text in a file that stays utf-8, though no utf-8 text
+  // holds the half itself. Decision 17.3 (branch 13's task 7, 6:M5) refuses such a string at the
+  // parser: the first analysis files `json-syntax` at the unit, the file does not load, and the
+  // page draws the finding, the half said by its escape, where the loader read the unit as it is
+  // and the page was led to a unit no address can carry.
   const gui = await copiedGui("vocabulary", (directory) => {
     driftIn(directory, PUMP, "PumpSpeed", `${String.fromCharCode(0xd800)}x`);
   });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(gui.address);
-  await page.getByRole("button", { name: "Pump", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Pump" }), errors.join("; ")).toBeVisible();
-  await expect(page.getByRole("grid", { name: "Declarations of Pump" })).toBeVisible();
-  // The finding is listed, as text: no link is drawn to the unit it leads to.
-  const finding = page.getByRole("listitem").filter({ hasText: "unknown-unit" });
-  await expect(finding).toContainText("is not a unit this project declares");
-  await expect(finding.getByRole("link")).toHaveCount(0);
+  await page.getByRole("link", { name: "Findings" }).click();
+  await page.getByRole("row", { name: "json-syntax" }).click();
+  const panel = page.getByRole("complementary", { name: "json-syntax" });
+  const said =
+    "'\\ud800' is a lone surrogate, which no utf-8 text holds; DDD has no representation for it";
+  await expect(panel.getByText(said, { exact: true }), errors.join("; ")).toBeVisible();
+  // Where the unit is written: the file did not load, so the finding leads nowhere, and says it.
+  await expect(panel.locator(".path")).toHaveText("component.interface[0].definition.unit");
+  await expect(panel.getByText("pump.ddd.json did not load")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

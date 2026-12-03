@@ -24,6 +24,7 @@ from ddd.compare import (
 )
 from ddd.diagnostics import CHECKS, DiagnosticBag, Location, index_order
 from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
+from ddd.file_names import device_named
 from ddd.ir import (
     ComponentDeclaration,
     DataDictionary,
@@ -78,12 +79,22 @@ from ddd.models import (
     is_above,
     is_below,
     is_reserved_identifier,
+    largest_term,
     physical_range,
+    raw_reading,
+    reads_outside,
     refuse_string_misuse,
     resolve_export,
     spelled_dimensions,
     stored_counts,
     string_type_problem,
+    written_elements_problem,
+)
+from ddd.models.reserved import (
+    C_KEYWORDS,
+    external_header_key,
+    names_a_c_library_header,
+    reserved_by_c,
 )
 from ddd.plugins import resolve_blocks, run_check_hooks
 
@@ -215,6 +226,140 @@ def _describe_limits(definition: DataObject) -> str:
     return f"[{format_number(low)}, {format_number(high)}]"
 
 
+def _is_truth_value(value: float | int | bool) -> bool:
+    """Whether an init value is spelled as a ``boolean`` is: ``true``, ``false``, ``1`` or ``0``.
+
+    A whole number and not a float, ``1.0`` being a number written as a fraction, which a truth
+    value is not, as ``1.0`` on a ``uint8`` is no integer."""
+    return isinstance(value, bool) or (isinstance(value, int) and value in (0, 1))
+
+
+def _range_held(conversion: Conversion, raw_min: float, raw_max: float) -> tuple[float, float]:
+    """The range stated limits are held to under ``conversion``, from the raw ends of the storage.
+
+    An enumeration's span in the whole numbers its least and greatest enumerators are, which
+    nothing computed, so that ``limits-out-of-range`` holds a limit to it exactly, as to an
+    integer's raw end under the identity; any other conversion's derived range.
+    :func:`~ddd.models.physical_range` gives the same span as floats, the limits a dictionary
+    carries.
+    """
+    if isinstance(conversion, EnumConversion):
+        return min(conversion.values), max(conversion.values)
+    return physical_range(conversion, raw_min, raw_max)
+
+
+_DDDS_OWN_NAMESPACE: Final = (
+    "no generated file holds a scalar type's name, and DDD keeps a project's types in one "
+    "namespace with its variables and its constants, a rule of its own"
+)
+"""Why ``name-collision`` refuses a variable or a constant named like a scalar type: no c is
+written of the type, so the reason is DDD's, as a double underscore's is."""
+
+
+def _type_held(entry: LoadedType) -> tuple[str, str | None]:
+    """A declared type's kind, as ``name-collision`` names it, and what declares its name in the
+    generated c: the shipped types header a structure's, as a typedef, and its own header an
+    external type's; ``None`` for a scalar type, whose name no generated file holds
+    (:data:`_DDDS_OWN_NAMESPACE`)."""
+    if entry.structure is not None:
+        return "a structure", "the shipped types header makes that a typedef name"
+    if entry.external is not None:
+        return "an external type", "its header declares that name"
+    return "a scalar type", None
+
+
+def _named_type(ref: DeclarationRef) -> str:
+    """The scalar type a declaration names, whose datatype, unit, conversion and limits it was
+    resolved with: a declaration only has :attr:`DeclarationRef.resolved` by naming one."""
+    named = ref.declaration.definition.declared_type
+    assert named is not None
+    return named
+
+
+def _as_written(value: float | int | bool) -> str:
+    """An init value spelled as the file wrote it: a truth value as json spells one, ``true`` or
+    ``false``, where :func:`format_number` spells the count it stands for."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return format_number(value)
+
+
+type _InitFault = tuple[list[float | int | bool], Callable[[Any], str], str]
+"""The values of an init wrong in one way, how they are spelled, and what is said of them."""
+
+
+def _init_by_fault(
+    definition: DataObject, values: Sequence[float | int | bool]
+) -> tuple[list[_InitFault], list[float | int | bool]]:
+    """The values of a numeric init sorted by the way each is wrong for its storage, in the
+    order ``init-invalid`` reports them, and the values the storage holds as they are written.
+
+    One reading of what the storage holds, for the check that refuses the rest and for
+    ``init-outside-limits``, which weighs only the values held: a value is wrong in the first
+    way that holds of it, and one finding rather than two.
+    """
+    datatype = definition.storage
+    if datatype is Datatype.BOOLEAN:
+        # Spelled the way it was written, for the reason the integer case below is:
+        # format_number renders 2.0 as "2", so the refusal read as a complaint about a
+        # whole number nobody had written - and 1.0 as "1", the spelling it is refused for.
+        wrong = [value for value in values if not _is_truth_value(value)]
+        return [(wrong, repr, "is not a valid bool")], [
+            value for value in values if _is_truth_value(value)
+        ]
+    faults: list[_InitFault] = [
+        (
+            [value for value in values if isinstance(value, bool)],
+            _as_written,
+            f"is written as a truth value, "
+            f"but '{definition.name}' has the numeric datatype {datatype.value}",
+        )
+    ]
+    # A truth value is weighed no further: it is wrong about the datatype, whatever count it
+    # stands for, and its count is no value the storage holds as written.
+    weighed = [value for value in values if not isinstance(value, bool)]
+    if datatype.is_integer:
+        # format_number renders 2.0 as "2", which would read as a contradiction, so the
+        # value is spelled the way it was written in the file. A fractional value is not
+        # weighed against the range as well: it is wrong about the datatype, not about
+        # what that datatype can reach.
+        faults.append(
+            (
+                [value for value in weighed if isinstance(value, float)],
+                repr,
+                f"is written as a fractional number, "
+                f"but '{definition.name}' has the integer datatype {datatype.value}",
+            )
+        )
+        weighed = [value for value in weighed if not isinstance(value, float)]
+    low, high = datatype.raw_min, datatype.raw_max
+    faults.append(
+        (
+            [value for value in weighed if not low <= value <= high],
+            format_number,
+            f"does not fit into {datatype.value} ({format_number(low)} .. {format_number(high)})",
+        )
+    )
+    # Inside the magnitude the datatype states and past the precision it has, so the range
+    # check above cannot see it: the value the storage would hold is zero, which is not the
+    # value the description states, and the generated c says so out loud - a float32 literal
+    # that rounds to zero is `-Werror=overflow`, the warning set the artefacts page verifies
+    # with.
+    zeroed: list[float | int | bool] = []
+    held: list[float | int | bool] = []
+    for value in weighed:
+        if low <= value <= high:
+            (zeroed if datatype.rounds_to_zero(value) else held).append(value)
+    faults.append(
+        (
+            zeroed,
+            format_number,
+            f"rounds to zero in {datatype.value}, which holds no magnitude that small",
+        )
+    )
+    return faults, held
+
+
 def _conversion_value(definition: DataObject) -> object:
     """What two declarations of one object have to agree on in their conversion.
 
@@ -269,9 +414,11 @@ _INTERFACE_FIELDS: tuple[ComparedField[DataObject], ...] = (
 # values genuinely cannot both be used and there is no reason to stop a build over it.
 # ``export`` is not among them: any component may ask for an object to reach the a2l, so two
 # declarations differing about it are not disagreeing - see
-# :func:`~ddd.models.objects.resolve_export`. Both fields are optional the way ``limits``
-# defer: a declaration that leaves one unstated is leaving it to whoever states it, and only
-# two *stated* answers can disagree.
+# :func:`~ddd.models.objects.resolve_export`. Both fields are optional, and only two *stated*
+# answers can disagree. Unlike ``limits``, which take a reader's stated set where the producer
+# states none, they take the producer's silence for its answer: the a2l's presentation is the
+# producer's alone, so a reader stating a field the producer leaves unstated reaches nothing,
+# which ``presentation-ignored`` tells it.
 _STORAGE_FIELDS: tuple[ComparedField[DataObject], ...] = (
     ComparedField(
         "a2l format",
@@ -603,7 +750,10 @@ def _nested_names(entry: LoadedType) -> list[str]:
 
 
 def _nesting_cycle(
-    start: str, declared: dict[str, LoadedType], settled: set[str]
+    start: str,
+    declared: dict[str, LoadedType],
+    settled: set[str],
+    reaching: dict[str, tuple[str, ...]] | None = None,
 ) -> tuple[str, ...]:
     """The chain of nested structures leading from ``start`` back to a name already on it.
 
@@ -612,8 +762,9 @@ def _nesting_cycle(
     leaves the reader to work out how. An undeclared name met on the way has no members to
     follow and is not one; it is reported as ``unknown-type``.
 
-    ``start`` is a declared name - the walk is run once per declared type. Walked with an
-    explicit stack, because the chain leading *into* a cycle is as long as somebody wrote it:
+    ``start`` is a declared name - the walk is run once per declared type, and each name is
+    walked once between them. Walked with an explicit stack, because the chain leading *into* a
+    cycle is as long as somebody wrote it:
     a type that nests itself has no depth at all, so :data:`_MAX_TYPE_NESTING` refuses nothing
     here and a recursive walk would run out of stack before it found the cycle to report.
 
@@ -634,6 +785,17 @@ def _nesting_cycle(
     ``on_chain`` mirrors ``chain`` for the plainer reason that a long chain with nothing shared
     to remember still walks every name on it once: searching the list for each of those cost
     the square of the chain's length, where a set costs one.
+
+    What ``settled`` cannot hold is a name that is on a cycle, or runs into one: it is not clean,
+    and a walk that reaches it has a cycle to report, not a name to skip. Each of those was walked
+    again by every start that reached it - a ring of N structures was N walks of N, and a chain of
+    N into a ring the same - so a caller that passes ``reaching`` has every name on the chain
+    noted there when a cycle is returned: the names on the cycle and those leading into it, each
+    mapped to that cycle, the one tuple for all of them. A walk that meets such a name returns
+    its cycle at once, and a start that is one does so at the member that led it there, after
+    skipping any it had settled or that nobody declares. The names walked before the chain
+    turned toward the cycle have been walked clean, so the cycle a name reaches is the one a
+    walk from it would have met first.
     """
     chain: list[str] = [start]
     on_chain: set[str] = {start}
@@ -646,14 +808,27 @@ def _nesting_cycle(
             on_chain.discard(name)
             settled.add(name)
         elif nested in on_chain:
-            return (*chain[chain.index(nested) :], nested)
+            cycle = (*chain[chain.index(nested) :], nested)
+            return _reaching(cycle, chain, reaching)
         elif nested in settled:
             continue
+        elif reaching is not None and nested in reaching:
+            return _reaching(reaching[nested], chain, reaching)
         elif nested in declared:
             chain.append(nested)
             on_chain.add(nested)
             stack.append(iter(_nested_names(declared[nested])))
     return ()
+
+
+def _reaching(
+    cycle: tuple[str, ...], chain: list[str], reaching: dict[str, tuple[str, ...]] | None
+) -> tuple[str, ...]:
+    """``cycle``, noted as what each name of ``chain`` reaches, where a caller keeps the notes."""
+    if reaching is not None:
+        for name in chain:
+            reaching.setdefault(name, cycle)
+    return cycle
 
 
 def _nesting_depths(declared: dict[str, LoadedType]) -> tuple[dict[str, int], set[str]]:
@@ -778,6 +953,28 @@ class _Analysis:
         """Every type the project declares, by name - structures and scalars alike."""
         self._constants = {entry.name: entry for entry in workspace.constants}
         """Every constant the project declares, by name; a shape names one of them."""
+        self._nearest_type = _Suggestions(
+            lambda: (*(datatype.value for datatype in Datatype), *sorted(self._types)),
+            lambda named, candidates: _did_you_mean(named.lower(), candidates, cutoff=0.6),
+        )
+        """`` - did you mean 'uint16'?``, or nothing when nothing is close, for a type name
+        written where none is declared.
+
+        A mistyped base datatype dies in the contract - under ``datatype`` it is not one of
+        the eleven, under ``typename`` a bare base name is refused - so what reaches here is
+        the rest: a transposition like ``unit16`` written as a ``typename``, or a type name
+        somebody misremembered. Both are answered by the same question, asked once for each
+        spelling in a run, and of one sorted vocabulary."""
+        self._nearest_constant = _Suggestions(
+            lambda: sorted(self._constants),
+            lambda named, candidates: _did_you_mean(named, candidates, cutoff=0.6),
+        )
+        """`` - did you mean 'PRESSURE_CELLS'?``, or nothing when nothing is close, for a
+        constant written where none is declared.
+
+        The cutoff is the type one: a constant is a full identifier rather than a short
+        spelling like a unit, so a loose match would suggest names that share little more than
+        a prefix."""
         self._poisoned_types: dict[str, _Cause] = {}
         """Types no variable can resolve as: they nest each other recursively, or a member
         of theirs, however deeply nested, names a type nobody declares or carries a
@@ -898,6 +1095,7 @@ class _Analysis:
         ]
         self._check_point_counts(variables)
         self._check_reference_conditions(variables)
+        self._check_input_units(variables)
         instances = [
             self._build_instance(name, refs, owners[name], self._effective[name])
             for name, refs in structured
@@ -1021,11 +1219,11 @@ class _Analysis:
                 continue
             assert member.conversion is not None
             storage = _Storage.of_member(member)
-            low, high = physical_range(member.conversion, storage.raw_min, storage.raw_max)
             self._check_limits_fit(
                 member.limits,
-                low,
-                high,
+                member.conversion,
+                storage.raw_min,
+                storage.raw_max,
                 storage.phrase,
                 entry.location(f"members[{index}].limits"),
             )
@@ -1051,9 +1249,13 @@ class _Analysis:
             self._register_enum(conversion, location, storage)
             self._check_enum_fits(conversion, storage, location)
         if declared.limits is not None:
-            low, high = conversion_range(conversion, datatype)
             self._check_limits_fit(
-                declared.limits, low, high, datatype.value, entry.location("limits")
+                declared.limits,
+                conversion,
+                datatype.raw_min,
+                datatype.raw_max,
+                datatype.value,
+                entry.location("limits"),
             )
 
     def _check_string_members(self, entry: LoadedType) -> None:
@@ -1198,10 +1400,14 @@ class _Analysis:
         if not self._workspace.units_files:
             return
         vocabulary = {entry.unit for entry in self._workspace.units}
+        suggest = _Suggestions(
+            lambda: sorted(vocabulary),
+            lambda unit, spellings: _suggesting(close_units(unit, spellings)),
+        )
 
         def check(unit: str, where: Location) -> None:
             if unit and unit not in vocabulary:
-                nearest = _suggesting(close_units(unit, sorted(vocabulary)))
+                nearest = suggest(unit)
                 self._bag.add(
                     "unknown-unit",
                     f"'{unit}' is not a unit this project declares{nearest}",
@@ -1237,8 +1443,25 @@ class _Analysis:
         without declared properties would be a name the two checks below can say nothing
         about. The authority rule is not here - a consumer stating a section is refused as
         ``consumer-storage`` where the claim is written.
+
+        A ``read-write`` section takes calibration data - ``const`` data in RAM is a mirrored
+        calibration - and measurements, but not the two together: the example templates define
+        calibration data ``const`` and a measurement without it, and gcc and clang refuse a
+        ``const`` and a writable object in one section, a section type conflict in a generated
+        file. So each calibration object placed beside a measurement is ``section-access``, at
+        its ``section``, naming the measurement there that is first by name, so that the order
+        the files are read in decides nothing, with a note at its placement. A project whose
+        templates spell the qualifier otherwise relaxes the check. A reader's ``section`` places
+        nothing - ``consumer-storage`` refuses the claim, and the object lies where its producer
+        puts it - so it is not weighed in the pair.
         """
         declared = {entry.section: entry.declared for entry in self._workspace.sections}
+        suggest = _Suggestions(
+            lambda: sorted(declared),
+            lambda named, sections: _did_you_mean(named, sections, cutoff=0.5),
+        )
+        measured: dict[str, dict[str, Location]] = defaultdict(dict)
+        calibrated: list[tuple[str, str, Location]] = []
         for loaded in self._workspace.components:
             repeats = _repeats(loaded)
             for index, declaration in enumerate(loaded.component.interface):
@@ -1249,7 +1472,7 @@ class _Analysis:
                 where = loaded.declaration_location(index, "definition.section")
                 entry = declared.get(named)
                 if entry is None:
-                    nearest = _did_you_mean(named, sorted(declared), cutoff=0.5)
+                    nearest = suggest(named)
                     self._bag.add(
                         "unknown-section",
                         f"'{definition.name}' is placed in '{named}', which is not a section "
@@ -1264,6 +1487,13 @@ class _Analysis:
                         f"but '{named}' is read-only",
                         where,
                     )
+                elif declaration.scope is not Scope.INPUT:
+                    # Weighed below, the measurements of a read-write section against its
+                    # calibration data: a read-only section is calibration data's.
+                    if definition.kind is ObjectKind.MEASUREMENT:
+                        measured[named].setdefault(definition.name, where)
+                    else:
+                        calibrated.append((definition.name, named, where))
                 needed = self._alignment_of(definition)
                 if needed is not None and needed > entry.alignment:
                     self._bag.add(
@@ -1272,6 +1502,18 @@ class _Analysis:
                         f"guarantees {entry.alignment}",
                         where,
                     )
+        for name, named, where in calibrated:
+            beside = sorted(other for other in measured[named] if other != name)
+            if not beside:
+                continue
+            self._bag.add(
+                "section-access",
+                f"'{name}' is calibration data, which the example templates define 'const', but "
+                f"'{named}' also holds the measurement '{beside[0]}', which they do not; gcc and "
+                f"clang refuse a const and a writable object in one section",
+                where,
+                notes=[("the measurement is placed here", measured[named][beside[0]])],
+            )
 
     def _check_rasters(self) -> None:
         """Every named raster is declared, and every declared one has an event of its own.
@@ -1283,6 +1525,10 @@ class _Analysis:
         written.
         """
         declared = {entry.raster: entry for entry in self._workspace.rasters}
+        suggest = _Suggestions(
+            lambda: sorted(declared),
+            lambda named, rasters: _did_you_mean(named, rasters, cutoff=0.5),
+        )
         seen: dict[int, LoadedRaster] = {}
         for entry in self._workspace.rasters:
             first = seen.setdefault(entry.declared.event, entry)
@@ -1298,7 +1544,7 @@ class _Analysis:
         for loaded in self._workspace.components:
             default = loaded.component.raster
             if default is not None and default not in declared:
-                nearest = _did_you_mean(default, sorted(declared), cutoff=0.5)
+                nearest = suggest(default)
                 self._bag.add(
                     "unknown-raster",
                     f"component '{loaded.name}' measures in '{default}', which is not a "
@@ -1311,7 +1557,7 @@ class _Analysis:
                 named = definition.raster
                 if named is None or named in declared or index in repeats:
                     continue
-                nearest = _did_you_mean(named, sorted(declared), cutoff=0.5)
+                nearest = suggest(named)
                 self._bag.add(
                     "unknown-raster",
                     f"'{definition.name}' is measured in '{named}', which is not a raster "
@@ -1421,7 +1667,19 @@ class _Analysis:
         """
         declared = self._types
         for entry in self._workspace.types:
-            if is_reserved_identifier(entry.name):
+            if entry.external is None:
+                # A structure is a typedef at file scope. No generated file holds a scalar
+                # type's name, so it is held, as a member's is, to what c reserves wherever a
+                # name is written.
+                self._reserved_name(
+                    f"type name '{entry.name}'",
+                    entry.name,
+                    entry.location("name"),
+                    file_scope=entry.structure is not None,
+                )
+            elif entry.name in C_KEYWORDS:
+                # An external type's name is the one its header declares, and DDD declares nothing
+                # of it: a keyword, which is no name at all, is all that is kept from it.
                 self._bag.add(
                     "reserved-identifier",
                     f"type name '{entry.name}' is reserved by the c language",
@@ -1463,20 +1721,24 @@ class _Analysis:
         self._type_leaves = self._leaves_of_types()
         self._refuse_wide_types(depths)
 
-        # Keyed on the participants of the cycle rather than on the structure the walk started
-        # from. Those differ: a sound structure nesting a recursive one reaches the same cycle,
-        # and keying on the start would report it once per route into it - so the cause is made
-        # when the cycle is first met and reused by every later type that reaches it.
-        causes: dict[frozenset[str], _Cause] = {}
+        # Keyed on the cycle rather than on the structure the walk started from. Those differ: a
+        # sound structure nesting a recursive one reaches the same cycle, and keying on the
+        # start would report it once per route into it - so the cause is made when the cycle is
+        # first met and reused by every later type that reaches it. What each name that reaches
+        # a cycle reaches is kept by the walk (`reaching`), as the one tuple of that cycle for
+        # all of them, so that its first name is the cycle's alone and is the key: a set of the
+        # names, made again for each of them, was the square of a ring's length.
+        caused: dict[str, _Cause] = {}
+        reaching: dict[str, tuple[str, ...]] = {}
         # One `settled` for the whole pass, not one per start: it is what keeps a name shared
         # between types from being walked again for every type that shares it - see
         # `_nesting_cycle`.
         settled: set[str] = set()
         for entry in self._workspace.types:
-            cycle = _nesting_cycle(entry.name, declared, settled)
+            cycle = _nesting_cycle(entry.name, declared, settled, reaching)
             if not cycle:
                 continue
-            cause = causes.get(frozenset(cycle))
+            cause = caused.get(cycle[0])
             if cause is None:
                 # At the structure the cycle closes on rather than the one the walk started
                 # from, for the same reason.
@@ -1491,7 +1753,7 @@ class _Analysis:
                     is not None,
                     location,
                 )
-                causes[frozenset(cycle)] = cause
+                caused[cycle[0]] = cause
             # Every type whose walk reaches the cycle is unusable: it has no size, so a
             # variable of it cannot be flattened. Poisoned here, refused at resolution.
             self._poisoned_types.setdefault(entry.name, cause)
@@ -1698,12 +1960,15 @@ class _Analysis:
 
         The refusal a definition gets - see :meth:`_limits_stay_finite` - at the two places a
         types file writes a datatype and conversion pair: on a scalar type, and on a structure
-        member. A refused type poisons itself, so no variable resolves as it.
+        member, each taken where it states limits of its own, which are what it resolves to. A
+        refused type poisons itself, so no variable resolves as it.
         """
         declared = entry.declared
         if isinstance(declared, ScalarType):
             datatype = declared.datatype
-            if not derived_range_is_finite(declared.conversion, datatype.raw_min, datatype.raw_max):
+            if declared.limits is None and not derived_range_is_finite(
+                declared.conversion, datatype.raw_min, datatype.raw_max
+            ):
                 location = entry.location("conversion")
                 # What the bag made of the finding, rather than what this check's severity is
                 # today: a variable of the type is to say what nobody said, and whether
@@ -1721,7 +1986,9 @@ class _Analysis:
                 continue
             assert member.conversion is not None
             storage = _Storage.of_member(member)
-            if not derived_range_is_finite(member.conversion, storage.raw_min, storage.raw_max):
+            if member.limits is None and not derived_range_is_finite(
+                member.conversion, storage.raw_min, storage.raw_max
+            ):
                 location = entry.location(f"members[{index}].conversion")
                 reported = (
                     self._bag.add("schema", infinite_limits_message(member.datatype), location)
@@ -1730,16 +1997,26 @@ class _Analysis:
                 self._poisoned_types.setdefault(entry.name, _Cause("schema", reported, location))
 
     def _check_member_dimensions(self, entry: LoadedType) -> None:
-        """Every constant a member's shape names is declared, or the type is unusable.
+        """Every constant a member's shape names is declared, and the shape is one DDD carries,
+        or the type is unusable.
 
         Reported at the dimension entry that names it, exactly as on a declaration, and the
         structure is poisoned the way one nesting an unknown type is: a member of no known
         length leaves the structure without a size, so no variable can resolve as it.
+
+        A shape that resolves is held to the caps a declaration's is
+        (:func:`~ddd.models.dimensions_problem`, :func:`~ddd.models.elements_problem`), over the
+        member alone and not times the variables of the structure, which their own shapes and
+        the leaves bound: ``schema`` at the member's ``dimensions``, and the structure poisoned
+        as for a constant nobody declares. Weighed here, before the leaves are counted, since the
+        count multiplies the member's elements, and a member of three hundred dimensions of the
+        largest count was a number of leaves python refuses to print.
         """
         structure = entry.structure
         if structure is None:
             return
         for position, member in enumerate(structure.members):
+            resolves = True
             for index, dimension in enumerate(member.dimensions):
                 if not isinstance(dimension, str):
                     continue
@@ -1758,9 +2035,21 @@ class _Analysis:
                     )
                 else:
                     continue
+                resolves = False
                 location = entry.location(f"members[{position}].dimensions[{index}]")
                 reported = self._bag.add(check, message, location) is not None
                 self._poisoned_types.setdefault(entry.name, _Cause(check, reported, location))
+            if not resolves:
+                continue
+            named = f"member '{member.name}' of structure '{entry.name}'"
+            problem = dimensions_problem(named, member.dimensions) or elements_problem(
+                named, math.prod(self._numeric_shape(member.dimensions))
+            )
+            if problem is None:
+                continue
+            location = entry.location(f"members[{position}].dimensions")
+            reported = self._bag.add("schema", problem, location) is not None
+            self._poisoned_types.setdefault(entry.name, _Cause("schema", reported, location))
 
     def _check_opaque_members(self, entry: LoadedType) -> None:
         """A member naming an external type is opaque storage, so its ``a2l`` block is refused.
@@ -1790,21 +2079,39 @@ class _Analysis:
     def _check_member_names(self, entry: LoadedType) -> None:
         """Every member of a structure becomes a c identifier in the generated types header.
 
-        Screened like the enumerators, and for the same reason: a member named ``int`` or
-        ``__x`` puts a declaration in the struct that a compiler refuses or the implementation
-        owns, which would otherwise surface as a message about a generated file.
+        Screened as the enumerators are, for the same reason, but away from file scope: a member
+        named ``int`` or ``__x`` puts a declaration in the struct that a compiler refuses or the
+        implementation owns, which would otherwise surface as a message about a generated file,
+        while ``_speed`` and ``time`` are a member's to take, c reserving them at file scope
+        alone. A macro of the C library, ``EOF`` say, c reserves in every scope once its header is
+        included, which DDD cannot see: as a member's name it is left to the project. ``errno`` is
+        refused all the same, a macro in glibc and in MinGW alike that MinGW's own includes of the
+        generated header define (:data:`~ddd.models.reserved.STDDEF_NAMES`).
         """
         structure = entry.structure
         if structure is None:
             return
         for position, member in enumerate(structure.members):
-            if is_reserved_identifier(member.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"member '{member.name}' of structure '{entry.name}' is reserved by the "
-                    f"c language",
-                    entry.location(f"members[{position}].name"),
-                )
+            self._reserved_name(
+                f"member '{member.name}' of structure '{entry.name}'",
+                member.name,
+                entry.location(f"members[{position}].name"),
+                file_scope=False,
+            )
+
+    def _reserved_name(self, what: str, name: str, location: Location, *, file_scope: bool) -> None:
+        """``reserved-identifier`` for ``name``, at file scope or away from it
+        (:func:`~ddd.models.reserved.is_reserved_identifier`), in the words of whoever keeps it
+        from a project: c, or DDD, whose own rule a double underscore further in breaks. ``what``
+        is how the finding names the name."""
+        if not is_reserved_identifier(name, file_scope=file_scope):
+            return
+        why = (
+            "is reserved by the c language"
+            if reserved_by_c(name, file_scope=file_scope)
+            else "holds a double underscore, which DDD keeps for the names it generates"
+        )
+        self._bag.add("reserved-identifier", f"{what} {why}", location)
 
     def _check_constant_names(self) -> None:
         """A declared constant becomes an identifier of the generated code, so it is
@@ -1816,12 +2123,9 @@ class _Analysis:
         spells it.
         """
         for entry in self._workspace.constants:
-            if is_reserved_identifier(entry.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"constant name '{entry.name}' is reserved by the c language",
-                    entry.location("name"),
-                )
+            self._reserved_name(
+                f"constant name '{entry.name}'", entry.name, entry.location("name"), file_scope=True
+            )
 
     def _check_project_names(self) -> None:
         """The project name is an identifier the outputs carry, so it is screened like one.
@@ -1831,12 +2135,13 @@ class _Analysis:
         located finding.
         """
         for loaded in self._workspace.projects:
-            if is_reserved_identifier(loaded.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"project name '{loaded.name}' is reserved by the c language",
-                    Location(loaded.path, "project.name"),
-                )
+            self._reserved_name(
+                f"project name '{loaded.name}'",
+                loaded.name,
+                Location(loaded.path, "project.name"),
+                file_scope=False,
+            )
+            self._device_name("project", loaded.name, Location(loaded.path, "project.name"))
         # The a2l is written for the root: its name is the file's PROJECT and MODULE, and its
         # description their text. A project it includes reaches no a2l.
         if self._workspace.projects:
@@ -1850,12 +2155,24 @@ class _Analysis:
             )
 
     def _check_component_names(self) -> None:
-        """Component names that differ only in case cannot both be generated.
+        """What a component's name asks of the files DDD writes, which must not be another's.
 
-        Each component gets a header named after it, so 'Sensor' and 'SENSOR' ask for two
-        files that are the same file on a case insensitive filesystem and for the same
-        include guard everywhere. Reporting it here gives the author a located finding
-        instead of letting the generator fail late with a message about a path.
+        Each component gets a header named after it, ``<name>.h``, written into the directory the
+        components' compiles put on the include path ahead of the system's. So the name cannot be:
+
+        * one of another component, apart from its case: 'Sensor' and 'SENSOR' ask for two files
+          that are the same file on a case insensitive filesystem and for the same include guard
+          everywhere;
+        * the name of a header of the C library (:data:`~ddd.models.reserved.C11_HEADER_NAMES`),
+          nor of one an external type is included from, a bare name (one with no directory, a
+          leading ``./`` ignored), both apart from the case too: the generated header would be
+          found where the other was meant, and ``Signal`` takes ``<signal.h>``'s place on a disk
+          that compares without regard to case;
+        * the name of a Windows device (:func:`~ddd.file_names.device_named`), which a system
+          reading it as one opens in place of the file.
+
+        Reporting it here gives the author a located finding instead of letting the generator
+        fail late with a message about a path, or the compiler with one about a type.
         """
         by_lowercase: dict[str, list[LoadedComponent]] = defaultdict(list)
         for loaded in self._workspace.components:
@@ -1870,34 +2187,102 @@ class _Analysis:
                     other.location("component.name"),
                     notes=[("other component", first.location("component.name"))],
                 )
+        included_from: dict[str, tuple[LoadedType, str]] = {}
+        for entry in self._types.values():
+            external = entry.external
+            if external is not None:
+                spelling = external.header
+                included_from.setdefault(external_header_key(spelling), (entry, spelling))
+        for loaded in self._workspace.components:
+            lowercase = loaded.name.lower()
+            location = loaded.location("component.name")
+            header = f"{loaded.name}.h"
+            if names_a_c_library_header(loaded.name):
+                self._bag.add(
+                    "name-collision",
+                    f"component '{loaded.name}' generates the header '{header}', which an "
+                    f"include of the C library's <{lowercase}.h> would find first: the "
+                    f"generated headers' directory is on the include path ahead of the "
+                    f"system's, and a case insensitive file system takes either case for the "
+                    f"other",
+                    location,
+                )
+            holder = included_from.get(f"{lowercase}.h")
+            if holder is not None:
+                entry, spelling = holder
+                self._bag.add(
+                    "name-collision",
+                    f"component '{loaded.name}' generates the header '{header}', which is also "
+                    f"the header external type '{entry.name}' is included from ({spelling}): "
+                    f"the generated one is found first by an include beside the types header, "
+                    f"and the generated headers' directory is on the include path ahead of the "
+                    f"system's",
+                    location,
+                    notes=[("external type declared here", entry.location("header"))],
+                )
+            self._device_name("component", loaded.name, location)
+
+    def _device_name(self, kind: str, name: str, location: Location) -> None:
+        """Refuses the ``name`` of a component or a project that Windows keeps for a device.
+
+        The header of a component, and the a2l of a project, are files named after the name, and
+        a system that reads the name as the device opens that rather than the file: the file is
+        lost and the include reads nothing. Windows 11 makes a plain file of it, and an older
+        Windows does not, so a project checked out on both is refused on both
+        (:mod:`ddd.file_names`).
+        """
+        device = device_named(name)
+        if device is not None:
+            self._bag.add(
+                "name-collision",
+                f"{kind} '{name}' is named after the Windows device {device}, so a Windows that "
+                f"opens the device for a file of that name loses the file the {kind}'s name "
+                f"gives it",
+                location,
+            )
 
     def _check_type_name_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
         """A type name and a variable name cannot both be had.
 
-        Every declared type becomes a typedef in the generated header, and c keeps a typedef
-        name at file scope in the same namespace as the variables - the identical argument the
-        enum names already go through, and the reason they are checked.
+        The shipped types header makes a structure's name a typedef name, and an external
+        type's header declares its own, either of them in the namespace c keeps the variables
+        in at file scope: the argument the enum names already go through. No generated file
+        holds a scalar type's name, and a variable sharing it is refused by a rule of DDD's own,
+        which keeps a project's types in one namespace with its variables and its constants.
+        The finding names the kind of the type and the reason that holds of it
+        (:func:`_type_held`).
         """
         for name, refs in ordered:
             declared = self._types.get(name)
             if declared is None:
                 continue
+            kind, declared_by = _type_held(declared)
+            why = (
+                f"{declared_by}, which c keeps in the same namespace as the variable"
+                if declared_by is not None
+                else _DDDS_OWN_NAMESPACE
+            )
             self._bag.add(
                 "name-collision",
-                f"'{name}' is declared as a variable and is also the name of a type; the types "
-                f"header makes that a typedef name, which c keeps in the same namespace as the "
-                f"variable",
+                f"'{name}' is declared as a variable and is also the name of {kind}; {why}",
                 refs[0].location("definition.name"),
                 notes=[("type declared here", declared.location())],
             )
 
     def _check_enumerator_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
-        """A variable cannot share a name with anything else the generated headers declare.
+        """A variable cannot share a name with anything else the generated headers declare, and
+        an enum cannot share one with an enumerator.
 
         At file scope c keeps variables, enumerators and typedef names in one namespace, and
         both of the others come out of the types header the globals header includes. Either
         clash produces a translation unit that does not compile, which is a message about a
         generated file somebody then has to trace back to the description that caused it.
+
+        The types header makes an enum's name a typedef name beside the enumerators, so an
+        enumerator spelling it, of that enum or of another, is the same clash inside the header
+        itself, which gcc refuses as a symbol redeclared as another kind. Filed at the enum that
+        states the enumerator, with a note at the enum it names; an enum stated twice is one
+        typedef, and one finding.
         """
         for name, refs in ordered:
             where = refs[0].location("definition.name")
@@ -1921,21 +2306,38 @@ class _Analysis:
                     where,
                     notes=[("enum declared here", declared[1])],
                 )
+        for name in sorted(self._enums.by_name):
+            known = self._enums.enumerators.get(name)
+            if known is None:
+                continue
+            enum_name, location = known
+            self._bag.add(
+                "name-collision",
+                f"enumerator '{name}' of enum '{enum_name}' is also the name of an enum; the "
+                f"types header makes that a typedef name, which c keeps in the same namespace as "
+                f"the enumerator",
+                location,
+                notes=[("enum declared here", self._enums.by_name[name][1])],
+            )
 
     def _check_constant_collisions(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
-        """A declared constant cannot share a name with anything else the headers declare.
+        """A declared constant cannot share a name with anything else the headers declare, nor
+        with a scalar type.
 
         The constant reaches the generated code as an identifier of its own, in the same
         file scope namespace as the variables, the typedef names and the enumerators - and
         the example templates emit it as a preprocessor definition, which replaces the other
         occupant textually wherever it appears. Exactly the pairs of the specification are
         compared: a constant against a data object, an enum, an enumerator, a declared type
-        and the member of a structure. A member has a namespace of its own in c, so it is the
+        and the member of a structure. Of the types, a scalar type is the one no header
+        declares, and it is kept from a constant by DDD's own rule, as from a variable
+        (:data:`_DDDS_OWN_NAMESPACE`). A member has a namespace of its own in c, so it is the
         one pair that is not a clash of identifiers but of the macro with the text it
         replaces: ``#define raw 4`` a few lines above ``uint16_t raw;`` leaves ``uint16_t 4;``
         in the same header, which no compiler accepts.
         """
         by_name = dict(ordered)
+        members = self._members_by_name()
         for name in sorted(self._constants):
             entry = self._constants[name]
             refs = by_name.get(name)
@@ -1968,14 +2370,22 @@ class _Analysis:
                 )
             declared_type = self._types.get(name)
             if declared_type is not None:
+                kind, declared_by = _type_held(declared_type)
+                why = (
+                    f"{declared_by}, and both become the same c identifier"
+                    if declared_by is not None
+                    else _DDDS_OWN_NAMESPACE
+                )
                 self._bag.add(
                     "name-collision",
-                    f"'{name}' is a declared constant and also the name of a type; both "
-                    f"become the same c identifier",
+                    f"'{name}' is a declared constant and also the name of {kind}; {why}",
                     entry.location(),
                     notes=[("type declared here", declared_type.location())],
                 )
-            for holder, position in self._members_named(name):
+            # All of the holders rather than the first: two structures may each have a ``raw``,
+            # and the constant breaks the declaration of both, in one header, so naming one of
+            # them would send the reader back for the next after the first edit.
+            for holder, position in members.get(name, ()):
                 self._bag.add(
                     "name-collision",
                     f"'{name}' is a declared constant and also a member of structure "
@@ -1986,24 +2396,22 @@ class _Analysis:
                     notes=[("member declared here", holder.location(f"members[{position}].name"))],
                 )
 
-    def _members_named(self, name: str) -> list[tuple[LoadedType, int]]:
-        """Every structure member of that name, with its position, in type name order.
+    def _members_by_name(self) -> dict[str, list[tuple[LoadedType, int]]]:
+        """Every structure member's name, with the structure and the position holding it.
 
-        All of them rather than the first: two structures may each have a ``raw``, and the
-        constant breaks the declaration of both, in one header, so naming one of them would
-        send the reader back for the next after the first edit.
+        Built once for the constants' check, in one walk over the structures in type name
+        order, so that a name's holders are listed in that order and a constant is answered by
+        a lookup: asked of every structure for every constant, the check cost constants times
+        members on a project with no finding at all.
         """
-        found: list[tuple[LoadedType, int]] = []
+        index: dict[str, list[tuple[LoadedType, int]]] = {}
         for type_name in sorted(self._types):
-            structure = self._types[type_name].structure
-            if structure is None:
+            holder = self._types[type_name]
+            if holder.structure is None:
                 continue
-            found.extend(
-                (self._types[type_name], position)
-                for position, member in enumerate(structure.members)
-                if member.name == name
-            )
-        return found
+            for position, member in enumerate(holder.structure.members):
+                index.setdefault(member.name, []).append((holder, position))
+        return index
 
     def _check_identity_collisions(
         self, ordered: Sequence[tuple[str, list[DeclarationRef]]]
@@ -2039,26 +2447,6 @@ class _Analysis:
                             ("first carries the id here", first_ref.location("definition.id")),
                         ],
                     )
-
-    def _nearest_type(self, named: str) -> str:
-        """`` - did you mean 'uint16'?``, or nothing when nothing is close.
-
-        A mistyped base datatype dies in the contract - under ``datatype`` it is not one of
-        the eleven, under ``typename`` a bare base name is refused - so what reaches here is
-        the rest: a transposition like ``unit16`` written as a ``typename``, or a type name
-        somebody misremembered. Both are answered by the same question.
-        """
-        candidates = tuple(datatype.value for datatype in Datatype) + tuple(sorted(self._types))
-        return _did_you_mean(named.lower(), candidates, cutoff=0.6)
-
-    def _nearest_constant(self, named: str) -> str:
-        """`` - did you mean 'PRESSURE_CELLS'?``, or nothing when nothing is close.
-
-        The constant cutoff is the type one: a constant is a full identifier rather than a
-        short spelling like a unit, so a loose match would suggest names that share little
-        more than a prefix.
-        """
-        return _did_you_mean(named, tuple(sorted(self._constants)), cutoff=0.6)
 
     def _refuse(
         self,
@@ -2111,8 +2499,19 @@ class _Analysis:
         those leaves the listing, the dump and every backend a row short - which is exactly
         what ``incomplete-project`` exists to say, whether the run was given one component or
         a whole project.
+
+        A project root read under the same floor is no component read alone: ``--standalone``
+        holds the checks back for the whole project, and the run was handed every file the
+        project lists, so what a declaration names and no file declares is missing from the
+        project rather than from the run. A declaration dropped for it is an omission there,
+        and is said.
         """
-        return self._bag.policy.standalone and CHECKS[check].needs_every_component
+        return (
+            self._bag.policy.standalone
+            # A component root reads no project, and a project root is the first it reads.
+            and not self._workspace.projects
+            and CHECKS[check].needs_every_component
+        )
 
     def _shape_resolves(self, ref: DeclarationRef) -> bool:
         """Whether every constant this declaration's shape names is declared.
@@ -2159,7 +2558,7 @@ class _Analysis:
         declaration and one ``MATRIX_DIM`` however long it is, so only
         :data:`~ddd.models.MAX_ELEMENTS` speaks about it; an array of structures is spread out,
         so it is weighed in leaves first - the tighter and the more telling of the two answers -
-        and by its elements after, which is what still bounds the element paths of a structure
+        and by its elements after, the cap every array has, which alone answers for a structure
         whose members are every one of them opaque and so contributes no leaf at all.
         :data:`~ddd.models.MAX_DIMENSIONS` is about neither: it bounds how far the walks that
         expand a shape descend, and it comes first because a shape of a thousand dimensions of
@@ -2168,10 +2567,14 @@ class _Analysis:
         Reported where the shape is written, which is ``size`` on an axis and ``dimensions``
         everywhere else, and routed through :meth:`_refuse` so that the declaration is
         dropped and the objects referring to it follow it out. The two limits that need only
-        the definition - the dimensions it states, and its elements where it states every one
-        as a number - are the models' to say as well (:func:`ddd.models.definition_problem`),
-        in these sentences, so that nothing writing a definition offers one that is refused
-        here.
+        the definition - the dimensions it states, and the elements its numbers come to, each
+        constant it names counted as one - are the models' to say as well
+        (:func:`ddd.models.definition_problem`), in these sentences, so that nothing writing a
+        definition offers one that is refused here: an array of values whose numbers alone pass
+        the cap is said in the models' sentence whatever its constants come to, and only one within
+        it by its numbers is weighed as its constants resolve. An array of structures is weighed
+        in leaves first, which the models cannot do, the structure being another entry: they
+        refuse it too, where its numbers pass the cap, in the sentence of its elements.
         """
         definition = ref.definition
         spelled = definition.declared_shape
@@ -2185,7 +2588,7 @@ class _Analysis:
         location = ref.location(
             "definition.size" if isinstance(definition, Axis) else "definition.dimensions"
         )
-        problem = dimensions_problem(ref.name, spelled)
+        problem = dimensions_problem(f"'{ref.name}'", spelled)
         if problem is not None:
             self._refuse("schema", problem, location, ref)
             return False
@@ -2204,7 +2607,9 @@ class _Analysis:
                     ref,
                 )
                 return False
-        problem = elements_problem(ref.name, elements)
+        problem = written_elements_problem(f"'{ref.name}'", spelled) or elements_problem(
+            f"'{ref.name}'", elements
+        )
         if problem is not None:
             self._refuse("schema", problem, location, ref)
             return False
@@ -2397,11 +2802,11 @@ class _Analysis:
     def _structure_fits(self, ref: DeclarationRef, named: str, declared: LoadedType) -> bool:
         """Whether this declaration can be the structure it names.
 
-        Three of the keys a definition may carry have no meaning on a structured one, and each
-        is refused rather than ignored. ``init``, because what a structure starts as is written
-        by the code that starts it and the contract has no form for stating it per member; and
-        every kind but the two, because a curve, a map, an axis or a value block refers to
-        other objects or is an array of one datatype, and a structure is neither.
+        Two of the keys a definition may carry are refused on a structured one rather than
+        ignored. ``init``, because what a structure starts as is written by the code that starts
+        it and the contract has no form for stating it per member; and ``kind``, every kind but
+        the two, because a curve, a map, an axis or a value block refers to other objects or is
+        an array of one datatype, and a structure is neither.
 
         ``dimensions`` is *not* refused: an array of structures contributes its elements, each
         at its own path, which is the same thing an array of them inside a structure does.
@@ -2429,12 +2834,16 @@ class _Analysis:
         return False
 
     def _limits_stay_finite(self, ref: DeclarationRef) -> bool:
-        """Refuse a datatype and conversion pair whose derived limits are not finite.
+        """Refuse a datatype and conversion pair whose derived limits are not finite, where the
+        declaration states no limits of its own.
 
         ``float64`` under a factor of 1.8 runs past the largest float there is. Limits of
         infinity are not a range the dictionary, the a2l or a calibration tool can carry, so
         the pair is refused where it is written rather than resolved into an object every
-        output would choke on; the declaration is dropped and the run reports the rest.
+        output would choke on; the declaration is dropped and the run reports the rest. Stated
+        limits are what the object resolves to instead, so a declaration stating them is taken:
+        nothing infinite reaches an output, and a ``float64`` in degF can be described. A
+        declaration leaving them to another is still asked, as the models ask a definition alone.
 
         The question needs nothing of the project, so whatever writes a definition asks it first
         (:func:`ddd.models.definition_problem`), with the same predicate and the same sentence.
@@ -2443,7 +2852,9 @@ class _Analysis:
         datatype = definition.datatype
         assert datatype is not None
         assert definition.conversion is not None
-        if derived_range_is_finite(definition.conversion, datatype.raw_min, datatype.raw_max):
+        if definition.limits is not None or derived_range_is_finite(
+            definition.conversion, datatype.raw_min, datatype.raw_max
+        ):
             return True
         # Not routed through _refuse: schema cannot be overridden, so the second finding
         # _refuse writes when a cause is silenced would describe what cannot happen here.
@@ -2458,12 +2869,12 @@ class _Analysis:
 
     def _collect_component(self, loaded: LoadedComponent) -> None:
         component = loaded.component
-        if is_reserved_identifier(component.name):
-            self._bag.add(
-                "reserved-identifier",
-                f"component name '{component.name}' is reserved by the c language",
-                loaded.location("component.name"),
-            )
+        self._reserved_name(
+            f"component name '{component.name}'",
+            component.name,
+            loaded.location("component.name"),
+            file_scope=False,
+        )
         if not component.interface:
             self._bag.add(
                 "empty-component",
@@ -2530,12 +2941,12 @@ class _Analysis:
         """
         definition = ref.definition
 
-        if is_reserved_identifier(definition.name):
-            self._bag.add(
-                "reserved-identifier",
-                f"variable name '{definition.name}' is reserved by the c language",
-                ref.location("definition.name"),
-            )
+        self._reserved_name(
+            f"variable name '{definition.name}'",
+            definition.name,
+            ref.location("definition.name"),
+            file_scope=True,
+        )
 
         if not ref.scope.is_producer:
             # Reported where the claim is written rather than where it is overruled: the
@@ -2617,8 +3028,13 @@ class _Analysis:
         is reached only once the object is built, silencing the constant a dimension names
         silenced this as well - and what an init says is wrong outside the datatype whatever
         the shape turns out to be.
+
+        A truth value and a number are two spellings, each its own datatype's: a ``boolean`` is
+        written ``true``, ``false``, ``1`` or ``0``, and every other datatype as a number. Taken
+        across, ``true`` reached the generated c of a ``uint8`` as ``1U`` and of a ``float32`` as
+        ``1.0F``, and the dictionary as ``true``, a number the description never wrote; and
+        ``1.0`` passed on a ``boolean`` where it is refused on a ``uint8``.
         """
-        datatype = definition.storage
         if isinstance(definition.init, str):
             conversion = definition.conversion
             assert conversion is not None  # a structured declaration refuses an init outright
@@ -2633,59 +3049,83 @@ class _Analysis:
             # the shape, in :meth:`_check_string_init`.
             return
         values = definition.scalar_values()
-        if datatype is Datatype.BOOLEAN:
-            # Spelled the way it was written, for the reason the integer case below is:
-            # format_number renders 2.0 as "2", so the refusal read as a complaint about a
-            # whole number nobody had written.
-            self._report_init(
-                [value for value in values if not isinstance(value, bool) and value not in (0, 1)],
-                values,
-                repr,
-                "is not a valid bool",
-                location,
-            )
+        faults, _ = _init_by_fault(definition, values)
+        for offending, spell, predicate in faults:
+            self._report_init(offending, values, spell, predicate, location)
+
+    def _check_init_within_limits(
+        self, ref: DeclarationRef, limits_reference: DeclarationRef | None
+    ) -> None:
+        """An init whose reading lies outside the limits the object resolves to: a warning.
+
+        ``init-outside-limits``. The storage holds the value, so it is no ``init-invalid``, and
+        the limits are the range the a2l gives a calibration tool, which then refuses to set the
+        object to what it starts as. They are the limits the object resolves to, whoever states
+        them: the declaration, another declaration of the object, or the scalar type it names.
+        Where nobody states any they are derived, and a derived range holds every value the
+        storage does but an enumeration's, which is the span of its enumerators: an init is
+        weighed against that span as against stated limits, and not against the enumerators one
+        by one, so a value between two of them is no finding.
+        Each value is weighed on its reading, the physical value ``ddd list`` and the hover state
+        beside the raw one, by :func:`~ddd.models.reads_outside`: a reading that is a whole number,
+        an integer's count under a conversion that computes nothing, is compared exactly, and a
+        computed one with the relative tolerance taken of the magnitudes that produced it and of
+        the limit, so that a reading at a limit is no finding for rounding, a limit of 0 that the
+        count and the offset cancel to among them. Only the values the storage holds are weighed;
+        one it does not is ``init-invalid``'s alone.
+        """
+        definition = ref.definition
+        if definition.init is None:
             return
-        weighed: Sequence[float | int | bool] = values
-        if datatype.is_integer:
-            # format_number renders 2.0 as "2", which would read as a contradiction, so the
-            # value is spelled the way it was written in the file. A fractional value is not
-            # weighed against the range as well: it is wrong about the datatype, not about
-            # what that datatype can reach.
-            self._report_init(
-                [value for value in values if isinstance(value, float)],
-                values,
-                repr,
-                f"is written as a fractional number, "
-                f"but '{definition.name}' has the integer datatype {datatype.value}",
-                location,
+        conversion = definition.conversion
+        assert conversion is not None  # every plain definition has one once its type resolved
+        notes: list[tuple[str, Location | None]] = []
+        if limits_reference is not None:
+            limits = limits_reference.definition.limits
+            assert limits is not None  # stating limits is what made it the reference
+            low, high = limits.min, limits.max
+            if limits_reference.resolved is not None:
+                # The limits are written where the scalar type the declaration names is declared.
+                named = _named_type(limits_reference)
+                notes.append(
+                    (
+                        f"the limits are fixed here, by the type '{named}'",
+                        self._types[named].location("limits"),
+                    )
+                )
+            elif limits_reference is not ref:
+                notes.append(
+                    ("the limits are stated here", limits_reference.location("definition.limits"))
+                )
+        elif isinstance(conversion, EnumConversion):
+            low, high = min(conversion.values), max(conversion.values)
+            written = (
+                self._types[_named_type(ref)].location("conversion")
+                if ref.resolved is not None
+                else ref.location("definition.conversion")
             )
-            weighed = [value for value in values if not isinstance(value, float)]
-        outside = [
-            value for value in weighed if not (datatype.raw_min <= value <= datatype.raw_max)
-        ]
+            notes.append(
+                (f"the limits are the span of the enumerators of '{conversion.name}'", written)
+            )
+        else:
+            return
+        values = definition.scalar_values()
+        _, held = _init_by_fault(definition, values)
+        outside = [value for value in held if reads_outside(conversion, value, low, high)]
+
+        def spell(value: float | int | bool) -> str:
+            reading = raw_reading(conversion, value, definition.unit)
+            return _as_written(value) if reading is None else f"{_as_written(value)} ({reading})"
+
         self._report_init(
             outside,
             values,
-            format_number,
-            f"does not fit into {datatype.value} "
-            f"({format_number(datatype.raw_min)} .. {format_number(datatype.raw_max)})",
-            location,
-        )
-        # Inside the magnitude the datatype states and past the precision it has, so the
-        # range check above cannot see it: the value the storage would hold is zero, which is
-        # not the value the description states, and the generated c says so out loud - a
-        # float32 literal that rounds to zero is `-Werror=overflow`, the warning set the
-        # artefacts page verifies with.
-        self._report_init(
-            [
-                value
-                for value in weighed
-                if datatype.raw_min <= value <= datatype.raw_max and datatype.rounds_to_zero(value)
-            ],
-            values,
-            format_number,
-            f"rounds to zero in {datatype.value}, which holds no magnitude that small",
-            location,
+            spell,
+            f"is outside the limits [{format_number(low)}, {format_number(high)}] "
+            f"of '{ref.name}', the range a calibration tool offers",
+            ref.location("definition.init"),
+            check="init-outside-limits",
+            notes=notes,
         )
 
     def _report_init(
@@ -2695,8 +3135,12 @@ class _Analysis:
         spell: Callable[[Any], str],
         predicate: str,
         location: Location,
+        *,
+        check: str = "init-invalid",
+        notes: Sequence[tuple[str, Location | None]] = (),
     ) -> None:
-        """One ``init-invalid`` for every init value wrong in the same way.
+        """One finding for every init value wrong in the same way: ``init-invalid``, unless
+        ``check`` names another.
 
         The first value is named as it always was, so that a declaration with one mistake
         reads exactly as it did. Where there are more, the count says how much of the init
@@ -2712,17 +3156,30 @@ class _Analysis:
             others = [text for text in dict.fromkeys(spelled) if text != spelled[0]]
             named = f", the others: {', '.join(others[:_INIT_VALUES_NAMED])}" if others else ""
             tail = f"; {len(spelled)} of the {len(values)} init values are wrong this way{named}"
-        self._bag.add("init-invalid", f"init value {spelled[0]} {predicate}{tail}", location)
+        self._bag.add(check, f"init value {spelled[0]} {predicate}{tail}", location, notes)
 
     def _check_limits(self, definition: DataObject, location: Location) -> None:
         if definition.limits is None:
             return
         assert definition.conversion is not None
-        low, high = conversion_range(definition.conversion, definition.storage)
-        self._check_limits_fit(definition.limits, low, high, definition.storage.value, location)
+        storage = definition.storage
+        self._check_limits_fit(
+            definition.limits,
+            definition.conversion,
+            storage.raw_min,
+            storage.raw_max,
+            storage.value,
+            location,
+        )
 
     def _check_limits_fit(
-        self, limits: Limits, low: float, high: float, phrase: str, location: Location
+        self,
+        limits: Limits,
+        conversion: Conversion,
+        raw_min: float,
+        raw_max: float,
+        phrase: str,
+        location: Location,
     ) -> None:
         """Report limits the storage cannot hold, in one spelling wherever they are written.
 
@@ -2731,8 +3188,28 @@ class _Analysis:
         a2l carries a range the calibration tool offers and the storage cannot take. Shaped
         like :meth:`_check_enum_fits`, whose callers vary the bounds the same way, and phrased
         the way they phrase theirs: a member's two bits are not the ``uint8`` they sit in.
+
+        An end that is a whole number - an integer's raw end under the identity, or an
+        enumerator's value at an end of an enumeration's span (:func:`_range_held`) - computed
+        nothing and rounded nothing, so a limit is held to it exactly: a relative tolerance is
+        1.8e8 counts wide at the top of a ``uint64``. Only an end the conversion computed went
+        through a float, and is weighed with the tolerance the arithmetic needs, taken of the
+        largest term of the sum that computed it as well (:func:`~ddd.models.largest_term`), as
+        an init's reading is: ``sint8`` under factor 0.7 and offset -88.9 derives a top of
+        ``-1.4210854715202004e-14``, and a ``max`` of 0 is on it.
         """
-        if is_below(limits.min, low) or is_above(limits.max, high):
+        low, high = _range_held(conversion, raw_min, raw_max)
+        below = (
+            limits.min < low
+            if isinstance(low, int)
+            else is_below(limits.min, low, scale=largest_term(conversion, low))
+        )
+        above = (
+            limits.max > high
+            if isinstance(high, int)
+            else is_above(limits.max, high, scale=largest_term(conversion, high))
+        )
+        if below or above:
             self._bag.add(
                 "limits-out-of-range",
                 f"limits [{format_number(limits.min)}, {format_number(limits.max)}] exceed the "
@@ -2747,12 +3224,9 @@ class _Analysis:
         known = self._enums.by_name.get(conversion.name)
         if known is None:
             self._enums.by_name[conversion.name] = (conversion, location)
-            if is_reserved_identifier(conversion.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"enum name '{conversion.name}' is reserved by the c language",
-                    location,
-                )
+            self._reserved_name(
+                f"enum name '{conversion.name}'", conversion.name, location, file_scope=True
+            )
             self._check_enum_names(conversion, location)
             self._check_enum_values(conversion, location, storage)
             return
@@ -2790,13 +3264,12 @@ class _Analysis:
             previous = self._enums.enumerators.get(enumerator.name)
             if previous is not None and previous[0] == conversion.name:
                 continue
-            if is_reserved_identifier(enumerator.name):
-                self._bag.add(
-                    "reserved-identifier",
-                    f"enumerator '{enumerator.name}' of enum '{conversion.name}' is reserved "
-                    f"by the c language",
-                    location,
-                )
+            self._reserved_name(
+                f"enumerator '{enumerator.name}' of enum '{conversion.name}'",
+                enumerator.name,
+                location,
+                file_scope=True,
+            )
             if previous is not None:
                 enum_name, previous_location = previous
                 self._bag.add(
@@ -3066,6 +3539,12 @@ class _Analysis:
         has to say out loud, so the reference and the check are kept for it - the first
         silenced one, because a name is absent once however many of its references are wrong,
         while each of those references is a mistake of its own and is reported.
+
+        The measurement an axis names as its ``input`` is held to one value besides, the
+        quantity the axis is indexed by: a structured object, an array and a string are each
+        the wrong kind for it. A structure has no a2l record of its own, the input quantity of
+        the a2l names an array whole and never one of its elements, and a string holds text.
+        Refused before the units of the two are compared, so a refused input is one finding.
         """
         found = self._effective.get(target)
         if found is None:
@@ -3096,6 +3575,23 @@ class _Analysis:
                 f"{_EXPECTED_KIND[key].value}, but '{target}' is a structured object, which "
                 f"reaches the a2l as one record per member and none of its own"
             )
+        elif isinstance(found.conversion, StringConversion):
+            # Only an input meets this: a string is a measurement or a value block, never the
+            # axis the other keys name. An axis is an array, so the next test asks the key.
+            check = "reference-kind"
+            message = (
+                f"the {key} of {definition.kind.value} '{definition.name}' must be a scalar "
+                f"{_EXPECTED_KIND[key].value}, but '{target}' is a string, text rather than a "
+                f"number an axis is indexed by"
+            )
+        elif key == "input" and (shape := found.declared_shape):
+            check = "reference-kind"
+            message = (
+                f"the {key} of {definition.kind.value} '{definition.name}' must be a scalar "
+                f"{_EXPECTED_KIND[key].value}, but '{target}' is an array, {format_shape(shape)}, "
+                f"and the input quantity of the a2l names a measurement whole, never one of its "
+                f"elements"
+            )
         else:
             return None
         location = reference.location(f"definition.{key}")
@@ -3122,21 +3618,28 @@ class _Analysis:
         that private axis, which is exactly the coupling the scope forbids. Reported where the
         reference is written, with a note at the local declaration, and nothing is dropped:
         as between two declarations, the finding is the ownership violation, not a missing
-        object. The local declaration is read from the census, in load order, the way the
-        declaration-form finding reads it, so that which file the project lists first cannot
-        decide whether the reference is reported.
+        object. The local declarations are read from the census, in load order, the way the
+        declaration-form finding reads them, and every one of them is asked: the reference is
+        reported where any of them is another component's, with a note at the first such, so
+        that which file the project lists first cannot decide whether the reference is reported.
+        Asked of the first alone, two components declaring one name ``local`` - a
+        ``local-conflict`` already - let the order decide: the referrer's own declaration listed
+        first, its reference into the other's went unsaid.
         """
-        locals_ = [ref for ref in self._census.get(target, []) if ref.scope is Scope.LOCAL]
-        if not locals_:
-            return
-        if locals_[0].component_name == reference.component_name:
+        others = (
+            ref
+            for ref in self._census.get(target, [])
+            if ref.scope is Scope.LOCAL and ref.component_name != reference.component_name
+        )
+        owner = next(others, None)
+        if owner is None:
             return
         self._bag.add(
             "local-conflict",
-            f"'{target}' is local to component '{locals_[0].component_name}' but is also used "
+            f"'{target}' is local to component '{owner.component_name}' but is also used "
             f"as the {key} of '{definition.name}' by component '{reference.component_name}'",
             reference.location(f"definition.{key}"),
-            notes=[("declared local here", locals_[0].location())],
+            notes=[("declared local here", owner.location())],
         )
 
     def _report_absences(
@@ -3239,11 +3742,13 @@ class _Analysis:
     def _check_unused(
         self, name: str, producer: DeclarationRef | None, consumers: list[DeclarationRef]
     ) -> None:
-        """An output no component reads: legal, and said out loud rather than left to linger."""
+        """An output no component declares as an input, which a reference to it is not: legal, and
+        said out loud rather than left to linger."""
         if producer is not None and producer.scope is Scope.OUTPUT and not consumers:
             self._bag.add(
                 "unused-output",
-                f"'{name}' is written by component '{producer.component_name}' but read by nobody",
+                f"'{name}' is written by component '{producer.component_name}' but declared as "
+                "input by nobody",
                 producer.location(),
             )
 
@@ -3260,11 +3765,15 @@ class _Analysis:
         this: who produces it, who reads it, whether the declarations agree. What is left here
         is the shape of the answer, which is two answers - the c declares one variable, and the
         a2l describes one object per member.
+
+        A structure that counts no leaf, every member below it opaque, is not spread out, as a
+        member nesting one is not (:meth:`_flatten`): it has no member the a2l describes, and
+        walking its elements, as many as the element cap lets an array hold, was the whole cost.
         """
         reference = producer or refs[0]
         for ref in refs:
             if ref is not reference:
-                self._compare(reference, ref)
+                self._compare(reference, ref, presented=False)
 
         # The surviving declarations, where the census answers the finding below: the
         # dictionary lists the readers it carries, and a dropped one is not among them.
@@ -3298,8 +3807,9 @@ class _Analysis:
             ),
         )
         leaves: list[ResolvedLeaf] = []
-        for suffix in _element_paths(instance.shape):
-            self._flatten(instance, self._types[named], f"{name}{suffix}", leaves, reference)
+        if self._type_leaves[named]:
+            for suffix in _element_paths(instance.shape):
+                self._flatten(instance, self._types[named], f"{name}{suffix}", leaves)
         self._check_a2l_instance(instance, leaves, reference)
         return instance, leaves
 
@@ -3309,7 +3819,6 @@ class _Analysis:
         entry: LoadedType,
         path: str,
         out: list[ResolvedLeaf],
-        reference: DeclarationRef,
         chain: tuple[tuple[LoadedType, int, Member], ...] = (),
         scope: _A2lScope | None = None,
     ) -> None:
@@ -3324,6 +3833,11 @@ class _Analysis:
         declares it: what the a2l's name of a leaf is made of, and so where a finding about a
         part of that name is written. ``scope`` is what those members' ``a2l`` blocks ask for
         everything below them.
+
+        A member nesting a structure that counts no leaf, every member below it opaque, is
+        passed over: it adds nothing at any of its elements, and walking them was the whole cost,
+        since neither leaf cap weighs a structure of none - two such members a level doubled the
+        walk at every level, and arrays of them at three levels were billions of paths.
         """
         structure = entry.structure
         assert structure is not None
@@ -3374,6 +3888,8 @@ class _Analysis:
                 )
                 continue
             assert member.typename is not None  # it names the structure found above
+            if not self._type_leaves[member.typename]:
+                continue
             below = self._scope_below(member, path, len(chain), scope)
             for suffix in _element_paths(self._numeric_shape(member.dimensions)):
                 self._flatten(
@@ -3381,7 +3897,6 @@ class _Analysis:
                     self._types[member.typename],
                     f"{here}{suffix}",
                     out,
-                    reference,
                     (*chain, (entry, position, member)),
                     below
                     if below.shown is None
@@ -3768,16 +4283,20 @@ class _Analysis:
 
         for ref in refs:
             self._check_init_shape(ref, shape)
+            self._check_axis_points(ref)
             if ref is not reference:
-                self._compare(reference, ref)
+                self._compare(reference, ref, presented=True)
+                self._check_ignored_presentation(producer, ref)
             if limits_reference is not None and ref is not limits_reference:
                 self._compare_limits(limits_reference, ref)
+            self._check_init_within_limits(ref, limits_reference)
 
         self._check_unused(name, producer, self._consumers(name))
 
-        # Asked of the a2l's own closure rather than of this object's export: an object kept
-        # out of the file is still in it when an exported curve or axis refers to it, and it
-        # is then still too many dimensions for a MATRIX_DIM.
+        # Asked of the a2l's own closure rather than of this object's export, as the size below
+        # is: an object kept out of the file is still in it when an exported curve or axis
+        # refers to it. What one refers to is an axis or an axis's input, a scalar, so an object
+        # of more dimensions than a MATRIX_DIM carries reaches the file by its own export.
         if len(shape) > _A2L_MAX_DIMENSIONS and reaches_a2l:
             self._bag.add(
                 "a2l-unrepresentable",
@@ -3880,6 +4399,55 @@ class _Analysis:
             ref.location("definition.init"),
         )
 
+    def _check_axis_points(self, ref: DeclarationRef) -> None:
+        """The points an axis's init states rise strictly, each above the one before it.
+
+        The rule is DDD's own, for the interpolation that searches an axis's points in rising
+        order, so points that fall, or that stand still, are refused: ``init-invalid``, as a
+        value the storage cannot hold is. The a2l DDD writes states no ``MONOTONY`` for an axis,
+        and the rule claims nothing about what a calibration tool assumes without one. They are
+        weighed raw, as the init writes them and the software reads them; under a negative
+        factor rising counts read as falling values, which is the conversion's doing. Listed
+        points are compared only where the storage holds every one of them, as an init is
+        weighed against its limits only where the storage holds it: a point it does not hold is
+        ``init-invalid``'s alone, one mistake and one finding. A scalar fills every point with
+        one value, which does not rise once there are two, while an axis stating no init states
+        no points to weigh: the startup code zeroes it, as it zeroes every object that states
+        none. The fill compares no point with another, and is told beside a scalar the storage
+        does not hold: a second mistake, not the first seen again.
+        """
+        definition = ref.definition
+        init = definition.init
+        if definition.kind is not ObjectKind.AXIS or init is None or isinstance(init, str):
+            return
+        if isinstance(init, tuple):
+            points = definition.scalar_values()
+            faults, _ = _init_by_fault(definition, points)
+            if any(offending for offending, _, _ in faults):
+                return
+            fall = next(
+                (at for at in range(1, len(points)) if not points[at - 1] < points[at]), None
+            )
+            if fall is None:
+                return
+            said = (
+                f"[{fall - 1}] is {_as_written(points[fall - 1])} "
+                f"and [{fall}] is {_as_written(points[fall])}"
+            )
+        else:
+            declared = definition.declared_shape
+            # An axis states its size, which its own init is counted against, as its shape is.
+            assert declared is not None
+            (count,) = self._numeric_shape(declared)
+            if count < 2:
+                return
+            said = f"the init {_as_written(init)} fills all {count} of them"
+        self._bag.add(
+            "init-invalid",
+            f"the points of axis '{ref.name}' do not rise strictly: {said}",
+            ref.location("definition.init"),
+        )
+
     def _check_string_init(self, ref: DeclarationRef, init: str, shape: Shape) -> None:
         """A string init is printable, with room for its terminating zero.
 
@@ -3918,8 +4486,17 @@ class _Analysis:
                 location,
             )
 
-    def _compare(self, reference: DeclarationRef, other: DeclarationRef) -> None:
-        """Compare two declarations of the same data object."""
+    def _compare(
+        self, reference: DeclarationRef, other: DeclarationRef, *, presented: bool
+    ) -> None:
+        """Compare two declarations of the same data object.
+
+        Their presentation, ``storage-mismatch``'s, is compared only where the a2l presents the
+        object by a declaration's (``presented``): of a structured object it describes the
+        members, and uses the presentation of no declaration of the object, the producer's
+        included, so two answers there differ about nothing the a2l writes, as
+        :meth:`_check_ignored_presentation` already leaves such an object untold.
+        """
         note = [("reference declaration", reference.location("definition"))]
 
         interface = differing(_INTERFACE_FIELDS, reference.definition, other.definition)
@@ -3933,7 +4510,9 @@ class _Analysis:
                 notes=note,
             )
 
-        storage = differing(_STORAGE_FIELDS, reference.definition, other.definition)
+        storage = (
+            differing(_STORAGE_FIELDS, reference.definition, other.definition) if presented else []
+        )
         if storage:
             named = " and ".join(field.name for field in storage)
             self._bag.add(
@@ -3954,6 +4533,41 @@ class _Analysis:
                 f"'{reference.component_name}' uses {describe_condition(reference.condition)}",
                 other.location("condition") if other.condition else other.location(),
                 notes=[("reference declaration", reference.location())],
+            )
+
+    def _check_ignored_presentation(
+        self, producer: DeclarationRef | None, ref: DeclarationRef
+    ) -> None:
+        """A reader's ``format`` or ``display_identifier`` that its producer leaves unstated.
+
+        The a2l takes how it presents an object from the producer alone, a silence included, so
+        what a reader states there reaches nothing: where the producer states the key too,
+        ``storage-mismatch`` says whose answer is used, and where it states none, nothing said
+        so, and a reader met its format missing from the a2l. An info, one per key, at the key
+        the reader wrote, since the build is no worse for it; a project that wants the reader's
+        answer writes it on the producer.
+
+        Asked of a plain object alone, by :meth:`_build_variable`: of a structured object the a2l
+        describes the members, and the presentation a declaration of the object states is used
+        by none of them, the producer's included, so this reason would not be the reason.
+        """
+        if producer is None or ref.scope is not Scope.INPUT:
+            return
+        stated = ref.definition.a2l
+        produced = producer.definition.a2l
+        for key, said, answered in (
+            ("format", stated.format, produced.format),
+            ("display_identifier", stated.display_identifier, produced.display_identifier),
+        ):
+            if said is None or answered is not None:
+                continue
+            self._bag.add(
+                "presentation-ignored",
+                f"'{ref.name}': component '{ref.component_name}' specifies a2l {key} '{said}', "
+                f"which the a2l does not use: the producer '{producer.component_name}' "
+                f"specifies none",
+                ref.location(f"definition.a2l.{key}"),
+                notes=[("reference declaration", producer.location("definition"))],
             )
 
     def _check_similar_names(self, ordered: list[tuple[str, list[DeclarationRef]]]) -> None:
@@ -4009,6 +4623,58 @@ class _Analysis:
                     reference.location("definition"),
                 )
 
+    def _check_input_units(self, variables: list[Variable]) -> None:
+        """An axis states the unit of its input measurement: the two are one quantity.
+
+        ASAP2 1.6.1 expects the two conversions of an axis and its input quantity to lead to the
+        same result, and the a2l writes both: a measurement in rpm under an axis in Hz is a
+        file that contradicts itself, and the operating point lands in the wrong cell. The units
+        are compared to the letter, as every comparison of units in DDD is, and only where both
+        sides state one - a side stating none defers, as an optional field does. The conversions
+        are no finding of their own: a different datatype or scale on one unit is legitimate. They
+        are a note of this one, where the units differ and the conversions do too, because the
+        reader then has both halves of the disagreement in front of them. A warning, as the
+        other findings about a reference are: the project generates, and a project that means
+        the two to differ can relax it.
+        """
+        by_name = {variable.name: variable for variable in variables}
+        for variable in variables:
+            name = variable.definition.references.get("input")
+            measurement = by_name.get(name) if name is not None else None
+            if measurement is None:
+                continue
+            unit, input_unit = variable.definition.unit, measurement.definition.unit
+            if not unit or not input_unit or unit == input_unit:
+                continue
+            reference = variable.producer or variable.declarations[0]
+            input_reference = measurement.producer or measurement.declarations[0]
+            notes: list[tuple[str, Location | None]] = [
+                ("the input is declared here", input_reference.location("definition"))
+            ]
+            conversion, input_conversion = (
+                variable.definition.conversion,
+                measurement.definition.conversion,
+            )
+            assert conversion is not None
+            assert input_conversion is not None
+            if conversion_identity(conversion) != conversion_identity(input_conversion):
+                notes.append(
+                    (
+                        f"the conversions differ too: '{variable.name}' is "
+                        f"{conversion.describe()}, '{measurement.name}' is "
+                        f"{input_conversion.describe()}",
+                        None,
+                    )
+                )
+            self._bag.add(
+                "input-mismatch",
+                f"the axis '{variable.name}' is in '{unit}' but its input '{measurement.name}' "
+                f"is in '{input_unit}'; the a2l writes both, and ASAP2 expects the two "
+                f"conversions to lead to the same result",
+                reference.location("definition.input"),
+                notes=notes,
+            )
+
     def _check_point_counts(self, variables: list[Variable]) -> None:
         """A counted table's type holds its counts, and a table agrees with its axes.
 
@@ -4016,6 +4682,11 @@ class _Analysis:
         a ``boolean`` has no room for a count, and a ``uint8`` axis of 300 points writes 44.
         A float holds any count a shape can have. The second is a warning: ASAP2 describes a
         mix, one record layout per object, but an interpolation routine reads one convention.
+
+        Only a table and an axis that both have a producer in this run are compared. One that
+        has none resolves to the default because nothing in the run states another, not because
+        anybody chose it: a component read alone, reading an axis or a curve another component
+        produces, would otherwise be told that the producer it was not shown disagrees with it.
         """
         by_name = {variable.name: variable for variable in variables}
         for variable in variables:
@@ -4034,11 +4705,17 @@ class _Analysis:
                             reference.location("definition"),
                         )
                         break
+            if variable.producer is None:
+                continue
             for key, axis_name in variable.definition.references.items():
                 if key == "input":
                     continue
                 axis = by_name.get(axis_name)
-                if axis is not None and axis.point_counts is not variable.point_counts:
+                if (
+                    axis is not None
+                    and axis.producer is not None
+                    and axis.point_counts is not variable.point_counts
+                ):
                     self._bag.add(
                         "point-counts-mismatch",
                         f"'{variable.name}' stores its point counts "
@@ -4098,6 +4775,37 @@ def _closeness(spelling: str, wanted: str) -> float:
     :data:`ddd.difflib_lock.ONE_THREAD_IN_DIFFLIB` for itself alone."""
     with ONE_THREAD_IN_DIFFLIB:
         return difflib.SequenceMatcher(None, spelling, wanted).ratio()
+
+
+class _Suggestions:
+    """The did-you-mean of one vocabulary, said once for each spelling that is asked about it.
+
+    A project-wide mistake - a type nobody declares, a unit left out of the file - is written at
+    every use, and the answer for a spelling cannot differ from one use to the next: the
+    vocabulary is the project's, and it does not change while a run is going. So the first ask
+    of a spelling compares it with the vocabulary, and every later one is the answer it was given
+    (a spelling costs one sweep of the vocabulary rather than one per use: 5,000 uses of one
+    missing typename among 3,000 types took ten seconds of difflib to say so). The vocabulary is
+    sorted once as well, on the first ask, and not at all where nothing is asked.
+    """
+
+    def __init__(
+        self,
+        vocabulary: Callable[[], Sequence[str]],
+        ask: Callable[[str, Sequence[str]], str],
+    ) -> None:
+        self._vocabulary = vocabulary
+        self._ask = ask
+        self._sorted: Sequence[str] | None = None
+        self._said: dict[str, str] = {}
+
+    def __call__(self, named: str) -> str:
+        said = self._said.get(named)
+        if said is None:
+            if self._sorted is None:
+                self._sorted = self._vocabulary()
+            said = self._said[named] = self._ask(named, self._sorted)
+        return said
 
 
 def _did_you_mean(name: str, candidates: Sequence[str], *, cutoff: float) -> str:

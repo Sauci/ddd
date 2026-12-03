@@ -175,9 +175,9 @@ class Member(BaseModel):
 
     ``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.
     Each dimension is an integer of at least 1, or the name of a constant the project
-    declares, exactly as on a declaration - the spelling, that is, since the 10 000 000
-    element cap is a declaration's and a map's alone: an array here is weighed in the leaves
-    its structure may hold, and a member holding a value is one leaf however long its array.
+    declares, exactly as on a declaration, and the shape is held to a declaration's caps: at
+    most 64 dimensions and 10 000 000 elements, counted over the member alone and not over the
+    variables of its structure.
 
     A whole number written without a decimal point: ``4``, not ``4.0``, which the published
     schema accepts and the loader refuses.
@@ -390,7 +390,11 @@ class ScalarType(BaseModel):
     """
 
     description: str = ""
-    """Free text describing what the type is, offered to the c templates."""
+    """Free text describing what the type is: documentation for the reader of this file.
+
+    The editor's hover shows it. No file that ``generate`` writes carries it, because a
+    scalar or external type has no typedef.
+    """
 
     datatype: Datatype
     """Storage of the value: one of the base datatypes.
@@ -498,7 +502,11 @@ class ExternalType(BaseModel):
     """
 
     description: str = ""
-    """Free text describing what the type is, offered to the c templates."""
+    """Free text describing what the type is: documentation for the reader of this file.
+
+    The editor's hover shows it. No file that ``generate`` writes carries it, because a
+    scalar or external type has no typedef.
+    """
 
     header: IncludeSpelling
     """The header that defines the type, spelled the way the generated inclusion writes it.
@@ -544,8 +552,9 @@ def scalar_conversion(entry: object) -> Conversion | None:
 def type_problem(entry: Mapping[str, object]) -> str | None:
     """The first thing the project would refuse of a type's entry written like this, in one
     sentence, or ``None`` where it takes it: the model of its ``type`` first, and then, for a
-    scalar type, the rule of the analysis that asks nothing beyond the entry - the limits its
-    datatype and conversion derive held finite, which the models take because they derive none.
+    scalar type stating no limits, the rule of the analysis that asks nothing beyond the entry -
+    the limits its datatype and conversion derive held finite, which the models take because they
+    derive none. Stated limits are what the type fixes, and are finite.
 
     The question a change of a type has to ask of the entry *as it would leave it*, before it is
     planned, as :func:`~ddd.models.objects.definition_problem` is asked of a definition, which
@@ -570,7 +579,9 @@ def type_problem(entry: Mapping[str, object]) -> str | None:
     if not isinstance(accepted, ScalarType):
         return None
     datatype = accepted.datatype
-    if derived_range_is_finite(accepted.conversion, datatype.raw_min, datatype.raw_max):
+    if accepted.limits is not None or derived_range_is_finite(
+        accepted.conversion, datatype.raw_min, datatype.raw_max
+    ):
         return None
     return infinite_limits_message(datatype)
 
@@ -581,7 +592,7 @@ def check_distinct_type_names(entries: tuple[StructType | ScalarType | ExternalT
     One rule for the two places a list of type entries can be written - a types file, and the
     ``types`` a component declares inline - so the second spelling of a name is refused where
     it is written, in either home. The same name declared by two *lists* is not this rule's
-    business: that is ``duplicate-type``, reported with a note at the first declaration.
+    business: that is ``duplicate-type``, reported with a note at the declaration kept.
     """
     seen: set[str] = set()
     for entry in entries:

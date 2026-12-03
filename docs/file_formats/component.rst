@@ -97,14 +97,18 @@ far more often it means a file that was started and never finished:
 What is
 checked about a component name is that two of them cannot end up asking for the same generated
 file, which on
-a case insensitive file system means names differing only in case:
+a case insensitive file system means names differing only in case, and that its header, ``<name>.h``,
+is no header of the C library, none an external type is included from (both without regard to case)
+and no name Windows keeps for a device, ``NUL`` and ``CON`` among them:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
    b.ddd.json#component.name: error[name-collision]: components 'Sensorhub' and 'SensorHub' differ only in upper/lower case, so they ask for the same generated header
        note: a.ddd.json#component.name: other component
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'A' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'B' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 interface
 ---------
@@ -149,7 +153,8 @@ mistake - there is no second opinion to have with oneself:
    $ ddd check dupdecl.ddd.json
    dupdecl.ddd.json#component.interface[1]: error[duplicate-declaration]: component 'Dup' declares 'V' twice (as local and as local)
        note: dupdecl.ddd.json#component.interface[0]: first declared here
-   1 error
+   dupdecl.ddd.json#component.interface[0].definition.name: info[missing-id]: 'V' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 scope
 -----
@@ -196,7 +201,7 @@ rule above appears in one run:
    examples/inconsistent/component_c.ddd.json#component.interface[1]: error[missing-producer]: 'MissingValue' is read by component 'ComponentC' but no component declares it as output
    examples/inconsistent/component_c.ddd.json#component.interface[2]: error[local-conflict]: 'Scratch' is local to component 'ComponentA' but is also declared as input by component 'ComponentC'
        note: examples/inconsistent/component_a.ddd.json#component.interface[2]: declared local here
-   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
    4 errors, 1 warning
 
 What the scope does to the generated code
@@ -311,14 +316,16 @@ One expression, and nothing else
 A condition has to be a **single** preprocessor expression. Surrounding whitespace is
 stripped, and a condition that is empty or only whitespace is the same as no condition at all;
 but a line break and the comment markers ``/*``, ``*/`` and ``//`` are refused, and so are
-``#`` and a trailing ``\``:
+``#``, a trailing ``\`` or ``??/``, and an expression no preprocessor takes:
 
 .. code-block:: text
 
    $ ddd check cond.ddd.json
-   cond.ddd.json#component.interface[1].condition: error[schema]: Value error, a condition is a single expression and cannot contain a line break (got: 'defined(A)\n#undef NDEBUG')
-   cond.ddd.json#component.interface[2].condition: error[schema]: Value error, a condition cannot contain '/*' (got: 'defined(B) /* sneaky */')
-   2 errors
+   cond.ddd.json#component.interface[1].condition: error[schema]: a condition is a single expression and cannot contain a line break (got: "defined(A)\n#undef NDEBUG")
+   cond.ddd.json#component.interface[2].condition: error[schema]: a condition cannot contain '/*' (got: "defined(B) /* sneaky */")
+   cond.ddd.json#component.interface[3].condition: error[schema]: a condition cannot end in '??/', a backslash to a compiler that reads trigraphs, which would splice the line after the '#if' into it (got: "defined(C) ??/")
+   cond.ddd.json#component.interface[4].condition: error[schema]: a preprocessor refuses this condition: an operator is missing before 'defined' (got: "defined(D) defined(E)")
+   4 errors
 
 The reason is that the text goes into somebody else's translation unit unchanged. A line break
 would let a description file put arbitrary preprocessor directives - an ``#undef``, an
@@ -327,11 +334,34 @@ of a file that team never sees. A comment marker would close the trailing
 ``#endif /* ... */`` early and leave whatever followed it as live code. A backslash at the end
 splices the line the generator writes next into the ``#if`` itself, so ``defined(FEAT_X) \``
 turned the declaration below it into part of the condition, and the compiler stopped there.
+``??/`` is the same backslash to a compiler that reads trigraphs, as one does under
+``-std=c11``, which replaces it before it joins any lines.
 None of them is something the author of one component should be able to do to everybody
 else's build, and none of them has
 any legitimate use in an expression that is only ever meant to say *when* a variable exists.
 Everything a real condition needs is still there: ``defined(FEATURE_X) && !defined(NO_FEATURE_X)``
 is accepted as written.
+
+An expression no preprocessor takes is refused because the compiler would otherwise stop on it
+in a generated header, at a line nobody wrote: parentheses that do not balance, an operator
+missing an operand on either side, ``defined`` without its one identifier, two operands with
+nothing between them, as in the last line above, a quote or a header name left open, or,
+outside a macro's arguments, a token no ``#if`` expression holds, such as ``=`` or a string.
+DDD expands no macro of the build's: an identifier is an operand, ``FEATURE(2)`` is the call of
+a function-like macro whose arguments may be anything that balances its parentheses, and a
+character constant and ``__has_include(<sensor.h>)`` are taken as written. The words
+``<iso646.h>`` defines as operators - ``and``, ``or``, ``not``, ``bitand``, ``bitor``,
+``xor``, ``compl``, ``not_eq``, and the assignments ``and_eq``, ``or_eq`` and ``xor_eq``,
+which no ``#if`` holds - are read as those operators too, except as the identifier
+``defined`` takes, so ``defined(A) and not defined(B)`` is taken. A macro of the build's own
+that stands for an operator is still read as the operand it is spelled like. A build reads
+trigraphs or does not, reads C23's digit separators in a number or does not, and includes
+``<iso646.h>`` or does not, so a condition is read each of those ways, every one with every
+other, and taken if any reading is an expression: ``F(1'a')`` is the call of a number and a
+character constant to a build reading no digit separators. The reading is no full grammar, and a
+compiler still refuses some forms it takes: an unmatched ``?`` or ``:``, a number that is no
+integer constant, such as ``1e5`` or ``08``, the empty character constant ``''``, and a call of
+a macro the build does not define.
 
 When the components disagree about the condition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -347,7 +377,8 @@ condition is the one that is generated:
    $ ddd check project.ddd.json
    consumer.ddd.json#component.interface[0].condition: warning[condition-mismatch]: 'ValueX': component 'Consumer' uses condition 'defined(FEATURE_Y)' while 'Producer' uses 'defined(FEATURE_X)'
        note: producer.ddd.json#component.interface[0]: reference declaration
-   1 warning
+   producer.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ValueX' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 warning, 1 info
 
 It is a warning rather than an error because the case does occur legitimately: a consumer whose
 own code is guarded by a wider condition may reasonably repeat the narrower one imprecisely,
@@ -358,10 +389,14 @@ both conditions and says which one won.
 .. note::
    ``storage-mismatch`` applies the same principle to how the a2l presents an object - a
    ``format`` string, a ``display_identifier``: a difference between components is reported,
-   and the producer's value is the one that is used. Anything that would make the consumers
-   actually *wrong* - datatype, unit, conversion, shape, limits, kind, ``volatile`` - is an
-   error instead, under ``definition-mismatch``. ``volatile`` is in that list because it is
-   interface and not storage: it reaches every consumer's own header as
+   and the producer's value is the one that is used. A consumer stating one the producer
+   leaves unstated is told too, by ``presentation-ignored``, an information: the producer's
+   silence is what the a2l keeps, so the consumer's value is not used. A structured object is
+   told by neither: the a2l describes its members, and the presentation a declaration of the
+   object states is used by none of them. Anything that would make
+   the consumers actually *wrong* - datatype, unit, conversion, shape, limits, kind,
+   ``volatile`` - is an error instead, under ``definition-mismatch``. ``volatile`` is in that
+   list because it is interface and not storage: it reaches every consumer's own header as
    ``extern volatile uint16_t ValueB[4]``, and that is what tells the code reading the object
    not to keep the value it read the first time. A producer saying ``true`` and a consumer
    saying ``false`` is two components compiled against two different meanings of the same
@@ -436,17 +471,19 @@ appear inside a component:
 .. code-block:: text
 
    $ ddd check own_units.ddd.json
-   own_units.ddd.json#component.units: error[schema]: Extra inputs are not permitted (got: ['rpm'])
+   own_units.ddd.json#component.units: error[schema]: Extra inputs are not permitted (got: ["rpm"])
    1 error
 
-A name declared twice is refused wherever the second declaration lives, embedded or
-standalone, with a note at whichever home declared it first:
+A name declared twice is refused wherever each declaration lives, embedded or standalone: the
+one whose file's path sorts first by code point is kept, whichever is read first, and the other
+is the finding, with a note at the one kept:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
    shared.ddd.json#types[0]: error[duplicate-type]: type 'Torque_t' is already declared
-       note: pump.ddd.json#component.types[0]: first declared here
+       note: pump.ddd.json#component.types[0]: the declaration kept
+       note: this declaration is dropped
    1 error
 
 Checking a component on its own
@@ -460,12 +497,12 @@ dominate the output:
 .. code-block:: text
 
    $ ddd check examples/demo/components/controller.ddd.json -W missing-producer=ignore
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
    6 warnings
 
 ``unused-output`` is the mirror image of the same situation and can be silenced the same way;

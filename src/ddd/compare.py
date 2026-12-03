@@ -51,6 +51,7 @@ from ddd.models import (
     format_shape,
     is_above,
     is_below,
+    largest_term,
 )
 
 
@@ -1388,11 +1389,26 @@ def _compare_object(
     # limits are derived and deriving one goes through a float: a baseline archived before
     # the derived ends were rounded carries 3276.7000000000003 where a candidate that states
     # the limits its datatype implies writes 3276.7, and an exact comparison called that a
-    # narrowing of 3e-13 on every rescaled object of every old delivery. One spelling of the
-    # tolerance keeps this check and ``limits-out-of-range`` agreeing about which two numbers
-    # are the same number.
-    narrowed = is_above(new.limits.min, old.limits.min) or is_below(new.limits.max, old.limits.max)
-    widened = is_below(new.limits.min, old.limits.min) or is_above(new.limits.max, old.limits.max)
+    # narrowing of 3e-13 on every rescaled object of every old delivery. The tolerance is also
+    # taken, as the analysis takes it, of the larger of the two terms the conversion adds up to an
+    # end, a stated end included, and of the larger of the two sides' terms: a ``uint16`` under
+    # factor 0.1 and offset -6553.499 computes a top of 0.0010000000002037268, and a candidate
+    # stating the 0.001 that conversion means is not narrowing it. One spelling of the
+    # tolerance keeps this check and ``limits-out-of-range`` agreeing about which two computed
+    # numbers are the same number; that check holds an integer's raw end exactly, the identity
+    # computing nothing.
+    low = max(
+        largest_term(old.conversion, old.limits.min), largest_term(new.conversion, new.limits.min)
+    )
+    high = max(
+        largest_term(old.conversion, old.limits.max), largest_term(new.conversion, new.limits.max)
+    )
+    narrowed = is_above(new.limits.min, old.limits.min, scale=low) or is_below(
+        new.limits.max, old.limits.max, scale=high
+    )
+    widened = is_below(new.limits.min, old.limits.min, scale=low) or is_above(
+        new.limits.max, old.limits.max, scale=high
+    )
     held = bool(interface) or references is not None or variable_changed
     if (narrowed or widened) and not held:
         # Graded by the kind the candidate states, which is the baseline's too wherever a grade

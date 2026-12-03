@@ -86,6 +86,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },
@@ -169,7 +172,7 @@
             }
           ],
           "default": null,
-          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."
+          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."
         },
         "conversion": {
           "anyOf": [
@@ -268,7 +271,7 @@
             }
           ],
           "default": null,
-          "description": "Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own.",
+          "description": "Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own. And a scalar one: an array is refused the same\nway, the input quantity naming a measurement whole and never one of its elements, and so\nis a string, which holds text rather than a number.",
           "title": "Input"
         }
       },
@@ -469,6 +472,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },
@@ -552,7 +558,7 @@
             }
           ],
           "default": null,
-          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."
+          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."
         },
         "conversion": {
           "anyOf": [
@@ -688,7 +694,7 @@
             }
           ],
           "default": null,
-          "description": "C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` and cannot contain ``#``,\n``//``, ``/*`` or ``*/`` - each of which would let a description file put arbitrary\ndirectives, or live code, into somebody else's build.",
+          "description": "C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` or in ``??/``, a backslash to\na compiler that reads trigraphs, and cannot contain ``#``, ``//``, ``/*`` or ``*/`` - each\nof which would let a description file put arbitrary directives, or live code, into\nsomebody else's build. It has to be an expression a preprocessor takes, as well: its\nparentheses balance, an operand stands on either side of every binary operator,\n``defined`` takes one identifier and no two operands stand side by side. No macro is\nexpanded, so an identifier is an operand and one followed by ``(`` the call of a\nfunction-like macro, and a character constant and ``__has_include(<x.h>)`` are taken as\nwritten; ``and``, ``or``, ``not`` and the other words ``<iso646.h>`` defines as operators\nare read as words and as those operators, as a build may include it or not.",
           "title": "Condition"
         },
         "definition": {
@@ -842,7 +848,7 @@
         },
         "description": {
           "default": "",
-          "description": "Free text describing what the type is, offered to the c templates.",
+          "description": "Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef.",
           "title": "Description",
           "type": "string"
         },
@@ -1021,6 +1027,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },
@@ -1104,7 +1113,7 @@
             }
           ],
           "default": null,
-          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."
+          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."
         },
         "conversion": {
           "anyOf": [
@@ -1234,6 +1243,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },
@@ -1317,7 +1329,7 @@
             }
           ],
           "default": null,
-          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."
+          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."
         },
         "conversion": {
           "anyOf": [
@@ -1468,7 +1480,7 @@
         },
         "dimensions": {
           "default": [],
-          "description": "Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration - the spelling, that is, since the 10 000 000\nelement cap is a declaration's and a map's alone: an array here is weighed in the leaves\nits structure may hold, and a member holding a value is one leaf however long its array.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses.",
+          "description": "Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration, and the shape is held to a declaration's caps: at\nmost 64 dimensions and 10 000 000 elements, counted over the member alone and not over the\nvariables of its structure.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses.",
           "items": {
             "anyOf": [
               {
@@ -1618,6 +1630,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },
@@ -1701,7 +1716,7 @@
             }
           ],
           "default": null,
-          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."
+          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."
         },
         "conversion": {
           "anyOf": [
@@ -1812,7 +1827,7 @@
         },
         "description": {
           "default": "",
-          "description": "Free text describing what the type is, offered to the c templates.",
+          "description": "Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef.",
           "title": "Description",
           "type": "string"
         },
@@ -1983,6 +1998,9 @@
               "type": "object"
             }
           },
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
           "title": "Extensions",
           "type": "object"
         },
@@ -2066,7 +2084,7 @@
             }
           ],
           "default": null,
-          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."
+          "description": "Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."
         },
         "conversion": {
           "anyOf": [

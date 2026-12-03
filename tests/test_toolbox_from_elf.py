@@ -1893,11 +1893,27 @@ class TestTheCheckByDdd:
 
     def test_a_warning_with_no_error_leaves_its_candidate_in_the_output(self) -> None:
         """Were ``errors``'s filter to admit a warning alongside the errors it is meant for,
-        ``Mode`` would be refused for one; it is kept, and both findings are still reported."""
+        ``Mode`` would be refused for one; it is kept, and both findings are still reported.
+        The image stores 1, inside the span of ``Twice_e``: a 0 there is a second warning,
+        ``init-outside-limits``, the enum's derived limits being 1 .. 1."""
+        twice = Enum("Twice_e", 1, False, (("ONE", 1), ("UNO", 1)))
+        stores_one = image(stored("Mode", twice, line=6), contents=filled((0, bytes([1]))))
+        description, bag = run(stores_one, "Mode")
+        assert names(description) == ["Mode"]
+        assert [check for check, _, _ in found(bag)] == ["enum-duplicate-value", "elf-not-inferred"]
+
+    def test_a_stored_value_outside_an_enumerations_span_is_a_warning_it_keeps(self) -> None:
+        """An image storing 0 under an enum whose enumerators are both 1: the description's init
+        reads outside the enum's derived limits, 1 .. 1, which ddd's last pass reports as
+        ``init-outside-limits``, a warning, relayed at the declaration; ``Mode`` is kept."""
         twice = Enum("Twice_e", 1, False, (("ONE", 1), ("UNO", 1)))
         description, bag = run(image(stored("Mode", twice, line=6)), "Mode")
         assert names(description) == ["Mode"]
-        assert [check for check, _, _ in found(bag)] == ["enum-duplicate-value", "elf-not-inferred"]
+        (outside,) = [d for d in bag.sorted if d.check == "init-outside-limits"]
+        assert (outside.severity, outside.location) == (
+            Severity.WARNING,
+            Location(Path("unit.c"), line=6),
+        )
 
     def test_a_note_of_ddd_s_is_moved_to_the_declaration_it_points_at(self) -> None:
         img = image(stored("gain", U8, line=1), stored("Gain", U8, address=0x101, line=2))

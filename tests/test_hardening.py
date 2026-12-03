@@ -9,6 +9,7 @@ rather than by module, because that is what a regression here would cost.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import pytest
 
 from conftest import (
     checks,
+    compiled,
     component,
     declare,
     looped,
@@ -23,6 +25,9 @@ from conftest import (
     project,
     render_files,
     run_analysis,
+    struct_type,
+    types,
+    value_member,
     write_tree,
 )
 from ddd import identity, loading
@@ -33,7 +38,15 @@ from ddd.cli import EXIT_FINDINGS, main
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, index_order
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace, resolve_path
+from ddd.lsp.diagnostics import group_findings
 from ddd.models import Datatype
+from ddd.models.refusals import TOO_LARGE
+from ddd.models.reserved import C11_HEADER_NAMES
+
+
+def pointers(bag: DiagnosticBag) -> list[str]:
+    """Where each finding of ``bag`` points inside its file."""
+    return [d.location.pointer for d in bag if d.location is not None]
 
 
 def enum_declaration(name: str, enum: str, **enumerators: int) -> dict[str, object]:
@@ -275,6 +288,34 @@ class TestNamesThatWouldNotCompile:
         )
         assert "reserved-identifier" in checks(bag)
 
+    def test_a_name_of_the_c_library_meets_its_declaration_in_a_source_including_both(
+        self, tree: Path
+    ) -> None:
+        """1:M3: why a name of the C library is refused at file scope. With the check relaxed, a
+        variable called ``time`` is generated, its header compiles alone, and a source including
+        ``<time.h>`` beside it stops: the name is declared twice, as two kinds of thing."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "time")),
+            },
+            severities=("reserved-identifier=ignore",),
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        directory = tree / "gen"
+        directory.mkdir()
+        for file in render_files(dictionary, directory, emit_a2l=False):
+            (directory / file.path.name).write_text(file.content, encoding="utf-8")
+        alone = compiled(
+            directory, '#include "A.h"\nunsigned char read_it(void) { return time; }\n'
+        )
+        assert alone.returncode == 0, alone.stderr
+        both = compiled(directory, '#include <time.h>\n#include "A.h"\n')
+        assert both.returncode != 0
+        assert "redeclared as different kind of symbol" in both.stderr
+
     def test_two_enums_may_not_contribute_the_same_enumerator(self, tree: Path) -> None:
         _, bag = run_analysis(
             tree,
@@ -330,6 +371,188 @@ class TestNamesThatWouldNotCompile:
         )
         assert "name-collision" in checks(bag)
         assert "same generated header" in messages(bag)
+
+    @pytest.mark.parametrize("name", ["stdint", "StdBool", "Signal", "MATH", "time", "Assert"])
+    def test_a_component_named_after_a_c_library_header_takes_its_place(
+        self, tree: Path, name: str
+    ) -> None:
+        """``<name>.h`` is generated into a directory ahead of the system's on the include
+        path, and a case insensitive disk reads it for the library's header whatever the case."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(name, declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"component '{name}' generates the header '{name}.h'" in messages(bag)
+        assert f"the C library's <{name.lower()}.h>" in messages(bag)
+        assert pointers(bag) == ["component.name"]
+
+    def test_the_c11_headers_are_the_29_of_its_clause_7_1_2(self) -> None:
+        """Spelled out from the clause, so that a misspelling of one leaves it free to take."""
+        clause = {
+            "assert",
+            "complex",
+            "ctype",
+            "errno",
+            "fenv",
+            "float",
+            "inttypes",
+            "iso646",
+            "limits",
+            "locale",
+            "math",
+            "setjmp",
+            "signal",
+            "stdalign",
+            "stdarg",
+            "stdatomic",
+            "stdbool",
+            "stddef",
+            "stdint",
+            "stdio",
+            "stdlib",
+            "stdnoreturn",
+            "string",
+            "tgmath",
+            "threads",
+            "time",
+            "uchar",
+            "wchar",
+            "wctype",
+        }
+        assert clause == C11_HEADER_NAMES
+        assert len(C11_HEADER_NAMES) == 29
+
+    def test_a_component_named_after_a_header_that_is_not_the_librarys_is_free(
+        self, tree: Path
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("Com", declare("local", "X")),
+                "b.ddd.json": component("Timer", declare("local", "Y")),
+            },
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize(
+        ("header", "name"),
+        [
+            ("driver.h", "driver"),
+            ("<driver.h>", "Driver"),
+            ("Driver.H", "driver"),
+            ("./driver.h", "driver"),
+            ("<././Driver.h>", "DRIVER"),
+        ],
+    )
+    def test_a_component_named_after_an_external_header_takes_its_place(
+        self, tree: Path, header: str, name: str
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Dr_t", "header": header},
+                    struct_type("S_t", value_member("raw", typename="Dr_t")),
+                ),
+                "a.ddd.json": component(name, declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"component '{name}' generates the header '{name}.h'" in messages(bag)
+        assert f"the header external type 'Dr_t' is included from ({header})" in messages(bag)
+        assert [note for d in bag for note, _ in d.notes] == ["external type declared here"]
+        assert [where.pointer for d in bag for _, where in d.notes if where is not None] == [
+            "types[0].header"
+        ]
+        assert "ahead of the system's" in messages(bag)
+
+    def test_an_external_header_in_a_directory_is_no_bare_name(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Dr_t", "header": "vendor/driver.h"},
+                    struct_type("S_t", value_member("raw", typename="Dr_t")),
+                ),
+                "a.ddd.json": component("driver", declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize("name", ["NUL", "Con", "aux", "COM1", "lpt9", "PRN"])
+    def test_a_component_named_after_a_windows_device_is_refused(
+        self, tree: Path, name: str
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(name, declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"component '{name}' is named after the Windows device {name.upper()}" in (
+            messages(bag)
+        )
+        assert pointers(bag) == ["component.name"]
+
+    @pytest.mark.parametrize("name", ["NUL", "com2"])
+    def test_a_project_named_after_a_windows_device_is_refused(self, tree: Path, name: str) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project(name, "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert f"project '{name}' is named after the Windows device {name.upper()}" in (
+            messages(bag)
+        )
+        assert pointers(bag) == ["project.name"]
+
+    def test_a_sub_project_named_after_a_windows_device_is_refused_too(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Main", "sub/project.ddd.json"),
+                "sub/project.ddd.json": project("NUL", "a.ddd.json"),
+                "sub/a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        assert "project 'NUL' is named after the Windows device NUL" in messages(bag)
+        assert [d.location.path.name for d in bag if d.location is not None] == ["project.ddd.json"]
+        assert [d.location.path.parent.name for d in bag if d.location is not None] == ["sub"]
+
+    def test_a_name_merely_like_a_device_is_free(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("Console", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("com10", declare("local", "X")),
+                "b.ddd.json": component("Null", declare("local", "Y")),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_a_project_can_relax_the_name_of_a_device(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("NUL", declare("local", "X")),
+            },
+            severities=["name-collision=warning"],
+        )
+        assert [d.severity.value for d in bag] == ["warning"]
 
     def test_an_enumerator_has_to_fit_into_an_int(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -634,10 +857,10 @@ class TestInputTheToolMustSurvive:
 
         Everything the definition needs is written out - `kind` and `volatile` included -
         because a definition missing either fails on the discriminator before a number is
-        read at all, and the finding is then `Unable to extract tag using discriminator
-        'kind'` at `definition`. That is a `schema` finding too, so a test asserting the
-        identifier alone on an incomplete payload stays green with the infinity refusal
-        deleted. The pointer and the phrase below are what only the refusal produces.
+        read at all, and the finding is then `Field required` at `definition.kind`. That is a
+        `schema` finding too, so a test asserting the identifier alone on an incomplete payload
+        stays green with the infinity refusal deleted. The pointer and the phrase below are what
+        only the refusal produces.
         """
         (tree / "a.ddd.json").write_text(
             '{"component": {"name": "A", "interface": [{"scope": "local", "definition": '
@@ -651,7 +874,7 @@ class TestInputTheToolMustSurvive:
         assert [d.location.pointer for d in bag.sorted if d.location] == [
             "component.interface[0].definition.conversion.factor"
         ]
-        assert "finite number" in messages(bag)
+        assert [d.message for d in bag] == [TOO_LARGE]
 
     def test_a_file_that_is_not_utf8(self, tree: Path) -> None:
         (tree / "a.ddd.json").write_bytes(b"\xff\xfe{ not utf 8")
@@ -875,8 +1098,60 @@ class TestInputTheToolMustSurvive:
         assert "Traceback" not in captured.err
         assert "Traceback" not in captured.out
 
+    LONG_KEY = "x[" + "1" * 4301 + "]"
+    """A key holding a bracketed run of more digits than ``int()`` reads, 4,300 by default."""
+
+    @pytest.mark.parametrize("report", [[], ["--format", "json"]], ids=["text", "json"])
+    def test_a_key_holding_a_long_bracketed_number_is_an_ordinary_finding(
+        self, tree: Path, capsys: pytest.CaptureFixture[str], report: list[str]
+    ) -> None:
+        """17:M2. The pointer of the key read the bracketed run as an index, and sorting the
+        findings by it handed the run to ``int()``, whose refusal - advice to raise python's own
+        limit - ended the run as a usage error, exit 2 with nothing on stdout. A run longer than
+        any index is text, and the key is the unknown key it is: named in the message, quoted
+        and cut as a value is, at the object holding it, since no pointer spells it (17:M7)."""
+        document = {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}
+        write_tree(tree, {"a.ddd.json": document})
+        code = main(["check", str(tree / "a.ddd.json"), "--standalone", *report])
+        captured = capsys.readouterr()
+        assert code == EXIT_FINDINGS
+        assert "set_int_max_str_digits" not in captured.err + captured.out
+        named = f'the key "{self.LONG_KEY[:56]}...: Extra inputs are not permitted (got: 1)'
+        if report:
+            (found,) = json.loads(captured.out)["diagnostics"]
+            assert (found["check"], found["location"]["pointer"], found["message"]) == (
+                "schema",
+                "component",
+                named,
+            )
+        else:
+            assert f"#component: error[schema]: {named}" in captured.err
+
+    def test_the_editor_files_a_finding_at_such_a_key(self, tree: Path) -> None:
+        """``ddd lsp`` sorts a run's findings onto their files by the same key, and the file it
+        opened went unpublished, the server reporting a defect of its own."""
+        write_tree(
+            tree, {"a.ddd.json": {"component": {"name": "A", "interface": [], self.LONG_KEY: 1}}}
+        )
+        bag = DiagnosticBag()
+        assert load_workspace(tree / "a.ddd.json", bag) is None
+        grouped: dict[Path, list[Diagnostic]] = {}
+        group_findings(bag, tree / "a.ddd.json", grouped)
+        assert [found.check for found in grouped[resolve_path(tree / "a.ddd.json")]] == ["schema"]
+
     @pytest.mark.parametrize(
-        "condition", ["defined(X)\n#include <stdio.h>", "defined(A) /* c */", "defined(A) // c"]
+        "condition",
+        [
+            "defined(X)\n#include <stdio.h>",
+            "defined(A) /* c */",
+            "defined(A) // c",
+            "defined(A) ??/",
+            "A &&",
+            "1 +",
+            "(A",
+            "defined(A) defined(B)",
+            "defined(",
+        ],
     )
     def test_a_condition_cannot_carry_more_than_an_expression(
         self, tree: Path, condition: str
@@ -1127,9 +1402,9 @@ class TestOneMistakeIsOneFinding:
     @pytest.mark.parametrize(
         ("written", "spelled"),
         [
-            (None, "Input should be a valid integer (got: None)"),
-            ("x", "Input should be a valid integer (got: 'x')"),
-            ({}, "Input should be a valid integer (got: {})"),
+            (None, "Input should be a number, a boolean or an array (got: null)"),
+            ("x", 'Input should be a number, a boolean or an array (got: "x")'),
+            ({}, "Input should be a number, a boolean or an array (got: {})"),
         ],
     )
     def test_a_mistake_inside_a_nested_init_is_one_finding_at_the_value(
@@ -1427,6 +1702,15 @@ class TestDiagnosticPlumbing:
     def test_a_pointer_index_sorts_as_a_number(self) -> None:
         assert index_order("a[10].b") > index_order("a[2].b")
 
+    def test_a_bracketed_run_longer_than_any_index_sorts_as_text(self) -> None:
+        """17:M2. As many digits as an index of a list can have - as ``sys.maxsize`` has - is an
+        index; one more is text, and so is a run ``int()`` would refuse to read at all."""
+        bound = len(str(sys.maxsize))
+        longest = "9" * bound
+        assert index_order(f"a[{longest}]") == ((True, "a"), (False, int(longest)))
+        for text in (f"a[{longest}9]", "x[" + "1" * 4301 + "]"):
+            assert index_order(text) == ((True, text),)
+
     def test_a_key_that_looks_numeric_still_sorts_as_text(self) -> None:
         """``str.isdigit`` is true of a superscript two, which ``int`` refuses; whether a
         part is an index has to come from its position in the split, not from this check."""
@@ -1461,11 +1745,32 @@ class TestBrokenInitPointers:
 
 
 class TestTheA2lClosure:
-    def test_an_object_pulled_into_the_a2l_by_a_reference_is_checked_for_dimensions(
+    def test_an_object_pulled_into_the_a2l_by_a_reference_is_checked_for_its_size(
         self, tree: Path
     ) -> None:
-        """The a2l backend pulls an axis's input into the file whatever its own export says;
-        the dimension warning has to follow the same closure, not the object's own flag."""
+        """The a2l backend pulls an axis into the file whatever its own export says, where an
+        exported curve is over it; the size warning has to follow the same closure, not the
+        object's own flag."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local", "Ax", "uint16", kind="axis", size=70000, a2l={"export": False}
+                    ),
+                    declare("local", "Cv", "uint16", kind="curve", axis="Ax"),
+                ),
+            },
+        )
+        assert checks(bag) == ["a2l-unrepresentable"]
+        assert "'Ax' has a dimension of 70000 elements, but the MaxAxisPoints" in messages(bag)
+
+    def test_an_array_is_no_input_the_a2l_could_pull_in(self, tree: Path) -> None:
+        """The dimension warning followed the closure for an input of four dimensions kept out of
+        the file. An axis's input is a scalar now (7:M13): the array is refused as the input, the
+        axis goes with it, and nothing pulls the array into the file, so it warns of nothing."""
         _, bag = run_analysis(
             tree,
             {
@@ -1477,5 +1782,4 @@ class TestTheA2lClosure:
                 ),
             },
         )
-        assert "a2l-unrepresentable" in checks(bag)
-        assert "'M2' has 4 dimensions" in messages(bag)
+        assert checks(bag) == ["reference-kind"]

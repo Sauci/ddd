@@ -1,12 +1,14 @@
-"""The names no file can be created under, on any system: the names Windows keeps for its
-devices, the characters it keeps out of a file's name, and the length a file staged under its
-name leaves it.
+"""The names a file is not created under: the names Windows keeps for its devices, the
+characters it keeps out of a file's name, and the length a file staged under its name leaves
+it.
 
 A project is checked out on more than one system, so a name one of them cannot hold a file
-under is refused on all of them alike: by ``ddd gui``'s server of a page's path, and of a path a
-request names on Windows (:func:`device_named`), and by every edit or plan that creates a file
-(:func:`uncreatable`). Apart from the edit engine, which stages every write under a name of its
-own, built by :func:`staged_name`: what reads a name's rule need not import the engine for it.
+under, or holds one under as another does not, is refused on all of them alike: by ``ddd gui``'s
+server of a page's path, and of a path a request names on Windows (:func:`device_named`), by
+every edit or plan that creates a file (:func:`uncreatable`), and by the check of a component's
+and a project's name (``name-collision``). Apart from the edit engine, which stages every write
+under a name of its own, built by :func:`staged_name`: what reads a name's rule need not import
+the engine for it.
 """
 
 from __future__ import annotations
@@ -56,11 +58,16 @@ DEVICE_NAMES: Final = frozenset(
 the null device, the console's own input and output, and the serial and parallel ports, ``COM``
 and ``LPT`` followed by a digit, the superscripts one, two and three among them. Windows reads
 such a name as the device in whatever directory it is written, so that opening it opens the
-device rather than a file (:func:`device_named`); python's own ``ntpath.isreserved``, from
-3.13, counts ``CONIN$`` and ``CONOUT$`` among them too. Asked of a page's path by ``ddd gui``'s
-server, of every name of a path a request names where Windows opens a device for it
-(``ddd.gui.queries``), and of the name of every file an edit or the plan of a new file creates
-(:func:`uncreatable`)."""
+device rather than a file (:func:`device_named`). Measured on Windows 11, a device's name
+followed by an extension - ``NUL.h``, ``CON.a2l``, which a component's header and a project's a2l
+file are - is a plain file there, where an older Windows opens the device; nothing here says
+what Windows 11 makes of the bare name, which no run measured. A project checked out on both is
+refused alike. Python's own
+``ntpath.isreserved``, from 3.13, counts ``CONIN$`` and ``CONOUT$`` among them too. Asked of a
+page's path by ``ddd gui``'s server, of every name of a path a request names where Windows opens
+a device for it (``ddd.gui.queries``), of the name of every file an edit or the plan of a new
+file creates (:func:`uncreatable`), and of the name of a component and of a project, whose
+headers and a2l file are named after it (``name-collision``)."""
 
 RESERVED_CHARACTERS: Final = '<>:"/\\|?*'
 """The characters Windows keeps out of a file's name, besides the control characters below
@@ -69,7 +76,7 @@ names a stream of the file before it."""
 
 
 def uncreatable(name: str) -> str | None:
-    """Why no file can be created under ``name``, on any system, or ``None`` where one can: a
+    """Why no file is to be created under ``name``, on every system, or ``None`` where one is: a
     name Windows reads as a device (:func:`device_named`); one holding a character Windows keeps
     out of a file's name - a control character, or one of :data:`RESERVED_CHARACTERS` - or ending
     in a dot or a space, which Windows drops from a file's name, creating the file under another

@@ -135,7 +135,8 @@ def test_the_oracle_refuses_what_the_analysis_alone_refuses(tmp_path: Path) -> N
     )
     ComponentFile.model_validate(refused)
     assert not_loaded(json.dumps(refused), tmp_path) == [
-        "the limits derived from 'float64' and this conversion are not finite"
+        "the limits derived from 'float64' and this conversion are not finite; state finite "
+        "limits beside it"
     ]
 
 
@@ -173,6 +174,33 @@ def test_a_shape_past_the_caps_is_said_as_the_analysis_files_it(
     assert not_loaded(json.dumps(component("C", entry)), tmp_path) == [said]
 
 
+@pytest.mark.parametrize("cells", [1, 3])
+def test_a_shape_naming_a_constant_past_the_cap_by_its_numbers_is_said_as_the_analysis_files_it(
+    tmp_path: Path, cells: int
+) -> None:
+    """The numbers alone pass the cap, so the shape is past it whatever the constant is: refused
+    before the constant is known, in the sentence the analysis files once it resolves."""
+    entry = declare("output", "V", "uint8", dimensions=["CELLS", 100_000, 1_000])
+    said = definition_problem(entry["definition"])
+    assert said == (
+        "'V' has at least 100000000 elements, each constant of its shape counted as one; DDD "
+        "carries at most 10000000"
+    )
+    text = json.dumps(component("C", entry, constants=[{"name": "CELLS", "value": cells}]))
+    assert not_loaded(text, tmp_path) == [said]
+
+
+def test_a_shape_within_the_cap_by_its_numbers_is_weighed_as_its_constant_resolves(
+    tmp_path: Path,
+) -> None:
+    """What the constant makes of it is the project's: the definition says nothing of it, and the
+    analysis counts the product, in its own sentence."""
+    entry = declare("output", "V", "uint8", dimensions=["CELLS", 4_000])
+    assert definition_problem(entry["definition"]) is None
+    text = json.dumps(component("C", entry, constants=[{"name": "CELLS", "value": 3_000}]))
+    assert not_loaded(text, tmp_path) == ["'V' has 12000000 elements; DDD carries at most 10000000"]
+
+
 def test_the_limits_are_said_before_the_shape_as_the_analysis_files_them(tmp_path: Path) -> None:
     """A declaration whose limits are refused is dropped and its shape is never weighed: the
     analysis files the limits alone, and a definition says them first."""
@@ -180,7 +208,10 @@ def test_the_limits_are_said_before_the_shape_as_the_analysis_files_them(tmp_pat
         "output", "V", "float64", conversion={"kind": "linear", "factor": 2}, dimensions=[1] * 65
     )
     said = definition_problem(entry["definition"])
-    assert said == "the limits derived from 'float64' and this conversion are not finite"
+    assert said == (
+        "the limits derived from 'float64' and this conversion are not finite; state finite "
+        "limits beside it"
+    )
     assert not_loaded(json.dumps(component("C", entry)), tmp_path) == [said]
 
 

@@ -88,11 +88,11 @@ def set_key(
     maximum is below its minimum, a conversion that cannot be undone, limits derived past the
     largest float - in the sentence ``ddd check`` files it in, naming the type and its file. The
     entry is asked of :func:`ddd.models.type_problem` before the change and after. A type the
-    analysis refuses already - a ``float64`` scaled past the largest float loads, and is refused
-    at its conversion - is planned a change leaving that refusal as it was, its unit, its
-    description, or the value a row holds, which the Types tab asks the moment the row is
-    selected; and a change mending it. The refusal is the entry's, and the sentence would blame
-    whichever key the reader chose.
+    analysis refuses already - a ``float64`` scaled past the largest float, stating no limits,
+    loads and is refused at its conversion - is planned a change leaving that refusal as it was,
+    its unit, its description, or the value a row holds, which the Types tab asks the moment the
+    row is selected; and a change mending it. The refusal is the entry's, and the sentence would
+    blame whichever key the reader chose.
     """
     site = _entry(built, name)
     if not type_in_place(built, name, cache):

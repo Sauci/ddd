@@ -131,10 +131,10 @@ above:
 A second test in the same file reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,
 ``stdint`` - has leaked into the input contract. The one documented exception is
-``src/ddd/models/reserved.py``, which lists the c keywords and the names ``<stdint.h>``
-claims: which identifiers a c compiler takes for itself is a property of the input format,
-because generating c is not optional in DDD. It is a file of its own precisely so that the
-guard can stay strict about everything else.
+``src/ddd/models/reserved.py``, which lists the c keywords, the names ``<stdint.h>`` claims
+and the names and headers of the C library: which identifiers a c compiler takes for itself is
+a property of the input format, because generating c is not optional in DDD. It is a file of
+its own precisely so that the guard can stay strict about everything else.
 
 .. note::
    The word ``measurement`` is deliberately not on that list. It is DDD's own term for an
@@ -1285,6 +1285,14 @@ project half-way through a migration carries, at the density asked for.
 ``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means wherever
 ``docs/superpowers/plans/2026-09-30-gui-large-projects.md`` or the pull request say it, as
 opposed to the clean project the defaults make.
+``--types N`` writes ``N`` structures of ``--members`` members each (ten by default) to a
+``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a ``constants.ddd.json``, both
+included by the project, none by default and so the same bytes as before: the vocabulary of a
+project that mixes a legacy header's constants with many structures, whose names no declaration,
+member or constant shares, so that it adds no finding. The check that compares the constants with
+the members cost the product of the two, which a project of declarations alone cannot show:
+``--declarations 1200 --types 4000 --constants 4000`` is the project the benchmark's ``analysis``
+measure is read on to see it.
 
 The benchmark measuring ``ddd gui`` on what it makes is in two halves, run by hand and never in
 continuous integration - both are slow, and the machine's own, so a shared or variably loaded runner
@@ -1371,9 +1379,11 @@ That rule includes what the project would say of the declaration once a key is w
 the declaration and the type it names can say it. A rule between keys - an enumeration wants an
 integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
 list of keys, and the analysis files three more ``schema`` findings from the declaration and its
-type: limits derived from a datatype and a conversion that are not finite, a shape of numbers past
-the caps, and, for a declaration naming a string type, anything but one dimension and no display
-format. ``settled_at`` asks all of them, of the definition as the key would leave it
+type: limits derived from a datatype and a conversion that are not finite on a declaration stating
+none of its own, a shape past the caps by its numbers alone, each constant it names counted as
+one, and, for a declaration naming a string type, anything but one dimension and no display
+format. ``settled_at`` asks all of them, of the
+definition as the key would leave it
 (``ddd.lsp.edits.loading_problem``, over ``ddd.models.definition_problem``, which
 ``ddd.declaration_plans`` asks of a declared object too), told what the project's types fix by
 ``ddd.lsp.edits.type_conversions``; the analysis takes each rule from the models, so that the
@@ -1439,11 +1449,11 @@ does. ``GET /api/types`` lists them, ``GET /api/type`` answers one with its uses
 members, and ``GET /api/type-plan`` previews a change of either kind as ``PlanReply``, which
 the page applies through ``POST /api/edit`` and the undo puts back. A key set is asked of the
 models as the entry would be left, as ``settled_at`` asks of a definition:
-``ddd.models.type_problem`` validates the entry by its ``type`` and, for a scalar type, holds the
-limits its datatype and conversion derive finite, as the analysis does, and ``set_key`` refuses
-what it refuses, ``invalid``, in the models' words. It is asked of the entry as it stands too,
-and an answer the change leaves as it was refuses nothing: a type the analysis refuses already
-is planned a change leaving that refusal as it was, and one mending it.
+``ddd.models.type_problem`` validates the entry by its ``type`` and, for a scalar type stating no
+limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
+``set_key`` refuses what it refuses, ``invalid``, in the models' words. It is asked of the entry
+as it stands too, and an answer the change leaves as it was refuses nothing: a type the analysis
+refuses already is planned a change leaving that refusal as it was, and one mending it.
 
 ``ddd.declaration_plans`` sits beside ``ddd.type_plans`` and ``ddd.project_units``: a
 component may add a declaration of a variable the project already declares or of a new

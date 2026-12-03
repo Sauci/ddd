@@ -1,16 +1,17 @@
 """Conversions between the raw (implementation) and the physical value of a data object.
 
-The four variants form a tagged union discriminated on ``kind``, and each one answers the
-same three questions - the interface :class:`ConversionRule` spells out. It is a Protocol
-rather than a base class because the variants are pydantic models whose only shared state is
-their tag: inheritance would put a ``kind`` field where each variant needs its own literal.
+The four variants form a tagged union discriminated on ``kind``, and each one answers two
+questions: ``to_physical``, the physical value a raw value stands for, and ``describe``, a
+short phrase naming the rule. They share no base class, because the variants are pydantic
+models whose only shared state is their tag: inheritance would put a ``kind`` field where
+each variant needs its own literal.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from math import isclose, isfinite, ulp
-from typing import Annotated, Any, Final, Literal, Protocol, runtime_checkable
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
@@ -26,23 +27,6 @@ from ddd.models.common import (
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", use_attribute_docstrings=True)
-
-
-@runtime_checkable
-class ConversionRule(Protocol):
-    """What every conversion variant can do, whatever its kind."""
-
-    def to_physical(self, raw: float) -> float:
-        """The physical value a raw value stands for."""
-        ...
-
-    def to_raw(self, physical: float) -> float:
-        """The raw value needed to represent a physical one."""
-        ...
-
-    def describe(self) -> str:
-        """A short phrase naming the rule, for diagnostics."""
-        ...
 
 
 ENUMERATOR_VALUE_MIN: Final = -(2**63)
@@ -95,9 +79,6 @@ class IdentityConversion(_Frozen):
     def to_physical(self, raw: float) -> float:
         return raw
 
-    def to_raw(self, physical: float) -> float:
-        return physical
-
     def describe(self) -> str:
         return "identity"
 
@@ -124,9 +105,6 @@ class LinearConversion(_Frozen):
 
     def to_physical(self, raw: float) -> float:
         return raw * self.factor + self.offset
-
-    def to_raw(self, physical: float) -> float:
-        return (physical - self.offset) / self.factor
 
     def describe(self) -> str:
         return f"linear(factor={format_number(self.factor)}, offset={format_number(self.offset)})"
@@ -236,9 +214,6 @@ class EnumConversion(_Frozen):
     def to_physical(self, raw: float) -> float:
         return raw
 
-    def to_raw(self, physical: float) -> float:
-        return physical
-
     def describe(self) -> str:
         return f"enum({self.name})"
 
@@ -264,9 +239,6 @@ class StringConversion(_Frozen):
     def to_physical(self, raw: float) -> float:
         return raw
 
-    def to_raw(self, physical: float) -> float:
-        return physical
-
     def describe(self) -> str:
         return "string"
 
@@ -291,8 +263,6 @@ Conversion = Annotated[
 ]
 """Raw to physical conversion; ``kind`` may be omitted when the shape is unambiguous, which
 a string never is."""
-
-IDENTITY = IdentityConversion()
 
 
 def conversion_identity(conversion: Conversion) -> object:
@@ -367,32 +337,99 @@ def round_physical(value: float) -> float:
     return float(f"{value:.{SIGNIFICANT_DIGITS}g}")
 
 
-RELATIVE_TOLERANCE: Final = 1e-9
-"""How close two physical values have to be before the difference is the arithmetic's.
+RELATIVE_TOLERANCE: Final = 10.0 ** (1 - SIGNIFICANT_DIGITS)
+"""How close two physical values have to be before the difference is the arithmetic's: 1e-11 of
+the larger, which one unit in its twelfth significant digit never exceeds.
 
-Wide enough to absorb the rounding above and the float a decimal literal parses to, narrow
-enough that a limit anybody stated on purpose is still a different number."""
+At least twice the gap between an end whose digits run past :data:`SIGNIFICANT_DIGITS`, which
+this version keeps whole (:func:`_derived_end`), and the same end as a dictionary archived
+before holds it, rounded to the nearest twelve digit decimal, half a unit of that digit away at
+most: such a baseline still compares clean. Decision 8.3 has an end round outward, a unit at
+most; this version keeps it whole (R84). The tail of the arithmetic and the float a decimal
+literal parses to are far less. Narrow enough that a limit narrowed by 9.3e-10 of it, a
+``uint32``'s top of 4294967295 lowered to 4294967291, or by 5e-10, a ``float64``'s 1000000
+lowered to 999999.9995, is a different number, which neither was at the 1e-9 this was."""
 
 
-def is_below(value: float, limit: float) -> bool:
+def is_below(value: float, limit: float, *, scale: float = 0.0) -> bool:
     """Whether ``value`` is under ``limit`` by more than the arithmetic could account for.
 
     The one tolerance the tool weighs a derived limit with, in the two places that weigh one:
     :mod:`ddd.analysis`, deciding whether stated limits exceed what a datatype and conversion
-    can represent, and :mod:`ddd.compare`, deciding whether a candidate narrowed them. Both
-    compare a number somebody wrote against a number this module computed, and computing it
+    can represent, and :mod:`ddd.compare`, deciding whether a candidate narrowed them. Each
+    compares a number somebody wrote against a number a conversion computed, and computing it
     goes through a float: ``7.65`` typed by hand is not bit for bit the ``7.65`` that 255
-    counts of 0.03 produce, however each of them is rounded. A relative tolerance is what
-    makes the two the same number, and having one spelling of it is what keeps the check that
-    reports narrowing and the check that reports an impossible limit from disagreeing about
-    which values are equal.
+    counts of 0.03 produce, however each of them is rounded. A relative tolerance is what makes
+    the two the same number, and having one spelling of it is what keeps the check that reports
+    narrowing and the check that reports an impossible limit from disagreeing about which
+    computed values are equal. An integer's raw end under the identity computed nothing, and nor
+    did an enumeration's span, and the analysis holds a limit to them exactly.
+    :func:`reads_outside` takes the same tolerance of the magnitudes that produce an init's
+    reading, which a sum that cancels needs.
+
+    ``scale`` is the largest term of the sum a conversion computes one of the two numbers as,
+    whether it computed that number or somebody stated it (:func:`largest_term`), which the
+    tolerance is taken of as well as of the two: a sum that cancels keeps the rounding of its
+    terms, which a tolerance taken of the sum, near zero, absorbs none of.
+    ``limits-out-of-range`` gives a derived end's, :func:`reads_outside` an init reading's, and
+    a comparison of two deliveries the larger of the two ends' it weighs, stated or derived.
     """
-    return value < limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
+    return value < limit and not isclose(
+        value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=RELATIVE_TOLERANCE * scale
+    )
 
 
-def is_above(value: float, limit: float) -> bool:
-    """Whether ``value`` is over ``limit`` by more than the arithmetic could account for."""
-    return value > limit and not isclose(value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=0.0)
+def is_above(value: float, limit: float, *, scale: float = 0.0) -> bool:
+    """Whether ``value`` is over ``limit`` by more than the arithmetic could account for, the
+    tolerance taken of ``scale`` as well, as :func:`is_below` takes it."""
+    return value > limit and not isclose(
+        value, limit, rel_tol=RELATIVE_TOLERANCE, abs_tol=RELATIVE_TOLERANCE * scale
+    )
+
+
+def largest_term(conversion: Conversion, value: float) -> float:
+    """The magnitude of the largest term of the sum ``conversion`` computes ``value`` as: under a
+    linear conversion the count times the factor, which is ``value`` less the offset, or the
+    offset; under any other, which sums nothing, ``value`` itself.
+
+    What a tolerance taken of ``value`` alone misses where the sum cancels (:func:`is_below`):
+    ``sint8`` under factor 0.7 and offset -88.9 derives a top of ``-1.4210854715202004e-14``, the
+    tail of terms near 88.9, and 3 counts under factor 0.7 and offset -2.1 read
+    ``-4.440892098500626e-16``. Taken of the largest term, the tolerance stays under one raw step,
+    the factor, while the count, the value and the offset, each in steps of the factor, stay under
+    1e11 in magnitude, and spans a whole step past that.
+    """
+    if isinstance(conversion, LinearConversion):
+        return max(abs(value - conversion.offset), abs(conversion.offset))
+    return abs(value)
+
+
+def reads_outside(conversion: Conversion, raw: float, low: float, high: float) -> bool:
+    """Whether the reading of the raw value ``raw`` lies outside ``low .. high`` by more than the
+    arithmetic that produced it could account for: what ``init-outside-limits`` asks of an init.
+
+    Weighed by :func:`is_below` and :func:`is_above`, with :data:`RELATIVE_TOLERANCE` taken of
+    the magnitudes that produce the reading - the count times the factor, the offset - and of the
+    limit, not of the reading alone (:func:`largest_term`), as ``limits-out-of-range`` weighs a
+    derived end. A reading that cancels is why: 3 counts of 0.7 less 2.1 compute
+    ``-4.440892098500626e-16``, the tail of terms near 2.1, and a tolerance taken of a sum near
+    zero absorbs none of it, so a reading exactly on a limit of 0 was reported for rounding. A
+    reading that is a whole number - an integer's count under the identity or an enumeration,
+    which nothing computed - is compared exactly, as ``limits-out-of-range`` compares a whole
+    end; a value the identity reads as written is weighed on its own magnitude and the limit's,
+    nothing larger being in play.
+
+    A reading that is not finite is outside, every limit being finite: a count whose product
+    with the factor runs past the largest float reads as infinity, which a conversion with
+    derived limits that are not finite comes to once limits are stated beside it
+    (:func:`derived_range_is_finite`). No infinity is close to a finite number, however wide the
+    tolerance taken of the product, which is infinite as well (:func:`math.isclose`).
+    """
+    reading = conversion.to_physical(raw)
+    if isinstance(reading, int):
+        return reading < low or reading > high
+    scale = largest_term(conversion, reading)
+    return is_below(reading, low, scale=scale) or is_above(reading, high, scale=scale)
 
 
 TAIL_ULPS: Final = 4
@@ -454,7 +491,8 @@ def derived_range_is_finite(conversion: Conversion, raw_min: float, raw_max: flo
     ``float64`` under a factor of 1.8 runs past the largest float there is. Limits of infinity
     are not a range the dictionary, the a2l or a calibration tool can carry, so the analysis
     refuses the pair where it is written - ``schema``, which no severity turns down - and so does
-    whatever writes one (:func:`ddd.models.definition_problem`).
+    whatever writes one (:func:`ddd.models.definition_problem`), unless the place writing it
+    states limits: those are what the object resolves to, and the derived ones reach nothing.
     """
     low, high = physical_range(conversion, raw_min, raw_max)
     return isfinite(low) and isfinite(high)
@@ -462,8 +500,14 @@ def derived_range_is_finite(conversion: Conversion, raw_min: float, raw_max: flo
 
 def infinite_limits_message(datatype: Datatype) -> str:
     """One spelling for the three places a datatype and conversion pair can be written - a
-    declaration, a scalar type, a member of a structure - and for whatever says it beforehand."""
-    return f"the limits derived from '{datatype.value}' and this conversion are not finite"
+    declaration, a scalar type, a member of a structure - and for whatever says it beforehand.
+
+    It names the remedy, since there is one: limits stated beside the pair are what the object
+    resolves to, and take it (:func:`derived_range_is_finite`)."""
+    return (
+        f"the limits derived from '{datatype.value}' and this conversion are not finite; "
+        f"state finite limits beside it"
+    )
 
 
 def raw_reading(conversion: Conversion, raw: float, unit: str = "") -> str | None:
@@ -480,9 +524,22 @@ def raw_reading(conversion: Conversion, raw: float, unit: str = "") -> str | Non
     A decimal factor has no exact binary float, so 3 raw counts of 0.1 compute as
     0.30000000000000004 - an artifact of the arithmetic, not part of the reading. Twelve
     digits erase it while a genuinely long value still shows itself as approximate.
+
+    It is said with the words that lead to it from the raw value: a number or a name after an
+    ``=``, ``= 40 degC`` or ``= STATE_OK``. A count whose product with the factor runs past the
+    largest float, which a ``float64`` under a factor above 1 holds where limits are stated
+    beside the pair, reads as no number, and is said in words: ``which reads past the largest
+    float``, or ``which reads below the lowest float`` on the other side, where python's ``inf``
+    was. The ``init-outside-limits`` finding, ``ddd list``'s init column and the editor's hover
+    each put it after the raw value as it comes.
     """
     if isinstance(conversion, LinearConversion):
-        return f"{format_number(round_physical(conversion.to_physical(raw)))} {unit}".rstrip()
+        reading = conversion.to_physical(raw)
+        if not isfinite(reading):
+            side = "past the largest" if reading > 0 else "below the lowest"
+            return f"which reads {side} float"
+        return f"= {format_number(round_physical(reading))} {unit}".rstrip()
     if isinstance(conversion, EnumConversion):
-        return next((item.name for item in conversion.enumerators if item.value == raw), None)
+        named = next((item.name for item in conversion.enumerators if item.value == raw), None)
+        return None if named is None else f"= {named}"
     return None

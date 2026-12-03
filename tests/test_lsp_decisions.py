@@ -11,10 +11,16 @@ import pytest
 from conftest import (
     DOUBLE_BESIDE_SCALED,
     FLOAT_BESIDE_ENUM,
+    LONE,
+    LONE_SAID,
+    LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TEXT,
     TEXT_TYPE,
+    TOO_MANY_DIGITS,
     UNIT_BESIDE_TEXT,
     built_of,
     component,
@@ -228,7 +234,10 @@ class TestWhatTheAnalysisSays:
     it as ``schema`` all the same - from the definition alone. A declaration does not take the
     value that leaves it so, and the sentence is the analysis's own."""
 
-    LIMITS = "the limits derived from 'float64' and this conversion are not finite"
+    LIMITS = (
+        "the limits derived from 'float64' and this conversion are not finite; state finite "
+        "limits beside it"
+    )
 
     def test_a_datatype_that_makes_the_limits_infinite_is_refused(self, tmp_path: Path) -> None:
         """The first fix of the reader: the writer's double under the reader's factor of two."""
@@ -405,6 +414,32 @@ class TestAValueTheLoaderWouldRefuseAsJson:
         document = read(root / "r.ddd.json", {})
         problem = loading_problem(document, DEFINITION, "limits", '{"min": 0, "max": NaN}')
         assert problem == "'NaN' is not valid json; DDD has no representation for it"
+
+    def test_a_whole_number_past_pythons_digits_is_said_in_the_loaders_words(
+        self, tmp_path: Path
+    ) -> None:
+        """6:M3. Python's words for it were advice to raise its bound."""
+        _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
+        document = read(root / "r.ddd.json", {})
+        limits = '{"min": 0, "max": ' + LONG_WHOLE + "}"
+        assert loading_problem(document, DEFINITION, "limits", limits) == TOO_MANY_DIGITS
+
+    def test_a_byte_order_mark_the_value_begins_with_is_said_in_the_loaders_words(
+        self, tmp_path: Path
+    ) -> None:
+        """6:M3. Python's words for it were advice on the codec to decode with."""
+        _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
+        document = read(root / "r.ddd.json", {})
+        limits = MARK + '{"min": 0, "max": 5}'
+        problem = loading_problem(document, DEFINITION, "limits", limits)
+        assert problem == f"{MARK_SAID}: line 1 column 1 (char 0)"
+
+    def test_a_lone_surrogate_is_said_in_the_loaders_words(self, tmp_path: Path) -> None:
+        """6:M5, decision 17.3. A unit holding half of a surrogate pair alone, which no file
+        holds."""
+        _, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)
+        document = read(root / "r.ddd.json", {})
+        assert loading_problem(document, DEFINITION, "unit", '"' + LONE + '"') == LONE_SAID
 
     def test_a_declaration_is_refused_the_value_with_the_reason_load(self, tmp_path: Path) -> None:
         built, root = built_of(tmp_path, **FLOAT_BESIDE_ENUM)

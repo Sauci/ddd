@@ -279,10 +279,12 @@ class TestWhatTheExampleHeaderWrites:
     def test_the_names_are_ones_a_project_cannot_hold(self, tree: Path) -> None:
         from ddd.models import is_reserved_identifier
 
-        # A double underscore is refused in every name a project writes, so the macros cannot
-        # take the place of a name the generated c holds.
-        assert is_reserved_identifier("Speed__FACTOR")
-        assert is_reserved_identifier("Speed__OFFSET")
+        # DDD refuses a double underscore, as a rule of its own, in every name the generated c
+        # declares for a project, at file scope and in a structure alike, so the macros cannot
+        # take the place of one.
+        for name in ("Speed__FACTOR", "Speed__OFFSET"):
+            assert is_reserved_identifier(name)
+            assert is_reserved_identifier(name, file_scope=False)
 
 
 class TestARescaleOfASharedType:

@@ -8,7 +8,16 @@ from typing import Any
 
 import pytest
 
-from conftest import component, declare, project, run_analysis, scalar_type, types, write_tree
+from conftest import (
+    component,
+    declare,
+    project,
+    run_analysis,
+    scalar_type,
+    struct_type,
+    types,
+    write_tree,
+)
 from ddd.diagnostics import DiagnosticBag
 from ddd.loading import load_workspace
 from ddd.lsp.edits import PROPAGATED_KEYS
@@ -542,6 +551,27 @@ class TestWhatAnEditorOffers:
             assert offered(idx, "Torque", key).editor == "name"
             assert offered(idx, "Torque", key).choices == ("Points",)
         assert offered(idx, "Points", "input").choices == ("Speed",)
+
+    def test_an_input_is_offered_every_measurement_the_check_then_weighs(
+        self, tmp_path: Path
+    ) -> None:
+        """7:M13. A structured instance, an array and a string are measurements, listed beside
+        the scalar: what an ``input`` may name beyond its kind is the next analysis's answer."""
+        idx = built(
+            tmp_path,
+            **{
+                "t.ddd.json": types(struct_type("S_t")),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Speed"),
+                    declare("output", "Cells", dimensions=[4]),
+                    declare("output", "Label", conversion={"kind": "string"}, dimensions=[8]),
+                    declare("output", "Inst", typename="S_t"),
+                    declare("output", "Points", kind="axis", size=4),
+                ),
+            },
+        )
+        assert offered(idx, "Points", "input").choices == ("Cells", "Inst", "Label", "Speed")
 
     def test_another_components_local_is_not_offered_to_an_axis_or_an_input(
         self, tmp_path: Path

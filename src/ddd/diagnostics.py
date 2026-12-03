@@ -10,6 +10,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, Self
 
+from ddd.pointers import INDEX_DIGITS
+
 
 class Severity(StrEnum):
     """How a finding is reported."""
@@ -60,12 +62,27 @@ _SEVERITY_RANK: Final[dict[Severity, int]] = {
 }
 
 
+def _refused(what: str, wanted: str, given: object) -> str:
+    return f"{what} must be {wanted}, not {type(given).__name__}"
+
+
 @dataclass(frozen=True, slots=True)
 class CheckInfo:
     """Static description of one consistency check."""
 
     identifier: str
     default_severity: Severity
+    """What the check is reported at where no ``-W`` says otherwise: a :class:`Severity`, which
+    the entry is held to where it is made.
+
+    ``"warning"`` is a string and no severity. A plugin's check registered with one passed
+    every rule a plugin is held to, and failed the first run that reported it as an unexpected
+    ``AttributeError``, and ``ddd checks`` once it had listed the built-in checks. Refused here
+    with a ``TypeError``, it is the failure of the module that makes the entry, which a
+    plugin's is reported as: ``plugin-invalid``, with the reason
+    (:func:`ddd.plugins.load_plugin`).
+    """
+
     description: str
     overridable: bool = True
 
@@ -88,6 +105,11 @@ class CheckInfo:
     what that list is derived from, so that a comparison check added here cannot be left out
     of it.
     """
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.default_severity, Severity):
+            what = f"the default severity of check '{self.identifier}'"
+            raise TypeError(_refused(what, "a Severity", self.default_severity))
 
 
 def _check(
@@ -169,7 +191,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "an extensions block names a plugin the project does not load",
                needs_every_component=True),
         _check("section-access", Severity.ERROR,
-               "a measurement is placed in a section the software cannot write"),
+               "a measurement is placed in a section the software cannot write, or shares a "
+               "read-write one with calibration data, which the example templates define const"),
         _check("raster-kind", Severity.ERROR,
                "a raster is stated on a calibration object, which no daq list carries"),
         _check("type-kind", Severity.ERROR,
@@ -177,12 +200,15 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("type-cycle", Severity.ERROR,
                "structures nest each other, directly or through others"),
         _check("reserved-identifier", Severity.ERROR,
-               "a name is a c keyword, a name <stdint.h> or <stdbool.h> declares, or one c "
-               "reserves for the implementation"),
+               "a name is a c keyword, a name <stdint.h> or <stdbool.h> declares, one c reserves "
+               "where it is written for the implementation or its library, or one holding a "
+               "double underscore, which DDD keeps for the names it generates"),
         _check("a2l-keyword", Severity.ERROR,
                "a name reaching the a2l is a keyword or an enumeration value of ASAP2 1.6.1"),
         _check("name-collision", Severity.ERROR,
-               "two generated names collide in the same c namespace or file name"),
+               "two generated names collide in the same c namespace or file name, a scalar type "
+               "is named like a variable or a constant, or a generated file's name is one a "
+               "system keeps"),
         _check("duplicate-declaration", Severity.ERROR,
                "a component declares the same variable more than once"),
         _check("consumer-storage", Severity.ERROR,
@@ -212,8 +238,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("reference-kind", Severity.ERROR,
                "a reference points at an object of the wrong kind"),
         _check("init-invalid", Severity.ERROR,
-               "an initial value or an enumerator does not fit the datatype or the shape, or "
-               "a string init breaks the rules for one"),
+               "an initial value or an enumerator does not fit the datatype or the shape, the "
+               "points of an axis do not rise, or a string init breaks the rules for one"),
         _check("point-counts-unrepresentable", Severity.ERROR,
                "a table stores its point counts in a datatype that cannot hold them"),
         # Filed by the loader (`ddd.loading`) at each entry of a `plugins` list that a run given
@@ -227,7 +253,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         _check("condition-mismatch", Severity.WARNING,
                "declarations of one variable, or an object and what it refers to, use different "
                "preprocessor conditions"),
-        _check("unused-output", Severity.WARNING, "an output variable is read by no component",
+        _check("unused-output", Severity.WARNING,
+               "an output variable is declared as input by no component",
                needs_every_component=True),
         _check("enum-duplicate-value", Severity.WARNING,
                "two enumerators of one enum share the same value"),
@@ -235,6 +262,9 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "an object needs stricter alignment than its section guarantees"),
         _check("limits-out-of-range", Severity.WARNING,
                "the physical limits exceed what the datatype can represent"),
+        _check("init-outside-limits", Severity.WARNING,
+               "an initial value reads, through its conversion, outside the limits stated for "
+               "its object, or, where none are, outside the span of its enumeration"),
         _check("elf-mismatch", Severity.WARNING,
                "the image the a2l takes its addresses from holds a variable with another size, "
                "encoding, qualifiers or shape than its description states, or describes it in "
@@ -247,6 +277,8 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "format"),
         _check("point-counts-mismatch", Severity.WARNING,
                "a curve or map and one of its axes store their point counts differently"),
+        _check("input-mismatch", Severity.WARNING,
+               "an axis and the measurement its input names state different units"),
         _check("reference-left-out", Severity.WARNING,
                "a curve or a map is left out of the a2l with its axis, which the build left out "
                "while it holds the curve or the map"),
@@ -270,12 +302,17 @@ CHECKS: Final[dict[str, CheckInfo]] = {
         # can be its cause: the analysis weighs the cause instead, and says nothing when the
         # run is itself the reason nobody reported it - see ``_silenced_by_construction``.
         # What is left is a declaration a caller's own ``-W`` took out of the dictionary,
-        # which is as true of a component read alone as of a whole project.
+        # which is as true of a component read alone as of a whole project, and one those
+        # checks drop from a project root under ``--standalone``, a run handed every file the
+        # project lists.
         _check("incomplete-project", Severity.INFO,
                "a declaration is missing from the dictionary and the finding that explains "
                "why is not reported"),
         _check("missing-id", Severity.INFO,
                "a declaration that produces a variable states no identity for it"),
+        _check("presentation-ignored", Severity.INFO,
+               "an input declaration states an a2l format or display_identifier that its "
+               "producer leaves unstated, which the a2l does not use"),
         _check("renamed-object", Severity.WARNING,
                "an object of the baseline is offered under a different name; no component read "
                "it, and it is not an output of a component read alone",
@@ -353,7 +390,7 @@ CHECKS: Final[dict[str, CheckInfo]] = {
                "the two sides of a comparison describe differently named projects",
                comparison=True),
         _check("missing-plugin", Severity.WARNING,
-               "a compared dictionary records a plugin this run has not loaded, so that "
+               "a compared dictionary records a plugin that is not among the candidate's, so that "
                "plugin's comparison rules did not run; none is filed while the candidate's "
                "read skipped a plugin",
                comparison=True),
@@ -403,13 +440,19 @@ def index_order(text: str) -> tuple[tuple[bool, int | str], ...]:
     would not and the sort would raise instead of listing anything. Whether a part is an
     index comes from its position in the split, not from what it looks like: a key can look
     like a number and still not be one - ``str.isdigit`` is true of superscripts and other
-    Unicode digits that ``int`` refuses.
+    Unicode digits that ``int`` refuses. Nor is a bracketed run of more digits than an index can
+    need (:data:`~ddd.pointers.INDEX_DIGITS`) one: it is text, as the grammar of a pointer reads
+    it, and never reaches ``int``, which refuses a run of more than 4,300 digits.
     """
-    parts = re.split(r"\[(\d+)\]", text)
+    parts = _INDEX.split(text)
     return tuple((False, int(p)) if i % 2 else (True, p) for i, p in enumerate(parts) if p)
 
 
-@dataclass(frozen=True, slots=True, order=True)
+_INDEX: Final = re.compile(rf"\[(\d{{1,{INDEX_DIGITS}}})\]")
+"""An index as a pointer spells one, its digits the group: ``[2]``."""
+
+
+@dataclass(frozen=True, slots=True)
 class Location:
     """Where a diagnostic comes from."""
 
@@ -539,6 +582,13 @@ def _parse_severity(text: str, check: str) -> Severity:
         raise UnknownCheckError(msg) from None
 
 
+def _unchangeable(check: str) -> str:
+    """What an override naming ``check``, a check whose severity cannot be changed, is refused
+    with, in the same words whoever registered it: a built-in check's as the command line is
+    read, a plugin's once its plugin registered it (:meth:`SeverityPolicy.verify`)."""
+    return f"the severity of check '{check}' cannot be changed"
+
+
 @dataclass(frozen=True, slots=True)
 class SeverityPolicy:
     """Maps check identifiers to the severity they are reported with."""
@@ -548,13 +598,16 @@ class SeverityPolicy:
     """Report warnings as errors."""
 
     standalone: bool = False
-    """Whether this run was handed one component rather than the project it belongs to.
+    """Whether this run reads under the floor of ``--standalone``, which holds back the checks
+    that need every component (:meth:`resolve`).
 
     What :data:`STANDALONE_POLICY` silences is then silenced by the run itself rather than by
     anybody's opinion of the check, and an analysis that reasons about a silenced finding has
     to be able to tell the two apart: a declaration dropped because a constant lives in a file
     nobody handed over is not an omission to report, where the same declaration dropped
-    because the caller relaxed ``dimension-value`` is exactly one.
+    because the caller relaxed ``dimension-value`` is exactly one. Only a run handed one
+    component is that reason: a project root read under the floor was handed every file it
+    lists, and the analysis tells the two apart by the root it reads.
     """
 
     floored: frozenset[str] = frozenset()
@@ -608,8 +661,7 @@ class SeverityPolicy:
                 msg = f"unknown check '{name}'"
                 raise UnknownCheckError(msg)
             if not info.overridable:
-                msg = f"the severity of check '{name}' cannot be changed"
-                raise UnknownCheckError(msg)
+                raise UnknownCheckError(_unchangeable(name))
             overrides[name] = _parse_severity(severity, name)
         return cls(overrides, strict, standalone)
 
@@ -622,7 +674,10 @@ class SeverityPolicy:
         """Hold every provisional override to the checks the loaded plugins registered.
 
         The same outcome an unknown built-in check gets, reached later: a usage error, not a
-        finding, because the mistake is on the command line and not in the project.
+        finding, because the mistake is on the command line and not in the project. So is an
+        override naming a check its plugin registered as fixed, ``overridable`` false, as one
+        naming a fixed built-in check is: accepted, it changed nothing, and the finding it named
+        was reported at the severity it was written against.
 
         ``skipped`` are the plugins the run names and did not run, as ``--no-plugins`` asks
         (:attr:`DiagnosticBag.skipped`). Which checks a plugin registers is known once it ran, so
@@ -632,9 +687,12 @@ class SeverityPolicy:
         if skipped:
             return
         for name in self.provisional:
-            if name not in registered:
+            info = registered.get(name)
+            if info is None:
                 msg = f"unknown check '{name}': no loaded plugin registers it"
                 raise UnknownCheckError(msg)
+            if not info.overridable:
+                raise UnknownCheckError(_unchangeable(name))
 
     def resolve(self, check: str, info: CheckInfo | None = None) -> Severity:
         """The severity ``check`` is reported with; ``info`` is a plugin's entry for it.
@@ -669,10 +727,6 @@ class SeverityPolicy:
         if self.strict and severity is Severity.WARNING:
             return Severity.ERROR
         return severity
-
-
-def _refused(what: str, wanted: str, given: object) -> str:
-    return f"{what} must be {wanted}, not {type(given).__name__}"
 
 
 def _held_location(what: str, location: object) -> None:

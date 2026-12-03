@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
+from pydantic import ValidationError
 
 from conftest import (
     checks,
+    compiled,
     component,
     declare,
     messages,
@@ -26,8 +28,11 @@ from conftest import (
     value_member,
     write_tree,
 )
+from ddd import analysis
 from ddd.diagnostics import DiagnosticBag
+from ddd.ir import ResolvedMember
 from ddd.loading import LoadedType, load_workspace
+from ddd.models import Datatype
 
 
 def nest(name: str, type_name: str) -> dict[str, Any]:
@@ -481,10 +486,10 @@ class TestNestingTooDeep:
         machine the cap was measured on (see the task 3 report); three thousand is
         comfortably past that, so surviving it here is evidence the walk no longer recurses.
         Called once, directly, rather than through :func:`run_analysis`: ``_check_types``
-        calls it once per declared type, which is quadratic over a ring where nothing ever
-        settles, and that pass is already characterised - cheaply, at a depth of three
-        hundred - by the test above. One call is linear in the ring's length, so proving the
-        walk itself needs no more than that.
+        calls it once per declared type, which cost the square of a ring's length before a cycle
+        was walked once (:class:`TestACycleIsWalkedOnce`), and that pass is already
+        characterised - cheaply, at a depth of three hundred - by the test above. One call is
+        linear in the ring's length, so proving the walk itself needs no more than that.
         """
         # Private: the walk this proves iterative is `_check_types`'s alone to call; nothing
         # public exposes it.
@@ -573,6 +578,164 @@ class TestNestingTooDeep:
             },
         )
         assert sorted(checks(bag)) == ["schema", "type-cycle"]
+
+
+class TestACycleIsWalkedOnce:
+    """Every declared type is a start of the cycle walk, and a start that is on a cycle, or runs
+    into one, used to walk to it again: a ring of N structures was N walks of N, and a chain of
+    N into a ring of two the same. A cycle is reported once, and every name on it, and every name
+    leading into it, is answered from that report. Counted in the names whose members the walk
+    reads, never in seconds."""
+
+    SIZE = 300
+
+    @staticmethod
+    def ring(size: int) -> list[dict[str, Any]]:
+        """``R1_t`` nests ``R2_t``, and so on, and ``R{size}_t`` nests ``R1_t``."""
+        return [
+            struct_type(f"R{index}_t", nest("next", f"R{index % size + 1}_t"))
+            for index in range(1, size + 1)
+        ]
+
+    @classmethod
+    def into_a_ring(cls, size: int) -> list[dict[str, Any]]:
+        """``C{size}_t`` nests ``C{size-1}_t`` down to ``C1_t``, which nests the ring ``R1_t``,
+        ``R2_t`` of two."""
+        return [
+            *cls.ring(2),
+            struct_type("C1_t", nest("into", "R1_t")),
+            *(
+                struct_type(f"C{index}_t", nest("down", f"C{index - 1}_t"))
+                for index in range(2, size + 1)
+            ),
+        ]
+
+    @staticmethod
+    def counting(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """Every structure whose nested names the walks read, by name, from now on."""
+        read: list[str] = []
+        names = analysis._nested_names
+
+        def counted(entry: LoadedType) -> list[str]:
+            read.append(entry.name)
+            return names(entry)
+
+        monkeypatch.setattr(analysis, "_nested_names", counted)
+        return read
+
+    def files(self, entries: list[dict[str, Any]], *held: str) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(*entries),
+            "a.ddd.json": component(
+                "A", *(declare("local", f"V{name}", typename=name) for name in held)
+            ),
+        }
+
+    def test_a_ring_is_read_a_few_times_over_not_once_for_each_name_on_it(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read = self.counting(monkeypatch)
+        dictionary, bag = run_analysis(
+            tree, self.files(self.ring(self.SIZE), "R1_t", f"R{self.SIZE // 2}_t")
+        )
+        assert checks(bag) == ["type-cycle"]
+        assert "R1_t -> R2_t -> " in messages(bag)
+        assert dictionary is not None
+        assert not dictionary.instances
+        assert len(read) < 20 * self.SIZE
+
+    def test_a_chain_into_a_ring_is_read_a_few_times_over_too(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        read = self.counting(monkeypatch)
+        dictionary, bag = run_analysis(
+            tree, self.files(self.into_a_ring(self.SIZE), f"C{self.SIZE}_t", "C1_t", "R2_t")
+        )
+        assert checks(bag) == ["type-cycle"]
+        assert dictionary is not None
+        assert not dictionary.instances
+        assert len(read) < 20 * self.SIZE
+
+    def test_every_name_that_reaches_a_cycle_is_unusable_and_one_report_says_why(
+        self, tree: Path
+    ) -> None:
+        """The chain's top, its foot and the ring itself are dropped alike: no variable of one
+        is in the dictionary, and the one finding is the ring's, at the structure it closes on."""
+        dictionary, bag = run_analysis(
+            tree,
+            self.files(
+                [*self.into_a_ring(5), struct_type("Fine_t", value_member("v"))],
+                "C5_t",
+                "C1_t",
+                "R1_t",
+                "R2_t",
+                "Fine_t",
+            ),
+        )
+        assert checks(bag) == ["type-cycle"]
+        assert "R1_t -> R2_t -> R1_t" in messages(bag)
+        assert dictionary is not None
+        assert sorted(dictionary.comparable) == ["VFine_t.v"]
+
+    @staticmethod
+    def two_rings() -> list[dict[str, Any]]:
+        """``A_t`` and ``B_t`` nest each other, and so do ``C_t`` and ``D_t``: types 0 to 3."""
+        return [
+            struct_type("A_t", nest("next", "B_t")),
+            struct_type("B_t", nest("next", "A_t")),
+            struct_type("C_t", nest("next", "D_t")),
+            struct_type("D_t", nest("next", "C_t")),
+        ]
+
+    def test_two_separate_rings_are_both_reported_where_each_closes(self, tree: Path) -> None:
+        """A cycle is told from another by the name it was first met at, so a second ring is a
+        report of its own, and not the first one's again."""
+        _, bag = run_analysis(tree, self.files(self.two_rings(), "A_t", "C_t"))
+        assert checks(bag) == ["type-cycle", "type-cycle"]
+        found = {
+            diagnostic.message.rpartition(": ")[2]: diagnostic.location.pointer
+            for diagnostic in bag
+            if diagnostic.location
+        }
+        assert found == {"A_t -> B_t -> A_t": "types[0]", "C_t -> D_t -> C_t": "types[2]"}
+
+    def test_a_silenced_ring_is_the_cause_of_its_own_types_alone(self, tree: Path) -> None:
+        """Every dropped variable is answered by the ring its type nests, at that ring."""
+        _, bag = run_analysis(
+            tree,
+            self.files(self.two_rings(), "A_t", "B_t", "C_t", "D_t"),
+            severities=["type-cycle=ignore"],
+        )
+        assert checks(bag) == ["incomplete-project"] * 4
+        pointed = {
+            diagnostic.message.split("'")[1]: [
+                note_location.pointer for _, note_location in diagnostic.notes if note_location
+            ]
+            for diagnostic in bag
+        }
+        assert pointed == {
+            "VA_t": ["types[0]"],
+            "VB_t": ["types[0]"],
+            "VC_t": ["types[2]"],
+            "VD_t": ["types[2]"],
+        }
+
+    def test_a_start_that_was_noted_answers_at_the_member_that_led_it_to_the_cycle(
+        self, tree: Path
+    ) -> None:
+        """``S_t`` is noted while ``Top_t`` is walked, and its own walk skips the clean first
+        member and answers at the second."""
+        entries = [
+            struct_type("Top_t", nest("s", "S_t")),
+            struct_type("S_t", nest("clean", "Clean_t"), nest("into", "R1_t")),
+            struct_type("Clean_t", value_member("v")),
+            *self.ring(2),
+        ]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t", "S_t", "Clean_t"))
+        assert checks(bag) == ["type-cycle"]
+        assert dictionary is not None
+        assert sorted(dictionary.comparable) == ["VClean_t.v"]
 
 
 class TestDiamondShapedNesting:
@@ -692,7 +855,7 @@ class TestTooManyLeaves:
     def test_a_structure_with_no_leaves_of_its_own_is_still_capped_by_its_elements(
         self, tree: Path
     ) -> None:
-        """Every member opaque: no leaf to count, and one element path each all the same.
+        """Every member opaque: no leaf to count, and no element spread out.
 
         The leaf cap says nothing about an array of these - it contributes none - so the cap
         that answers is the one every array has.
@@ -762,6 +925,268 @@ class TestTooManyLeaves:
         assert not dictionary.instances
 
 
+class TestAMembersShapeIsCappedAsADeclarationsIs:
+    """Decision 18.1 (5:M16, 18:M1): a member's shape is held to the caps a declaration's is.
+
+    At most 64 dimensions and 10 000 000 elements, counted over the member alone and not over
+    the variables of its structure, and refused where the shape is written: ``schema`` at the
+    member's ``dimensions``, the structure unusable, so a declaration naming it is dropped. A
+    member of 300 dimensions of the largest count ended the run in python's refusal to print a
+    number of more than 4300 digits, the leaves the structure would contribute.
+    """
+
+    def files(self, *members: dict[str, Any], declared: bool = True) -> dict[str, Any]:
+        """``Big_t`` of these members, and a variable of it where ``declared``, else of a
+        datatype."""
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(
+                {"type": "external", "name": "Ext_t", "header": "ext.h"},
+                struct_type("Big_t", *members),
+            ),
+            "a.ddd.json": component(
+                "A",
+                declare("local", "V", typename="Big_t") if declared else declare("local", "Other"),
+            ),
+        }
+
+    def test_a_member_of_more_elements_than_an_array_holds_is_refused(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[4000, 4000]))
+        )
+        assert checks(bag) == ["schema"]
+        # The loader resolves a file's path, which a location renders in the posix form on every
+        # system: so is the path expected here.
+        where = (tree / "types.ddd.json").resolve().as_posix()
+        assert messages(bag).splitlines() == [
+            f"{where}#types[1].members[0].dimensions: error[schema]: member 'm' of structure "
+            "'Big_t' has 16000000 elements; DDD carries at most 10000000"
+        ]
+        assert dictionary is not None
+        assert not dictionary.instances
+
+    def test_a_member_at_the_element_cap_is_kept(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[2500, 4000]))
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.shape for leaf in dictionary.leaves] == [(2500, 4000)]
+
+    def test_a_member_of_more_dimensions_than_a_shape_states_is_refused(self, tree: Path) -> None:
+        """Before, the a2l's note on three dimensions was all it met, a warning."""
+        _, bag = run_analysis(tree, self.files(value_member("m", "uint8", dimensions=[1] * 65)))
+        assert checks(bag) == ["schema"]
+        assert (
+            "types.ddd.json#types[1].members[0].dimensions: error[schema]: member 'm' of structure "
+            "'Big_t' has 65 dimensions; DDD carries at most 64"
+        ) in messages(bag)
+
+    def test_a_member_at_the_dimension_cap_is_kept(self, tree: Path) -> None:
+        """Sixty-four of them, one element: the a2l says what it says past three, as for a
+        declaration."""
+        dictionary, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[1] * 64))
+        )
+        assert checks(bag) == ["a2l-unrepresentable"]
+        assert dictionary is not None
+        assert [leaf.shape for leaf in dictionary.leaves] == [(1,) * 64]
+
+    def test_three_hundred_dimensions_of_the_largest_count_end_at_the_cap(self, tree: Path) -> None:
+        """Over a structure of one leaf: the leaves were counted, and their number could not be
+        said, before the member's shape was weighed at all."""
+        _, bag = run_analysis(
+            tree,
+            {
+                **self.files(nest("m", "Leaf_t") | {"dimensions": [2**64 - 1] * 300}),
+                "types.ddd.json": types(
+                    struct_type("Leaf_t", value_member("v", "uint8")),
+                    struct_type("Big_t", nest("m", "Leaf_t") | {"dimensions": [2**64 - 1] * 300}),
+                ),
+            },
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'm' of structure 'Big_t' has 300 dimensions; DDD carries at most 64" in (
+            messages(bag)
+        )
+
+    def test_a_shape_naming_constants_is_weighed_as_they_resolve(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                **self.files(value_member("m", "uint8", dimensions=["ROWS", "COLS"])),
+                "project.ddd.json": project(
+                    "P", "constants.ddd.json", "types.ddd.json", "a.ddd.json"
+                ),
+                "constants.ddd.json": {
+                    "constants": [{"name": "ROWS", "value": 4000}, {"name": "COLS", "value": 4000}]
+                },
+            },
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'm' of structure 'Big_t' has 16000000 elements" in messages(bag)
+        assert dictionary is not None
+        assert not dictionary.instances
+
+    def test_a_shape_naming_a_constant_nobody_declares_is_not_weighed(self, tree: Path) -> None:
+        """The constant is the finding, as on a declaration: a shape of no known size."""
+        _, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=["NOPE", *[4000] * 65]))
+        )
+        assert checks(bag) == ["unknown-constant"]
+
+    def test_the_member_s_own_shape_is_weighed_not_times_its_instances(self, tree: Path) -> None:
+        """Three thousand variables' worth of a nine million element member: each is one leaf, and
+        within the cap, as a declaration of nine million is."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                **self.files(value_member("m", "uint8", dimensions=[3000, 3000])),
+                "a.ddd.json": component(
+                    "A", declare("local", "V", typename="Big_t", dimensions=[3000])
+                ),
+            },
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert len(dictionary.leaves) == 3000
+
+    def test_the_structure_is_refused_whether_or_not_a_variable_names_it(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree, self.files(value_member("m", "uint8", dimensions=[1] * 65), declared=False)
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'm' of structure 'Big_t' has 65 dimensions" in messages(bag)
+
+    def test_an_opaque_member_is_held_to_the_caps_as_well(self, tree: Path) -> None:
+        """Opaque storage still has a shape, written where the member is."""
+        _, bag = run_analysis(
+            tree, self.files(nest("held", "Ext_t") | {"dimensions": [4000, 4000]})
+        )
+        assert checks(bag) == ["schema"]
+        assert "member 'held' of structure 'Big_t' has 16000000 elements" in messages(bag)
+
+    def test_a_structure_nesting_the_refused_one_goes_with_it(self, tree: Path) -> None:
+        """One mistake, one finding: the type over it is unusable for the same reason."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                **self.files(value_member("m", "uint8", dimensions=[4000, 4000])),
+                "types.ddd.json": types(
+                    struct_type("Big_t", value_member("m", "uint8", dimensions=[4000, 4000])),
+                    struct_type("Wrap_t", nest("held", "Big_t")),
+                ),
+                "a.ddd.json": component("A", declare("local", "W", typename="Wrap_t")),
+            },
+        )
+        assert checks(bag) == ["schema"]
+        assert dictionary is not None
+        assert not dictionary.instances
+
+
+class TestAStructureOfNoLeafIsNotSpreadOut:
+    """18:M1. A structure whose members are opaque all the way down counts no leaf, so neither
+    leaf cap sees it, and spreading a variable of it out walked every element of every level of
+    it all the same, for nothing: a ladder of two such members a rung doubled the walk at every
+    rung, and arrays of three thousand at three levels never returned. Such a structure is not
+    spread out now, whether a member or a variable names it."""
+
+    @staticmethod
+    def ladder(rungs: int) -> list[dict[str, Any]]:
+        """``R{i}_t`` nests ``R{i+1}_t`` twice; the last rung's two members are external."""
+        entries: list[dict[str, Any]] = [{"type": "external", "name": "Ext_t", "header": "ext.h"}]
+        for index in range(rungs):
+            below = f"R{index + 1}_t" if index + 1 < rungs else "Ext_t"
+            entries.append(struct_type(f"R{index}_t", nest("a", below), nest("b", below)))
+        return entries
+
+    def files(self, entries: list[dict[str, Any]], typename: str) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+            "types.ddd.json": types(*entries),
+            "a.ddd.json": component("A", declare("local", "V", typename=typename)),
+        }
+
+    @staticmethod
+    def counting(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """The path of every visit ``_flatten`` makes from here on, in the order made."""
+        from ddd.analysis import _Analysis
+
+        walked: list[str] = []
+        flatten = _Analysis._flatten
+
+        def counted(self: Any, instance: Any, entry: Any, path: str, *rest: Any) -> None:
+            walked.append(path)
+            flatten(self, instance, entry, path, *rest)
+
+        monkeypatch.setattr(_Analysis, "_flatten", counted)
+        return walked
+
+    def test_a_member_of_no_leaf_is_not_walked(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Twelve rungs below a structure holding a value besides: one visit, for the value,
+        where the rungs were 4095 visits more."""
+        walked = self.counting(monkeypatch)
+        entries = [*self.ladder(12), struct_type("Top_t", nest("down", "R0_t"), value_member("v"))]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t"))
+        assert checks(bag) == []
+        assert walked == ["V"]
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == ["V.v"]
+
+    def test_a_variable_of_no_leaf_is_not_walked_either(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Ten of the ladder's top: not one element walked, where each was."""
+        walked = self.counting(monkeypatch)
+        files = self.files(self.ladder(12), "R0_t")
+        files["a.ddd.json"] = component(
+            "A", declare("local", "V", typename="R0_t", dimensions=[10])
+        )
+        dictionary, bag = run_analysis(tree, files)
+        assert checks(bag) == []
+        assert walked == []
+        assert dictionary is not None
+        assert [instance.name for instance in dictionary.instances] == ["V"]
+        assert not dictionary.leaves
+
+    def test_a_ladder_of_forty_rungs_is_answered(self, tree: Path) -> None:
+        """Forty rungs of the ladder the leaf cap answers in a fraction of a second over a value,
+        here over an external type, whose walk doubled per rung and did not return."""
+        dictionary, bag = run_analysis(tree, self.files(self.ladder(40), "R0_t"))
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert not dictionary.leaves
+
+    def test_arrays_of_it_are_not_spread_out(self, tree: Path) -> None:
+        """Three levels of three thousand over a structure holding an external type alone."""
+        entries = [
+            {"type": "external", "name": "Ext_t", "header": "ext.h"},
+            struct_type("Inner_t", nest("e", "Ext_t")),
+            struct_type("Mid_t", nest("i", "Inner_t") | {"dimensions": [3000]}),
+            struct_type("Outer_t", nest("m", "Mid_t") | {"dimensions": [3000]}),
+            struct_type("Top_t", nest("o", "Outer_t") | {"dimensions": [3000]}),
+        ]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t"))
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [instance.name for instance in dictionary.instances] == ["V"]
+        assert not dictionary.leaves
+
+    def test_a_leaf_beside_it_is_still_reached(self, tree: Path) -> None:
+        """Only what counts no leaf is passed over: the value beside it is a leaf, as ever."""
+        entries = [
+            {"type": "external", "name": "Ext_t", "header": "ext.h"},
+            struct_type("Inner_t", nest("e", "Ext_t")),
+            struct_type("Top_t", nest("o", "Inner_t") | {"dimensions": [3000]}, value_member("v")),
+        ]
+        dictionary, bag = run_analysis(tree, self.files(entries, "Top_t"))
+        assert checks(bag) == []
+        assert dictionary is not None
+        assert [leaf.path for leaf in dictionary.leaves] == ["V.v"]
+
+
 class TestInfiniteDerivedLimits:
     """A datatype and conversion pair whose derived limits are not finite is refused.
 
@@ -815,6 +1240,49 @@ class TestInfiniteDerivedLimits:
         assert dictionary is not None
         assert not dictionary.instances
         assert not dictionary.leaves
+
+    DEGF: ClassVar[dict[str, Any]] = {"factor": 1.8, "offset": 32}
+    STATED: ClassVar[dict[str, Any]] = {"min": -100, "max": 500}
+
+    def test_on_a_scalar_type_that_states_its_limits(self, tree: Path) -> None:
+        """8:M8. Stated limits are what the type fixes, and what every declaration naming it
+        resolves to, so the type and its variable are taken."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type(
+                        "DegF_t", "float64", unit="degF", conversion=self.DEGF, limits=self.STATED
+                    )
+                ),
+                "a.ddd.json": component("A", declare("local", "V", typename="DegF_t")),
+            },
+        )
+        assert checks(bag) == [], messages(bag)
+        assert dictionary is not None
+        (variable,) = dictionary.objects
+        assert variable.limits.as_tuple() == (-100, 500)
+
+    def test_on_a_structure_member_that_states_its_limits(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    struct_type(
+                        "S_t",
+                        value_member("ok", "uint8"),
+                        value_member("big", "float64", conversion=self.DEGF, limits=self.STATED),
+                    ),
+                ),
+                "a.ddd.json": component("A", declare("local", "V", typename="S_t")),
+            },
+        )
+        assert checks(bag) == [], messages(bag)
+        assert dictionary is not None
+        (big,) = [leaf for leaf in dictionary.leaves if leaf.path == "V.big"]
+        assert big.limits.as_tuple() == (-100, 500)
 
 
 class TestNamingAType:
@@ -1630,6 +2098,43 @@ class TestGeneratingAStructure:
         assert "#include <stdint.h>" in files["ddd_types.h"]
 
 
+class TestAMemberNamedAfterAMacroOfTheCLibrary:
+    """1:M3: a member is held to what c reserves wherever a name is written, so the check lets it
+    take the name of a macro of the C library. One that takes no arguments breaks a source
+    including its header ahead of the generated one, which DDD leaves to the project; one taking
+    arguments expands only where it is called. ``errno`` is refused instead: MinGW's own includes
+    of the generated header define it, so a member of that name stops the header itself (the
+    analysis tests hold it at every scope)."""
+
+    @pytest.mark.parametrize(
+        ("name", "header", "breaks"),
+        [("EOF", "stdio.h", True), ("assert", "assert.h", False)],
+    )
+    def test_the_check_lets_it_through_and_only_a_macro_without_arguments_breaks_a_source(
+        self, tree: Path, name: str, header: str, breaks: bool
+    ) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(struct_type("S_t", value_member(name, "sint16"))),
+                "a.ddd.json": component("A", declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        directory = tree / "gen"
+        directory.mkdir()
+        for file in render_files(dictionary, directory, emit_a2l=False):
+            (directory / file.path.name).write_text(file.content, encoding="utf-8")
+        alone = compiled(directory, '#include "ddd_types.h"\nint probe(void);\n')
+        assert alone.returncode == 0, alone.stderr
+        ahead = compiled(
+            directory, f'#include <{header}>\n#include "ddd_types.h"\nint probe(void);\n'
+        )
+        assert (ahead.returncode != 0) is breaks, ahead.stderr
+
+
 class TestTypeNamesInTheCNamespace:
     """Every declared type becomes a typedef, which c keeps with the variables at file scope."""
 
@@ -2190,3 +2695,62 @@ class TestScalarTypeChecks:
         header = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
         assert "MODE_RUNNING = 1" in header["ddd_types.h"]
         assert "MODE_RUNNING = 7" not in header["ddd_types.h"]
+
+
+class TestTheDictionaryHoldsAMemberToOneStorage:
+    """A member of the dictionary is a value, a structure or an external type, and exactly one
+    of them, as its contract says: a ``datatype`` beside a ``type`` was the one pair it let
+    through, a member no analysis writes and no reader of the file could place."""
+
+    def test_a_member_stating_a_datatype_and_a_type_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="a 'datatype' or a 'type', not both"):
+            ResolvedMember(name="x", datatype=Datatype.UINT8, type="T")
+
+    def test_each_storage_alone_is_a_member(self) -> None:
+        assert ResolvedMember(name="x", datatype=Datatype.UINT8).type is None
+        assert ResolvedMember(name="x", type="T").datatype is None
+        assert ResolvedMember(name="x", external="Drv_t", header="drv.h").datatype is None
+
+
+class TestTheDictionaryCarriesEveryEnumTheProjectDeclares:
+    """The dictionary's ``enums`` are every enumeration the project declares, which the types
+    header declares in turn: one an object carries, and one no object of the dictionary does - a
+    scalar type nothing names, a structure nobody instantiates, a declaration the analysis
+    dropped."""
+
+    @staticmethod
+    def enum(name: str) -> dict[str, Any]:
+        return {"kind": "enum", "name": name, "enumerators": {f"{name.upper()}_OFF": 0}}
+
+    def test_an_enum_no_object_carries_is_in_the_dictionary(self, tree: Path) -> None:
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "types.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    scalar_type("Mode_t", "uint8", conversion=self.enum("Mode_e")),
+                    struct_type(
+                        "S_t", value_member("m", "uint8", conversion=self.enum("Member_e"))
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local",
+                        "Cv",
+                        "uint8",
+                        kind="curve",
+                        axis="Nowhere",
+                        conversion=self.enum("Dropped_e"),
+                    ),
+                ),
+            },
+            severities=["unknown-reference=ignore"],
+        )
+        assert checks(bag) == ["incomplete-project"], messages(bag)
+        assert dictionary is not None
+        assert dictionary.objects == ()
+        assert [enum.name for enum in dictionary.enums] == ["Dropped_e", "Member_e", "Mode_e"]
+        header = {f.path.name: f.content for f in render_files(dictionary, tree / "gen")}
+        for name in ("Dropped_e", "Member_e", "Mode_e"):
+            assert f"}} {name};" in header["ddd_types.h"]

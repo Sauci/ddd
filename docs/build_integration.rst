@@ -389,6 +389,9 @@ with a record of an older module beside it stays refused until the build is conf
 key is the one change to the record, and falls on ``PROJECT`` builds alone: a DDD from 0.11.0 on
 declines a record of format 2 as written by a newer DDD and says so, and an older one skips it in
 silence, as it skips any record it cannot validate.
+The ``format`` of a record is a whole number of at least 1: a record stating ``0``, ``-1``,
+``"1"`` or ``true`` there is declined, skipped as any record this version cannot validate is, and
+not read as a record of format 1. The CMake module writes none of them.
 
 The project description is named rather than read, because in the collected mode it does not
 exist yet at that point - ``file(GENERATE)`` produces it at the end of the configure run, after

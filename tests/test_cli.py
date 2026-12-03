@@ -27,7 +27,13 @@ from conftest import (
     DEMO,
     EXAMPLES,
     INCONSISTENT,
+    LONE,
+    LONE_SAID,
+    LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     TEMPLATES,
+    TOO_MANY_DIGITS,
     component,
     created_while_resolved,
     declare,
@@ -136,6 +142,38 @@ class TestStandalone:
         assert code == EXIT_OK
         assert "info[incomplete-project]" in captured
         assert "the dimension-value that says why is not reported" in captured
+
+    def test_a_project_root_keeps_the_trace_of_what_the_nine_drop(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Handed a project root, the flag holds the nine back project-wide, and the run is still
+        handed every file the project lists: a variable naming a type that no file declares is
+        missing from the project rather than from the run, and leaves the dictionary with the
+        trace any omission leaves. Its component read alone drops it in silence, since for all
+        that run knows the type is declared in a file it was not handed."""
+        write_tree(
+            tree,
+            {
+                "p.ddd.json": project("P", "c.ddd.json"),
+                "c.ddd.json": component(
+                    "C",
+                    declare("local", "K", "uint16"),
+                    declare("local", "V", typename="Missing_t"),
+                ),
+            },
+        )
+        alone = main(["check", str(tree / "c.ddd.json"), "--standalone", "-W", "missing-id=ignore"])
+        said = capsys.readouterr().err
+        assert (alone, said) == (EXIT_OK, "ok: 1 variable in 1 component is consistent\n")
+        whole = main(["check", str(tree / "p.ddd.json"), "--standalone", "-W", "missing-id=ignore"])
+        said = capsys.readouterr().err
+        assert whole == EXIT_OK
+        assert said.splitlines()[-1] == "1 info"
+        assert (
+            "c.ddd.json#component.interface[1].definition.typename: info[incomplete-project]: the "
+            "declaration of 'V' by component 'C' is not in the data dictionary: the unknown-type "
+            "that says why is not reported"
+        ) in said
 
     def test_an_explicit_override_still_wins(self, capsys: pytest.CaptureFixture[str]) -> None:
         """``--standalone`` sets the floor; ``-W`` on the same run says what the caller wants."""
@@ -1956,6 +1994,34 @@ class TestList:
         assert main(["list", str(tmp_path / "project.ddd.json")]) == EXIT_OK
         assert "3 (= 0.3 V)" in capsys.readouterr().out
 
+    def test_a_reading_past_the_largest_float_is_said_in_words(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """1:M4: a ``float64`` in degF holds 1e308, which stated limits let it state, and whose
+        reading is no number: the cell says so in the tool's words, never python's ``inf``."""
+        degf: dict[str, Any] = {
+            "kind": "parameter",
+            "unit": "degF",
+            "conversion": {"factor": 1.8, "offset": 32},
+            "limits": {"min": -40, "max": 300},
+        }
+        write_tree(
+            tmp_path,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Hot", "float64", init=1e308, **degf),
+                    declare("local", "Cold", "float64", init=-1e308, **degf),
+                ),
+            },
+        )
+        assert main(["list", str(tmp_path / "project.ddd.json")]) == EXIT_OK
+        out = capsys.readouterr().out
+        assert "1e+308 (which reads past the largest float)" in out
+        assert "-1e+308 (which reads below the lowest float)" in out
+        assert "inf" not in out
+
     def test_json_payload_is_byte_identical_to_the_published_shape(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -2764,6 +2830,41 @@ class TestBuildInfo:
         refused: dict[Path, str] = {}
         assert load_builds([later], refused) == []
         assert "written in format 3 by a newer DDD" in refused[later]
+
+    @pytest.mark.parametrize("stamp", [0, -1, "1", "3", True, 1.0, None])
+    def test_a_record_whose_format_is_no_whole_number_of_at_least_one_is_declined(
+        self, stamp: object, tmp_path: Path
+    ) -> None:
+        """6:M13: a ``format`` of ``0``, ``-1``, ``"1"`` or ``true`` was read as a record of
+        format 1, where SPEC 3.6 has a reader decline what it does not understand.
+
+        Declined as every record this version cannot validate is, in silence: nobody writes one,
+        the CMake module stamps 1 or 2, and a reader that guessed would read it as format 1.
+        """
+        from ddd.build_info import BuildInfo
+        from ddd.lsp.discovery import load_builds
+
+        record = {"format": stamp, "project": (tmp_path / "p.ddd.json").as_posix()}
+        path = tmp_path / "ddd-build.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        with pytest.raises(ValueError, match="format"):
+            BuildInfo.model_validate_json(path.read_text(encoding="utf-8"))
+        refused: dict[Path, str] = {}
+        assert load_builds([path], refused) == []
+        assert refused == {}
+
+    @pytest.mark.parametrize("stamp", [1, 2])
+    def test_a_record_of_a_format_this_version_reads_is_read(
+        self, stamp: int, tmp_path: Path
+    ) -> None:
+        from ddd.lsp.discovery import load_builds
+
+        path = tmp_path / "ddd-build.json"
+        path.write_text(
+            json.dumps({"format": stamp, "project": (tmp_path / "p.ddd.json").as_posix()}),
+            encoding="utf-8",
+        )
+        assert [build.format for build in load_builds([path])] == [stamp]
 
     def test_a_project_that_does_not_exist_yet_is_recorded_anyway(self, tmp_path: Path) -> None:
         """The collected project description is written later in the same configure run.
@@ -5232,7 +5333,7 @@ class TestIdExpandsAPatternTheShellLeftAlone:
     ) -> None:
         monkeypatch.chdir(tree)
         assert main(["id", "--assign", "missing.ddd.json"]) == EXIT_FINDINGS
-        assert "missing.ddd.json: not readable as json (" in capsys.readouterr().err
+        assert "missing.ddd.json: does not exist, skipped\n" in capsys.readouterr().err
 
 
 def test_assigning_ids_twice_changes_nothing(tree):
@@ -5448,6 +5549,57 @@ def test_assigning_ids_refuses_a_file_the_loader_refuses(tree, capsys, spelled):
     assert '"id"' in (tree / "first.ddd.json").read_text(encoding="utf-8")
     assert '"id"' in (tree / "last.ddd.json").read_text(encoding="utf-8")
     assert list(tree.glob("*" + STAGING_SUFFIX)) == []
+
+
+def test_assigning_ids_skips_a_whole_number_past_pythons_digits_in_the_loaders_words(tree, capsys):
+    """6:M3. The reason a file is skipped is the loader's own (SPEC 7), and ``parse_json_text``,
+    which ``ddd id`` reads with, gave python's advice to raise its bound for a whole number of more
+    digits than it converts, where ``ddd check`` says the loader's sentence."""
+    path = tree / "a.ddd.json"
+    text = json.dumps(component("A", declare("local", "X")), indent=2)
+    path.write_text(text.replace('"volatile": false', '"volatile": false, "init": ' + LONG_WHOLE))
+    before = path.read_bytes()
+    assert main(["check", str(path), "--standalone"]) == EXIT_FINDINGS
+    assert f": error[schema]: {TOO_MANY_DIGITS}" in capsys.readouterr().err
+    assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
+    said = capsys.readouterr().err
+    assert f"{path}: not readable as json ({TOO_MANY_DIGITS}), skipped" in said
+    assert "set_int_max_str_digits" not in said
+    assert path.read_bytes() == before
+
+
+def test_assigning_ids_skips_a_lone_surrogate_in_the_loaders_words(tree, capsys):
+    """6:M5, decision 17.3. ``ddd id`` read a description holding half of a surrogate pair alone
+    as json and stamped it, where ``ddd check`` now refuses the string: the reason it skips the
+    file is the loader's own (SPEC 7)."""
+    path = tree / "a.ddd.json"
+    path.write_text(json.dumps(component("A", declare("local", "X", description=LONE)), indent=2))
+    before = path.read_bytes()
+    assert main(["check", str(path), "--standalone"]) == EXIT_FINDINGS
+    finding = f"#component.interface[0].definition.description: error[json-syntax]: {LONE_SAID}"
+    assert finding in capsys.readouterr().err
+    assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
+    assert f"{path}: not readable as json ({LONE_SAID}), skipped" in capsys.readouterr().err
+    assert path.read_bytes() == before
+
+
+def test_assigning_ids_skips_a_file_of_two_byte_order_marks_in_the_loaders_words(tree, capsys):
+    """6:M3. ``ddd id`` reads past the one mark a file may begin with, as the loader does, and the
+    second was refused in python's words, advice on the codec to decode with: the reason is the
+    loader's own finding, as SPEC 7 has it."""
+    path = tree / "a.ddd.json"
+    text = json.dumps(component("A", declare("local", "X")), indent=2)
+    path.write_text(MARK * 2 + text, encoding="utf-8")
+    before = path.read_bytes()
+    bag = DiagnosticBag()
+    assert loading.load_workspace(path, bag) is None
+    ((check, message),) = [(found.check, found.message) for found in bag]
+    assert (check, message) == ("json-syntax", MARK_SAID)
+    assert main(["id", "--assign", str(path)]) == EXIT_FINDINGS
+    said = capsys.readouterr().err
+    assert f"{path}: not readable as json ({message}: line 1 column 1 (char 0)), skipped" in said
+    assert "utf-8-sig" not in said
+    assert path.read_bytes() == before
 
 
 def test_assigning_ids_reports_a_file_the_loader_refuses_even_with_nothing_to_stamp(tree, capsys):
@@ -5751,12 +5903,35 @@ def test_the_renames_file_is_written_with_the_line_endings_ddd_always_writes(tre
 
 
 def test_assigning_ids_to_a_missing_file_says_so(tree, capsys):
+    """A file that is not there is not a file that does not read as json, which the run said of
+    it in the system's own words: it says that the file does not exist, as the loader does."""
     missing = tree / "missing.ddd.json"
-    with pytest.raises(OSError) as absent:
-        missing.read_bytes()
     assert main(["id", "--assign", str(missing)]) == EXIT_FINDINGS
-    said = f"{missing}: not readable as json ({absent.value.strerror}), skipped"
-    assert said in capsys.readouterr().err
+    said = capsys.readouterr().err
+    assert said == f"{missing}: does not exist, skipped\nwrote 0 ids\n"
+
+
+def test_a_path_that_is_there_and_cannot_be_read_keeps_the_systems_words(tree, capsys):
+    """Missing is one reason the read fails, and the only one worded on its own: a directory,
+    which linux refuses to read as an error of its own and windows as a denied access, is still
+    reported as the system says it."""
+    folder = tree / "components.ddd.json"
+    folder.mkdir()
+    with pytest.raises(OSError) as refused:
+        folder.read_bytes()
+    assert main(["id", "--assign", str(folder)]) == EXIT_FINDINGS
+    said = capsys.readouterr().err
+    assert (
+        said == f"{folder}: not readable as json ({refused.value.strerror}), skipped\nwrote 0 ids\n"
+    )
+
+
+def test_a_missing_file_among_others_leaves_them_stamped(tree, capsys):
+    write_tree(tree, {"a.ddd.json": component("A", declare("output", "X"))})
+    missing = tree / "missing.ddd.json"
+    assert main(["id", "--assign", str(missing), str(tree / "a.ddd.json")]) == EXIT_FINDINGS
+    assert capsys.readouterr().err == f"{missing}: does not exist, skipped\nwrote 1 id\n"
+    assert '"id"' in (tree / "a.ddd.json").read_text(encoding="utf-8")
 
 
 def test_assigning_ids_skips_a_definition_without_a_name(tree, capsys):
@@ -7837,18 +8012,23 @@ class TestTheStandardStreams:
         assert main(["schema", "component"]) == EXIT_OK
         assert (stdout.encoding, stdout.errors) == ("utf-8", "surrogateescape")
 
+    UNDECODED: ClassVar[str] = chr(0xDCFF)
+    """How python on Linux spells a byte of a name the system's encoding cannot decode: a lone
+    surrogate, which a path the command line names carries into a finding's place."""
+
     def test_a_finding_quoting_a_lone_surrogate_is_reported_with_its_escape(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """An include naming one is the most ordinary such finding: the run reports it and ends
-        at 1, where it ended at 2 on a codec error, and said nothing of the include."""
-        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
+        """A path is where a finding meets one, now that no description holds one (decision
+        17.3): the run reports the file it cannot find and ends at 1, where it ended at 2 on a
+        codec error and said nothing of the file."""
         stderr = self._handed(errors="backslashreplace", newline=None)
         monkeypatch.setattr("sys.stderr", stderr)
-        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        named = tree / f"{self.UNDECODED}.ddd.json"
+        assert main(["check", str(named)]) == EXIT_FINDINGS
         said = self._written(stderr).decode("utf-8").splitlines()
-        assert "#project.includes[0]: error[file-not-found]: " in said[0]
-        assert "\\ud800.ddd.json" in said[0]
+        assert ": error[file-not-found]: " in said[0]
+        assert f"{json.dumps(self.UNDECODED)[1:-1]}.ddd.json' does not exist" in said[0]
         assert said[1:] == ["1 error"]
 
     def test_a_usage_error_quoting_a_lone_surrogate_is_said_with_its_escape(
@@ -7890,12 +8070,12 @@ class TestTheStandardStreams:
     def test_a_finding_on_a_stderr_handed_strict_is_reported_with_its_escape(
         self, tree: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        write_tree(tree, {"p.ddd.json": project("P", "\ud800.ddd.json")})
         stderr = self._handed(errors="strict", newline=None)
         monkeypatch.setattr("sys.stderr", stderr)
-        assert main(["check", str(tree / "p.ddd.json")]) == EXIT_FINDINGS
+        named = tree / f"{self.UNDECODED}.ddd.json"
+        assert main(["check", str(named)]) == EXIT_FINDINGS
         said = self._written(stderr).decode("utf-8").splitlines()
-        assert "\\ud800.ddd.json" in said[0]
+        assert f"{json.dumps(self.UNDECODED)[1:-1]}.ddd.json' does not exist" in said[0]
         assert said[1:] == ["1 error"]
 
     def test_stderr_keeps_the_line_ending_it_was_handed(
@@ -7948,24 +8128,44 @@ class TestAFindingIsOneLine:
     FORGED = "x\nforged.ddd.json: warning[made-up]: a finding of nobody's"
     """A key whose second line reads as a finding of its own."""
 
+    NAMED = 'the key "x\\nforged.ddd.json: warning[made-up]: a finding of nobod...: '
+    """How a finding names :data:`FORGED`, which no pointer spells: quoted, and cut, as a value."""
+
+    UNKNOWN = "Extra inputs are not permitted (got: 1)"
+    """What the finding of an unknown key holding ``1`` says of it."""
+
     def test_a_key_holding_a_line_feed_is_one_finding_on_one_line(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """The key holds a ``.`` and brackets as well, which no pointer spells: it is named in the
+        message, quoted as a value is, its line feed written ``\\n`` and cut where a value is
+        (17:M7)."""
         write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
         assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
         said = capsys.readouterr().err.splitlines()
-        assert "#component.x\\x0aforged.ddd.json: warning[made-up]: a finding of " in said[0]
-        assert said[0].endswith("(got: 1)")
-        assert "error[schema]" in said[0]
+        assert said[0].endswith(f"#component: error[schema]: {self.NAMED}{self.UNKNOWN}")
+        assert said[1:] == ["1 error"]
+
+    def test_a_key_holding_a_line_feed_in_the_pointer_is_written_out(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A key a pointer spells, line feed and all, stays in the pointer, where the line feed is
+        written out as every control character of a finding is."""
+        write_tree(tree, {"c.ddd.json": component("C", **{"x\nforged": 1})})
+        assert main(["check", str(tree / "c.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err.splitlines()
+        assert said[0].endswith(f"#component.x\\x0aforged: error[schema]: {self.UNKNOWN}")
         assert said[1:] == ["1 error"]
 
     def test_the_json_carries_the_key_as_it_is(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """In the message, quoted as a value is, where no pointer can carry it."""
         write_tree(tree, {"c.ddd.json": component("C", **{self.FORGED: 1})})
         assert main(["check", str(tree / "c.ddd.json"), "--format", "json"]) == EXIT_FINDINGS
         (finding,) = json.loads(capsys.readouterr().out)["diagnostics"]
-        assert finding["location"]["pointer"] == f"component.{self.FORGED}"
+        assert finding["location"]["pointer"] == "component"
+        assert finding["message"] == f"{self.NAMED}{self.UNKNOWN}"
 
     def test_a_unit_holding_an_escape_sequence_reaches_no_terminal(
         self, tree: Path, capsys: pytest.CaptureFixture[str]

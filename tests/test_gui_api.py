@@ -18,16 +18,24 @@ from typing import Any, Final
 import pytest
 
 import ddd.gui.api as api_module
+import ddd.gui.depth as depth_module
 import ddd.gui.queries as queries_module
 import ddd.gui.session as session_module
 from conftest import (
+    BLOCK_TOO_DEEP,
     DOUBLE_BESIDE_SCALED,
     EXAMPLES,
     FLOAT_BESIDE_ENUM,
     LOCAL_BESIDE_OUTPUT,
+    LONE,
+    LONE_SAID,
+    LONG_WHOLE,
+    MARK,
+    MARK_SAID,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TEXT,
+    TOO_MANY_DIGITS,
     Gated,
     begun,
     build_record,
@@ -79,6 +87,7 @@ from ddd.gui.session import Filed, Revision, Session
 from ddd.loading import included_files, load_workspace, resolve_path
 from ddd.lsp.navigation import Index, Site
 from ddd.lsp.ranges import Document
+from ddd.models.common import MAX_VALUE_DEPTH
 from ddd.project_shared import CONSTANTS, RASTERS, SECTIONS, Vocabulary
 from ddd.project_shared import located_on as located_on_entry
 from ddd.project_types import located_in_type
@@ -1700,6 +1709,21 @@ class TestOpeningWithoutTheWalk:
 
 
 class TestState:
+    def test_a_key_of_a_long_bracketed_number_is_listed_as_any_finding(
+        self, tmp_path: Path
+    ) -> None:
+        """17:M2: the project's ``schema`` finding of the unknown key is counted in its state and
+        listed among its findings, at the object holding the key, as any other finding is."""
+        long_key = "includes[" + "1" * 4301 + "]"
+        api = opened(
+            tmp_path, {"p.ddd.json": {"project": {"name": "P", "includes": [], long_key: 1}}}
+        )
+        reply = get(api, "/api/state")
+        assert reply.status == 200
+        assert reply.body["counts"] == {"error": 1, "warning": 0, "info": 0}
+        ((check, pointer),) = [(found["check"], found["pointer"]) for found in every_finding(api)]
+        assert (check, pointer) == ("schema", "project")
+
     def test_the_state_lists_every_file_and_counts_every_finding(
         self, api: Api, root: Path
     ) -> None:
@@ -2672,19 +2696,25 @@ class TestFiles:
         [
             ('{"component": {"name": "B", "limit": NaN}}', "'NaN' is not valid json"),
             ('{"component": {"name": "B", "name": "C"}}', "key 'name' appears twice"),
+            ('{"component": {"name": "B", "limit": ' + LONG_WHOLE + "}}", TOO_MANY_DIGITS),
+            (MARK * 2 + '{"component": {"name": "B"}}', MARK_SAID),
+            (json.dumps({"component": {"name": "B", "description": LONE}}), LONE_SAID),
         ],
     )
     def test_a_file_the_loader_does_not_read_as_json_is_answered_as_its_reason(
         self, root: Path, content: str, reason: str
     ) -> None:
         """Parsed by python's own reader, the first was answered with a ``NaN`` that the page's
-        parser turned into nothing at all, and the page went blank."""
+        parser turned into nothing at all, and the page went blank. The last was answered with
+        python's advice to raise its bound."""
         (root / "b.ddd.json").write_text(content, encoding="utf-8")
         session = Session(root)
         session.open(root / "p.ddd.json")
         body = get(Api(session), "/api/file", path=(root / "b.ddd.json").as_posix()).body
         assert body["data"] is None
         assert reason in body["error"]
+        assert "set_int_max_str_digits" not in body["error"]
+        assert "utf-8-sig" not in body["error"]
         assert json.loads(json.dumps(body, allow_nan=False)) == body
 
     def test_a_file_outside_the_project_is_not_found(self, api: Api, root: Path) -> None:
@@ -2916,67 +2946,100 @@ class TestDictionaryAndChecks:
     project's own settings, under the dictionary's ``extensions``."""
 
     @pytest.mark.parametrize(
-        ("holder", "depth", "where"),
+        ("holder", "where"),
         [
-            ("object", 96, ("objects", "Speed")),
-            ("instance", 96, ("instances", "Inlet")),
-            ("project", 98, None),
+            ("object", ("objects", "Speed")),
+            ("instance", ("instances", "Inlet")),
+            ("project", None),
         ],
     )
     def test_the_deepest_block_the_dictionary_carries_is_answered(
-        self, tmp_path: Path, holder: str, depth: int, where: tuple[str, str] | None, capsys
+        self, tmp_path: Path, holder: str, where: tuple[str, str] | None, capsys
     ) -> None:
-        """pydantic-core writes the dictionary's untyped json 99 levels deep on Windows: an
-        object's block sits three levels down it - the dictionary's ``objects`` or ``instances``,
-        the object, its ``extensions`` - and the project's own one, under ``extensions`` alone."""
-        api = carried(tmp_path, self.BLOCKED[holder](depth))
+        """The loader holds a block to 64 levels (6:M5), and pydantic-core writes the dictionary's
+        untyped json 99 levels deep on Windows: an object's block sits three levels down it - the
+        dictionary's ``objects`` or ``instances``, the object, its ``extensions`` - and the
+        project's own one, under ``extensions`` alone, each written whole."""
+        api = carried(tmp_path, self.BLOCKED[holder](MAX_VALUE_DEPTH))
         reply = get(api, "/api/dictionary")
         assert reply.status == 200
         dictionary = reply.body["dictionary"]
         if where is None:
-            assert dictionary["extensions"] == {"deep": block(depth)}
+            assert dictionary["extensions"] == {"deep": block(MAX_VALUE_DEPTH)}
         else:
             listed, name = where
             entry = next(entry for entry in dictionary[listed] if entry["name"] == name)
-            assert entry["extensions"] == {"deep": block(depth)}
+            assert entry["extensions"] == {"deep": block(MAX_VALUE_DEPTH)}
         assert capsys.readouterr() == ("", "")
 
     @pytest.mark.parametrize(
-        ("holder", "depth", "file"),
+        ("holder", "bound", "file"),
         [
-            ("object", 97, "a.ddd.json"),
-            ("instance", 97, "a.ddd.json"),
-            ("project", 99, "p.ddd.json"),
+            ("object", "OBJECT_BLOCK_DEPTH", "a.ddd.json"),
+            ("instance", "OBJECT_BLOCK_DEPTH", "a.ddd.json"),
+            ("project", "PROJECT_BLOCK_DEPTH", "p.ddd.json"),
         ],
     )
     def test_a_block_a_level_deeper_is_refused_naming_its_file(
-        self, tmp_path: Path, holder: str, depth: int, file: str, capsys
+        self, tmp_path: Path, holder: str, bound: str, file: str, monkeypatch, capsys
     ) -> None:
-        """One level deeper, writing the reply fails on Windows - ``Circular reference detected
-        (depth exceeded)`` before pydantic-core 2.50, ``Maximum serialization depth exceeded``
-        from 2.50 on - answered ``500``, so every block is measured before anything writes it, on
-        every system, and the refusal names the file that states it."""
-        api = carried(tmp_path, self.BLOCKED[holder](depth))
+        """One level deeper than its reply carries, writing the reply failed on Windows -
+        ``Circular reference detected (depth exceeded)`` before pydantic-core 2.50, ``Maximum
+        serialization depth exceeded`` from 2.50 on - answered ``500``, so every block is measured
+        before anything writes it, on every system, and the refusal names the file that states it.
+        A block a file states is one the loader took, which every reply carries: met here by a
+        bound lowered below it, the rule standing for what a plugin's model makes of a block."""
+        monkeypatch.setattr(depth_module, bound, MAX_VALUE_DEPTH - 1)
+        api = carried(tmp_path, self.BLOCKED[holder](MAX_VALUE_DEPTH))
         assert get(api, "/api/dictionary") == Reply(
             409,
             {
                 "error": "unreadable",
-                "message": f"{file} holds an extension block nested more than {depth - 1} "
-                "levels deep, deeper than ddd gui can show",
+                "message": f"{file} holds an extension block nested more than "
+                f"{MAX_VALUE_DEPTH - 1} levels deep, deeper than ddd gui can show",
             },
         )
         assert capsys.readouterr() == ("", "")
 
+    @pytest.mark.parametrize(
+        ("holder", "where"),
+        [
+            ("object", "component.interface[0].definition.extensions.deep"),
+            ("instance", "component.interface[0].definition.extensions.deep"),
+            ("project", "project.extensions.deep"),
+        ],
+    )
+    def test_a_block_deeper_than_the_loader_takes_leaves_no_dictionary(
+        self, tmp_path: Path, holder: str, where: str, capsys
+    ) -> None:
+        """6:M5. Held to 64 levels by the loader, as an ``init`` is: a block nested deeper is the
+        load's ``schema`` finding, at the block, and a project that does not load has no
+        dictionary to answer."""
+        api = carried(tmp_path, self.BLOCKED[holder](MAX_VALUE_DEPTH + 1))
+        reply = get(api, "/api/dictionary")
+        assert (reply.status, reply.body["dictionary"]) == (200, None)
+        revision = api.session.revision
+        assert revision is not None
+        assert [
+            (filed.diagnostic.check, filed.diagnostic.location.pointer, filed.diagnostic.message)
+            for filed in revision.findings
+            if filed.diagnostic.location is not None
+        ] == [("schema", where, BLOCK_TOO_DEEP)]
+        assert capsys.readouterr() == ("", "")
+
     def test_a_block_a_sub_project_states_is_refused_naming_that_project(
-        self, tmp_path: Path, capsys
+        self, tmp_path: Path, monkeypatch, capsys
     ) -> None:
         """A plugin's settings are stated by one project file of the tree, which need not be the
         root: the refusal names the one that states them."""
+        monkeypatch.setattr(depth_module, "PROJECT_BLOCK_DEPTH", MAX_VALUE_DEPTH - 1)
         api = carried(
             tmp_path,
             {
                 "p.ddd.json": project("P", "sub/s.ddd.json"),
-                "sub/s.ddd.json": project("S", "a.ddd.json", extensions={"deep": block(99)}),
+                "sub/s.ddd.json": project(
+                    "S", "a.ddd.json", extensions={"deep": block(MAX_VALUE_DEPTH)}
+                ),
                 "sub/a.ddd.json": component("A", declare("output", "Speed")),
             },
         )
@@ -2984,7 +3047,7 @@ class TestDictionaryAndChecks:
             409,
             {
                 "error": "unreadable",
-                "message": "s.ddd.json holds an extension block nested more than 98 levels "
+                "message": "s.ddd.json holds an extension block nested more than 63 levels "
                 "deep, deeper than ddd gui can show",
             },
         )
@@ -2996,16 +3059,19 @@ class TestDictionaryAndChecks:
         ids=["without-the-block", "not-json", "not-a-project"],
     )
     def test_settings_no_project_file_states_any_more_are_refused_naming_the_plugin(
-        self, tmp_path: Path, now: object, capsys
+        self, tmp_path: Path, now: object, monkeypatch, capsys
     ) -> None:
         """The dictionary keeps a plugin's settings, not the file that stated them, which is read
         again to be named - and may have changed since the analysis read it. Named by no file
         then, the sentence names the plugin whose settings they are."""
+        monkeypatch.setattr(depth_module, "PROJECT_BLOCK_DEPTH", MAX_VALUE_DEPTH - 1)
         api = carried(
             tmp_path,
             {
                 "p.ddd.json": project("P", "sub/s.ddd.json"),
-                "sub/s.ddd.json": project("S", "a.ddd.json", extensions={"deep": block(99)}),
+                "sub/s.ddd.json": project(
+                    "S", "a.ddd.json", extensions={"deep": block(MAX_VALUE_DEPTH)}
+                ),
                 "sub/a.ddd.json": component("A", declare("output", "Speed")),
             },
         )
@@ -3015,39 +3081,42 @@ class TestDictionaryAndChecks:
             {
                 "error": "unreadable",
                 "message": "the settings of plugin 'deep', which no project file states any "
-                "more, are nested more than 98 levels deep, deeper than ddd gui can show",
+                "more, are nested more than 63 levels deep, deeper than ddd gui can show",
             },
         )
         assert capsys.readouterr() == ("", "")
 
-    @pytest.mark.parametrize(("depth", "status"), [(97, 200), (98, 409)])
-    def test_an_init_deeper_than_the_dictionary_carries_is_refused_by_the_net(
-        self, tmp_path: Path, depth: int, status: int, capsys
+    @pytest.mark.parametrize(("bound", "status"), [(67, 200), (66, 409)])
+    def test_a_reply_deeper_than_the_serializer_writes_is_refused_by_the_net(
+        self, tmp_path: Path, bound: int, status: int, monkeypatch: pytest.MonkeyPatch, capsys
     ) -> None:
-        """An init is a recursive value, kept by the loader whatever its shape - one deeper than
-        it is found ``init-invalid``, after which the project still resolves - and written two
-        levels down the dictionary's untyped json, under ``objects`` and the object. Past 99
-        levels in all, the reply is refused before it is written, by the net every reply is
-        written through rather than by a rule of this route's own."""
+        """An init is a recursive value, which the loader holds to 64 lists
+        (:data:`ddd.models.common.MAX_VALUE_DEPTH`) - one deeper than its shape is found
+        ``init-invalid``, after which the project still resolves - and written two levels down the
+        dictionary's untyped json, under ``objects`` and the object: 67 levels in all, which the
+        serializer writes on every system. Past the levels it writes, the reply is refused before
+        it is written, by the net every reply is written through rather than by a rule of this
+        route's own: met here by a bound lowered below the reply."""
+        monkeypatch.setattr(depth_module, "SERIALIZED_DEPTH", bound)
         api = opened(
             tmp_path,
             {
                 "p.ddd.json": project("P", "a.ddd.json"),
                 "a.ddd.json": component(
-                    "A", declare("output", "Speed", unit="rpm", dimensions=[1], init=around(depth))
+                    "A", declare("output", "Speed", unit="rpm", dimensions=[1], init=around(65))
                 ),
             },
         )
         reply = get(api, "/api/dictionary")
         if status == 200:
             speed = next(o for o in reply.body["dictionary"]["objects"] if o["name"] == "Speed")
-            assert (reply.status, speed["init"]) == (200, around(depth))
+            assert (reply.status, speed["init"]) == (200, around(65))
         else:
             assert reply == Reply(
                 409,
                 {
                     "error": "unreadable",
-                    "message": "this answer is nested more than 99 levels deep, "
+                    "message": f"this answer is nested more than {bound} levels deep, "
                     "deeper than ddd gui can show",
                 },
             )
@@ -5763,7 +5832,8 @@ class TestSettle:
         ]
         assert reply.body["unloadable"] == [
             "the declaration of 'V' in r.ddd.json would not load with that datatype: "
-            "the limits derived from 'float64' and this conversion are not finite"
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         ]
 
     def test_that_sentence_is_what_the_analysis_says_once_the_value_is_written(
@@ -5777,8 +5847,9 @@ class TestSettle:
         workspace = load_workspace(tmp_path / "p.ddd.json", bag)
         assert workspace is not None
         analyze(workspace, bag)
-        assert "the limits derived from 'float64' and this conversion are not finite" in (
-            messages(bag)
+        assert (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it" in messages(bag)
         )
         assert "schema" in [diagnostic.check for diagnostic in bag]
 
@@ -5834,6 +5905,39 @@ class TestSettle:
             "the declaration of 'V' in w.ddd.json would not load with that dimensions: "
             "'V' has 16000000 elements; DDD carries at most 10000000",
         ]
+
+    def test_a_shape_naming_a_constant_past_the_cap_by_its_numbers_is_planned_with_a_sentence(
+        self, tmp_path: Path
+    ) -> None:
+        """The panel's judge asks the models, which refuse a shape whose numbers alone pass the
+        cap whatever the constant it names comes to, in the sentence the analysis files once the
+        shape is written."""
+        files = {
+            "p.ddd.json": project("P", "w.ddd.json", "r.ddd.json"),
+            "w.ddd.json": component(
+                "W",
+                declare("output", "V", "uint8", dimensions=[8]),
+                constants=[{"name": "CELLS", "value": 2}],
+            ),
+            "r.ddd.json": component("R", declare("input", "V", "uint8", dimensions=[8])),
+        }
+        api = opened(tmp_path, files)
+        reply = get(api, "/api/settle", name="V", key="dimensions", raw='["CELLS", 4000, 4000]')
+        assert reply.status == 200
+        said = (
+            "'V' has at least 16000000 elements, each constant of its shape counted as one; DDD "
+            "carries at most 10000000"
+        )
+        assert reply.body["unloadable"] == [
+            f"the declaration of 'V' in r.ddd.json would not load with that dimensions: {said}",
+            f"the declaration of 'V' in w.ddd.json would not load with that dimensions: {said}",
+        ]
+        assert applied(api, reply.body).status == 200
+        bag = DiagnosticBag()
+        workspace = load_workspace(tmp_path / "p.ddd.json", bag)
+        assert workspace is not None
+        analyze(workspace, bag)
+        assert messages(bag).count(said) == 2
 
     def test_taking_a_key_out_that_a_declaration_cannot_do_without_is_planned_with_a_sentence(
         self, tmp_path: Path

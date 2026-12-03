@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Collection, Sequence
+import math
+import re
+import sys
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field, fields
 from io import BytesIO, TextIOWrapper
 from pathlib import Path, PurePath
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 from pydantic import BaseModel, ValidationError
 
-from ddd.diagnostics import DiagnosticBag, Location
+from ddd.diagnostics import DiagnosticBag, Location, index_order
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     AnyDataObject,
@@ -36,6 +39,8 @@ from ddd.models import (
     UnitsFile,
     discriminator_tags,
 )
+from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than, within_64_bits
+from ddd.models.refusals import TOO_LARGE, Place, quoted, refusals, written
 from ddd.plugins import (
     Plugin,
     PluginError,
@@ -45,6 +50,7 @@ from ddd.plugins import (
     load_plugin,
     plugin_files,
 )
+from ddd.pointers import segments
 
 DDD_SUFFIX = ".ddd.json"
 """Every project and component description file carries this extension.
@@ -57,14 +63,17 @@ scripts and editors match them with a single pattern.
 _GLOB_CHARACTERS = frozenset("*?[")
 
 _MAX_INCLUDE_DEPTH = 64
-"""How many projects deep a run follows the ``includes`` of a project.
+"""How many levels deep a run follows the ``includes`` of a project: the root is the first, and
+a file of any kind is a level.
 
 The loader walks the tree by recursion, one pair of frames per level, so a chain a few
 hundred long ends the run in python's ``RecursionError`` - a traceback, at whatever file the
 stack happened to run out on, rather than a finding at the entry that went too far. The limit
 is written into the specification instead of being left to the interpreter: a tree this deep
-is a mistake, most often a project that includes a sibling which includes it back under a
-second spelling of one path, and a mistake deserves an answer that names it.
+is a mistake, and a mistake deserves an answer that names it. Only a chain of that many
+distinct files reaches it: a file is known by its resolved path, so a project included back by
+a file it includes, under whatever spelling of its path, is ``include-cycle`` the first time
+round.
 """
 
 FILE_KINDS = ("project", "component", "types", "units", "sections", "constants", "rasters")
@@ -121,36 +130,108 @@ def _read_float(literal: str) -> float:
     refuses it where it is written.
     """
     value = float(literal)
-    mantissa = literal.lower().partition("e")[0]
-    if value == 0.0 and any(digit in mantissa for digit in "123456789"):
-        msg = f"'{literal}' is not a number a float holds; DDD has no representation for it"
-        raise ValueError(msg)
+    if value == 0.0:
+        # Only a literal that reads as zero has anything to tell apart, and every other float of
+        # a document goes through here: its mantissa is not taken.
+        mantissa = literal.lower().partition("e")[0]
+        if any(digit in mantissa for digit in "123456789"):
+            msg = f"'{literal}' is not a number a float holds; DDD has no representation for it"
+            raise ValueError(msg)
     return value
+
+
+class _TooManyDigitsError(ValueError):
+    """The refusal of a whole number of more digits than python converts (:func:`_read_whole`):
+    told apart from the reading's other refusals by the loader, since SPEC 3 has such a number
+    ``schema`` where it is written (:func:`_refused_where`)."""
+
+
+def _read_whole(literal: str) -> int:
+    """A json number with neither a fraction nor an exponent, refused where it has more digits
+    than python converts to an integer (:func:`sys.get_int_max_str_digits`): counted here, its
+    sign apart as python counts them, before ``int()`` is asked, which refuses such a number with
+    advice to raise the bound. Refused in DDD's sentence (:func:`_too_many_digits`) instead.
+    Asked of a text alone where it holds a run of that many digits
+    (:func:`_holds_too_many_digits`)."""
+    bound = sys.get_int_max_str_digits()
+    if bound and len(literal) - literal.startswith("-") > bound:
+        raise _TooManyDigitsError(_too_many_digits())
+    return int(literal)
+
+
+_DIGITS_AS_ZEROS: Final = bytes(
+    ord("0") if ord("0") <= byte <= ord("9") else ord(" ") for byte in range(256)
+)
+"""Every byte as :func:`_holds_too_many_digits` reads it: an ascii digit as ``0``, and every
+other byte as a space."""
+
+
+def _holds_too_many_digits(text: str) -> bool:
+    """Whether ``text`` holds a run of more ascii digits than python converts to an integer
+    (:func:`sys.get_int_max_str_digits`): the only text in which :func:`_read_whole` can refuse a
+    whole number, so that every other text's whole numbers are read by python's own reader, with
+    no call each, where the hook asked of every one read a document of a million of them in
+    nearly three times the time.
+
+    One look at the whole text, as for a lone surrogate (:func:`_spells_a_surrogate`): encoded,
+    every byte but an ascii digit read as a space (:data:`_DIGITS_AS_ZEROS`), and the run looked
+    for as one string of zeros, which a byte of a character beyond ascii, a lone surrogate's
+    among them, always breaks. Under no bound there is no run to look for.
+    """
+    bound = sys.get_int_max_str_digits()
+    if not bound:
+        return False
+    zeros = text.encode("utf-8", "surrogatepass").translate(_DIGITS_AS_ZEROS)
+    return b"0" * (bound + 1) in zeros
 
 
 def parse_json_text(text: str) -> Any:
     """The value a json text holds, read the way DDD reads every document.
 
-    Stricter than python's own reader three times over: ``NaN`` and ``Infinity`` are refused, so
-    is a magnitude no double has (``1e-400``), and so is an object spelling one key twice (the
-    hooks say why). Public so that whatever else
+    Stricter than python's own reader four times over: ``NaN`` and ``Infinity`` are refused, so
+    is a magnitude no double has (``1e-400``), so is an object spelling one key twice, and so is a
+    string holding a lone surrogate (the hooks say why). Public so that whatever else
     reads a description file - ``ddd gui`` showing one, its engine editing one - reads it by the
     same rule, and a file ``ddd check`` refuses is never shown as data or edited as json.
 
     Every refusal is a ``ValueError``: a ``json.JSONDecodeError``, which carries the line and
-    column, for text that is not json at all, and a plain one saying why for the rest.
+    column, for text that is not json at all, and one saying why for the rest. Two refusals python's
+    reader words for a programmer are said in DDD's sentences, the loader's, so every reader says of
+    them what ``ddd check`` says: a whole number of more digits than python converts
+    (:func:`_read_whole`), and a byte order mark the text begins with (:data:`_BYTE_ORDER_MARK`).
     """
+    # One look at the whole text says whether a string of it can hold a lone surrogate, and only
+    # then do the hooks look string by string. Bytes, which json decodes passing a surrogate
+    # through, are looked through every time.
+    looking = not isinstance(text, str) or _spells_a_surrogate(text)
+    # One more says whether a whole number of it can have more digits than python converts, and
+    # only then is each counted by the hook; bytes, which json may decode from another encoding,
+    # every time.
+    counting = not isinstance(text, str) or _holds_too_many_digits(text)
     try:
-        return json.loads(
+        data = json.loads(
             text,
             parse_constant=_reject_constant,
             parse_float=_read_float,
-            object_pairs_hook=_reject_duplicate_keys,
+            parse_int=_read_whole if counting else None,
+            object_pairs_hook=_read_members if looking else _reject_duplicate_keys,
         )
     except RecursionError:
         # A document nested thousands of levels deep. Python gives up on it, and it has to
         # give up as a refusal like any other rather than as a traceback.
         raise ValueError(NESTED_TOO_DEEPLY) from None
+    except json.JSONDecodeError as error:
+        # Python's reader refuses a text beginning with a byte order mark before reading any of
+        # it, in words naming the codec to decode with: said in DDD's, at the same place.
+        if error.doc.startswith("\N{BYTE ORDER MARK}"):
+            raise json.JSONDecodeError(_BYTE_ORDER_MARK, error.doc, 0) from None
+        raise
+    # Every object's strings were looked at by its hook as it closed: what is left is the document
+    # itself, where it is a string or an array, which no hook meets.
+    lone = _first_lone(data) if looking else None
+    if lone is not None:
+        raise ValueError(_a_lone_surrogate(lone[1]))
+    return data
 
 
 def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
@@ -160,6 +241,16 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
     dictionary alike - so that the two hooks below apply to both: a dump is as much a file
     somebody may have edited by hand as a description is, and there is no reading under which
     the same duplicated key is a finding in one and the last spelling wins in the other.
+
+    Text that is no json is refused at the line and the column the parser stopped at. What
+    python's reader takes and this reading refuses - a key spelled twice, ``NaN``, a number no
+    double holds, a lone surrogate - is refused where it is written, which a second parse finds
+    (:func:`_first_refusal`), in the words every reader of :func:`parse_json_text` is given; at
+    the file, where there is no document past it to point into. So is a whole number of more
+    digits than python converts, as ``schema`` and in the loader's own words: no datatype holds
+    it, as SPEC 3 refuses a number past 64 bits, and none of its digits is read to say so. Where
+    there is no document past it to point into, the text is refused as it stands, never the
+    number at the file (:func:`_refused_where`).
     """
     try:
         data = parse_json_text(text)
@@ -167,17 +258,67 @@ def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | N
         bag.add("json-syntax", error.msg, Location(path, line=error.lineno, column=error.colno))
         return None
     except ValueError as error:
-        bag.add("json-syntax", str(error), Location(path))
+        bag.add(*_refused_where(text, error, path))
         return None
 
     if not isinstance(data, dict):
         bag.add(
             "file-kind",
-            f"expected a json object at the top level, found {type(data).__name__}",
+            f"expected a json object at the top level, found {_JSON_KINDS[type(data)]}",
             Location(path),
         )
         return None
     return data
+
+
+_JSON_KINDS: dict[type, str] = {
+    list: "an array",
+    str: "a string",
+    int: "a number",
+    float: "a number",
+    bool: "true or false",
+    type(None): "null",
+}
+"""What json calls each kind of value a document's top level can be that is no object, which python
+names by its own type: ``list``, ``str``, ``NoneType``."""
+
+
+def _refused_where(text: str, error: ValueError, path: Path) -> tuple[str, str, Location]:
+    """The check, the words and the place of ``error``, :func:`parse_json_text`'s refusal of the
+    text of the file ``path``: where it is written, which a second parse finds
+    (:func:`_first_refusal`).
+
+    Where that parse ends before the document does, there is no document to point into, and the
+    refusal is said at the file. Not a whole number of more digits than python converts, which
+    SPEC 3 has ``schema`` where it is written: what ended the second parse is said instead - the
+    text past the number, which is no json, at the line and the column it stops being json, or
+    its nesting, deeper than the parse goes. So is a refusal of a hook the second parse cannot
+    hold, a ``ValueError`` naming no place for it, which would otherwise end the run in a
+    traceback: said at the file, in the words of the refusal the reading raised.
+
+    A refusal at or under a key no pointer spells is located at the object holding the key, and
+    names it, as a refusal of the models is (:func:`_located`).
+    """
+    try:
+        first = _first_refusal(text)
+    except json.JSONDecodeError as stopped:
+        if isinstance(error, _TooManyDigitsError):
+            where = Location(path, line=stopped.lineno, column=stopped.colno)
+            return "json-syntax", stopped.msg, where
+        first = None
+    except RecursionError:
+        if isinstance(error, _TooManyDigitsError):
+            return "json-syntax", NESTED_TOO_DEEPLY, Location(path)
+        first = None
+    except ValueError as stopped:
+        if isinstance(error, _TooManyDigitsError):
+            return "json-syntax", str(stopped), Location(path)
+        first = None
+    if first is None:
+        return "json-syntax", str(error), Location(path)
+    refused, trail = first
+    pointer, key = _located(_unwound(trail), said_last=refused.of_key)
+    return refused.check, f"{key}{refused.reason}", Location(path, pointer)
 
 
 def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
@@ -192,6 +333,22 @@ def _is_a_dumped_dictionary(data: dict[str, Any]) -> bool:
     return "format" in data and isinstance(data.get("objects"), list)
 
 
+class _RefusedKeyError(ValueError):
+    """A key of an object the reading refuses: a ``ValueError`` to every reader of
+    :func:`parse_json_text`, and the key it is about to the loader's second parse, which places
+    the refusal at that key (:func:`_first_refusal`), or at the object holding it where no pointer
+    spells the key (:func:`_located`). Or a string the key's value holds, at the indexes ``under``
+    it - the value itself where there are none - which is no refusal of the key: its reason does
+    not name the key (``of_key``)."""
+
+    def __init__(
+        self, key: str, reason: str, under: tuple[int, ...] = (), *, of_key: bool = True
+    ) -> None:
+        super().__init__(reason)
+        self.place: tuple[int | str, ...] = (key, *under)
+        self.of_key = of_key
+
+
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """Refuse an object that spells the same key twice, which json itself allows.
 
@@ -202,13 +359,277 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            msg = (
-                f"key '{key}' appears twice in one object; json would silently keep the "
-                f"last spelling, so decide which one stays"
-            )
-            raise ValueError(msg)
+            raise _spelled_twice(key)
         result[key] = value
     return result
+
+
+def _spelled_twice(key: str) -> _RefusedKeyError:
+    """The refusal of an object spelling ``key`` twice (:func:`_reject_duplicate_keys`)."""
+    msg = (
+        f"key '{key}' appears twice in one object; json would silently keep the last spelling, "
+        "so decide which one stays"
+    )
+    return _RefusedKeyError(key, msg)
+
+
+def _read_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """An object, as :func:`_reject_duplicate_keys` reads it, member by member, and refused
+    besides where a key, or a string its value holds, holds a lone surrogate: the hook of a text
+    that spells one (:func:`_spells_a_surrogate`), and of the loader's second parse.
+
+    A lone surrogate is one half of the pair of escapes json writes for a character beyond the
+    basic plane, written without the other: python's reader keeps it, and no utf-8 text holds it,
+    so no file DDD writes, no line of its report and no answer of ``ddd gui`` could carry it - a
+    description holding one checked clean, and every command writing it then ended at 2 on
+    python's codec error. Python's reader calls no hook for an array, so a string in one is looked
+    for by the hook of the object holding the array (:func:`_first_lone`); the document's own,
+    where it is a string or an array, by :func:`parse_json_text` once the parse is done. A key
+    holding one is refused before it is weighed as a key spelled twice, so that no refusal quotes
+    it.
+    """
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _spelled_twice(key)
+        escape = _lone_surrogate(key)
+        if escape is not None:
+            raise _RefusedKeyError(key, _a_lone_surrogate(escape), of_key=False)
+        lone = _first_lone(value) if isinstance(value, str | list) else None
+        if lone is not None:
+            under, escape = lone
+            raise _RefusedKeyError(key, _a_lone_surrogate(escape), under, of_key=False)
+        result[key] = value
+    return result
+
+
+_SURROGATE_ESCAPE = re.compile(r"\\u[dD][89a-fA-F]")
+"""json's escape of one half of a surrogate pair, ``\\ud800`` to ``\\udfff``, which python's
+reader makes a lone surrogate of where the other half does not follow it."""
+
+
+def _spells_a_surrogate(text: str) -> bool:
+    """Whether ``text`` spells its way to a lone surrogate: by its escape
+    (:data:`_SURROGATE_ESCAPE`), or by the character itself, which utf-8 cannot encode. A text
+    that spells neither has no string holding one, and is read with no hook looking for one: one
+    look at the whole text, where a look at each of its strings doubled the reading of a large
+    description."""
+    if _SURROGATE_ESCAPE.search(text) is not None:
+        return True
+    if text.isascii():
+        return False
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return True
+    return False
+
+
+def _lone_surrogate(text: str) -> str | None:
+    """The first lone surrogate ``text`` holds, as the escape json writes for it, or ``None``:
+    the one kind of character utf-8 cannot encode."""
+    if text.isascii():
+        return None
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as refused:
+        return f"\\u{ord(text[refused.start]):04x}"
+    return None
+
+
+def _first_lone(value: Any) -> tuple[tuple[int, ...], str] | None:
+    """Where in ``value`` - a string, or an array as python's reader builds one - the first string
+    holding a lone surrogate is, as it is written, and the surrogate (:func:`_lone_surrogate`);
+    ``None`` where there is none, and for anything else.
+
+    An object in an array is passed over: its hook looked at it as it closed. An array holding
+    neither a string nor an array is passed over whole, in one look at the kinds of its elements,
+    so that an ``init`` of a million numbers costs little more than that look."""
+    stack: list[tuple[Any, tuple[int, ...]]] = [(value, ())]
+    while stack:
+        node, under = stack.pop()
+        if isinstance(node, str):
+            escape = _lone_surrogate(node)
+            if escape is not None:
+                return under, escape
+        elif isinstance(node, list) and not _TEXT_OR_ARRAY.isdisjoint(map(type, node)):
+            stack.extend((node[index], (*under, index)) for index in reversed(range(len(node))))
+    return None
+
+
+_TEXT_OR_ARRAY = frozenset({str, list})
+"""The kinds of element :func:`_first_lone` looks into: a string, and an array, which may hold one.
+A number, a truth value and ``null`` hold none, and an object's strings were looked at by its
+hook."""
+
+
+def _a_lone_surrogate(escape: str) -> str:
+    """What every reader of a description says of a string holding the lone surrogate ``escape``:
+    the loader where it is written, and :func:`parse_json_text` to every other reader."""
+    return (
+        f"'{escape}' is a lone surrogate, which no utf-8 text holds; DDD has no representation "
+        "for it"
+    )
+
+
+_BYTE_ORDER_MARK = (
+    "the json begins with a byte order mark, and DDD reads past only the one a file may start "
+    "with: delete this one"
+)
+"""What every reader of a description says of a text that begins with a byte order mark, once
+the one a file may begin with is read past (:func:`_text_of`): a file that begins with two, and a
+value typed with one, which no reader reads past. Python's reader names the codec a programmer
+would decode it with."""
+
+
+def _too_many_digits() -> str:
+    """What DDD says of a whole number of more digits than python converts to an integer, a bound
+    the interpreter is run with (:func:`sys.get_int_max_str_digits`, 4300 by default): the loader
+    at the number, and :func:`parse_json_text` to every other reader (:func:`_read_whole`).
+    Python's reader refuses one with advice to raise the bound, for a number no datatype holds."""
+    return (
+        f"a whole number of more than {sys.get_int_max_str_digits()} digits, which DDD does "
+        "not read; no datatype holds more than 64 bits"
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Refused:
+    """What the second parse holds in place of a value the reading refuses: the check it is
+    refused under, why, and where it came in the order the parse met the refusals - and whether
+    it refuses a key, whose reason names it."""
+
+    order: int
+    check: str
+    reason: str
+    of_key: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _Members:
+    """An object as the second parse holds it: every member it spells, in order - one key
+    spelled twice kept twice, so that nothing under the spelling json would drop is dropped -
+    and the refusal of one of its keys, at that key, where the reading refused one: or of a string
+    a key's value holds, at its place under the key (:class:`_RefusedKeyError`)."""
+
+    pairs: list[tuple[str, Any]]
+    refused: tuple[tuple[int | str, ...], _Refused] | None = None
+
+
+class _Holding:
+    """The hooks of the second parse: each wraps the hook the reading itself is made with, and
+    holds the refusal it raises where the value would go, in the order the parse meets them,
+    rather than raising it. So the second parse refuses what the first refused, in its words,
+    and the first refusal it holds is the one the first raised: what :func:`_reject_constant`,
+    :func:`_read_float` and :func:`_read_whole` raise is held in place of the value - a whole
+    number's as ``schema``, which SPEC 3 has for it - and a :class:`_RefusedKeyError` of
+    :func:`_read_members` at the place it names. A string of the document's own, where it is a
+    string or an array, is looked at once the parse is done, as :func:`parse_json_text` looks at
+    it (:meth:`document`): after every hook."""
+
+    def __init__(self) -> None:
+        self._met = 0
+
+    def _held(self, check: str, reason: str, *, of_key: bool = False) -> _Refused:
+        self._met += 1
+        return _Refused(self._met, check, reason, of_key)
+
+    def _read[Read](
+        self, hook: Callable[[str], Read], literal: str, check: str = "json-syntax"
+    ) -> Read | _Refused:
+        try:
+            return hook(literal)
+        except ValueError as refusal:
+            return self._held(check, str(refusal))
+
+    def constant(self, name: str) -> float | _Refused:
+        """``NaN``, ``Infinity`` or ``-Infinity``, as :func:`_reject_constant` reads it."""
+        return self._read(_reject_constant, name)
+
+    def number(self, literal: str) -> float | _Refused:
+        """A number with a fraction or an exponent, as :func:`_read_float` reads it."""
+        return self._read(_read_float, literal)
+
+    def whole(self, literal: str) -> int | _Refused:
+        """A whole number, as :func:`_read_whole` reads it."""
+        return self._read(_read_whole, literal, "schema")
+
+    def members(self, pairs: list[tuple[str, Any]]) -> _Members:
+        """An object, as :func:`_read_members` reads it, every spelling kept."""
+        try:
+            _read_members(pairs)
+        except _RefusedKeyError as refusal:
+            held = self._held("json-syntax", str(refusal), of_key=refusal.of_key)
+            return _Members(pairs, (refusal.place, held))
+        return _Members(pairs)
+
+    def document(self, document: Any) -> Iterator[tuple[_Refused, _Trail]]:
+        """The document's own string, or the first of its own array, holding a lone surrogate, as
+        :func:`parse_json_text` refuses it (:func:`_first_lone`), with the way down to it."""
+        lone = _first_lone(document)
+        if lone is not None:
+            under, escape = lone
+            yield self._held("json-syntax", _a_lone_surrogate(escape)), _down(None, under)
+
+
+type _Trail = tuple[int | str, _Trail] | None
+"""The way down to a value, read up from it: its own key or index, then its parent's trail.
+Shared by every value under one place, so that a step down costs one pair however deep it is."""
+
+
+def _refusals(document: Any) -> Iterator[tuple[_Refused, _Trail]]:
+    """Every refusal the second parse held in ``document``, with the way down to it.
+
+    Walked with a stack of its own, not by recursion: the document is as deep as the parse went,
+    which is deeper than python's own stack lets a recursive walk go."""
+    stack: list[tuple[Any, _Trail]] = [(document, None)]
+    while stack:
+        node, trail = stack.pop()
+        if isinstance(node, _Refused):
+            yield node, trail
+        elif isinstance(node, _Members):
+            if node.refused is not None:
+                place, refused = node.refused
+                yield refused, _down(trail, place)
+            stack.extend((value, (key, trail)) for key, value in node.pairs)
+        elif isinstance(node, list):
+            stack.extend((value, (index, trail)) for index, value in enumerate(node))
+
+
+def _first_refusal(text: str) -> tuple[_Refused, _Trail] | None:
+    """The first thing the reading refuses in ``text``, which :func:`parse_json_text` refused,
+    and the way down to where it is written: found by a second parse that holds each refusal
+    where it meets it rather than raising it (:class:`_Holding`).
+
+    What ends that parse before the document does is raised, there being no document to point
+    into: a ``json.JSONDecodeError`` where the text past the refusal is no json, and
+    ``RecursionError`` where it nests deeper than the parse goes (:func:`_refused_where`)."""
+    holding = _Holding()
+    document = json.loads(
+        text,
+        parse_constant=holding.constant,
+        parse_float=holding.number,
+        parse_int=holding.whole,
+        object_pairs_hook=holding.members,
+    )
+    held = [*_refusals(document), *holding.document(document)]
+    return min(held, key=lambda found: found[0].order, default=None)
+
+
+def _down(trail: _Trail, place: tuple[int | str, ...]) -> _Trail:
+    """The trail down to ``place``, read from the value ``trail`` leads down to."""
+    for step in place:
+        trail = (step, trail)
+    return trail
+
+
+def _unwound(trail: _Trail) -> tuple[int | str, ...]:
+    """The place a trail leads down to, read from the top of the document."""
+    place: list[int | str] = []
+    while trail is not None:
+        step, trail = trail
+        place.append(step)
+    return tuple(reversed(place))
 
 
 def fingerprint(data: bytes) -> str:
@@ -275,8 +696,6 @@ class LoadedComponent:
 
     path: Path
     component: Component
-    parents: tuple[str, ...]
-    """Names of the projects that led to this component, outermost first."""
 
     @property
     def name(self) -> str:
@@ -298,7 +717,6 @@ class LoadedProject:
 
     path: Path
     project: Project
-    parents: tuple[str, ...]
 
     @property
     def name(self) -> str:
@@ -503,8 +921,9 @@ class Workspace:
     unit_entries: tuple[LoadedUnit, ...] = ()
     """Every entry of the units files that loaded, in the order they were read.
 
-    ``units`` keeps the first declaration of a spelling, which is all the check against the
-    vocabulary needs; a unit listed twice is a ``duplicate-unit`` finding and is here twice.
+    ``units`` keeps one declaration of a spelling, the one the duplicate rule keeps, which is
+    all the check against the vocabulary needs; a unit listed twice is a ``duplicate-unit``
+    finding and is here twice.
     Renaming a unit needs both: an entry left out of the rename would still list the old
     spelling, in a file the rename said it had rewritten.
     """
@@ -600,8 +1019,10 @@ class Workspace:
 
         What a build system needs in order to know when to run DDD again: the root file
         alone is not enough, because a project pulls its components in through ``includes``.
+        Sorted by code point of the POSIX spelling, as the matches of an include are, rather than
+        as the platform compares a path.
         """
-        return tuple(sorted({self.root, *self.read_paths, *self.plugin_paths}))
+        return tuple(sorted({self.root, *self.read_paths, *self.plugin_paths}, key=Path.as_posix))
 
     def __hash__(self) -> int:
         """Every field but the three mappings, which cannot be hashed."""
@@ -741,9 +1162,9 @@ def load_workspace(
 ) -> Workspace | None:
     """Load ``path`` (a project or a single component file) and everything it includes.
 
-    Returns ``None`` only when the root file itself is unusable; every other problem
-    is reported through ``bag`` so that as many findings as possible are collected
-    in one run.
+    Returns ``None`` only when the root file itself is unusable; every other problem but a
+    plugin's own model that raises (below) is reported through ``bag``, so that as many
+    findings as possible are collected in one run.
 
     ``includes`` replaces the root project's own list for this one read, and the root's only:
     what the Files tab judges a removal by is the project exactly as it would be, every file
@@ -776,6 +1197,122 @@ def load_workspace(
     ).load(path)
 
 
+@dataclass(slots=True)
+class _Walked:
+    """A project whose entries the walk followed, kept so that a shallower route can walk it
+    again (:meth:`_Loader._revisit`)."""
+
+    depth: int
+    """How many files lay above it on the shallowest route the walk has met it by, the route its
+    entries were last followed from: its level, less one."""
+
+    named: list[tuple[Path, Location]] = field(default_factory=list)
+    """Each file its entries name, with the entry naming it, in the order they are written: an
+    entry's pattern expanded once, so that walking the project again reports nothing of it
+    again."""
+
+
+def keeping_order(path: Path, pointer: str) -> tuple[str, tuple[tuple[bool, int | str], ...]]:
+    """Where a declaration written at ``pointer`` of the file ``path`` stands among those of its
+    name, the first being the one the loader keeps: by the path as text, in code point order,
+    then by the pointer, an index read as the number it is
+    (:func:`~ddd.diagnostics.index_order`).
+
+    Public so that what describes a name by one of its declarations - the Units tab of ``ddd gui``
+    (:func:`ddd.project_units.description_of`) - names the one the loader kept."""
+    return path.as_posix(), index_order(pointer)
+
+
+def _written_order(entry: _Located) -> tuple[str, tuple[tuple[bool, int | str], ...]]:
+    """Where a declaration stands among those of its name, by where it is written
+    (:func:`keeping_order`)."""
+    where = entry.location()
+    return keeping_order(where.path, where.pointer)
+
+
+@dataclass(frozen=True, slots=True)
+class _Held:
+    """A declaration a component's file holds, which goes where the component is dropped."""
+
+    kind: str
+    """``declaration``, ``type`` or ``constant``: the list of the component holding it."""
+
+    name: str
+    location: Location
+
+
+def _held(loaded: LoadedComponent) -> list[_Held]:
+    """What a component's file declares, as the file writes it: its declarations, then the
+    types and the constants it declares inline."""
+    component = loaded.component
+    return [
+        *(
+            _Held("declaration", declaration.definition.name, loaded.declaration_location(index))
+            for index, declaration in enumerate(component.interface)
+        ),
+        *(
+            _Held("type", entry.name, loaded.location(f"component.types[{index}]"))
+            for index, entry in enumerate(component.types or ())
+        ),
+        *(
+            _Held("constant", entry.name, loaded.location(f"component.constants[{index}]"))
+            for index, entry in enumerate(component.constants or ())
+        ),
+    ]
+
+
+def _traced(entry: _Held, component: str, check: str, *, kept_too: bool) -> str:
+    """What ``incomplete-project`` says of a declaration ``entry`` dropped with ``component``,
+    the duplicate's ``check`` relaxed to ``ignore``: only what holds of it.
+
+    One the component kept declares too is dropped for that one, which the data dictionary
+    carries; only a declaration the component kept lacks is not in the data dictionary; and a
+    type or a constant it lacks goes with its component, which says nothing of a file of the
+    project declaring it as well. "A declaration", not "this", where the component kept declares
+    it too: the language server shows the finding at that one as well (``_mirrors``).
+    """
+    why = f"and the {check} that says why is not reported"
+    if kept_too:
+        named = "" if entry.kind == "declaration" else f"{entry.kind} "
+        return (
+            f"a declaration of {named}'{entry.name}' by {component} is dropped for the kept "
+            f"component's own, {why}"
+        )
+    if entry.kind == "declaration":
+        return (
+            f"the declaration of '{entry.name}' by {component} is not in the data dictionary: "
+            f"its component is dropped for the one kept, {why}"
+        )
+    return (
+        f"the {entry.kind} '{entry.name}' of {component} is dropped with its component, for the "
+        f"one kept, {why}"
+    )
+
+
+_HELD_NOUNS: Final = {
+    "declaration": ("the declaration of", "the declarations of"),
+    "type": ("the type", "the types"),
+    "constant": ("the constant", "the constants"),
+}
+"""How :func:`_listed` names one, and more than one, of each kind of :class:`_Held`."""
+
+
+def _listed(held: Sequence[_Held]) -> str:
+    """``the declarations of 'Y' and 'Z', the type 'Speed_t' and the constant 'N'``."""
+    quoted: dict[str, list[str]] = {}
+    for entry in held:
+        quoted.setdefault(entry.kind, []).append(f"'{entry.name}'")
+    groups = [
+        f"{_HELD_NOUNS[kind][len(names) > 1]} {_and(names)}" for kind, names in quoted.items()
+    ]
+    return _and(groups)
+
+
+def _and(parts: Sequence[str]) -> str:
+    """``A``, ``A and B``, ``A, B and C``."""
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
 class _Loader:
     def __init__(
         self,
@@ -796,18 +1333,32 @@ class _Loader:
         self._root_includes = includes
         self._files_read = files_read
         self._components: list[LoadedComponent] = []
+        """Every component read, in the order read; once the tree is read, the ones kept
+        (:meth:`_settle`)."""
         self._projects: list[LoadedProject] = []
-        self._components_by_name: dict[str, LoadedComponent] = {}
+        # Every entry each vocabulary is declared with, in the order read, a name declared twice
+        # among them twice: once the tree is read, :meth:`_settle` keeps one of each name in the
+        # registries below.
+        self._types: list[LoadedType] = []
+        self._unit_entries: list[LoadedUnit] = []
+        self._sections: list[LoadedSection] = []
+        self._rasters: list[LoadedRaster] = []
+        self._constants: list[LoadedConstant] = []
+        self._units_files: list[Path] = []
         self._types_by_name: dict[str, LoadedType] = {}
         self._units_by_name: dict[str, LoadedUnit] = {}
-        self._unit_entries: list[LoadedUnit] = []
-        self._units_files: list[Path] = []
         self._sections_by_name: dict[str, LoadedSection] = {}
         self._rasters_by_name: dict[str, LoadedRaster] = {}
         self._constants_by_name: dict[str, LoadedConstant] = {}
         self._seen_paths: set[Path] = set()
         self._read_paths: set[Path] = set()
-        self._deep_includes: list[tuple[Path, Location, int]] = []
+        self._walked: dict[Path, _Walked] = {}
+        """Every project whose entries the walk followed, by its path."""
+        self._deep_includes: dict[tuple[Path, Location], int] = {}
+        """The entries the depth cap held back, by the file each names and the entry, with the
+        level that file would have been at. One leaves when a shallower route follows it
+        (:meth:`_revisit`); what is left once the tree is read is reported where no route read
+        its file (:meth:`_report_deep_includes`)."""
         self._plugins_by_name: dict[str, LoadedPlugin] = {}
         self._plugin_files: dict[Path, None] = {}
         self._project_blocks: dict[str, tuple[dict[str, Any], Location]] = {}
@@ -830,13 +1381,14 @@ class _Loader:
             return None
 
         if kind == "component":
-            component = self._load_component(root, data, parents=())
+            component = self._load_component(root, data)
             if component is None:
                 return None
             # The types and constants the component declares inline resolve in a run on the
             # component alone, which is what makes a self-contained library file listable
             # and checkable by itself. Standalone vocabularies cannot reach such a run - only
             # a project lists them - so those registries are left at their empty defaults.
+            self._settle()
             self._validate_blocks(root)
             return Workspace(
                 root=root,
@@ -859,10 +1411,11 @@ class _Loader:
                 locations=self._locations(),
             )
 
-        project = self._load_project(root, data, parents=(), stack=())
+        project = self._load_project(root, data, stack=())
         if project is None:
             return None
         self._report_deep_includes()
+        self._settle()
         self._validate_blocks(root)
         return Workspace(
             root=root,
@@ -957,56 +1510,144 @@ class _Loader:
         )
         return None
 
-    def _load_component(
-        self, path: Path, data: dict[str, Any], parents: tuple[str, ...]
-    ) -> LoadedComponent | None:
+    def _load_component(self, path: Path, data: dict[str, Any]) -> LoadedComponent | None:
         try:
             model = ComponentFile.model_validate(data)
         except ValidationError as error:
             self._report_validation_error(path, error, data)
             return None
 
-        loaded = LoadedComponent(path=path, component=model.component, parents=parents)
-        previous = self._components_by_name.get(loaded.name)
-        if previous is not None:
-            self._bag.add(
-                "duplicate-component",
-                f"component '{loaded.name}' is already declared",
-                loaded.location(),
-                notes=[("first declared here", previous.location())],
-            )
-            return None
-        self._components_by_name[loaded.name] = loaded
+        loaded = LoadedComponent(path=path, component=model.component)
         self._components.append(loaded)
-        self._register_embedded(loaded)
         return loaded
 
-    def _register_embedded(self, loaded: LoadedComponent) -> None:
-        """Register the types and constants a component declares inline.
+    def _settle(self) -> None:
+        """Keep one declaration of each name declared more than once, and report every other.
 
-        Into the same registries the standalone files feed, at the moment the component
-        loads, so that declaring a name twice is refused with a note at whichever home
-        declared it first - embedded against embedded, embedded against standalone, and the
-        other way around, all through the one duplicate rule. Only the location differs:
-        ``component.types[0]`` instead of ``types[0]``.
+        Once the tree is read rather than as each file is, so that the one kept is a property of
+        the files and not of the order the includes are read in: of the declarations of a name,
+        it is the one in the file whose resolved path sorts first by code point, and of two in
+        one file the one written first (:func:`_written_order`). Each other is dropped, whatever
+        its ``duplicate-<noun>`` is reported as (:meth:`_drop`).
+
+        The components go first: one dropped takes the types and constants it declares with it,
+        and only those of the components kept join the vocabularies (:meth:`_register_embedded`).
+        """
+        kept = self._kept(
+            self._components, key=lambda loaded: loaded.name, noun="component", held=_held
+        )
+        self._components = [loaded for loaded in self._components if kept[loaded.name] is loaded]
+        for loaded in self._components:
+            self._register_embedded(loaded)
+        self._types_by_name = self._kept(self._types, key=lambda entry: entry.name, noun="type")
+        self._units_by_name = self._kept(
+            self._unit_entries, key=lambda entry: entry.unit, noun="unit"
+        )
+        self._sections_by_name = self._kept(
+            self._sections, key=lambda entry: entry.section, noun="section"
+        )
+        self._rasters_by_name = self._kept(
+            self._rasters, key=lambda entry: entry.raster, noun="raster"
+        )
+        self._constants_by_name = self._kept(
+            self._constants, key=lambda entry: entry.name, noun="constant"
+        )
+
+    def _kept[LoadedT: _Located](
+        self,
+        declared: Sequence[LoadedT],
+        *,
+        key: Callable[[LoadedT], str],
+        noun: str,
+        held: Callable[[LoadedT], list[_Held]] | None = None,
+    ) -> dict[str, LoadedT]:
+        """The declaration kept of each name, by name, each other dropped (:meth:`_drop`).
+
+        ``held`` names what a declaration's file holds that goes with it, a component's
+        declarations; an entry of a vocabulary holds nothing more. The names are weighed in
+        sorted order, so that the findings are filed alike whichever order the files were read
+        in.
+        """
+        by_name: dict[str, list[LoadedT]] = {}
+        for entry in declared:
+            by_name.setdefault(key(entry), []).append(entry)
+        kept: dict[str, LoadedT] = {}
+        for name in sorted(by_name):
+            first, *dropped = by_name[name]
+            if dropped:
+                first, *dropped = sorted(by_name[name], key=_written_order)
+            kept[name] = first
+            for entry in dropped:
+                gone = None if held is None else (held(entry), held(first))
+                self._drop(entry, first, f"{noun} '{name}'", f"duplicate-{noun}", gone)
+        return kept
+
+    def _drop(
+        self,
+        dropped: _Located,
+        kept: _Located,
+        what: str,
+        check: str,
+        held: tuple[list[_Held], list[_Held]] | None,
+    ) -> None:
+        """Report a declaration dropped for the one kept of its name, and what went with it.
+
+        At the declaration dropped, with a note at the one kept and a note naming what goes: the
+        declaration itself, and with a component everything its file declares (the first of
+        ``held``, the second being what the component kept declares).
+        Relaxed to ``ignore``, that finding is not seen, so what it would have named is
+        ``incomplete-project`` instead, as a declaration the analysis drops for a cause relaxed
+        to ``ignore`` is: the entry itself, or each declaration the component's file holds, each
+        worded by what holds of it (:func:`_traced`) and noted at what the component kept
+        declares of its name, else at the component kept.
+        """
+        kept_here = ("the declaration kept", kept.location())
+        gone = "this declaration is dropped"
+        if held is not None and held[0]:
+            gone = f"{gone}, and with it {_listed(held[0])}"
+        notes = [kept_here, (gone, None)]
+        reported = self._bag.add(check, f"{what} is already declared", dropped.location(), notes)
+        if reported is not None:
+            return
+        if held is None:
+            self._bag.add(
+                "incomplete-project",
+                f"a declaration of {what} is dropped for the one kept, and the {check} that says "
+                f"why is not reported",
+                dropped.location(),
+                notes=[kept_here],
+            )
+            return
+        gone_with, kept_with = held
+        also: dict[tuple[str, str], Location] = {}
+        for entry in kept_with:
+            also.setdefault((entry.kind, entry.name), entry.location)
+        for entry in gone_with:
+            there = also.get((entry.kind, entry.name))
+            self._bag.add(
+                "incomplete-project",
+                _traced(entry, what, check, kept_too=there is not None),
+                entry.location,
+                notes=[("the declaration kept", kept.location() if there is None else there)],
+            )
+
+    def _register_embedded(self, loaded: LoadedComponent) -> None:
+        """Declare the types and constants a component kept declares inline.
+
+        Beside the entries of the vocabulary files, so that a name declared twice is weighed by
+        the one duplicate rule wherever each declaration lives - embedded against embedded,
+        embedded against a vocabulary file, either way round (:meth:`_settle`). Only the
+        location differs: ``component.types[0]`` instead of ``types[0]``.
         """
         component = loaded.component
-        for index, declared_type in enumerate(component.types or ()):
-            self._register(
-                LoadedType(loaded.path, index, declared_type, container="component.types"),
-                key=lambda entry: entry.name,
-                registry=self._types_by_name,
-                noun="type",
-            )
-        for index, declared_constant in enumerate(component.constants or ()):
-            self._register(
-                LoadedConstant(
-                    loaded.path, index, declared_constant, container="component.constants"
-                ),
-                key=lambda entry: entry.name,
-                registry=self._constants_by_name,
-                noun="constant",
-            )
+        self._types.extend(
+            LoadedType(loaded.path, index, declared, container="component.types")
+            for index, declared in enumerate(component.types or ())
+        )
+        self._constants.extend(
+            LoadedConstant(loaded.path, index, declared, container="component.constants")
+            for index, declared in enumerate(component.constants or ())
+        )
 
     def _load_vocabulary[ModelT: BaseModel, EntryT, LoadedT: _Located](
         self,
@@ -1017,16 +1658,15 @@ class _Loader:
         file_model: type[ModelT],
         entries: Callable[[ModelT], tuple[EntryT, ...]],
         wrap: Callable[[Path, int, EntryT], LoadedT],
-        key: Callable[[LoadedT], str],
-        registry: dict[str, LoadedT],
+        declared: list[LoadedT],
         noun: str,
     ) -> None:
-        """Read one vocabulary file and register each entry it declares under its key.
+        """Read one vocabulary file and add each entry it declares to ``declared``.
 
-        The one shape behind the vocabulary loaders below: validate the file, wrap every entry
-        together with where it was declared, and refuse the second declaration of a key as
-        ``duplicate-<noun>`` - with a note at the first - rather than letting one of them
-        quietly win.
+        The one shape behind the vocabulary loaders below: validate the file and wrap every
+        entry together with where it was declared. A name two entries declare is weighed once
+        the tree is read (:meth:`_settle`), so that which of them stands does not depend on the
+        order the files are read in.
 
         A file whose list is empty loads, and is filed here as ``empty-vocabulary``: once, for
         all five kinds, rather than by each loader. ``kind`` is the top level key that made the
@@ -1046,40 +1686,15 @@ class _Loader:
                 f"{kind} file '{path.name}' declares no {noun}",
                 Location(path, kind),
             )
-        for index, declared in enumerate(listed):
-            self._register(wrap(path, index, declared), key=key, registry=registry, noun=noun)
-
-    def _register[LoadedT: _Located](
-        self,
-        loaded: LoadedT,
-        *,
-        key: Callable[[LoadedT], str],
-        registry: dict[str, LoadedT],
-        noun: str,
-    ) -> None:
-        """Register one declared entry under its key, or refuse the second declaration.
-
-        The registries are shared by the standalone files and the entries a component
-        declares inline, so the ``duplicate-<noun>`` rule - refused with a note at the
-        first - holds across the homes without either knowing about the other.
-        """
-        previous = registry.get(key(loaded))
-        if previous is not None:
-            self._bag.add(
-                f"duplicate-{noun}",
-                f"{noun} '{key(loaded)}' is already declared",
-                loaded.location(),
-                notes=[("first declared here", previous.location())],
-            )
-            return
-        registry[key(loaded)] = loaded
+        declared.extend(wrap(path, index, entry) for index, entry in enumerate(listed))
 
     def _load_types(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a type description and register what it declares.
+        """Read a type description and declare what it holds.
 
-        A type is registered under its name, so the second file to declare ``Engine_t`` is
-        refused rather than quietly winning or losing: which of two layouts the generated c
-        would get is not something an include order should decide.
+        A type is declared under its name, and of two files declaring ``Engine_t`` the one whose
+        path sorts first keeps it, the other refused rather than quietly winning or losing:
+        which of two layouts the generated c gets is not something an include order should
+        decide.
         """
         self._load_vocabulary(
             path,
@@ -1088,18 +1703,18 @@ class _Loader:
             file_model=TypesFile,
             entries=lambda model: model.types,
             wrap=LoadedType,
-            key=lambda loaded: loaded.name,
-            registry=self._types_by_name,
+            declared=self._types,
             noun="type",
         )
 
     def _load_units(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a unit vocabulary and register what it declares.
+        """Read a unit vocabulary and declare what it holds.
 
-        A unit is registered under its spelling, so the second file to declare ``Nm`` is
-        refused rather than merged: two files declaring one unit is either a copy that will
-        drift or a disagreement about its description, and neither is worth keeping quiet. The
-        file is kept among :attr:`Workspace.units_files`, whatever it declares.
+        A unit is declared under its spelling, and a second declaration of ``Nm`` is refused
+        rather than merged: two files declaring one unit is either a copy that will drift or a
+        disagreement about its description, and neither is worth keeping quiet. Each entry is
+        kept among :attr:`Workspace.unit_entries`, the one refused too, since a rename rewrites
+        it, and the file among :attr:`Workspace.units_files`, whatever it declares.
         """
         self._units_files.append(path)
         self._load_vocabulary(
@@ -1108,26 +1723,17 @@ class _Loader:
             kind="units",
             file_model=UnitsFile,
             entries=lambda model: model.units,
-            wrap=self._unit_entry,
-            key=lambda loaded: loaded.unit,
-            registry=self._units_by_name,
+            wrap=LoadedUnit,
+            declared=self._unit_entries,
             noun="unit",
         )
 
-    def _unit_entry(self, path: Path, index: int, declared: UnitDeclaration) -> LoadedUnit:
-        """One entry of a units file, kept whether or not the registry takes it: the second
-        declaration of a spelling is refused there, and is still an entry a rename rewrites."""
-        entry = LoadedUnit(path, index, declared)
-        self._unit_entries.append(entry)
-        return entry
-
     def _load_sections(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a section description and register what it declares.
+        """Read a section description and declare what it holds.
 
-        A section is registered under its name; the second file to declare ``.calib`` is
-        refused rather than merged: two files declaring one section is either a copy that
-        will drift or a disagreement about its properties, and neither is worth keeping
-        quiet.
+        A section is declared under its name, and a second declaration of ``.calib`` is refused
+        rather than merged: two files declaring one section is either a copy that will drift or
+        a disagreement about its properties, and neither is worth keeping quiet.
         """
         self._load_vocabulary(
             path,
@@ -1136,17 +1742,16 @@ class _Loader:
             file_model=SectionsFile,
             entries=lambda model: model.sections,
             wrap=LoadedSection,
-            key=lambda loaded: loaded.section,
-            registry=self._sections_by_name,
+            declared=self._sections,
             noun="section",
         )
 
     def _load_rasters(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a raster description and register what it declares.
+        """Read a raster description and declare what it holds.
 
-        A raster is registered under its name; the second file to declare ``10ms`` is refused
-        rather than merged, because the two would carry different event numbers and the one
-        that won would depend on which file loaded first.
+        A raster is declared under its name, and a second declaration of ``10ms`` is refused
+        rather than merged, because the two would carry different event numbers; the one kept
+        is the one whose file's path sorts first, never the one that loaded first.
         """
         self._load_vocabulary(
             path,
@@ -1155,18 +1760,17 @@ class _Loader:
             file_model=RastersFile,
             entries=lambda model: model.rasters,
             wrap=LoadedRaster,
-            key=lambda loaded: loaded.raster,
-            registry=self._rasters_by_name,
+            declared=self._rasters,
             noun="raster",
         )
 
     def _load_constants(self, path: Path, data: dict[str, Any]) -> None:
-        """Read a constant vocabulary and register what it declares.
+        """Read a constant vocabulary and declare what it holds.
 
-        A constant is registered under its name; the second file to declare
-        ``PRESSURE_CELLS`` is refused rather than merged: two files declaring one constant
-        is either a copy that will drift or a disagreement about its value, and a size that
-        depends on which file loads first is exactly what the vocabulary exists to prevent.
+        A constant is declared under its name, and a second declaration of ``PRESSURE_CELLS``
+        is refused rather than merged: two files declaring one constant is either a copy that
+        will drift or a disagreement about its value, and a size that depends on which file
+        loads first is exactly what the vocabulary exists to prevent.
         """
         self._load_vocabulary(
             path,
@@ -1175,8 +1779,7 @@ class _Loader:
             file_model=ConstantsFile,
             entries=lambda model: model.constants,
             wrap=LoadedConstant,
-            key=lambda loaded: loaded.name,
-            registry=self._constants_by_name,
+            declared=self._constants,
             noun="constant",
         )
 
@@ -1184,7 +1787,6 @@ class _Loader:
         self,
         path: Path,
         data: dict[str, Any],
-        parents: tuple[str, ...],
         stack: tuple[Path, ...],
     ) -> LoadedProject | None:
         try:
@@ -1193,7 +1795,7 @@ class _Loader:
             self._report_validation_error(path, error, data)
             return None
 
-        loaded = LoadedProject(path=path, project=model.project, parents=parents)
+        loaded = LoadedProject(path=path, project=model.project)
         self._projects.append(loaded)
 
         for index, spelling in enumerate(model.project.plugins):
@@ -1205,7 +1807,8 @@ class _Loader:
                 model.project.point_counts, Location(path, "project.point_counts")
             )
 
-        child_parents = (*parents, loaded.name)
+        walked = _Walked(len(stack))
+        self._walked[path] = walked
         child_stack = (*stack, path)
         entries: Sequence[str] = model.project.includes
         if not stack and self._root_includes is not None:
@@ -1215,7 +1818,8 @@ class _Loader:
         for index, pattern in enumerate(entries):
             origin = Location(path, f"project.includes[{index}]")
             for included in self._expand(path, pattern, origin, {path}):
-                self._load_include(included, origin, child_parents, child_stack)
+                walked.named.append((included, origin))
+                self._load_include(included, origin, child_stack)
         return loaded
 
     def _locations(self) -> dict[str, Location]:
@@ -1372,7 +1976,17 @@ class _Loader:
         """The instance ``block`` validates into against the model of the plugin that owns it,
         or ``None`` where it does not - the reason reported. A block no loaded plugin owns, in a
         read that skipped a plugin, may be that plugin's: it is carried as written, and the skip
-        is what was reported (``plugin-skipped``)."""
+        is what was reported (``plugin-skipped``).
+
+        A block holding what no writer carries is refused for that first, whoever owns it
+        (:func:`_uncarried`), and nothing else is asked of it: neither who owns it, nor its
+        plugin's model, which would take ``1e400`` for infinity, and a whole number past 64 bits
+        as it is."""
+        uncarried = list(_uncarried(block))
+        for place, sentence in uncarried:
+            self._bag.add(*_schema_at(location.path, location.pointer, place, sentence))
+        if uncarried:
+            return None
         if plugin is None:
             if self._skipped:
                 return None
@@ -1421,7 +2035,6 @@ class _Loader:
         self,
         path: Path,
         origin: Location,
-        parents: tuple[str, ...],
         stack: tuple[Path, ...],
     ) -> None:
         if path in stack:
@@ -1432,13 +2045,16 @@ class _Loader:
             # Diamond shaped include graphs are fine, the file is simply used once. Kept ahead
             # of the depth cap below as the cheap half of the same rule: a file already read is
             # in the workspace whatever route reaches for it next, so it is never held back as
-            # too deep and _report_deep_includes has one crossing fewer to weigh.
+            # too deep and _report_deep_includes has one crossing fewer to weigh. A project
+            # this route meets at a shallower level than the walk followed it from is walked
+            # again from here, so that what it includes is too.
+            self._revisit(path, stack)
             return
         if len(stack) >= _MAX_INCLUDE_DEPTH:
             # Not reported here: this entry is not followed either way, but some other, shallower
             # entry may still read the file, and then nothing is left out and the finding would
             # be false. Recorded and answered by _report_deep_includes once the tree is read.
-            self._deep_includes.append((path, origin, len(stack) + 1))
+            self._deep_includes[path, origin] = len(stack) + 1
             return
         self._seen_paths.add(path)
 
@@ -1448,9 +2064,9 @@ class _Loader:
         self._check_extension(path)
         kind = self._detect_kind(path, data)
         if kind == "component":
-            self._load_component(path, data, parents)
+            self._load_component(path, data)
         elif kind == "project":
-            self._load_project(path, data, parents, stack)
+            self._load_project(path, data, stack)
         elif kind == "types":
             self._load_types(path, data)
         elif kind == "units":
@@ -1462,6 +2078,37 @@ class _Loader:
         elif kind == "constants":
             self._load_constants(path, data)
 
+    def _revisit(self, path: Path, stack: tuple[Path, ...]) -> None:
+        """Walk a project again where a route meets it at a shallower level than the walk
+        followed its entries from, so that they are followed from there: an entry the depth cap
+        held back is followed now, as any entry is the first time, and every other carries the
+        shallower level on to the project it names, walked again in turn where that is
+        shallower for it too.
+
+        The walk goes depth first, in the order the entries are written, so the first route it
+        meets a project by is the first written rather than the shallowest, and an entry that
+        crossed the cap on that route may be within the cap on another. Walked again from each
+        shallower route it is met by, a project has its entries followed from the shallowest
+        route there is in the end, whichever entry is written first: a file some route reaches
+        within the cap is read, and an entry left to :meth:`_report_deep_includes` crosses the
+        cap on every route.
+
+        Nothing is read a second time: not the project's file, its plugins or its settings, not
+        a file it includes, and no entry it followed before is followed again but to carry the
+        level on - so a cycle, an empty pattern or a file that cannot be read is reported once,
+        where the walk met it first.
+        """
+        walked = self._walked.get(path)
+        if walked is None or walked.depth <= len(stack):
+            return
+        walked.depth = len(stack)
+        child_stack = (*stack, path)
+        for included, origin in walked.named:
+            if self._deep_includes.pop((included, origin), None) is None:
+                self._revisit(included, child_stack)
+            else:
+                self._load_include(included, origin, child_stack)
+
     def _report_deep_includes(self) -> None:
         """Report the entries that crossed the depth cap on a file nothing else read.
 
@@ -1470,7 +2117,9 @@ class _Loader:
         within the cap on another - so reporting at the crossing makes the finding depend on
         which of two includes the author happened to write first, and says a file was left
         out while it sits in the workspace. A file in ``_seen_paths`` by the end was read,
-        wherever from, so its crossings are dropped.
+        wherever from, so its crossings are dropped. A project a route met at a shallower
+        level than the walk followed it from was walked again from there (:meth:`_revisit`),
+        so an entry still held back crosses the cap on every route that reaches it.
 
         One finding per crossing entry rather than per file left out: an entry is a line
         someone wrote and can shorten, and two over-deep routes onto the same file are two
@@ -1478,7 +2127,7 @@ class _Loader:
         at, and the one it picks is whichever route was walked first - which is the ordering
         this holding back is here to make invisible.
         """
-        for path, origin, depth in self._deep_includes:
+        for (path, origin), depth in self._deep_includes.items():
             if path in self._seen_paths:
                 continue
             self._bag.add(
@@ -1506,9 +2155,10 @@ def _read_text(path: Path, bag: DiagnosticBag, origin: Location | None) -> str |
 def _text_of(data: bytes, path: Path, bag: DiagnosticBag, origin: Location | None) -> str | None:
     """The text a file's bytes hold, or a finding saying why they hold none.
 
-    ``utf-8-sig`` rather than ``utf-8``: a byte order mark is what several Windows editors
-    and PowerShell redirection put in front of a file, and refusing those would be pedantry
-    about a file that is otherwise perfectly good json.
+    ``utf-8-sig`` rather than ``utf-8``: a byte order mark is what several Windows editors put
+    in front of a file, and refusing those would be pedantry about a file that is otherwise
+    perfectly good json. Windows PowerShell 5.1's redirection puts UTF-16's mark there and
+    writes UTF-16, which is no utf-8: it is refused, as any file that is not utf-8 is.
 
     Decoded by :class:`io.TextIOWrapper`, as reading the file as text decodes it, rather than by
     ``bytes.decode``: the wrapper reads a line ended by a carriage return, alone or before a line
@@ -1583,77 +2233,96 @@ def _report_validation_error(
     prefix: str = "",
     document: Any = None,
 ) -> None:
-    """One ``schema`` finding per place; ``prefix`` is the pointer of a nested document.
+    """One ``schema`` finding per place, in DDD's words (:func:`ddd.models.refusals.refusals`);
+    ``prefix`` is the pointer of a nested document.
 
-    ``document`` is the data that was validated, so that the pointer can tell a key of it
-    from the name of a union branch; without it the shape of each segment decides.
+    ``document`` is the data that was validated, so that the pointer can tell a key of it from the
+    name of a union branch; without it the shape of each segment decides.
     """
-    placed = [(_place(item["loc"], document), item) for item in error.errors(include_url=False)]
-    for place, item in _one_per_place(_meaningful(placed)):
-        message = item["msg"]
-        if item["type"] != "missing":
-            message = f"{message} (got: {_short(item.get('input'))})"
-        pointer = ".".join(part for part in (prefix, _pointer(place)) if part)
-        bag.add("schema", message, Location(path, pointer))
+    for place, sentence in refusals(error, document, _UNION_TAGS):
+        bag.add(*_schema_at(path, prefix, place, sentence))
 
 
-type _Placed = tuple[tuple[int | str, ...], Any]
-"""One validation error beside the place of the document it is about.
-
-The place is computed once, where the document that was validated is still at hand, and
-both filters below then work in it: what counts as one place, and what counts as a deeper
-finding, are the same question asked twice.
-"""
-
-
-def _one_per_place(items: list[_Placed]) -> list[_Placed]:
-    """One finding per place, however many ways the value failed to be what was wanted.
-
-    A union that is not discriminated fails once per branch, so a mistyped ``datatype`` arrives
-    as two errors about one key: it is not one of the eleven base datatypes, *and* it does not
-    look like a type name. Both are true and the reader needs neither of them twice.
-
-    The first is kept, because pydantic reports the branches in the order they are declared and
-    that order is chosen to put the likely reading first - for ``datatype``, "one of these
-    eleven" says far more than a regular expression does.
-    """
-    kept: dict[tuple[int | str, ...], Any] = {}
-    for place, item in items:
-        kept.setdefault(place, item)
-    return list(kept.items())
+def _schema_at(path: Path, prefix: str, place: Place, sentence: str) -> tuple[str, str, Location]:
+    """The ``schema`` finding saying ``sentence`` of ``place``, a place of the document at the
+    pointer ``prefix`` of the file ``path`` (:func:`_located`)."""
+    pointer, key = _located(place)
+    located = ".".join(part for part in (prefix, pointer) if part)
+    return "schema", f"{key}{sentence}", Location(path, located)
 
 
-def _meaningful(items: list[_Placed]) -> list[_Placed]:
-    """Drop the findings that are only consequences of another finding in the same run.
+def _uncarried(block: dict[str, Any]) -> Iterator[tuple[Place, str]]:
+    """Each place of the ``extensions`` block ``block`` no writer carries, and why: the block
+    itself where it nests deeper than DDD reads a value (:data:`_BLOCK_TOO_DEEP`), and otherwise
+    each number in it no writer carries (:func:`_not_carried`).
 
-    Two shapes of that, and one rule. A list whose single entry fails validation is dropped
-    by pydantic and then reported as too short as well, so one mistake arrives as two
-    errors: the useful one about the entry, and 'Tuple should have at least 1 item after
-    validation, not 0' about the list holding it. And a value nested inside lists fails
-    again at every level above it, because a list is not a number either: ``[[1, 2], [3,
-    null]]`` on a map said three times that something should be a valid integer, twice
-    about a list nobody had asked to be one, and the count told the reader to go looking for
-    two more problems that are not there. Reporting either invites that.
+    No model of DDD reads a block - its plugin's does, which may take what it likes, or none does
+    and the block is carried as written - so this walk is what holds every block to what the
+    dictionary, and a plugin's backend reading it, can write. ``ddd dump`` wrote a number python's
+    reader took for infinity as ``null``, and a whole number past 64 bits as its digits, which no
+    datatype holds; and its serializer gave up on a block nested past its own depth, 96 levels for
+    an object's on Windows. The check was clean each time. Held first to the depth of DDD's own an
+    ``init`` is held to, so that the walk after it goes no deeper."""
+    if nested_deeper_than(block, MAX_VALUE_DEPTH):
+        yield (), _BLOCK_TOO_DEEP
+        return
+    stack: list[tuple[Any, Place]] = [(block, ())]
+    while stack:
+        node, place = stack.pop()
+        if isinstance(node, dict):
+            stack.extend((value, (*place, key)) for key, value in node.items())
+        elif isinstance(node, list):
+            if not _carried_as_a_whole(node):
+                stack.extend((value, (*place, index)) for index, value in enumerate(node))
+        else:
+            refused = _not_carried(node)
+            if refused is not None:
+                yield place, refused
 
-    So a place that holds something - a list or an object, or a list pydantic emptied - is
-    dropped as soon as a finding sits strictly under it: whatever is wrong down there is
-    what is wrong here. A ``missing`` key is kept whatever its input holds, because the key
-    that is not there is the mistake itself and nothing can be reported under it.
-    """
-    places = {place for place, _ in items}
 
-    def explained_by_a_deeper_finding(place: tuple[int | str, ...]) -> bool:
-        # Strictly deeper: a list that is empty because it was written empty has no finding
-        # under it, and has to keep reporting itself.
-        return any(len(other) > len(place) and other[: len(place)] == place for other in places)
+def _not_carried(value: Any) -> str | None:
+    """Why no writer carries ``value``, a value of a block that holds no other, in the words the
+    models refuse it with where they read it: a number python's reader took for infinity
+    (:data:`~ddd.models.refusals.TOO_LARGE`), and a whole number past 64 bits
+    (:func:`~ddd.models.common.within_64_bits`), quoted as they quote it; ``None`` where every
+    writer carries it."""
+    if isinstance(value, float) and math.isinf(value):
+        return TOO_LARGE
+    try:
+        within_64_bits(value)
+    except ValueError as refused:
+        return quoted(str(refused), value)
+    return None
 
-    def is_only_a_consequence(place: tuple[int | str, ...], item: Any) -> bool:
-        if item["type"] == "missing":
-            return False
-        holds_something = item["type"] == "too_short" or isinstance(item.get("input"), list | dict)
-        return holds_something and explained_by_a_deeper_finding(place)
 
-    return [(place, item) for place, item in items if not is_only_a_consequence(place, item)]
+def _carried_as_a_whole(array: list[Any]) -> bool:
+    """Whether every element of ``array``, an array of a block, is one every writer carries as it
+    is, told without a look at each: an array of nothing but strings, truth values and ``null``,
+    or of numbers alone whose least and greatest a writer carries, every other lying between
+    them. An array of a million numbers costs a pass over its kinds, and one for each end."""
+    kinds = set(map(type, array))
+    if kinds <= _PLAIN:
+        return True
+    return kinds <= _NUMBERS and all(_not_carried(end) is None for end in (min(array), max(array)))
+
+
+_PLAIN = frozenset({str, bool, type(None)})
+"""The kinds of element of an array of a block that no writer refuses: text, the two truth values
+and ``null``."""
+
+_NUMBERS = frozenset({int, float, bool})
+"""The kinds of element of an array of a block that compare as numbers, a truth value among
+them."""
+
+_BLOCK_TOO_DEEP = (
+    f"an extensions block nests at most {MAX_VALUE_DEPTH} levels of arrays and objects, its own "
+    "among them; this one nests deeper"
+)
+"""What the loader says of an ``extensions`` block nested deeper than DDD reads a value
+(:data:`~ddd.models.common.MAX_VALUE_DEPTH`), at the block. That depth is DDD's own, and sits below
+the two that gave up on such a block: the dictionary's serializer, which writes an object's block 96
+levels deep on Windows, and pydantic's guard against recursion, which validates a plugin's model
+that holds itself 99 levels deep on Windows and 255 elsewhere."""
 
 
 def expand_include(
@@ -1676,7 +2345,9 @@ def expand_include(
     finding the units file a new unit goes into - reads an entry by the loader's own rule, and
     cannot come to another answer than the run that checks the project. A pattern pathlib
     refuses to expand raises what pathlib raised: ``OSError``, ``ValueError`` or
-    ``NotImplementedError``.
+    ``NotImplementedError``. A ``**`` is a whole path component and names directories, so an
+    entry ending in one names no file, and one that holds it among other characters is refused
+    with ``ValueError``, on every python.
     """
     raw = Path(pattern)
     candidate = raw if raw.is_absolute() else source.parent / raw
@@ -1694,7 +2365,15 @@ def expand_include(
     anchor = raw.anchor
     base = _pattern_anchor(source.parent, raw)
     relative = raw.relative_to(anchor) if anchor else raw
-    found = list(base.glob(relative.as_posix()))
+    # A `**` is a whole path component naming directories, whichever python reads it: pathlib
+    # answers a trailing one with directories alone up to 3.12 and with files too from 3.13, and
+    # refuses a partial one (`**.ddd.json`) before 3.13 where 3.13 reads it as `*`. Decided here,
+    # before pathlib is asked, so that one project is one project on every python.
+    if any("**" in part and part != "**" for part in relative.parts):
+        raise ValueError("a '**' is a whole path component, never a part of a name")
+    if relative.parts and relative.parts[-1] == "**":
+        return []
+    found = list(dict.fromkeys(base.glob(relative.as_posix())))
     # Sorted by the POSIX spelling rather than by the Path, which compares as the platform
     # compares a path: case insensitively on Windows and by code point on Linux, so one project
     # loaded 'alpha' before 'Zeta' here and the other way round there, and the definition file
@@ -1712,7 +2391,8 @@ def expand_include(
 
 def included_files(source: Path, entry: Any) -> list[Path]:
     """The files one ``includes`` entry names, or none for an entry the loader cannot expand -
-    one that is not a string, or a pattern pathlib refuses - which the run has reported already.
+    one that is not a string, or a pattern the loader or pathlib refuses - which the run has
+    reported already.
 
     Beside :func:`expand_include` and public for the same reason it is: whatever asks which files
     a project includes - the unit plans, the vocabulary a shared files tab adds to and the rows
@@ -1771,58 +2451,22 @@ def resolve_path(path: Path) -> Path:
         return Path(path)
 
 
-def _place(loc: tuple[int | str, ...], document: Any = None) -> tuple[int | str, ...]:
-    """The segments of a validation error's location that name a place in the document.
-
-    Walked against the document where one is given: a segment that is a key of the object
-    reached so far, or an index into the list reached so far, is part of the path however it
-    is spelled - ``my-plugin`` is a key, not a branch tag - and only a segment the document
-    does not have is judged by its shape.
-
-    The walk stays where it was on a segment the document does not have, rather than
-    following it into nothing: a tag is not a step down the document, and a definition is a
-    tagged union, so dropping the document on the first one left every key below it judged
-    by shape alone - a punctuated plugin name under ``extensions``, or one spelled like
-    another variant of that union, was taken for a tag of its own and the finding lost the
-    key it was about.
+def _located(place: Place, *, said_last: bool = False) -> tuple[str, str]:
+    """The pointer of a place, and the key it stops short of: a key the grammar of a pointer
+    cannot spell (:func:`ddd.pointers.segments`) - one holding a ``.`` or a bracket, or none at
+    all - is no step of a pointer, which would read ``a.b`` as two keys and ``c[1]`` as an index
+    into ``c``. Nor is one holding a lone surrogate, which no report, answer or file carries
+    (:func:`_lone_surrogate`). The finding is then at the object holding the key, and says which
+    key it means, by its escape - but where that is the place's last key and the finding's own
+    words name it already (``said_last``): a key spelled twice is named by its refusal.
     """
-    parts: list[int | str] = []
-    node = document
-    for item in loc:
-        present, child = _child(node, item)
-        if present:
-            node = child
-        else:
-            key = _mapping_key(node, item)
-            if key is not None:
-                # The file holds a mapping where the model holds a list, so everything below
-                # this belongs to the shape the model built and none of it to the document.
-                parts.append(key)
-                return tuple(parts)
-            if isinstance(item, str) and (item in _UNION_TAGS or _is_branch_tag(item)):
-                # pydantic reports the selected variant of a tagged union as a path segment,
-                # and the tried branch of a plain one the same way;
-                # 'definition.measurement.datatype' and 'datatype.str-enum[Datatype]' would
-                # both only confuse the reader. An index is never one of those, and asking
-                # here rather than inside the test is what keeps that from being a branch
-                # nothing can reach.
-                continue
-        parts.append(item)
-    return tuple(parts)
-
-
-def _mapping_key(node: Any, item: int | str) -> str | None:
-    """The key an index names, where the document holds a mapping and the model read a list.
-
-    ``enumerators`` accepts ``{"MODE_OFF": 0}`` and rewrites it into the list of objects the
-    model holds before pydantic ever sees it, so a mistake inside it arrives located in that
-    list - ``enumerators, 0, value`` - and the file has neither an ``[0]`` nor a ``value``.
-    A mapping keeps the order it was written in, so the i-th key is the entry the index means
-    and the file does have that.
-    """
-    if isinstance(node, dict) and isinstance(item, int) and item < len(node):
-        return str(list(node)[item])
-    return None
+    for position, segment in enumerate(place):
+        if isinstance(segment, str) and (
+            segments(segment) != [segment] or _lone_surrogate(segment) is not None
+        ):
+            named = said_last and position == len(place) - 1
+            return _pointer(place[:position]), "" if named else f"the key {written(segment)}: "
+    return _pointer(place), ""
 
 
 def _pointer(place: tuple[int | str, ...]) -> str:
@@ -1836,38 +2480,3 @@ def _pointer(place: tuple[int | str, ...]) -> str:
         else:
             parts.append(str(item))
     return "".join(parts)
-
-
-_BARE_TYPE_TAGS = frozenset({"bool", "int", "float", "str", "none", "bytes"})
-"""How pydantic names the branch of a union that is a plain python type.
-
-The branches of an ``init`` value are spelled ``bool``, ``int`` and ``float``, which look like
-keys and are not: no key of any file format is called that, while a finding located at
-``init.bool`` names a place the document does not have.
-"""
-
-
-def _child(node: Any, item: int | str) -> tuple[bool, Any]:
-    """The child ``item`` names in ``node`` - a key of an object or an index into a list -
-    and whether there is one; nothing is a child of a node that is neither."""
-    if isinstance(node, dict) and isinstance(item, str) and item in node:
-        return True, node[item]
-    if isinstance(node, list) and isinstance(item, int) and 0 <= item < len(node):
-        return True, node[item]
-    return False, None
-
-
-def _is_branch_tag(item: str) -> bool:
-    """Whether a path segment names a union branch rather than a key of the document.
-
-    pydantic spells most of those as ``str-enum[Datatype]`` or ``constrained-str``, neither of
-    which can be a key: a key is an identifier, and these are not. Recognised by shape rather
-    than by a list of names, so a new branch needs nothing added here - except a branch that
-    is a bare python type, which is spelled as one word and listed above.
-    """
-    return item in _BARE_TYPE_TAGS or not item.replace("_", "").replace("$", "").isalnum()
-
-
-def _short(value: Any, limit: int = 60) -> str:
-    text = repr(value)
-    return text if len(text) <= limit else text[: limit - 3] + "..."

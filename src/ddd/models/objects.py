@@ -19,6 +19,8 @@ from pydantic import (
 )
 
 from ddd.models.common import (
+    EXTENSION_KEYS_SCHEMA,
+    MAX_VALUE_DEPTH,
     SECTION_NAME_PATTERN,
     A2lFormat,
     Datatype,
@@ -31,6 +33,7 @@ from ddd.models.common import (
     TypeName,
     format_number,
     hash_excluding_mappings,
+    nested_deeper_than,
     within_64_bits,
 )
 from ddd.models.conversion import (
@@ -41,6 +44,7 @@ from ddd.models.conversion import (
     derived_range_is_finite,
     infinite_limits_message,
 )
+from ddd.models.refusals import refusals
 
 type InitScalar = (
     Annotated[int, Field(strict=True, ge=-(2**63), le=2**64 - 1)]
@@ -68,19 +72,37 @@ has a use for characters inside a list of numbers - so a string nested in a list
 here, by the contract, exactly as it was before strings existed.
 """
 
+
+def _within_depth(value: Any) -> Any:
+    """Refuse an ``init`` nested deeper than :data:`~ddd.models.common.MAX_VALUE_DEPTH`, before
+    the union it guards recurses into it: in DDD's sentence, at the ``init``, where pydantic's
+    guard against recursion stopped at a depth of its own and called the value a cyclic
+    reference."""
+    if nested_deeper_than(value, MAX_VALUE_DEPTH):
+        msg = (
+            f"an init is nested at most {MAX_VALUE_DEPTH} levels deep, one array for each "
+            f"dimension, and a shape states at most {MAX_DIMENSIONS} of them; this one is "
+            f"nested deeper"
+        )
+        raise ValueError(msg)
+    return value
+
+
 type InitValue = Annotated[
-    InitScalar | str | tuple[InitElement, ...], BeforeValidator(within_64_bits)
+    InitScalar | str | tuple[InitElement, ...],
+    BeforeValidator(within_64_bits),
+    BeforeValidator(_within_depth),
 ]
 """A scalar, or a (nested) sequence of scalars matching the shape of the object.
 
 The integer arm is bounded to what 64 bits can hold, the same bound every other integer a
 description states carries: no datatype DDD offers stores more, so a value past that is
 refused here rather than compared against a raw range it could never fit once the object's
-own datatype is known. Listed before ``bool`` so that an out of range whole number is
-reported against that bound rather than as "not a valid boolean": pydantic still tells a
-json ``true``/``false`` from a ``1``/``0`` by their own type regardless of this order, so
-moving the integer arm first changes only which of several failing branches a wildly wrong
-value is reported against.
+own datatype is known - by :func:`~ddd.models.common.within_64_bits`, before any arm is tried,
+so that it is told it does not fit 64 bits whatever the object's datatype. The order of the arms
+decides nothing a reader is told: each arm takes a value of its own kind alone, a json ``true``
+the boolean's and a ``1`` the integer's, and a value no arm takes is told what each arm takes
+(:func:`ddd.models.refusals.said`).
 
 The ``str`` arm is for a string object, whose init is its text; the analysis refuses it on
 any other object (``init-invalid``), because only there is the conversion known - a
@@ -117,21 +139,22 @@ of a definition that names one (:func:`definition_problem`) is handed this, by w
 project in front of it."""
 
 MAX_ELEMENTS: Final = 10_000_000
-"""How many elements one array holds.
+"""How many elements one array holds, a structure member's as well as a declaration's.
 
-The dictionary, the a2l and the generated code carry every element, so a shape is not a
-number DDD can hold at arm's length: the c backend broadcasts a scalar ``init`` into one
-literal per element, and every element of an array of structures is spread out into leaves of
-its own. An array of a billion is a run that writes no file and reports no finding for as
+A shape is not a number DDD can hold at arm's length, although an array of values is one
+record and one ``MATRIX_DIM`` however long it is: the c backend broadcasts a scalar ``init``
+into one literal per element, and every element of an array of structures is spread out into
+leaves of its own. An array of a billion is a run that writes no file and reports no finding for as
 long as anybody cares to wait, so the shape is refused where it is written instead. The limit
 sits well past any array a description means to state, and already past what a build would
 enjoy - ten million literals is a generated file no compiler is happy with - because a shape
 larger than this is a constant that resolved to the wrong number rather than storage anybody
-planned.
+planned. A member's shape is held to it over the member alone: a variable of its structure is
+weighed by its own shape, and in the leaves it contributes.
 """
 
 MAX_DIMENSIONS: Final = 64
-"""How many dimensions one shape states.
+"""How many dimensions one shape states, a structure member's as well as a declaration's.
 
 Nothing about the storage: sixty-four dimensions of one element each are one element, so
 :data:`MAX_ELEMENTS` never sees them. What the number bounds is the descent - the walks that
@@ -143,24 +166,50 @@ that it carries three.
 """
 
 
-def dimensions_problem(name: str, shape: WrittenShape) -> str | None:
+def dimensions_problem(named: str, shape: WrittenShape) -> str | None:
     """Why a shape states more dimensions than DDD carries, or ``None`` where it does not.
 
     Said of the shape as it is written - a name counts as one dimension, whatever it comes to -
-    so that it is the definition's to say, before anything is known of the project.
+    so that it is the definition's to say, before anything is known of the project. ``named`` is
+    how the sentence names the array: ``'V'`` for a declaration, ``member 'm' of structure 'T'``
+    for a structure member, whose shape is held to the same caps.
     """
     if len(shape) <= MAX_DIMENSIONS:
         return None
-    return f"'{name}' has {len(shape)} dimensions; DDD carries at most {MAX_DIMENSIONS}"
+    return f"{named} has {len(shape)} dimensions; DDD carries at most {MAX_DIMENSIONS}"
 
 
-def elements_problem(name: str, elements: int) -> str | None:
+def elements_problem(named: str, elements: int) -> str | None:
     """Why an array of that many elements is more than DDD carries, or ``None`` where it is
     not: one spelling for a shape the definition spells in numbers and one the analysis has
-    resolved."""
+    resolved, of a declaration or of a member, ``named`` as :func:`dimensions_problem` names
+    it."""
     if elements <= MAX_ELEMENTS:
         return None
-    return f"'{name}' has {elements} elements; DDD carries at most {MAX_ELEMENTS}"
+    return f"{named} has {elements} elements; DDD carries at most {MAX_ELEMENTS}"
+
+
+def written_elements_problem(named: str, shape: WrittenShape) -> str | None:
+    """Why the elements a shape is written to hold are more than DDD carries, each constant it
+    names counted as one, or ``None`` where they are not.
+
+    A constant that dimensions anything is a whole number of at least 1, so it can only multiply
+    what the numbers of a shape come to: a shape whose numbers alone pass the cap is past it
+    whatever the constant is, and is the definition's to refuse before the project says what the
+    constant is. A shape of numbers alone is said in :func:`elements_problem`'s sentence, and one
+    naming a constant in a sentence of the least it comes to, ``named`` as
+    :func:`dimensions_problem` names it.
+    """
+    numbers = [dimension for dimension in shape if isinstance(dimension, int)]
+    elements = math.prod(numbers)
+    if len(numbers) == len(shape):
+        return elements_problem(named, elements)
+    if elements <= MAX_ELEMENTS:
+        return None
+    return (
+        f"{named} has at least {elements} elements, each constant of its shape counted as one; "
+        f"DDD carries at most {MAX_ELEMENTS}"
+    )
 
 
 class ObjectKind(StrEnum):
@@ -562,7 +611,9 @@ class DataObject(_Frozen):
     component at a time; ``missing-id`` says where it has not.
     """
 
-    extensions: dict[PluginName, dict[str, Any]] = Field(default_factory=dict)
+    extensions: dict[PluginName, dict[str, Any]] = Field(
+        default_factory=dict, json_schema_extra=EXTENSION_KEYS_SCHEMA
+    )
     """Blocks owned by the project's plugins, keyed by plugin name.
 
     ``{"layout": {"key": 12, "version": 3}}``: what a plugin the project names needs to know
@@ -639,6 +690,8 @@ class DataObject(_Frozen):
     object, either a nested list matching the shape exactly, or a single scalar, which
     initialises every element with that value. A string object may state its init as text
     instead: printable ASCII, shorter than the dimension so that the terminating zero fits.
+    Nested at most 64 levels deep, one list per dimension of the most a shape states: a deeper
+    one is refused at the ``init``.
     """
 
     conversion: Conversion | None = None
@@ -873,7 +926,9 @@ class Axis(DataObject):
 
     A plain one: an instance of a declared structure is of kind ``measurement`` and is
     refused here as any other wrong kind is, because it reaches the a2l as one record per
-    value-holding member and none of its own."""
+    value-holding member and none of its own. And a scalar one: an array is refused the same
+    way, the input quantity naming a measurement whole and never one of its elements, and so
+    is a string, which holds text rather than a number."""
 
     @property
     def declared_shape(self) -> WrittenShape:
@@ -1076,9 +1131,11 @@ def definition_problem(
     offered or made: a key written against another - an enumeration beside a float, a string
     beside a unit - is a ``schema`` error, which no severity setting turns down and which stops
     the project being analysed at all. So is what the analysis files as ``schema`` from the
-    definition alone: a datatype and conversion whose derived limits run past the largest float,
-    and a shape of numbers past the caps (:func:`dimensions_problem`, :func:`elements_problem`)
-    - which the models take, because they derive no limit and count no element. And so is what
+    definition alone: a datatype and conversion whose derived limits run past the largest float
+    where the definition states none, and a shape past the caps by its numbers alone, each
+    constant it names counted as one (:func:`dimensions_problem`,
+    :func:`written_elements_problem`) - which the models take, because they derive no limit and
+    count no element. And so is what
     the type a declaration names asks of it, when that type is a string: exactly one dimension,
     no display format (:func:`string_type_problem`) - which no definition holds, the type being
     another entry. ``types`` is how it is told (:data:`TypeConversions`); a caller that does not
@@ -1086,8 +1143,8 @@ def definition_problem(
     counts a file with one of them as a file that did not load, and settles nothing further
     until it is mended. What these do not hold, because they need more of the project than the
     declaration and the type it names - a ``typename`` naming a type nobody declares, an axis
-    that is not there, a shape naming a constant, the leaves of a structure - is no answer of
-    theirs, and stays a finding the analysis reports.
+    that is not there, the number a constant a shape names comes to, the leaves of a structure -
+    is no answer of theirs, and stays a finding the analysis reports.
 
     A rule crossing keys raises one english sentence, which pydantic wraps as ``"Value error,
     <that sentence>"``: unwrapped here, rather than shown wrapped, since it is what a person can
@@ -1105,15 +1162,15 @@ def definition_problem(
 
 def first_refused(error: ValidationError) -> str:
     """The first thing a validation error refuses, in one sentence, as :func:`definition_problem`
-    says it: a rule crossing keys in the english sentence it raised, unwrapped from pydantic's
-    ``"Value error, ..."``, and a key of the wrong shape as pydantic says it.
+    says it: in the words ``ddd check`` files it in (:func:`ddd.models.refusals.refusals`) - a rule
+    crossing keys in the english sentence it raised, and a key of the wrong shape in DDD's words
+    rather than pydantic's - less the value it was, which the question has just been handed.
 
     One reading for every question an edit asks the models of what it would leave - a definition,
     and a type's entry (:func:`ddd.models.types.type_problem`) - so that the two cannot come to say
     one refusal in two ways."""
-    first = error.errors(include_url=False)[0]
-    cause = first.get("ctx", {}).get("error")
-    return str(cause) if isinstance(cause, Exception) else first["msg"]
+    _, sentence = refusals(error, quoting=False)[0]
+    return sentence
 
 
 def string_type_problem(
@@ -1149,20 +1206,22 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     definition and the type it names, or ``None``.
 
     In the order the analysis files them: the limits of a declaration that states its own
-    datatype and conversion, or what the type a declaration names asks of it when that type is
-    a string - either resolves the declaration, and one that is refused is dropped and its shape
-    never weighed - and then the dimensions its shape states and, where it states every one as a
-    number, the elements they come to.
+    datatype and conversion and no limits, or what the type a declaration names asks of it when
+    that type is a string - either resolves the declaration, and one that is refused is dropped
+    and its shape never weighed - and then the dimensions its shape states and the elements its
+    numbers come to, each constant counted as one, which a constant of any value can only
+    multiply.
 
     What the analysis weighs with more of the project beside it is left out, because neither the
-    definition nor its type holds it: a shape naming a constant, the leaves of a structure, the
-    elements a map's two axes come to. ``ddd check`` reports those, and nothing that writes a
+    definition nor its type holds it: the number a constant comes to, the leaves of a structure,
+    the elements a map's two axes come to. ``ddd check`` reports those, and nothing that writes a
     definition can say them first.
     """
     datatype, conversion = definition.datatype, definition.conversion
     if (
         datatype is not None
         and conversion is not None
+        and definition.limits is None
         and not derived_range_is_finite(conversion, datatype.raw_min, datatype.raw_max)
     ):
         return infinite_limits_message(datatype)
@@ -1174,11 +1233,8 @@ def _refused_by_the_analysis(definition: DataObject, types: TypeConversions | No
     shape = definition.declared_shape
     if shape is None:
         return None
-    problem = dimensions_problem(definition.name, shape)
-    numbers = [dimension for dimension in shape if isinstance(dimension, int)]
-    if problem is None and len(numbers) == len(shape):
-        problem = elements_problem(definition.name, math.prod(numbers))
-    return problem
+    named = f"'{definition.name}'"
+    return dimensions_problem(named, shape) or written_elements_problem(named, shape)
 
 
 def discriminator_tags(*unions: Any) -> frozenset[str]:

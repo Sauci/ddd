@@ -31,6 +31,10 @@ implementation:
    ddd dump examples/demo/demo.ddd.json > dictionary.json
    ddd schema dictionary > dictionary.schema.json
 
+The redirection is the bash spelling. In Windows PowerShell 5.1 a ``>`` re-encodes what it
+writes as UTF-16 with a byte order mark, which no description file may be: ``ddd compare``
+refuses the file, naming it, and a script writes it with ``-o`` instead, as described below.
+
 .. code-block:: text
 
    $ ddd dump examples/demo/demo.ddd.json
@@ -56,13 +60,14 @@ implementation:
 to standard error and the redirection above works whether or not the project has any. A
 script writes the file with ``-o dictionary.json`` instead: the same text, as the same bytes
 on every platform, and a file whose content would not change is left untouched, so that what
-reads it does not run again for nothing - a redirection leaves the bytes to the shell, and
-empties the file before the tool has even started. A run that generates anyway writes it
-beside the artefacts with ``ddd generate --dictionary``, in the same write as them, which is
-what the :doc:`cmake integration <build_integration>` does. The
-same file is what :doc:`comparing two deliveries <comparing_deliveries>` needs: archive the
-dictionary of a delivery next to its binary, and a later ``ddd compare`` can answer whether
-the next delivery may replace it, long after the sources of the first one have moved on.
+reads it does not run again for nothing - a redirection leaves the bytes to the shell, which
+is UTF-16 in Windows PowerShell 5.1, and empties the file before the tool has even started.
+A run that generates anyway writes it beside the artefacts with
+``ddd generate --dictionary``, in the same write as them, which is what the
+:doc:`cmake integration <build_integration>` does. The same file is what
+:doc:`comparing two deliveries <comparing_deliveries>` needs: archive the dictionary of a
+delivery next to its binary, and a later ``ddd compare`` can answer whether the next
+delivery may replace it, long after the sources of the first one have moved on.
 
 What is already resolved
 ------------------------
@@ -219,8 +224,9 @@ governs:
 Two :doc:`consistency checks <consistency_checks>` come with the setting:
 ``point-counts-unrepresentable`` refuses a table whose datatype cannot hold one of its
 counts, and ``point-counts-mismatch`` warns when a curve or a map resolves to one convention
-and one of its axes to the other. From format 9 on, every resolved object carries the
-``point_counts`` it was given, ``"none"`` for every kind but a curve, a map or an axis.
+and one of its axes to the other, where the run holds a producer of both. From format 9 on,
+every resolved object carries the ``point_counts`` it was given, ``"none"`` for every kind but
+a curve, a map or an axis.
 
 The format field
 ----------------
@@ -273,7 +279,11 @@ dictionary written by ``ddd dump`` and read back is the same dictionary, and a b
 the reloaded document produces byte identical output. Both properties are asserted by the
 test suite (``tests/test_backends.py``), because they are the whole point of publishing the
 contract - a third party generating from a dumped dictionary has to get what DDD would have
-got.
+got. They hold of a plugin's ``extensions`` blocks too: no number in the dictionary is
+infinite, which the dump would have written as ``null``, and none is a whole number past 64
+bits, since ``ddd check`` refuses either where it is written. A whole number is written as its
+digits, so a consumer keeps one of 64 bits whole, as DDD does, rather than reading it as a
+double.
 
 One field asks something of its reader: ``init`` is carried as the declaration wrote it, so a
 list is nested one level per dimension and a scalar written for an array is still a scalar -

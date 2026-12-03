@@ -13,10 +13,13 @@ Every contract is described exactly once, as a pydantic model in the ``ddd.model
 and that one description is shared by every producer and every consumer of the data. The
 loader validates a file against it, the checks read the objects it produced, ``ddd schema``
 exports its json schema, and the reference at the bottom of this page is generated from it.
-Two parts of DDD can therefore never disagree about a file format, and the schema an editor
-validates a description file against while it is being typed is not a second, hand
-maintained copy of the rules: it is derived from the rules themselves, so a field that
-changes cannot leave its documentation or its schema behind.
+The loader and the other parts of DDD therefore share one description of a file format, and
+the schema an editor validates a description file against while it is being typed is not a
+second, hand maintained copy of the rules: it is derived from the rules themselves, so a
+field that changes cannot leave its documentation or its schema behind. Derived is not the
+same as equal: a schema can state a type, a pattern and a range, not every rule the models
+hold, so it accepts a few files the loader refuses, and the loader reads a few values the
+schema refuses (:doc:`file_formats/index` says which). ``ddd check`` decides.
 
 .. uml::
 
@@ -25,6 +28,11 @@ changes cannot leave its documentation or its schema behind.
    package "ddd.models" {
        rectangle "ProjectFile\n(*.ddd.json)" as project_model
        rectangle "ComponentFile\n(*.ddd.json)" as component_model
+       rectangle "TypesFile\n(*.ddd.json)" as types_model
+       rectangle "UnitsFile\n(*.ddd.json)" as units_model
+       rectangle "SectionsFile\n(*.ddd.json)" as sections_model
+       rectangle "ConstantsFile\n(*.ddd.json)" as constants_model
+       rectangle "RastersFile\n(*.ddd.json)" as rasters_model
    }
 
    package "ddd.ir" {
@@ -39,6 +47,11 @@ changes cannot leave its documentation or its schema behind.
 
    project_model --> loader
    component_model --> loader
+   types_model --> loader
+   units_model --> loader
+   sections_model --> loader
+   constants_model --> loader
+   rasters_model --> loader
    loader --> analysis
    analysis --> dictionary_model
    dictionary_model --> c_backend
@@ -78,8 +91,8 @@ offending value, and carries on reading whatever else it can:
 .. code-block:: text
 
    $ ddd check misnamed.ddd.json  # a component whose first two objects are misnamed
-   misnamed.ddd.json#component.interface[0].definition.name: error[schema]: String should match pattern '^[A-Za-z_][A-Za-z0-9_]*$' (got: '2Value')
-   misnamed.ddd.json#component.interface[1].definition.name: error[schema]: String should have at most 128 characters (got: 'ValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...)
+   misnamed.ddd.json#component.interface[0].definition.name: error[schema]: String should match pattern '^[A-Za-z_][A-Za-z0-9_]*$' (got: "2Value")
+   misnamed.ddd.json#component.interface[1].definition.name: error[schema]: String should have at most 128 characters (got: "ValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...)
    2 errors
 
 Both problems are in one file and both are reported by one run, because an author who has to
@@ -118,30 +131,40 @@ put into the a2l is of no use in a project that generates one.
 
 Constraining a value rather than passing it through also keeps one description file from
 being able to damage somebody else's build. The a2l ``FORMAT`` string is checked against
-``^%\d*\.\d+$`` for exactly that reason: it is written into a quoted a2l literal, and a
+``^%[0-9]*\.[0-9]+$`` for exactly that reason: it is written into a quoted a2l literal, and a
 quote or a backslash in it would unbalance the string so that no calibration tool would
 parse the file at all - a whole delivery lost to one typo in one description. For the same
 reason a preprocessor ``condition`` may not contain a line break, ``/*``, ``*/``, ``//`` or
 ``#``: it is emitted verbatim into ``#if`` and into the trailing ``#endif`` comment of every
 generated file, and a comment marker there would close that trailer early and leave whatever
-follows it as live code.
+follows it as live code. Nor may it end in ``\``, or in ``??/``, which a compiler reading
+trigraphs takes for one: either splices the line after the ``#if`` into the condition. It has
+to be an expression a preprocessor takes, too, so that a mistake in it is reported where it is
+written rather than by a compiler, in a generated header.
 
 Numbers must be finite
 ----------------------
 
-Every number DDD reads - a limit, an initial value, a conversion factor or offset - is
-refused if it is infinite or NaN. Neither survives the trip to an output, since there is no c
-literal and no a2l number for either, and NaN is actively dangerous on the way there: every
-comparison against it is false, so a NaN limit passes every range check in silence instead
-of failing one. Python's json reader accepts ``NaN``, ``Infinity`` and ``-Infinity`` even
-though json itself does not, so the loader refuses them explicitly, before pydantic ever
-sees the document:
+Every number DDD reads - a limit, an initial value, a conversion factor or offset, a number
+in a plugin's ``extensions`` block - is refused if it is infinite or NaN. Neither survives
+the trip to an output, since there is no c literal and no a2l number for either, and NaN is
+actively dangerous on the way there: every comparison against it is false, so a NaN limit
+passes every range check in silence instead of failing one. Python's json reader accepts
+``NaN``, ``Infinity`` and ``-Infinity`` even though json itself does not, so the loader refuses
+them explicitly, where they are written, before pydantic ever sees the document:
 
 .. code-block:: text
 
-   $ ddd check infinity.ddd.json  # a file whose json holds Infinity
-   infinity.ddd.json: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
+   $ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
+   infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
    1 error
+
+A literal such as ``1e400``, whose exponent puts it past every double, is json, and python's
+reader takes it for infinity: it is refused where it is written all the same, as ``schema``. No
+model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
+before the plugin's model does, which would take infinity as a ``float`` and leave the
+dictionary to write it as ``null``. A whole number in a block is held to 64 bits as well, as
+every integer a description states is.
 
 Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and
 only then as a float, because the range of a 64 bit datatype does not survive a float, and a
@@ -201,10 +224,11 @@ an alias, the alias is the key that belongs in the json file - ``$schema``, not
 .. Models whose pattern docutils would read as a reference switch the rendered constraint
    list off. The constraint would be written into the page as
    ``pattern = ^[A-Za-z_][A-Za-z0-9_]*$``, which docutils reads as two references to targets
-   that do not exist ('A-Za-z_' is a valid reference name followed by an underscore), and the
-   documentation is built with warnings as errors. A linker section name does the same
-   through its own character class; a pattern with no such token - a raster name's ``^\S+$``
-   - renders as it is. The same information is in the json schema shown below each model.
+   that do not exist ('A-Za-z_' is a valid reference name followed by an underscore), and
+   the documentation is built with warnings as errors. A linker section name does the same
+   through its own character class; a pattern with no such token - a raster name's
+   ``^[\x21-\x7e]+$`` - renders as it is. The same information is in the json schema shown
+   below each model.
 
 Project description
 ~~~~~~~~~~~~~~~~~~~

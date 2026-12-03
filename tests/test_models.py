@@ -2,20 +2,37 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import shutil
+import subprocess
 import sys
+from collections import OrderedDict
 from fractions import Fraction
-from math import ulp
+from math import inf, ulp
 from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
+from pydantic_core import PydanticCustomError
 
-from conftest import checks, component, declare, messages, project, run_analysis
+from conftest import (
+    EXAMPLES,
+    checks,
+    compiled,
+    component,
+    declare,
+    messages,
+    project,
+    run_analysis,
+)
+from ddd.gui.depth import MAX_DEPTH as GUI_MAX_DEPTH
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
+    MAX_DIMENSIONS,
     ComponentFile,
-    ConversionRule,
     DataObject,
     Datatype,
     EnumConversion,
@@ -32,7 +49,13 @@ from ddd.models import (
     round_physical,
     type_problem,
 )
-from ddd.models.conversion import TAIL_ULPS, is_above, is_below
+from ddd.models import component as component_module
+from ddd.models import conversion as conversion_module
+from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than
+from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
+from ddd.models.objects import InitElement, InitValue
+from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
+from ddd.models.reserved import C11_HEADER_NAMES, C11_LIBRARY_NAMES, reserved_by_c
 
 FLT_MAX = 3.4028234663852886e38
 
@@ -100,14 +123,186 @@ class TestIdentifiers:
     def test_the_c23_width_macros_are_reserved(self, name: str) -> None:
         assert is_reserved_identifier(name)
 
-    @pytest.mark.parametrize("name", ["ValueE", "_speed", "x1", "a_b"])
+    @pytest.mark.parametrize("name", ["ValueE", "x1", "a_b", "Speed_raw"])
     def test_allowed(self, name: str) -> None:
         assert not is_reserved_identifier(name)
+        assert not is_reserved_identifier(name, file_scope=False)
 
     @pytest.mark.parametrize("name", ["1abc", "with space", "", "a-b"])
     def test_rejected_by_the_contract(self, name: str) -> None:
         with pytest.raises(ValidationError):
             definition(name=name)
+
+
+class TestWhoKeepsANameFromAProject:
+    """1:M3 and 7:M10: C11 7.1.3 reserves a name by where it is written, and DDD keeps a double
+    underscore further in for the names it generates, as a rule of its own rather than of c."""
+
+    @pytest.mark.parametrize("name", ["_speed", "_x", "_"])
+    def test_a_leading_underscore_is_reserved_at_file_scope_alone(self, name: str) -> None:
+        assert reserved_by_c(name, file_scope=True)
+        assert is_reserved_identifier(name)
+        assert not is_reserved_identifier(name, file_scope=False)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["time", "log", "clock", "exp", "signal", "printf", "setjmp", "va_end",
+         "math_errhandling", "atomic_load", "wcstoumax"],
+    )  # fmt: skip
+    def test_a_name_of_the_c_library_is_reserved_at_file_scope_alone(self, name: str) -> None:
+        assert reserved_by_c(name, file_scope=True)
+        assert not is_reserved_identifier(name, file_scope=False)
+
+    def test_errno_is_reserved_wherever_it_is_written(self) -> None:
+        """A macro in glibc and in MinGW alike, which MinGW's own includes of the generated header
+        define: a member named ``errno`` stops the generated header itself."""
+        assert reserved_by_c("errno", file_scope=True)
+        assert reserved_by_c("errno", file_scope=False)
+
+    @pytest.mark.parametrize("name", ["__speed", "_Speed", "__", "_X1"])
+    def test_two_leading_underscores_or_one_and_a_capital_are_reserved_everywhere(
+        self, name: str
+    ) -> None:
+        assert reserved_by_c(name, file_scope=True)
+        assert reserved_by_c(name, file_scope=False)
+
+    @pytest.mark.parametrize("name", ["Speed__raw", "a__b", "x__"])
+    def test_a_double_underscore_further_in_is_ddds_own(self, name: str) -> None:
+        assert not reserved_by_c(name, file_scope=True)
+        assert not reserved_by_c(name, file_scope=False)
+        assert is_reserved_identifier(name)
+        assert is_reserved_identifier(name, file_scope=False)
+
+    @pytest.mark.parametrize("name", ["int", "uint16_t", "size_t", "UINT16_MAX", "NULL"])
+    def test_a_keyword_and_what_stdint_h_brings_in_are_reserved_everywhere(self, name: str) -> None:
+        assert reserved_by_c(name, file_scope=False)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["total", "strength", "string", "memory", "isotope", "tomato", "cerf", "memcpy_s", "gets"],
+    )
+    def test_neither_the_future_directions_nor_annex_k_nor_c99s_gets_is_refused(
+        self, name: str
+    ) -> None:
+        """The library's future directions reserve prefixes that would take ordinary words, Annex K
+        reserves its names only for a program using one of them, and ``gets`` left the library in
+        C11."""
+        assert not is_reserved_identifier(name)
+
+    def test_the_table_cannot_be_changed_under_the_judge(self) -> None:
+        """The judge reads a set made once of the table: a table that could still be written to
+        would publish names the judge no longer refuses, or the other way round."""
+        table: Any = C11_LIBRARY_NAMES
+        with pytest.raises(TypeError):
+            table["time"] = frozenset()
+        assert all(isinstance(names, frozenset) for names in C11_LIBRARY_NAMES.values())
+
+    def test_the_names_of_the_library_are_those_of_c11s_clause_7_header_by_header(self) -> None:
+        """Spelled out header by header, as Annex B lists the functions with external linkage, with
+        ``errno`` and the names an implementation may make a macro instead: a name misspelt or
+        left out of the table is one a project may take, which the comparison of spellings turns
+        red where a count alone would not."""
+        spelled = {
+            "complex": (
+                "cacos cacosf cacosl casin casinf casinl catan catanf catanl ccos ccosf ccosl "
+                "csin csinf csinl ctan ctanf ctanl cacosh cacoshf cacoshl casinh casinhf "
+                "casinhl catanh catanhf catanhl ccosh ccoshf ccoshl csinh csinhf csinhl ctanh "
+                "ctanhf ctanhl cexp cexpf cexpl clog clogf clogl cabs cabsf cabsl cpow cpowf "
+                "cpowl csqrt csqrtf csqrtl carg cargf cargl cimag cimagf cimagl conj conjf "
+                "conjl cproj cprojf cprojl creal crealf creall"
+            ),
+            "ctype": (
+                "isalnum isalpha isblank iscntrl isdigit isgraph islower isprint ispunct "
+                "isspace isupper isxdigit tolower toupper"
+            ),
+            "errno": "errno",
+            "fenv": (
+                "feclearexcept fegetexceptflag feraiseexcept fesetexceptflag fetestexcept "
+                "fegetround fesetround fegetenv feholdexcept fesetenv feupdateenv"
+            ),
+            "inttypes": "imaxabs imaxdiv strtoimax strtoumax wcstoimax wcstoumax",
+            "locale": "setlocale localeconv",
+            "math": (
+                "acos acosf acosl asin asinf asinl atan atanf atanl atan2 atan2f atan2l cos "
+                "cosf cosl sin sinf sinl tan tanf tanl acosh acoshf acoshl asinh asinhf asinhl "
+                "atanh atanhf atanhl cosh coshf coshl sinh sinhf sinhl tanh tanhf tanhl exp "
+                "expf expl exp2 exp2f exp2l expm1 expm1f expm1l frexp frexpf frexpl ilogb "
+                "ilogbf ilogbl ldexp ldexpf ldexpl log logf logl log10 log10f log10l log1p "
+                "log1pf log1pl log2 log2f log2l logb logbf logbl modf modff modfl scalbn "
+                "scalbnf scalbnl scalbln scalblnf scalblnl cbrt cbrtf cbrtl fabs fabsf fabsl "
+                "hypot hypotf hypotl pow powf powl sqrt sqrtf sqrtl erf erff erfl erfc erfcf "
+                "erfcl lgamma lgammaf lgammal tgamma tgammaf tgammal ceil ceilf ceill floor "
+                "floorf floorl nearbyint nearbyintf nearbyintl rint rintf rintl lrint lrintf "
+                "lrintl llrint llrintf llrintl round roundf roundl lround lroundf lroundl "
+                "llround llroundf llroundl trunc truncf truncl fmod fmodf fmodl remainder "
+                "remainderf remainderl remquo remquof remquol copysign copysignf copysignl nan "
+                "nanf nanl nextafter nextafterf nextafterl nexttoward nexttowardf nexttowardl "
+                "fdim fdimf fdiml fmax fmaxf fmaxl fmin fminf fminl fma fmaf fmal "
+                "math_errhandling"
+            ),
+            "setjmp": "setjmp longjmp",
+            "signal": "signal raise",
+            "stdarg": "va_copy va_end",
+            "stdatomic": (
+                "atomic_init atomic_thread_fence atomic_signal_fence atomic_is_lock_free "
+                "atomic_store atomic_store_explicit atomic_load atomic_load_explicit "
+                "atomic_exchange atomic_exchange_explicit atomic_compare_exchange_strong "
+                "atomic_compare_exchange_strong_explicit atomic_compare_exchange_weak "
+                "atomic_compare_exchange_weak_explicit atomic_fetch_add "
+                "atomic_fetch_add_explicit atomic_fetch_sub atomic_fetch_sub_explicit "
+                "atomic_fetch_or atomic_fetch_or_explicit atomic_fetch_xor "
+                "atomic_fetch_xor_explicit atomic_fetch_and atomic_fetch_and_explicit "
+                "atomic_flag_test_and_set atomic_flag_test_and_set_explicit atomic_flag_clear "
+                "atomic_flag_clear_explicit"
+            ),
+            "stdio": (
+                "remove rename tmpfile tmpnam fclose fflush fopen freopen setbuf setvbuf "
+                "fprintf fscanf printf scanf snprintf sprintf sscanf vfprintf vfscanf vprintf "
+                "vscanf vsnprintf vsprintf vsscanf fgetc fgets fputc fputs getc getchar putc "
+                "putchar puts ungetc fread fwrite fgetpos fseek fsetpos ftell rewind clearerr "
+                "feof ferror perror"
+            ),
+            "stdlib": (
+                "atof atoi atol atoll strtod strtof strtold strtol strtoll strtoul strtoull "
+                "rand srand aligned_alloc calloc free malloc realloc abort atexit at_quick_exit "
+                "exit _Exit getenv quick_exit system bsearch qsort abs labs llabs div ldiv "
+                "lldiv mblen mbtowc wctomb mbstowcs wcstombs"
+            ),
+            "string": (
+                "memcpy memmove strcpy strncpy strcat strncat memcmp strcmp strcoll strncmp "
+                "strxfrm memchr strchr strcspn strpbrk strrchr strspn strstr strtok memset "
+                "strerror strlen"
+            ),
+            "threads": (
+                "call_once cnd_broadcast cnd_destroy cnd_init cnd_signal cnd_timedwait cnd_wait "
+                "mtx_destroy mtx_init mtx_lock mtx_timedlock mtx_trylock mtx_unlock thrd_create "
+                "thrd_current thrd_detach thrd_equal thrd_exit thrd_join thrd_sleep thrd_yield "
+                "tss_create tss_delete tss_get tss_set"
+            ),
+            "time": (
+                "clock difftime mktime time timespec_get asctime ctime gmtime localtime strftime"
+            ),
+            "uchar": "mbrtoc16 c16rtomb mbrtoc32 c32rtomb",
+            "wchar": (
+                "fwprintf fwscanf swprintf swscanf vfwprintf vfwscanf vswprintf vswscanf "
+                "vwprintf vwscanf wprintf wscanf fgetwc fgetws fputwc fputws fwide getwc "
+                "getwchar putwc putwchar ungetwc wcstod wcstof wcstold wcstol wcstoll wcstoul "
+                "wcstoull wcscpy wcsncpy wmemcpy wmemmove wcscat wcsncat wcscmp wcscoll wcsncmp "
+                "wcsxfrm wmemcmp wcschr wcscspn wcspbrk wcsrchr wcsspn wcsstr wcstok wmemchr "
+                "wcslen wmemset wcsftime btowc wctob mbsinit mbrlen mbrtowc wcrtomb mbsrtowcs "
+                "wcsrtombs"
+            ),
+            "wctype": (
+                "iswalnum iswalpha iswblank iswcntrl iswdigit iswgraph iswlower iswprint "
+                "iswpunct iswspace iswupper iswxdigit iswctype wctype towlower towupper "
+                "towctrans wctrans"
+            ),
+        }
+        assert set(C11_LIBRARY_NAMES) == set(spelled)
+        for header, names in spelled.items():
+            assert C11_LIBRARY_NAMES[header] == frozenset(names.split()), header
+        assert set(C11_LIBRARY_NAMES) <= C11_HEADER_NAMES
+        assert sum(len(names) for names in C11_LIBRARY_NAMES.values()) == 528
 
 
 class TestConversions:
@@ -163,7 +358,6 @@ class TestConversions:
     def test_physical_conversion(self) -> None:
         conversion = LinearConversion(factor=0.25, offset=-40.0)
         assert conversion.to_physical(4) == -39.0
-        assert conversion.to_raw(-39.0) == 4
 
     def test_a_string_conversion_is_spelled_with_its_kind(self) -> None:
         """A string has no key of its own to be inferred from, so ``{}`` stays the identity."""
@@ -171,7 +365,6 @@ class TestConversions:
 
         parsed = definition(conversion={"kind": "string"}, dimensions=[8])
         assert isinstance(parsed.conversion, StringConversion)
-        assert isinstance(parsed.conversion, ConversionRule)
         assert parsed.conversion.describe() == "string"
         assert isinstance(definition(conversion={}).conversion, IdentityConversion)
 
@@ -185,7 +378,6 @@ class TestConversions:
 
         conversion = StringConversion(kind="string")
         assert conversion.to_physical(86) == 86
-        assert conversion.to_raw(86) == 86
         assert conversion_identity(conversion) == {"kind": "string"}
         assert physical_range(conversion, 0, 255) == (0, 255)
         assert raw_reading(conversion, 86) is None
@@ -291,6 +483,60 @@ class TestLimits:
             assert not is_above(old, high)
             assert not is_below(old, high)
 
+    def test_the_tolerance_is_one_part_in_1e11(self) -> None:
+        """7:M8. One unit in the twelfth significant digit of a number starting with 1, and never
+        less than a unit of any other: 9e-6 under 1e6 is the same number, 1.1e-5 under it is not,
+        where 1e-9 took up to 1e-3 for the arithmetic. At the top of a ``uint64`` it spans 1.8e8
+        counts, which is why ``limits-out-of-range`` holds a limit to an integer's raw end
+        exactly."""
+        assert not is_below(1e6 - 0.9e-5, 1e6)
+        assert is_below(1e6 - 1.1e-5, 1e6)
+        top = 18446744073709551615
+        assert not is_below(top - 10**8, top)
+        assert is_below(top - 2 * 10**8, top)
+
+    @pytest.mark.parametrize(
+        ("conversion", "value", "spanned"),
+        [
+            pytest.param(LinearConversion(factor=1e-3, offset=1e7), 0.0, False, id="offset-1e10"),
+            pytest.param(LinearConversion(factor=1e-3, offset=1e9), 0.0, True, id="offset-1e12"),
+            pytest.param(LinearConversion(factor=1.0), 5e10, False, id="count-5e10"),
+            pytest.param(LinearConversion(factor=1.0), 2e11, True, id="count-2e11"),
+            pytest.param(
+                LinearConversion(factor=1e-3, offset=9.5e7),
+                4294967295 * 1e-3 + 9.5e7,
+                False,
+                id="value-9.9e10",
+            ),
+            pytest.param(
+                LinearConversion(factor=1e-3, offset=9.8e7),
+                4294967295 * 1e-3 + 9.8e7,
+                True,
+                id="value-1.02e11",
+            ),
+        ],
+    )
+    def test_the_largest_term_spans_a_whole_step_only_past_1e11_of_them(
+        self, conversion: LinearConversion, value: float, spanned: bool
+    ) -> None:
+        """A step under a value is a narrowing while the count, the value and the offset, each in
+        steps of the factor, stay under 1e11 in magnitude, and the tolerance spans it past that: a
+        ``uint32``'s top count with a factor of 1e-3 and an offset of 9.8e7 keeps the count (4.3e9
+        steps) and the offset (9.8e10) under it, and the value (1.02e11) past it."""
+        step = conversion.factor
+        scale = conversion_module.largest_term(conversion, value)
+        assert is_below(value - step, value, scale=scale) is not spanned
+
+    def test_the_largest_term_is_what_the_sum_was_computed_of(self) -> None:
+        """The count times the factor - the value less the offset - or the offset, of a linear
+        conversion; the value itself of any other."""
+        terms = conversion_module.largest_term
+        top = 127 * 0.7 - 88.9
+        assert top == -1.4210854715202004e-14
+        assert terms(LinearConversion(factor=0.7, offset=-88.9), top) == 88.9
+        assert terms(LinearConversion(factor=2.0, offset=1.0), 7.0) == 6.0
+        assert terms(IdentityConversion(), -3.5) == 3.5
+
     def test_negative_factor_swaps_the_limits(self) -> None:
         limits = definition(conversion={"factor": -1.0}).physical_limits()
         assert (limits.min, limits.max) == (-255.0, 0.0)
@@ -301,6 +547,98 @@ class TestLimits:
     def test_inverted_limits_are_rejected(self) -> None:
         with pytest.raises(ValidationError, match="greater than max"):
             definition(limits={"min": 10, "max": 0})
+
+
+class TestTheReadingOfAnInitAgainstALimit:
+    """1:M4. ``reads_outside``: an init's reading weighed against limits with the tolerance of
+    the magnitudes that produce it, the count times the factor, the offset and the limit."""
+
+    @pytest.mark.parametrize(
+        ("factor", "offset", "count", "low", "high"),
+        [(0.7, -2.1, 3, 0, 10), (0.01, -273.15, 27315, -273.15, 0), (0.1, -0.3, 3, -0.3, 0)],
+    )
+    def test_a_reading_that_cancels_to_a_limit_of_zero_is_on_it(
+        self, factor: float, offset: float, count: int, low: float, high: float
+    ) -> None:
+        """The sums are -4.44e-16, 5.68e-14 and 5.55e-17: the tails of terms near 2.1, 273.15 and
+        0.3, which a tolerance relative to the sum alone, as ``is_below`` takes it, misses."""
+        conversion = LinearConversion(factor=factor, offset=offset)
+        reading = conversion.to_physical(count)
+        assert reading != 0
+        assert is_below(reading, low) or is_above(reading, high)
+        assert not reads_outside(conversion, count, low, high)
+
+    def test_a_reading_past_a_limit_by_more_than_the_tail_is_outside(self) -> None:
+        conversion = LinearConversion(factor=0.7, offset=-2.1)
+        assert reads_outside(conversion, 2, 0, 10)
+        assert reads_outside(conversion, 18, 0, 10)
+        assert not reads_outside(conversion, 17, 0, 10)
+
+    def test_a_whole_reading_nothing_computed_is_weighed_exactly(self) -> None:
+        """A count past at the top of a ``uint64``, which a relative tolerance spans, and four past
+        a ``uint32``'s."""
+        identity = IdentityConversion()
+        assert reads_outside(identity, 18446744073709551615, 0, 18446744073709551614)
+        assert reads_outside(identity, 4294967295, 0, 4294967291)
+        assert not reads_outside(identity, 4294967291, 0, 4294967291)
+        assert reads_outside(identity, True, 0, 0)
+
+    def test_a_value_the_identity_reads_as_written_is_weighed_on_its_own_magnitude(self) -> None:
+        """Nothing cancelled, so nothing larger than the value and the limit is in play."""
+        identity = IdentityConversion()
+        assert reads_outside(identity, 1e-12, -1, 0)
+        assert not reads_outside(identity, 3276.7000000000003, 0, 3276.7)
+
+    def test_a_reading_the_arithmetic_overflows_is_outside(self) -> None:
+        """An infinite reading against finite limits: its distance to a limit and the tolerance
+        taken of the product are both infinite, and no comparison of the two calls it outside."""
+        degf = LinearConversion(factor=1.8, offset=32)
+        assert reads_outside(degf, 1e308, -100, 500)
+        assert reads_outside(degf, -1e308, -100, 500)
+        assert reads_outside(LinearConversion(factor=1e300), 1e10, 0, 1)
+
+    def test_a_reading_is_said_with_the_words_that_lead_to_it(self) -> None:
+        """1:M4: ``raw_reading`` says a number or a name after an ``=``, and a reading past the
+        largest float, which no number spells, in words, on either side, never python's ``inf``."""
+        from ddd.models import raw_reading
+
+        degf = LinearConversion(factor=1.8, offset=32)
+        assert raw_reading(degf, 100, "degF") == "= 212 degF"
+        assert raw_reading(degf, 1e308, "degF") == "which reads past the largest float"
+        assert raw_reading(degf, -1e308, "degF") == "which reads below the lowest float"
+        state = EnumConversion.model_validate(
+            {"kind": "enum", "name": "S", "enumerators": {"S_OK": 0, "S_FAULT": 15}}
+        )
+        assert raw_reading(state, 15) == "= S_FAULT"
+        assert raw_reading(state, 14) is None
+        assert raw_reading(IdentityConversion(), 1e308) is None
+
+    def test_the_limits_own_magnitude_is_one_of_them(self) -> None:
+        """1 count of 1 above 1 reads 2: a limit one and a half tolerances under it is past the
+        tolerance of the terms, each 1, and inside that of the limit's own magnitude, about 2."""
+        conversion = LinearConversion(factor=1.0, offset=1.0)
+        tolerance = conversion_module.RELATIVE_TOLERANCE
+        assert not reads_outside(conversion, 1, 0, 2.0 - 1.5 * tolerance)
+        assert reads_outside(conversion, 1, 0, 2.0 - 2.5 * tolerance)
+
+    @pytest.mark.parametrize("top", [4294967295, 2147483647], ids=["uint32", "sint32"])
+    def test_one_count_past_a_limit_of_zero_is_outside_at_the_top_of_32_bits(
+        self, top: int
+    ) -> None:
+        """Carried with 7:M8 from 1:M4. Under 0.1 and the offset that takes the top count to 0,
+        the terms near 4.3e8 and 2.1e8 hide ``top`` x 1e-11 counts, under one; at 1e-9 they hid
+        4 counts of a ``uint32`` and 2 of a ``sint32``."""
+        conversion = LinearConversion(factor=0.1, offset=-(top * 0.1))
+        assert not reads_outside(conversion, top, 0, 0)
+        assert reads_outside(conversion, top - 1, 0, 0)
+
+    def test_the_tolerance_is_the_one_relative_tolerance(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Read at the call, so a narrower constant narrows this weighing as well."""
+        conversion = LinearConversion(factor=0.7, offset=-2.1)
+        monkeypatch.setattr(conversion_module, "RELATIVE_TOLERANCE", 0.0)
+        assert reads_outside(conversion, 3, 0, 10)
 
 
 class TestArraysAndInit:
@@ -343,21 +681,8 @@ class TestInitIsWrittenAsItIsMeant:
     schema all say text does not belong.
     """
 
-    @pytest.mark.parametrize(
-        ("written", "spelled"),
-        [
-            ("1", "Input should be a valid integer"),
-            (" 1 ", "Input should be a valid integer"),
-            ("1_0", "Input should be a valid integer"),
-            ("on", "Input should be a valid integer"),
-            ("true", "Input should be a valid integer"),
-            ("1.5", "Input should be a valid integer"),
-            ("1e2", "Input should be a valid integer"),
-        ],
-    )
-    def test_a_quoted_value_in_a_list_is_refused(
-        self, tree: Path, written: str, spelled: str
-    ) -> None:
+    @pytest.mark.parametrize("written", ["1", " 1 ", "1_0", "on", "true", "1.5", "1e2"])
+    def test_a_quoted_value_in_a_list_is_refused(self, tree: Path, written: str) -> None:
         dictionary, bag = run_analysis(
             tree,
             {
@@ -369,7 +694,10 @@ class TestInitIsWrittenAsItIsMeant:
         )
         assert dictionary is None
         assert set(checks(bag)) == {"schema"}
-        expected = f"definition.init[0]: error[schema]: {spelled} (got: {written!r})"
+        expected = (
+            "definition.init[0]: error[schema]: Input should be a number, a boolean or an array "
+            f"(got: {json.dumps(written)})"
+        )
         assert expected in messages(bag), messages(bag)
 
     def test_a_word_in_a_list_is_not_read_as_a_truth_value(self, tree: Path) -> None:
@@ -385,7 +713,7 @@ class TestInitIsWrittenAsItIsMeant:
         )
         assert dictionary is None
         assert "definition.init[1]: error[schema]:" in messages(bag), messages(bag)
-        assert "'off'" in messages(bag), messages(bag)
+        assert '"off"' in messages(bag), messages(bag)
 
     def test_a_quoted_number_is_still_text_at_the_top_level(self) -> None:
         assert definition(init="12").init == "12"
@@ -417,11 +745,11 @@ class TestInitIsWrittenAsItIsMeant:
         assert dictionary is not None, messages(bag)
         assert checks(bag) == []
 
-    def test_a_json_boolean_on_an_integer_datatype_is_still_read_as_written(
+    def test_a_json_boolean_on_an_integer_datatype_is_read_as_written_and_refused(
         self, tree: Path
     ) -> None:
-        """The deferred JSON-boolean init: ``true`` is a truth value in every mode, so it
-        reaches the analysis as it always did."""
+        """5:M17. ``true`` is a truth value in every mode, so it reaches the analysis as written
+        rather than as the count 1 - and the analysis refuses a truth value on a number."""
         dictionary, bag = run_analysis(
             tree,
             {
@@ -430,7 +758,10 @@ class TestInitIsWrittenAsItIsMeant:
             },
         )
         assert dictionary is not None, messages(bag)
-        assert checks(bag) == []
+        (written,) = [entry.init for entry in dictionary.objects]
+        assert written is True
+        assert checks(bag) == ["init-invalid"]
+        assert "init value true is written as a truth value" in messages(bag)
 
 
 class TestContractStrictness:
@@ -492,6 +823,41 @@ class TestContractStrictness:
                 }
             )
 
+    @pytest.mark.parametrize("condition", ["defined(FEAT_X) ??/", "defined(FEAT_X) ??/ \t"])
+    def test_a_condition_may_not_end_in_the_trigraph_of_a_backslash(self, condition: str) -> None:
+        """6:M6. ``??/`` is a backslash to a compiler that reads trigraphs, as C11 does under
+        the CI flags, so it splices the next generated line into the ``#if`` as a trailing
+        backslash does - whitespace after it included, which is stripped before it is
+        written."""
+        with pytest.raises(ValidationError) as refused:
+            ComponentFile.model_validate(
+                component("C", declare("output", "X", condition=condition))
+            )
+        assert refused.value.errors()[0]["msg"] == (
+            "Value error, a condition cannot end in '??/', a backslash to a compiler that reads "
+            "trigraphs, which would splice the line after the '#if' into it"
+        )
+
+    def test_the_trigraph_of_a_backslash_short_of_the_end_splices_nothing(self) -> None:
+        """Only a line's last character joins the next line to it."""
+        parsed = ComponentFile.model_validate(
+            component("C", declare("output", "X", condition="defined(A) && '??/' != 0"))
+        )
+        assert parsed.component.interface[0].condition == "defined(A) && '??/' != 0"
+
+    def test_a_trailing_trigraph_splices_the_next_line_into_the_if(self, tmp_path: Path) -> None:
+        """The premise of the refusal, run: under the CI flags ``??/`` at the end of the ``#if``
+        line joins the declaration after it to the expression, where the compiler stops."""
+        unit = (
+            "extern int Other;\n"
+            "#if defined(FEAT_X){}\nextern int Value;\n#endif /* defined(FEAT_X){} */\n"
+        )
+        spliced = compiled(tmp_path, unit.format(" ??/", " ??/"))
+        assert spliced.returncode != 0
+        assert "missing binary operator before token" in spliced.stderr
+        assert "extern" in spliced.stderr
+        assert compiled(tmp_path, unit.format("", "")).returncode == 0, "the control compiles"
+
     def test_json_schema_is_generated(self) -> None:
         for model in (ProjectFile, ComponentFile):
             schema = model.model_json_schema()
@@ -499,21 +865,398 @@ class TestContractStrictness:
             assert schema["additionalProperties"] is False
 
 
-class TestConversionInterface:
-    @pytest.mark.parametrize(
-        "conversion",
-        [
-            IdentityConversion(),
-            LinearConversion(factor=0.5, offset=-40.0),
-            EnumConversion(name="E", enumerators={"A": 0}),
-        ],
+PREPROCESSOR_PRELUDE = "#define F(...) 1\n"
+"""What the conditions below take a build to define: ``F``, a function-like macro of any
+arguments, and no other macro, so that any other identifier is an operand of value 0."""
+
+REFUSED_CONDITIONS = [
+    # 7:M14's five, each of which stopped gcc in a generated header.
+    pytest.param(
+        "defined(", "'defined' takes one identifier, bare or in parentheses", id="defined-open"
+    ),
+    pytest.param("A &&", "'&&' has no operand after it", id="trailing-and"),
+    pytest.param("(A", "'(' is never closed", id="unclosed"),
+    pytest.param("1 +", "'+' has no operand after it", id="trailing-plus"),
+    pytest.param(
+        "defined(A) defined(B)", "an operator is missing before 'defined'", id="two-defined"
+    ),
+    # The parentheses balance.
+    pytest.param("(A))", "')' closes no '('", id="one-close-too-many"),
+    pytest.param(") A", "')' closes no '('", id="close-first"),
+    pytest.param("F(A", "'(' is never closed", id="call-unclosed"),
+    pytest.param("()", "'(' has no operand after it", id="empty-parentheses"),
+    pytest.param("A || (< 2)", "'(' has no operand after it", id="no-header-in-a-group"),
+    # An operand at either end, and on either side of every binary operator.
+    pytest.param("&& A", "'&&' has no operand before it", id="leading-and"),
+    pytest.param("A && || B", "'&&' has no operand after it", id="two-operators"),
+    pytest.param("(A &&)", "'&&' has no operand after it", id="operator-then-close"),
+    pytest.param("!", "'!' has no operand after it", id="unary-alone"),
+    pytest.param("A ?: B", "'?' has no operand after it", id="no-middle"),
+    # defined takes one identifier.
+    pytest.param(
+        "defined", "'defined' takes one identifier, bare or in parentheses", id="defined-alone"
+    ),
+    pytest.param(
+        "defined()", "'defined' takes one identifier, bare or in parentheses", id="defined-empty"
+    ),
+    pytest.param(
+        "defined(1)", "'defined' takes one identifier, bare or in parentheses", id="defined-number"
+    ),
+    pytest.param(
+        "defined(A B)", "'defined' takes one identifier, bare or in parentheses", id="defined-two"
+    ),
+    pytest.param(
+        "defined(F(A))", "'defined' takes one identifier, bare or in parentheses", id="defined-call"
+    ),
+    pytest.param(
+        "defined[A)", "'defined' takes one identifier, bare or in parentheses", id="defined-bracket"
+    ),
+    # No two operands side by side.
+    pytest.param("A B", "an operator is missing before 'B'", id="two-identifiers"),
+    pytest.param("1 (A)", "an operator is missing before '('", id="number-then-group"),
+    pytest.param("(A)(B)", "an operator is missing before '('", id="two-groups"),
+    pytest.param("F(1) 'a'", "an operator is missing before ''a''", id="call-then-character"),
+    pytest.param("A !B", "an operator is missing before '!'", id="operand-then-not"),
+    pytest.param("A ~B", "an operator is missing before '~'", id="operand-then-tilde"),
+    pytest.param("A not B", "an operator is missing before 'not'", id="iso646-not-between"),
+    pytest.param("defined(A) and", "an operator is missing before 'and'", id="iso646-trailing-and"),
+    pytest.param("A and_eq B", "an operator is missing before 'and_eq'", id="iso646-and-eq"),
+    pytest.param("A or_eq B", "an operator is missing before 'or_eq'", id="iso646-or-eq"),
+    pytest.param("A xor_eq B", "an operator is missing before 'xor_eq'", id="iso646-xor-eq"),
+    # Every token outside a macro's arguments one an #if expression holds.
+    pytest.param("A = 1", "'=' is not valid in an '#if' expression", id="assignment"),
+    pytest.param("A++ > 0", "'++' is not valid in an '#if' expression", id="increment"),
+    pytest.param("--A", "'--' is not valid in an '#if' expression", id="decrement"),
+    pytest.param('"x" == A', "'\"x\"' is not valid in an '#if' expression", id="string-first"),
+    pytest.param('A == "x"', "'\"x\"' is not valid in an '#if' expression", id="string-after"),
+    pytest.param("A.B", "'.' is not valid in an '#if' expression", id="member"),
+    pytest.param("1.0", "'.' is not valid in an '#if' expression", id="fraction"),
+    pytest.param("A[0]", "'[' is not valid in an '#if' expression", id="subscript"),
+    pytest.param("A \\ B", "'\\' is not valid in an '#if' expression", id="stray-backslash"),
+    # Nothing left open, a macro's arguments included.
+    pytest.param("'A' == 'B", "a character constant is never closed", id="character-unclosed"),
+    pytest.param("F(')", "a character constant is never closed", id="character-unclosed-in-call"),
+    pytest.param('F(")', "a string literal is never closed", id="string-unclosed-in-call"),
+    pytest.param("__has_include(<sensor.h", "a header name is never closed", id="header-unclosed"),
+    pytest.param(
+        '__has_include("sensor.h', "a header name is never closed", id="quoted-header-unclosed"
+    ),
+    pytest.param(
+        "F(__has_include(<a'b.h>))",
+        "a character constant is never closed",
+        id="no-header-in-arguments",
+    ),
+    # Neither reading of a trigraph an expression.
+    pytest.param("A ??= B", "'?' has no operand after it", id="trigraph-either-way"),
+]
+"""Each with the problem its refusal names, and each one gcc refuses whether it reads trigraphs or
+not, and whether ``<iso646.h>`` is included or not."""
+
+TAKEN_CONDITIONS = [
+    pytest.param("defined(FEATURE_X)", id="defined"),
+    pytest.param("defined FEATURE_X", id="defined-bare"),
+    pytest.param("defined ( FEATURE_X )", id="defined-spaced"),
+    pytest.param("defined(FEATURE_X) && !defined(NO_FEATURE_X)", id="the-page"),
+    pytest.param("!(defined(A) || defined(B))", id="not-either"),
+    pytest.param("VERSION >= 0x0200UL", id="version"),
+    pytest.param("-1 < 0 && ~0U != +0", id="unary"),
+    pytest.param("A ? B : C", id="conditional"),
+    pytest.param("(A, B)", id="comma"),
+    pytest.param(
+        "A * 2 / 2 % 3 + 1 - 1 << 1 >> 1 < 9 > 0 <= 1 >= 0 == 1 != 0 & 1 ^ 0 | A", id="binary"
+    ),
+    pytest.param("A\t&&\vB\f|| C", id="spaces"),
+    pytest.param("F(1)", id="call"),
+    pytest.param("F (A, B)", id="call-spaced"),
+    pytest.param('F(&&) || F(= "x\\"" \'(\' @)', id="call-of-anything"),
+    pytest.param("F((1), __has_include(< 1))", id="arguments-hold-no-header"),
+    pytest.param("defined(__has_include) < 2 > 0", id="no-header-after-a-name"),
+    pytest.param("((A)) || __has_include(<a'b.h>)", id="header-after-groups"),
+    pytest.param("'A' == 65", id="character"),
+    pytest.param("L'A' + u'A' + U'A' > '\\''", id="prefixed-characters"),
+    pytest.param("__has_include(<stdio.h>)", id="has-include"),
+    pytest.param('__has_include("stdio.h")', id="has-include-quoted"),
+    pytest.param("F(1) || (__has_include(<a'b.h>) && __has_include(<a)b.h>))", id="headers"),
+    pytest.param('__has_include("a\\")', id="quoted-header-backslash"),
+    pytest.param("__has_include_next(<a'b.h>)", id="has-include-next"),
+    pytest.param("defined(defined)", id="defined-defined"),
+    pytest.param("and_eq", id="iso646-word-unread"),
+    pytest.param("$A || caf\\u00e9 || caf\\U000000e9 || café", id="identifiers"),
+    pytest.param("A ??! B", id="trigraph-bar"),
+    pytest.param("A ??' B && ??-A", id="trigraph-caret-tilde"),
+    pytest.param("'??/'' == 39", id="trigraph-backslash-escape"),
+    pytest.param("F(??()", id="trigraph-bracket"),
+    pytest.param("F(??))", id="trigraph-closing-bracket"),
+    pytest.param("'??/' != 0", id="trigraph-unread"),
+    pytest.param("A ??! and_eq", id="trigraph-read-iso646-word-unread"),
+    pytest.param("F(1'a')", id="number-ended-by-a-quote"),
+]
+"""Each one gcc takes under ``-std=c11``, which reads trigraphs, or ``-std=gnu11``, which does
+not."""
+
+TAKEN_WITH_ISO646 = [
+    pytest.param("defined(A) and defined(B)", id="iso646-and"),
+    pytest.param("A or B and not C", id="iso646-or-and-not"),
+    pytest.param("compl A bitand B bitor C xor D not_eq E", id="iso646-the-rest"),
+    pytest.param("defined(and) and defined or", id="iso646-names-defined-takes"),
+    pytest.param("defined defined and B", id="iso646-after-the-defined-defined-takes"),
+    pytest.param("A and (__has_include(<a'b.h>))", id="iso646-opens-no-arguments"),
+    pytest.param("A ??! B and not C", id="iso646-and-trigraphs"),
+    pytest.param("'??/' != 0 and A", id="iso646-without-trigraphs"),
+]
+"""Each one gcc takes under ``-std=c11`` or ``-std=gnu11`` with ``<iso646.h>`` included, and
+refuses without it: taken through the reading of its words as the operators they stand for."""
+
+ISO646_WORDS = [
+    "and",
+    "and_eq",
+    "bitand",
+    "bitor",
+    "compl",
+    "not",
+    "not_eq",
+    "or",
+    "or_eq",
+    "xor",
+    "xor_eq",
+]
+"""The eleven macros C95's ``<iso646.h>`` defines."""
+
+TAKEN_IN_C23 = [
+    pytest.param("u8'A' == 65", id="u8"),
+    pytest.param("1'000 > 2", id="digit-separators"),
+    pytest.param("__has_embed(<a'b.h>)", id="has-embed"),
+]
+"""Taken by a C23 preprocessor - and ``__has_embed`` by gcc 15 under every dialect - which the
+compilers the suite runs on need not be."""
+
+REFUSED_THOUGH_TAKEN = [
+    pytest.param("??=A", "'?' has no operand before it", id="assertion-by-trigraph"),
+    pytest.param("%:A", "'%' has no operand before it", id="assertion-by-digraph"),
+    pytest.param("A || %:A(B)", "'||' has no operand after it", id="assertion-with-an-answer"),
+]
+"""gcc's assertions, ``#A`` spelled with the trigraph or the digraph of ``#``: an extension gcc
+deprecates and still takes without ``-Wpedantic``, which the reading refuses as the plain ``#`` is
+refused."""
+
+LEFT_TO_THE_COMPILER = [
+    pytest.param("A ? B", id="no-colon"),
+    pytest.param("A : B", id="no-question-mark"),
+    pytest.param("1e5 > 0", id="exponent"),
+    pytest.param("08", id="octal-eight"),
+    pytest.param("'' == 0", id="empty-character"),
+    pytest.param("G(1)", id="call-of-no-macro"),
+]
+"""What the reading does not weigh: taken, and refused by gcc all the same."""
+
+
+def condition_refusal(condition: str) -> str | None:
+    """The message refusing a declaration under ``condition``, or ``None`` if it is taken."""
+    try:
+        ComponentFile.model_validate(component("C", declare("output", "X", condition=condition)))
+    except ValidationError as refused:
+        return str(refused.errors()[0]["msg"])
+    return None
+
+
+def preprocessor_takes(
+    directory: Path, condition: str, dialect: str, *, iso646: bool = False, defines: str = ""
+) -> bool:
+    """Whether gcc's preprocessor, under ``-std=<dialect>``, takes ``condition`` where the
+    example templates write one: behind ``#if``, a declaration on the line after it, and in the
+    trailer - with ``<iso646.h>`` included before it when ``iso646`` is set, and ``defines``
+    after the prelude."""
+    gcc = shutil.which("gcc")
+    assert gcc, "no gcc on the path: what a preprocessor takes is proved by running one"
+    unit = directory / f"{dialect}.c"
+    included = "#include <iso646.h>\n" if iso646 else ""
+    unit.write_text(
+        f"{PREPROCESSOR_PRELUDE}{defines}{included}#if {condition}\nextern int Value;\n"
+        f"#endif /* {condition} */\n",
+        encoding="utf-8",
+        newline="\n",
     )
-    def test_every_variant_answers_the_same_three_questions(
-        self, conversion: ConversionRule
+    done = subprocess.run(
+        [gcc, "-E", f"-std={dialect}", str(unit), "-o", os.devnull],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def written_conditions() -> dict[str, str]:
+    """Every condition the examples and the pages write, each with the first place it is
+    written: a ``condition`` key in a json file or block, an ``#if`` in a block of c, and the
+    condition a finding or an a2l comment a page shows quotes."""
+    root = EXAMPLES.parent
+    pages = [
+        *(
+            page
+            for page in sorted((root / "docs").rglob("*.rst"))
+            if "superpowers" not in page.parts
+        ),
+        root / "SPEC.md",
+        root / "README.md",
+    ]
+    patterns = [
+        re.compile(r"^\s*#if (.+)$", re.MULTILINE),
+        re.compile(r"uses condition '([^']+)' while '[^']+' uses '([^']+)'"),
+        re.compile(r"only present in the build when '([^']+)'"),
+        re.compile(r"only present in the build when: (.+?) \*/"),
+    ]
+    written: dict[str, str] = {}
+    for path in [*sorted(EXAMPLES.rglob("*.json")), *pages]:
+        text = path.read_text(encoding="utf-8")
+        where = path.relative_to(root).as_posix()
+        for found in re.findall(r'"condition"\s*:\s*("(?:\\.|[^"\\])*")', text):
+            written.setdefault(json.loads(found), where)
+        for pattern in patterns:
+            for found in pattern.findall(text):
+                for condition in (found,) if isinstance(found, str) else found:
+                    written.setdefault(condition, where)
+    return written
+
+
+class TestAConditionAPreprocessorRefuses:
+    """7:M14. A condition is written behind ``#if``, so one no preprocessor takes passed every
+    check and stopped the compiler in a generated header, at a line nobody wrote."""
+
+    @pytest.mark.parametrize(("condition", "problem"), REFUSED_CONDITIONS)
+    def test_it_is_refused_naming_the_problem(self, condition: str, problem: str) -> None:
+        assert condition_refusal(condition) == (
+            f"Value error, a preprocessor refuses this condition: {problem}"
+        )
+
+    @pytest.mark.parametrize("condition", [*TAKEN_CONDITIONS, *TAKEN_WITH_ISO646, *TAKEN_IN_C23])
+    def test_what_an_if_takes_is_taken(self, condition: str) -> None:
+        assert condition_refusal(condition) is None
+
+    @pytest.mark.parametrize(("condition", "problem"), REFUSED_THOUGH_TAKEN)
+    def test_gcc_s_assertions_are_refused_as_the_hash_sign_is(
+        self, tmp_path: Path, condition: str, problem: str
     ) -> None:
-        assert isinstance(conversion, ConversionRule)
-        assert conversion.to_raw(conversion.to_physical(4)) == pytest.approx(4)
-        assert conversion.describe()
+        assert condition_refusal(condition) == (
+            f"Value error, a preprocessor refuses this condition: {problem}"
+        )
+        assert any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    @pytest.mark.parametrize("condition", LEFT_TO_THE_COMPILER)
+    def test_what_it_does_not_weigh_is_taken_and_left_to_the_compiler(
+        self, tmp_path: Path, condition: str
+    ) -> None:
+        assert condition_refusal(condition) is None
+        assert not any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    @pytest.mark.parametrize(
+        "condition",
+        [*(case.values[0] for case in REFUSED_CONDITIONS), "defined(FEAT_X) ??/"],
+    )
+    def test_a_preprocessor_refuses_each_refused_one(self, tmp_path: Path, condition: str) -> None:
+        for dialect in ("c11", "gnu11"):
+            for iso646 in (False, True):
+                assert not preprocessor_takes(tmp_path, condition, dialect, iso646=iso646), (
+                    dialect,
+                    iso646,
+                )
+
+    @pytest.mark.parametrize("condition", TAKEN_CONDITIONS)
+    def test_a_preprocessor_takes_each_taken_one(self, tmp_path: Path, condition: str) -> None:
+        assert any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    @pytest.mark.parametrize("condition", TAKEN_WITH_ISO646)
+    def test_a_preprocessor_takes_each_iso646_one_with_the_header_alone(
+        self, tmp_path: Path, condition: str
+    ) -> None:
+        assert any(
+            preprocessor_takes(tmp_path, condition, d, iso646=True) for d in ("c11", "gnu11")
+        )
+        assert not any(preprocessor_takes(tmp_path, condition, d) for d in ("c11", "gnu11"))
+
+    def test_a_word_of_iso646_is_a_macro_s_name_to_a_build_without_the_header(
+        self, tmp_path: Path
+    ) -> None:
+        """Read as written, ``and`` is an identifier like any other, which a build that does
+        not include ``<iso646.h>`` may define as a function-like macro: its parenthesis then
+        opens the macro's arguments, where no header name is read."""
+        condition = "and(__has_include(< 1))"
+        assert condition_refusal(condition) is None
+        defined = "#define and(...) 1\n"
+        assert any(
+            preprocessor_takes(tmp_path, condition, d, defines=defined) for d in ("c11", "gnu11")
+        )
+
+    def test_the_iso646_words_are_the_operators_the_header_defines(self, tmp_path: Path) -> None:
+        """The eleven, expanded by gcc with ``<iso646.h>`` included, against the reading's."""
+        gcc = shutil.which("gcc")
+        assert gcc, "no gcc on the path: what a header defines is proved by running gcc on it"
+        unit = tmp_path / "iso646.c"
+        unit.write_text(
+            "#include <iso646.h>\n" + " ".join(ISO646_WORDS) + "\n", encoding="utf-8", newline="\n"
+        )
+        done = subprocess.run(
+            [gcc, "-E", "-P", "-std=c11", str(unit)], capture_output=True, text=True, check=False
+        )
+        assert set(component_module._ISO646) == set(ISO646_WORDS)
+        read = " ".join(component_module._ISO646[word] for word in ISO646_WORDS)
+        assert read == "&& &= & | ~ ! != || |= ^ ^="
+        assert done.stdout.split() == read.split()
+
+    def test_the_trigraphs_are_the_ones_a_preprocessor_replaces(self, tmp_path: Path) -> None:
+        """Each of the nine, read by gcc under ``-std=c11`` in a string literal, where nothing
+        but the replacement happens to it - ``??/`` twice, so that it escapes itself."""
+        gcc = shutil.which("gcc")
+        assert gcc, "no gcc on the path: what a preprocessor replaces is proved by running one"
+        written = "??=??(??/??/??)??'??<??!??>??-"
+        unit = tmp_path / "trigraphs.c"
+        unit.write_text(f'const char *text = "{written}";\n', encoding="utf-8", newline="\n")
+        done = subprocess.run(
+            [gcc, "-E", "-P", "-std=c11", str(unit)], capture_output=True, text=True, check=False
+        )
+        replaced = component_module._TRIGRAPH.sub(
+            lambda match: component_module._TRIGRAPHS[match[1]], written
+        )
+        assert replaced == "#[\\\\]^{|}~"
+        assert f'const char *text = "{replaced}";' in done.stdout
+
+    def test_a_condition_taken_as_written_is_read_once_and_one_refused_eight_times(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The readings past the first are for the conditions it refuses: every other one is
+        read once, which is nearly every condition a project writes."""
+        read: list[str] = []
+        reading = component_module._expression_problem
+
+        def counted(text: str, *, iso646: bool, separators: bool) -> str | None:
+            read.append(text)
+            return reading(text, iso646=iso646, separators=separators)
+
+        monkeypatch.setattr(component_module, "_expression_problem", counted)
+        assert condition_refusal("defined(A) && B") is None
+        assert read == ["defined(A) && B"]
+        read.clear()
+        assert condition_refusal("A &&") is not None
+        assert read == ["A &&"] * 8
+
+    def test_the_condition_read_is_the_one_written_out(self) -> None:
+        """Stripped first, of whitespace a preprocessor would refuse among its tokens."""
+        parsed = ComponentFile.model_validate(
+            component("C", declare("output", "X", condition="defined(A)\u3000"))
+        )
+        assert parsed.component.interface[0].condition == "defined(A)"
+
+    def test_every_condition_the_examples_and_the_pages_write_is_taken(self) -> None:
+        """The set :func:`written_conditions` finds is held whole, so that a condition added to an
+        example or a page is read here before the set takes it in; the prose examples of the
+        component page are its own examples test's."""
+        written = written_conditions()
+        assert set(written) == {"defined(FEATURE_X)", "defined(FEATURE_Y)"}, written
+        refused = {
+            condition: where
+            for condition, where in written.items()
+            if condition_refusal(condition) is not None
+        }
+        assert refused == {}
 
 
 class TestObjectIdentity:
@@ -717,6 +1460,52 @@ class TestSixtyFourBitBound:
         assert "definition.limits.max" in messages(bag), messages(bag)
         assert "does not fit 64 bits" in messages(bag), messages(bag)
 
+    @pytest.mark.parametrize("key", ["factor", "offset"])
+    @pytest.mark.parametrize("value", [2**64 + 1, -(2**63) - 1], ids=["one-past", "one-below"])
+    def test_a_conversion_s_whole_number_past_64_bits_is_a_schema_finding(
+        self, tree: Path, key: str, value: int
+    ) -> None:
+        """6:M5(d). A factor and an offset are floats, and a whole number past 64 bits failed no
+        bound of theirs: read as the float nearest it, ``1.8446744073709552e+19`` for an offset
+        of ``2**64 + 1``, it was a number its author did not write, which the dump and the a2l
+        then carried."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("local", "X", conversion={"kind": "linear", key: value})
+                ),
+            },
+        )
+        assert dictionary is None
+        assert [(found.check, found.location.pointer, found.message) for found in bag] == [
+            (
+                "schema",
+                f"component.interface[0].definition.conversion.{key}",
+                f"does not fit 64 bits (got: {value})",
+            )
+        ]
+
+    @pytest.mark.parametrize("key", ["factor", "offset"])
+    def test_a_conversion_s_whole_number_within_64_bits_is_read(self, tree: Path, key: str) -> None:
+        """The two ends of 64 bits, as the float each is nearest."""
+        for value in (2**64 - 1, -(2**63)):
+            conversion = {"kind": "linear", key: value}
+            dictionary, bag = run_analysis(
+                tree,
+                {
+                    "project.ddd.json": project("P", "a.ddd.json"),
+                    "a.ddd.json": component(
+                        "A", declare("local", "X", "uint8", conversion=conversion)
+                    ),
+                },
+            )
+            assert "schema" not in checks(bag), messages(bag)
+            assert dictionary is not None
+            (resolved,) = dictionary.objects
+            assert getattr(resolved.conversion, key) == float(value)
+
     def test_a_limit_one_below_64_bits_is_a_schema_finding(self, tree: Path) -> None:
         """The bottom edge, mirrored: one less than ``-(2**63)`` is refused the same way."""
         dictionary, bag = run_analysis(
@@ -862,10 +1651,10 @@ class TestSixtyFourBitBound:
     def test_a_huge_init_value_is_a_schema_finding(self, tree: Path) -> None:
         """``init`` is bounded too, listed as one of the fields the plan calls out by name.
 
-        Unlike the fields above, ``init`` shares its union with ``Real``: before the integer
-        arm was moved ahead of ``bool`` (see ``InitValue``), the reported error was "Input
-        should be a valid boolean", which is technically a ``schema`` finding but a
-        confusing one for a value the author plainly wrote as a whole number.
+        Unlike the fields above, ``init`` shares its union with ``Real`` and ``bool``: the
+        reported error was once "Input should be a valid boolean", which is technically a
+        ``schema`` finding but a confusing one for a value the author plainly wrote as a whole
+        number. The bound answers before any arm of the union is tried (see ``InitValue``).
         """
         dictionary, bag = run_analysis(
             tree,
@@ -879,6 +1668,24 @@ class TestSixtyFourBitBound:
         assert "definition.init" in messages(bag), messages(bag)
         assert "valid boolean" not in messages(bag), messages(bag)
         assert "does not fit 64 bits" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize("datatype", ["boolean", "uint8", "float64"])
+    def test_an_init_past_64_bits_is_told_so_whatever_the_datatype(
+        self, tree: Path, datatype: str
+    ) -> None:
+        """17:M8: the order of the union's arms decides nothing here, the bound answering before
+        any of them is tried."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "X", datatype, init=2**64)),
+            },
+        )
+        assert dictionary is None
+        assert [finding.message for finding in bag] == [
+            "does not fit 64 bits (got: 18446744073709551616)"
+        ]
 
     def test_an_init_one_past_64_bits_is_a_schema_finding(self, tree: Path) -> None:
         """The same silent-widening band as the limit above, for ``init``.
@@ -1221,14 +2028,45 @@ class TestWhatTheLoaderWouldRefuseOfADefinition:
         )
 
     def test_a_kind_nobody_declares_is_refused_as_the_loader_refuses_it(self) -> None:
-        problem = definition_problem({**self.WRITTEN, "kind": "measuremen"})
+        """In the loader's words, without the value: python's spelling of an enumeration's
+        members, the tag, the discriminator and the expected tags, was pydantic's."""
+        assert definition_problem({**self.WRITTEN, "kind": "measuremen"}) == (
+            "Input should be 'measurement', 'parameter', 'value_block', 'curve', 'map' or 'axis'"
+        )
+
+    def test_a_kind_left_out_is_said_to_be_required(self) -> None:
+        written = {key: value for key, value in self.WRITTEN.items() if key != "kind"}
+        assert definition_problem(written) == "Field required"
+
+    @pytest.mark.parametrize(
+        ("changed", "says"),
+        [
+            ({"dimensions": 4}, "Input should be an array"),
+            ({"limits": [0, 1]}, "Input should be an object"),
+            ({"limits": {"min": "x", "max": 1}}, "Input should be a number"),
+            ({"limits": {"min": 0, "max": inf}}, TOO_LARGE),
+            ({"datatype": "uint8", "conversion": None}, "a 'datatype' comes with a 'conversion'"),
+        ],
+        ids=["an-array", "an-object", "every-branch", "too-large", "a-rule"],
+    )
+    def test_a_refusal_is_said_in_the_loader_s_words(
+        self, changed: dict[str, Any], says: str
+    ) -> None:
+        """One table for both: what an edit is refused for is what ``ddd check`` would file."""
+        problem = definition_problem({**self.WRITTEN, **changed})
         assert problem is not None
-        assert problem.startswith("Input tag 'measuremen' found using 'kind'")
+        assert problem.startswith(says)
 
     def test_what_is_said_is_the_first_thing_wrong_in_the_order_the_loader_files_it(self) -> None:
         problem = definition_problem({**self.WRITTEN, "datatype": "uint7", "unit": 5})
         assert problem is not None
         assert problem.startswith("Input should be 'boolean'")
+
+    def test_what_is_said_is_what_the_first_key_refused_is_refused_for(self) -> None:
+        """Each key's refusals apart: a name of the wrong kind, and a datatype nobody declares."""
+        assert definition_problem({**self.WRITTEN, "name": 5, "datatype": "uint7"}) == (
+            "Input should be a valid string"
+        )
 
     def test_a_definition_is_not_changed_by_being_asked_about(self) -> None:
         written = {**self.WRITTEN, "dimensions": [3]}
@@ -1241,11 +2079,12 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
     """The rules of the analysis that file ``schema`` and ask nothing of the project.
 
     The loader's own checks are not all the file's: the analysis refuses two more things from a
-    definition alone - a datatype and conversion whose derived limits are not finite, and a shape
-    of numbers past the caps - and files them as ``schema`` as well, which no severity turns down
-    and which ``ddd gui`` counts as a file that did not load. ``definition_problem`` says them
-    after the models, in the analysis's own sentence, so that nothing that writes a definition
-    offers one the analysis would then refuse.
+    definition alone - a datatype and conversion whose derived limits are not finite where it
+    states none, and a shape past the caps by its numbers alone - and files them as ``schema`` as
+    well, which
+    no severity turns down and which ``ddd gui`` counts as a file that did not load.
+    ``definition_problem`` says them after the models, in the analysis's own sentence, so that
+    nothing that writes a definition offers one the analysis would then refuse.
     """
 
     WRITTEN: ClassVar[dict[str, Any]] = {
@@ -1256,33 +2095,42 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
         "volatile": False,
     }
 
-    @pytest.mark.parametrize(
-        ("changed", "datatype"),
-        [
-            ({"datatype": "float64", "conversion": {"kind": "linear", "factor": 2}}, "float64"),
-            (
-                {
-                    "datatype": "float64",
-                    "conversion": {"kind": "linear", "factor": 1, "offset": 1e308},
-                },
-                "float64",
-            ),
-            (
-                {
-                    "datatype": "float64",
-                    "conversion": {"kind": "linear", "factor": 1, "offset": -1e308},
-                },
-                "float64",
-            ),
-            ({"datatype": "float32", "conversion": {"kind": "linear", "factor": 1e300}}, "float32"),
-        ],
-    )
+    NOT_FINITE: ClassVar[list[tuple[dict[str, Any], str]]] = [
+        ({"datatype": "float64", "conversion": {"kind": "linear", "factor": 2}}, "float64"),
+        (
+            {
+                "datatype": "float64",
+                "conversion": {"kind": "linear", "factor": 1, "offset": 1e308},
+            },
+            "float64",
+        ),
+        (
+            {
+                "datatype": "float64",
+                "conversion": {"kind": "linear", "factor": 1, "offset": -1e308},
+            },
+            "float64",
+        ),
+        ({"datatype": "float32", "conversion": {"kind": "linear", "factor": 1e300}}, "float32"),
+    ]
+
+    @pytest.mark.parametrize(("changed", "datatype"), NOT_FINITE)
     def test_limits_that_are_not_finite_are_refused(
         self, changed: dict[str, Any], datatype: str
     ) -> None:
         assert definition_problem({**self.WRITTEN, **changed}) == (
-            f"the limits derived from '{datatype}' and this conversion are not finite"
+            f"the limits derived from '{datatype}' and this conversion are not finite; state "
+            "finite limits beside it"
         )
+
+    @pytest.mark.parametrize(("changed", "datatype"), NOT_FINITE)
+    def test_stated_limits_take_a_conversion_whose_derived_limits_are_not_finite(
+        self, changed: dict[str, Any], datatype: str
+    ) -> None:
+        """8:M8. Stated limits are what the object resolves to, so nothing infinite reaches an
+        output: the definition that states them is taken, as the analysis takes it."""
+        stated = {**self.WRITTEN, **changed, "limits": {"min": -100, "max": 500}}
+        assert definition_problem(stated) is None, datatype
 
     @pytest.mark.parametrize(
         "changed",
@@ -1309,11 +2157,12 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
             **self.WRITTEN,
             "datatype": "float64",
             "conversion": {"kind": "linear", "factor": 2},
-            "limits": {"min": 10, "max": 1},
+            "a2l": {"format": "8.3"},
         }
-        assert definition_problem(written) == "min (10) is greater than max (1)"
-        assert definition_problem({**written, "limits": {"min": 1, "max": 10}}) == (
-            "the limits derived from 'float64' and this conversion are not finite"
+        assert definition_problem(written) == "String should match pattern '^%[0-9]*\\.[0-9]+$'"
+        assert definition_problem({**written, "a2l": {"format": "%8.3"}}) == (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         )
 
     def test_the_limits_are_said_before_the_shape(self) -> None:
@@ -1326,7 +2175,8 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
             "dimensions": [1] * 65,
         }
         assert definition_problem(written) == (
-            "the limits derived from 'float64' and this conversion are not finite"
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         )
         assert definition_problem({**written, "datatype": "uint16"}) == (
             "'X' has 65 dimensions; DDD carries at most 64"
@@ -1354,13 +2204,28 @@ class TestWhatTheAnalysisRefusesOfADefinitionAlone:
     def test_a_shape_naming_a_constant_has_a_number_of_elements_only_the_project_knows(
         self,
     ) -> None:
-        """The constant's value is the project's to say, and so is the product it makes: the
-        number of dimensions is the definition's, and is asked all the same."""
-        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 100_000, 100_000]}) is (
-            None
-        )
+        """The constant's value is the project's to say, and so is the product it makes where the
+        numbers alone are within the cap: the number of dimensions is the definition's, and is
+        asked all the same."""
+        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 4_000]}) is None
+        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 10_000, 1_000]}) is None
         assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", *[1] * 64]}) == (
             "'X' has 65 dimensions; DDD carries at most 64"
+        )
+
+    def test_a_shape_whose_numbers_alone_pass_the_cap_is_refused_whatever_its_constants(
+        self,
+    ) -> None:
+        """A constant that dimensions anything is a whole number of at least 1, so the numbers of
+        a shape are the least it comes to: past the cap they are refused whatever the constants
+        are, as the analysis refuses them, in its sentence."""
+        assert definition_problem({**self.WRITTEN, "dimensions": ["CELLS", 100_000, 100_000]}) == (
+            "'X' has at least 10000000000 elements, each constant of its shape counted as one; "
+            "DDD carries at most 10000000"
+        )
+        assert definition_problem({**self.WRITTEN, "dimensions": [10_001, "A", 1_000, "B"]}) == (
+            "'X' has at least 10001000 elements, each constant of its shape counted as one; "
+            "DDD carries at most 10000000"
         )
 
     def test_a_curve_is_shaped_by_its_axis_and_a_map_by_its_two(self) -> None:
@@ -1571,18 +2436,36 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
             "'uint64', 'sint64', 'float32' or 'float64'"
         )
 
+    def test_an_entry_stating_no_type_is_said_to_need_one(self) -> None:
+        written = {key: value for key, value in self.SCALAR.items() if key != "type"}
+        assert type_problem(written) == "Field required"
+
+    def test_a_type_nobody_declares_is_refused_as_the_loader_refuses_it(self) -> None:
+        assert type_problem({**self.SCALAR, "type": "scaler"}) == (
+            "Input should be 'struct', 'scalar' or 'external'"
+        )
+
     def test_a_header_the_inclusion_cannot_spell_is_refused_in_its_own_sentence(self) -> None:
         external = {"type": "external", "name": "Os_t", "header": "os types.h"}
         assert type_problem(external) == "a header spelling cannot contain whitespace"
 
     def test_a_scalar_whose_derived_limits_are_not_finite_is_refused(self) -> None:
-        """What the analysis files as ``schema`` of the type alone, after the models took it:
-        stated limits or none, as it holds every declaration's datatype and conversion."""
+        """What the analysis files as ``schema`` of the type alone, after the models took it,
+        where the type states no limits, as it holds every declaration's datatype and
+        conversion."""
         doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
-        says = "the limits derived from 'float64' and this conversion are not finite"
+        says = (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
+        )
         assert type_problem(doubled) == says
-        assert type_problem({**doubled, "limits": {"min": 0, "max": 1}}) == says
         assert type_problem({**doubled, "conversion": {"factor": 0.5}}) is None
+
+    def test_a_scalar_that_states_its_limits_is_taken(self) -> None:
+        """8:M8. Stated limits are what the type fixes for every declaration naming it, so its
+        derived ones reach nothing: the type is taken, as the analysis takes it."""
+        doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
+        assert type_problem({**doubled, "limits": {"min": 0, "max": 1}}) is None
 
     def test_the_models_are_asked_first(self) -> None:
         doubled = {**self.SCALAR, "datatype": "float64", "conversion": {"factor": 2}}
@@ -1595,3 +2478,305 @@ class TestWhatTheLoaderWouldRefuseOfATypeEntry:
         before = {**written}
         type_problem(written)
         assert written == before
+
+
+class TestTheValueARefusalQuotes:
+    """A finding quotes what the value was as the file spells it, json's ``null``, ``true`` and
+    double quotes where python's spelling was ``None``, ``True`` and single quotes."""
+
+    @pytest.mark.parametrize(
+        ("value", "spelled"),
+        [
+            (None, "null"),
+            (True, "true"),
+            (False, "false"),
+            ("a b", '"a b"'),
+            ({"name": "V", "volatile": False}, '{"name": "V", "volatile": false}'),
+            ([1, None, 1.5], "[1, null, 1.5]"),
+            ((1, 2), "[1, 2]"),
+            ({1: 2}, '{"1": 2}'),
+            ("25°C", '"25°C"'),
+        ],
+    )
+    def test_a_value_is_spelled_as_json_spells_it(self, value: Any, spelled: str) -> None:
+        assert written(value) == spelled
+
+    @pytest.mark.parametrize("value", [inf, -inf, {"a": [1, -inf]}, ["x", inf]])
+    def test_a_number_no_double_holds_is_not_spelled(self, value: Any) -> None:
+        """The file wrote ``1e400``, or any literal past a double, and python's reader kept only
+        that it is infinite: json has no spelling of it, and python's own, ``Infinity``, is what
+        DDD's reader refuses as no json."""
+        assert written(value) is None
+
+    def test_a_number_no_double_holds_past_what_is_shown_is_not_asked_about(self) -> None:
+        assert (
+            written([*range(100), inf])
+            == "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16..."
+        )
+
+    def test_a_character_that_does_not_print_is_escaped(self) -> None:
+        """As python's spelling escaped it, so that a line feed does not end a finding's line and
+        an escape code does not reach a terminal: a line feed, an escape, a right-to-left
+        override and DEL."""
+        assert written(["a\nb", "\x1b[7m", "\u202e", "\x7f"]) == (
+            '["a\\nb", "\\u001b[7m", "\\u202e", "\\u007f"]'
+        )
+
+    def test_a_value_longer_than_is_shown_is_cut(self) -> None:
+        assert written("x" * 100) == '"' + "x" * 56 + "..."
+        assert (
+            written(list(range(10**6)))
+            == "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16..."
+        )
+
+    def test_a_value_deeper_than_python_s_stack_is_spelled(self) -> None:
+        """An ``init`` fifty thousand levels deep ended ``ddd check`` in python's
+        ``RecursionError``, spelling all of it to quote sixty characters."""
+        value: Any = 1
+        for _ in range(100_000):
+            value = [value]
+        assert written(value) == "[" * 57 + "..."
+
+    def test_what_no_json_holds_is_spelled_as_python_spells_it_quoted(self) -> None:
+        """A model's own validator may hand on what no document holds."""
+
+        class Odd:
+            def __repr__(self) -> str:
+                return "odd"
+
+        assert written({"k": Odd()}) == '{"k": "odd"}'
+
+
+class TestWhichOfTwoRefusalsStands:
+    """A refusal of a whole object, which a rule of its model raises, and one at a key of it: the
+    key's stands, and the object's is left out as explained by a finding under it - a ``missing``
+    key's among them, since 6:M1 places one at its key rather than at the object."""
+
+    def test_the_refusal_at_the_key_stands(self) -> None:
+        document = {"x": {"y": 1}}
+        error = ValidationError.from_exception_data(
+            "X",
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("x",),
+                    "input": document["x"],
+                    "ctx": {"error": ValueError("the whole of it")},
+                },
+                {"type": "missing", "loc": ("x", "axis"), "input": document["x"]},
+            ],
+        )
+        assert refusals(error, document) == [(("x", "axis"), "Field required")]
+
+
+class Counted(tuple[int | str, ...]):
+    """A place that counts each time somebody asks how long it is - what the quadratic filter did
+    for every pair of places, and a linear one does a handful of times for each place - and each
+    time a piece of it is cut."""
+
+    asked = 0
+    cut = 0
+
+    def __len__(self) -> int:
+        Counted.asked += 1
+        return super().__len__()
+
+    def __getitem__(self, item: Any) -> Any:
+        Counted.cut += 1
+        return super().__getitem__(item)
+
+
+class TestWhatIsOnlyAConsequenceIsDroppedInOnePassOverThePlaces:
+    """``_meaningful`` was asked, of every place that holds something, whether any other place
+    sits under it, by walking all the places: the square of them, in a file where each
+    definition breaks a rule of the model's own, since the refusal of a whole object holds
+    something. Each place's proper prefixes are collected once, and each place asks that set."""
+
+    @staticmethod
+    def whole_definitions(count: int, place: Any = tuple, below: tuple[str, ...] = ()) -> list[Any]:
+        """One refusal of a whole definition at each index, as an ``after`` validator makes it,
+        ``below`` as many keys down as it is given."""
+        return [
+            (
+                place((*below, "component", "interface", index, "definition")),
+                {
+                    "type": "value_error",
+                    "loc": ("interface", index),
+                    "msg": "Value error, a datatype wants a conversion",
+                    "input": {"name": f"X{index}"},
+                },
+            )
+            for index in range(count)
+        ]
+
+    def test_the_places_are_not_walked_for_each_other(self) -> None:
+        count = 400
+        Counted.asked = 0
+        kept = _meaningful(self.whole_definitions(count, Counted))
+        assert len(kept) == count
+        # Four hundred places walked for each of four hundred is 160,000 questions of length.
+        assert Counted.asked < 20 * count
+
+    def test_a_prefix_met_before_is_every_shorter_one_met_before_too(self) -> None:
+        """Places that share thirty keys cut one prefix each and find the rest there, rather than
+        cutting the thirty again for every place."""
+        count = 200
+        Counted.cut = 0
+        kept = _meaningful(self.whole_definitions(count, Counted, below=("k",) * 30))
+        assert len(kept) == count
+        assert Counted.cut < 5 * count
+
+    def test_the_answers_are_those_of_the_walk_it_replaces(self) -> None:
+        def inputs(kind: str) -> Any:
+            return {"list": [1], "dict": {"a": 1}, "scalar": 1}[kind]
+
+        shapes = [
+            ((), "list"),
+            (("a",), "dict"),
+            (("a", 0), "scalar"),
+            (("a", 0, "b"), "list"),
+            (("a", 1), "list"),
+            (("b",), "list"),
+            (("b", 0), "dict"),
+            (("c",), "dict"),
+            (("c", "k"), "scalar"),
+            (("d",), "list"),
+            (("e", 2), "dict"),
+        ]
+        items: list[Any] = [
+            (place, {"type": "value_error", "loc": place, "msg": "x", "input": inputs(kind)})
+            for place, kind in shapes
+        ]
+        items.append((("d",), {"type": "too_short", "loc": ("d",), "msg": "x", "input": []}))
+        items.append((("e",), {"type": "missing", "loc": ("e",), "msg": "x", "input": {"y": 1}}))
+        items.append((("f",), {"type": "missing", "loc": ("f",), "msg": "x", "input": {}}))
+        places = {place for place, _ in items}
+
+        def below(place: tuple[Any, ...]) -> bool:
+            return any(len(o) > len(place) and o[: len(place)] == place for o in places)
+
+        expected = [
+            (place, item)
+            for place, item in items
+            if item["type"] == "missing"
+            or not (
+                (item["type"] == "too_short" or isinstance(item["input"], list | dict))
+                and below(place)
+            )
+        ]
+        assert _meaningful(items) == expected
+        assert 0 < len(expected) < len(items)
+
+
+class TestANestingPydanticGivesUpOnIsSaidSoByEveryPydantic:
+    """pydantic-core 2.46 refuses a value nested past its guard against recursion as
+    ``recursion_loop``, a cyclic reference; the 2.50 CI installs says ``Recursion error - maximum
+    validation depth exceeded``, under a type of another name, which CI's log does not print - a
+    type the table does not know stands in for it. Both are said in DDD's sentence."""
+
+    @pytest.mark.parametrize(
+        "kind",
+        [
+            "recursion_loop",
+            PydanticCustomError(
+                "a_type_the_table_does_not_know",
+                "Recursion error - maximum validation depth exceeded",
+            ),
+        ],
+        ids=["pydantic-core-2.46", "pydantic-core-2.50"],
+    )
+    def test_either_refusal_is_said_in_ddd_s_sentence(self, kind: Any) -> None:
+        document = {"x": {"inner": {"inner": {}}}}
+        error = ValidationError.from_exception_data(
+            "X", [{"type": kind, "loc": ("x", "inner"), "input": document["x"]["inner"]}]
+        )
+        assert refusals(error, document) == [
+            (("x", "inner"), 'this value is nested too deeply to read (got: {"inner": {}})')
+        ]
+
+    def test_another_refusal_the_table_does_not_know_keeps_pydantic_s_words(self) -> None:
+        error = ValidationError.from_exception_data(
+            "X",
+            [
+                {
+                    "type": PydanticCustomError("a_type_the_table_does_not_know", "Input is odd"),
+                    "loc": ("x",),
+                    "input": 1,
+                }
+            ],
+        )
+        assert refusals(error) == [(("x",), "Input is odd (got: 1)")]
+
+
+def nested(depth: int) -> Any:
+    """``depth`` levels of lists around a number: ``nested(2) == [[1]]``."""
+    value: Any = 1
+    for _ in range(depth):
+        value = [value]
+    return value
+
+
+def deepest_validated() -> int:
+    """The most levels of lists the running pydantic-core validates an ``init``'s elements to, its
+    guard against recursion deciding and not DDD's bound: bisected in at most nine validations."""
+    elements: TypeAdapter[Any] = TypeAdapter(tuple[InitElement, ...])
+    low, high = 1, 511
+    while low < high:
+        middle = (low + high + 1) // 2
+        try:
+            elements.validate_python(nested(middle))
+        except ValidationError:
+            high = middle - 1
+        else:
+            low = middle
+    return low
+
+
+class TestTheDepthOfAValue:
+    """6:M3(d). How deep a value a description states may nest, counted from the value: each array
+    or object in it is a level."""
+
+    @pytest.mark.parametrize(
+        ("value", "depth"),
+        [
+            (1, 0),
+            ("text", 0),
+            ([], 1),
+            ([1, 2], 1),
+            ([[1]], 2),
+            ({"a": [1]}, 2),
+            (((1,),), 2),
+            ([1, [2, [3]], 4], 3),
+            ([OrderedDict(a=[1])], 3),
+        ],
+    )
+    def test_each_array_and_object_is_a_level(self, value: Any, depth: int) -> None:
+        assert not nested_deeper_than(value, depth)
+        assert depth == 0 or nested_deeper_than(value, depth - 1)
+
+    def test_a_value_deeper_than_python_s_stack_is_asked_about(self) -> None:
+        """However far down the question looks: a walk by recursion stops at python's stack."""
+        value = nested(100_000)
+        assert nested_deeper_than(value, MAX_VALUE_DEPTH)
+        assert nested_deeper_than(value, 99_999)
+        assert not nested_deeper_than(value, 100_000)
+
+    def test_a_level_of_numbers_is_one_level_however_long(self) -> None:
+        assert not nested_deeper_than([list(range(1_000_000)), [1.5] * 1_000], 2)
+        assert nested_deeper_than([list(range(1_000_000)), [[1.5]]], 2)
+
+    def test_the_bound_is_at_least_what_an_init_of_the_most_dimensions_needs(self) -> None:
+        """One list per dimension, written out in full."""
+        assert MAX_VALUE_DEPTH >= MAX_DIMENSIONS
+        assert not nested_deeper_than(nested(MAX_DIMENSIONS), MAX_VALUE_DEPTH)
+
+    def test_the_bound_is_the_deepest_value_an_edit_of_ddd_gui_writes(self) -> None:
+        assert MAX_VALUE_DEPTH == GUI_MAX_DEPTH
+
+    def test_the_running_validator_reads_an_init_as_deep_as_the_bound(self) -> None:
+        """The premise of the bound, measured on the system the suite runs on: pydantic-core gives
+        up on a value that holds itself as deep as its guard against recursion lets it - 98 lists
+        on CI's windows legs, 254 on the others - and an ``init`` the bound lets through has to be
+        read whole, so that the guard never answers in DDD's place."""
+        assert deepest_validated() >= MAX_VALUE_DEPTH
+        TypeAdapter(InitValue).validate_python(nested(MAX_VALUE_DEPTH))

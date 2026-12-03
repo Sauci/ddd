@@ -21,6 +21,7 @@ from conftest import (
     answered,
     build_record,
     checks,
+    compiled,
     component,
     declare,
     messages,
@@ -278,7 +279,7 @@ class TestResolution:
             },
         )
         assert checks(bag) == ["name-collision"]
-        assert "also the name of a type" in messages(bag)
+        assert "also the name of an external type; its header declares that name" in messages(bag)
 
     def test_a_reserved_external_name_is_reported(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -290,6 +291,55 @@ class TestResolution:
             },
         )
         assert checks(bag) == ["reserved-identifier"]
+
+    @pytest.mark.parametrize(
+        "name", ["__vendor_t", "_Vendor_t", "Vendor__t", "_vendor_t", "time_t"]
+    )
+    def test_a_name_c_keeps_only_from_a_project_s_own_declarations_is_free(
+        self, tree: Path, name: str
+    ) -> None:
+        """6:M11: the header declares the name, and DDD declares nothing of it, so only a keyword
+        is refused: a vendor's name beginning with underscores, or holding two further in, is
+        the vendor's to spell."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(external(name=name, header="vendor.h")),
+                "a.ddd.json": component("A", declare("local", "X")),
+            },
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize("name", ["size_t", "wchar_t", "ptrdiff_t"])
+    def test_one_named_by_stddef_h_is_free_and_its_member_compiles_under_the_ci_flags(
+        self, tree: Path, name: str
+    ) -> None:
+        """6:M11: the entry is the only way a structure holds a ``size_t``, and a member of it is
+        sound c: ``<stddef.h>`` is included ahead of the structure, and declares the name."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    external(name=name, header="<stddef.h>"),
+                    struct_type("S_t", value_member("len", typename=name), value_member("plain")),
+                ),
+                "a.ddd.json": component("A", declare("local", "X", typename="S_t")),
+            },
+        )
+        assert checks(bag) == []
+        assert dictionary is not None
+        directory = tree / "gen"
+        directory.mkdir()
+        for file in render_files(dictionary, directory, emit_a2l=False):
+            (directory / file.path.name).write_text(file.content, encoding="utf-8")
+        assert f"    {name} len;" in (directory / "ddd_types.h").read_text(encoding="utf-8")
+        done = compiled(
+            directory,
+            '#include "A.h"\nunsigned long size_of_x(void) { return (unsigned long)sizeof X; }\n',
+        )
+        assert done.returncode == 0, done.stderr
 
     def test_a_unit_vocabulary_has_nothing_to_check_on_one(self, tree: Path) -> None:
         """An external type states no unit; declaring a vocabulary must not trip over it."""

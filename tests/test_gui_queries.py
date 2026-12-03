@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path, PureWindowsPath
 from typing import Annotated, ClassVar, Literal
@@ -10,6 +11,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field, RootModel, ValidationError, model_validator
 
 import ddd.gui.queries as queries_module
+from conftest import LONE, LONE_SAID, LONG_WHOLE, MARK, MARK_SAID, TOO_MANY_DIGITS
 from ddd.editing import EditError
 from ddd.gui.api import ROUTES, Api, Reply, _query_message
 from ddd.gui.queries import (
@@ -436,6 +438,14 @@ class Raw(BaseModel):
     it: Annotated[str, json_text()]
 
 
+ESCAPED_LONE = '["' + json.dumps(LONE)[1:-1] + '"]'
+"""An array of one string holding half of a surrogate pair alone, escaped as json escapes it."""
+
+TYPED_LONE = '"' + LONE + '"'
+"""A string holding the half itself, as a value a page typed arrives: its request's own json made
+the character of the escape."""
+
+
 @pytest.mark.parametrize(
     ("text", "sentence"),
     [
@@ -468,6 +478,13 @@ class Raw(BaseModel):
             f"{nested(MAX_DEPTH + 1)!r} is not one json value: the json is nested too deeply to "
             "read",
         ),
+        (LONG_WHOLE, f"{LONG_WHOLE!r} is not one json value: {TOO_MANY_DIGITS}"),
+        (
+            MARK + "1",
+            f"{MARK + '1'!r} is not one json value: {MARK_SAID}: line 1 column 1 (char 0)",
+        ),
+        (ESCAPED_LONE, f"{ESCAPED_LONE!r} is not one json value: {LONE_SAID}"),
+        (TYPED_LONE, f"{TYPED_LONE!r} is not one json value: {LONE_SAID}"),
     ],
     ids=[
         "not json",
@@ -476,6 +493,10 @@ class Raw(BaseModel):
         "too large a number",
         "too large a number inside",
         "too deep",
+        "more digits than python converts, in the loader's words and not python's",
+        "a byte order mark typed, in the loader's words and not python's",
+        "a lone surrogate escaped, in the loader's words",
+        "a lone surrogate typed, in the loader's words",
     ],
 )
 def test_without_a_sentence_json_is_refused_in_parse_raws_own_words(text, sentence) -> None:
@@ -493,8 +514,7 @@ def test_a_sentence_echoing_a_lone_surrogate_says_it_as_its_escape() -> None:
     with pytest.raises(ValidationError) as refused:
         Raw.model_validate({"it": '{"\ud800": 1, "\ud800": 2}'})
     assert refused.value.errors()[0]["msg"] == (
-        "'{\"\\ud800\": 1, \"\\ud800\": 2}' is not one json value: key '\\ud800' appears twice in "
-        "one object; json would silently keep the last spelling, so decide which one stays"
+        '\'{"\\ud800": 1, "\\ud800": 2}\' is not one json value: ' + LONE_SAID
     )
 
 

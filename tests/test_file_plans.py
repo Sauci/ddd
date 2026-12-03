@@ -3,6 +3,7 @@ creating, adding and removing a file of it, and what a change of the list would 
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import subprocess
@@ -33,6 +34,7 @@ from ddd.file_plans import (
     FilePlan,
     IncludedEntry,
     Pair,
+    _component_name,
     add_plan,
     create_plan,
     included_entries,
@@ -423,7 +425,11 @@ class TestJudgingAProject:
             "r.ddd.json": component("R", declare("input", "X"), declare("output", "Y")),
         }
         assert judged(tmp_path, files, "r.ddd.json", "unused-output") == [
-            ("a.ddd.json", "unused-output", "'X' is written by component 'A' but read by nobody")
+            (
+                "a.ddd.json",
+                "unused-output",
+                "'X' is written by component 'A' but declared as input by nobody",
+            )
         ]
 
     def test_a_plugins_finding_at_an_entry_keeps_its_position(self, tmp_path: Path) -> None:
@@ -611,8 +617,9 @@ class TestAFindingMovingByOrder:
             (
                 "w.ddd.json",
                 "name-collision",
-                "'V' is declared as a variable and is also the name of a type; the types header "
-                "makes that a typedef name, which c keeps in the same namespace as the variable",
+                "'V' is declared as a variable and is also the name of a scalar type; no "
+                "generated file holds a scalar type's name, and DDD keeps a project's types in "
+                "one namespace with its variables and its constants, a rule of its own",
             )
         ]
 
@@ -632,8 +639,9 @@ class TestAFindingMovingByOrder:
             (
                 "w.ddd.json",
                 "name-collision",
-                "'V' is declared as a variable and is also the name of a type; the types header "
-                "makes that a typedef name, which c keeps in the same namespace as the variable",
+                "'V' is declared as a variable and is also the name of a scalar type; no "
+                "generated file holds a scalar type's name, and DDD keeps a project's types in "
+                "one namespace with its variables and its constants, a rule of its own",
             )
         ]
 
@@ -1535,9 +1543,24 @@ class TestCreate:
                 "component",
                 "pump",
                 "Pump__x",
-                "'Pump__x' cannot name a component, being reserved by c or by a header DDD "
-                "generates",
+                "'Pump__x' cannot name a component, holding a double underscore, which DDD keeps "
+                "for the names it generates",
                 id="a double underscore",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "__pump",
+                "'__pump' cannot name a component, being reserved by c or by a header DDD "
+                "generates",
+                id="two leading underscores",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "errno",
+                "'errno' cannot name a component, being reserved by c or by a header DDD generates",
+                id="errno, ahead of its header's name",
             ),
             pytest.param(
                 "component",
@@ -1553,6 +1576,40 @@ class TestCreate:
                 "this project has a component called 'A' already, and 'a' differs from it only "
                 "in upper and lower case, so the two would ask for the same generated header",
                 id="a name taken but for its case",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "Signal",
+                "'Signal' cannot name a component: its header, Signal.h, would take the place of "
+                "the C library's <signal.h>, wherever a generated header comes first on the "
+                "include path or the file system compares without regard to case",
+                id="a header of the c library",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "STDINT",
+                "'STDINT' cannot name a component: its header, STDINT.h, would take the place of "
+                "the C library's <stdint.h>, wherever a generated header comes first on the "
+                "include path or the file system compares without regard to case",
+                id="a header of the c library in capitals",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "Con",
+                "'Con' cannot name a component: Windows reads the name as the device CON, which "
+                "it would open instead of the header's file",
+                id="a windows device",
+            ),
+            pytest.param(
+                "component",
+                "pump",
+                "COM1",
+                "'COM1' cannot name a component: Windows reads the name as the device COM1, "
+                "which it would open instead of the header's file",
+                id="a windows port",
             ),
             pytest.param(
                 "component",
@@ -1613,6 +1670,101 @@ class TestCreate:
         )
 
     @pytest.mark.parametrize(
+        ("called", "header"),
+        [("driver", "driver.h"), ("Driver", "<DRIVER.h>"), ("driver", "././driver.h")],
+    )
+    def test_a_name_of_an_external_types_header_is_refused_where_the_project_is_read(
+        self, tmp_path: Path, called: str, header: str
+    ) -> None:
+        """The index holds the external types' headers, as the check reads them: spelled as a
+        bare name, without regard to case."""
+        built, root = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Dr_t", "header": header}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
+        with pytest.raises(PlanRefusalError) as refused:
+            create_plan(
+                root / "p.ddd.json",
+                "component",
+                "pump",
+                called,
+                ("A",),
+                units,
+                built,
+                {},
+                checks_units=False,
+            )
+        assert (refused.value.code, refused.value.message) == (
+            "invalid",
+            f"'{called}' cannot name a component: its header, {called}.h, would take the place "
+            f"of {header}, the header the external type 'Dr_t' is included from",
+        )
+
+    def test_a_name_of_an_external_types_header_is_left_to_the_check_where_no_index_is_at_hand(
+        self, tmp_path: Path
+    ) -> None:
+        built, root = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Dr_t", "header": "driver.h"}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        assert built.externals == {"Dr_t": "driver.h"}
+        units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
+        planned = create_plan(
+            root / "p.ddd.json",
+            "component",
+            "pump",
+            "driver",
+            ("A",),
+            units,
+            None,
+            {},
+            checks_units=False,
+        )
+        assert planned
+
+    def test_the_docstring_names_each_judge_and_the_one_name_the_check_alone_refuses(self) -> None:
+        said = " ".join((_component_name.__doc__ or "").split())
+        for judge in ("names_a_c_library_header", "external_header_key", "device_named"):
+            assert judge in said
+        assert "``built`` is ``None``" in said
+        assert "the names of the external types' headers, which the check alone refuses" in said
+        assert "a bare name" in said
+        assert "away from file scope" in said
+        assert "reserved_by_c" in said
+        assert "asks the same judges at file scope, of a variable, a type and a constant" in said
+
+    def test_a_header_in_a_directory_is_no_name_of_a_component(self, tmp_path: Path) -> None:
+        built, root = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types(
+                    {"type": "external", "name": "Dr_t", "header": "vendor/driver.h"}
+                ),
+                "a.ddd.json": component("A"),
+            },
+        )
+        units = vocabulary_project(root / "p.ddd.json", "units", [], {}, skims=True)
+        planned = create_plan(
+            root / "p.ddd.json",
+            "component",
+            "pump",
+            "driver",
+            ("A",),
+            units,
+            built,
+            {},
+            checks_units=False,
+        )
+        assert planned
+
+    @pytest.mark.parametrize(
         "called",
         [
             pytest.param("Int", id="a keyword with a capital"),
@@ -1621,6 +1773,9 @@ class TestCreate:
             pytest.param("Pump_x", id="one underscore where two are reserved"),
             pytest.param("Speed", id="the name of a variable"),
             pytest.param("B_", id="a name taken but for an underscore"),
+            pytest.param("Timer", id="a name beside the c library's headers, not one of them"),
+            pytest.param("Com", id="a vendor header no project names"),
+            pytest.param("Console", id="a name beside a device's, not one"),
         ],
     )
     def test_a_component_the_refusals_let_through_leaves_a_passing_project_passing(
@@ -2255,3 +2410,39 @@ def test_the_module_imports_nothing_of_the_gui() -> None:
     loaded = finished.stdout.split()
     assert "ddd.file_plans" in loaded
     assert [name for name in loaded if name == "ddd.gui" or name.startswith("ddd.gui.")] == []
+
+
+REFUSED_NAMES: Final = [None, "2Motor", "int", "Pump__x", "Pump", "pump", "Signal", "driver", "Con"]
+"""One name for each refusal of :func:`_component_name`, in the order it asks them."""
+
+
+class TestTheReferencePageSaysEveryRefusalOfANewComponentsName:
+    """``docs/command_line_interface.rst`` lists the server's refusals of a new component's name
+    in the server's own words: one for each ``raise`` of :func:`_component_name`, so that a new
+    refusal left off the page is noticed."""
+
+    PAGE = " ".join(
+        (Path(__file__).resolve().parents[1] / "docs" / "command_line_interface.rst")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+
+    @pytest.mark.parametrize("name", REFUSED_NAMES)
+    def test_each_refusal_is_on_the_page_in_its_own_words(
+        self, tmp_path: Path, name: str | None
+    ) -> None:
+        built, _ = built_of(
+            tmp_path,
+            **{
+                "t.ddd.json": types({"type": "external", "name": "Drv_t", "header": "driver.h"}),
+                "a.ddd.json": component("A"),
+            },
+        )
+        with pytest.raises(PlanRefusalError) as refused:
+            _component_name(name, ("Pump",), built)
+        assert refused.value.message in self.PAGE
+
+    def test_the_names_cover_every_refusal_of_the_plan(self) -> None:
+        assert len(REFUSED_NAMES) == inspect.getsource(_component_name).count(
+            "raise PlanRefusalError"
+        )

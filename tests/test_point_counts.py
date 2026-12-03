@@ -27,6 +27,7 @@ from conftest import (
 )
 from ddd.backends.c.model import build_code_model
 from ddd.backends.c.options import COptions
+from ddd.cli import EXIT_OK, main
 from ddd.compare import compare
 from ddd.diagnostics import DiagnosticBag, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedObject
@@ -359,6 +360,100 @@ class TestTheFindings:
         dictionary, bag = run_analysis(tree, files(*TABLES, default="leading"))
         assert dictionary is not None, messages(bag)
         assert checks(bag) == []
+
+    @staticmethod
+    def checked_alone(
+        tree: Path, tree_files: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> tuple[int, str]:
+        """What ``ddd check --standalone --strict`` answers and says of ``b.ddd.json``, once the
+        project checked whole is clean."""
+        write_tree(tree, tree_files)
+        whole = ["check", str(tree / "project.ddd.json"), "--strict", "-W", "missing-id=ignore"]
+        assert main(whole) == EXIT_OK, capsys.readouterr().err
+        capsys.readouterr()
+        alone = ["check", str(tree / "b.ddd.json"), "--standalone", "--strict"]
+        code = main([*alone, "-W", "missing-id=ignore"])
+        return code, capsys.readouterr().err
+
+    def test_an_axis_no_component_of_the_run_produces_is_not_compared(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """B reads A's axis and keeps a curve of its own over it, both components storing their
+        counts leading. Read alone, B holds no producer of the axis, which keeps the default only
+        because nothing in the run states another: there is no convention to compare."""
+        said = self.checked_alone(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "AX", "uint16", kind="axis", size=4),
+                    point_counts="leading",
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare("input", "AX", "uint16", kind="axis", size=4),
+                    curve("C"),
+                    point_counts="leading",
+                ),
+            },
+            capsys,
+        )
+        assert said == (EXIT_OK, "ok: 2 variables in 1 component are consistent\n")
+
+    def test_a_table_no_component_of_the_run_produces_is_not_compared(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The other way round: B produces the axis and reads A's curve over it. Read alone, B
+        holds no producer of the curve, whose default is no more a convention than the axis's
+        is above."""
+        said = self.checked_alone(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("input", "AX", "uint16", kind="axis", size=4),
+                    declare("output", "C", "uint16", kind="curve", axis="AX"),
+                    point_counts="leading",
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare("output", "AX", "uint16", kind="axis", size=4),
+                    declare("input", "C", "uint16", kind="curve", axis="AX"),
+                    point_counts="leading",
+                ),
+            },
+            capsys,
+        )
+        assert said == (EXIT_OK, "ok: 2 variables in 1 component are consistent\n")
+
+    def test_a_project_root_under_the_floor_still_compares_what_it_produces(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The check is none of those ``--standalone`` holds back: given a project root, the run
+        holds both producers, and their disagreement is reported as on any other run."""
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("input", "AX", "uint16", kind="axis", size=8),
+                    curve("C"),
+                    point_counts="leading",
+                ),
+                "b.ddd.json": component(
+                    "B", declare("output", "AX", "uint16", kind="axis", size=8), point_counts="none"
+                ),
+            },
+        )
+        root = str(tree / "project.ddd.json")
+        assert main(["check", root, "--standalone", "-W", "missing-id=ignore"]) == EXIT_OK
+        assert (
+            "warning[point-counts-mismatch]: 'C' stores its point counts 'leading', but its axis "
+            "'AX' stores them 'none'"
+        ) in capsys.readouterr().err
 
 
 def generated(tree: Path, tree_files: dict[str, Any]) -> dict[str, str]:

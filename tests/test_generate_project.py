@@ -3,6 +3,7 @@ same bytes every time it is asked for the same one."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -241,3 +242,69 @@ def test_a_refusal_of_generate_is_a_usage_error(
     assert capsys.readouterr().err.splitlines()[-1] == (
         f"generate_project.py: error: {tmp_path} exists already; generate into a new directory"
     )
+
+
+def test_the_types_and_constants_asked_for_are_written_and_add_no_finding(tmp_path: Path) -> None:
+    """A vocabulary beside the declarations, whose names no declaration, member or constant
+    shares: the structures carry the members asked for, and the project is as clean as before."""
+    made = generate(tmp_path / "p", 120, "many", types=6, members=4, constants=5)
+    types = json.loads((tmp_path / "p" / "types.ddd.json").read_text(encoding="utf-8"))["types"]
+    constants = json.loads((tmp_path / "p" / "constants.ddd.json").read_text(encoding="utf-8"))
+    assert (made.types, made.constants) == (6, 5)
+    assert [len(entry["members"]) for entry in types] == [4] * 6
+    assert len(constants["constants"]) == 5
+    names = [member["name"] for entry in types for member in entry["members"]]
+    assert len(set(names)) == 24
+    assert [
+        f"{found.check}: {found.message}" for found in run_project(made.project).bag.sorted
+    ] == []
+
+
+def test_without_types_or_constants_the_same_bytes_are_written_as_before(tmp_path: Path) -> None:
+    """The options default to none, so a project the generator wrote before them is the same
+    bytes: a digest of every file a "mixed" project of 240 declarations is, taken of what the
+    generator wrote before they existed, and the project's includes spelled out."""
+    made = generate(tmp_path / "p", 240, "mixed")
+    assert (made.types, made.constants) == (0, 0)
+    project = json.loads(made.project.read_text(encoding="utf-8"))["project"]
+    assert project["includes"] == ["units.ddd.json", "components/*.ddd.json"]
+    digest = hashlib.sha256()
+    for path in sorted(made.project.parent.rglob("*")):
+        if path.is_file():
+            relative = path.relative_to(made.project.parent).as_posix().encode()
+            digest.update(relative + b"\0" + path.read_bytes() + b"\0")
+    assert digest.hexdigest() == "d0d6d8bf4e6c3bdd65d80137a64fa12f48dc5b418672bb219d55f31c24760e39"
+
+
+def test_the_command_line_takes_the_types_and_constants(tmp_path: Path) -> None:
+    code = main([str(tmp_path / "p"), "--declarations", "120", "--types", "2", "--constants", "3"])
+    assert code == 0
+    types = json.loads((tmp_path / "p" / "types.ddd.json").read_text(encoding="utf-8"))["types"]
+    assert [len(entry["members"]) for entry in types] == [10, 10]
+    assert (
+        len(json.loads((tmp_path / "p" / "constants.ddd.json").read_text("utf-8"))["constants"])
+        == 3
+    )
+    assert (
+        main([str(tmp_path / "q"), "--declarations", "120", "--types", "1", "--members", "3"]) == 0
+    )
+    written = json.loads((tmp_path / "q" / "types.ddd.json").read_text(encoding="utf-8"))["types"]
+    assert len(written[0]["members"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("option", "sentence"),
+    [
+        ("--types", "a count of types or constants is not negative, not -1, 0"),
+        ("--constants", "a count of types or constants is not negative, not 0, -1"),
+        ("--members", "a structure has at least 1 member, not 0"),
+    ],
+)
+def test_a_count_a_structure_cannot_have_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], option: str, sentence: str
+) -> None:
+    value = "0" if option == "--members" else "-1"
+    with pytest.raises(SystemExit) as stopped:
+        main([str(tmp_path / "p"), "--declarations", "120", option, value])
+    assert stopped.value.code == 2
+    assert capsys.readouterr().err.splitlines()[-1] == f"generate_project.py: error: {sentence}"

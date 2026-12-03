@@ -176,7 +176,7 @@ class ResolvedObject(_Frozen):
     """Physical unit, as the declaring components agreed on it."""
 
     conversion: Conversion
-    """Always present: the declared conversion, or the identity when none was given."""
+    """Always present: the conversion the declaration states, as a base ``datatype`` needs one."""
 
     limits: Limits
     """Always present: the explicit limits, or the range the datatype and conversion imply."""
@@ -316,7 +316,10 @@ class ResolvedMember(_Frozen):
     """What the member is, for a comment beside its declaration."""
 
     datatype: Datatype | None = None
-    """Storage of the member when it is a base one; ``null`` when it names a declared type."""
+    """Storage of the member: a base one it states, or the one of the scalar type it names.
+
+    ``null`` when it names a structure or an external type.
+    """
 
     type: str | None = None
     """Name of the structure this member is, when it is one; ``null`` when it is a datatype.
@@ -358,8 +361,8 @@ class ResolvedMember(_Frozen):
         """Exactly one of ``datatype``, ``type`` and ``external``, and ``header`` with the last.
 
         A member is spelled exactly one way - a base datatype, a structure, or an external
-        type - so an external name next to either of the others, or a header without the name
-        it defines, is a document contradicting itself. So is a member spelled no way at all:
+        type - so two of the three stated at once, or a header without the name it defines, is
+        a document contradicting itself. So is a member spelled no way at all:
         it declares storage with no size, no meaning and no name, which reads back out of a
         dump, compares clean against a member that holds a value, and reaches a forced c
         header as ``None x;``. A member whose type nothing declares carries that name under
@@ -371,6 +374,9 @@ class ResolvedMember(_Frozen):
             raise ValueError(msg)
         if self.external is not None and (self.datatype is not None or self.type is not None):
             msg = "an external member names no 'datatype' and no 'type'; it is opaque storage"
+            raise ValueError(msg)
+        if self.datatype is not None and self.type is not None:
+            msg = "a member states a 'datatype' or a 'type', not both: a value or a structure"
             raise ValueError(msg)
         if self.external is None and self.datatype is None and self.type is None:
             msg = "a member states one of 'datatype', 'type' and 'external': it holds something"
@@ -543,7 +549,7 @@ class ResolvedLeaf(_Frozen):
     """Physical unit, from the member or from the type it names."""
 
     conversion: Conversion
-    """Always present: the member's conversion, or the identity when none was given."""
+    """Always present: the conversion the member states, or the one of the scalar type it names."""
 
     limits: Limits
     """Always present: stated, or derived from the storage - a bitfield's from its width."""
@@ -703,7 +709,12 @@ class DataDictionary(_Frozen):
     """Sorted by name, so that every backend produces a stable output."""
 
     enums: tuple[EnumConversion, ...] = ()
-    """Distinct enumerations used by the objects, sorted by name."""
+    """Every enumeration the project declares, one per name, sorted by name.
+
+    Whether or not an object of this dictionary carries it: a scalar type nothing names, a member
+    of a structure nobody instantiates and a declaration the analysis dropped declare one too,
+    and the types header declares them all.
+    """
 
     constants: tuple[ConstantDeclaration, ...] = ()
     """The named constants the project declares, sorted by name.

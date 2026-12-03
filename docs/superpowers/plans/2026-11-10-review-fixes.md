@@ -1547,7 +1547,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   task 1's. Branch 13 lists `models/*`, branch 10 `lsp/edits.py`. *(Done by branch 10, task 1, in
   part: `type_plans.set_key` asks the models of the type entry as the plan leaves it
   (`type_problem`), refusing a value it would not load with. `_fixed_by` checks the name since
-  branch 9's task 7 (R173), and the shape mixing a constant with numbers stays branch 13's.)*
+  branch 9's task 7 (R173), and the shape mixing a constant with numbers stays branch 13's.)* *(Done
+  by branch 13, task 5b: `written_elements_problem` refuses in the models a shape whose numbers
+  alone pass the element cap, each constant counted as one, so that `ddd check`, the panel's judge,
+  the declare plans and the editor's fixes refuse it in one sentence (R425).)*
 - **A pattern character typed through a link** (task 11): a relative entry naming a file with a
   pattern character, typed through a link the kernel cannot follow `..` after, is checked as the
   file but read by `expand_include` as a pattern matching nothing. Branch 13 lists `loading.py`.
@@ -1630,7 +1633,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   refuses it in DDD's own words; `1e-400` typed into a constant's Value is written in those
   characters, which the loader reads as 0.0, so a dimension that constant names is refused by
   `ddd check` as one of 0.0. Branch 13, task 7 makes `1e400` in a block a finding and lists
-  `loading.py`; branch 10 lists `shared_plans.py`, which writes the value.
+  `loading.py`; branch 10 lists `shared_plans.py`, which writes the value. *(Done by branch 13, task
+  7: `1e400` in a block is `schema` at the number, in a block of a definition, of the project and
+  under a plugin's own model, and a block's whole numbers are held to 64 bits (R431).)*
 - **A press lost while a revision lands** (the Files tab, R58): when a revision reaches the page,
   the tab asks each of its plans again for it and draws no Apply until the plan comes, so a press
   made in that moment is lost, with no request and no sentence. The tab's journeys of a stale
@@ -1734,6 +1739,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   begins with two underscores, or with one and a capital. `reserved-identifier`'s refusal of a
   double underscore anywhere stands as a rule of the project's own; its stated reason does not.
   Branch 15 lists `SPEC.md` and `docs/*.rst`, and branch 13 lists `consistency_checks.rst` too.
+  *(Done by branch 13, task 4: `reserved-identifier` follows C11 7.1.3 by scope, and the double
+  underscore anywhere stays refused as the project's own rule, said so in the message, SPEC 4, the
+  check reference, the README and the FAQ, none of which gives C's reason for it any longer
+  (R422).)*
 - **A string's escapes against `MAX_STRING`** (task 4): `a2l_string` doubles a backslash and a
   quote, so a description of 255 characters of quotes is a literal of 510, while the check counts
   the text as written. The maintainer decides which length the standard counts; no branch after
@@ -1766,10 +1775,15 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   the C reader's own 0.068 s, `_read_float` 0.119 s and 0.120 s, and a hook that takes the mantissa
   when a value reads as 0, and at no other time, at 0.096 s and 0.096 s. Taking the mantissa only at 0 would
   recover about half the gap, 0.024 s of 0.051 s, and leave the rest to the Python call every
-  literal still makes. Branch 13 lists `loading.py` and starts from half.
+  literal still makes. Branch 13 lists `loading.py` and starts from half. *(Done by branch 13, task
+  10, in part: `_read_float` takes the mantissa only where a literal reads as 0, the half the entry
+  names; the Python call every literal still makes stays, as the entry says (R436).)*
 - **A member that states `export: false`** (D0): the sentences D0 corrected on what the a2l
   checks hold put a condition on skipping such a member, which is always skipped, nothing naming
-  a member from outside. Branch 13 lists `consistency_checks.rst`, branch 15 the other pages.
+  a member from outside. Branch 13 lists `consistency_checks.rst`, branch 15 the other pages. *(Done
+  by branch 13, task 9c, in part: the check reference's `a2l-keyword` row says that an object
+  stating it is held when an exported object names it and that a member is always skipped; the other
+  pages stay branch 15's (R435).)*
 - **The comparison's words left to the documents** (tasks 3, 4 and 10): SPEC 4.1's list of
   warnings, and the comparing page's, open on a line saying no consumer becomes wrong, which
   `widened-limits` under it says the opposite of; a sentence of SPEC and of the page beginning
@@ -2236,7 +2250,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   letting plugins run stays the maintainer's call under decision M7; branch 8's terminal line on a
   launch code presented again is left as it is, no finding asking it; and branch 9's fix taking
   another image's answer, and a unit added, are the maintainer's, branch 10's change to the
-  settlement not reaching them.
+  settlement not reaching them. *(Done by branch 13, task 7, in part, for `1e400` in a block alone:
+  it is `schema` at the number (R431); every other item stands.)*
 
 **Branch 11:**
 - **An undo's preview on the token alone** (task 11b, `16:M23`; R367, R373): `GET /api/undo` takes
@@ -2276,7 +2291,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   a unit that holds one half of a surrogate pair, which decision 17.3 refuses at the parser. The
   task that lands 17.3 - branch 12's task 9 (`17:M3`) or branch 13's task 7 (`6:M5`), whichever
   does - turns it into a journey of the file refused; neither lists `gui/e2e/*`, which branch 16
-  lists, so that task needs a ruling to change it.
+  lists, so that task needs a ruling to change it. *(Done by branch 13, task 7: decision 17.3 lands
+  at the parser, and the journey in `gui/e2e/declarations.spec.ts` is one of the file refused,
+  changed by the controller's ruling in a commit of its own naming 6:M5 (R418, R431).)*
 - **What a change of page leaves past the bound** (task 8b, `16:M9`; R357): a component's page
   loaded anew whose file is read later than the bound loses its show; on the Graph a panel loaded
   anew whose answer comes late sits at 430 of 600 px; and any panel later than the bound stays
@@ -2470,7 +2487,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   does.
 - **The `p15-I5` journey** (task 9a, `17:M3`; R404): branch 11's entry stays. Decision 17.3's
   refusal at the parser lands in branch 13's task 7 (`6:M5`), which then needs a ruling to turn the
-  journey of a lone surrogate into one of the file refused, `gui/e2e/*` being branch 16's.
+  journey of a lone surrogate into one of the file refused, `gui/e2e/*` being branch 16's. *(Done by
+  branch 13, task 7, with branch 11's entry above (R431).)*
 - **The Docker image's `USER`** (task 8b, `19:M9`; R398): *Not in any branch* keeps it, the
   maintainer's. Writing through a target that is no regular file closes `-o /dev/null` as root
   whatever user the image runs as, so the finding no longer waits on it.
@@ -2509,7 +2527,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   them; a file that is missing is reported as unreadable json, in the operating system's own words;
   and a stderr closed before the run does not carry the clause that a usage error's line and a
   traceback stay off stdout. The maintainer's, as above; none asks a later list for behaviour, and a
-  script reading stdout with stderr closed is improbable.
+  script reading stdout with stderr closed is improbable. *(Done by branch 13, task 13, in part, for
+  the missing file alone: `ddd id` says "does not exist, skipped" of a file that is missing, as 9d
+  worded the others (R439); every other item stays as it says.)*
 - **Comments the branch has outgrown** (tasks 7b and 8c): `_LOADING`'s docstring speaks of a cycle
   in one thread only, where a cycle across threads needs a plugin that loads another at import; and
   `_clear`'s docstring holds a phrase that does not parse, on names no system looks up. Branch 14
@@ -2525,11 +2545,118 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   curates 0.12.0's notes.
 - **The progress log's rows** (D0b, the final wave; R413): branch 12's own row, its pull request and
   its merge, is branch 13's D0's; and row 11's notes open on passes 15 and 16 and also name `3:M8`,
-  harmless.
+  harmless. *(Done by branch 13, D0: row 12 is written, its pull request #100 and its merge on
+  2026-12-01 as `314cb366`; row 11's `3:M8` stays, harmless (R415).)*
 - **What the pull request names** (R411, R409): the middle commits that leave a gate red or hold a
   defect a later commit mends, as the ruling lists them; and the items above that are the
   maintainer's to weigh, the closed stdout's findings, the traceback's reach, Ninja, the five
   readers' spelling and the language server's descriptor. The controller's, with the pull request.
+
+**Branch 13:**
+- **The pydantic text of a `PluginError`** (task 6b, `19:I1`, `19:M3`; R428): a plugin's model that
+  fails prints pydantic's lines as one multi-line message with pydantic's own address, which the
+  table of the models' words does not reach, the words being branch 12's design. The maintainer's:
+  `plugins.py` is on no later list for behaviour, branch 14 only moving code.
+- **Pydantic's words, kept** (task 6b; R428, R429): a plugin's model of unusual pydantic types keeps
+  pydantic's own words; the table is keyed by pydantic's error type, so a plain constraint message a
+  reader acts on, a missing field, an extra input, a pattern, a length, is kept on purpose; and the
+  recursion refusal is recognised by the first words of pydantic's message where the type of the
+  newer error is unknown, a net below DDD's own depth. The floor of pydantic 2.x that no run has
+  tried (`20:M1`) stays under *Not in any branch*. The maintainer's.
+- **What `ddd id` says of a text that is no json** (task 6a, `6:M3`; R427): the reason ends in the
+  position python reports, a line, a column and a character offset, which for two byte order marks a
+  test pins, and which is the same `str()` of the parser's error that the start page prints after
+  its reason; a file with two faults is named for one by `ddd check` and for the other by `ddd id`,
+  each in the tool's words; and the editor draws a finding of the digit limit at the top of the
+  file. The maintainer's, with branch 11's entry on the start page: no later branch lists
+  `gui/session.py` or the page's screens for behaviour.
+- **The watch's reading and the address guard** (tasks 7 and 11, `6:M5`, `17:M5`; R431, R437):
+  `gui/session.py`'s `_expanded_in` keeps its own reading of an include entry, and a comment of it
+  says "pathlib refuses" where the loader now decides before it asks pathlib; branch 10's entry on
+  the watch's reading stays, and branch 14, which moves code across `src/ddd/`, takes both. And
+  `navigate`'s guard in `lib/route.ts`, which keeps the address bar for a route that has no address,
+  may have no more work to do, the parser refusing a lone surrogate now: the maintainer's, with
+  branch 11's entry on the page.
+- **The declaration-form `local-conflict`** (task 13, `18:M8`; R439): it is filed at whichever local
+  is read second, so its place follows the include order, as it did before the branch, while the
+  finding for a reference to a local is the same in both orders. The maintainer's: `analysis.py` is
+  on no later list for behaviour.
+- **Variable and scalar type of one name** (task 9c, `7:M15`; R435): the pair is refused by a rule
+  DDD keeps for itself, the project's types, variables and constants sharing one namespace. Whether
+  to keep that rule for a scalar type, or to let a variable use its name, which would be a
+  relaxation with nothing to migrate, is the maintainer's.
+- **Older places that still give C's reason** (task 9c, `7:M15`; R435): in `lsp/navigation.py`,
+  `occupied` and `rename_problem` refuse to rename or declare something onto a scalar type's name
+  and give C's namespace as the reason; the editor's rename says it, and so, through
+  `declaration_plans.py`, do the Types and Shared files tabs of the page and its declare panel. The
+  tests that pin it use structures, and the docstring of `occupied` mentions only enumerators and
+  enum names. No later branch changes what `lsp/navigation.py` does, so this part is the
+  maintainer's. Two docstrings in `tests/test_structures.py` give the same reason for a scalar type
+  beside a variable, which is branch 16's, listing `tests/*`; and the sentence of SPEC 4 on pairs
+  not yet compared, an enum or an enumerator beside a declared type, treats a scalar type as sharing
+  the types header, which is branch 15's, listing `SPEC.md`.
+- **The grid's falling point** (task 5a, `1:M4`; R424): the page's grid judges one value at a time,
+  so it can write a point that makes an axis fall, which the next analysis reports as `init-invalid`
+  until the points rise. A rule across the values belongs with branch 14's one `init_problem()`.
+- **Library directions not refused** (task 4, `1:M3`, `7:M10`; R422): the prefixes the C11 library
+  reserves for its future directions are not refused, `str`, `mem`, `is` and `to` before a lowercase
+  letter, which would refuse `total` and `strength`. The maintainer's.
+- **A vendor's header, and a subdirectory** (task 3, `8:I2`, `17:M9`; R421): a header that no
+  project's description names, a vendor's `Com`, is not compared with a component's, and the
+  subdirectory for the generated headers that the finding offers is a layout change no decision
+  makes. The maintainer's.
+- **A conversion that differs under one unit** (task 2, `8:I1`; R420): an axis and the measurement
+  it indexes may state different datatypes or conversions under one unit, which is legitimate and
+  filed nowhere; what a calibration tool reads of the two, CANape's or INCA's, stays untried, an
+  hour of the maintainer's.
+- **Two flakes** (the journey on branch 13's CI, the test in local runs; R443):
+  `gui/e2e/canvas.spec.ts:722` reads a precondition once with no poll, and failed on branch 13's CI
+  twice, on the Edge leg at `f48eb59a` and on the ubuntu chromium leg at `bc9282ac`, each rerun once
+  and green; `TestIPv6Held` did not fail on CI, only when whole suites ran side by side on one
+  machine, one of them finding a port taken, so its premise is what fails. Branch 16's: `gui/e2e/*`
+  and `tests/*`.
+
+- **Pushed messages** (the final wave; R442): three commit messages already pushed say of `ddd gui`
+  more than ruling B7-7 allows. They cannot be changed, and the pull request's body says none of it.
+  The controller's.
+- **Tests branch 13 leaves** (tasks 2, 3, 5b, 5c, 6c, 7, 8, 9a, 9b, 10 and 12): the severity pins
+  reach only the checks a project may relax, and a conversion of an enum and one between two
+  components are untested; a name listed twice among the page pin's cases; one stray measurement in
+  a calibration section is reported at every calibration object of it, each report actionable but
+  noisy in a large section, and conditions that exclude each other are not weighed by that pair; a
+  hostile refused condition is read eight times, linearly, and `??=` and `%:` inside a macro's
+  arguments are not read as a directive, the misses said and pinned; an entry whose glob reaches one
+  included file twice yields one finding, and an entry already held and held again at a shallower
+  level, still past the cap, is named at the shallower level, neither of which a test pins; the pins
+  of a page are whole sentences, beside a table of transcripts that is self-consistent; for a
+  relaxed duplicate, a type that both copies declare and a constant that the kept component lacks
+  have no test; the test of a noted start of a filter is weak where the ablations of the behaviour
+  cover it; and two negative asserts of branch 12's are unablated. Branch 16 lists `tests/*`.
+- **Behaviour the branch leaves as it is** (tasks 4, 5a, 5b, 6a, 7, 9a, 9b, 10 and 13): the editor's
+  rename holds a scalar type's name to the file-scope rule and so refuses more than the check does,
+  which errs on the safe side; `math_errhandling` is named in `reserved.py` alone, and the README's
+  row lacks the sentence on a macro of the library; near the top of 32-bit storage a band of
+  cancelling sums still hides a count, though 9b cut it to under one; a component checked alone
+  warns about an enum's span where the whole project says `limits-out-of-range`, both naming a real
+  fault; and `init-outside-limits` is not marked as needing every component, so a component checked
+  alone may miss a finding where a reader's limits weigh a writer's init; a text spelling a lone
+  surrogate takes about twice as long to parse, and no other text pays for it; limits of a 64-bit
+  storage are weighed relatively in a comparison, which stays (R434); and `lsp/edits.py` asks
+  `close_units(sorted(...))` at each code action, one vocabulary for each request. The maintainer's,
+  as above; none asks a later list for behaviour.
+- **Comments and pages the branch leaves** (tasks 2, 3, 9b, 13 and the last D): SPEC 5.1's link text
+  is split over two lines; two examples, in `consistency_checks.rst` and in
+  `comparing_deliveries.rst`, say a writer is read by nobody, which holds because nothing reads
+  their outputs; `_check_unused`'s wrap, an optional note of a docstring, and a test docstring's
+  number are small; the FAQ's `sensor_hub.json` transcript is shown and not run; and the opening of
+  the changelog says "4,300 digits" flat. Branch 15 lists the pages and `CHANGELOG.md`; branch 14
+  moves code across `src/ddd/`, and its task 10 takes the docstrings the code has outgrown.
+- **The progress log's rows** (D0; R415, R444): branch 13's own row, its pull request and its merge,
+  is branch 14's first task, as row 12 was D0's of this branch; row 12 stands as D0 wrote it.
+- **What the pull request names** (R442, R443): the middle commits that leave a gate red, as the
+  ruling lists them, and the items above that are the maintainer's to weigh: the reason of a
+  variable that shares a scalar type's name, the editor's refusals, the plugin's pydantic text, `ddd
+  id`'s position and the library directions. The controller's, with the pull request.
 
 ## Rulings taken
 
@@ -4314,8 +4441,9 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   too; `build-info -o` refuses the description it names, since it reads nothing and names its
   project, and is written through `write()`, staged and left alone when unchanged, which takes
   branch 1's entry on its unstaged write; and `schema -o` and `build-info -o` refuse a target whose
-  name ends in `.ddd.json`, no schema or build record being named so. The narrower reading would
-  leave `schema -o` under *Left open*.
+  name ends in `.ddd.json`, no schema or build record being named so. Had `schema -o` refused no
+  name, it would stand under *Left open* whole; it stands there for a description under another
+  name alone (branch 12's entry).
 - **R388.** Task 4 corrects, beside SPEC 7's two sentences, the command line page's `dump` row and
   both of its `--force` sentences, and `--force`'s help, and says the two stages once, in SPEC 4's
   opening paragraph: reading every file and validating it against its format and the vocabularies'
@@ -4565,17 +4693,320 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   resolved, as its target is; every line a command says on stderr through the writer that gives up a
   `None` stderr, so that a stderr whose reader is gone no longer stops a command at its first line
   it cannot print, `ddd schema all -o dir` writing every schema at the same code; the changelog's
-  four sentences, its two missing exit codes in the opening and the plugin-author item's three
-  names; `PluginError`'s docstring; and three lines past the wrap. Three rulings are found wrong and
-  corrected: the records of the red middle commits (R411); the routing of `build-info -o` to *Left
-  open*, the defect being task 3's own guard meeting 8b's link-following; and the ruling on task 1's
-  concern, against the changelog's item. A full disk, or any error of a stream but a reader gone,
-  still ends a run at 120, older than the branch, and goes under *Left open*; Minor 2's ranges are
-  the pull request's (R411).
+  four sentences made true, the plugin-author item's three names among them, and two exit codes
+  named in its opening; `PluginError`'s docstring; and three lines past the wrap. Three rulings are
+  found wrong and corrected: the records of the red middle commits (R411); the routing of
+  `build-info -o` to *Left open*, the defect being task 3's own guard meeting 8b's link-following;
+  and the ruling on task 1's concern, against the changelog's item. A full disk, or any error of a
+  stream but a reader gone, still ends a run at 120, older than the branch, and goes under *Left
+  open*; Minor 2's ranges are the pull request's (R411).
 - **R413.** The final wave writes branch 12's rulings from R378, its *Left open* entries, and a mark
   on each entry of an earlier branch it closed, as R377 had branch 11's written, by one more
   dispatch (the controller's ruling on the plan's records); the progress log's row of branch 12's
   pull request is branch 13's D0's, branch 10's and branch 11's rows being D0b's.
+
+**Branch 13:**
+- **R414.** Branch 13 runs D0, then tasks 1 to 13 in order, 5, 6 and 9 in three parts each, then its
+  changelog as the last D (R4), the whole-branch review and one final wave, the order of branches 2
+  to 12 (R153, R378; rulings B13-1 to B13-4). The parts: 5a the values (8:M8 and 18:M5, then 1:M4
+  with 5:M17), 5b the places, names and shapes (1:M8, 5:M8, 5:M16 and 18:M1 with decision 18.1,
+  7:M13, branch 1's entry on a shape mixing a constant with numbers), 5c the conditions (6:M6,
+  7:M14); 6a the json text (6:M3(b) and (c), 6:M4, 17:M2), 6b the models' words (6:M1, 6:M2, 6:M3(a)
+  and (d), 17:M7, 17:M8's second bullet), 6c the include walk (6:M7, 17:M8's first and third
+  bullets); 9a what a run drops (7:M5 under decision 7.3, then 7:M3 and 7:M4), 9b the plugins'
+  checks and the tolerance (7:M6, 7:M8), 9c sentences (7:M11, 7:M15, branch 6's entry on `export:
+  false`). Every order a pair needs is the numbering's already. CI's full run is dispatched at 6b's
+  head, at task 7's, at task 11's and at the wave's, each having a half no run on Linux with python
+  3.14 shows: Windows' lower recursion guard, the parser's reach on three journey legs, python
+  3.12's `**` and Windows' path order. #100 merged on 2026-12-01 as `314cb366`, before D0 was
+  dispatched, so the pull request targets master and no merge of `fix/cli-and-plugins` into the
+  branch was needed (ruling B13-5, its "open" clause falling away).
+- **R415.** D0 writes row 12 of the progress log and rewords R387 and R412 once each (rulings B13-5
+  and B13-6). The row names branch 12's 35 ids as its nine task headers give them, and not `16:M23`,
+  which the subjects carry for the mend of branch 11's race and which row 11 names; its opening is
+  written as rows 8 to 10 open on their passes, on pass 19's findings; its merge cell gives the date
+  and the merge commit, as row 11's does. R387's "narrower" reading no longer suggests `schema -o`
+  left *Left open*, which it did not; R412 names the changelog's four sentences once, the
+  plugin-author item's three names among them. The mark on branch 12's entry on the log's rows was
+  left to this plan's records, "change nothing else" having kept D0 from it.
+- **R416.** Each task brings the rule it changes to every home, by R100's rule as R382 applied it
+  (ruling B13-7): SPEC 4, and 4.1 for the narrowed limits, 5 and 5.1 for a header's name and 7 for
+  `ddd sources`' order; the README's check table, which is a home until branch 15; and the pages
+  beyond branch 13's list, the FAQ, the concept, command line, comparing, generated artefacts, data
+  dictionary, plugin and developer pages, with each module's test file and
+  `tests/test_documentation.py`'s pins. A rule left in one home contradicts the next, and
+  `test_transcripts.py` and the documentation pins fail otherwise. Branch 15 rewrites those pages
+  after.
+- **R417.** Code and tests beyond the Files list come with their tests, each where its finding's
+  behaviour is decided (ruling B13-8 and the controller's rulings on the tasks): task 1 the project
+  generator's options (`tools/generate_project.py`); task 3 `file_plans._component_name`, which now
+  refuses at creation what `name-collision` rejects on a component's own name; 6a `gui/derived.py`,
+  its entry's index bounded; 6b `ddd.models`' shared table, which `first_refused` speaks through, so
+  that the language server's and the page's plans say the tool's words, `gui/depth.py`'s docstring
+  and `tests/test_gui_api.py`; task 7 the tests that load a description holding a lone surrogate;
+  task 8 `build_info.py`; 9a `project_units.py`, one helper sorting by the loader's key; 9b
+  `compare.py`, `tests/test_plugins.py` and `tests/test_compare.py`; task 11 `lsp/navigation.py`'s
+  reading of an include; task 13 `identity.py`, `cli.py` and `tests/test_file_plans.py`. A task
+  whose gate would be red without the file takes it, and the other way three findings would close in
+  part.
+- **R418.** The gates: every task runs the Python gate as the plan has it, the Docker docs build
+  with `-W` when it changes a page, and the schemas regenerated (`ddd schema`, the page's types by
+  `npm run schemas` never committed, the page's typecheck) when it changes a published model; 6a, 6b
+  and task 7 run the journeys after `npm run build`, never beside a screenshot run, and any other
+  part whose sentence a journey quotes runs them too; each task's quotation scan covers the passes
+  of its findings and the branch's own reviews (ruling B13-9, as R384). No `gui/src` file changes,
+  so no reference moves. Two journeys of branch 16's `gui/e2e/*` change by the controller's ruling,
+  each in a commit of its own naming its finding, after a build and with the journeys run: 6b may
+  change the assertion of the declaration with no name should its finding move onto the key (6:M1),
+  and task 7 turns the `p15-I5` journey into one of the file refused (6:M5; ruling B13-21 and
+  B13-23).
+- **R419.** Task 1 pins the member index by counting, not by time: one build per analysis, and the
+  member lookup called a bounded number of times however many constants there are, red at the base.
+  The bench (`tools/bench_gui.py` over a generated project of 4,000 constants beside structures of
+  40,000 members) runs once before and once after, its figures in the report and the pull request.
+  The generator's two options default to none, so a project it wrote before is the same bytes
+  (ruling B13-10). A timed assertion would meet decision 21.4, which gives branch 16 the two
+  performance tests, and CI's Windows legs.
+- **R420.** Task 2's finding is `input-mismatch`, a warning, overridable, which needs no other
+  component: an axis and the measurement its `input` names both state a unit and the two differ,
+  compared to the letter as DDD compares units; one that states none is no mismatch. A note on the
+  warning names both conversions where they differ too. A conversion that differs while the unit is
+  one is no finding, a different datatype on one unit being legitimate, and goes under *Left open*.
+  One check has one default severity, so an info for the conversions alone would have needed a
+  second id (ruling B13-11). As decision 21.3 and M6 ask of any new check, it is written in every
+  place a check is listed.
+- **R421.** Task 3 compares each component's header, `<name>.h`, with C11's 29 standard headers, and
+  with the `header` of each external type where it is a bare name, in either case, and a leading
+  `./` is stripped before a header is judged bare, as a compiler reads it. A component or project
+  named after a Windows device is `name-collision` too, an error a project meant for Linux alone can
+  relax, at the name; `schema` would have been unrelaxable (ruling B13-12). The creation plan
+  refuses the same names, asked through the same judge. `file_names.py` says what was measured, that
+  Windows 11 creates a plain file where a device's name takes an extension and an older Windows
+  opens the device, and nothing of a bare name, which no run here could measure (ruling on the
+  device sentence). The bare name stays refused where it is refused.
+- **R422.** Task 4 follows C11 7.1.3 by scope (ruling B13-13, narrowed by its Q1 and Q2): a name DDD
+  writes at file scope, an object, a type, an enum, an enumerator or a constant, is refused when it
+  begins with an underscore, `_speed` among them, against 7:M10's verification, which called that
+  half a stated choice of SPEC's; the library's names are a table of the external identifiers the
+  C11 library declares, with `errno`; an external type's name is held to the keywords alone, its
+  header declaring it. The double underscore stays refused anywhere in a name, as DDD's own rule
+  stated as the project's and never as C's, so `Speed__raw` is still refused: the example templates
+  and the guard rely on it, and a shipped template would otherwise generate a header that does not
+  compile. A component's or project's name is held to the any-scope family, with the double
+  underscore, and not to the file-scope rule, its name being no identifier at file scope in what DDD
+  generates, so `_pump` stays allowed. The future library directions' prefixes (`str`, `mem`, `is`
+  and `to` before a lowercase letter) are not refused, which would refuse `total` and `strength`; it
+  goes under *Left open*.
+- **R423.** A scalar type is judged as a member is, by its own scope, and not at file scope, its
+  name reaching no generated file (ruling on task 4's first review round); a member named after a
+  macro of the C library is the project's own risk, said so, except `errno`, which is refused at
+  every scope: it is a macro in both libraries CI builds with, and on MinGW the generated header's
+  own includes define it, so the header would not compile, as CI measured (ruling after task 4's CI
+  run). Refusing two macros of hundreds would have been arbitrary, so the sentence stays for the
+  library's others, `EOF` and `math_errhandling` among them.
+- **R424.** Task 5a (ruling B13-14, and the controller's ruling on its id): an init outside its
+  stated limits is `init-outside-limits`, a warning, overridable, weighed on its physical reading
+  with the tolerance of the magnitudes that produce it (the product of factor and raw, the offset
+  and the limit's own), so that a reading which rounds onto a limit is not reported; a reading that
+  is not finite counts as outside, and an enum's span compares exactly, its ends being whole
+  numbers, a span standing in for the limits an enum states none of. An axis whose points do not
+  rise strictly, `true` on a number and `1.0` on a boolean are `init-invalid`; `limits-out-of-range`
+  compares exactly where its derived end is a whole number (18:M5); a `float64` under a factor above
+  1 is accepted where it states finite limits, judged per place as B13-14 words it and not per
+  object, which would have needed the plans told the other declarations (8:M8). The axis rises in
+  raw counts, and SPEC says that this is DDD's own rule, claiming nothing of how the standard reads
+  an axis with no `MONOTONY`. The check is not marked as needing every component.
+- **R425.** Task 5b (rulings B13-15 and B13-17): `section-access` also files a measurement and a
+  parameter that share one `read-write` section, once at each calibration object, naming the first
+  measurement; `name-collision` also covers an enum and an enumerator that share a name; an axis's
+  `input` naming an array or a string is `reference-kind`. A member's shape is held to the dimension
+  and element caps where it is written, its own shape and not the instances a variable multiplies it
+  by, and the walk skips a member whose structure counts no leaf, which is the change 18:M1 names
+  and decision 18.1's answer. Branch 1's entry on a shape mixing a constant with numbers is met in
+  the models: each constant counts as one there, so a shape whose numbers alone pass the cap is
+  refused in the models' sentence, which the panel's judge asks.
+- **R426.** Task 5c's condition reading (ruling B13-16): a condition ending in `??/` is refused as
+  one ending in a backslash is, and a condition a preprocessor refuses is refused by a small
+  tokeniser, never a full grammar, and only when no reading of it is an expression. What `#if` takes
+  after macro expansion stays accepted, a call, a character constant, `__has_include`, and so does a
+  condition spelling an operator with iso646's words, valid once the header is included, which the
+  first plan refused. The assertion syntax stays refused, `#` being refused and the project's flags
+  refusing an assertion. A condition the test misses still fails at the compile, as before.
+- **R427.** Task 6a (rulings B13-19 and B13-22): the loader places a refusal of the parser by a
+  second parse that records where the first raised, walked to the pointer: a key spelled twice,
+  `NaN`, `Infinity` and `1e-400`; two byte order marks get the tool's sentence. A whole number past
+  python's digit limit is held to its place and refused there as SPEC 3 says, in the tool's sentence
+  quoting no number: no stand-in reaches a model, a block, a plugin or a dump, which would turn a
+  refusal into a silent wrong number. The bound on the digits of an index in a pointer is the edit
+  engine's, `len(str(sys.maxsize))` defined once in `pointers.py`, 19 digits, which keeps `int()`
+  from a run past python's limit and leaves branch 14's merge of the two copies a simple one.
+  `parse_json_text` words every refusal the loader words itself, the digit limit and the two marks,
+  in the loader's sentence for every reader, and keeps the messages other pins hold. The digit limit
+  is recognised by a hook that counts the digits, never by any `ValueError`, and that hook is asked
+  only when the text contains a run of digits longer than the bound, python's own reader reading
+  every other text. A file holding two faults is named by each reader for one of them, both in the
+  tool's words.
+- **R428.** Task 6b's table of the models' words is keyed by pydantic's error type, which holds
+  across pydantic 2.x where its messages do not, and lives in `ddd.models` so that the language
+  server's and the page's plans say the tool's words (ruling B13-21 and its Q1). It covers the types
+  6:M1 to 6:M3 name and python's own spellings; a value is told in json's spelling; where every arm
+  of a union fails on type, one sentence names what each takes, and where an arm's constraint fails,
+  that arm's message is said. A key the pointer grammar cannot spell has its finding at the object
+  holding it, naming the key (17:M7(b)). A missing key's finding sits on the key. Pydantic's plain
+  constraint messages a reader acts on, a missing field, an extra input, a pattern, a length, are
+  kept, four pages and a journey quoting them; the floor of pydantic 2.x that no run has tried
+  (20:M1) stays under *Not in any branch*.
+- **R429.** An init's depth is DDD's own, `MAX_VALUE_DEPTH = 64`, arrays and objects counted at the
+  value by a validator that runs before pydantic recurses, below pydantic's guard on every system
+  and equal to the depth an edit's value is held to, and a 64-dimension init written out is exactly
+  64 (ruling B13-18 and the controller's on 6b's Q4). The reply's net stays pinned: the tests keep
+  their shape with the deepest value the loader takes and reach the refusal of the reply by lowering
+  the bound for the test, `block_too_deep`'s docstring saying that the loader holds the rule (6b's
+  net and task 7's Q1). The recursion refusal is recognised for every pydantic 2.x CI may install,
+  by its type where known and its message's first words where not, with a test that feeds both
+  forms. The test measures the running validator on each leg.
+- **R430.** Task 6c's walk reads a project again when it meets it at a shallower level than it read
+  it at, so that its entries are followed from there, and never reads a component twice;
+  `include-depth` names only the entries that cross the cap on every route (ruling B13-20). The
+  depth is bounded, the revisit made only at a strictly shallower level, and an entry reached twice
+  is one finding, at the shallowest route.
+- **R431.** Task 7 refuses a lone surrogate in `parse_json_text` (decision 17.3), so that every
+  reader of a description refuses it alike, the loader, the session of `ddd gui`, the edit engine,
+  the type plans, the language server's edits and `ddd id` (ruling B13-23). The two stderr tests
+  take a root path whose undecodable byte reaches argv, skipped with a stated reason where the
+  system cannot hold one; the include holding a surrogate is a loader test. A block's numbers are
+  finite and its whole numbers held to 64 bits where they are written, as SPEC 3 says of every
+  integer a description states, and `Real` accepts a whole number only within 64 bits, as an init
+  scalar does, so that a clean check hands the writers only what they can carry; the pages say what
+  holds, and nothing past 64 bits reaches a consumer of a dump as an infinity (ruling B13-24 and the
+  controller's on its first round). A block's nesting is held to 6b's depth, and a block of 65
+  levels is `schema` at the load, with no dictionary. The `p15-I5` journey becomes one of the file
+  refused, in a commit of its own naming 6:M5 (R418).
+- **R432.** Task 8 publishes `propertyNames` for a block's keys in every schema that carries a
+  block, with "Nothing to migrate", the loader refusing those keys already; "never disagree",
+  "cannot be expressed" and "cannot disagree" say which way each side is stricter, and decision
+  6.1's residue is named as deferred with its keys (ruling B13-25). A build record's `format` is a
+  strict whole number of at least 1 in `build_info.py`, so `0`, `-1`, `"1"` and `true` are declined,
+  which SPEC 3.6's "declines rather than misreads" says; it reads a public format and takes a
+  changelog line. The unshipped transcripts that miss `info[missing-id]` are corrected by hand, each
+  run once against a scratch project.
+- **R433.** Task 9a (rulings B13-26 and its Q1 to Q3): the comparison of point counts is skipped
+  where the run holds no producer of either side, the table or the axis, and the check is not marked
+  as needing every component, which would silence it where the component produces the axis itself. A
+  project root under `--standalone` keeps the floor and is not "handed one component", so a
+  declaration a floored check drops is `incomplete-project`, one for each declaration of the dropped
+  file, filed at it; `cli.py` is untouched. The winner of a relaxed duplicate is the declaration in
+  the file whose resolved path sorts first by code point (decision 7.3), for each duplicate the
+  loader settles by keeping a single declaration, the six relaxable `duplicate-*` checks and not the
+  fixed ones, which keep the first read. The duplicate's own finding stays at the dropped
+  declaration with its message unchanged, a journey quoting it; its note names the declaration kept,
+  and a second names what was dropped, each said true both when the kept copy lacks the declaration
+  and when it makes it as well.
+- **R434.** Task 9b (ruling B13-27): `CheckInfo` holds `default_severity` to a `Severity` where it
+  is made, so that a plugin building one otherwise fails at import as `plugin-invalid`, `plugins.py`
+  untouched; `SeverityPolicy.verify` refuses an override of a registered plugin check that is not
+  overridable, the usage error a built-in's gets, after branch 12's return for a skipped plugin; the
+  plugin page's sentence on `overridable` and the changelog's plugin-author group follow (R406).
+  `RELATIVE_TOLERANCE` becomes the bound of decision 8.3's outward rounding at twelve significant
+  digits, about `1e-11`, so that a limit rounded outward still compares clean against the same limit
+  rounded to the nearest, as a baseline archived before 8.3 holds it; `limits-out-of-range` tightens
+  with it. `compare.py` weighs each end with the scale of the sums that derived them, beyond B13-27
+  by the controller's ruling, SPEC 4.1 and the reference saying so, because the narrowed tolerance
+  would otherwise turn a candidate stating the nominal end of a cancelling sum into a false "cannot
+  replace" against decision 8.3's promise. Limits of a 64-bit storage are still weighed relatively
+  in a comparison, which stays: archived baselines carry float ends, and an exact comparison would
+  report a narrowing nobody made. The Windows spelling of a plugin path in one test of
+  `tests/test_plugins.py` differed from Linux's by the pattern the test matched, not by the code,
+  which says the same of the same failure on both.
+- **R435.** A variable or a constant named like a scalar type stays refused, as a rule DDD keeps for
+  itself, and one true sentence says so everywhere (the controller's ruling that corrects B13-28,
+  found wrong by the whole-branch review, and the wave's Q1 and Q2). A scalar type's name is handed
+  to no template and no backend, as task 4's scope ruling already holds (R423). What a generated
+  file does hold is a typedef, made by the shipped types header for a structure or an enum, or
+  declared by an external type's own header; a scalar type's name appears in none, and DDD keeps the
+  project's types, variables and constants in one namespace as a rule of its own. The message, both
+  docstrings, the comment at the reserved-name check, SPEC 4, the check reference's row and lead,
+  the registry's description, the README's table row, and the types page's row and transcript say
+  so, and the tests that had pinned the false reason, forbidding the true one, are replaced. The
+  rest of 9c (ruling B13-28): `local-conflict`'s sentences say "produces", `missing-plugin` says the
+  plugin is not among the candidate's plugins, the comparing page's example gains `point_counts`,
+  and the check reference says a member stating `export: false` is always skipped.
+- **R436.** Task 10 (ruling B13-29): each did-you-mean is memoised by spelling for the run, its
+  vocabulary sorted once; `_meaningful` asks one set of every proper prefix, built once;
+  `_nesting_cycle` walks each cycle once and its docstring is made true, 18:M2's "also" being the
+  finding's own; and the float hook takes the mantissa only where a literal reads as 0, the half
+  branch 6's entry named. The tests count calls, and the measurements are in the report. The
+  unpushed message of the task's tip repeated words of the review and was reworded with `git commit
+  --amend -F` before any push, the tree identical, against "never `--amend`": M4 keeps the review
+  off GitHub and a pushed quotation stays in history (as R34 and B7-12 did).
+- **R437.** Task 11 (ruling B13-30): an include ending in `**` names directories (decision 17.1) and
+  matches no file, `include-empty` on python 3.12, 3.13 and 3.14 alike, with a migration for a 3.13
+  or 3.14 project that relied on it; a `**` that is not a whole path component is refused on every
+  python as 3.12 refuses it, which is the finding's own second divergence; `Workspace.sources()`
+  sorts by `Path.as_posix` as `expand_include` does, red on Linux with `PureWindowsPath`s. The tests
+  run on every leg, CI's 3.12 being the proof. The language server's reading of an include takes
+  `included_files`, which makes it the loader's, and `expand_include` yields each file once, in its
+  order. The watch's own reading of an entry (branch 10's entry) stays branch 14's.
+- **R438.** Task 12 removes `to_raw`, `ConversionRule`, `IDENTITY` and `parents` with the tests that
+  keep them, and no shim (decision 2.2), and `Location` loses `order=True`; the plugin-author group
+  of the changelog names what `ddd.models` no longer exports and that two `Location`s no longer
+  order, the plugin api being public (decision 4.4) however decision 17.2 reads.
+  `conversion_identity`, which the example plugin imports, stays (ruling B13-31).
+- **R439.** Task 13 (rulings B13-32 to B13-34): decision 18.3's info is `presentation-ignored`, an
+  info, filed for a reader stating `a2l.format` or `a2l.display_identifier` under a producer that
+  states none, for a plain variable only, one per key, at the reader's key, with the reference
+  declaration's note (the controller's ruling on its id: a noun and a participle, as
+  `plugin-skipped` and `byte-order-defaulted`). `unused-output` says "declared as input by nobody",
+  so every transcript quoting it changes on six pages, which `test_transcripts.py` re-runs, with
+  `test_file_plans.py`'s pin, SPEC 4's line and the registry's; its entry says "Nothing to migrate",
+  a diagnostic's wording being no public interface. `ddd id` says "does not exist, skipped" of a
+  file that is missing, which closes the missing file's item of branch 12's entry. The two-locals
+  rule is (b): two findings are filed in either include order, one for each local, which keeps SPEC
+  4's letter, section 2.1's "used by nobody else" and the docstring literally true, and the finding
+  for a reference to a local is the same whichever order the includes are read in.
+- **R440.** No brief carries a probe and no kit probe names a branch 13 finding, so none is ported
+  (decision 22.1, ruling B13-35); the one probe-born test the branch meets is the port of `p15-I5`
+  (R431). The second actors for the branch are python 3.12 for task 11, Windows' recursion guard for
+  6b and task 7, Windows' path order for task 11, and two include orders for 6c and 9a.
+- **R441.** Each review's findings ruled in went to one fix round by the implementer resumed, the
+  plan's constraints among them (every home, every new sentence ablated, data pinned by its
+  spelling, the wrap), and a Minor was ruled out only where it belonged to another branch's design
+  or to a later triage: `PluginError` printing pydantic's lines as one is branch 12's design (6b),
+  the grid's cross-value rule is branch 14's (5a), a block's whole number past 64 bits is made true
+  the other way (R431), and a Minor of 5b, one finding for each calibration object, was kept as
+  ruled and left to the final review. Where a CI run found a leg red, the round mended a test's
+  spelling of a location or a path as the suite's others spell it, or the refusal recognised for the
+  pydantic CI installed, except task 4's `errno` (R423), where the rule itself moved.
+- **R442.** The final wave took the whole-branch review's two Important findings and all its Minors
+  but one, in seven commits (the controller's ruling on its scope); the one left is the pull
+  request's list of the red middle commits (R443). Its readings: a scalar type's name (R435); the
+  rising axis compared only where `init-invalid` refuses none of the points, a scalar's fill finding
+  staying beside its value; a reading past the largest float said in words in every reader of
+  `raw_reading`; a text holding no run of digits past the limit read by python's own reader (R427);
+  a structured object's presentation compared by neither `storage-mismatch` nor
+  `presentation-ignored`, since the a2l uses no declaration's presentation of one; and four
+  changelog sentences and what the changelog says of `ddd gui` made true to what it does now, as
+  ruling B7-7 asks. One breach of B7-7 remained, in three test names, and a test-only commit dropped
+  the three negative parameters that named them; the two test names that say what `ddd gui` does now
+  stay. The commit messages already pushed, which say more of `ddd gui` than B7-7 allows, cannot be
+  changed and are kept out of the pull request's body.
+- **R443.** As R314, R376 and R411 kept the earlier branches', branch 13's middle commits that leave
+  a gate red stay as they are, and the pull request names each range: on `ruff check`, task 2's
+  `29800e5a`, mended by `38485850`; on the three Windows test legs, task 4's `bcf1869c` through 5a's
+  `2ce77731`, one test of a macro-named member, mended by task 4's `4637c465`; on every leg, 5a's
+  `00008336` through `1c5c16c9`, one toolbox test, mended by `6735bc9f`; on Windows, 5b's `dbabf125`
+  through `cfa355ef`, three tests' paths, mended by `205513cd`; on every test leg, 6b's `60f018ee`
+  through `0e84b5bd`, one test under the newer pydantic CI installs, mended by `af122823`; and on
+  the three Windows test legs, a plugin test whose expected spelling did not match, from 9b's
+  `ddff191b` to 9c's `7302ced9`, mended by `de96e7b7`. The two flakes were met differently and both
+  stay under *Left open* as branch 16's: the journey at `gui/e2e/canvas.spec.ts:722` failed twice on
+  CI, each time rerun once and green, its precondition still read with no poll, and `TestIPv6Held`
+  failed only in local runs of suites side by side, never on CI.
+- **R444.** This dispatch writes branch 13's rulings from R414, its *Left open* entries and a mark
+  on each entry of an earlier branch it closed, as R413 had branch 12's written, by one more
+  dispatch (the controller's ruling on the plan's records), after the final wave and its one
+  re-review. Branch 13's own row of the progress log, its pull request and its merge, is branch 14's
+  first task, as row 12 was D0's.
 
 ## Progress log
 
@@ -4592,6 +5023,7 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 9, `fix/editor` | #95 | 2026-11-21, into master (`c011143b`) | Pass 10's findings and what branch 9 covers: the language server, `ddd lsp` and the VS Code extension (`10:I1`, `10:I2`, `10:I3`, `10:I4`, `10:I5`, `10:I6`, `10:I13`, `10:I8`, `10:I9`, `10:I10`, `10:I11`, `10:I12`, `10:M1` to `10:M12`, `14:M13`), named by id alone (decision M4); the re-review's residuals carried into branch 10's D0 |
 | 10, `fix/gui-plans-and-answers` | #96 | 2026-11-22, into master (`ea3840af`) | Pass 14's findings and what branch 10 covers: what `ddd gui`'s server notices, answers and refuses, what a plan costs and carries, and what the page is told (`3:I1`, `3:I2`, `3:M9`, `14:I2`, `14:I3`, `14:I4`, `14:I5`, `14:I6`, `14:M12`, `14:M14`, `2:I9`, `2:I10`, `2:M2`, `15:I4`, `3:I8`, `16:I8`, `14:M1`, `14:M2`, `14:M3`, `14:M5`, `14:M7`, `14:M8`, `14:M9`, `14:M11`, `14:M15`), named by id alone (decision M4); its re-review found every finding addressed and nothing new, so no residual passes to branch 11's D0 |
 | 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
+| 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
 
 ## Self-review
 

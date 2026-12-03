@@ -802,7 +802,8 @@ class TestDeclaringSomethingNew:
             )
         assert (refused.value.code, refused.value.message) == (
             "invalid",
-            "the limits derived from 'float64' and this conversion are not finite",
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it",
         )
 
     def test_a_string_type_without_its_one_dimension_is_refused_rather_than_planned(

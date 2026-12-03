@@ -3,23 +3,29 @@
 from __future__ import annotations
 
 import ast
+import re
+from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar, Final
 
 import pytest
 
 from conftest import (
+    bits_member,
     checks,
+    compiled,
     component,
     declare,
     messages,
     project,
+    render_files,
     run_analysis,
     scalar_type,
     struct_type,
     types,
     value_member,
 )
+from ddd import analysis
 from ddd.diagnostics import CHECKS, DiagnosticBag, Severity
 
 
@@ -86,6 +92,26 @@ class TestProducersAndConsumers:
         )
         assert checks(bag) == ["unused-output"]
         assert next(iter(bag)).severity is Severity.WARNING
+
+    def test_an_output_only_referred_to_is_said_to_be_declared_as_input_by_nobody(
+        self, tree: Path
+    ) -> None:
+        """Decision 18.2: a reference is not a use, and the message says what the check counts.
+        B's curve is over A's axis, which no ``input`` declaration names: B reads the curve, and
+        the axis it is bound to was said to be read by nobody."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "Ax", "uint16", kind="axis", size=4)],
+                b=[declare("local", "Gain", "uint16", kind="curve", axis="Ax")],
+            ),
+        )
+        (finding,) = bag
+        assert finding.check == "unused-output"
+        assert finding.message == (
+            "'Ax' is written by component 'A' but declared as input by nobody"
+        )
+        assert "read by nobody" not in finding.message
 
     def test_unused_local_is_fine(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -340,6 +366,318 @@ class TestDefinitionAgreement:
         assert finding.location.pointer == "component.interface[2].definition"
 
 
+class TestInputUnits:
+    """An axis and the measurement indexing it are one quantity, so they state one unit."""
+
+    @staticmethod
+    def indexed(
+        tree: Path,
+        measurement: dict[str, Any],
+        axis: dict[str, Any],
+        severities: tuple[str, ...] = (),
+        *,
+        strict: bool = False,
+    ) -> DiagnosticBag:
+        """An axis over a measurement, each declared with the keys it is given."""
+        axis = {"datatype": "uint16", **axis}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Speed", **measurement),
+                    declare(
+                        "local",
+                        "Ax",
+                        axis.pop("datatype"),
+                        kind="axis",
+                        size=2,
+                        input="Speed",
+                        **axis,
+                    ),
+                ),
+            },
+            severities=severities,
+            strict=strict,
+        )
+        return bag
+
+    def test_an_axis_and_its_input_in_different_units_is_a_warning(self, tree: Path) -> None:
+        """The trigger of the finding: rpm counted by a ``uint8``, over an axis in Hz."""
+        bag = self.indexed(
+            tree,
+            {"unit": "rpm", "conversion": {"kind": "linear", "factor": 100}},
+            {"unit": "Hz", "datatype": "float32"},
+        )
+        assert checks(bag) == ["input-mismatch"]
+        (finding,) = bag
+        assert finding.severity is Severity.WARNING
+        assert finding.message == (
+            "the axis 'Ax' is in 'Hz' but its input 'Speed' is in 'rpm'; the a2l writes "
+            "both, and ASAP2 expects the two conversions to lead to the same result"
+        )
+        assert finding.location.pointer == "component.interface[1].definition.input"
+
+    def test_the_conversions_differing_too_is_a_note_of_the_warning(self, tree: Path) -> None:
+        bag = self.indexed(
+            tree,
+            {"unit": "rpm", "conversion": {"kind": "linear", "factor": 100}},
+            {"unit": "Hz"},
+        )
+        (finding,) = bag
+        assert [text for text, _ in finding.notes] == [
+            "the input is declared here",
+            "the conversions differ too: 'Ax' is identity, 'Speed' is linear(factor=100, offset=0)",
+        ]
+        assert finding.notes[0][1] is not None
+        assert finding.notes[1][1] is None
+
+    def test_the_same_conversion_leaves_one_note_only(self, tree: Path) -> None:
+        bag = self.indexed(tree, {"unit": "rpm"}, {"unit": "Hz"})
+        (finding,) = bag
+        assert [text for text, _ in finding.notes] == ["the input is declared here"]
+
+    def test_the_same_unit_under_other_conversions_is_no_finding(self, tree: Path) -> None:
+        """A different datatype and scaling on one unit is legitimate, and says nothing."""
+        bag = self.indexed(
+            tree,
+            {"unit": "rpm", "conversion": {"kind": "linear", "factor": 100}},
+            {"unit": "rpm", "datatype": "float32"},
+        )
+        assert checks(bag) == []
+
+    def test_a_side_stating_no_unit_defers_to_the_other(self, tree: Path) -> None:
+        assert checks(self.indexed(tree, {"unit": "rpm"}, {})) == []
+        assert checks(self.indexed(tree, {}, {"unit": "Hz"})) == []
+        assert checks(self.indexed(tree, {}, {})) == []
+
+    def test_the_units_a_type_fixes_are_compared_too(self, tree: Path) -> None:
+        """A unit and a conversion come from the scalar type a declaration names."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type(
+                        "Rpm_t", "uint8", unit="rpm", conversion={"kind": "linear", "factor": 100}
+                    ),
+                    scalar_type("Hz_t", "uint16", unit="Hz"),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Speed", typename="Rpm_t"),
+                    declare("local", "Ax", typename="Hz_t", kind="axis", size=2, input="Speed"),
+                ),
+            },
+        )
+        assert checks(bag) == ["input-mismatch"]
+        (finding,) = bag
+        assert "the axis 'Ax' is in 'Hz' but its input 'Speed' is in 'rpm'" in finding.message
+        assert "'Ax' is identity, 'Speed' is linear(factor=100, offset=0)" in finding.notes[1][0]
+
+    def test_an_axis_without_an_input_is_no_finding(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("local", "Ax", "uint16", kind="axis", size=2, unit="Hz")
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_the_warning_stops_a_strict_run_and_can_be_relaxed(self, tree: Path) -> None:
+        assert CHECKS["input-mismatch"].default_severity is Severity.WARNING
+        assert CHECKS["input-mismatch"].overridable
+        axis = {"unit": "Hz"}
+        strict = self.indexed(tree, {"unit": "rpm"}, axis, strict=True)
+        assert [diagnostic.severity for diagnostic in strict] == [Severity.ERROR]
+        relaxed = self.indexed(tree, {"unit": "rpm"}, axis, ("input-mismatch=ignore",), strict=True)
+        assert checks(relaxed) == []
+
+
+class TestAReadersPresentationUnderASilentProducer:
+    """Decision 18.3: the a2l takes how it presents an object from the producer alone, so a
+    reader's ``format`` or ``display_identifier`` the producer leaves unstated reaches nothing,
+    and nothing said so. ``presentation-ignored`` does, an info, at the key the reader wrote."""
+
+    @staticmethod
+    def shared(
+        tree: Path,
+        producer: dict[str, Any],
+        reader: dict[str, Any],
+        severities: tuple[str, ...] = (),
+        *,
+        strict: bool = False,
+    ) -> tuple[Any, DiagnosticBag]:
+        """A writes 'X' with the keys ``producer`` gives it, B reads it with ``reader``'s."""
+        return run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "X", **producer)),
+                "b.ddd.json": component("B", declare("input", "X", **reader)),
+            },
+            severities=severities,
+            strict=strict,
+        )
+
+    def test_a_readers_format_under_a_silent_producer_is_an_info_at_the_key(
+        self, tree: Path
+    ) -> None:
+        dictionary, bag = self.shared(tree, {}, {"a2l": {"format": "%8.3"}})
+        (finding,) = bag
+        assert finding.check == "presentation-ignored"
+        assert finding.severity is Severity.INFO
+        assert finding.message == (
+            "'X': component 'B' specifies a2l format '%8.3', which the a2l does not use: the "
+            "producer 'A' specifies none"
+        )
+        assert finding.location.path.name == "b.ddd.json"
+        assert finding.location.pointer == "component.interface[0].definition.a2l.format"
+        ((note, place),) = finding.notes
+        assert note == "reference declaration"
+        assert place is not None
+        assert place.path.name == "a.ddd.json"
+        assert place.pointer == "component.interface[0].definition"
+        assert dictionary is not None
+        assert dictionary.by_name["X"].a2l.format is None
+
+    def test_a_readers_display_identifier_under_a_silent_producer_likewise(
+        self, tree: Path
+    ) -> None:
+        dictionary, bag = self.shared(tree, {}, {"a2l": {"display_identifier": "Xd"}})
+        (finding,) = bag
+        assert finding.check == "presentation-ignored"
+        assert finding.message == (
+            "'X': component 'B' specifies a2l display_identifier 'Xd', which the a2l does not "
+            "use: the producer 'A' specifies none"
+        )
+        assert finding.location.pointer == (
+            "component.interface[0].definition.a2l.display_identifier"
+        )
+        assert dictionary is not None
+        assert dictionary.by_name["X"].a2l.display_identifier is None
+
+    def test_each_key_ignored_is_a_finding_of_its_own(self, tree: Path) -> None:
+        _, bag = self.shared(tree, {}, {"a2l": {"format": "%8.3", "display_identifier": "Xd"}})
+        assert checks(bag) == ["presentation-ignored", "presentation-ignored"]
+        assert sorted(finding.location.pointer.rsplit(".", 1)[1] for finding in bag) == [
+            "display_identifier",
+            "format",
+        ]
+
+    def test_a_key_the_producer_states_is_storage_mismatchs_and_not_this(self, tree: Path) -> None:
+        """Two stated answers disagree, and the producer's is used: ``storage-mismatch`` says so,
+        and only the key the producer leaves unstated is this check's."""
+        _, bag = self.shared(
+            tree,
+            {"a2l": {"format": "%4.1"}},
+            {"a2l": {"format": "%8.3", "display_identifier": "Xd"}},
+        )
+        assert sorted(checks(bag)) == ["presentation-ignored", "storage-mismatch"]
+        (ignored,) = (finding for finding in bag if finding.check == "presentation-ignored")
+        assert ignored.location.pointer.endswith(".definition.a2l.display_identifier")
+
+    def test_a_reader_agreeing_with_the_producer_is_no_finding(self, tree: Path) -> None:
+        _, bag = self.shared(tree, {"a2l": {"format": "%8.3"}}, {"a2l": {"format": "%8.3"}})
+        assert checks(bag) == []
+
+    def test_a_reader_stating_only_export_is_no_finding(self, tree: Path) -> None:
+        """``export`` is everybody's answer, combined rather than taken from the producer."""
+        _, bag = self.shared(tree, {}, {"a2l": {"export": True}})
+        assert checks(bag) == []
+
+    def test_a_second_writer_is_no_reader(self, tree: Path) -> None:
+        """Two writers are ``multiple-producers``, an error whatever else they state: what the
+        second states of the a2l is that finding's, and this check is a reader's."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X")], b=[declare("output", "X", a2l={"format": "%8.3"})]
+            ),
+            severities=["multiple-producers=warning"],
+        )
+        assert sorted(checks(bag)) == ["multiple-producers", "unused-output"]
+
+    def test_with_no_producer_there_is_no_silence_to_be_ignored_under(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("input", "X", a2l={"format": "%8.3"})], b=[declare("input", "X")]
+            ),
+        )
+        assert checks(bag) == ["missing-producer", "missing-producer"]
+
+    def test_a_structured_objects_reader_is_not_told(self, tree: Path) -> None:
+        """The a2l writes a structured object's members, and the presentation a declaration of
+        the object states is used by none of them, the producer's included: the reason the info
+        gives would not be the reason."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "t.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "a.ddd.json": component("A", declare("output", "S", typename="S_t")),
+                "b.ddd.json": component(
+                    "B",
+                    declare(
+                        "input",
+                        "S",
+                        typename="S_t",
+                        a2l={"format": "%8.3", "display_identifier": "Sd"},
+                    ),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_a_structured_objects_two_answers_are_not_compared(self, tree: Path) -> None:
+        """18:M8: nor is ``storage-mismatch`` told of a structured object, whose message said the
+        producer's value was used, though the a2l describes the members and presents the object
+        by none of its declarations: a producer's ``%5.1`` against a reader's ``%8.3``, and two
+        display identifiers, are no finding."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json", "b.ddd.json"),
+                "t.ddd.json": types(struct_type("S_t", value_member("v"))),
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "output",
+                        "S",
+                        typename="S_t",
+                        a2l={"format": "%5.1", "display_identifier": "Sa"},
+                    ),
+                ),
+                "b.ddd.json": component(
+                    "B",
+                    declare(
+                        "input",
+                        "S",
+                        typename="S_t",
+                        a2l={"format": "%8.3", "display_identifier": "Sb"},
+                    ),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_the_info_can_be_relaxed_and_strict_leaves_it_an_info(self, tree: Path) -> None:
+        info = CHECKS["presentation-ignored"]
+        assert info.default_severity is Severity.INFO
+        assert info.overridable
+        assert not info.needs_every_component
+        reader = {"a2l": {"format": "%8.3"}}
+        _, strict = self.shared(tree / "strict", {}, reader, strict=True)
+        assert [finding.severity for finding in strict] == [Severity.INFO]
+        _, relaxed = self.shared(tree / "relaxed", {}, reader, ("presentation-ignored=ignore",))
+        assert checks(relaxed) == []
+
+
 class TestValueChecks:
     def test_init_out_of_range(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -560,12 +898,75 @@ class TestValueChecks:
             ),
         )
         assert checks(bag) == ["schema"]
-        assert "the limits derived from 'float64' and this conversion are not finite" in (
-            messages(bag)
+        (refused,) = bag
+        # The remedy named: stated limits take the pair (8:M8).
+        assert refused.message == (
+            "the limits derived from 'float64' and this conversion are not finite; state finite "
+            "limits beside it"
         )
         assert "definition.conversion" in messages(bag)
         assert dictionary is not None
         assert [entry.name for entry in dictionary.objects] == ["Y"]
+
+    def test_limits_stated_beside_a_conversion_that_overflows_are_taken(self, tree: Path) -> None:
+        """8:M8. A ``float64`` in degF derives limits past the largest float, and stated limits
+        are what the object resolves to: nothing infinite reaches the dictionary or the a2l, so
+        the declaration that states them is taken."""
+        degf = {"factor": 1.8, "offset": 32}
+        dictionary, bag = run_analysis(
+            tree,
+            two_components(
+                a=[
+                    declare(
+                        "local",
+                        "X",
+                        datatype="float64",
+                        unit="degF",
+                        conversion=degf,
+                        limits={"min": -100, "max": 500},
+                    )
+                ],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == [], messages(bag)
+        assert dictionary is not None
+        (resolved,) = [entry for entry in dictionary.objects if entry.name == "X"]
+        assert resolved.limits.as_tuple() == (-100, 500)
+        a2l = next(
+            file.content
+            for file in render_files(dictionary, tree / "gen")
+            if file.path.suffix == ".a2l"
+        )
+        record = a2l.split("/begin MEASUREMENT X ")[1].split("/end MEASUREMENT")[0]
+        assert re.search(r"FLOAT64_IEEE \S+ 0 0 -100 500\n", record), record
+
+    def test_a_declaration_leaving_the_limits_to_another_is_still_refused(self, tree: Path) -> None:
+        """Asked where the pair is written, of that declaration alone, as the models ask it of a
+        definition (``definition_problem``): a reader that leaves its limits to the writer derives
+        them past the largest float, and states the writer's to be taken."""
+        degf = {"factor": 1.8, "offset": 32}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[
+                    declare(
+                        "output",
+                        "X",
+                        datatype="float64",
+                        conversion=degf,
+                        limits={"min": -100, "max": 500},
+                    )
+                ],
+                b=[declare("input", "X", datatype="float64", conversion=degf)],
+            ),
+        )
+        assert checks(bag) == ["schema"]
+        (refused,) = bag
+        assert refused.location is not None
+        assert refused.location.path.name == "b.ddd.json"
+        assert refused.location.pointer == "component.interface[0].definition.conversion"
+        assert "this conversion are not finite" in refused.message
 
     def test_limits_outside_the_datatype_range(self, tree: Path) -> None:
         _, bag = run_analysis(
@@ -659,6 +1060,1035 @@ class TestValueChecks:
         )
         assert checks(bag) == ["empty-component"]
         assert next(iter(bag)).severity is Severity.INFO
+
+
+class TestTheRawEndsOfAnIntegerAreExact:
+    """18:M5. Under the identity an integer datatype's derived ends are its raw ends, which
+    nothing computed and nothing rounded, so a stated limit is held to them exactly: the relative
+    tolerance a computed end is weighed with is 1.8e8 counts wide at the top of a ``uint64``,
+    and the a2l wrote such a limit as it was stated."""
+
+    @staticmethod
+    def stated(tree: Path, datatype: str, limits: dict[str, Any]) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, limits=limits)], b=[declare("local", "Y")]
+            ),
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("datatype", "limits", "said"),
+        [
+            (
+                "uint32",
+                {"min": 0, "max": 4294967299},
+                "[0, 4294967299] exceed the range [0, 4294967295]",
+            ),
+            (
+                "uint32",
+                {"min": 0, "max": 4294967296},
+                "[0, 4294967296] exceed the range [0, 4294967295]",
+            ),
+            (
+                "sint64",
+                {"min": 0, "max": 9223372036904775807},
+                "[0, 9223372036904775807] exceed the range "
+                "[-9223372036854775808, 9223372036854775807]",
+            ),
+            (
+                "sint32",
+                {"min": -2147483649, "max": 0},
+                "[-2147483649, 0] exceed the range [-2147483648, 2147483647]",
+            ),
+            (
+                "uint64",
+                {"min": 0, "max": 1.8446744073709552e19},
+                "[0, 1.8446744073709552e+19] exceed the range [0, 18446744073709551615]",
+            ),
+            (
+                "sint64",
+                {"min": -9.223372036854778e18, "max": 1},
+                "[-9.223372036854778e+18, 1] exceed the range "
+                "[-9223372036854775808, 9223372036854775807]",
+            ),
+            (
+                "sint32",
+                {"min": -2147483648.01, "max": 0},
+                "[-2147483648.01, 0] exceed the range [-2147483648, 2147483647]",
+            ),
+        ],
+        ids=[
+            "uint32-four-past",
+            "uint32-one-past",
+            "sint64-5e7-past",
+            "sint32-one-under",
+            "uint64-as-a-float",
+            "sint64-min-as-a-float",
+            "sint32-a-fraction-under",
+        ],
+    )
+    def test_a_limit_a_count_past_the_raw_end_is_out_of_range(
+        self, tree: Path, datatype: str, limits: dict[str, Any], said: str
+    ) -> None:
+        """A whole end is held exactly at either end: ``sint64-5e7-past``, ``uint64-as-a-float``,
+        ``sint64-min-as-a-float`` and ``sint32-a-fraction-under`` lie inside the relative
+        tolerance of 1e-11 a computed end is weighed with (5.4e-12, 5.4e-20, 2.2e-16 and 4.7e-12
+        of the end), so only the exact comparison of a whole end reports them (18:M5, 7:M8)."""
+        bag = self.stated(tree, datatype, limits)
+        assert checks(bag) == ["limits-out-of-range"]
+        assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "limits"),
+        [
+            ("uint32", {"min": 0, "max": 4294967295}),
+            ("sint64", {"min": -9223372036854775808, "max": 9223372036854775807}),
+            ("uint64", {"min": 0, "max": 18446744073709551615}),
+            ("uint8", {"min": 0.0, "max": 255.0}),
+        ],
+        ids=["uint32", "sint64", "uint64", "uint8-written-as-floats"],
+    )
+    def test_a_limit_at_the_raw_end_is_on_the_range(
+        self, tree: Path, datatype: str, limits: dict[str, Any]
+    ) -> None:
+        assert checks(self.stated(tree, datatype, limits)) == []
+
+    def test_a_scalar_type_and_a_member_are_held_to_their_raw_ends_as_well(
+        self, tree: Path
+    ) -> None:
+        """The two other places a datatype, a conversion and limits are written side by side: a
+        bitfield's ends are the raw ends of its width."""
+        past = {"min": 0, "max": 4294967299}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type("Wide_t", "uint32", limits=past),
+                    struct_type(
+                        "S_t",
+                        value_member("wide", "uint32", limits=past),
+                        bits_member("low", "uint32", bits=31, limits={"min": 0, "max": 2147483649}),
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", typename="Wide_t"),
+                    declare("local", "S", typename="S_t"),
+                ),
+            },
+        )
+        assert checks(bag) == ["limits-out-of-range"] * 3, messages(bag)
+        rendered = messages(bag)
+        assert "t.ddd.json#types[0].limits: warning[limits-out-of-range]" in rendered
+        assert "t.ddd.json#types[1].members[0].limits: warning[limits-out-of-range]" in rendered
+        assert "t.ddd.json#types[1].members[1].limits: warning[limits-out-of-range]" in rendered
+
+    @pytest.mark.parametrize(
+        ("datatype", "enumerators", "limits", "said"),
+        [
+            (
+                "uint32",
+                {"LOW": 0, "HIGH": 2147483647},
+                {"min": 0, "max": 2147483649},
+                "[0, 2147483649] exceed the range [0, 2147483647]",
+            ),
+            (
+                "uint8",
+                {"OFF": 0, "ON": 3},
+                {"min": 0, "max": 3.000000000001},
+                "[0, 3.000000000001] exceed the range [0, 3]",
+            ),
+            (
+                "uint8",
+                {"OFF": 1, "ON": 3},
+                {"min": 0.999999999999, "max": 3},
+                "[0.999999999999, 3] exceed the range [1, 3]",
+            ),
+        ],
+        ids=["two-past-2**31", "a-fraction-past-3", "a-fraction-under-1"],
+    )
+    def test_a_limit_past_the_span_of_an_enumeration_is_out_of_range(
+        self,
+        tree: Path,
+        datatype: str,
+        enumerators: dict[str, int],
+        limits: dict[str, Any],
+        said: str,
+    ) -> None:
+        """An enumeration's span runs between two enumerators' values, whole numbers that
+        nothing computed, so a limit is held to it as to an integer's raw end: the fractions
+        past 3 and under 1 lie inside the relative tolerance of 1e-11 (3.3e-13 and 1e-12 of the
+        end), so only the exact comparison reports them, at either end (18:M5, 7:M8)."""
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": enumerators}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, conversion=enum, limits=limits)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["limits-out-of-range"]
+        assert f"limits {said} that {datatype} can represent" in messages(bag), messages(bag)
+
+    def test_a_limit_on_the_span_of_an_enumeration_is_on_the_range(self, tree: Path) -> None:
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 1, "ON": 3}}
+        for limits in ({"min": 1, "max": 3}, {"min": 1.0, "max": 3.0}):
+            _, bag = run_analysis(
+                tree,
+                two_components(
+                    a=[declare("local", "X", conversion=enum, limits=limits)],
+                    b=[declare("local", "Y")],
+                ),
+            )
+            assert checks(bag) == [], messages(bag)
+
+    def test_a_scalar_type_and_a_member_are_held_to_an_enumerations_span(self, tree: Path) -> None:
+        enum = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 3}}
+        past = {"min": 0, "max": 3.000000001}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type("Mode_s", "uint8", conversion=enum, limits=past),
+                    struct_type("S_t", value_member("mode", "uint8", conversion=enum, limits=past)),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", typename="Mode_s"),
+                    declare("local", "S", typename="S_t"),
+                ),
+            },
+        )
+        assert checks(bag) == ["limits-out-of-range"] * 2, messages(bag)
+        rendered = messages(bag)
+        assert "t.ddd.json#types[0].limits: warning[limits-out-of-range]" in rendered
+        assert "t.ddd.json#types[1].members[0].limits: warning[limits-out-of-range]" in rendered
+
+    def test_a_scaled_end_keeps_the_tolerance(self, tree: Path) -> None:
+        """A linear conversion computes its ends through a float, so a limit a hair past the end
+        its arithmetic reached is the same number: ``sint16`` under 0.1 ends at ``3276.7``, and
+        the product it was rounded from, ``3276.7000000000003``, is on the range."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[
+                    declare(
+                        "local",
+                        "X",
+                        "sint16",
+                        conversion={"factor": 0.1},
+                        limits={"min": -3276.8, "max": 3276.7000000000003},
+                    )
+                ],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == []
+
+
+class TestADerivedEndIsWeighedOnTheTermsThatComputedIt:
+    """Carried with 7:M8 from 1:M4. A derived end that a raw end and an offset cancel to is weighed
+    with the tolerance taken of the larger of the two, as an init's reading is: ``sint8`` under
+    factor 0.7 and offset -88.9 computes a top of ``-1.4210854715202004e-14``, the tail of terms
+    near 88.9, and a tolerance taken of the end alone refused a ``max`` of 0, at 1e-9 as at
+    1e-11."""
+
+    CANCELLING: ClassVar[dict[str, float]] = {"factor": 0.7, "offset": -88.9}
+    SWAPPED: ClassVar[dict[str, float]] = {"factor": -0.7, "offset": 88.9}
+    """A negative factor swaps the ends: the bottom is 127 counts of -0.7 and 88.9, 1.4e-14."""
+
+    @staticmethod
+    def stated(tree: Path, conversion: dict[str, float], limits: dict[str, float]) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", "sint8", conversion=conversion, limits=limits)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        return bag
+
+    def test_a_limit_of_zero_the_top_cancels_to_is_on_the_range(self, tree: Path) -> None:
+        bag = self.stated(tree, self.CANCELLING, {"min": -178.5, "max": 0})
+        assert checks(bag) == [], messages(bag)
+
+    def test_a_limit_of_zero_the_bottom_cancels_to_is_on_the_range(self, tree: Path) -> None:
+        bag = self.stated(tree, self.SWAPPED, {"min": 0, "max": 178.5})
+        assert checks(bag) == [], messages(bag)
+
+    def test_a_limit_past_the_tail_is_out_of_range(self, tree: Path) -> None:
+        """1e-9 past either end is more than 1e-11 of 88.9, and is reported."""
+        bag = self.stated(tree, self.CANCELLING, {"min": -178.5, "max": 1e-9})
+        assert checks(bag) == ["limits-out-of-range"]
+        assert (
+            "limits [-178.5, 1e-09] exceed the range [-178.5, -1.4210854715202004e-14] that sint8 "
+            "can represent with this conversion" in messages(bag)
+        ), messages(bag)
+        bag = self.stated(tree, self.SWAPPED, {"min": -1e-9, "max": 178.5})
+        assert checks(bag) == ["limits-out-of-range"]
+        assert "exceed the range [1.4210854715202004e-14, 178.5]" in messages(bag), messages(bag)
+
+    def test_a_scalar_type_and_a_member_weigh_it_alike(self, tree: Path) -> None:
+        on_it = {"min": -178.5, "max": 0}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(
+                    scalar_type("Cancel_t", "sint8", conversion=self.CANCELLING, limits=on_it),
+                    struct_type(
+                        "S_t",
+                        value_member("x", "sint8", conversion=self.CANCELLING, limits=on_it),
+                    ),
+                ),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", typename="Cancel_t"),
+                    declare("local", "S", typename="S_t"),
+                ),
+            },
+        )
+        assert checks(bag) == [], messages(bag)
+
+
+class TestATruthValueAndANumberAreTwoSpellings:
+    """5:M17. A ``boolean`` is written ``true``, ``false``, ``1`` or ``0``, and every other
+    datatype as a number: ``true`` on a ``uint8`` reached the c as ``1U`` and the dictionary as
+    ``true``, and ``1.0`` on a ``boolean`` passed where ``1.0`` on a ``uint8`` is refused."""
+
+    @staticmethod
+    def initialised(tree: Path, datatype: str, init: Any, **definition: Any) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, init=init, **definition)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("datatype", "init"),
+        [("uint8", True), ("float32", True), ("sint16", False), ("float64", False)],
+    )
+    def test_a_truth_value_on_a_number_is_refused(
+        self, tree: Path, datatype: str, init: bool
+    ) -> None:
+        bag = self.initialised(tree, datatype, init)
+        assert checks(bag) == ["init-invalid"]
+        said = "true" if init else "false"
+        assert (
+            f"definition.init: error[init-invalid]: init value {said} is written as a truth "
+            f"value, but 'X' has the numeric datatype {datatype}" in messages(bag)
+        ), messages(bag)
+
+    def test_the_truth_values_of_a_table_are_one_finding(self, tree: Path) -> None:
+        bag = self.initialised(tree, "uint8", [True, 2, False], kind="value_block", dimensions=[3])
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "init value true is written as a truth value, but 'X' has the numeric datatype "
+            "uint8; 2 of the 3 init values are wrong this way, the others: false" in messages(bag)
+        ), messages(bag)
+
+    def test_a_truth_value_beside_a_count_out_of_range_is_two_findings(self, tree: Path) -> None:
+        """One finding per way of being wrong: the spelling of the truth value, and the count the
+        storage cannot reach, each folded on its own."""
+        bag = self.initialised(tree, "uint8", [True, 300], kind="value_block", dimensions=[2])
+        assert checks(bag) == ["init-invalid", "init-invalid"]
+        assert "init value true is written as a truth value" in messages(bag)
+        assert "init value 300 does not fit into uint8 (0 .. 255)\n" in f"{messages(bag)}\n"
+
+    def test_a_truth_value_on_an_enumeration_is_refused(self, tree: Path) -> None:
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": {"MODE_OFF": 0, "MODE_ON": 1}}
+        bag = self.initialised(tree, "uint8", True, conversion=mode)
+        assert checks(bag) == ["init-invalid"]
+        assert "has the numeric datatype uint8" in messages(bag)
+
+    @pytest.mark.parametrize(("init", "said"), [(1.0, "1.0"), (0.0, "0.0"), (-0.0, "-0.0")])
+    def test_a_number_written_with_a_fraction_on_a_boolean_is_refused(
+        self, tree: Path, init: float, said: str
+    ) -> None:
+        bag = self.initialised(tree, "boolean", init)
+        assert checks(bag) == ["init-invalid"]
+        assert f"init value {said} is not a valid bool" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize("init", [True, False, 1, 0])
+    def test_a_boolean_takes_true_false_one_and_zero(self, tree: Path, init: Any) -> None:
+        assert checks(self.initialised(tree, "boolean", init)) == []
+
+    def test_a_number_takes_a_whole_number_or_a_fraction(self, tree: Path) -> None:
+        assert checks(self.initialised(tree, "uint8", 1)) == []
+        assert checks(self.initialised(tree, "float32", 1.0)) == []
+        assert checks(self.initialised(tree, "float32", 1)) == []
+
+
+class TestTheInitOfAnAxisRises:
+    """1:M4. The points an axis's init states rise strictly: ASAP2 describes an axis by rising
+    points, and an axis ``[5, 1, 1]`` or ``[40, 30, 20, 10]`` passed ``--strict``."""
+
+    @staticmethod
+    def axis(
+        tree: Path, init: Any, size: Any = 3, datatype: str = "uint8", **definition: Any
+    ) -> DiagnosticBag:
+        stated = {} if init is None else {"init": init}
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "c.ddd.json", "a.ddd.json"),
+                "c.ddd.json": {"constants": [{"name": "POINTS", "value": 3}]},
+                "a.ddd.json": component(
+                    "A",
+                    declare(
+                        "local", "Ax", datatype, kind="axis", size=size, **stated, **definition
+                    ),
+                ),
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        ("init", "said"),
+        [
+            ([5, 1, 1], "[0] is 5 and [1] is 1"),
+            ([40, 30, 20, 10], "[0] is 40 and [1] is 30"),
+            ([1, 1, 2], "[0] is 1 and [1] is 1"),
+            ([0, 2, 1], "[1] is 2 and [2] is 1"),
+        ],
+        ids=["the-trigger", "falling", "standing-still", "falling-at-the-end"],
+    )
+    def test_points_that_do_not_rise_are_refused(
+        self, tree: Path, init: list[int], said: str
+    ) -> None:
+        bag = self.axis(tree, init, size=len(init))
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "a.ddd.json#component.interface[0].definition.init: error[init-invalid]: the points "
+            f"of axis 'Ax' do not rise strictly: {said}" in messages(bag)
+        ), messages(bag)
+
+    def test_a_scalar_filling_two_points_or_more_is_refused(self, tree: Path) -> None:
+        bag = self.axis(tree, 0, size=4)
+        assert checks(bag) == ["init-invalid"]
+        assert "the points of axis 'Ax' do not rise strictly: the init 0 fills all 4 of them" in (
+            messages(bag)
+        )
+
+    def test_the_size_a_constant_names_is_counted(self, tree: Path) -> None:
+        bag = self.axis(tree, 7, size="POINTS")
+        assert "the init 7 fills all 3 of them" in messages(bag), messages(bag)
+
+    def test_a_scalar_filling_one_point_is_kept(self, tree: Path) -> None:
+        assert checks(self.axis(tree, 7, size=1)) == []
+
+    def test_an_axis_stating_no_init_states_no_points(self, tree: Path) -> None:
+        """The startup code zeroes it, as it zeroes every object that states no init."""
+        assert checks(self.axis(tree, None, size=4)) == []
+
+    @pytest.mark.parametrize(
+        ("datatype", "init"),
+        [("uint8", [0, 1, 2]), ("sint8", [-5, 0, 5]), ("float32", [0.0, 0.5, 0.75])],
+    )
+    def test_rising_points_are_kept(self, tree: Path, datatype: str, init: list[Any]) -> None:
+        assert checks(self.axis(tree, init, datatype=datatype)) == []
+
+    def test_a_float_axis_standing_still_is_refused(self, tree: Path) -> None:
+        bag = self.axis(tree, [0.0, 0.5, 0.5], datatype="float32")
+        assert "do not rise strictly: [1] is 0.5 and [2] is 0.5" in messages(bag), messages(bag)
+
+    def test_the_points_are_weighed_raw_as_written(self, tree: Path) -> None:
+        """Under a negative factor rising counts read as falling values: the init is raw, and
+        the software's interpolation searches the counts."""
+        assert checks(self.axis(tree, [0, 10, 20], conversion={"factor": -0.5})) == []
+
+    def test_a_truth_value_among_the_points_is_spelled_as_written(self, tree: Path) -> None:
+        """On a ``boolean`` axis, which holds a truth value and a count alike."""
+        bag = self.axis(tree, [1, True], size=2, datatype="boolean")
+        assert checks(bag) == ["init-invalid"]
+        assert "do not rise strictly: [0] is 1 and [1] is true" in messages(bag), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("init", "said"),
+        [
+            ([1, 300, 2], "init value 300 does not fit into uint8 (0 .. 255)"),
+            (
+                [True, False],
+                "init value true is written as a truth value, but 'Ax' has the numeric datatype "
+                "uint8; 2 of the 2 init values are wrong this way, the others: false",
+            ),
+        ],
+        ids=["a-point-past-the-storage", "truth-values-on-a-number"],
+    )
+    def test_points_the_storage_does_not_hold_are_not_compared(
+        self, tree: Path, init: list[Any], said: str
+    ) -> None:
+        """One mistake, one finding: a point the storage does not hold is ``init-invalid``'s
+        alone, as an init is weighed against its limits only where the storage holds it, and the
+        points are not compared beside it (1:M4)."""
+        bag = self.axis(tree, init, size=len(init))
+        assert checks(bag) == ["init-invalid"]
+        assert f"error[init-invalid]: {said}" in messages(bag), messages(bag)
+        assert "do not rise" not in messages(bag)
+
+    def test_a_scalar_the_storage_does_not_hold_is_told_it_fills_every_point_too(
+        self, tree: Path
+    ) -> None:
+        """The fill compares no point with another: a scalar for an axis is a second mistake
+        beside its value, and each is told (1:M4)."""
+        bag = self.axis(tree, 300, size=4)
+        assert checks(bag) == ["init-invalid", "init-invalid"]
+        assert "init value 300 does not fit into uint8 (0 .. 255)" in messages(bag)
+        assert "do not rise strictly: the init 300 fills all 4 of them" in messages(bag)
+
+    def test_the_a2l_states_no_monotony_for_an_axis(self, tree: Path) -> None:
+        """What the rule's homes say: the record of an axis carries no ``MONOTONY``, so the rule
+        is DDD's own and not a reading of what a tool assumes."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Ax", kind="axis", size=3, init=[0, 1, 2]),
+                    declare("local", "C", kind="curve", axis="Ax", init=[3, 2, 1]),
+                ),
+            },
+        )
+        assert dictionary is not None, messages(bag)
+        a2l = next(
+            file.content
+            for file in render_files(dictionary, tree / "gen")
+            if file.path.suffix == ".a2l"
+        )
+        assert "/begin AXIS_PTS Ax " in a2l
+        assert "MONOTONY" not in a2l
+
+    def test_a_text_init_on_an_axis_is_one_finding_and_weighs_no_points(self, tree: Path) -> None:
+        """Only a string object takes text, which no axis is: the one ``init-invalid`` says so,
+        and the points are not weighed, text stating none."""
+        bag = self.axis(tree, "abc")
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "'Ax' is initialised with text, but its conversion is identity; only a string object "
+            "takes a string init" in messages(bag)
+        ), messages(bag)
+
+    def test_only_an_axis_is_held_to_rising_points(self, tree: Path) -> None:
+        """A value block, a curve and a map hold values, which go up and down as they please."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Ax", kind="axis", size=3, init=[0, 1, 2]),
+                    declare("local", "C", kind="curve", axis="Ax", init=[3, 2, 1]),
+                    declare("local", "B", kind="value_block", dimensions=[3], init=[3, 2, 1]),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+
+def _zero_readings() -> list[tuple[float, float, int]]:
+    """Common factors and offsets, each with the ``uint16`` count whose decimal reading is 0.
+
+    Worked out in decimal, as the description is written, so the count is the one whose reading
+    is exactly 0 however the float sum comes out: 3 counts of 0.7 less 2.1 are 0, and compute
+    -4.440892098500626e-16. At most half the counts a ``uint16`` holds, so that the opposite of
+    the offset is a limit the storage reaches.
+    """
+    factors = (0.1, 0.2, 0.3, 0.7, 0.01, 0.02, 0.03, 0.05, 0.001, 0.003, 0.25, 0.5, 0.125, 0.4)
+    offsets = (-0.3, -0.6, -0.7, -0.9, -2.1, -1.5, -3.3, -6.3, -12.3, -40, -50, -273.15)
+    found = []
+    for factor in factors:
+        for offset in offsets:
+            count = -Decimal(str(offset)) / Decimal(str(factor))
+            if count == count.to_integral_value() and count <= 32767:
+                found.append((factor, offset, int(count)))
+    return found
+
+
+ZERO_READINGS: Final = _zero_readings()
+ZERO_READING_IDS: Final = [f"{count}x{factor}{offset:+}" for factor, offset, count in ZERO_READINGS]
+
+
+class TestAnInitAgainstTheLimitsOfItsObject:
+    """1:M4. An init the storage holds, whose reading lies outside the limits its object states:
+    ``init-outside-limits``, a warning, weighed on the reading ``ddd list`` and the hover already
+    state, where an init of 250 under limits of 10 .. 20 passed ``--strict``."""
+
+    @staticmethod
+    def initialised(
+        tree: Path, datatype: str, init: Any, limits: dict[str, Any], **definition: Any
+    ) -> DiagnosticBag:
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", datatype, init=init, limits=limits, **definition)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        return bag
+
+    def test_an_init_outside_the_limits_is_a_warning_at_the_init(self, tree: Path) -> None:
+        bag = self.initialised(tree, "uint8", 250, {"min": 10, "max": 20})
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert finding.severity is Severity.WARNING
+        assert finding.message == (
+            "init value 250 is outside the limits [10, 20] of 'X', the range a calibration tool "
+            "offers"
+        )
+        assert finding.location is not None
+        assert finding.location.pointer == "component.interface[0].definition.init"
+        assert finding.notes == ()
+
+    def test_the_reading_is_weighed_and_not_the_count(self, tree: Path) -> None:
+        """60000 counts of 0.25 Hz read 15000 Hz, past limits of 0 .. 100; 400 counts read 100."""
+        scaled = {"unit": "Hz", "conversion": {"factor": 0.25}}
+        bag = self.initialised(tree, "uint16", 60000, {"min": 0, "max": 100}, **scaled)
+        assert checks(bag) == ["init-outside-limits"]
+        assert "init value 60000 (= 15000 Hz) is outside the limits [0, 100] of 'X'" in (
+            messages(bag)
+        )
+        assert checks(self.initialised(tree, "uint16", 400, {"min": 0, "max": 100}, **scaled)) == []
+
+    @pytest.mark.parametrize(
+        ("datatype", "factor", "init", "limits"),
+        [
+            ("sint16", 0.1, 32767, {"min": 0, "max": 3276.7}),
+            ("uint8", 0.03, 255, {"min": 0, "max": 7.65}),
+            ("sint16", 0.1, -400, {"min": -40, "max": 150}),
+        ],
+        ids=["3276.7000000000003", "7.6499999999999995", "-40.00000000000001"],
+    )
+    def test_a_reading_at_a_limit_is_no_finding_for_rounding(
+        self, tree: Path, datatype: str, factor: float, init: int, limits: dict[str, Any]
+    ) -> None:
+        bag = self.initialised(tree, datatype, init, limits, conversion={"factor": factor})
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize(
+        ("datatype", "conversion", "init", "limits"),
+        [
+            ("uint8", {"factor": 0.7, "offset": -2.1}, 3, {"min": 0, "max": 10}),
+            ("uint16", {"factor": 0.01, "offset": -273.15}, 27315, {"min": -273.15, "max": 0}),
+            ("uint8", {"factor": 0.1, "offset": -0.3}, 3, {"min": -0.3, "max": 0}),
+        ],
+        ids=["-4.440892098500626e-16", "5.684341886080802e-14", "5.551115123125783e-17"],
+    )
+    def test_a_reading_that_cancels_to_a_limit_of_0_is_no_finding_for_rounding(
+        self,
+        tree: Path,
+        datatype: str,
+        conversion: dict[str, float],
+        init: int,
+        limits: dict[str, Any],
+    ) -> None:
+        """A reading that cancels to zero carries the tail of the terms that cancelled, which a
+        tolerance taken of the zero it lands near absorbs none of: 3 counts of 0.7 less 2.1
+        compute -4.440892098500626e-16, exactly 0 in decimal and on a limit of 0."""
+        bag = self.initialised(tree, datatype, init, limits, conversion=conversion)
+        assert checks(bag) == [], messages(bag)
+
+    @pytest.mark.parametrize(("factor", "offset", "count"), ZERO_READINGS, ids=ZERO_READING_IDS)
+    def test_a_count_reading_zero_is_on_a_limit_of_zero(
+        self, tree: Path, factor: float, offset: float, count: int
+    ) -> None:
+        """A sweep of common factors and offsets, with the count whose decimal reading is 0: on
+        a limit of 0 from below and from above, it is no finding, whatever float the sum came to.
+        The other ends are the offset, the reading of count 0, and its opposite."""
+        conversion = {"factor": factor, "offset": offset}
+        for limits in ({"min": offset, "max": 0}, {"min": 0, "max": -offset}):
+            bag = self.initialised(tree, "uint16", count, limits, conversion=conversion)
+            assert checks(bag) == [], messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "conversion", "init", "limits", "said"),
+        [
+            (
+                "float64",
+                {"factor": 1.8, "offset": 32},
+                1e308,
+                {"min": -100, "max": 500},
+                "init value 1e+308 (which reads past the largest float) is outside the limits "
+                "[-100, 500] of 'X'",
+            ),
+            (
+                "float64",
+                {"factor": 1.8, "offset": 32},
+                -1e308,
+                {"min": -100, "max": 500},
+                "init value -1e+308 (which reads below the lowest float) is outside the limits "
+                "[-100, 500] of 'X'",
+            ),
+            (
+                "float32",
+                {"factor": 1e300},
+                1e10,
+                {"min": 0, "max": 1},
+                "init value 10000000000 (which reads past the largest float) is outside the "
+                "limits [0, 1] of 'X'",
+            ),
+        ],
+        ids=["float64-1e308", "float64-minus-1e308", "float32-under-1e300"],
+    )
+    def test_a_reading_that_overflows_is_outside_any_limits(
+        self,
+        tree: Path,
+        datatype: str,
+        conversion: dict[str, float],
+        init: float,
+        limits: dict[str, Any],
+        said: str,
+    ) -> None:
+        """Stated limits take a pair whose derived limits are infinite (8:M8), so an init whose
+        product with the factor runs past the largest float reads as infinity: outside any
+        limits, every one of them finite. The reading is said in words, never python's ``inf``
+        (1:M4)."""
+        bag = self.initialised(tree, datatype, init, limits, unit="degF", conversion=conversion)
+        assert checks(bag) == ["init-outside-limits"], messages(bag)
+        assert said in messages(bag), messages(bag)
+        (finding,) = bag
+        assert "inf" not in finding.message
+
+    def test_a_reading_past_a_limit_of_zero_is_still_outside_it(self, tree: Path) -> None:
+        """The tolerance is the arithmetic's, not a margin: 2 counts of 0.7 less 2.1 read -0.7,
+        and an identity reads a value as written, 1e-12 past a limit of 0."""
+        scaled = {"unit": "bar", "conversion": {"factor": 0.7, "offset": -2.1}}
+        bag = self.initialised(tree, "uint8", 2, {"min": 0, "max": 10}, **scaled)
+        assert "init value 2 (= -0.7 bar) is outside the limits [0, 10] of 'X'" in messages(bag)
+        exact = self.initialised(tree, "float64", 1e-12, {"min": -1, "max": 0})
+        assert checks(exact) == ["init-outside-limits"], messages(exact)
+
+    def test_a_reading_under_a_negative_factor_is_weighed_as_any_other(self, tree: Path) -> None:
+        """-128 counts of -0.25 above 10 read 42, and 127 read -21.75: inside limits of exactly
+        those ends, and past both of a narrower range."""
+        swapped = {
+            "kind": "value_block",
+            "dimensions": [2],
+            "conversion": {"factor": -0.25, "offset": 10},
+        }
+        inside = self.initialised(tree, "sint8", [-128, 127], {"min": -21.75, "max": 42}, **swapped)
+        assert checks(inside) == [], messages(inside)
+        past = self.initialised(tree, "sint8", [-128, 127], {"min": -20, "max": 40}, **swapped)
+        assert checks(past) == ["init-outside-limits"]
+        assert (
+            "init value -128 (= 42) is outside the limits [-20, 40] of 'X', the range a "
+            "calibration tool offers; 2 of the 2 init values are wrong this way, the others: "
+            "127 (= -21.75)" in messages(past)
+        ), messages(past)
+
+    def test_the_variable_pages_example_reads_outside_its_limits(self, tree: Path) -> None:
+        """The note of the variable page: under 0.1 degC per count and limits of -40 .. 150, an
+        init of -400 is -40 degC and -500 is -50, past the lowest."""
+        scaled = {"unit": "degC", "conversion": {"factor": 0.1}}
+        bag = self.initialised(tree, "sint16", -500, {"min": -40, "max": 150}, **scaled)
+        assert checks(bag) == ["init-outside-limits"]
+        assert "init value -500 (= -50 degC) is outside the limits [-40, 150]" in messages(bag)
+        assert (
+            checks(self.initialised(tree, "sint16", -400, {"min": -40, "max": 150}, **scaled)) == []
+        )
+
+    def test_a_whole_reading_is_weighed_exactly(self, tree: Path) -> None:
+        """A uint32 under the identity reads as its count, and the tolerance a computed reading
+        is weighed with would let four of them through at the top of its range."""
+        past = self.initialised(tree, "uint32", 4294967295, {"min": 0, "max": 4294967291})
+        assert checks(past) == ["init-outside-limits"]
+        assert (
+            checks(self.initialised(tree, "uint32", 4294967291, {"min": 0, "max": 4294967291}))
+            == []
+        )
+
+    def test_the_values_outside_a_table_are_one_finding(self, tree: Path) -> None:
+        bag = self.initialised(
+            tree,
+            "uint8",
+            [5, 25, 15, 30],
+            {"min": 10, "max": 20},
+            kind="value_block",
+            dimensions=[4],
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        assert (
+            "init value 5 is outside the limits [10, 20] of 'X', the range a calibration tool "
+            "offers; 3 of the 4 init values are wrong this way, the others: 25, 30" in messages(bag)
+        ), messages(bag)
+
+    @pytest.mark.parametrize(
+        ("datatype", "init"),
+        [("uint8", 300), ("uint8", 1.5), ("uint8", True), ("float32", 1e-50), ("boolean", 1.0)],
+        ids=["out-of-range", "a-fraction", "a-truth-value", "rounded-to-zero", "no-truth-value"],
+    )
+    def test_a_value_the_storage_does_not_hold_is_init_invalid_alone(
+        self, tree: Path, datatype: str, init: Any
+    ) -> None:
+        """One finding per mistake: what the storage cannot hold has no reading to weigh."""
+        bag = self.initialised(tree, datatype, init, {"min": 0.5, "max": 0.75})
+        assert checks(bag) == ["init-invalid"], messages(bag)
+
+    def test_the_limits_a_reader_states_are_the_objects(self, tree: Path) -> None:
+        """The limits the object resolves to, whoever states them: the a2l carries a reader's
+        where the writer states none."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "X", init=50)],
+                b=[declare("input", "X", limits={"min": 0, "max": 10})],
+            ),
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert finding.location is not None
+        assert finding.location.path.name == "a.ddd.json"
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            ("the limits are stated here", "b.ddd.json#component.interface[0].definition.limits")
+        ]
+
+    def test_the_limits_a_scalar_type_fixes_are_the_objects(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Pct_t", "uint8", limits={"min": 0, "max": 100})),
+                "a.ddd.json": component("A", declare("local", "X", typename="Pct_t", init=150)),
+            },
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert "init value 150 is outside the limits [0, 100] of 'X'" in finding.message
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            ("the limits are fixed here, by the type 'Pct_t'", "t.ddd.json#types[0].limits")
+        ]
+
+    def test_derived_limits_are_not_weighed(self, tree: Path) -> None:
+        """A value the storage holds reads inside the range its datatype derives: an object that
+        states no limits, or names a type stating none, has nothing to weigh an init against."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Raw_t", "uint8")),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", init=255, conversion={"factor": 0.03}),
+                    declare("local", "Z", typename="Raw_t", init=255),
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_an_enumeration_is_weighed_as_its_value(self, tree: Path) -> None:
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1, "TEST": 3}}
+        bag = self.initialised(tree, "uint8", 3, {"min": 0, "max": 1}, conversion=mode)
+        assert checks(bag) == ["init-outside-limits"]
+        assert "init value 3 (= TEST) is outside the limits [0, 1] of 'X'" in messages(bag)
+
+    MODE: ClassVar[dict[str, Any]] = {
+        "kind": "enum",
+        "name": "Mode_t",
+        "enumerators": {"OFF": 0, "ON": 1, "TEST": 3},
+    }
+
+    def test_an_enumeration_stating_no_limits_is_weighed_against_its_span(self, tree: Path) -> None:
+        """An enumeration's derived limits are the span of its enumerators, which the a2l gives
+        a calibration tool as it gives stated ones, and not the range of its storage: 200 on a
+        ``uint8`` whose enumerators run 0 .. 3 starts where the tool offers nothing."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", init=200, conversion=self.MODE)],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert finding.message == (
+            "init value 200 is outside the limits [0, 3] of 'X', the range a calibration tool "
+            "offers"
+        )
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            (
+                "the limits are the span of the enumerators of 'Mode_t'",
+                "a.ddd.json#component.interface[0].definition.conversion",
+            )
+        ]
+
+    def test_the_span_runs_from_the_least_enumerator_to_the_greatest(self, tree: Path) -> None:
+        """Neither end is the storage's: 2 .. 4 on a ``uint8`` takes 3, and neither 1 nor 5."""
+        gears = {"kind": "enum", "name": "Gear_t", "enumerators": {"SECOND": 2, "FOURTH": 4}}
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", init=[1, 3, 5], conversion=gears, dimensions=[3])],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        assert (
+            "init value 1 is outside the limits [2, 4] of 'X', the range a calibration tool "
+            "offers; 2 of the 3 init values are wrong this way, the others: 5" in messages(bag)
+        ), messages(bag)
+
+    def test_a_value_between_two_enumerators_is_inside_the_span(self, tree: Path) -> None:
+        """The span is weighed, not the enumerators one by one: 2 names no enumerator."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", init=[0, 2, 3], conversion=self.MODE, dimensions=[3])],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == []
+
+    def test_the_span_of_an_enumeration_a_scalar_type_fixes_is_weighed_too(
+        self, tree: Path
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Selector_t", "uint8", conversion=self.MODE)),
+                "a.ddd.json": component("A", declare("local", "X", typename="Selector_t", init=4)),
+            },
+        )
+        assert checks(bag) == ["init-outside-limits"]
+        (finding,) = bag
+        assert "init value 4 is outside the limits [0, 3] of 'X'" in finding.message
+        assert [(text, f"{where.path.name}#{where.pointer}") for text, where in finding.notes] == [
+            (
+                "the limits are the span of the enumerators of 'Mode_t'",
+                "t.ddd.json#types[0].conversion",
+            )
+        ]
+
+    def test_a_truth_value_is_spelled_as_written(self, tree: Path) -> None:
+        bag = self.initialised(tree, "boolean", True, {"min": 0, "max": 0})
+        assert "init value true is outside the limits [0, 0] of 'X'" in messages(bag), messages(bag)
+
+    def test_an_object_stating_no_init_has_nothing_to_weigh(self, tree: Path) -> None:
+        """The startup code zeroes it, which the description does not state: nothing is weighed."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", limits={"min": 10, "max": 20})], b=[declare("local", "Y")]
+            ),
+        )
+        assert checks(bag) == []
+
+    def test_the_warning_stops_a_strict_run_and_can_be_relaxed(self, tree: Path) -> None:
+        assert CHECKS["init-outside-limits"].default_severity is Severity.WARNING
+        assert CHECKS["init-outside-limits"].overridable
+        files = two_components(
+            a=[declare("local", "X", init=250, limits={"min": 10, "max": 20})],
+            b=[declare("local", "Y")],
+        )
+        _, strict = run_analysis(tree, files, strict=True)
+        assert [diagnostic.severity for diagnostic in strict] == [Severity.ERROR]
+        _, relaxed = run_analysis(
+            tree, files, severities=("init-outside-limits=ignore",), strict=True
+        )
+        assert checks(relaxed) == []
+
+
+def _named(place: str, name: str) -> dict[str, Any]:
+    """A project that passes but for ``name``, written as the name of ``place``."""
+    enum = {"kind": "enum", "name": "Mode_e", "enumerators": [{"name": "MODE_OFF", "value": 0}]}
+    holder = component("A", declare("local", "X"))
+    files: dict[str, Any] = {"project.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": holder}
+    if place == "project":
+        files["project.ddd.json"] = project(name, "a.ddd.json")
+    elif place == "component":
+        files["a.ddd.json"] = component(name, declare("local", "X"))
+    elif place == "variable":
+        files["a.ddd.json"] = component("A", declare("local", name))
+    elif place == "constant":
+        files["a.ddd.json"] = component(
+            "A", declare("local", "X"), constants=[{"name": name, "value": 1}]
+        )
+    elif place in ("enum", "enumerator"):
+        named = (
+            {**enum, "name": name}
+            if place == "enum"
+            else {**enum, "enumerators": [{"name": name, "value": 0}]}
+        )
+        files["a.ddd.json"] = component("A", declare("local", "X", conversion=named))
+    else:
+        entry = {
+            "scalar type": scalar_type(name),
+            "structure": struct_type(name),
+            "member": struct_type("S_t", value_member(name)),
+            "external type": {"type": "external", "name": name, "header": "<stddef.h>"},
+        }[place]
+        files["project.ddd.json"] = project("P", "t.ddd.json", "a.ddd.json")
+        files["t.ddd.json"] = types(entry)
+    return files
+
+
+_FILE_SCOPE: Final = ("variable", "structure", "enum", "enumerator", "constant")
+"""What shares the file scope of the generated c, where C11 7.1.3 reserves the most."""
+
+_OWN_SCOPE: Final = ("member", "scalar type", "component", "project")
+"""A member is declared inside its structure, a scalar type's name reaches no generated c, and a
+component's and a project's name name files and the a2l: none of them is at file scope."""
+
+_SAID: Final = {
+    "variable": "variable name '{}'",
+    "scalar type": "type name '{}'",
+    "structure": "type name '{}'",
+    "external type": "type name '{}'",
+    "enum": "enum name '{}'",
+    "enumerator": "enumerator '{}' of enum 'Mode_e'",
+    "constant": "constant name '{}'",
+    "member": "member '{}' of structure 'S_t'",
+    "component": "component name '{}'",
+    "project": "project name '{}'",
+}
+"""How the finding names the name, before it says who keeps it."""
+
+_BY_C: Final = "is reserved by the c language"
+_BY_DDD: Final = "holds a double underscore, which DDD keeps for the names it generates"
+
+_KEPT: Final = {
+    "int": {"file": _BY_C, "own": _BY_C, "external": _BY_C},
+    "size_t": {"file": _BY_C, "own": _BY_C, "external": None},
+    "__speed": {"file": _BY_C, "own": _BY_C, "external": None},
+    "_Speed": {"file": _BY_C, "own": _BY_C, "external": None},
+    "_speed": {"file": _BY_C, "own": None, "external": None},
+    "time": {"file": _BY_C, "own": None, "external": None},
+    "log": {"file": _BY_C, "own": None, "external": None},
+    "round": {"file": _BY_C, "own": None, "external": None},
+    "errno": {"file": _BY_C, "own": _BY_C, "external": None},
+    "Speed__raw": {"file": _BY_DDD, "own": _BY_DDD, "external": None},
+    "Speed_raw": {"file": None, "own": None, "external": None},
+}
+"""Who keeps each name from a project, by where it is written: c, DDD, or nobody."""
+
+
+def _scope(place: str) -> str:
+    return "file" if place in _FILE_SCOPE else "own" if place in _OWN_SCOPE else "external"
+
+
+class TestWhoKeepsANameByWhereItIsWritten:
+    """1:M3, 7:M10 and 6:M11: ``reserved-identifier`` follows C11 7.1.3 by scope. A name of the C
+    library, ``time`` or ``log``, and a leading underscore, ``_speed``, are refused at file scope
+    alone; a double underscore further in, ``Speed__raw``, is refused everywhere as DDD's own rule,
+    in words that say so; an external type's name is refused only as a keyword, its header
+    declaring it."""
+
+    @pytest.mark.parametrize(
+        ("place", "name"),
+        [(place, name) for name in _KEPT for place in _SAID],
+    )
+    def test_the_finding_says_who_keeps_the_name(self, tree: Path, place: str, name: str) -> None:
+        _, bag = run_analysis(tree, _named(place, name))
+        found = [d.message for d in bag if d.check == "reserved-identifier"]
+        why = _KEPT[name][_scope(place)]
+        assert found == ([] if why is None else [f"{_SAID[place].format(name)} {why}"])
 
 
 class TestEnums:
@@ -883,6 +2313,244 @@ class TestEnums:
         assert "c 'int'" not in messages(bag)
 
 
+class TestATypesNameBesideAVariablesOrAConstants:
+    """7:M15. A variable or a constant named like a declared type is ``name-collision``, and the
+    finding names the kind of the type and the reason that holds of it: c's for a structure, whose
+    name the shipped types header makes a typedef name, and for an external type, whose header
+    declares it; DDD's own for a scalar type, whose name no generated file holds."""
+
+    KINDS: ClassVar[dict[str, dict[str, Any]]] = {
+        "structure": struct_type("V"),
+        "external type": {"type": "external", "name": "V", "header": "drv.h"},
+        "scalar type": scalar_type("V"),
+    }
+    REASONS: ClassVar[dict[str, str]] = {
+        "structure": "the shipped types header makes that a typedef name",
+        "external type": "its header declares that name",
+    }
+    DDDS_OWN: ClassVar[str] = (
+        "no generated file holds a scalar type's name, and DDD keeps a project's types in one "
+        "namespace with its variables and its constants, a rule of its own"
+    )
+
+    def collided(self, tree: Path, kind: str, *, constant: bool) -> DiagnosticBag:
+        named = (
+            {"c.ddd.json": {"constants": [{"name": "V", "value": 4}]}}
+            if constant
+            else {"a.ddd.json": component("A", declare("local", "V"))}
+        )
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", *named),
+                "t.ddd.json": types(self.KINDS[kind]),
+                **named,
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize("kind", ["structure", "external type", "scalar type"])
+    def test_a_variable_is_told_the_reason_of_its_kind(self, tree: Path, kind: str) -> None:
+        (finding,) = self.collided(tree, kind, constant=False)
+        why = (
+            f"{self.REASONS[kind]}, which c keeps in the same namespace as the variable"
+            if kind in self.REASONS
+            else self.DDDS_OWN
+        )
+        assert (finding.check, finding.message) == (
+            "name-collision",
+            f"'V' is declared as a variable and is also the name of {_a(kind)}; {why}",
+        )
+        assert finding.location.pointer == "component.interface[0].definition.name"
+        ((note, place),) = finding.notes
+        assert note == "type declared here"
+        assert place is not None
+        assert place.path.name == "t.ddd.json"
+
+    @pytest.mark.parametrize("kind", ["structure", "external type", "scalar type"])
+    def test_a_constant_is_told_the_reason_of_its_kind(self, tree: Path, kind: str) -> None:
+        (finding,) = self.collided(tree, kind, constant=True)
+        why = (
+            f"{self.REASONS[kind]}, and both become the same c identifier"
+            if kind in self.REASONS
+            else self.DDDS_OWN
+        )
+        assert (finding.check, finding.message) == (
+            "name-collision",
+            f"'V' is a declared constant and also the name of {_a(kind)}; {why}",
+        )
+        assert finding.location.path.name == "c.ddd.json"
+
+    def test_no_finding_says_a_template_renders_a_scalar_types_name(self, tree: Path) -> None:
+        """A scalar type's name is given to no template and to no backend: the generated c of a
+        variable beside a scalar type, read relaxed, holds the name only as the variable's."""
+        dictionary, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": types(scalar_type("Speed_t")),
+                "a.ddd.json": component("A", declare("local", "Speed_t")),
+            },
+            severities=["name-collision=warning"],
+        )
+        assert "template" not in messages(bag)
+        assert dictionary is not None, messages(bag)
+        held = [
+            line.strip()
+            for file in render_files(dictionary, tree / "gen")
+            if file.path.suffix in {".c", ".h"}
+            for line in file.content.splitlines()
+            if "Speed_t" in line
+        ]
+        assert held, "the variable is declared somewhere"
+        assert all(line.endswith("uint8_t Speed_t;") for line in held), held
+
+
+def _a(kind: str) -> str:
+    """A kind of type with its article, as a finding names it."""
+    return f"an {kind}" if kind[0] in "aeiou" else f"a {kind}"
+
+
+class TestAnEnumNamedLikeAnEnumerator:
+    """5:M8. An enum's name and an enumerator's are one c namespace's: the types header makes the
+    enum a typedef name beside the enumerators, so an enumerator spelling an enum's name, of that
+    enum or another, is a header gcc refuses ("redeclared as different kind of symbol"). Filed as
+    ``name-collision`` at the enum stating the enumerator, with a note at the enum it names."""
+
+    @staticmethod
+    def enum(name: str, *enumerators: str) -> dict[str, object]:
+        return {
+            "kind": "enum",
+            "name": name,
+            "enumerators": [
+                {"name": each, "value": value} for value, each in enumerate(enumerators)
+            ],
+        }
+
+    def files(self, *declarations: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "project.ddd.json": project("P", "a.ddd.json"),
+            "a.ddd.json": component("A", *declarations),
+        }
+
+    def test_an_enumerator_of_the_enum_s_own_name_is_a_collision(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(declare("local", "G", conversion=self.enum("Gear_t", "Gear_t", "GEAR_ONE"))),
+        )
+        assert checks(bag) == ["name-collision"]
+        # The loader resolves a file's path, which a location renders in the posix form on every
+        # system: so is the path expected here.
+        where = (tree / "a.ddd.json").resolve().as_posix()
+        assert messages(bag).splitlines() == [
+            f"{where}#component.interface[0].definition.conversion: "
+            "error[name-collision]: enumerator 'Gear_t' of enum 'Gear_t' is also the name of an "
+            "enum; the types header makes that a typedef name, which c keeps in the same "
+            "namespace as the enumerator",
+            f"    note: {where}#component.interface[0].definition.conversion: enum declared here",
+        ]
+
+    def test_an_enumerator_named_like_another_enum_is_a_collision(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "H", conversion=self.enum("Mode_t", "MODE_OFF")),
+                declare("local", "K", conversion=self.enum("Other_t", "Mode_t")),
+            ),
+        )
+        assert checks(bag) == ["name-collision"]
+        rendered = messages(bag)
+        assert (
+            "interface[1].definition.conversion: error[name-collision]: enumerator 'Mode_t' of"
+            in (rendered)
+        )
+        assert "enum 'Other_t' is also the name of an enum" in rendered
+        assert "interface[0].definition.conversion: enum declared here" in rendered
+
+    def test_the_enum_of_a_type_meets_the_enumerator_of_a_declaration(self, tree: Path) -> None:
+        """Every home of an enum puts it in the one types header: a scalar type's included."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+                "t.ddd.json": {
+                    "types": [
+                        scalar_type("Level_t", "uint8", conversion=self.enum("Level_e", "LOW"))
+                    ]
+                },
+                "a.ddd.json": component(
+                    "A", declare("local", "K", conversion=self.enum("Other_t", "Level_e"))
+                ),
+            },
+        )
+        assert checks(bag) == ["name-collision"]
+        rendered = messages(bag)
+        assert "enumerator 'Level_e' of enum 'Other_t' is also the name of an enum" in rendered
+        assert "t.ddd.json#types[0].conversion: enum declared here" in rendered
+
+    def test_two_copies_of_the_enum_are_one_finding(self, tree: Path) -> None:
+        """A writer and a reader stating the one enum declare one typedef: one finding."""
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("output", "G", conversion=self.enum("Gear_t", "Gear_t"))],
+                b=[declare("input", "G", conversion=self.enum("Gear_t", "Gear_t"))],
+            ),
+        )
+        assert checks(bag) == ["name-collision"]
+
+    def test_the_findings_come_in_the_order_of_the_enums_names(self, tree: Path) -> None:
+        """Filed in name order, not in the order the enums were read in."""
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "Z", conversion=self.enum("Zeta_t", "Zeta_t")),
+                declare("local", "A", conversion=self.enum("Alpha_t", "Alpha_t")),
+            ),
+        )
+        assert [finding.message.split("'")[1] for finding in bag] == ["Alpha_t", "Zeta_t"]
+
+    def test_distinct_names_are_clean(self, tree: Path) -> None:
+        _, bag = run_analysis(
+            tree,
+            self.files(
+                declare("local", "H", conversion=self.enum("Mode_t", "MODE_OFF")),
+                declare("local", "K", conversion=self.enum("Other_t", "OTHER_OFF")),
+            ),
+        )
+        assert checks(bag) == []
+
+    @pytest.mark.parametrize(
+        ("enums", "refused"),
+        [
+            ([("Gear_t", "Gear_t")], True),
+            ([("Mode_t", "MODE_OFF"), ("Other_t", "Mode_t")], True),
+            ([("Gear_t", "GEAR_ONE")], False),
+        ],
+        ids=["its-own", "another-s", "distinct"],
+    )
+    def test_the_compiler_refuses_what_the_check_refuses(
+        self, tree: Path, enums: list[tuple[str, str]], refused: bool
+    ) -> None:
+        """The rule's premise, held by the compiler the suite builds with: the types header of a
+        run relaxing the check does not compile, and one of distinct names does."""
+        files = self.files(
+            *(
+                declare("local", f"V{index}", conversion=self.enum(name, enumerator))
+                for index, (name, enumerator) in enumerate(enums)
+            )
+        )
+        dictionary, bag = run_analysis(tree, files, severities=["name-collision=ignore"])
+        assert dictionary is not None, messages(bag)
+        directory = tree / "gen"
+        directory.mkdir()
+        for generated in render_files(dictionary, directory):
+            (directory / generated.path.name).write_text(generated.content, encoding="utf-8")
+        done = compiled(directory, '#include "ddd_types.h"\n')
+        assert ("redeclared as different kind of symbol" in done.stderr) is refused, done.stderr
+        assert (done.returncode != 0) is refused
+
+
 class TestLimitsDeference:
     """Omitting limits defers to whoever states them (SPEC 3.3.1.1).
 
@@ -1025,10 +2693,10 @@ class TestSeverityPolicy:
 class TestArraysTooLarge:
     """An array of more elements than the outputs could carry is refused where it is written.
 
-    The dictionary, the a2l and the generated code carry every element: a scalar ``init`` on
-    a billion element array is a billion initialisers to render, which is what ``ddd generate
-    c`` used to sit down and try to do - no output, no finding, no end. The array is refused
-    at its dimensions instead, and the declaration is dropped like any other that cannot
+    The generated code writes one literal per element of an ``init`` a scalar fills: a scalar
+    ``init`` on a billion element array is a billion initialisers to render, which is what
+    ``ddd generate c`` used to sit down and try to do - no output, no finding, no end. The array
+    is refused at its dimensions instead, and the declaration is dropped like any other that cannot
     resolve, so nothing downstream ever sees the shape. A map states no ``dimensions`` of its
     own - its shape is the product of the two axes it is interpolated over, only known once
     both have resolved - so it is weighed then, and refused at its whole declaration instead.
@@ -1856,6 +3524,43 @@ class TestLocalReferences:
         )
         assert checks(bag) == ["unused-output"]
 
+    def test_a_curve_another_component_only_reads_over_a_local_axis_is_fine(
+        self, tree: Path
+    ) -> None:
+        """7:M11. Referred to by a curve another component *produces* is the conflict; a curve
+        it reads, which names the axis of the component that produces it, is not, or such a curve
+        could have no reader."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "Ax", "uint16", kind="axis", size=4),
+                    declare("output", "Cv", "uint16", kind="curve", axis="Ax"),
+                ),
+                "b.ddd.json": component(
+                    "B", declare("input", "Cv", "uint16", kind="curve", axis="Ax")
+                ),
+            },
+        )
+        assert checks(bag) == []
+
+    def test_a_curve_another_component_produces_over_a_local_axis_is_the_conflict(
+        self, tree: Path
+    ) -> None:
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("A", declare("local", "Ax", "uint16", kind="axis", size=4)),
+                "b.ddd.json": component(
+                    "B", declare("local", "Cv", "uint16", kind="curve", axis="Ax")
+                ),
+            },
+        )
+        assert checks(bag) == ["local-conflict"]
+
     def test_declaring_and_referring_are_two_uses(self, tree: Path) -> None:
         # B declares A's local object as its input and binds a curve to it: the declaration
         # is one use and the reference another, each reported where it is written, as
@@ -1904,6 +3609,82 @@ class TestLocalReferences:
             rendered = messages(bag)
             assert "c.ddd.json#component.interface[0].definition.axis" in rendered, rendered
             assert checks(bag).count("local-conflict") == 2
+
+    @staticmethod
+    def two_locals(tree: Path, includes: tuple[str, ...]) -> DiagnosticBag:
+        """A and B both declare 'X' local, one declaration-form local-conflict already, and A's
+        curve is over 'X'."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", *includes),
+                "a.ddd.json": component(
+                    "A",
+                    declare("local", "X", "uint16", kind="axis", size=4),
+                    declare("local", "Cv", "uint16", kind="curve", axis="X"),
+                ),
+                "b.ddd.json": component("B", declare("local", "X", "uint16", kind="axis", size=4)),
+            },
+        )
+        return bag
+
+    @pytest.mark.parametrize(
+        "includes", [("a.ddd.json", "b.ddd.json"), ("b.ddd.json", "a.ddd.json")], ids=str
+    )
+    def test_a_reference_into_another_components_local_is_reported_whatever_the_order(
+        self, tree: Path, includes: tuple[str, ...]
+    ) -> None:
+        """The local declarations of 'X' were asked through the first the project lists: A first,
+        A's curve read as over A's own 'X' and went unsaid; B first, it was B's, and said. 'X' is
+        local to B either way, and a curve A produces refers to it, so the reference is reported
+        in both orders, its note at B's declaration."""
+        bag = self.two_locals(tree, includes)
+        assert checks(bag) == ["local-conflict", "local-conflict"], messages(bag)
+        (reference,) = (
+            finding for finding in bag if finding.location.pointer.endswith(".definition.axis")
+        )
+        assert reference.location.path.name == "a.ddd.json"
+        assert reference.location.pointer == "component.interface[1].definition.axis"
+        assert reference.message == (
+            "'X' is local to component 'B' but is also used as the axis of 'Cv' by component 'A'"
+        )
+        ((note, place),) = reference.notes
+        assert note == "declared local here"
+        assert place is not None
+        assert place.path.name == "b.ddd.json"
+        assert place.pointer == "component.interface[0]"
+
+    @pytest.mark.parametrize(
+        ("includes", "named"),
+        [
+            (("a.ddd.json", "b.ddd.json", "c.ddd.json"), "A"),
+            (("b.ddd.json", "a.ddd.json", "c.ddd.json"), "B"),
+        ],
+        ids=["a_first", "b_first"],
+    )
+    def test_a_reference_names_the_first_local_another_component_declares(
+        self, tree: Path, includes: tuple[str, ...], named: str
+    ) -> None:
+        """C's curve is over 'X', which A and B both declare local: reported in either order, as
+        the declaration-form finding is, and named after the first of them in load order."""
+        _, bag = run_analysis(
+            tree,
+            {
+                "project.ddd.json": project("P", *includes),
+                "a.ddd.json": component("A", declare("local", "X", "uint16", kind="axis", size=4)),
+                "b.ddd.json": component("B", declare("local", "X", "uint16", kind="axis", size=4)),
+                "c.ddd.json": component(
+                    "C", declare("local", "Cv", "uint16", kind="curve", axis="X")
+                ),
+            },
+        )
+        (reference,) = (
+            finding for finding in bag if finding.location.pointer.endswith(".definition.axis")
+        )
+        assert reference.message.startswith(f"'X' is local to component '{named}' but")
+        ((_, place),) = reference.notes
+        assert place is not None
+        assert place.path.name == f"{named.lower()}.ddd.json"
 
     def test_a_map_key_naming_a_local_axis_conflicts_the_other_key_may_not(
         self, tree: Path
@@ -2297,6 +4078,17 @@ DRAWN_AT: dict[str, tuple[str, dict[str, Any], str]] = {
         },
         "b.ddd.json#component.interface[0].definition",
     ),
+    # At the key the reader wrote, which is what it would edit; storage-mismatch's place is the
+    # definition, which holds the two answers' disagreement rather than one key.
+    "presentation-ignored": (
+        "presentation-ignored",
+        {
+            "project.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+            "a.ddd.json": component("A", declare("output", "X")),
+            "b.ddd.json": component("B", declare("input", "X", a2l={"display_identifier": "Xd"})),
+        },
+        "b.ddd.json#component.interface[0].definition.a2l.display_identifier",
+    ),
     "condition-mismatch": (
         "condition-mismatch",
         {
@@ -2457,3 +4249,137 @@ class TestWhereEachFindingIsDrawn:
             if diagnostic.check == check and diagnostic.location
         ]
         assert drawn == [anchor], f"{check} was drawn at {drawn}"
+
+
+class TestEachSuggestionIsMadeOncePerSpelling:
+    """A project-wide mistake names one spelling at every use, and every use used to be a
+    sweep of the whole vocabulary of its own - sorted again, and compared again - so 5,000 uses
+    of one missing typename among 3,000 types took ten seconds to say so. The answer
+    for a spelling does not change within a run: it is asked once, and the vocabulary is sorted
+    once. Counted in calls, never in seconds."""
+
+    USES = 30
+
+    @staticmethod
+    def seen(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
+        """Each ask of difflib's did-you-mean and of the units' - the spelling, and which
+        vocabulary object it was asked of."""
+        asked: list[tuple[str, Any]] = []
+        did_you_mean = analysis._did_you_mean
+        close_units = analysis.close_units
+
+        def recording_did_you_mean(name: str, candidates: Any, **keywords: Any) -> str:
+            asked.append((name, candidates))
+            return did_you_mean(name, candidates, **keywords)
+
+        def recording_close_units(unit: str, vocabulary: Any) -> tuple[str, ...]:
+            asked.append((unit, vocabulary))
+            return close_units(unit, vocabulary)
+
+        monkeypatch.setattr(analysis, "_did_you_mean", recording_did_you_mean)
+        monkeypatch.setattr(analysis, "close_units", recording_close_units)
+        return asked
+
+    @staticmethod
+    def use(kind: str, spelling: str) -> dict[str, Any]:
+        """The keys of a declaration that write the spelling where ``kind`` is looked up."""
+        return {
+            "type": {"typename": spelling},
+            "unit": {"unit": spelling},
+            "constant": {"dimensions": [spelling, 2]},
+            "section": {"section": spelling},
+            "raster": {"raster": spelling},
+        }[kind]
+
+    def project_of(self, kind: str, spellings: list[str]) -> dict[str, Any]:
+        """Every spelling written ``USES`` times, each use a declaration of its own."""
+        files: dict[str, Any] = {"project.ddd.json": project("P", "a.ddd.json")}
+        if kind == "type":
+            files["project.ddd.json"] = project("P", "types.ddd.json", "a.ddd.json")
+            files["types.ddd.json"] = types(scalar_type("Speed_t", "uint16"))
+        elif kind == "unit":
+            files["project.ddd.json"] = project("P", "units.ddd.json", "a.ddd.json")
+            files["units.ddd.json"] = {"units": ["Nm", "rpm", "rps"]}
+        elif kind == "constant":
+            files["project.ddd.json"] = project("P", "constants.ddd.json", "a.ddd.json")
+            files["constants.ddd.json"] = {"constants": [{"name": "PRESSURE_CELLS", "value": 8}]}
+        elif kind == "section":
+            files["project.ddd.json"] = project("P", "sections.ddd.json", "a.ddd.json")
+            files["sections.ddd.json"] = sections_file(
+                {"section": ".fast_ram", "access": "read-write", "alignment": 4}
+            )
+        else:
+            files["project.ddd.json"] = project("P", "r.ddd.json", "a.ddd.json")
+            files["r.ddd.json"] = rasters_file({"raster": "10ms", "event": 1})
+        declarations = [
+            declare("local", f"X{number}_{index}", **self.use(kind, spelling))
+            for number, spelling in enumerate(spellings)
+            for index in range(self.USES)
+        ]
+        files["a.ddd.json"] = component("A", *declarations)
+        return files
+
+    SPELLINGS: ClassVar = {
+        "type": ("Sped_t", "Speeed_t"),
+        "unit": ("rpms", "nm"),
+        "constant": ("PRESURE_CELLS", "PRESSURE_CELS"),
+        "section": (".fast_rams", ".fastram"),
+        "raster": ("10m", "10mss"),
+    }
+    CHECK: ClassVar = {
+        "type": "unknown-type",
+        "unit": "unknown-unit",
+        "constant": "unknown-constant",
+        "section": "unknown-section",
+        "raster": "unknown-raster",
+    }
+
+    @pytest.mark.parametrize("kind", list(SPELLINGS))
+    def test_a_spelling_written_at_every_use_is_looked_up_once(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        asked = self.seen(monkeypatch)
+        first, _ = self.SPELLINGS[kind]
+        _, bag = run_analysis(tree, self.project_of(kind, [first]))
+        assert checks(bag) == [self.CHECK[kind]] * self.USES
+        assert [name for name, _ in asked].count(first.lower() if kind == "type" else first) == 1
+
+    @pytest.mark.parametrize("kind", list(SPELLINGS))
+    def test_the_vocabulary_is_sorted_once_whatever_the_spellings(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        asked = self.seen(monkeypatch)
+        _, bag = run_analysis(tree, self.project_of(kind, list(self.SPELLINGS[kind])))
+        assert checks(bag) == [self.CHECK[kind]] * (2 * self.USES)
+        assert len(asked) == 2
+        assert asked[0][1] is asked[1][1]
+
+    def test_a_memoised_answer_is_the_answer_every_use_is_given(self, tree: Path) -> None:
+        _, bag = run_analysis(tree, self.project_of("type", ["Sped_t"]))
+        assert all(diagnostic.message.endswith(" - did you mean 'Speed_t'?") for diagnostic in bag)
+
+    def test_a_vocabulary_nobody_is_asked_about_is_not_sorted(self) -> None:
+        sorted_how_often = 0
+
+        def vocabulary() -> list[str]:
+            nonlocal sorted_how_often
+            sorted_how_often += 1
+            return ["Nm"]
+
+        suggest = analysis._Suggestions(vocabulary, lambda named, spellings: f"{named}{spellings}")
+        assert sorted_how_often == 0
+        assert suggest("a") == "a['Nm']"
+        assert suggest("b") == "b['Nm']"
+        assert sorted_how_often == 1
+
+    def test_an_answer_of_nothing_is_an_answer_too(self) -> None:
+        """Nothing close is said as the empty string, which is no reason to ask again."""
+        asked: list[str] = []
+
+        def nothing(named: str, spellings: Any) -> str:
+            asked.append(named)
+            return ""
+
+        suggest = analysis._Suggestions(lambda: ["Nm"], nothing)
+        assert [suggest("far"), suggest("far"), suggest("far")] == ["", "", ""]
+        assert asked == ["far"]

@@ -548,10 +548,10 @@ class TestChangingOne:
     def test_a_value_outside_the_limits_is_stored_rather_than_refused(self, tmp_path) -> None:
         # The rule the global constraints name, and the one place this module is deliberately
         # more permissive than a reader might expect: the analysis weighs an init against the
-        # datatype and never against the object's limits (`limits-out-of-range` weighs the
-        # limits against the storage instead), so a grid stricter than `ddd check` would leave
-        # cells a person wrote by hand that it could not edit. Its own project, because every
-        # shaped object of examples/demo has limits as wide as its datatype.
+        # object's limits only to warn (`init-outside-limits`), the storage holding the value,
+        # so a grid stricter than `ddd check` would leave cells a person wrote by hand that it
+        # could not edit. Its own project, because every shaped object of examples/demo has
+        # limits as wide as its datatype.
         write_tree(
             tmp_path,
             {

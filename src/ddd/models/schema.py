@@ -154,7 +154,10 @@ class PublishedSchema(GenerateJsonSchema):
     it changes towards the loader: the conversion union is published as ``anyOf`` rather than
     ``oneOf``, because its ``kind`` may be left out and an empty block then matches more than
     one variant. The loader reads that block as the identity, so a validator has to accept it
-    too; the published schema and the loader cannot disagree about whether a file is valid.
+    too. The two are not equal otherwise. The schema is the looser where it states no rule the
+    models hold, such as the exactly one of ``datatype`` and ``typename``, and the loader is
+    the looser where it still reads a boolean or a number the schema refuses: ``volatile``
+    written ``0`` or ``"no"``, a ``factor`` written ``"1.5"``, which is deferred.
     """
 
     def generate(

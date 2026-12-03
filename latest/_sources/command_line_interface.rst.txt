@@ -181,10 +181,10 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
    * - ``1``
      - findings: at least one diagnostic of severity ``error`` survived the severity policy.
        ``ddd sources`` and ``ddd artefacts`` also exit ``1`` when the root file cannot be read
-       at all, and ``ddd id`` when one of the files it was given was not readable as json, or
-       could not be written back, or a pattern it was given matched no file, and had to be
-       skipped - the others are stamped either way, and it reports each skipped file without a
-       diagnostic.
+       at all, and ``ddd id`` when one of the files it was given did not exist, was not
+       readable as json, or could not be written back, or a pattern it was given matched no
+       file, and had to be skipped - the others are stamped either way, and it reports each
+       skipped file without a diagnostic.
    * - ``2``
      - the command line itself was wrong: a missing or malformed argument, an unknown
        severity, or an unknown check that names no plugin, in ``-W``, a fixed check
@@ -193,7 +193,8 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
        project was never examined and nothing but the error is printed. A usage error raised
        by a step that follows the analysis instead - a
        plugin hook that raises, an override naming a plugin check no loaded plugin
-       registers, a ``--renames`` file, a dumped dictionary or an artefact that cannot be
+       registers or one its plugin registers as fixed, a ``--renames`` file, a dumped
+       dictionary or an artefact that cannot be
        written, an output path naming a file the run itself read (``dump -o``,
        ``compare --renames``, ``generate --dictionary`` and an artefact of ``generate`` each
        refuse one, naming it, since nothing DDD writes is ever a file it read: a description or
@@ -353,9 +354,10 @@ The commands
        nothing. A file that is read-only where it has an id to write into it, or that is not
        json as ``ddd check`` reads it - one that spells a key twice in an object, or holds
        ``NaN`` - is reported and left as it is, and the others are stamped, each with the reason
-       it was skipped: the loader's own for a file that is not read as json, ``changed while it
-       was being stamped`` for one saved while the command was at it, and ``cannot be written``
-       for the others, so that a read-only file is reported where it has an id to write into it,
+       it was skipped: ``does not exist`` for a file that is missing, the loader's own for a
+       file that is not read as json, ``changed while it was being stamped`` for one saved
+       while the command was at it, and ``cannot be written`` for the others, so that a
+       read-only file is reported where it has an id to write into it,
        and a read-only file with nothing to stamp is left alone, the run exiting ``0``. An
        argument naming no file but holding one of ``*``, ``?`` and ``[`` is read as a pattern,
        against the directory the run started in, as ``cmd`` and PowerShell, which leave it
@@ -428,13 +430,14 @@ The commands
        ``datatype``, ``conversion`` or ``typename`` its own storage is made of. Nor is a button
        the cause of a ``schema`` error that the declaration and the type it names can say, which
        no severity turns down: the writer's ``float32`` is not offered under a reader's
-       enumeration, nor a unit beside a string, nor a ``float64`` under a factor of two, nor a
-       dimension taken out of a declaration naming a string type, because the file that writes it
-       would not load. What takes more of the project - the leaves of a structure, a map's axes,
-       a plugin's ``extensions`` - is reported by the next analysis, as it is for a change made by
-       hand. The panel, whose reader chose the value, previews such a change all the same: a
-       sentence above Apply names each declaration that would not load and why, in the words
-       ``ddd check`` files it in, and Apply writes it. A component's page
+       enumeration, nor a unit beside a string, nor a ``float64`` under a factor of two where the
+       declaration states no limits, nor a dimension taken out of a declaration naming a string
+       type, because the file that writes it would not load. What takes more of the project -
+       the leaves of a structure, a map's axes, a plugin's ``extensions`` - is reported by the
+       next analysis, as it is for a change made by hand. The panel, whose reader chose the
+       value, previews such a change all the same: a sentence above Apply names each
+       declaration that would not load and why, in the words ``ddd check`` files it in, and
+       Apply writes it. A component's page
        adds a declaration to its interface - a variable
        already declared, carrying the producer's keys where there is one and the
        project's own where there is not, or a new object of one of six kinds - and
@@ -764,7 +767,17 @@ The commands
        new component needs a name, besides its file's``; one no c identifier - ``'2Motor'
        cannot name a component, not being a usable c identifier``; one c or a generated
        header reserves - ``'int' cannot name a component, being reserved by c or by a
-       header DDD generates``; and one taken already, naming the component that has it
+       header DDD generates``; one holding a double underscore, which DDD keeps for itself -
+       ``'Pump__x' cannot name a component, holding a double underscore, which DDD keeps for
+       the names it generates``; one whose header would take the place of the C library's -
+       ``'Signal' cannot name a component: its header, Signal.h, would take the place of the C
+       library's <signal.h>, wherever a generated header comes first on the include path or the
+       file system compares without regard to case`` - or of the header an external type of the
+       project is included from, where the project loaded - ``'driver' cannot name a component:
+       its header, driver.h, would take the place of driver.h, the header the external type
+       'Drv_t' is included from``; one Windows keeps for a device - ``'Con' cannot name a
+       component: Windows reads the name as the device CON, which it would open instead of the
+       header's file``; and one taken already, naming the component that has it
        - ``this project has a component called 'Pump' already`` - or naming it and the
        case-folded spelling offered - ``this project has a component called 'Pump' already,
        and 'pump' differs from it only in upper and lower case, so the two would ask for
@@ -1067,12 +1080,12 @@ still wins over it.
    $ ddd check examples/demo/components/controller.ddd.json
    examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
    examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
    2 errors, 6 warnings
 
    $ ddd check examples/demo/components/controller.ddd.json --standalone

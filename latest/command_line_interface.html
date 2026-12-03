@@ -279,10 +279,10 @@ carries its listing as <code class="docutils literal notranslate"><span class="p
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
 <td><p>findings: at least one diagnostic of severity <code class="docutils literal notranslate"><span class="pre">error</span></code> survived the severity policy.
 <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">artefacts</span></code> also exit <code class="docutils literal notranslate"><span class="pre">1</span></code> when the root file cannot be read
-at all, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code> when one of the files it was given was not readable as json, or
-could not be written back, or a pattern it was given matched no file, and had to be
-skipped - the others are stamped either way, and it reports each skipped file without a
-diagnostic.</p></td>
+at all, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code> when one of the files it was given did not exist, was not
+readable as json, or could not be written back, or a pattern it was given matched no
+file, and had to be skipped - the others are stamped either way, and it reports each
+skipped file without a diagnostic.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">2</span></code></p></td>
 <td><p>the command line itself was wrong: a missing or malformed argument, an unknown
@@ -292,7 +292,8 @@ overridden, <code class="docutils literal notranslate"><span class="pre">--plugi
 project was never examined and nothing but the error is printed. A usage error raised
 by a step that follows the analysis instead - a
 plugin hook that raises, an override naming a plugin check no loaded plugin
-registers, a <code class="docutils literal notranslate"><span class="pre">--renames</span></code> file, a dumped dictionary or an artefact that cannot be
+registers or one its plugin registers as fixed, a <code class="docutils literal notranslate"><span class="pre">--renames</span></code> file, a dumped
+dictionary or an artefact that cannot be
 written, an output path naming a file the run itself read (<code class="docutils literal notranslate"><span class="pre">dump</span> <span class="pre">-o</span></code>,
 <code class="docutils literal notranslate"><span class="pre">compare</span> <span class="pre">--renames</span></code>, <code class="docutils literal notranslate"><span class="pre">generate</span> <span class="pre">--dictionary</span></code> and an artefact of <code class="docutils literal notranslate"><span class="pre">generate</span></code> each
 refuse one, naming it, since nothing DDD writes is ever a file it read: a description or
@@ -460,9 +461,10 @@ description as it was. A declaration that has one is left alone, so a second run
 nothing. A file that is read-only where it has an id to write into it, or that is not
 json as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> reads it - one that spells a key twice in an object, or holds
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code> - is reported and left as it is, and the others are stamped, each with the reason
-it was skipped: the loader’s own for a file that is not read as json, <code class="docutils literal notranslate"><span class="pre">changed</span> <span class="pre">while</span> <span class="pre">it</span>
-<span class="pre">was</span> <span class="pre">being</span> <span class="pre">stamped</span></code> for one saved while the command was at it, and <code class="docutils literal notranslate"><span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">written</span></code>
-for the others, so that a read-only file is reported where it has an id to write into it,
+it was skipped: <code class="docutils literal notranslate"><span class="pre">does</span> <span class="pre">not</span> <span class="pre">exist</span></code> for a file that is missing, the loader’s own for a
+file that is not read as json, <code class="docutils literal notranslate"><span class="pre">changed</span> <span class="pre">while</span> <span class="pre">it</span> <span class="pre">was</span> <span class="pre">being</span> <span class="pre">stamped</span></code> for one saved
+while the command was at it, and <code class="docutils literal notranslate"><span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">written</span></code> for the others, so that a
+read-only file is reported where it has an id to write into it,
 and a read-only file with nothing to stamp is left alone, the run exiting <code class="docutils literal notranslate"><span class="pre">0</span></code>. An
 argument naming no file but holding one of <code class="docutils literal notranslate"><span class="pre">*</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code> and <code class="docutils literal notranslate"><span class="pre">[</span></code> is read as a pattern,
 against the directory the run started in, as <code class="docutils literal notranslate"><span class="pre">cmd</span></code> and PowerShell, which leave it
@@ -540,13 +542,14 @@ take nor drop - one its named type fixes, one its kind does not allow, or the
 <code class="docutils literal notranslate"><span class="pre">datatype</span></code>, <code class="docutils literal notranslate"><span class="pre">conversion</span></code> or <code class="docutils literal notranslate"><span class="pre">typename</span></code> its own storage is made of. Nor is a button
 the cause of a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error that the declaration and the type it names can say, which
 no severity turns down: the writer’s <code class="docutils literal notranslate"><span class="pre">float32</span></code> is not offered under a reader’s
-enumeration, nor a unit beside a string, nor a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under a factor of two, nor a
-dimension taken out of a declaration naming a string type, because the file that writes it
-would not load. What takes more of the project - the leaves of a structure, a map’s axes,
-a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> - is reported by the next analysis, as it is for a change made by
-hand. The panel, whose reader chose the value, previews such a change all the same: a
-sentence above Apply names each declaration that would not load and why, in the words
-<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> files it in, and Apply writes it. A component’s page
+enumeration, nor a unit beside a string, nor a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under a factor of two where the
+declaration states no limits, nor a dimension taken out of a declaration naming a string
+type, because the file that writes it would not load. What takes more of the project -
+the leaves of a structure, a map’s axes, a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> - is reported by the
+next analysis, as it is for a change made by hand. The panel, whose reader chose the
+value, previews such a change all the same: a sentence above Apply names each
+declaration that would not load and why, in the words <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> files it in, and
+Apply writes it. A component’s page
 adds a declaration to its interface - a variable
 already declared, carrying the producer’s keys where there is one and the
 project’s own where there is not, or a new object of one of six kinds - and
@@ -876,7 +879,17 @@ what a file may be called - <code class="docutils literal notranslate"><span cla
 <span class="pre">new</span> <span class="pre">component</span> <span class="pre">needs</span> <span class="pre">a</span> <span class="pre">name,</span> <span class="pre">besides</span> <span class="pre">its</span> <span class="pre">file's</span></code>; one no c identifier - <code class="docutils literal notranslate"><span class="pre">'2Motor'</span>
 <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component,</span> <span class="pre">not</span> <span class="pre">being</span> <span class="pre">a</span> <span class="pre">usable</span> <span class="pre">c</span> <span class="pre">identifier</span></code>; one c or a generated
 header reserves - <code class="docutils literal notranslate"><span class="pre">'int'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component,</span> <span class="pre">being</span> <span class="pre">reserved</span> <span class="pre">by</span> <span class="pre">c</span> <span class="pre">or</span> <span class="pre">by</span> <span class="pre">a</span>
-<span class="pre">header</span> <span class="pre">DDD</span> <span class="pre">generates</span></code>; and one taken already, naming the component that has it
+<span class="pre">header</span> <span class="pre">DDD</span> <span class="pre">generates</span></code>; one holding a double underscore, which DDD keeps for itself -
+<code class="docutils literal notranslate"><span class="pre">'Pump__x'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component,</span> <span class="pre">holding</span> <span class="pre">a</span> <span class="pre">double</span> <span class="pre">underscore,</span> <span class="pre">which</span> <span class="pre">DDD</span> <span class="pre">keeps</span> <span class="pre">for</span>
+<span class="pre">the</span> <span class="pre">names</span> <span class="pre">it</span> <span class="pre">generates</span></code>; one whose header would take the place of the C library’s -
+<code class="docutils literal notranslate"><span class="pre">'Signal'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component:</span> <span class="pre">its</span> <span class="pre">header,</span> <span class="pre">Signal.h,</span> <span class="pre">would</span> <span class="pre">take</span> <span class="pre">the</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">C</span>
+<span class="pre">library's</span> <span class="pre">&lt;signal.h&gt;,</span> <span class="pre">wherever</span> <span class="pre">a</span> <span class="pre">generated</span> <span class="pre">header</span> <span class="pre">comes</span> <span class="pre">first</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">include</span> <span class="pre">path</span> <span class="pre">or</span> <span class="pre">the</span>
+<span class="pre">file</span> <span class="pre">system</span> <span class="pre">compares</span> <span class="pre">without</span> <span class="pre">regard</span> <span class="pre">to</span> <span class="pre">case</span></code> - or of the header an external type of the
+project is included from, where the project loaded - <code class="docutils literal notranslate"><span class="pre">'driver'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">component:</span>
+<span class="pre">its</span> <span class="pre">header,</span> <span class="pre">driver.h,</span> <span class="pre">would</span> <span class="pre">take</span> <span class="pre">the</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">driver.h,</span> <span class="pre">the</span> <span class="pre">header</span> <span class="pre">the</span> <span class="pre">external</span> <span class="pre">type</span>
+<span class="pre">'Drv_t'</span> <span class="pre">is</span> <span class="pre">included</span> <span class="pre">from</span></code>; one Windows keeps for a device - <code class="docutils literal notranslate"><span class="pre">'Con'</span> <span class="pre">cannot</span> <span class="pre">name</span> <span class="pre">a</span>
+<span class="pre">component:</span> <span class="pre">Windows</span> <span class="pre">reads</span> <span class="pre">the</span> <span class="pre">name</span> <span class="pre">as</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">CON,</span> <span class="pre">which</span> <span class="pre">it</span> <span class="pre">would</span> <span class="pre">open</span> <span class="pre">instead</span> <span class="pre">of</span> <span class="pre">the</span>
+<span class="pre">header's</span> <span class="pre">file</span></code>; and one taken already, naming the component that has it
 - <code class="docutils literal notranslate"><span class="pre">this</span> <span class="pre">project</span> <span class="pre">has</span> <span class="pre">a</span> <span class="pre">component</span> <span class="pre">called</span> <span class="pre">'Pump'</span> <span class="pre">already</span></code> - or naming it and the
 case-folded spelling offered - <code class="docutils literal notranslate"><span class="pre">this</span> <span class="pre">project</span> <span class="pre">has</span> <span class="pre">a</span> <span class="pre">component</span> <span class="pre">called</span> <span class="pre">'Pump'</span> <span class="pre">already,</span>
 <span class="pre">and</span> <span class="pre">'pump'</span> <span class="pre">differs</span> <span class="pre">from</span> <span class="pre">it</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">upper</span> <span class="pre">and</span> <span class="pre">lower</span> <span class="pre">case,</span> <span class="pre">so</span> <span class="pre">the</span> <span class="pre">two</span> <span class="pre">would</span> <span class="pre">ask</span> <span class="pre">for</span>
@@ -1175,12 +1188,12 @@ still wins over it.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/demo/components/controller.ddd.json
 examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
 examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
 2 errors, 6 warnings
 
 $ ddd check examples/demo/components/controller.ddd.json --standalone

@@ -284,7 +284,7 @@
 <span class="w">    </span><span class="sd">"""Physical unit, as the declaring components agreed on it."""</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span>
-<span class="w">    </span><span class="sd">"""Always present: the declared conversion, or the identity when none was given."""</span>
+<span class="w">    </span><span class="sd">"""Always present: the conversion the declaration states, as a base ``datatype`` needs one."""</span>
 
     <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span>
 <span class="w">    </span><span class="sd">"""Always present: the explicit limits, or the range the datatype and conversion imply."""</span>
@@ -427,7 +427,10 @@
 <span class="w">    </span><span class="sd">"""What the member is, for a comment beside its declaration."""</span>
 
     <span class="n">datatype</span><span class="p">:</span> <span class="n">Datatype</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-<span class="w">    </span><span class="sd">"""Storage of the member when it is a base one; ``null`` when it names a declared type."""</span>
+<span class="w">    </span><span class="sd">"""Storage of the member: a base one it states, or the one of the scalar type it names.</span>
+
+<span class="sd">    ``null`` when it names a structure or an external type.</span>
+<span class="sd">    """</span>
 
     <span class="nb">type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="w">    </span><span class="sd">"""Name of the structure this member is, when it is one; ``null`` when it is a datatype.</span>
@@ -469,8 +472,8 @@
 <span class="w">        </span><span class="sd">"""Exactly one of ``datatype``, ``type`` and ``external``, and ``header`` with the last.</span>
 
 <span class="sd">        A member is spelled exactly one way - a base datatype, a structure, or an external</span>
-<span class="sd">        type - so an external name next to either of the others, or a header without the name</span>
-<span class="sd">        it defines, is a document contradicting itself. So is a member spelled no way at all:</span>
+<span class="sd">        type - so two of the three stated at once, or a header without the name it defines, is</span>
+<span class="sd">        a document contradicting itself. So is a member spelled no way at all:</span>
 <span class="sd">        it declares storage with no size, no meaning and no name, which reads back out of a</span>
 <span class="sd">        dump, compares clean against a member that holds a value, and reaches a forced c</span>
 <span class="sd">        header as ``None x;``. A member whose type nothing declares carries that name under</span>
@@ -482,6 +485,9 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">external</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">datatype</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">):</span>
             <span class="n">msg</span> <span class="o">=</span> <span class="s2">"an external member names no 'datatype' and no 'type'; it is opaque storage"</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">datatype</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">msg</span> <span class="o">=</span> <span class="s2">"a member states a 'datatype' or a 'type', not both: a value or a structure"</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">external</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">datatype</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">type</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">msg</span> <span class="o">=</span> <span class="s2">"a member states one of 'datatype', 'type' and 'external': it holds something"</span>
@@ -663,7 +669,7 @@
 <span class="w">    </span><span class="sd">"""Physical unit, from the member or from the type it names."""</span>
 
     <span class="n">conversion</span><span class="p">:</span> <span class="n">Conversion</span>
-<span class="w">    </span><span class="sd">"""Always present: the member's conversion, or the identity when none was given."""</span>
+<span class="w">    </span><span class="sd">"""Always present: the conversion the member states, or the one of the scalar type it names."""</span>
 
     <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span>
 <span class="w">    </span><span class="sd">"""Always present: stated, or derived from the storage - a bitfield's from its width."""</span>
@@ -826,7 +832,12 @@
 <span class="w">    </span><span class="sd">"""Sorted by name, so that every backend produces a stable output."""</span>
 
     <span class="n">enums</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">EnumConversion</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
-<span class="w">    </span><span class="sd">"""Distinct enumerations used by the objects, sorted by name."""</span>
+<span class="w">    </span><span class="sd">"""Every enumeration the project declares, one per name, sorted by name.</span>
+
+<span class="sd">    Whether or not an object of this dictionary carries it: a scalar type nothing names, a member</span>
+<span class="sd">    of a structure nobody instantiates and a declaration the analysis dropped declare one too,</span>
+<span class="sd">    and the types header declares them all.</span>
+<span class="sd">    """</span>
 
     <span class="n">constants</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ConstantDeclaration</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
 <span class="w">    </span><span class="sd">"""The named constants the project declares, sorted by name.</span>

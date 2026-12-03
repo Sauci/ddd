@@ -114,12 +114,16 @@ real project. ``factor`` defaults to ``1.0`` and ``offset`` to ``0.0``, so
      - ``0.0``
      - The physical value that raw zero stands for.
 
+A whole number written for either fits 64 bits, as every integer a description states does: a
+larger one is refused where it is written, rather than read as the float nearest it, which is
+a number its author did not write.
+
 ``factor`` must not be zero, and a file that says otherwise is refused when it is read:
 
 .. code-block:: text
 
    $ ddd check zerofactor.ddd.json  # a component whose conversion states a factor of zero
-   zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: Value error, factor must not be zero (got: {'kind': 'linear', 'factor': 0})
+   zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: factor must not be zero (got: {"kind": "linear", "factor": 0})
    1 error
 
 A factor of zero would map every raw value in the image onto the same physical value, which
@@ -166,7 +170,7 @@ machine cannot be in state 2.5 and no calibration tool would know what to displa
 .. code-block:: text
 
    $ ddd check enumfloat.ddd.json  # an enum conversion on a float32 object
-   enumfloat.ddd.json#component.interface[0].definition: error[schema]: Value error, enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {'name': 'EnumOnFloat', 'datatype': 'float32', 'conversio...)
+   enumfloat.ddd.json#component.interface[0].definition: error[schema]: enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {"name": "EnumOnFloat", "datatype": "float32", "conversio...)
    1 error
 
 .. list-table::
@@ -292,7 +296,9 @@ that the difference does not have to be hunted for:
    b.ddd.json#component.interface[0].definition.conversion: error[enum-conflict]: enum 'State_t' is defined with different enumerators
        note: here: STATE_OFF=0, STATE_ON=2
        note: a.ddd.json#component.interface[0].definition.conversion: first defined as: STATE_OFF=0, STATE_ON=1
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 Two components declaring the **same** set of values are fine, and only one entry reaches the
 templates for them. Where they differ only in how well they are documented, the better
@@ -316,7 +322,9 @@ which is an error, since the constant would otherwise be truncated silently:
    $ ddd check dupenum.ddd.json  # an enumerator too large for its datatype, and two sharing a value
    dupenum.ddd.json#component.interface[1].definition.conversion: error[init-invalid]: enumerator(s) N_A=200 of enum 'N_t' do not fit into sint8
    dupenum.ddd.json#component.interface[0].definition.conversion: warning[enum-duplicate-value]: enum 'M_t': M_A, M_B all have the value 1
-   1 error, 1 warning
+   dupenum.ddd.json#component.interface[0].definition.name: info[missing-id]: 'M' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   dupenum.ddd.json#component.interface[1].definition.name: info[missing-id]: 'N' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 warning, 2 infos
 
 And two enumerators sharing a value is a warning rather than an error, because it is legal c
 and occasionally intended - an alias for a state that has been renamed - but it makes the a2l
@@ -424,6 +432,12 @@ storage, run through the conversion:
   storage could hold.
 * **string** - the byte range of the datatype, 0 .. 255 for a ``uint8``; nobody may state others.
 
+The derivation can run past the largest float there is: a ``float64`` under any factor whose
+magnitude is above 1 has no finite end. No a2l and no calibration tool can carry such a range,
+so the pair is refused where it is written (``schema``) unless ``limits`` are stated beside it,
+and those are then what the object resolves to: a ``float64`` in degF, under
+``{"factor": 1.8, "offset": 32}``, states its limits.
+
 A derived end holds the physical value of its raw count. A decimal factor has no exact binary
 float, so the multiplication leaves a tail: 255 counts of ``0.03`` multiply out to
 ``7.6499999999999995``, and a calibration tool holding data to the limits it reads would then
@@ -436,8 +450,13 @@ the fewest digits that read back as it: ``uint64`` under ``factor 1`` gives
 digits would state a number short of the top count. Under the identity the ends are the raw
 ends, so a ``float32`` stops at ``FLT_MAX``, ``3.4028234663852886e+38``. The end is what
 reaches the a2l and the dumped dictionary. Limits **stated** by hand are never rounded; they
-are compared against the derived range with a relative tolerance of 1e-9, so a limit copied
-out of an a2l an earlier version wrote is not reported as off the range.
+are compared against the derived range with a relative tolerance of 1e-11, taken of the
+largest term of the sum that derived the end - the raw end times the factor, or the offset -
+and of the limit, so a limit copied out of an a2l an earlier version wrote is not reported as
+off the range, nor a limit of 0 that a raw end and an offset cancel to. The raw ends of an
+integer datatype under the identity are the exception, and so are the ends of an enum's span,
+its least and greatest enumerator: nothing was computed, so a limit is held to them exactly,
+and a ``uint32`` stating a ``max`` of 4294967296 is ``limits-out-of-range``.
 
 A **negative factor swaps the two ends**, and DDD swaps them back: the conversion of the
 smallest raw value is then the largest physical value, and limits with ``min`` above ``max``

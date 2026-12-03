@@ -81,14 +81,16 @@ finding that names the offending key and points at it:
 
    $ ddd check typo.ddd.json
    typo.ddd.json#component.interface[0].definition: error[schema]: Field required
-   typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are not permitted (got: {'name': 'ValueA', 'datatype': 'uint8'})
+   typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are not permitted (got: {"name": "ValueA", "datatype": "uint8"})
    2 errors
 
 The location after the ``#`` is a path into the json document rather than a line number,
 because a line number in a file that is often generated or reformatted means very little,
 whereas ``component.interface[0].definiton`` is exactly where the key sits whatever the
 formatting. Both halves of the mistake are reported: the key that should not be there, and the
-key that is now missing because of it.
+key that is now missing because of it. A key no such path can spell - one holding a ``.`` or a
+bracket, which a path reads as two keys or as an index, or no character at all - is named in the
+message instead, and the finding points at the object holding it.
 
 Those two halves are also why a key like ``volatile`` is required and has no default. A
 misspelled ``volatille`` is caught twice over - the key that was written is not one DDD knows,
@@ -108,15 +110,28 @@ whether it may fold a calibration constant into the code that reads it.
    :doc:`consistency checks </consistency_checks>` page.
 
 The json itself is read strictly as well. ``NaN``, ``Infinity`` and ``-Infinity``, which
-python's json reader would otherwise accept, are refused: none of them is json, and none of
-them survives the trip to an output, since there is no c literal and no a2l number for either.
-NaN is worse than merely unrepresentable, because every comparison against it is false, so a
-NaN limit would pass every range check in silence instead of failing one. A number no double
-has the bits for, such as ``1e-400``, is refused where it is written, naming it, for a related
-reason: python would read it as zero before the rule that a non-zero initial value which its
-storage rounds to zero is ``init-invalid`` could see it. A byte order mark in
-front of the file is accepted, on the other hand, since it is what several Windows editors and
-PowerShell redirection put there and the file is otherwise perfectly good json.
+python's json reader would otherwise accept, are refused where they are written: none of them
+is json, and none of them survives the trip to an output, since there is no c literal and no
+a2l number for either. NaN is worse than merely unrepresentable, because every comparison
+against it is false, so a NaN limit would pass every range check in silence instead of failing
+one. A number no double has the bits for, such as ``1e-400``, is refused where it is written,
+naming it, for a related reason: python would read it as zero before the rule that a non-zero
+initial value which its storage rounds to zero is ``init-invalid`` could see it. An object that
+spells one key twice is refused at that key, since json would keep the last spelling in silence
+where a reader sees the first. A string holding one half of a surrogate pair without the other,
+an escape such as ``\ud83d`` alone, is refused where it is written as well, and a key holding
+one is named at the object holding it: python's reader keeps the half, and no utf-8 text holds
+it, so no file, report or answer DDD writes could carry it. A whole number of more digits than
+python converts, 4300 by default, is ``schema`` where it is written, since no datatype holds it,
+and nothing else of its file is read. Where the text after one of these is itself not json, or
+nests too deeply to read, there is no place to point at, and the refusal is said of the file;
+for such a whole number it is the text that is refused then, where it stops being json, or for
+its nesting. A UTF-8 byte order mark in front of the file is accepted, on the other hand,
+since it is what several Windows editors put there and the file is otherwise perfectly good
+json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, and the file is
+no utf-8 at all: it is refused, naming the file, and a command that writes a file, such
+as ``ddd dump``, writes it with ``-o`` instead. A second mark after it is no json, and
+is refused at the start of the file.
 
 The schema is published
 -----------------------
@@ -169,12 +184,26 @@ key, not the moment they go looking for this page:
   ``"$schema": "https://json-schema.org/draft/2020-12/schema"``, so no validator has to guess
   which version of json schema it is reading.
 
-Some rules cannot be expressed as a constraint and are written into the description of the key
-they hang off instead: that a ``bits`` member needs a width and refuses ``dimensions``, that a
-bitfield has to fit the datatype carrying it, that ``min`` cannot exceed ``max``. An editor
-therefore accepts a few files DDD will still reject. That is the deliberate trade: the schema
-is there to help a file get written, and ``ddd check`` remains what decides whether it is
-right.
+The schema and the loader are not the same check, and each is stricter than the other
+somewhere. ``ddd check`` is what decides whether a file is right; the schema is there to help
+a file get written, and does not promise the loader's verdict either way.
+
+* Some rules cannot be expressed as a constraint, and are written into the description of the
+  key they hang off instead: that a ``bits`` member needs a width and refuses ``dimensions``,
+  that a bitfield has to fit the datatype carrying it, that ``min`` cannot exceed ``max``.
+* Some a constraint could state and the schema does not: that exactly one of ``datatype`` and
+  ``typename`` is stated, that a ``factor`` is not zero. An editor therefore accepts a few
+  files DDD will still reject, and ``ddd check`` says why.
+* The keys of an ``extensions`` block are held to the spelling of a plugin name by the schema
+  as by the loader, as ``propertyNames``: a block called ``Bad-Name`` is underlined as it is
+  typed.
+* The other way round, the loader reads what the schema refuses, for the keys below. The
+  schema is the stricter there, so an editor underlines a file that checks clean: a boolean
+  ``volatile`` or ``a2l`` ``export`` written as ``0``, ``1``, ``"no"`` or ``"true"``; a number
+  written as a string or as ``true``, in ``factor``, ``offset``, ``limits`` ``min`` and
+  ``max``, or in ``bits``, where ``true`` is a field of one bit. This is known and deferred, as
+  it has been: the loader keeps reading them, and a file that spells them so is better
+  rewritten with the type the schema names.
 
 .. toctree::
    :maxdepth: 2

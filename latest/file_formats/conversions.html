@@ -216,9 +216,12 @@ negative; may not be zero.</p></td>
 </tr>
 </tbody>
 </table>
+<p>A whole number written for either fits 64 bits, as every integer a description states does: a
+larger one is refused where it is written, rather than read as the float nearest it, which is
+a number its author did not write.</p>
 <p><code class="docutils literal notranslate"><span class="pre">factor</span></code> must not be zero, and a file that says otherwise is refused when it is read:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check zerofactor.ddd.json  # a component whose conversion states a factor of zero
-zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: Value error, factor must not be zero (got: {'kind': 'linear', 'factor': 0})
+zerofactor.ddd.json#component.interface[0].definition.conversion: error[schema]: factor must not be zero (got: {"kind": "linear", "factor": 0})
 1 error
 </pre></div>
 </div>
@@ -259,7 +262,7 @@ enum conversion is a verbal conversion table - the raw value <em>is</em> the phy
 the conversion adds is a name for each of them. It requires an integer datatype, since a state
 machine cannot be in state 2.5 and no calibration tool would know what to display for it:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check enumfloat.ddd.json  # an enum conversion on a float32 object
-enumfloat.ddd.json#component.interface[0].definition: error[schema]: Value error, enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {'name': 'EnumOnFloat', 'datatype': 'float32', 'conversio...)
+enumfloat.ddd.json#component.interface[0].definition: error[schema]: enum conversion 'E_t' requires an integer datatype, got 'float32' (got: {"name": "EnumOnFloat", "datatype": "float32", "conversio...)
 1 error
 </pre></div>
 </div>
@@ -382,7 +385,9 @@ that the difference does not have to be hunted for:</p>
 b.ddd.json#component.interface[0].definition.conversion: error[enum-conflict]: enum 'State_t' is defined with different enumerators
     note: here: STATE_OFF=0, STATE_ON=2
     note: a.ddd.json#component.interface[0].definition.conversion: first defined as: STATE_OFF=0, STATE_ON=1
-1 error
+a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ModeB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 2 infos
 </pre></div>
 </div>
 <p>Two components declaring the <strong>same</strong> set of values are fine, and only one entry reaches the
@@ -402,7 +407,9 @@ which is an error, since the constant would otherwise be truncated silently:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check dupenum.ddd.json  # an enumerator too large for its datatype, and two sharing a value
 dupenum.ddd.json#component.interface[1].definition.conversion: error[init-invalid]: enumerator(s) N_A=200 of enum 'N_t' do not fit into sint8
 dupenum.ddd.json#component.interface[0].definition.conversion: warning[enum-duplicate-value]: enum 'M_t': M_A, M_B all have the value 1
-1 error, 1 warning
+dupenum.ddd.json#component.interface[0].definition.name: info[missing-id]: 'M' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+dupenum.ddd.json#component.interface[1].definition.name: info[missing-id]: 'N' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 1 warning, 2 infos
 </pre></div>
 </div>
 <p>And two enumerators sharing a value is a warning rather than an error, because it is legal c
@@ -502,6 +509,11 @@ to be contiguous, and the range is about what the tool may display, not about wh
 storage could hold.</p></li>
 <li><p><strong>string</strong> - the byte range of the datatype, 0 .. 255 for a <code class="docutils literal notranslate"><span class="pre">uint8</span></code>; nobody may state others.</p></li>
 </ul>
+<p>The derivation can run past the largest float there is: a <code class="docutils literal notranslate"><span class="pre">float64</span></code> under any factor whose
+magnitude is above 1 has no finite end. No a2l and no calibration tool can carry such a range,
+so the pair is refused where it is written (<code class="docutils literal notranslate"><span class="pre">schema</span></code>) unless <code class="docutils literal notranslate"><span class="pre">limits</span></code> are stated beside it,
+and those are then what the object resolves to: a <code class="docutils literal notranslate"><span class="pre">float64</span></code> in degF, under
+<code class="docutils literal notranslate"><span class="pre">{&quot;factor&quot;:</span> <span class="pre">1.8,</span> <span class="pre">&quot;offset&quot;:</span> <span class="pre">32}</span></code>, states its limits.</p>
 <p>A derived end holds the physical value of its raw count. A decimal factor has no exact binary
 float, so the multiplication leaves a tail: 255 counts of <code class="docutils literal notranslate"><span class="pre">0.03</span></code> multiply out to
 <code class="docutils literal notranslate"><span class="pre">7.6499999999999995</span></code>, and a calibration tool holding data to the limits it reads would then
@@ -514,8 +526,13 @@ the fewest digits that read back as it: <code class="docutils literal notranslat
 digits would state a number short of the top count. Under the identity the ends are the raw
 ends, so a <code class="docutils literal notranslate"><span class="pre">float32</span></code> stops at <code class="docutils literal notranslate"><span class="pre">FLT_MAX</span></code>, <code class="docutils literal notranslate"><span class="pre">3.4028234663852886e+38</span></code>. The end is what
 reaches the a2l and the dumped dictionary. Limits <strong>stated</strong> by hand are never rounded; they
-are compared against the derived range with a relative tolerance of 1e-9, so a limit copied
-out of an a2l an earlier version wrote is not reported as off the range.</p>
+are compared against the derived range with a relative tolerance of 1e-11, taken of the
+largest term of the sum that derived the end - the raw end times the factor, or the offset -
+and of the limit, so a limit copied out of an a2l an earlier version wrote is not reported as
+off the range, nor a limit of 0 that a raw end and an offset cancel to. The raw ends of an
+integer datatype under the identity are the exception, and so are the ends of an enum’s span,
+its least and greatest enumerator: nothing was computed, so a limit is held to them exactly,
+and a <code class="docutils literal notranslate"><span class="pre">uint32</span></code> stating a <code class="docutils literal notranslate"><span class="pre">max</span></code> of 4294967296 is <code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code>.</p>
 <p>A <strong>negative factor swaps the two ends</strong>, and DDD swaps them back: the conversion of the
 smallest raw value is then the largest physical value, and limits with <code class="docutils literal notranslate"><span class="pre">min</span></code> above <code class="docutils literal notranslate"><span class="pre">max</span></code>
 would be rejected by the very validation that keeps hand-written limits sane. An <code class="docutils literal notranslate"><span class="pre">sint8</span></code> with

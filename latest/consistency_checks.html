@@ -191,8 +191,14 @@ the working directory when it lies below it, followed by <code class="docutils l
 the document. The pointer is what makes a finding actionable in a project of a hundred
 components - <code class="docutils literal notranslate"><span class="pre">component.interface[0]</span></code> is the first entry of the <code class="docutils literal notranslate"><span class="pre">interface</span></code> array,
 and <code class="docutils literal notranslate"><span class="pre">component.interface[0].definition</span></code> narrows it further to the definition object inside
-it. A finding about the file as a whole rather than about a place inside it carries a line and
-a column instead, because for a file that does not parse there is no pointer to give:</p>
+it. A key no pointer can spell - one holding a <code class="docutils literal notranslate"><span class="pre">.</span></code> or a bracket, or no character at all - is
+named in the message of a finding at or under it, which points at the object holding the key. A
+finding about json DDD refuses - a key spelled twice, <code class="docutils literal notranslate"><span class="pre">NaN</span></code> - points at the key or the value it
+refuses as well. One
+about text that is no json at all carries a line and a column instead, the place the parser
+stopped at, because there is no document to give a pointer into; or neither, at the file, where
+the text is not utf-8, nests deeper than the parser reads, or is no json past a refusal, which
+then has no place to point at:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check broken.ddd.json
 broken.ddd.json:4:22: error[json-syntax]: Expecting value
 1 error
@@ -251,7 +257,7 @@ options composable: a project can turn its warnings into errors and still exempt
 it has consciously decided to live with.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/inconsistent/project.ddd.json --strict -W unused-output=info
 ...
-examples/inconsistent/component_a.ddd.json#component.interface[1]: info[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+examples/inconsistent/component_a.ddd.json#component.interface[1]: info[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
 4 errors, 1 info
 </pre></div>
 </div>
@@ -284,7 +290,7 @@ definition not part of the file:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/demo/components/controller.ddd.json
 examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
 examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
+examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
 ...
 2 errors, 6 warnings
 
@@ -300,13 +306,16 @@ analysis, so everything DDD can decide from the file in front of it is still rep
 plugin registers with <code class="docutils literal notranslate"><span class="pre">needs_every_component</span></code> is held back with them (see <a class="reference internal" href="plugins.html"><span class="doc">Plugins</span></a>).
 Beside
 <code class="docutils literal notranslate"><span class="pre">--baseline</span></code>, a producer the candidate lost is said by the comparison instead, as an error the
-floor does not reach (<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> below). A declaration one of the nine drops is left
-out of the dictionary in silence as well, because
+floor does not reach (<code class="docutils literal notranslate"><span class="pre">missing-producer</span></code> below). Of a component checked alone, a declaration
+one of the nine drops is left out of the dictionary in silence as well, because
 <code class="docutils literal notranslate"><span class="pre">incomplete-project</span></code> - the trace a dropped declaration leaves when the finding that says
 why is silenced - has nothing to say where the missing file is the reason: the constant, the
-raster or the type is declared, in a file this run was not handed. The trace stays for the
-other cause it has, a check the caller’s own <code class="docutils literal notranslate"><span class="pre">-W</span></code> relaxed, which takes a variable out of
-<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> whether the run was given one component or a whole project.
+raster or the type is declared, in a file this run was not handed. Given a project root, the
+flag holds the nine back all the same and keeps that trace for them: the run was handed every
+file the project lists, so what no file declares is missing from the project. The trace stays
+as well for the other cause it has, a check the caller’s own <code class="docutils literal notranslate"><span class="pre">-W</span></code> relaxed, which takes a
+variable out of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">list</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code> whether the run was given one component or a
+whole project.
 Whether a check needs the whole project is stated where the check itself is - <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">checks</span></code>
 marks each one <code class="docutils literal notranslate"><span class="pre">(project)</span></code> - and that is what keeps this set, the one the language server
 holds back for a file no build claims (see <a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a>) and the one the
@@ -353,10 +362,12 @@ relaxable. <code class="docutils literal notranslate"><span class="pre">file-ext
 <code class="docutils literal notranslate"><span class="pre">unknown-extension</span></code> all complain about a file tree DDD read perfectly well, it just does not
 like the shape of what it found: a description named <code class="docutils literal notranslate"><span class="pre">foo.json</span></code> instead of <code class="docutils literal notranslate"><span class="pre">foo.ddd.json</span></code>
 is fully understood; an include pattern that is legitimately empty in one variant of a project
-is a normal thing to allow; a second declaration of a component, a type or a unit is read and
-dropped, the first one standing; and a block for a plugin the project does not load is kept as
-written. (<code class="docutils literal notranslate"><span class="pre">duplicate-declaration</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-id</span></code> and <code class="docutils literal notranslate"><span class="pre">duplicate-event</span></code> are named alike
-but belong to the interface checks below, which need the assembled project.)</p>
+is a normal thing to allow; of a component, a type or a unit declared twice, the declaration
+whose file’s path sorts first by code point stands, the earlier of two in one file, whichever
+is read first, and the other is read and dropped, the finding naming what went; and a block for
+a plugin the project does not load is kept as written. (<code class="docutils literal notranslate"><span class="pre">duplicate-declaration</span></code>,
+<code class="docutils literal notranslate"><span class="pre">duplicate-id</span></code> and <code class="docutils literal notranslate"><span class="pre">duplicate-event</span></code> are named alike but belong to the interface checks
+below, which need the assembled project.)</p>
 <p>Trying to change a fixed check is a usage error rather than a silently ignored request, as is
 naming a check or a severity that does not exist - the value of stable identifiers would be
 lost if a typo in a build script quietly disabled a rule:</p>
@@ -416,7 +427,12 @@ exist, is a directory, or cannot be read.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">json-syntax</span></code></p></td>
 <td><p>error (fixed)</p></td>
 <td><p>a description file is not valid json, is nested too deeply to read, or is not valid
-utf-8. The finding carries the line and the column the parser stopped at.</p></td>
+utf-8; or it is json DDD refuses: an object spelling one key twice, <code class="docutils literal notranslate"><span class="pre">NaN</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Infinity</span></code>, a number no double holds, a string holding a lone surrogate, or a second
+byte order mark. The finding carries the line and the column the parser stopped at, or
+the pointer of the key or the value it refuses; or neither, at the file, where the text
+is not utf-8 (the message names the byte), nests too deeply to read, or is no json past a
+refusal, which then has no place to point at.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">file-kind</span></code></p></td>
 <td><p>error (fixed)</p></td>
@@ -435,8 +451,15 @@ rather than counted as a description stating three kinds at once.</p></td>
 <td><p>error (fixed)</p></td>
 <td><p>the document does not match the DDD contract: a missing or unknown key, a value of the
 wrong type, a datatype that does not exist, a shape or a nesting beyond what DDD
-carries. One finding per violated constraint, each pointing at the offending key. It
-also fires on an archived dictionary written by a newer DDD than the one reading it.
+carries. One finding per violated constraint, each pointing at the offending key, a
+missing one included; a key no pointer can spell, holding a <code class="docutils literal notranslate"><span class="pre">.</span></code> or a bracket or no
+character at all, is named in the message, and the finding points at the object holding
+it. It
+also fires on an archived dictionary written by a newer DDD than the one reading it, on
+a whole number of more digits than python converts, at the number, the rest of its file
+not read, and on an <code class="docutils literal notranslate"><span class="pre">extensions</span></code> block holding a number python’s reader takes for
+infinity, such as <code class="docutils literal notranslate"><span class="pre">1e400</span></code>, or a whole number past 64 bits, each at the number, or
+nesting more than 64 levels of arrays and objects, at the block.
 It is also what refuses a string conversion on anything but a one dimensional byte
 array, or beside a unit, limits or a display format.</p></td>
 </tr>
@@ -448,9 +471,9 @@ the same component reached through two paths - is not a cycle and is quietly use
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">include-depth</span></code></p></td>
 <td><p>error (fixed)</p></td>
 <td><p>the include tree of a project goes more than 64 levels deep, counting the root as the
-first and a file of any kind as a level. One finding, at the entry that crosses the
-limit; that file and everything under it is left out, and the rest of the project is
-read as usual.</p></td>
+first, a file of any kind as a level, and a file that several routes reach at the
+shallowest of them. One finding, at the entry that crosses the limit; that file and
+everything under it is left out, and the rest of the project is read as usual.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">include-empty</span></code></p></td>
 <td><p>error</p></td>
@@ -465,8 +488,9 @@ unique: each component gets a generated header named after it.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">duplicate-type</span></code></p></td>
 <td><p>error</p></td>
 <td><p>two different files declare a type of the same name. Which of two answers the generated
-c would get is not something an include order should decide, so the second is refused
-rather than allowed to win. One file declaring a name twice is the other half of the
+c would get is not something an include order should decide, so the declaration whose
+file’s path sorts later by code point is refused rather than allowed to win, whichever
+is read first. One file declaring a name twice is the other half of the
 same rule and is not this check: a types file is validated as a whole before anything
 looks at what other files declare, so the repeat is a <code class="docutils literal notranslate"><span class="pre">schema</span></code> error located at that
 file, where <code class="docutils literal notranslate"><span class="pre">duplicate-unit</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-section</span></code>, <code class="docutils literal notranslate"><span class="pre">duplicate-constant</span></code> and
@@ -509,7 +533,13 @@ say nothing about. The nearest declared name is suggested.</p></td>
 <td><p>error</p></td>
 <td><p>a measurement, which the software writes, is placed in a <code class="docutils literal notranslate"><span class="pre">read-only</span></code> section. A
 calibration object may live in either direction: <code class="docutils literal notranslate"><span class="pre">const</span></code> data in RAM is a mirrored
-calibration.</p></td>
+calibration. But not beside a measurement: the example templates define calibration
+data <code class="docutils literal notranslate"><span class="pre">const</span></code> and a measurement without it, and gcc and clang refuse a <code class="docutils literal notranslate"><span class="pre">const</span></code> and
+a writable object in one section, a section type conflict, so a calibration object in
+a <code class="docutils literal notranslate"><span class="pre">read-write</span></code> section that also holds a measurement is reported at its <code class="docutils literal notranslate"><span class="pre">section</span></code>,
+with a note at the measurement’s. A project whose templates spell the qualifier
+otherwise relaxes it. A reader’s <code class="docutils literal notranslate"><span class="pre">section</span></code>, refused as <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, places
+nothing and is not weighed in the pair.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">raster-kind</span></code></p></td>
 <td><p>error</p></td>
@@ -621,11 +651,25 @@ contains itself has no size at all.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reserved-identifier</span></code></p></td>
 <td><p>error</p></td>
 <td><p>a project, component, variable, type, structure member, enum, enumerator or constant
-name is a c keyword, or is declared by one of the headers the generated code includes
-(everything <code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;stdbool.h&gt;</span></code>
-bring in, so <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code> is out), or is reserved for the implementation by C11 7.1.3 -
-any name containing a double underscore, or starting with an underscore followed by a
-capital letter.</p></td>
+name is one c keeps from a program where the generated code writes it, by the scopes of
+C11 7.1.3, or one DDD keeps for itself. Wherever it is written: a c keyword, a name
+declared by one of the headers the generated code includes (everything <code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code>
+and <code class="docutils literal notranslate"><span class="pre">&lt;stdbool.h&gt;</span></code> bring in, so <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code> is out), or one starting with two
+underscores, or with one underscore and a capital letter. At file scope, which a
+variable, a structure, an enum, an enumerator and a constant share: also a name starting
+with an underscore (<code class="docutils literal notranslate"><span class="pre">_speed</span></code>), and a name the C library declares with external linkage
+(<code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">log</span></code>, <code class="docutils literal notranslate"><span class="pre">errno</span></code>), which a source including the library’s header beside a
+generated one meets declared twice, but not its future directions, which would take
+<code class="docutils literal notranslate"><span class="pre">total</span></code>. A structure member, a scalar type, a component and a project are held to what
+c reserves wherever a name is written; a member named after a macro of the C library
+that takes no arguments (<code class="docutils literal notranslate"><span class="pre">EOF</span></code>) is left to the project, a source including the macro’s
+header ahead of the generated one breaking. <code class="docutils literal notranslate"><span class="pre">errno</span></code> is refused wherever it is written:
+MinGW’s headers, which the generated header includes, define it as a macro, so that a
+member of that name stops the generated header itself. A double underscore anywhere in
+a name (<code class="docutils literal notranslate"><span class="pre">Speed__raw</span></code>) is refused as DDD’s own rule and not c’s: the example templates’
+scale macros (<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;__FACTOR</span></code>) and the include guard of a component’s header rely on
+it. An external type’s name is refused only as a keyword, its header declaring it, so
+<code class="docutils literal notranslate"><span class="pre">size_t</span></code> from <code class="docutils literal notranslate"><span class="pre">&lt;stddef.h&gt;</span></code> is one.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">a2l-keyword</span></code></p></td>
 <td><p>error</p></td>
@@ -635,10 +679,11 @@ enumeration value of ASAP2 1.6.1: <code class="docutils literal notranslate"><sp
 exact and case sensitive, so <code class="docutils literal notranslate"><span class="pre">map</span></code> is a name. It holds the project, a component that
 gets a group, an object the a2l carries, each member of a path and a
 <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code>, judged from the descriptions alone. It skips what the a2l keeps
-out and holds what the closure over references brings in: an object or a member that
+out and holds what the closure over references brings in: an object that
 states <code class="docutils literal notranslate"><span class="pre">export:</span> <span class="pre">false</span></code> for the a2l is skipped, unless an exported object names it, an
 axis under an exported curve or a measurement an exported axis names as its <code class="docutils literal notranslate"><span class="pre">input</span></code>,
-and is held then. It reads neither the image nor the map, so an object a run drops
+and is held then; a member that states it is always skipped, since nothing names a
+member from outside. It reads neither the image nor the map, so an object a run drops
 because its build holds none of it (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>) still draws the error, and
 <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-keyword=ignore</span></code> relaxes it for that run. A member is the finding of the file
 that declares its structure, once. It
@@ -647,17 +692,32 @@ compiler and forbidden by the a2l.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name-collision</span></code></p></td>
 <td><p>error</p></td>
-<td><p>two names that are distinct in the description files would become the same c identifier
-or the same generated file: an enumerator and a variable, a variable and the name of an
-enum or of a declared type (both of which the types header makes typedef names, in the
-same file scope namespace as the variables), an enumerator claimed by two enums (all
-enumerators share one c namespace), a declared constant and a variable, an enum, an
-enumerator or a declared type (the constant reaches the generated code as an identifier
-of its own, in that same namespace), a declared constant and the member of a structure
-(a member has a namespace of its own, but the constant is a preprocessor definition in
-the same types header and replaces the member’s name where the structure declares it),
-or two component names differing only in case,
-which ask for the same header on a case insensitive filesystem.</p></td>
+<td><p>two names that are distinct in the description files would become the same c
+identifier or the same generated file, or a generated file’s name is one that a header
+already on the include path, or a system, keeps, or a scalar type is named like a
+variable or a constant: an enumerator and a variable, a variable and the name of an
+enum or of a declared type (the shipped types header makes an enum’s and a structure’s
+name a typedef name, and an external type’s header declares its own, in the same file
+scope namespace as the variables; no generated file holds a scalar type’s name, and a
+rule of DDD’s own keeps a project’s types in one namespace with its variables and its
+constants), an enumerator
+claimed by two enums (all enumerators share one c namespace), an enum and an
+enumerator of one name, of that enum or of another (the enum’s typedef name and the
+enumerator share that namespace in the types header itself), a declared constant and
+a variable, an enum, an enumerator or a declared type (the constant reaches the
+generated code as an identifier of its own, in that same namespace, and the same rule
+of DDD’s keeps a scalar type’s name from it), a declared
+constant and the member of a structure (a member has a namespace of its own, but the
+constant is a preprocessor definition in the same types header and replaces the
+member’s name where the structure declares it), two component names differing only in
+case, which ask for the same header on a case insensitive filesystem, a component
+whose header, <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.h</span></code>, is a header of the C library or the bare name of one an
+external type is included from (no directory, a leading <code class="docutils literal notranslate"><span class="pre">./</span></code> ignored), compared
+without regard to case (the generated headers’ directory comes ahead of the system’s
+on the include path, and a case insensitive filesystem takes either case for the
+other), or a component or a project named after a Windows device, <code class="docutils literal notranslate"><span class="pre">NUL</span></code>, <code class="docutils literal notranslate"><span class="pre">CON</span></code>,
+<code class="docutils literal notranslate"><span class="pre">AUX</span></code>, <code class="docutils literal notranslate"><span class="pre">COM1</span></code>, <code class="docutils literal notranslate"><span class="pre">LPT1</span></code> and the rest, which a Windows that opens the device for a
+file of that name would lose the file of.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">duplicate-declaration</span></code></p></td>
 <td><p>error</p></td>
@@ -720,9 +780,10 @@ it.</p></td>
 <td><p>a variable declared <code class="docutils literal notranslate"><span class="pre">local</span></code> by one component is also declared by another. <code class="docutils literal notranslate"><span class="pre">local</span></code> is
 a promise that the variable is nobody else’s business, and DDD keeps it out of the
 shared headers accordingly. A reference is a use of it as much as a declaration is, so a
-curve, map or axis of another component that names it as its <code class="docutils literal notranslate"><span class="pre">axis</span></code>, <code class="docutils literal notranslate"><span class="pre">x_axis</span></code>,
-<code class="docutils literal notranslate"><span class="pre">y_axis</span></code> or <code class="docutils literal notranslate"><span class="pre">input</span></code> is the same conflict, reported at the reference, and the object
-is not dropped.</p></td>
+curve, map or axis that another component produces and that names it as its <code class="docutils literal notranslate"><span class="pre">axis</span></code>,
+<code class="docutils literal notranslate"><span class="pre">x_axis</span></code>, <code class="docutils literal notranslate"><span class="pre">y_axis</span></code> or <code class="docutils literal notranslate"><span class="pre">input</span></code> is the same conflict, reported at the reference, and
+the object is not dropped. A curve another component only reads, which names the axis of
+the component that produces it, is no conflict, or it could have no reader.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code></p></td>
 <td><p>error</p></td>
@@ -756,21 +817,27 @@ absence when the finding is silenced.</p></td>
 naming a measurement instead of an axis. A structured object is the wrong kind for the
 <code class="docutils literal notranslate"><span class="pre">input</span></code> of an axis as well, although an instance of a structure <em>is</em> a measurement:
 it reaches the a2l as one record per value-holding member and none of its own, so an
-axis indexed by it would carry a name the file does not declare. The referring object
-is dropped as unresolvable too, exactly as <code class="docutils literal notranslate"><span class="pre">unknown-reference</span></code> drops one.</p></td>
+axis indexed by it would carry a name the file does not declare. So are an array and a
+string, which have a record each: the a2l’s input quantity names a measurement whole,
+never one of its elements, and a string holds text, where an axis is indexed by one
+number. The referring object is dropped as unresolvable too, exactly as
+<code class="docutils literal notranslate"><span class="pre">unknown-reference</span></code> drops one.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">init-invalid</span></code></p></td>
 <td><p>error</p></td>
 <td><p>an initial value does not fit its datatype - out of range, written as a fraction for an
-integer, neither 0 nor 1 for a bool, or a magnitude a floating point datatype rounds to
-zero, such as <code class="docutils literal notranslate"><span class="pre">1e-50</span></code> on a <code class="docutils literal notranslate"><span class="pre">float32</span></code> - or an initialiser has a shape the variable
-does not have (for a curve or a map, the shape given by its axes), or an enumerator does
-not fit the datatype of the variable, or does not fit into a c <code class="docutils literal notranslate"><span class="pre">int</span></code>, which every
-enumerator has to (C11 6.7.2.2), or a string init that is not printable ASCII, leaves
-no room for its terminator, or sits on an object that is not a string. The values of
-one initialiser that are wrong in the same way are one finding, which names how many
-there are and what else is among them: a table typed one datatype too narrow is one
-mistake, not one per element.</p></td>
+integer, anything but <code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code> or <code class="docutils literal notranslate"><span class="pre">0</span></code> for a bool, <code class="docutils literal notranslate"><span class="pre">1.0</span></code> among
+them, <code class="docutils literal notranslate"><span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code> for any other datatype, or a magnitude a floating point
+datatype rounds to zero, such as <code class="docutils literal notranslate"><span class="pre">1e-50</span></code> on a <code class="docutils literal notranslate"><span class="pre">float32</span></code> - or an initialiser has a
+shape the variable does not have (for a curve or a map, the shape given by its axes), or
+the points an axis’s initialiser states do not rise strictly, each above the one before,
+a scalar filling two points or more among them, or an enumerator does not fit the
+datatype of the variable, or does not fit into a c <code class="docutils literal notranslate"><span class="pre">int</span></code>, which every enumerator has
+to (C11 6.7.2.2), or a string init that is not printable ASCII, leaves no room for its
+terminator, or sits on an object that is not a string. The values of one initialiser
+that are wrong in the same way are one finding, which names how many there are and what
+else is among them: a table typed one datatype too narrow is one mistake, not one per
+element.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">point-counts-unrepresentable</span></code></p></td>
 <td><p>error</p></td>
@@ -811,7 +878,9 @@ reporting it as <code class="docutils literal notranslate"><span class="pre">unk
 <td><p>two components describe the same variable differently in a property that shapes how
 the a2l presents it - a <code class="docutils literal notranslate"><span class="pre">format</span></code> string, a <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code> - rather than the
 meaning of the value. This is a warning and not an error because the outcome is
-defined: the producer’s value is the one that is generated, and the message says so.</p></td>
+defined: the producer’s value is the one that is generated, and the message says so.
+A structured variable is not compared: the a2l describes its members, and the
+presentation a declaration of the variable states is used by none of them.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">condition-mismatch</span></code></p></td>
 <td><p>warning</p></td>
@@ -826,10 +895,11 @@ whose input it left out with no input quantity.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unused-output</span></code></p></td>
 <td><p>warning</p></td>
-<td><p>a variable is declared <code class="docutils literal notranslate"><span class="pre">output</span></code> by its producer and read by no component. Either a
-consumer forgot to declare it, or the variable exists for measurement only, in which
-case <code class="docutils literal notranslate"><span class="pre">local</span></code> says so more honestly. A consumer whose own declaration could not resolve
-still counts as a reader, so the producer is not told that nobody reads it.</p></td>
+<td><p>a variable is declared <code class="docutils literal notranslate"><span class="pre">output</span></code> by its producer and <code class="docutils literal notranslate"><span class="pre">input</span></code> by no component: a
+curve, a map or an axis naming it is no <code class="docutils literal notranslate"><span class="pre">input</span></code> declaration. Either a consumer forgot
+to declare it, or the variable exists for measurement only, in which case <code class="docutils literal notranslate"><span class="pre">local</span></code>
+says so more honestly. A consumer whose own declaration could not resolve still counts
+as a reader, so the producer is not told that nobody declares it as input.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">enum-duplicate-value</span></code></p></td>
 <td><p>warning</p></td>
@@ -840,20 +910,41 @@ unambiguously.</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>the declared physical limits are wider than what the datatype can represent through the
-conversion, so part of the declared range is unreachable.</p></td>
+conversion, so part of the declared range is unreachable. An integer datatype under the
+identity is held to its raw ends exactly, and an enum to the span of its enumerators,
+since nothing was computed: a <code class="docutils literal notranslate"><span class="pre">uint32</span></code> whose <code class="docutils literal notranslate"><span class="pre">max</span></code> is 4294967296 is one count past
+it. Any other end allows a relative tolerance of 1e-11, taken of the largest term of the
+sum that computed it - the raw end times the factor, or the offset - and of the limit,
+so a limit at the edge of a scaled or a floating point range is not refused for
+rounding, a limit of 0 that a raw end and an offset cancel to among them.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">section-alignment</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">init-outside-limits</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>an initial value the storage holds reads, through its conversion, outside the limits
+the object resolves to: its declaration’s own or, named in a note, another
+declaration’s or those of the scalar type it names, and where nobody states any, the
+span of the enumerators of an enum conversion, a note naming the enum - a value no
+enumerator names within it is no finding. The value is stored, but a calibration tool
+offers none outside the limits, so the object starts where the tool would not set it.
+The reading is weighed exactly where it is a whole number, and otherwise with the
+relative tolerance of <code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code> taken of the magnitudes that produced it -
+the count times the factor, the offset - and of the limit, so a reading at a limit is
+not reported for rounding, a limit of 0 that a count and an offset cancel to among them.
+A value the storage does not hold is <code class="docutils literal notranslate"><span class="pre">init-invalid</span></code> alone.
+<code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">init-outside-limits=ignore</span></code> relaxes it for a run.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">section-alignment</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object needs stricter alignment than its section guarantees. A warning rather than
 an error because for a structure the need is an estimate - the strictest of its
 members’ datatypes - and the compiler’s word on the real layout is final.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name-similar</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name-similar</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>two variables differ only in upper and lower case. They are distinct in c, and confusing
 everywhere else.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>an object the a2l carries cannot be fully described by the version DDD writes, or the a2l
 carries a string, an identifier or a part of one past what the format holds. An array of
@@ -882,10 +973,24 @@ reads neither the image nor the map, so an object a run drops because its
 build holds none of it (<code class="docutils literal notranslate"><span class="pre">condition-left-out</span></code>) is reported all the same, and stops a
 <code class="docutils literal notranslate"><span class="pre">--strict</span></code> run; <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">a2l-unrepresentable=ignore</span></code> relaxes it for that run.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">input-mismatch</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>an axis and the measurement its <code class="docutils literal notranslate"><span class="pre">input</span></code> names state different units. The a2l writes both
+conversions, and ASAP2 1.6.1 expects them to lead to the same result, so an axis in <code class="docutils literal notranslate"><span class="pre">Hz</span></code>
+indexed by a measurement in <code class="docutils literal notranslate"><span class="pre">rpm</span></code> is a file that contradicts itself, and the operating
+point lands on the wrong cell. Units are compared to the letter, and a side stating none
+defers to the other. A different datatype or scaling on one unit is no finding; where the
+conversions differ besides the units, a note of the warning names both. A project that
+means the two to differ relaxes it with <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">input-mismatch=ignore</span></code>.</p></td>
+</tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">point-counts-mismatch</span></code></p></td>
 <td><p>warning</p></td>
 <td><p>a curve or a map stores its point counts one way and one of its axes the other. The a2l
-describes each as resolved; the interpolation routine is unlikely to read both.</p></td>
+describes each as resolved; the interpolation routine is unlikely to read both. Only a
+table and an axis that each have a producer in the run are compared, so a component
+checked alone is not told that a producer it was not shown disagrees with it: what it
+reads from another component resolves to the default because nothing in the run
+states another.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reference-left-out</span></code></p></td>
 <td><p>warning</p></td>
@@ -996,7 +1101,11 @@ short of a variable is never a surprise. It fires once for every declaration the
 dictionary omits this way, not only the one that was dropped: a variable of a poisoned
 type, the consumers of a dropped producer, a curve or an axis whose own reference names
 nothing or names the wrong kind, and a curve or an axis referring to one that went are
-each reported in turn.</p></td>
+each reported in turn. A declaration dropped as the duplicate of another, its
+<code class="docutils literal notranslate"><span class="pre">duplicate-*</span></code> relaxed to <code class="docutils literal notranslate"><span class="pre">ignore</span></code>, is one as well: an entry of a vocabulary dropped
+for the one kept, and each declaration, type and constant of a component dropped. Only a
+declaration the component kept lacks is said to be missing from the dictionary; one it
+declares too is said to be dropped for that one.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">missing-id</span></code></p></td>
 <td><p>info</p></td>
@@ -1004,6 +1113,15 @@ each reported in turn.</p></td>
 variable is compared as a removal and an unrelated addition. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span> <span class="pre">--assign</span></code> writes
 the identities; a project that has adopted them raises the check to <code class="docutils literal notranslate"><span class="pre">error</span></code>, so that a
 new declaration cannot go out without one.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">presentation-ignored</span></code></p></td>
+<td><p>info</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">input</span></code> declaration states a <code class="docutils literal notranslate"><span class="pre">format</span></code> or a <code class="docutils literal notranslate"><span class="pre">display_identifier</span></code> in its <code class="docutils literal notranslate"><span class="pre">a2l</span></code>
+block, and the component producing the variable leaves that key unstated. The a2l takes
+how it presents a variable from the producer alone, so the reader’s answer reaches nothing,
+where one the producer states too is <code class="docutils literal notranslate"><span class="pre">storage-mismatch</span></code>’s. One finding per key, at
+the key. A structured variable is not told: the a2l describes its members, and the
+presentation a declaration of the variable states is used by none of them.</p></td>
 </tr>
 </tbody>
 </table>
@@ -1103,9 +1221,16 @@ variable’s own and are reported at it, once, rather than under every member.</
 <td><p>the physical limits of an object got tighter, so calibrated data may no longer fit.
 Widening is silent, because every value the baseline allowed still fits; this is the
 grade of calibration data and of a measurement nobody reads. The ends are compared with
-the relative tolerance of <code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code>: most limits are derived, and a
-candidate that writes down the ones its datatype implies is not narrowing the unrounded
-ends an older baseline carries. A project that relaxed <code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code> for a
+the relative tolerance of <code class="docutils literal notranslate"><span class="pre">limits-out-of-range</span></code>, 1e-11 of the larger end or of the
+larger of the two terms the conversion adds up to either end, a stated one included:
+its offset, and the end less that offset. Most limits are derived, and a candidate
+that writes down the ones its
+datatype implies is not narrowing the unrounded ends an older baseline carries, nor
+is one writing the round number an end a sum cancels near stands for, <code class="docutils literal notranslate"><span class="pre">0.001</span></code> for
+<code class="docutils literal notranslate"><span class="pre">0.0010000000002037268</span></code>, nor is an end this version keeps whole narrowing the
+twelve digit decimal nearest it that an older baseline carries. A <code class="docutils literal notranslate"><span class="pre">uint32</span></code> whose
+<code class="docutils literal notranslate"><span class="pre">max</span></code> goes from 4294967295 to 4294967291 is <code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code>. A project that
+relaxed <code class="docutils literal notranslate"><span class="pre">narrowed-limits</span></code> for a
 measurement a component reads relaxes <code class="docutils literal notranslate"><span class="pre">narrowed-read-limits</span></code> and <code class="docutils literal notranslate"><span class="pre">widened-limits</span></code>
 instead.</p></td>
 </tr>
@@ -1256,7 +1381,7 @@ examples/inconsistent/component_c.ddd.json#component.interface[0].definition: er
 examples/inconsistent/component_c.ddd.json#component.interface[1]: error[missing-producer]: 'MissingValue' is read by component 'ComponentC' but no component declares it as output
 examples/inconsistent/component_c.ddd.json#component.interface[2]: error[local-conflict]: 'Scratch' is local to component 'ComponentA' but is also declared as input by component 'ComponentC'
     note: examples/inconsistent/component_a.ddd.json#component.interface[2]: declared local here
-examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
 4 errors, 1 warning
 </pre></div>
 </div>
@@ -1334,7 +1459,8 @@ no plugin, in <code class="docutils literal notranslate"><span class="pre">-W</s
 unrecognized argument, an output directory that cannot be written to. The command
 line itself could not be used - nothing was checked, and nothing but the error is
 printed; or a plugin, a file or an output could not be used after the analysis
-ran, or an override naming a plugin check no loaded plugin registers, in which
+ran, or an override naming a plugin check no loaded plugin registers or one its
+plugin registers as fixed, in which
 case the findings gathered before the failure are still printed. This case stays
 distinguishable from “checked, and found wanting” by its exit code alone, not by
 what it printed.</p></td>

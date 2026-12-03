@@ -83,8 +83,14 @@ the working directory when it lies below it, followed by ``#`` and a dotted json
 the document. The pointer is what makes a finding actionable in a project of a hundred
 components - ``component.interface[0]`` is the first entry of the ``interface`` array,
 and ``component.interface[0].definition`` narrows it further to the definition object inside
-it. A finding about the file as a whole rather than about a place inside it carries a line and
-a column instead, because for a file that does not parse there is no pointer to give:
+it. A key no pointer can spell - one holding a ``.`` or a bracket, or no character at all - is
+named in the message of a finding at or under it, which points at the object holding the key. A
+finding about json DDD refuses - a key spelled twice, ``NaN`` - points at the key or the value it
+refuses as well. One
+about text that is no json at all carries a line and a column instead, the place the parser
+stopped at, because there is no document to give a pointer into; or neither, at the file, where
+the text is not utf-8, nests deeper than the parser reads, or is no json past a refusal, which
+then has no place to point at:
 
 .. code-block:: text
 
@@ -156,7 +162,7 @@ it has consciously decided to live with.
 
    $ ddd check examples/inconsistent/project.ddd.json --strict -W unused-output=info
    ...
-   examples/inconsistent/component_a.ddd.json#component.interface[1]: info[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+   examples/inconsistent/component_a.ddd.json#component.interface[1]: info[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
    4 errors, 1 info
 
 The policy belongs to the project rather than to the engineer who happens to be typing: whoever
@@ -194,7 +200,7 @@ definition not part of the file:
    $ ddd check examples/demo/components/controller.ddd.json
    examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
    examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
    ...
    2 errors, 6 warnings
 
@@ -209,13 +215,16 @@ analysis, so everything DDD can decide from the file in front of it is still rep
 plugin registers with ``needs_every_component`` is held back with them (see :doc:`plugins`).
 Beside
 ``--baseline``, a producer the candidate lost is said by the comparison instead, as an error the
-floor does not reach (``missing-producer`` below). A declaration one of the nine drops is left
-out of the dictionary in silence as well, because
+floor does not reach (``missing-producer`` below). Of a component checked alone, a declaration
+one of the nine drops is left out of the dictionary in silence as well, because
 ``incomplete-project`` - the trace a dropped declaration leaves when the finding that says
 why is silenced - has nothing to say where the missing file is the reason: the constant, the
-raster or the type is declared, in a file this run was not handed. The trace stays for the
-other cause it has, a check the caller's own ``-W`` relaxed, which takes a variable out of
-``ddd list`` and ``ddd dump`` whether the run was given one component or a whole project.
+raster or the type is declared, in a file this run was not handed. Given a project root, the
+flag holds the nine back all the same and keeps that trace for them: the run was handed every
+file the project lists, so what no file declares is missing from the project. The trace stays
+as well for the other cause it has, a check the caller's own ``-W`` relaxed, which takes a
+variable out of ``ddd list`` and ``ddd dump`` whether the run was given one component or a
+whole project.
 Whether a check needs the whole project is stated where the check itself is - ``ddd checks``
 marks each one ``(project)`` - and that is what keeps this set, the one the language server
 holds back for a file no build claims (see :doc:`editor_integration`) and the one the
@@ -267,10 +276,12 @@ relaxable. ``file-extension``, ``include-empty``, ``duplicate-component``, ``dup
 ``unknown-extension`` all complain about a file tree DDD read perfectly well, it just does not
 like the shape of what it found: a description named ``foo.json`` instead of ``foo.ddd.json``
 is fully understood; an include pattern that is legitimately empty in one variant of a project
-is a normal thing to allow; a second declaration of a component, a type or a unit is read and
-dropped, the first one standing; and a block for a plugin the project does not load is kept as
-written. (``duplicate-declaration``, ``duplicate-id`` and ``duplicate-event`` are named alike
-but belong to the interface checks below, which need the assembled project.)
+is a normal thing to allow; of a component, a type or a unit declared twice, the declaration
+whose file's path sorts first by code point stands, the earlier of two in one file, whichever
+is read first, and the other is read and dropped, the finding naming what went; and a block for
+a plugin the project does not load is kept as written. (``duplicate-declaration``,
+``duplicate-id`` and ``duplicate-event`` are named alike but belong to the interface checks
+below, which need the assembled project.)
 
 Trying to change a fixed check is a usage error rather than a silently ignored request, as is
 naming a check or a severity that does not exist - the value of stable identifiers would be
@@ -327,7 +338,12 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``json-syntax``
      - error (fixed)
      - a description file is not valid json, is nested too deeply to read, or is not valid
-       utf-8. The finding carries the line and the column the parser stopped at.
+       utf-8; or it is json DDD refuses: an object spelling one key twice, ``NaN``,
+       ``Infinity``, a number no double holds, a string holding a lone surrogate, or a second
+       byte order mark. The finding carries the line and the column the parser stopped at, or
+       the pointer of the key or the value it refuses; or neither, at the file, where the text
+       is not utf-8 (the message names the byte), nests too deeply to read, or is no json past a
+       refusal, which then has no place to point at.
    * - ``file-kind``
      - error (fixed)
      - the top level of the document is not a json object, or names none of the description
@@ -343,8 +359,15 @@ or an a2l file that does not do what the description says - or that does not com
      - error (fixed)
      - the document does not match the DDD contract: a missing or unknown key, a value of the
        wrong type, a datatype that does not exist, a shape or a nesting beyond what DDD
-       carries. One finding per violated constraint, each pointing at the offending key. It
-       also fires on an archived dictionary written by a newer DDD than the one reading it.
+       carries. One finding per violated constraint, each pointing at the offending key, a
+       missing one included; a key no pointer can spell, holding a ``.`` or a bracket or no
+       character at all, is named in the message, and the finding points at the object holding
+       it. It
+       also fires on an archived dictionary written by a newer DDD than the one reading it, on
+       a whole number of more digits than python converts, at the number, the rest of its file
+       not read, and on an ``extensions`` block holding a number python's reader takes for
+       infinity, such as ``1e400``, or a whole number past 64 bits, each at the number, or
+       nesting more than 64 levels of arrays and objects, at the block.
        It is also what refuses a string conversion on anything but a one dimensional byte
        array, or beside a unit, limits or a display format.
    * - ``include-cycle``
@@ -354,9 +377,9 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``include-depth``
      - error (fixed)
      - the include tree of a project goes more than 64 levels deep, counting the root as the
-       first and a file of any kind as a level. One finding, at the entry that crosses the
-       limit; that file and everything under it is left out, and the rest of the project is
-       read as usual.
+       first, a file of any kind as a level, and a file that several routes reach at the
+       shallowest of them. One finding, at the entry that crosses the limit; that file and
+       everything under it is left out, and the rest of the project is read as usual.
    * - ``include-empty``
      - error
      - an ``includes`` pattern matches no file, which usually means a renamed directory or a
@@ -368,8 +391,9 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``duplicate-type``
      - error
      - two different files declare a type of the same name. Which of two answers the generated
-       c would get is not something an include order should decide, so the second is refused
-       rather than allowed to win. One file declaring a name twice is the other half of the
+       c would get is not something an include order should decide, so the declaration whose
+       file's path sorts later by code point is refused rather than allowed to win, whichever
+       is read first. One file declaring a name twice is the other half of the
        same rule and is not this check: a types file is validated as a whole before anything
        looks at what other files declare, so the repeat is a ``schema`` error located at that
        file, where ``duplicate-unit``, ``duplicate-section``, ``duplicate-constant`` and
@@ -406,7 +430,13 @@ or an a2l file that does not do what the description says - or that does not com
      - error
      - a measurement, which the software writes, is placed in a ``read-only`` section. A
        calibration object may live in either direction: ``const`` data in RAM is a mirrored
-       calibration.
+       calibration. But not beside a measurement: the example templates define calibration
+       data ``const`` and a measurement without it, and gcc and clang refuse a ``const`` and
+       a writable object in one section, a section type conflict, so a calibration object in
+       a ``read-write`` section that also holds a measurement is reported at its ``section``,
+       with a note at the measurement's. A project whose templates spell the qualifier
+       otherwise relaxes it. A reader's ``section``, refused as ``consumer-storage``, places
+       nothing and is not weighed in the pair.
    * - ``raster-kind``
      - error
      - a raster is stated on a calibration object (see the
@@ -503,11 +533,25 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``reserved-identifier``
      - error
      - a project, component, variable, type, structure member, enum, enumerator or constant
-       name is a c keyword, or is declared by one of the headers the generated code includes
-       (everything ``<stdint.h>`` and ``<stdbool.h>``
-       bring in, so ``uint16_t`` is out), or is reserved for the implementation by C11 7.1.3 -
-       any name containing a double underscore, or starting with an underscore followed by a
-       capital letter.
+       name is one c keeps from a program where the generated code writes it, by the scopes of
+       C11 7.1.3, or one DDD keeps for itself. Wherever it is written: a c keyword, a name
+       declared by one of the headers the generated code includes (everything ``<stdint.h>``
+       and ``<stdbool.h>`` bring in, so ``uint16_t`` is out), or one starting with two
+       underscores, or with one underscore and a capital letter. At file scope, which a
+       variable, a structure, an enum, an enumerator and a constant share: also a name starting
+       with an underscore (``_speed``), and a name the C library declares with external linkage
+       (``time``, ``log``, ``errno``), which a source including the library's header beside a
+       generated one meets declared twice, but not its future directions, which would take
+       ``total``. A structure member, a scalar type, a component and a project are held to what
+       c reserves wherever a name is written; a member named after a macro of the C library
+       that takes no arguments (``EOF``) is left to the project, a source including the macro's
+       header ahead of the generated one breaking. ``errno`` is refused wherever it is written:
+       MinGW's headers, which the generated header includes, define it as a macro, so that a
+       member of that name stops the generated header itself. A double underscore anywhere in
+       a name (``Speed__raw``) is refused as DDD's own rule and not c's: the example templates'
+       scale macros (``<name>__FACTOR``) and the include guard of a component's header rely on
+       it. An external type's name is refused only as a keyword, its header declaring it, so
+       ``size_t`` from ``<stddef.h>`` is one.
    * - ``a2l-keyword``
      - error
      - a name that reaches the a2l as an identifier, or as a part of one, is a keyword or an
@@ -516,10 +560,11 @@ or an a2l file that does not do what the description says - or that does not com
        exact and case sensitive, so ``map`` is a name. It holds the project, a component that
        gets a group, an object the a2l carries, each member of a path and a
        ``display_identifier``, judged from the descriptions alone. It skips what the a2l keeps
-       out and holds what the closure over references brings in: an object or a member that
+       out and holds what the closure over references brings in: an object that
        states ``export: false`` for the a2l is skipped, unless an exported object names it, an
        axis under an exported curve or a measurement an exported axis names as its ``input``,
-       and is held then. It reads neither the image nor the map, so an object a run drops
+       and is held then; a member that states it is always skipped, since nothing names a
+       member from outside. It reads neither the image nor the map, so an object a run drops
        because its build holds none of it (``condition-left-out``) still draws the error, and
        ``-W a2l-keyword=ignore`` relaxes it for that run. A member is the finding of the file
        that declares its structure, once. It
@@ -527,17 +572,32 @@ or an a2l file that does not do what the description says - or that does not com
        compiler and forbidden by the a2l.
    * - ``name-collision``
      - error
-     - two names that are distinct in the description files would become the same c identifier
-       or the same generated file: an enumerator and a variable, a variable and the name of an
-       enum or of a declared type (both of which the types header makes typedef names, in the
-       same file scope namespace as the variables), an enumerator claimed by two enums (all
-       enumerators share one c namespace), a declared constant and a variable, an enum, an
-       enumerator or a declared type (the constant reaches the generated code as an identifier
-       of its own, in that same namespace), a declared constant and the member of a structure
-       (a member has a namespace of its own, but the constant is a preprocessor definition in
-       the same types header and replaces the member's name where the structure declares it),
-       or two component names differing only in case,
-       which ask for the same header on a case insensitive filesystem.
+     - two names that are distinct in the description files would become the same c
+       identifier or the same generated file, or a generated file's name is one that a header
+       already on the include path, or a system, keeps, or a scalar type is named like a
+       variable or a constant: an enumerator and a variable, a variable and the name of an
+       enum or of a declared type (the shipped types header makes an enum's and a structure's
+       name a typedef name, and an external type's header declares its own, in the same file
+       scope namespace as the variables; no generated file holds a scalar type's name, and a
+       rule of DDD's own keeps a project's types in one namespace with its variables and its
+       constants), an enumerator
+       claimed by two enums (all enumerators share one c namespace), an enum and an
+       enumerator of one name, of that enum or of another (the enum's typedef name and the
+       enumerator share that namespace in the types header itself), a declared constant and
+       a variable, an enum, an enumerator or a declared type (the constant reaches the
+       generated code as an identifier of its own, in that same namespace, and the same rule
+       of DDD's keeps a scalar type's name from it), a declared
+       constant and the member of a structure (a member has a namespace of its own, but the
+       constant is a preprocessor definition in the same types header and replaces the
+       member's name where the structure declares it), two component names differing only in
+       case, which ask for the same header on a case insensitive filesystem, a component
+       whose header, ``<name>.h``, is a header of the C library or the bare name of one an
+       external type is included from (no directory, a leading ``./`` ignored), compared
+       without regard to case (the generated headers' directory comes ahead of the system's
+       on the include path, and a case insensitive filesystem takes either case for the
+       other), or a component or a project named after a Windows device, ``NUL``, ``CON``,
+       ``AUX``, ``COM1``, ``LPT1`` and the rest, which a Windows that opens the device for a
+       file of that name would lose the file of.
    * - ``duplicate-declaration``
      - error
      - one component declares the same variable twice, for instance once as ``input`` and once
@@ -592,9 +652,10 @@ or an a2l file that does not do what the description says - or that does not com
      - a variable declared ``local`` by one component is also declared by another. ``local`` is
        a promise that the variable is nobody else's business, and DDD keeps it out of the
        shared headers accordingly. A reference is a use of it as much as a declaration is, so a
-       curve, map or axis of another component that names it as its ``axis``, ``x_axis``,
-       ``y_axis`` or ``input`` is the same conflict, reported at the reference, and the object
-       is not dropped.
+       curve, map or axis that another component produces and that names it as its ``axis``,
+       ``x_axis``, ``y_axis`` or ``input`` is the same conflict, reported at the reference, and
+       the object is not dropped. A curve another component only reads, which names the axis of
+       the component that produces it, is no conflict, or it could have no reader.
    * - ``definition-mismatch``
      - error
      - two components describe the same variable differently in a property that changes what
@@ -624,20 +685,26 @@ or an a2l file that does not do what the description says - or that does not com
        naming a measurement instead of an axis. A structured object is the wrong kind for the
        ``input`` of an axis as well, although an instance of a structure *is* a measurement:
        it reaches the a2l as one record per value-holding member and none of its own, so an
-       axis indexed by it would carry a name the file does not declare. The referring object
-       is dropped as unresolvable too, exactly as ``unknown-reference`` drops one.
+       axis indexed by it would carry a name the file does not declare. So are an array and a
+       string, which have a record each: the a2l's input quantity names a measurement whole,
+       never one of its elements, and a string holds text, where an axis is indexed by one
+       number. The referring object is dropped as unresolvable too, exactly as
+       ``unknown-reference`` drops one.
    * - ``init-invalid``
      - error
      - an initial value does not fit its datatype - out of range, written as a fraction for an
-       integer, neither 0 nor 1 for a bool, or a magnitude a floating point datatype rounds to
-       zero, such as ``1e-50`` on a ``float32`` - or an initialiser has a shape the variable
-       does not have (for a curve or a map, the shape given by its axes), or an enumerator does
-       not fit the datatype of the variable, or does not fit into a c ``int``, which every
-       enumerator has to (C11 6.7.2.2), or a string init that is not printable ASCII, leaves
-       no room for its terminator, or sits on an object that is not a string. The values of
-       one initialiser that are wrong in the same way are one finding, which names how many
-       there are and what else is among them: a table typed one datatype too narrow is one
-       mistake, not one per element.
+       integer, anything but ``true``, ``false``, ``1`` or ``0`` for a bool, ``1.0`` among
+       them, ``true`` or ``false`` for any other datatype, or a magnitude a floating point
+       datatype rounds to zero, such as ``1e-50`` on a ``float32`` - or an initialiser has a
+       shape the variable does not have (for a curve or a map, the shape given by its axes), or
+       the points an axis's initialiser states do not rise strictly, each above the one before,
+       a scalar filling two points or more among them, or an enumerator does not fit the
+       datatype of the variable, or does not fit into a c ``int``, which every enumerator has
+       to (C11 6.7.2.2), or a string init that is not printable ASCII, leaves no room for its
+       terminator, or sits on an object that is not a string. The values of one initialiser
+       that are wrong in the same way are one finding, which names how many there are and what
+       else is among them: a table typed one datatype too narrow is one mistake, not one per
+       element.
    * - ``point-counts-unrepresentable``
      - error
      - a table stores its point counts in a datatype that cannot hold them: a ``boolean``
@@ -670,6 +737,8 @@ it is either a smell or a decision somebody should have taken consciously.
        the a2l presents it - a ``format`` string, a ``display_identifier`` - rather than the
        meaning of the value. This is a warning and not an error because the outcome is
        defined: the producer's value is the one that is generated, and the message says so.
+       A structured variable is not compared: the a2l describes its members, and the
+       presentation a declaration of the variable states is used by none of them.
    * - ``condition-mismatch``
      - warning
      - the declarations of one variable carry different preprocessor conditions, so the
@@ -682,10 +751,11 @@ it is either a smell or a decision somebody should have taken consciously.
        whose input it left out with no input quantity.
    * - ``unused-output``
      - warning
-     - a variable is declared ``output`` by its producer and read by no component. Either a
-       consumer forgot to declare it, or the variable exists for measurement only, in which
-       case ``local`` says so more honestly. A consumer whose own declaration could not resolve
-       still counts as a reader, so the producer is not told that nobody reads it.
+     - a variable is declared ``output`` by its producer and ``input`` by no component: a
+       curve, a map or an axis naming it is no ``input`` declaration. Either a consumer forgot
+       to declare it, or the variable exists for measurement only, in which case ``local``
+       says so more honestly. A consumer whose own declaration could not resolve still counts
+       as a reader, so the producer is not told that nobody declares it as input.
    * - ``enum-duplicate-value``
      - warning
      - two enumerators of one enum share the same numeric value. Legal c, and occasionally
@@ -694,7 +764,27 @@ it is either a smell or a decision somebody should have taken consciously.
    * - ``limits-out-of-range``
      - warning
      - the declared physical limits are wider than what the datatype can represent through the
-       conversion, so part of the declared range is unreachable.
+       conversion, so part of the declared range is unreachable. An integer datatype under the
+       identity is held to its raw ends exactly, and an enum to the span of its enumerators,
+       since nothing was computed: a ``uint32`` whose ``max`` is 4294967296 is one count past
+       it. Any other end allows a relative tolerance of 1e-11, taken of the largest term of the
+       sum that computed it - the raw end times the factor, or the offset - and of the limit,
+       so a limit at the edge of a scaled or a floating point range is not refused for
+       rounding, a limit of 0 that a raw end and an offset cancel to among them.
+   * - ``init-outside-limits``
+     - warning
+     - an initial value the storage holds reads, through its conversion, outside the limits
+       the object resolves to: its declaration's own or, named in a note, another
+       declaration's or those of the scalar type it names, and where nobody states any, the
+       span of the enumerators of an enum conversion, a note naming the enum - a value no
+       enumerator names within it is no finding. The value is stored, but a calibration tool
+       offers none outside the limits, so the object starts where the tool would not set it.
+       The reading is weighed exactly where it is a whole number, and otherwise with the
+       relative tolerance of ``limits-out-of-range`` taken of the magnitudes that produced it -
+       the count times the factor, the offset - and of the limit, so a reading at a limit is
+       not reported for rounding, a limit of 0 that a count and an offset cancel to among them.
+       A value the storage does not hold is ``init-invalid`` alone.
+       ``-W init-outside-limits=ignore`` relaxes it for a run.
    * - ``section-alignment``
      - warning
      - an object needs stricter alignment than its section guarantees. A warning rather than
@@ -732,10 +822,23 @@ it is either a smell or a decision somebody should have taken consciously.
        reads neither the image nor the map, so an object a run drops because its
        build holds none of it (``condition-left-out``) is reported all the same, and stops a
        ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
+   * - ``input-mismatch``
+     - warning
+     - an axis and the measurement its ``input`` names state different units. The a2l writes both
+       conversions, and ASAP2 1.6.1 expects them to lead to the same result, so an axis in ``Hz``
+       indexed by a measurement in ``rpm`` is a file that contradicts itself, and the operating
+       point lands on the wrong cell. Units are compared to the letter, and a side stating none
+       defers to the other. A different datatype or scaling on one unit is no finding; where the
+       conversions differ besides the units, a note of the warning names both. A project that
+       means the two to differ relaxes it with ``-W input-mismatch=ignore``.
    * - ``point-counts-mismatch``
      - warning
      - a curve or a map stores its point counts one way and one of its axes the other. The a2l
-       describes each as resolved; the interpolation routine is unlikely to read both.
+       describes each as resolved; the interpolation routine is unlikely to read both. Only a
+       table and an axis that each have a producer in the run are compared, so a component
+       checked alone is not told that a producer it was not shown disagrees with it: what it
+       reads from another component resolves to the default because nothing in the run
+       states another.
    * - ``reference-left-out``
      - warning
      - a curve or a map is left out of the a2l because its axis was (``condition-left-out``),
@@ -830,13 +933,25 @@ Information
        dictionary omits this way, not only the one that was dropped: a variable of a poisoned
        type, the consumers of a dropped producer, a curve or an axis whose own reference names
        nothing or names the wrong kind, and a curve or an axis referring to one that went are
-       each reported in turn.
+       each reported in turn. A declaration dropped as the duplicate of another, its
+       ``duplicate-*`` relaxed to ``ignore``, is one as well: an entry of a vocabulary dropped
+       for the one kept, and each declaration, type and constant of a component dropped. Only a
+       declaration the component kept lacks is said to be missing from the dictionary; one it
+       declares too is said to be dropped for that one.
    * - ``missing-id``
      - info
      - a declaration that produces a variable states no ``id``, so a delivery that renames the
        variable is compared as a removal and an unrelated addition. ``ddd id --assign`` writes
        the identities; a project that has adopted them raises the check to ``error``, so that a
        new declaration cannot go out without one.
+   * - ``presentation-ignored``
+     - info
+     - an ``input`` declaration states a ``format`` or a ``display_identifier`` in its ``a2l``
+       block, and the component producing the variable leaves that key unstated. The a2l takes
+       how it presents a variable from the producer alone, so the reader's answer reaches nothing,
+       where one the producer states too is ``storage-mismatch``'s. One finding per key, at
+       the key. A structured variable is not told: the a2l describes its members, and the
+       presentation a declaration of the variable states is used by none of them.
 
 Checks of the delivery comparison
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -920,9 +1035,16 @@ registry can be read in one place.
      - the physical limits of an object got tighter, so calibrated data may no longer fit.
        Widening is silent, because every value the baseline allowed still fits; this is the
        grade of calibration data and of a measurement nobody reads. The ends are compared with
-       the relative tolerance of ``limits-out-of-range``: most limits are derived, and a
-       candidate that writes down the ones its datatype implies is not narrowing the unrounded
-       ends an older baseline carries. A project that relaxed ``narrowed-limits`` for a
+       the relative tolerance of ``limits-out-of-range``, 1e-11 of the larger end or of the
+       larger of the two terms the conversion adds up to either end, a stated one included:
+       its offset, and the end less that offset. Most limits are derived, and a candidate
+       that writes down the ones its
+       datatype implies is not narrowing the unrounded ends an older baseline carries, nor
+       is one writing the round number an end a sum cancels near stands for, ``0.001`` for
+       ``0.0010000000002037268``, nor is an end this version keeps whole narrowing the
+       twelve digit decimal nearest it that an older baseline carries. A ``uint32`` whose
+       ``max`` goes from 4294967295 to 4294967291 is ``narrowed-limits``. A project that
+       relaxed ``narrowed-limits`` for a
        measurement a component reads relaxes ``narrowed-read-limits`` and ``widened-limits``
        instead.
    * - ``widened-limits``
@@ -1077,7 +1199,7 @@ gives:
    examples/inconsistent/component_c.ddd.json#component.interface[1]: error[missing-producer]: 'MissingValue' is read by component 'ComponentC' but no component declares it as output
    examples/inconsistent/component_c.ddd.json#component.interface[2]: error[local-conflict]: 'Scratch' is local to component 'ComponentA' but is also declared as input by component 'ComponentC'
        note: examples/inconsistent/component_a.ddd.json#component.interface[2]: declared local here
-   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but read by nobody
+   examples/inconsistent/component_a.ddd.json#component.interface[1]: warning[unused-output]: 'UnusedSignal' is written by component 'ComponentA' but declared as input by nobody
    4 errors, 1 warning
 
 Five findings, and each one is a different kind of mistake.
@@ -1156,7 +1278,8 @@ DDD is meant to be a build step, so the verdict is in the exit code and not only
        unrecognized argument, an output directory that cannot be written to. The command
        line itself could not be used - nothing was checked, and nothing but the error is
        printed; or a plugin, a file or an output could not be used after the analysis
-       ran, or an override naming a plugin check no loaded plugin registers, in which
+       ran, or an override naming a plugin check no loaded plugin registers or one its
+       plugin registers as fixed, in which
        case the findings gathered before the failure are still printed. This case stays
        distinguishable from "checked, and found wanting" by its exit code alone, not by
        what it printed.

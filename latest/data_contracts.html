@@ -130,16 +130,24 @@ resolved data that travels between the front end and the backends.</p>
 and that one description is shared by every producer and every consumer of the data. The
 loader validates a file against it, the checks read the objects it produced, <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span></code>
 exports its json schema, and the reference at the bottom of this page is generated from it.
-Two parts of DDD can therefore never disagree about a file format, and the schema an editor
-validates a description file against while it is being typed is not a second, hand
-maintained copy of the rules: it is derived from the rules themselves, so a field that
-changes cannot leave its documentation or its schema behind.</p>
+The loader and the other parts of DDD therefore share one description of a file format, and
+the schema an editor validates a description file against while it is being typed is not a
+second, hand maintained copy of the rules: it is derived from the rules themselves, so a
+field that changes cannot leave its documentation or its schema behind. Derived is not the
+same as equal: a schema can state a type, a pattern and a range, not every rule the models
+hold, so it accepts a few files the loader refuses, and the loader reads a few values the
+schema refuses (<a class="reference internal" href="file_formats/index.html"><span class="doc">File formats</span></a> says which). <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> decides.</p>
 <p class="plantuml">
-<img src="_images/plantuml-bbd212ab234ded28a9a3370f687287d1213d1bca.svg" alt="left to right direction
+<img src="_images/plantuml-640390c2fed05cde161c5547ec600f59514d3b59.svg" alt="left to right direction
 
 package &quot;ddd.models&quot; {
     rectangle &quot;ProjectFile\n(*.ddd.json)&quot; as project_model
     rectangle &quot;ComponentFile\n(*.ddd.json)&quot; as component_model
+    rectangle &quot;TypesFile\n(*.ddd.json)&quot; as types_model
+    rectangle &quot;UnitsFile\n(*.ddd.json)&quot; as units_model
+    rectangle &quot;SectionsFile\n(*.ddd.json)&quot; as sections_model
+    rectangle &quot;ConstantsFile\n(*.ddd.json)&quot; as constants_model
+    rectangle &quot;RastersFile\n(*.ddd.json)&quot; as rasters_model
 }
 
 package &quot;ddd.ir&quot; {
@@ -154,6 +162,11 @@ component &quot;compare&quot; as comparison
 
 project_model --&gt; loader
 component_model --&gt; loader
+types_model --&gt; loader
+units_model --&gt; loader
+sections_model --&gt; loader
+constants_model --&gt; loader
+rasters_model --&gt; loader
 loader --&gt; analysis
 analysis --&gt; dictionary_model
 dictionary_model --&gt; c_backend
@@ -182,8 +195,8 @@ ok: 6 variables in 1 component are consistent
 error into a diagnostic of the <code class="docutils literal notranslate"><span class="pre">schema</span></code> check, located at the json path that carries the
 offending value, and carries on reading whatever else it can:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check misnamed.ddd.json  # a component whose first two objects are misnamed
-misnamed.ddd.json#component.interface[0].definition.name: error[schema]: String should match pattern '^[A-Za-z_][A-Za-z0-9_]*$' (got: '2Value')
-misnamed.ddd.json#component.interface[1].definition.name: error[schema]: String should have at most 128 characters (got: 'ValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...)
+misnamed.ddd.json#component.interface[0].definition.name: error[schema]: String should match pattern '^[A-Za-z_][A-Za-z0-9_]*$' (got: "2Value")
+misnamed.ddd.json#component.interface[1].definition.name: error[schema]: String should have at most 128 characters (got: "ValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX...)
 2 errors
 </pre></div>
 </div>
@@ -218,28 +231,37 @@ generous, but ASAP2 1.6.1 caps an identifier at 128 characters, and a name that 
 put into the a2l is of no use in a project that generates one.</p>
 <p>Constraining a value rather than passing it through also keeps one description file from
 being able to damage somebody else’s build. The a2l <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code> string is checked against
-<code class="docutils literal notranslate"><span class="pre">^%\d*\.\d+$</span></code> for exactly that reason: it is written into a quoted a2l literal, and a
+<code class="docutils literal notranslate"><span class="pre">^%[0-9]*\.[0-9]+$</span></code> for exactly that reason: it is written into a quoted a2l literal, and a
 quote or a backslash in it would unbalance the string so that no calibration tool would
 parse the file at all - a whole delivery lost to one typo in one description. For the same
 reason a preprocessor <code class="docutils literal notranslate"><span class="pre">condition</span></code> may not contain a line break, <code class="docutils literal notranslate"><span class="pre">/*</span></code>, <code class="docutils literal notranslate"><span class="pre">*/</span></code>, <code class="docutils literal notranslate"><span class="pre">//</span></code> or
 <code class="docutils literal notranslate"><span class="pre">#</span></code>: it is emitted verbatim into <code class="docutils literal notranslate"><span class="pre">#if</span></code> and into the trailing <code class="docutils literal notranslate"><span class="pre">#endif</span></code> comment of every
 generated file, and a comment marker there would close that trailer early and leave whatever
-follows it as live code.</p>
+follows it as live code. Nor may it end in <code class="docutils literal notranslate"><span class="pre">\</span></code>, or in <code class="docutils literal notranslate"><span class="pre">??/</span></code>, which a compiler reading
+trigraphs takes for one: either splices the line after the <code class="docutils literal notranslate"><span class="pre">#if</span></code> into the condition. It has
+to be an expression a preprocessor takes, too, so that a mistake in it is reported where it is
+written rather than by a compiler, in a generated header.</p>
 </section>
 <section id="numbers-must-be-finite">
 <h2>Numbers must be finite<a class="headerlink" href="#numbers-must-be-finite" title="Link to this heading"></a></h2>
-<p>Every number DDD reads - a limit, an initial value, a conversion factor or offset - is
-refused if it is infinite or NaN. Neither survives the trip to an output, since there is no c
-literal and no a2l number for either, and NaN is actively dangerous on the way there: every
-comparison against it is false, so a NaN limit passes every range check in silence instead
-of failing one. Python’s json reader accepts <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code> and <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code> even
-though json itself does not, so the loader refuses them explicitly, before pydantic ever
-sees the document:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check infinity.ddd.json  # a file whose json holds Infinity
-infinity.ddd.json: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
+<p>Every number DDD reads - a limit, an initial value, a conversion factor or offset, a number
+in a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> block - is refused if it is infinite or NaN. Neither survives
+the trip to an output, since there is no c literal and no a2l number for either, and NaN is
+actively dangerous on the way there: every comparison against it is false, so a NaN limit
+passes every range check in silence instead of failing one. Python’s json reader accepts
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code> and <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code> even though json itself does not, so the loader refuses
+them explicitly, where they are written, before pydantic ever sees the document:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
+infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
 1 error
 </pre></div>
 </div>
+<p>A literal such as <code class="docutils literal notranslate"><span class="pre">1e400</span></code>, whose exponent puts it past every double, is json, and python’s
+reader takes it for infinity: it is refused where it is written all the same, as <code class="docutils literal notranslate"><span class="pre">schema</span></code>. No
+model of DDD reads an <code class="docutils literal notranslate"><span class="pre">extensions</span></code> block, so the loader looks at every number in one itself,
+before the plugin’s model does, which would take infinity as a <code class="docutils literal notranslate"><span class="pre">float</span></code> and leave the
+dictionary to write it as <code class="docutils literal notranslate"><span class="pre">null</span></code>. A whole number in a block is held to 64 bits as well, as
+every integer a description states is.</p>
 <p>Whole numbers are kept whole for a related reason: a number is read as an <code class="docutils literal notranslate"><span class="pre">int</span></code> first and
 only then as a float, because the range of a 64 bit datatype does not survive a float, and a
 limit rendered as 18446744073709551616 - one more than <code class="docutils literal notranslate"><span class="pre">uint64</span></code> can hold - is a value the
@@ -400,6 +422,9 @@ so exactly one of them&amp;#xA;appears here.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -512,6 +537,9 @@ so exactly one of them&amp;#xA;appears here.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"additionalProperties"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
+<span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
 <span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
@@ -965,6 +993,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -1048,7 +1079,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -1146,7 +1177,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own. And a scalar one: an array is refused the same\nway, the input quantity naming a measurement whole and never one of its elements, and so\nis a string, which holds text rather than a number."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Input"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
@@ -1347,6 +1378,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -1430,7 +1464,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -1552,7 +1586,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` and cannot contain ``#``,\n``//``, ``/*`` or ``*/`` - each of which would let a description file put arbitrary\ndirectives, or live code, into somebody else's build."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` or in ``??/``, a backslash to\na compiler that reads trigraphs, and cannot contain ``#``, ``//``, ``/*`` or ``*/`` - each\nof which would let a description file put arbitrary directives, or live code, into\nsomebody else's build. It has to be an expression a preprocessor takes, as well: its\nparentheses balance, an operand stands on either side of every binary operator,\n``defined`` takes one identifier and no two operands stand side by side. No macro is\nexpanded, so an identifier is an operand and one followed by ``(`` the call of a\nfunction-like macro, and a character constant and ``__has_include(&lt;x.h&gt;)`` are taken as\nwritten; ``and``, ``or``, ``not`` and the other words ``&lt;iso646.h&gt;`` defines as operators\nare read as words and as those operators, as a build may include it or not."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Condition"</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
@@ -1706,7 +1740,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -1885,6 +1919,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -1968,7 +2005,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -2097,6 +2134,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -2180,7 +2220,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -2330,7 +2370,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration - the spelling, that is, since the 10 000 000\nelement cap is a declaration's and a map's alone: an array here is weighed in the leaves\nits structure may hold, and a member holding a value is one leaf however long its array.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration, and the shape is held to a declaration's caps: at\nmost 64 dimensions and 10 000 000 elements, counted over the member alone and not over the\nvariables of its structure.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                  </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">                     </span><span class="p">{</span>
@@ -2476,6 +2516,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -2559,7 +2602,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -2665,7 +2708,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -2831,6 +2874,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -2914,7 +2960,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -3435,6 +3481,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -3518,7 +3567,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -3616,7 +3665,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own. And a scalar one: an array is refused the same\nway, the input quantity naming a measurement whole and never one of its elements, and so\nis a string, which holds text rather than a number."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Input"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
@@ -3703,6 +3752,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -3786,7 +3838,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -3908,7 +3960,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` and cannot contain ``#``,\n``//``, ``/*`` or ``*/`` - each of which would let a description file put arbitrary\ndirectives, or live code, into somebody else's build."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` or in ``??/``, a backslash to\na compiler that reads trigraphs, and cannot contain ``#``, ``//``, ``/*`` or ``*/`` - each\nof which would let a description file put arbitrary directives, or live code, into\nsomebody else's build. It has to be an expression a preprocessor takes, as well: its\nparentheses balance, an operand stands on either side of every binary operator,\n``defined`` takes one identifier and no two operands stand side by side. No macro is\nexpanded, so an identifier is an operand and one followed by ``(`` the call of a\nfunction-like macro, and a character constant and ``__has_include(&lt;x.h&gt;)`` are taken as\nwritten; ``and``, ``or``, ``not`` and the other words ``&lt;iso646.h&gt;`` defines as operators\nare read as words and as those operators, as a build may include it or not."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Condition"</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
@@ -4062,7 +4114,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -4241,6 +4293,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -4324,7 +4379,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -4453,6 +4508,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -4536,7 +4594,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -4686,7 +4744,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration - the spelling, that is, since the 10 000 000\nelement cap is a declaration's and a map's alone: an array here is weighed in the leaves\nits structure may hold, and a member holding a value is one leaf however long its array.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration, and the shape is held to a declaration's caps: at\nmost 64 dimensions and 10 000 000 elements, counted over the member alone and not over the\nvariables of its structure.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                  </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">                     </span><span class="p">{</span>
@@ -4832,6 +4890,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -4915,7 +4976,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -5021,7 +5082,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -5187,6 +5248,9 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -5270,7 +5334,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -5650,7 +5714,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` and cannot contain ``#``,\n``//``, ``/*`` or ``*/`` - each of which would let a description file put arbitrary\ndirectives, or live code, into somebody else's build."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C preprocessor expression wrapping the generated declaration, e.g. ``defined(FEAT_X)``.\n\nOne expression, written as it would appear after ``#if``. It is emitted verbatim into the\ngenerated files, so it cannot span lines, cannot end in ``\\`` or in ``??/``, a backslash to\na compiler that reads trigraphs, and cannot contain ``#``, ``//``, ``/*`` or ``*/`` - each\nof which would let a description file put arbitrary directives, or live code, into\nsomebody else's build. It has to be an expression a preprocessor takes, as well: its\nparentheses balance, an operand stands on either side of every binary operator,\n``defined`` takes one identifier and no two operands stand side by side. No macro is\nexpanded, so an identifier is an operand and one followed by ``(`` the call of a\nfunction-like macro, and a character constant and ``__has_include(&lt;x.h&gt;)`` are taken as\nwritten; ``and``, ``or``, ``not`` and the other words ``&lt;iso646.h&gt;`` defines as operators\nare read as words and as those operators, as a build may include it or not."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Condition"</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"definition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
@@ -5775,6 +5839,9 @@ out.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -5858,7 +5925,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -5956,7 +6023,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own. And a scalar one: an array is refused the same\nway, the input quantity naming a measurement whole and never one of its elements, and so\nis a string, which holds text rather than a number."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Input"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
@@ -6002,6 +6069,9 @@ out.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"additionalProperties"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
+<span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
 <span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
@@ -6086,7 +6156,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -6438,6 +6508,9 @@ out.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -6521,7 +6594,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -6650,6 +6723,9 @@ out.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -6733,7 +6809,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -6865,6 +6941,9 @@ out.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -6948,7 +7027,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -7086,6 +7165,9 @@ out.&amp;#xA;&quot;];
 <span class="w">                     </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">},</span>
+<span class="w">               </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                  </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">               </span><span class="p">},</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -7169,7 +7251,7 @@ out.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -7304,14 +7386,28 @@ name has to agree with it on datatype, unit, conversion, limits and shape.</p>
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">condition</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#ddd.models.Declaration.condition" title="Link to this definition"></a></dt>
 <dd><p>C preprocessor expression wrapping the generated declaration, e.g. <code class="docutils literal notranslate"><span class="pre">defined(FEAT_X)</span></code>.</p>
 <p>One expression, written as it would appear after <code class="docutils literal notranslate"><span class="pre">#if</span></code>. It is emitted verbatim into the
-generated files, so it cannot span lines, cannot end in <code class="docutils literal notranslate"><span class="pre">\</span></code> and cannot contain <code class="docutils literal notranslate"><span class="pre">#</span></code>,
-<code class="docutils literal notranslate"><span class="pre">//</span></code>, <code class="docutils literal notranslate"><span class="pre">/*</span></code> or <code class="docutils literal notranslate"><span class="pre">*/</span></code> - each of which would let a description file put arbitrary
-directives, or live code, into somebody else’s build.</p>
+generated files, so it cannot span lines, cannot end in <code class="docutils literal notranslate"><span class="pre">\</span></code> or in <code class="docutils literal notranslate"><span class="pre">??/</span></code>, a backslash to
+a compiler that reads trigraphs, and cannot contain <code class="docutils literal notranslate"><span class="pre">#</span></code>, <code class="docutils literal notranslate"><span class="pre">//</span></code>, <code class="docutils literal notranslate"><span class="pre">/*</span></code> or <code class="docutils literal notranslate"><span class="pre">*/</span></code> - each
+of which would let a description file put arbitrary directives, or live code, into
+somebody else’s build. It has to be an expression a preprocessor takes, as well: its
+parentheses balance, an operand stands on either side of every binary operator,
+<code class="docutils literal notranslate"><span class="pre">defined</span></code> takes one identifier and no two operands stand side by side. No macro is
+expanded, so an identifier is an operand and one followed by <code class="docutils literal notranslate"><span class="pre">(</span></code> the call of a
+function-like macro, and a character constant and <code class="docutils literal notranslate"><span class="pre">__has_include(&lt;x.h&gt;)</span></code> are taken as
+written; <code class="docutils literal notranslate"><span class="pre">and</span></code>, <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">not</span></code> and the other words <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> defines as operators
+are read as words and as those operators, as a build may include it or not.</p>
 <p>C preprocessor expression wrapping the generated declaration, e.g. <code class="docutils literal notranslate"><span class="pre">defined(FEAT_X)</span></code>.</p>
 <p>One expression, written as it would appear after <code class="docutils literal notranslate"><span class="pre">#if</span></code>. It is emitted verbatim into the
-generated files, so it cannot span lines, cannot end in <code class="docutils literal notranslate"><span class="pre">\</span></code> and cannot contain <code class="docutils literal notranslate"><span class="pre">#</span></code>,
-<code class="docutils literal notranslate"><span class="pre">//</span></code>, <code class="docutils literal notranslate"><span class="pre">/*</span></code> or <code class="docutils literal notranslate"><span class="pre">*/</span></code> - each of which would let a description file put arbitrary
-directives, or live code, into somebody else’s build.</p>
+generated files, so it cannot span lines, cannot end in <code class="docutils literal notranslate"><span class="pre">\</span></code> or in <code class="docutils literal notranslate"><span class="pre">??/</span></code>, a backslash to
+a compiler that reads trigraphs, and cannot contain <code class="docutils literal notranslate"><span class="pre">#</span></code>, <code class="docutils literal notranslate"><span class="pre">//</span></code>, <code class="docutils literal notranslate"><span class="pre">/*</span></code> or <code class="docutils literal notranslate"><span class="pre">*/</span></code> - each
+of which would let a description file put arbitrary directives, or live code, into
+somebody else’s build. It has to be an expression a preprocessor takes, as well: its
+parentheses balance, an operand stands on either side of every binary operator,
+<code class="docutils literal notranslate"><span class="pre">defined</span></code> takes one identifier and no two operands stand side by side. No macro is
+expanded, so an identifier is an operand and one followed by <code class="docutils literal notranslate"><span class="pre">(</span></code> the call of a
+function-like macro, and a character constant and <code class="docutils literal notranslate"><span class="pre">__has_include(&lt;x.h&gt;)</span></code> are taken as
+written; <code class="docutils literal notranslate"><span class="pre">and</span></code>, <code class="docutils literal notranslate"><span class="pre">or</span></code>, <code class="docutils literal notranslate"><span class="pre">not</span></code> and the other words <code class="docutils literal notranslate"><span class="pre">&lt;iso646.h&gt;</span></code> defines as operators
+are read as words and as those operators, as a build may include it or not.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -7657,7 +7753,7 @@ one of them&amp;#xA;appears here.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -7810,7 +7906,7 @@ one of them&amp;#xA;appears here.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration - the spelling, that is, since the 10 000 000\nelement cap is a declaration's and a map's alone: an array here is weighed in the leaves\nits structure may hold, and a member holding a value is one leaf however long its array.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration, and the shape is held to a declaration's caps: at\nmost 64 dimensions and 10 000 000 elements, counted over the member alone and not over the\nvariables of its structure.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                  </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">                     </span><span class="p">{</span>
@@ -7942,7 +8038,7 @@ one of them&amp;#xA;appears here.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
@@ -8486,7 +8582,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration - the spelling, that is, since the 10 000 000\nelement cap is a declaration's and a map's alone: an array here is weighed in the leaves\nits structure may hold, and a member holding a value is one leaf however long its array.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration, and the shape is held to a declaration's caps: at\nmost 64 dimensions and 10 000 000 elements, counted over the member alone and not over the\nvariables of its structure.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                  </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">                     </span><span class="p">{</span>
@@ -8787,7 +8883,7 @@ structure moves every address after&amp;#xA;the change, which is why a compariso
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"dimensions"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration - the spelling, that is, since the 10 000 000\nelement cap is a declaration's and a map's alone: an array here is weighed in the leaves\nits structure may hold, and a member holding a value is one leaf however long its array.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Array dimensions of a ``value`` member, in c declaration order; empty for a scalar.\n\n``[4, 2]`` is declared as ``[4][2]``, the last dimension running fastest in memory.\nEach dimension is an integer of at least 1, or the name of a constant the project\ndeclares, exactly as on a declaration, and the shape is held to a declaration's caps: at\nmost 64 dimensions and 10 000 000 elements, counted over the member alone and not over the\nvariables of its structure.\n\nA whole number written without a decimal point: ``4``, not ``4.0``, which the published\nschema accepts and the loader refuses."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">               </span><span class="p">{</span>
@@ -9236,17 +9332,17 @@ a structure, and a scalar type would carry limits the width contradicts.</p>
 <dd><p>Array dimensions of a <code class="docutils literal notranslate"><span class="pre">value</span></code> member, in c declaration order; empty for a scalar.</p>
 <p><code class="docutils literal notranslate"><span class="pre">[4,</span> <span class="pre">2]</span></code> is declared as <code class="docutils literal notranslate"><span class="pre">[4][2]</span></code>, the last dimension running fastest in memory.
 Each dimension is an integer of at least 1, or the name of a constant the project
-declares, exactly as on a declaration - the spelling, that is, since the 10 000 000
-element cap is a declaration’s and a map’s alone: an array here is weighed in the leaves
-its structure may hold, and a member holding a value is one leaf however long its array.</p>
+declares, exactly as on a declaration, and the shape is held to a declaration’s caps: at
+most 64 dimensions and 10 000 000 elements, counted over the member alone and not over the
+variables of its structure.</p>
 <p>A whole number written without a decimal point: <code class="docutils literal notranslate"><span class="pre">4</span></code>, not <code class="docutils literal notranslate"><span class="pre">4.0</span></code>, which the published
 schema accepts and the loader refuses.</p>
 <p>Array dimensions of a <code class="docutils literal notranslate"><span class="pre">value</span></code> member, in c declaration order; empty for a scalar.</p>
 <p><code class="docutils literal notranslate"><span class="pre">[4,</span> <span class="pre">2]</span></code> is declared as <code class="docutils literal notranslate"><span class="pre">[4][2]</span></code>, the last dimension running fastest in memory.
 Each dimension is an integer of at least 1, or the name of a constant the project
-declares, exactly as on a declaration - the spelling, that is, since the 10 000 000
-element cap is a declaration’s and a map’s alone: an array here is weighed in the leaves
-its structure may hold, and a member holding a value is one leaf however long its array.</p>
+declares, exactly as on a declaration, and the shape is held to a declaration’s caps: at
+most 64 dimensions and 10 000 000 elements, counted over the member alone and not over the
+variables of its structure.</p>
 <p>A whole number written without a decimal point: <code class="docutils literal notranslate"><span class="pre">4</span></code>, not <code class="docutils literal notranslate"><span class="pre">4.0</span></code>, which the published
 schema accepts and the loader refuses.</p>
 </dd></dl>
@@ -9420,7 +9516,7 @@ one of them.&amp;#xA;&quot;];
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -9720,7 +9816,12 @@ one of them.&amp;#xA;&quot;];
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="ddd.models.ScalarType.description">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">description</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#ddd.models.ScalarType.description" title="Link to this definition"></a></dt>
-<dd><p>Free text describing what the type is, offered to the c templates.</p>
+<dd><p>Free text describing what the type is: documentation for the reader of this file.</p>
+<p>The editor’s hover shows it. No file that <code class="docutils literal notranslate"><span class="pre">generate</span></code> writes carries it, because a
+scalar or external type has no typedef.</p>
+<p>Free text describing what the type is: documentation for the reader of this file.</p>
+<p>The editor’s hover shows it. No file that <code class="docutils literal notranslate"><span class="pre">generate</span></code> writes carries it, because a
+scalar or external type has no typedef.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -9816,7 +9917,7 @@ unit, conversion or limits, because DDD does not check&amp;#xA;meaning it cannot
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is, offered to the c templates."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Free text describing what the type is: documentation for the reader of this file.\n\nThe editor's hover shows it. No file that ``generate`` writes carries it, because a\nscalar or external type has no typedef."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Description"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -9868,7 +9969,12 @@ the structures and the scalars.</p>
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="ddd.models.ExternalType.description">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">description</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#ddd.models.ExternalType.description" title="Link to this definition"></a></dt>
-<dd><p>Free text describing what the type is, offered to the c templates.</p>
+<dd><p>Free text describing what the type is: documentation for the reader of this file.</p>
+<p>The editor’s hover shows it. No file that <code class="docutils literal notranslate"><span class="pre">generate</span></code> writes carries it, because a
+scalar or external type has no typedef.</p>
+<p>Free text describing what the type is: documentation for the reader of this file.</p>
+<p>The editor’s hover shows it. No file that <code class="docutils literal notranslate"><span class="pre">generate</span></code> writes carries it, because a
+scalar or external type has no typedef.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -10004,6 +10110,9 @@ out.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -10087,7 +10196,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -10656,12 +10765,16 @@ been held to.</p>
 <p><code class="docutils literal notranslate"><span class="pre">null</span></code> leaves the object zero initialised by the startup code. For an array shaped
 object, either a nested list matching the shape exactly, or a single scalar, which
 initialises every element with that value. A string object may state its init as text
-instead: printable ASCII, shorter than the dimension so that the terminating zero fits.</p>
+instead: printable ASCII, shorter than the dimension so that the terminating zero fits.
+Nested at most 64 levels deep, one list per dimension of the most a shape states: a deeper
+one is refused at the <code class="docutils literal notranslate"><span class="pre">init</span></code>.</p>
 <p>Raw initial value, in the stored domain rather than the physical one.</p>
 <p><code class="docutils literal notranslate"><span class="pre">null</span></code> leaves the object zero initialised by the startup code. For an array shaped
 object, either a nested list matching the shape exactly, or a single scalar, which
 initialises every element with that value. A string object may state its init as text
-instead: printable ASCII, shorter than the dimension so that the terminating zero fits.</p>
+instead: printable ASCII, shorter than the dimension so that the terminating zero fits.
+Nested at most 64 levels deep, one list per dimension of the most a shape states: a deeper
+one is refused at the <code class="docutils literal notranslate"><span class="pre">init</span></code>.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -10881,6 +10994,9 @@ a second core and a peripheral.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -10964,7 +11080,7 @@ a second core and a peripheral.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -11497,6 +11613,9 @@ out.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -11580,7 +11699,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -12074,6 +12193,9 @@ out.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -12157,7 +12279,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -12696,6 +12818,9 @@ out.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -12779,7 +12904,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -12877,7 +13002,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Measurement that indexes the axis; the a2l input quantity.\n\nA plain one: an instance of a declared structure is of kind ``measurement`` and is\nrefused here as any other wrong kind is, because it reaches the a2l as one record per\nvalue-holding member and none of its own. And a scalar one: an array is refused the same\nway, the input quantity naming a measurement whole and never one of its elements, and so\nis a string, which holds text rather than a number."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Input"</span>
 <span class="w">      </span><span class="p">}</span>
 <span class="w">   </span><span class="p">},</span>
@@ -13228,11 +13353,15 @@ schema accepts and the loader refuses.</p>
 <dd><p>Measurement that indexes the axis; the a2l input quantity.</p>
 <p>A plain one: an instance of a declared structure is of kind <code class="docutils literal notranslate"><span class="pre">measurement</span></code> and is
 refused here as any other wrong kind is, because it reaches the a2l as one record per
-value-holding member and none of its own.</p>
+value-holding member and none of its own. And a scalar one: an array is refused the same
+way, the input quantity naming a measurement whole and never one of its elements, and so
+is a string, which holds text rather than a number.</p>
 <p>Measurement that indexes the axis; the a2l input quantity.</p>
 <p>A plain one: an instance of a declared structure is of kind <code class="docutils literal notranslate"><span class="pre">measurement</span></code> and is
 refused here as any other wrong kind is, because it reaches the a2l as one record per
-value-holding member and none of its own.</p>
+value-holding member and none of its own. And a scalar one: an array is refused the same
+way, the input quantity naming a measurement whole and never one of its elements, and so
+is a string, which holds text rather than a number.</p>
 </dd></dl>
 
 </dd></dl>
@@ -13333,6 +13462,9 @@ out.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -13416,7 +13548,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -13926,6 +14058,9 @@ out.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">},</span>
+<span class="w">         </span><span class="nt">"propertyNames"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="nt">"pattern"</span><span class="p">:</span><span class="w"> </span><span class="s2">"^[a-z][a-z0-9_]*$"</span>
+<span class="w">         </span><span class="p">},</span>
 <span class="w">         </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Extensions"</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span>
 <span class="w">      </span><span class="p">},</span>
@@ -14009,7 +14144,7 @@ out.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw initial value, in the stored domain rather than the physical one.\n\n``null`` leaves the object zero initialised by the startup code. For an array shaped\nobject, either a nested list matching the shape exactly, or a single scalar, which\ninitialises every element with that value. A string object may state its init as text\ninstead: printable ASCII, shorter than the dimension so that the terminating zero fits.\nNested at most 64 levels deep, one list per dimension of the most a shape states: a deeper\none is refused at the ``init``."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -14518,7 +14653,7 @@ measurement or a value block, <code class="docutils literal notranslate"><span c
 <dl class="field-list simple">
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7549be3bef20&gt;</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x73634ecc3920&gt;</p></li>
 <li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
@@ -14532,7 +14667,7 @@ measurement or a value block, <code class="docutils literal notranslate"><span c
 <dl class="field-list simple">
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>func</strong> = &lt;function within_64_bits at 0x7549be3bef20&gt;</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x73634ecc3920&gt;</p></li>
 <li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
@@ -14920,6 +15055,8 @@ is linear.</p>
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>allow_inf_nan</strong> = False</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x73634ecc3920&gt;</p></li>
+<li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
 </dl>
@@ -14933,6 +15070,8 @@ is linear.</p>
 <dt class="field-odd">Constraints<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>allow_inf_nan</strong> = False</p></li>
+<li><p><strong>func</strong> = &lt;function within_64_bits at 0x73634ecc3920&gt;</p></li>
+<li><p><strong>json_schema_input_type</strong> = PydanticUndefined</p></li>
 </ul>
 </dd>
 </dl>

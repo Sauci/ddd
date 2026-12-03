@@ -132,8 +132,13 @@
 <span class="sd">    first arm refuses - the ones past what 64 bits hold - would land in the second instead</span>
 <span class="sd">    and come back rounded.  The file would then mean a number nobody wrote, which is the one</span>
 <span class="sd">    outcome a description format cannot have.</span>
+
+<span class="sd">    A json ``true`` or ``false`` is no whole number, though python's ``bool`` is an ``int``: left</span>
+<span class="sd">    to the strict arm, which refuses it for its kind as the whole arm does, so that a constant</span>
+<span class="sd">    written ``true`` is told it should be a number (:func:`ddd.models.refusals.said`), where this</span>
+<span class="sd">    refused it as a whole number and the first arm was left to say it should be an integer.</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"a whole number is not a fractional value"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">value</span>
 

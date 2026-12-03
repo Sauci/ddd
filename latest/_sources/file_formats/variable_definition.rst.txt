@@ -137,8 +137,9 @@ rather than ignored.
    * - ``extensions``
      - ``{}``
      - Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and validated
-       against its own model. Stated by the producing declaration only
-       (``consumer-extension``).
+       against its own model, a number that reads as infinity, a whole number past 64 bits and
+       a block nested more than 64 levels deep refused first. Stated by the producing
+       declaration only (``consumer-extension``).
 
 Five of those are required, and none of them is something DDD should invent a value for,
 so the simplest possible definition still says five things:
@@ -152,7 +153,10 @@ so the simplest possible definition still says five things:
    inconsistency but the only arrangement that works. Limits are what a calibration engineer
    types into a tool, so they are physical; the initial value is what the compiler writes into
    the image, so it is raw. With a factor of 0.1 a variable whose limits are ``-40`` and
-   ``150`` degC is initialised with ``-400``, which is -40.0 degC.
+   ``150`` degC is initialised with ``-400``, which is -40.0 degC. DDD weighs the one against
+   the other through the conversion: an ``init`` reading outside the stated limits, ``-500``
+   here, is ``init-outside-limits``, a warning, since the storage holds it and a calibration
+   tool would not offer it.
 
 ``ddd list`` prints a resolved project as those attributes, one line per variable, the initial
 value raw with its physical reading beside it. ``ValueF`` of the shipped demo is exactly the
@@ -250,14 +254,19 @@ Names, and what a name may not be
 The name is used unchanged in the generated c, which means the description file can produce
 code that does not compile, and DDD checks for that rather than letting the compiler explain
 it in a generated file nobody wants to read. A name that is a c keyword, or that
-``<stdint.h>`` or ``<stdbool.h>`` already declare, is refused:
+``<stdint.h>`` or ``<stdbool.h>`` already declare, is refused, and so is one c reserves at
+file scope, where every variable is written - a name starting with an underscore, or a name of
+the C library such as ``time`` or ``log`` - and one holding a double underscore, which DDD
+keeps for the names it generates:
 
 .. code-block:: text
 
    $ ddd check reserved.ddd.json  # a component naming objects 'signed' and 'uint8_t'
    reserved.ddd.json#component.interface[0].definition.name: error[reserved-identifier]: variable name 'signed' is reserved by the c language
    reserved.ddd.json#component.interface[1].definition.name: error[reserved-identifier]: variable name 'uint8_t' is reserved by the c language
-   2 errors
+   reserved.ddd.json#component.interface[0].definition.name: info[missing-id]: 'signed' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   reserved.ddd.json#component.interface[1].definition.name: info[missing-id]: 'uint8_t' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 2 infos
 
 So is a name that collides with something else DDD itself generates - an enumerator of an enum
 conversion lives in the same c namespace as a variable:
@@ -267,7 +276,9 @@ conversion lives in the same c namespace as a variable:
    $ ddd check enumcoll.ddd.json  # a variable named after an enumerator of the same project
    enumcoll.ddd.json#component.interface[0].definition.name: error[name-collision]: 'STATE_OFF' is declared as a variable and is also an enumerator of enum 'S_t'; both become the same c identifier
        note: enumcoll.ddd.json#component.interface[1].definition.conversion: enumerator declared here
-   1 error
+   enumcoll.ddd.json#component.interface[0].definition.name: info[missing-id]: 'STATE_OFF' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   enumcoll.ddd.json#component.interface[1].definition.name: info[missing-id]: 'State' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 Two names differing only in case compile perfectly well and are merely a warning, because they
 are legal and occasionally intended - but they are also the classic way for a value to be read
@@ -278,15 +289,19 @@ from the wrong variable for a year:
    $ ddd check similar.ddd.json  # a component declaring both 'ValueA' and 'valuea'
    similar.ddd.json#component.interface[1].definition.name: warning[name-similar]: 'valuea' and 'ValueA' differ only in upper/lower case
        note: similar.ddd.json#component.interface[0].definition: other variable
-   1 warning
+   similar.ddd.json#component.interface[0].definition.name: info[missing-id]: 'ValueA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   similar.ddd.json#component.interface[1].definition.name: info[missing-id]: 'valuea' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 warning, 2 infos
 
 Initial values
 ~~~~~~~~~~~~~~
 
-``init`` is a raw value: a scalar, or a nested list matching the shape of the object. Leaving
-it out is not the same as writing ``0``. With ``init`` absent no initialiser is generated at
-all, and the object lands in the zero-initialised section that the startup code clears, which
-for a large array is the difference between a few bytes of image and a few kilobytes:
+``init`` is a raw value: a scalar, or a nested list matching the shape of the object. A list
+nested more than 64 levels deep, one level per dimension of the most a shape states, is refused
+at the ``init`` before its shape is weighed. Leaving ``init`` out is not the same as writing
+``0``. With ``init`` absent no initialiser is generated at all, and the object lands in the
+zero-initialised section that the startup code clears, which for a large array is the
+difference between a few bytes of image and a few kilobytes:
 
 .. code-block:: c
 
@@ -321,7 +336,9 @@ the wrong shape are all errors, each naming what it actually is. So is a magnitu
 point datatype cannot hold from below: ``1e-50`` is inside the range a ``float32`` states and
 past the precision it has, so the object would start at zero rather than at the value written,
 and the generated c says so out loud - a compiler refuses ``1e-50F`` rather than quietly
-zeroing it.
+zeroing it. A truth value and a number are not each other's spelling either: a ``boolean``
+takes ``true``, ``false``, ``1`` or ``0``, and not ``1.0``, and every other datatype takes a
+number, never ``true`` or ``false``.
 
 .. code-block:: text
 
@@ -329,7 +346,10 @@ zeroing it.
    ranges.ddd.json#component.interface[0].definition.init: error[init-invalid]: init value 300 does not fit into uint8 (0 .. 255)
    ranges.ddd.json#component.interface[2].definition.init: error[init-invalid]: init value 1.5 is written as a fractional number, but 'Fractional' has the integer datatype uint8
    ranges.ddd.json#component.interface[1].definition.limits: warning[limits-out-of-range]: limits [0, 200] exceed the range [0, 127.5] that uint8 can represent with this conversion
-   2 errors, 1 warning
+   ranges.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Wide' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   ranges.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Scaled' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   ranges.ddd.json#component.interface[2].definition.name: info[missing-id]: 'Fractional' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 1 warning, 3 infos
 
 The warning in that transcript is the same idea applied to ``limits``: a ``uint8`` scaled by
 0.5 reaches 127.5, so a maximum of 200 is a promise the storage cannot keep. It is a warning
@@ -341,7 +361,7 @@ the software will silently wrap. Limits are also checked for being the right way
 .. code-block:: text
 
    $ ddd check misc.ddd.json  # a component whose limits are the wrong way round
-   misc.ddd.json#component.interface[0].definition.limits: error[schema]: Value error, min (10) is greater than max (5) (got: {'min': 10, 'max': 5})
+   misc.ddd.json#component.interface[0].definition.limits: error[schema]: min (10) is greater than max (5) (got: {"min": 10, "max": 5})
    1 error
 
 The a2l block
@@ -436,7 +456,7 @@ match is refused when the file is read:
 .. code-block:: text
 
    $ ddd check badfmt.ddd.json  # an a2l format string of '%8'
-   badfmt.ddd.json#component.interface[0].definition.a2l.format: error[schema]: String should match pattern '^%\d*\.\d+$' (got: '%8')
+   badfmt.ddd.json#component.interface[0].definition.a2l.format: error[schema]: String should match pattern '^%[0-9]*\.[0-9]+$' (got: "%8")
    1 error
 
 The reason is that the value ends up inside a quoted a2l string literal. A quote or a backslash
@@ -512,8 +532,10 @@ array dimensions that is empty for a scalar - each an integer of at least 1, or 
 :doc:`declared constant <constants>` of the project, mixed freely, so
 ``[4]`` and ``["PRESSURE_CELLS", 4]`` are both shapes. The ``size`` of an axis follows the
 same rule. An array holds at most 10 000 000 elements, the product of its dimensions, and a
-map the same over its two axes, because the dictionary, the a2l and the generated code carry
-every one of them; a larger one is ``schema`` - at ``dimensions``, at an axis's ``size``, or
+map the same over its two axes: an array of values is one a2l record and one ``MATRIX_DIM``
+however long it is, but the generated c writes one literal per element of an ``init`` a scalar
+fills, and an array of structures is spread out into an entry per member per element; a larger
+one is ``schema`` - at ``dimensions``, at an axis's ``size``, or
 at the whole declaration for a map, which writes neither - and the declaration is dropped. A
 shape states at most 64 dimensions, a cap on the list rather than on its product, because the
 walks that expand a shape descend once per dimension; a longer one is ``schema`` at
@@ -673,7 +695,11 @@ them. That is what the a2l calls a ``COM_AXIS``, a common axis.
 
 ``size`` is required and gives the number of points. ``input`` optionally names the
 measurement that indexes the axis - the physical quantity the tool should show along it. It has
-to be a measurement, and it has to exist.
+to be a measurement, and it has to exist. The ``init`` states the points lowest first, each
+above the one before, for the interpolation that searches them in that order - a rule of DDD's
+own, the a2l stating no ``MONOTONY`` for an axis: points that fall or stand still are
+``init-invalid``, and so is a scalar filling two points or more. They are raw counts, as every
+``init`` is.
 
 .. code-block:: json
 
@@ -710,10 +736,15 @@ The scope of an axis follows the same rule as everything else. ``AxisA`` is an `
 ``Controller`` because ``UserInterface`` also puts a curve over it and therefore declares it as
 an ``input``; ``AxisB``, which only ``Controller`` uses, is ``local``. Omitting ``input``
 is allowed and produces ``NO_INPUT_QUANTITY`` in its place - honest, and less useful to whoever
-opens the file. What ``input`` names has to be a **plain** measurement: an instance of a
-:doc:`declared structure <types>` is of kind ``measurement`` and is still refused
-(``reference-kind``), because it reaches the a2l as one record per value-holding member and
-none of its own, so an axis indexed by it would name a record the file does not carry.
+opens the file. The axis and its input are one quantity, so they should state one unit: two
+that differ are ``input-mismatch``, a warning. What ``input`` names has to be a **plain**
+measurement: an instance of a :doc:`declared structure <types>` is of kind ``measurement`` and
+is still refused (``reference-kind``), because it reaches the a2l as one record per
+value-holding member and
+none of its own, so an axis indexed by it would name a record the file does not carry. It has
+to be a scalar too: an array is refused the same way, since the a2l's input quantity names a
+measurement whole and never one of its elements, and so is a string, which holds text rather
+than a number.
 
 curve
 ~~~~~
@@ -763,8 +794,11 @@ against it:
 .. code-block:: text
 
    $ ddd check badshape.ddd.json  # a curve whose init has one element fewer than its axis
-   badshape.ddd.json#component.interface[1].definition.init: error[init-invalid]: 'CurveS' has the shape [3] given by its axes: init has 2 elements, expected 3
-   1 error
+   badshape.ddd.json#component.interface[2].definition.init: error[init-invalid]: 'CurveS' has the shape [3] given by its axes: init has 2 elements, expected 3
+   badshape.ddd.json#component.interface[0].definition.name: info[missing-id]: 'AxisS' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   badshape.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Inp' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   badshape.ddd.json#component.interface[2].definition.name: info[missing-id]: 'CurveS' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 3 infos
 
 The ``AXIS_DESCR`` block is where the sharing becomes visible. ``COM_AXIS`` says that the break
 points are not stored inside this characteristic but somewhere else, and ``AXIS_PTS_REF``
@@ -856,14 +890,20 @@ dictionary along with what refers to it, whatever severity the finding is given,
    $ ddd check refs.ddd.json  # curves naming a missing axis and a parameter as their axis
    refs.ddd.json#component.interface[1].definition.axis: error[unknown-reference]: curve 'CurveMissing' refers to 'NoSuchAxis' as its axis, but no component declares 'NoSuchAxis'
    refs.ddd.json#component.interface[2].definition.axis: error[reference-kind]: the axis of curve 'CurveWrong' must be of kind 'axis', but 'NotAnAxis' is of kind 'parameter'
-   2 errors
+   refs.ddd.json#component.interface[0].definition.name: info[missing-id]: 'NotAnAxis' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   refs.ddd.json#component.interface[1].definition.name: info[missing-id]: 'CurveMissing' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   refs.ddd.json#component.interface[2].definition.name: info[missing-id]: 'CurveWrong' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 3 infos
 
 .. code-block:: text
 
    $ ddd check axinput.ddd.json  # axes naming a parameter and a missing object as their input
    axinput.ddd.json#component.interface[1].definition.input: error[reference-kind]: the input of axis 'Ax1' must be of kind 'measurement', but 'NotAMeas' is of kind 'parameter'
    axinput.ddd.json#component.interface[2].definition.input: error[unknown-reference]: axis 'Ax2' refers to 'Nowhere' as its input, but no component declares 'Nowhere'
-   2 errors
+   axinput.ddd.json#component.interface[0].definition.name: info[missing-id]: 'NotAMeas' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   axinput.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Ax1' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   axinput.ddd.json#component.interface[2].definition.name: info[missing-id]: 'Ax2' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 3 infos
 
 Getting the kind wrong is the more interesting of the two, because it is the one that would
 otherwise produce an a2l a calibration tool accepts and then misreads: an ``AXIS_PTS_REF``

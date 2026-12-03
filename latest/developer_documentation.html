@@ -265,10 +265,10 @@ core, and the range an <code class="docutils literal notranslate"><span class="p
 <p>A second test in the same file reads the text of <code class="docutils literal notranslate"><span class="pre">src/ddd/models/</span></code> and fails if a spelling
 that belongs to a single output format - <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code>, <code class="docutils literal notranslate"><span class="pre">UWORD</span></code>, <code class="docutils literal notranslate"><span class="pre">COMPU_</span></code>, <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code>,
 <code class="docutils literal notranslate"><span class="pre">stdint</span></code> - has leaked into the input contract. The one documented exception is
-<code class="docutils literal notranslate"><span class="pre">src/ddd/models/reserved.py</span></code>, which lists the c keywords and the names <code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code>
-claims: which identifiers a c compiler takes for itself is a property of the input format,
-because generating c is not optional in DDD. It is a file of its own precisely so that the
-guard can stay strict about everything else.</p>
+<code class="docutils literal notranslate"><span class="pre">src/ddd/models/reserved.py</span></code>, which lists the c keywords, the names <code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code> claims
+and the names and headers of the C library: which identifiers a c compiler takes for itself is
+a property of the input format, because generating c is not optional in DDD. It is a file of
+its own precisely so that the guard can stay strict about everything else.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The word <code class="docutils literal notranslate"><span class="pre">measurement</span></code> is deliberately not on that list. It is DDD’s own term for an
@@ -1319,7 +1319,15 @@ unread - itself, and the one it would have read - an <code class="docutils liter
 project half-way through a migration carries, at the density asked for.
 <code class="docutils literal notranslate"><span class="pre">--missing-ids</span> <span class="pre">1</span> <span class="pre">--unread</span> <span class="pre">0.5</span></code> is what “findings-heavy” means wherever
 <code class="docutils literal notranslate"><span class="pre">docs/superpowers/plans/2026-09-30-gui-large-projects.md</span></code> or the pull request say it, as
-opposed to the clean project the defaults make.</p>
+opposed to the clean project the defaults make.
+<code class="docutils literal notranslate"><span class="pre">--types</span> <span class="pre">N</span></code> writes <code class="docutils literal notranslate"><span class="pre">N</span></code> structures of <code class="docutils literal notranslate"><span class="pre">--members</span></code> members each (ten by default) to a
+<code class="docutils literal notranslate"><span class="pre">types.ddd.json</span></code>, and <code class="docutils literal notranslate"><span class="pre">--constants</span> <span class="pre">N</span></code> writes <code class="docutils literal notranslate"><span class="pre">N</span></code> constants to a <code class="docutils literal notranslate"><span class="pre">constants.ddd.json</span></code>, both
+included by the project, none by default and so the same bytes as before: the vocabulary of a
+project that mixes a legacy header’s constants with many structures, whose names no declaration,
+member or constant shares, so that it adds no finding. The check that compares the constants with
+the members cost the product of the two, which a project of declarations alone cannot show:
+<code class="docutils literal notranslate"><span class="pre">--declarations</span> <span class="pre">1200</span> <span class="pre">--types</span> <span class="pre">4000</span> <span class="pre">--constants</span> <span class="pre">4000</span></code> is the project the benchmark’s <code class="docutils literal notranslate"><span class="pre">analysis</span></code>
+measure is read on to see it.</p>
 <p>The benchmark measuring <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> on what it makes is in two halves, run by hand and never in
 continuous integration - both are slow, and the machine’s own, so a shared or variably loaded runner
 could not answer either honestly. <code class="docutils literal notranslate"><span class="pre">.venv/bin/python</span> <span class="pre">tools/bench_gui.py</span> <span class="pre">PROJECT...</span></code> times the
@@ -1401,9 +1409,11 @@ variable panel both read.</p>
 the declaration and the type it names can say it. A rule between keys - an enumeration wants an
 integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
 list of keys, and the analysis files three more <code class="docutils literal notranslate"><span class="pre">schema</span></code> findings from the declaration and its
-type: limits derived from a datatype and a conversion that are not finite, a shape of numbers past
-the caps, and, for a declaration naming a string type, anything but one dimension and no display
-format. <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks all of them, of the definition as the key would leave it
+type: limits derived from a datatype and a conversion that are not finite on a declaration stating
+none of its own, a shape past the caps by its numbers alone, each constant it names counted as
+one, and, for a declaration naming a string type, anything but one dimension and no display
+format. <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks all of them, of the
+definition as the key would leave it
 (<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.loading_problem</span></code>, over <code class="docutils literal notranslate"><span class="pre">ddd.models.definition_problem</span></code>, which
 <code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> asks of a declared object too), told what the project’s types fix by
 <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.type_conversions</span></code>; the analysis takes each rule from the models, so that the
@@ -1466,11 +1476,11 @@ does. <code class="docutils literal notranslate"><span class="pre">GET</span> <s
 members, and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/type-plan</span></code> previews a change of either kind as <code class="docutils literal notranslate"><span class="pre">PlanReply</span></code>, which
 the page applies through <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> and the undo puts back. A key set is asked of the
 models as the entry would be left, as <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks of a definition:
-<code class="docutils literal notranslate"><span class="pre">ddd.models.type_problem</span></code> validates the entry by its <code class="docutils literal notranslate"><span class="pre">type</span></code> and, for a scalar type, holds the
-limits its datatype and conversion derive finite, as the analysis does, and <code class="docutils literal notranslate"><span class="pre">set_key</span></code> refuses
-what it refuses, <code class="docutils literal notranslate"><span class="pre">invalid</span></code>, in the models’ words. It is asked of the entry as it stands too,
-and an answer the change leaves as it was refuses nothing: a type the analysis refuses already
-is planned a change leaving that refusal as it was, and one mending it.</p>
+<code class="docutils literal notranslate"><span class="pre">ddd.models.type_problem</span></code> validates the entry by its <code class="docutils literal notranslate"><span class="pre">type</span></code> and, for a scalar type stating no
+limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
+<code class="docutils literal notranslate"><span class="pre">set_key</span></code> refuses what it refuses, <code class="docutils literal notranslate"><span class="pre">invalid</span></code>, in the models’ words. It is asked of the entry
+as it stands too, and an answer the change leaves as it was refuses nothing: a type the analysis
+refuses already is planned a change leaving that refusal as it was, and one mending it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.project_units</span></code>: a
 component may add a declaration of a variable the project already declares or of a new
 object of one of the six kinds, and its three verbs take a file, a name and a scope to

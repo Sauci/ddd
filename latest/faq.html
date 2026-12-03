@@ -149,10 +149,10 @@ sensor_hub.json: error[file-extension]: 'sensor_hub.json' is a DDD description f
 continues into the interface checks as usual:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check sensor_hub.json -W file-extension=warning
 sensor_hub.json: warning[file-extension]: 'sensor_hub.json' is a DDD description file and has to be named '*.ddd.json'
-sensor_hub.json#component.interface[0]: warning[unused-output]: 'ValueA' is written by component 'SensorHub' but read by nobody
-sensor_hub.json#component.interface[1]: warning[unused-output]: 'ValueB' is written by component 'SensorHub' but read by nobody
-sensor_hub.json#component.interface[2]: warning[unused-output]: 'ValueC' is written by component 'SensorHub' but read by nobody
-sensor_hub.json#component.interface[3]: warning[unused-output]: 'FlagA' is written by component 'SensorHub' but read by nobody
+sensor_hub.json#component.interface[0]: warning[unused-output]: 'ValueA' is written by component 'SensorHub' but declared as input by nobody
+sensor_hub.json#component.interface[1]: warning[unused-output]: 'ValueB' is written by component 'SensorHub' but declared as input by nobody
+sensor_hub.json#component.interface[2]: warning[unused-output]: 'ValueC' is written by component 'SensorHub' but declared as input by nobody
+sensor_hub.json#component.interface[3]: warning[unused-output]: 'FlagA' is written by component 'SensorHub' but declared as input by nobody
 5 warnings
 </pre></div>
 </div>
@@ -183,12 +183,12 @@ a file that is not there. Holding those back is what makes the result meaningful
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check examples/demo/components/controller.ddd.json
 examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
 examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
 2 errors, 6 warnings
 
 $ ddd check examples/demo/components/controller.ddd.json --standalone
@@ -224,6 +224,8 @@ device.ddd.json: error[changed-interface]: 'InletPressure' is not the same objec
 device.ddd.json cannot replace baseline.json
 </pre></div>
 </div>
+<p>The <code class="docutils literal notranslate"><span class="pre">device.ddd.json</span></code> of these transcripts is a project whose producers carry an <code class="docutils literal notranslate"><span class="pre">id</span></code>,
+so no <code class="docutils literal notranslate"><span class="pre">missing-id</span></code> info is shown.</p>
 <p>The other direction happens too: a delivery can be a flawless replacement for the baseline
 and still be internally broken, because the baseline says nothing about the components that
 were added since. Asking both questions in one exit code is what the <code class="docutils literal notranslate"><span class="pre">--baseline</span></code> option of
@@ -315,6 +317,8 @@ controller.ddd.json#component.interface[0].definition: warning[storage-mismatch]
 1 warning
 </pre></div>
 </div>
+<p>The <code class="docutils literal notranslate"><span class="pre">device.ddd.json</span></code> of these transcripts is a project whose producers carry an <code class="docutils literal notranslate"><span class="pre">id</span></code>,
+so no <code class="docutils literal notranslate"><span class="pre">missing-id</span></code> info is shown.</p>
 <div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cm">/* ddd_globals.c */</span>
 <span class="n">DDD_RETAIN</span><span class="w"> </span><span class="kt">int16_t</span><span class="w"> </span><span class="n">InletTemperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">-400</span><span class="p">;</span>
 </pre></div>
@@ -347,6 +351,8 @@ controller.ddd.json#component.interface[0].definition: error[definition-mismatch
 1 error
 </pre></div>
 </div>
+<p>The <code class="docutils literal notranslate"><span class="pre">device.ddd.json</span></code> of these transcripts is a project whose producers carry an <code class="docutils literal notranslate"><span class="pre">id</span></code>,
+so no <code class="docutils literal notranslate"><span class="pre">missing-id</span></code> info is shown.</p>
 <p>The limits that reach the a2l are the producer’s either way - a consumer never widens or
 narrows what the calibration tool is shown:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/begin MEASUREMENT InletTemperature "InletTemperature"
@@ -366,7 +372,7 @@ is therefore required wherever storage is named by <code class="docutils literal
 structure member, on a scalar type - exactly as <code class="docutils literal notranslate"><span class="pre">kind</span></code> and <code class="docutils literal notranslate"><span class="pre">volatile</span></code> are, and the
 identity is an answer to state rather than a default to fall into:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check a.ddd.json
-a.ddd.json#component.interface[0].definition: error[schema]: Value error, a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {'name': 'Speed', 'kind': 'measurement', 'datatype': 'uin...)
+a.ddd.json#component.interface[0].definition: error[schema]: a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {"name": "Speed", "kind": "measurement", "datatype": "uin...)
 1 error
 </pre></div>
 </div>
@@ -420,7 +426,9 @@ declarations, structure members and scalar types alike, with a near miss answere
 declared spelling:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check p.ddd.json
 b.ddd.json#component.interface[0].definition.unit: error[unknown-unit]: 'nm' is not a unit this project declares - did you mean 'Nm'?
-1 error
+a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'TorqueA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'TorqueB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 2 infos
 </pre></div>
 </div>
 <p>The empty unit stays always allowed: a dimensionless value states no unit rather than a
@@ -442,10 +450,12 @@ guarantees - and let the producing declaration place its object with the <code c
 <p>Placement is storage, like <code class="docutils literal notranslate"><span class="pre">init</span></code>: the producer states it, a consumer stating one is
 refused as <code class="docutils literal notranslate"><span class="pre">consumer-storage</span></code>, and a structured variable is placed whole. Naming a section
 no file declares is <code class="docutils literal notranslate"><span class="pre">unknown-section</span></code>, a measurement placed in a <code class="docutils literal notranslate"><span class="pre">read-only</span></code> section is
-<code class="docutils literal notranslate"><span class="pre">section-access</span></code>, and an object needing stricter alignment than its section guarantees is
-<code class="docutils literal notranslate"><span class="pre">section-alignment</span></code>. How the placement is spelled in c - an <code class="docutils literal notranslate"><span class="pre">__attribute__</span></code>, a pragma -
-is the <a class="reference internal" href="templates.html"><span class="doc">templates’</span></a> decision; the example templates write the GCC
-attribute.</p>
+<code class="docutils literal notranslate"><span class="pre">section-access</span></code>, and so is calibration data placed in a <code class="docutils literal notranslate"><span class="pre">read-write</span></code> section beside a
+measurement, which the example templates define <code class="docutils literal notranslate"><span class="pre">const</span></code> and the measurement not, a section
+type conflict for gcc and clang; an object needing stricter alignment than its section
+guarantees is <code class="docutils literal notranslate"><span class="pre">section-alignment</span></code>. How the placement is spelled in c - an
+<code class="docutils literal notranslate"><span class="pre">__attribute__</span></code>, a pragma - is the <a class="reference internal" href="templates.html"><span class="doc">templates’</span></a> decision; the example
+templates write the GCC attribute.</p>
 </section>
 <section id="where-does-my-editor-get-the-project-and-the-severities-from">
 <h2>Where does my editor get the project and the severities from?<a class="headerlink" href="#where-does-my-editor-get-the-project-and-the-severities-from" title="Link to this heading"></a></h2>
@@ -467,20 +477,29 @@ in the generated c code, wherever the templates put it, and its enumerators beco
 identifiers in the single namespace c has for them. Three rules follow from that, and all
 three are checked before any code is generated, so that the finding names the declaration
 instead of a compiler naming a line in a generated file nobody wrote.</p>
-<p>The name may not be one that the c language, or a header DDD includes, has already claimed.
-<code class="docutils literal notranslate"><span class="pre">reserved-identifier</span></code> covers the C11 and C23 keywords, everything <code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code> declares
-or brings in with it - <code class="docutils literal notranslate"><span class="pre">&lt;stddef.h&gt;</span></code>’s <code class="docutils literal notranslate"><span class="pre">size_t</span></code> and <code class="docutils literal notranslate"><span class="pre">offsetof</span></code> among them -
-and the identifiers C11 7.1.3 reserves for the implementation - which is why any name
-containing a double underscore, or starting with an underscore and a capital letter, is
-refused. Beyond that, two enums may not contribute the same enumerator, and no variable may
-be named like an enumerator; both are reported as <code class="docutils literal notranslate"><span class="pre">name-collision</span></code>:</p>
+<p>The name may not be one that the c language, or a header DDD includes, has already claimed, nor
+one DDD keeps for itself. <code class="docutils literal notranslate"><span class="pre">reserved-identifier</span></code> covers the C11 and C23 keywords, everything
+<code class="docutils literal notranslate"><span class="pre">&lt;stdint.h&gt;</span></code> declares or brings in with it - <code class="docutils literal notranslate"><span class="pre">&lt;stddef.h&gt;</span></code>’s <code class="docutils literal notranslate"><span class="pre">size_t</span></code> and <code class="docutils literal notranslate"><span class="pre">offsetof</span></code>
+among them - and the identifiers C11 7.1.3 reserves at file scope, where an enum and its
+enumerators are written: a name starting with an underscore, as <code class="docutils literal notranslate"><span class="pre">_idle</span></code> or <code class="docutils literal notranslate"><span class="pre">__state_t</span></code>
+does, and a name the C library declares with external linkage, such as <code class="docutils literal notranslate"><span class="pre">time</span></code> or <code class="docutils literal notranslate"><span class="pre">log</span></code>,
+which a source including the library’s header beside the generated one meets declared twice. A
+name holding a double underscore further in is refused as well, as DDD’s own rule rather than
+c’s, which reserves only a name that starts with two: the names DDD generates beside a
+project’s, the example templates’ <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;__FACTOR</span></code> among them, rely on it. Beyond that, two
+enums may not contribute the same enumerator, no variable may be named like an enumerator, and
+no enum either, of its own enumerators or another’s, since the <code class="docutils literal notranslate"><span class="pre">typedef</span> <span class="pre">enum</span></code> makes the enum’s
+name an identifier beside them; each is reported as <code class="docutils literal notranslate"><span class="pre">name-collision</span></code>:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check enums.ddd.json
 enums.ddd.json#component.interface[0].definition.conversion: error[reserved-identifier]: enum name '__state_t' is reserved by the c language
 enums.ddd.json#component.interface[1].definition.conversion: error[name-collision]: enumerator 'OFF' is defined by enum 'Mode_t' and by enum '__state_t'; enumerators of different enums share one c namespace
     note: enums.ddd.json#component.interface[0].definition.conversion: first defined here
 enums.ddd.json#component.interface[2].definition.name: error[name-collision]: 'ON' is declared as a variable and is also an enumerator of enum '__state_t'; both become the same c identifier
     note: enums.ddd.json#component.interface[0].definition.conversion: enumerator declared here
-3 errors
+enums.ddd.json#component.interface[0].definition.name: info[missing-id]: 'S' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+enums.ddd.json#component.interface[1].definition.name: info[missing-id]: 'M' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+enums.ddd.json#component.interface[2].definition.name: info[missing-id]: 'ON' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+3 errors, 3 infos
 </pre></div>
 </div>
 <p>The third rule is about a name being reused rather than refused: two components may declare
@@ -491,7 +510,9 @@ out both sides so that it is obvious which of the two moved:</p>
 b.ddd.json#component.interface[0].definition.conversion: error[enum-conflict]: enum 'State_t' is defined with different enumerators
     note: here: OFF=0, ON=1, FAULT=2
     note: a.ddd.json#component.interface[0].definition.conversion: first defined as: OFF=0, ON=1
-1 error
+a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'StateA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'StateB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 2 infos
 </pre></div>
 </div>
 </section>
@@ -700,11 +721,11 @@ they multiply out to - five places in all:</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>the dimensions of one shape</p></td>
+<tr class="row-even"><td><p>the dimensions of one shape, a structure member’s as well</p></td>
 <td><p>64</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dimensions</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>the elements of an array</p></td>
+<tr class="row-odd"><td><p>the elements of an array, a member’s counted over the member alone</p></td>
 <td><p>10 000 000</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dimensions</span></code>, or the <code class="docutils literal notranslate"><span class="pre">size</span></code> of an axis</p></td>
 </tr>
@@ -733,8 +754,9 @@ so the shape is refused for its length before anything multiplies it out. The a2
 narrower still and says so where it matters - <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> in ASAP2 1.6.1 carries three,
 and a shape longer than that is <code class="docutils literal notranslate"><span class="pre">a2l-unrepresentable</span></code>, a warning rather than a refusal.</p>
 <p>Past any of the five, the shape is <code class="docutils literal notranslate"><span class="pre">schema</span></code> where it is written - <code class="docutils literal notranslate"><span class="pre">'Huge'</span> <span class="pre">has</span> <span class="pre">10000001</span>
-<span class="pre">elements;</span> <span class="pre">DDD</span> <span class="pre">carries</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">10000000</span></code> - and the declaration is dropped, so the run is one
-finding rather than an expansion nobody waits for. The limits sit well past any array a
+<span class="pre">elements;</span> <span class="pre">DDD</span> <span class="pre">carries</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">10000000</span></code> - and the declaration is dropped, or, past a cap at a
+structure member, the structure is unusable and every declaration naming it dropped, so the run
+is one finding rather than an expansion nobody waits for. The limits sit well past any array a
 description means to state: a shape larger than one of them is usually a constant that
 resolved to the wrong number, and one that is meant needs splitting into objects a
 calibration tool can carry.</p>

@@ -39,7 +39,8 @@ type - is checked where it is written:
 
    $ ddd check p.ddd.json  # a project whose component states the unit 'newton_meter'
    a.ddd.json#component.interface[0].definition.unit: error[unknown-unit]: 'newton_meter' is not a unit this project declares
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Torque' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 A near miss is answered with the declared spelling - ``'nm' ... did you mean 'Nm'?`` - and a
 spelling that differs only in case is suggested too, ``'RPM' ... did you mean 'rpm'?``; the
@@ -55,5 +56,6 @@ A unit declared a second time, in the same file or another, is refused rather th
 
    $ ddd check p.ddd.json  # a project whose two units files both declare 'Nm'
    two.ddd.json#units[0]: error[duplicate-unit]: unit 'Nm' is already declared
-       note: one.ddd.json#units[0]: first declared here
+       note: one.ddd.json#units[0]: the declaration kept
+       note: this declaration is dropped
    1 error

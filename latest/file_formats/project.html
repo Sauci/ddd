@@ -154,7 +154,8 @@ ok: 23 variables in 4 components are consistent
 <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.a2l</span></code> and the <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> and <code class="docutils literal notranslate"><span class="pre">MODULE</span></code> inside it are called <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span></code> too,
 so this is the name the calibration engineer sees in the measurement tool. It has to be
 usable as an identifier - letters, digits and underscore, not starting with a digit,
-at most 128 characters.</p></td>
+at most 128 characters, and not a name Windows keeps for a device, <code class="docutils literal notranslate"><span class="pre">NUL</span></code>, <code class="docutils literal notranslate"><span class="pre">CON</span></code>
+and <code class="docutils literal notranslate"><span class="pre">AUX</span></code> among them.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">description</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
@@ -175,7 +176,8 @@ path relative to this file or a dotted module name imported from the environment
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">extensions</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">{}</span></code></p></td>
 <td><p>Settings for each named <a class="reference internal" href="../plugins.html"><span class="doc">plugin</span></a>, keyed by plugin name and validated
-against its own model.</p></td>
+against its own model, a number that reads as infinity, a whole number past 64 bits and
+a block nested more than 64 levels deep refused first.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">point_counts</span></code></p></td>
 <td><p>none</p></td>
@@ -207,7 +209,11 @@ where a component genuinely lives outside the project tree.</p>
 <section id="wildcards">
 <h3>Wildcards<a class="headerlink" href="#wildcards" title="Link to this heading"></a></h3>
 <p>Shell style wildcards are expanded: <code class="docutils literal notranslate"><span class="pre">*</span></code> for any part of a name, <code class="docutils literal notranslate"><span class="pre">?</span></code> for a single
-character, <code class="docutils literal notranslate"><span class="pre">[...]</span></code> for a character class, and <code class="docutils literal notranslate"><span class="pre">**</span></code> for any number of directory levels.
+character, <code class="docutils literal notranslate"><span class="pre">[...]</span></code> for a character class, and <code class="docutils literal notranslate"><span class="pre">**</span></code> for any number of directory levels. A
+<code class="docutils literal notranslate"><span class="pre">**</span></code> is a whole path component, and it names directories: <code class="docutils literal notranslate"><span class="pre">**/*.ddd.json</span></code> reaches every depth,
+an entry ending in <code class="docutils literal notranslate"><span class="pre">**</span></code> matches no file (<code class="docutils literal notranslate"><span class="pre">include-empty</span></code>), and one holding it among other
+characters, such as <code class="docutils literal notranslate"><span class="pre">components/**.ddd.json</span></code>, cannot be expanded (<code class="docutils literal notranslate"><span class="pre">include-empty</span></code> too), on every
+Python.
 An entry holding one of <code class="docutils literal notranslate"><span class="pre">*</span></code>, <code class="docutils literal notranslate"><span class="pre">?</span></code> or <code class="docutils literal notranslate"><span class="pre">[</span></code> is a pattern; anything else is a literal path.
 With <code class="docutils literal notranslate"><span class="pre">components/*.ddd.json</span></code>, adding a component to the project is a matter of adding its
 file - nobody has to remember to edit the project as well, and nobody can forget to.</p>
@@ -220,7 +226,9 @@ file - nobody has to remember to edit the project as well, and nobody can forget
 </pre></div>
 </div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check top.ddd.json
-ok: 2 variables in 2 components are consistent
+c/comp1.ddd.json#component.interface[0].definition.name: info[missing-id]: 'A' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+d/two.ddd.json#component.interface[0].definition.name: info[missing-id]: 'B' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+2 infos
 </pre></div>
 </div>
 <p>One file is deliberately left out of a pattern’s matches: the project file that contains the
@@ -293,7 +301,8 @@ two spellings are recognised as the same file and it is loaded once:</p>
 </pre></div>
 </div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check top.ddd.json
-ok: 1 variable in 1 component is consistent
+shared/common.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Shared' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 info
 </pre></div>
 </div>
 <p>Without that rule the component would be loaded twice under the same name and the run would
@@ -302,10 +311,14 @@ about anything wrong with the project. Diamond shaped graphs are therefore not m
 tolerated but expected.</p>
 <p>The check that does fire is the one that matters: two <strong>different</strong> files declaring the same
 component name. That is a real collision, since a component name decides the name of the
-generated header, and the second file would silently overwrite the first:</p>
+generated header, and the second file would silently overwrite the first. Of <code class="docutils literal notranslate"><span class="pre">first.ddd.json</span></code>
+and <code class="docutils literal notranslate"><span class="pre">second.ddd.json</span></code>, each declaring a component <code class="docutils literal notranslate"><span class="pre">Sensing</span></code>, the one whose path sorts first
+by code point is kept, whichever is read first, and the finding names what the other declared,
+here one measurement:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check project.ddd.json
 second.ddd.json#component: error[duplicate-component]: component 'Sensing' is already declared
-    note: first.ddd.json#component: first declared here
+    note: first.ddd.json#component: the declaration kept
+    note: this declaration is dropped, and with it the declaration of 'Speed'
 1 error
 </pre></div>
 </div>
@@ -335,6 +348,9 @@ p63.ddd.json#project.includes[0]: error[include-depth]: 'p64.ddd.json' is includ
 </div>
 <p>That file and everything under it is left out, and the rest of the project is read as usual,
 so a tree that goes too deep in one place is one finding rather than one per file below it.
+A file that several routes reach counts at the shallowest of them, whichever of the entries
+is written first, and what it includes is followed from there: a route that crosses the limit
+onto a file another route reaches within it leaves nothing out, and is no finding.
 <code class="docutils literal notranslate"><span class="pre">include-depth</span></code> cannot be relaxed either: the entry is not followed whatever the finding is
 reported as, so relaxing it would hide the absence rather than allow it.</p>
 </section>
@@ -343,7 +359,7 @@ reported as, so relaxing it would hide the absence rather than allow it.</p>
 <h2>What the project is built out of<a class="headerlink" href="#what-the-project-is-built-out-of" title="Link to this heading"></a></h2>
 <p>The set of files that were actually read is more than the project file, and a build system
 needs all of them to know when the generated artefacts are out of date. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">sources</span></code> prints
-them, one absolute path per line, sorted and without duplicates - the root file, every
+them, one absolute path per line, sorted by code point and without duplicates - the root file, every
 sub-project and every component:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd sources examples/demo/demo.ddd.json
 /home/you/ddd/examples/demo/components/controller.ddd.json

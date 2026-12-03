@@ -175,7 +175,7 @@ that looked perfectly correct in review. Closing the objects turns every one of 
 finding that names the offending key and points at it:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check typo.ddd.json
 typo.ddd.json#component.interface[0].definition: error[schema]: Field required
-typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are not permitted (got: {'name': 'ValueA', 'datatype': 'uint8'})
+typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are not permitted (got: {"name": "ValueA", "datatype": "uint8"})
 2 errors
 </pre></div>
 </div>
@@ -183,7 +183,9 @@ typo.ddd.json#component.interface[0].definiton: error[schema]: Extra inputs are 
 because a line number in a file that is often generated or reformatted means very little,
 whereas <code class="docutils literal notranslate"><span class="pre">component.interface[0].definiton</span></code> is exactly where the key sits whatever the
 formatting. Both halves of the mistake are reported: the key that should not be there, and the
-key that is now missing because of it.</p>
+key that is now missing because of it. A key no such path can spell - one holding a <code class="docutils literal notranslate"><span class="pre">.</span></code> or a
+bracket, which a path reads as two keys or as an index, or no character at all - is named in the
+message instead, and the finding points at the object holding it.</p>
 <p>Those two halves are also why a key like <code class="docutils literal notranslate"><span class="pre">volatile</span></code> is required and has no default. A
 misspelled <code class="docutils literal notranslate"><span class="pre">volatille</span></code> is caught twice over - the key that was written is not one DDD knows,
 and the key that had to be there is missing - but only the second half catches the definition
@@ -202,15 +204,28 @@ half-read file to draw conclusions from. The full list is on the
 <a class="reference internal" href="../consistency_checks.html"><span class="doc">consistency checks</span></a> page.</p>
 </div>
 <p>The json itself is read strictly as well. <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code> and <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code>, which
-python’s json reader would otherwise accept, are refused: none of them is json, and none of
-them survives the trip to an output, since there is no c literal and no a2l number for either.
-NaN is worse than merely unrepresentable, because every comparison against it is false, so a
-NaN limit would pass every range check in silence instead of failing one. A number no double
-has the bits for, such as <code class="docutils literal notranslate"><span class="pre">1e-400</span></code>, is refused where it is written, naming it, for a related
-reason: python would read it as zero before the rule that a non-zero initial value which its
-storage rounds to zero is <code class="docutils literal notranslate"><span class="pre">init-invalid</span></code> could see it. A byte order mark in
-front of the file is accepted, on the other hand, since it is what several Windows editors and
-PowerShell redirection put there and the file is otherwise perfectly good json.</p>
+python’s json reader would otherwise accept, are refused where they are written: none of them
+is json, and none of them survives the trip to an output, since there is no c literal and no
+a2l number for either. NaN is worse than merely unrepresentable, because every comparison
+against it is false, so a NaN limit would pass every range check in silence instead of failing
+one. A number no double has the bits for, such as <code class="docutils literal notranslate"><span class="pre">1e-400</span></code>, is refused where it is written,
+naming it, for a related reason: python would read it as zero before the rule that a non-zero
+initial value which its storage rounds to zero is <code class="docutils literal notranslate"><span class="pre">init-invalid</span></code> could see it. An object that
+spells one key twice is refused at that key, since json would keep the last spelling in silence
+where a reader sees the first. A string holding one half of a surrogate pair without the other,
+an escape such as <code class="docutils literal notranslate"><span class="pre">\ud83d</span></code> alone, is refused where it is written as well, and a key holding
+one is named at the object holding it: python’s reader keeps the half, and no utf-8 text holds
+it, so no file, report or answer DDD writes could carry it. A whole number of more digits than
+python converts, 4300 by default, is <code class="docutils literal notranslate"><span class="pre">schema</span></code> where it is written, since no datatype holds it,
+and nothing else of its file is read. Where the text after one of these is itself not json, or
+nests too deeply to read, there is no place to point at, and the refusal is said of the file;
+for such a whole number it is the text that is refused then, where it stops being json, or for
+its nesting. A UTF-8 byte order mark in front of the file is accepted, on the other hand,
+since it is what several Windows editors put there and the file is otherwise perfectly good
+json. What Windows PowerShell 5.1’s <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> puts there is another mark, UTF-16’s, and the file is
+no utf-8 at all: it is refused, naming the file, and a command that writes a file, such
+as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">dump</span></code>, writes it with <code class="docutils literal notranslate"><span class="pre">-o</span></code> instead. A second mark after it is no json, and
+is refused at the start of the file.</p>
 </section>
 <section id="the-schema-is-published">
 <h2>The schema is published<a class="headerlink" href="#the-schema-is-published" title="Link to this heading"></a></h2>
@@ -256,12 +271,27 @@ the parallel array VS Code reads to document each entry of the completion dropdo
 <code class="docutils literal notranslate"><span class="pre">&quot;$schema&quot;:</span> <span class="pre">&quot;https://json-schema.org/draft/2020-12/schema&quot;</span></code>, so no validator has to guess
 which version of json schema it is reading.</p></li>
 </ul>
-<p>Some rules cannot be expressed as a constraint and are written into the description of the key
-they hang off instead: that a <code class="docutils literal notranslate"><span class="pre">bits</span></code> member needs a width and refuses <code class="docutils literal notranslate"><span class="pre">dimensions</span></code>, that a
-bitfield has to fit the datatype carrying it, that <code class="docutils literal notranslate"><span class="pre">min</span></code> cannot exceed <code class="docutils literal notranslate"><span class="pre">max</span></code>. An editor
-therefore accepts a few files DDD will still reject. That is the deliberate trade: the schema
-is there to help a file get written, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> remains what decides whether it is
-right.</p>
+<p>The schema and the loader are not the same check, and each is stricter than the other
+somewhere. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> is what decides whether a file is right; the schema is there to help
+a file get written, and does not promise the loader’s verdict either way.</p>
+<ul class="simple">
+<li><p>Some rules cannot be expressed as a constraint, and are written into the description of the
+key they hang off instead: that a <code class="docutils literal notranslate"><span class="pre">bits</span></code> member needs a width and refuses <code class="docutils literal notranslate"><span class="pre">dimensions</span></code>,
+that a bitfield has to fit the datatype carrying it, that <code class="docutils literal notranslate"><span class="pre">min</span></code> cannot exceed <code class="docutils literal notranslate"><span class="pre">max</span></code>.</p></li>
+<li><p>Some a constraint could state and the schema does not: that exactly one of <code class="docutils literal notranslate"><span class="pre">datatype</span></code> and
+<code class="docutils literal notranslate"><span class="pre">typename</span></code> is stated, that a <code class="docutils literal notranslate"><span class="pre">factor</span></code> is not zero. An editor therefore accepts a few
+files DDD will still reject, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> says why.</p></li>
+<li><p>The keys of an <code class="docutils literal notranslate"><span class="pre">extensions</span></code> block are held to the spelling of a plugin name by the schema
+as by the loader, as <code class="docutils literal notranslate"><span class="pre">propertyNames</span></code>: a block called <code class="docutils literal notranslate"><span class="pre">Bad-Name</span></code> is underlined as it is
+typed.</p></li>
+<li><p>The other way round, the loader reads what the schema refuses, for the keys below. The
+schema is the stricter there, so an editor underlines a file that checks clean: a boolean
+<code class="docutils literal notranslate"><span class="pre">volatile</span></code> or <code class="docutils literal notranslate"><span class="pre">a2l</span></code> <code class="docutils literal notranslate"><span class="pre">export</span></code> written as <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;no&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;true&quot;</span></code>; a number
+written as a string or as <code class="docutils literal notranslate"><span class="pre">true</span></code>, in <code class="docutils literal notranslate"><span class="pre">factor</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">limits</span></code> <code class="docutils literal notranslate"><span class="pre">min</span></code> and
+<code class="docutils literal notranslate"><span class="pre">max</span></code>, or in <code class="docutils literal notranslate"><span class="pre">bits</span></code>, where <code class="docutils literal notranslate"><span class="pre">true</span></code> is a field of one bit. This is known and deferred, as
+it has been: the loader keeps reading them, and a file that spells them so is better
+rewritten with the type the schema names.</p></li>
+</ul>
 <div class="toctree-wrapper compound">
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="project.html">Project description</a><ul>

@@ -239,6 +239,16 @@ the old name are in the templates next to it. The component headers are the one 
 does not spell out, since <code class="docutils literal notranslate"><span class="pre">{component}</span></code> is filled in from the description files - renaming
 that template to <code class="docutils literal notranslate"><span class="pre">{component}_if.h.jinja2</span></code> yields <code class="docutils literal notranslate"><span class="pre">Controller_if.h</span></code> and the rest without
 listing a single component anywhere.</p>
+<p>A component’s name decides its file, so it cannot be one the include path already holds. The
+directory of the generated headers comes ahead of the system’s, and a case insensitive file
+system - Windows’s, and macOS’s by default - takes <code class="docutils literal notranslate"><span class="pre">Signal.h</span></code> for <code class="docutils literal notranslate"><span class="pre">&lt;signal.h&gt;</span></code>: so
+<code class="docutils literal notranslate"><span class="pre">name-collision</span></code> refuses a component whose <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.h</span></code> is a header of the C library or
+the bare name of the header an external type is included from (no directory, a leading
+<code class="docutils literal notranslate"><span class="pre">./</span></code> ignored), without regard to case, and a component or a project named after a Windows
+device (<code class="docutils literal notranslate"><span class="pre">NUL</span></code>, <code class="docutils literal notranslate"><span class="pre">CON</span></code>, <code class="docutils literal notranslate"><span class="pre">AUX</span></code>, <code class="docutils literal notranslate"><span class="pre">COM1</span></code>, <code class="docutils literal notranslate"><span class="pre">LPT1</span></code> and the rest). It asks of
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.h</span></code>, the name the example templates give, and a project whose templates spell the
+header otherwise can relax it with <code class="docutils literal notranslate"><span class="pre">-W</span></code>, which relaxes every other pair of
+<code class="docutils literal notranslate"><span class="pre">name-collision</span></code> as well.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> accepts a single component description as well as a project. In that
@@ -1246,6 +1256,11 @@ target and recalibrating them moves both curves at the same time, which is what 
 break point set is supposed to mean. For a map the <code class="docutils literal notranslate"><span class="pre">AXIS_DESCR</span></code> records appear in x, y
 order, which pairs with the c declaration <code class="docutils literal notranslate"><span class="pre">const</span> <span class="pre">int8_t</span> <span class="pre">MapA[4][6]</span></code> - six columns along the
 x axis, four rows along the y axis, deposited <code class="docutils literal notranslate"><span class="pre">ROW_DIR</span></code>.</p>
+<p>An axis and the measurement named by its <code class="docutils literal notranslate"><span class="pre">input</span></code> are one quantity, and the a2l writes the
+conversion of each: ASAP2 1.6.1 expects them to lead to the same result. Two units that differ,
+an axis in <code class="docutils literal notranslate"><span class="pre">Hz</span></code> over a measurement in <code class="docutils literal notranslate"><span class="pre">rpm</span></code>, are reported as <code class="docutils literal notranslate"><span class="pre">input-mismatch</span></code>, a warning
+that names both conversions where they differ besides the units; one unit over two datatypes
+is no finding.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>A referenced object is <strong>always</strong> exported, whatever its description says. An

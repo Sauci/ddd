@@ -50,7 +50,8 @@ type with no single owner has no component to live inside: the point of declarin
      ]
    }
 
-The file is listed in the ``includes`` of a project, next to its components:
+The list may be empty: such a file loads, reported as ``empty-vocabulary``. The file is listed
+in the ``includes`` of a project, next to its components:
 
 .. code-block:: json
 
@@ -101,14 +102,14 @@ All three carry a ``name`` and an optional ``description``, and nothing else is 
 nothing else means the same thing to each. Which of the three an entry is, is stated rather than
 inferred from the keys that happen to be present, for the reason the member shapes below give
 as well: a file that omits a key by mistake should be told which shape it failed to describe
-instead of silently becoming another one. An entry with no ``type`` is therefore refused where
-it sits, rather than tried against each shape in turn and reported against whichever one it
-came closest to:
+instead of silently becoming another one. An entry with no ``type`` is therefore refused at the
+``type`` it lacks, rather than tried against each shape in turn and reported against whichever
+one it came closest to:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0]: error[schema]: Unable to extract tag using discriminator 'type' (got: {'name': 'S_t', 'members': [{'name': 'a', 'member': 'valu...)
+   types.ddd.json#types[0].type: error[schema]: Field required
    1 error
 
 Two keys name the storage
@@ -123,7 +124,7 @@ both, never neither:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   a.ddd.json#component.interface[0].definition: error[schema]: Value error, storage is named exactly once: 'datatype' for a base datatype, 'typename' for a type the project declares (got: {'name': 'Count', 'kind': 'measurement', 'volatile': Fals...)
+   a.ddd.json#component.interface[0].definition: error[schema]: storage is named exactly once: 'datatype' for a base datatype, 'typename' for a type the project declares (got: {"name": "Count", "kind": "measurement", "volatile": fals...)
    1 error
 
 Two keys rather than one union, so that each stays what it says. The published schema keeps
@@ -140,7 +141,7 @@ read like a typo:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].name: error[schema]: Value error, 'UINT16' spells a base datatype; a declared type carries a name of its own, so that reading a declaration tells the two apart (got: 'UINT16')
+   types.ddd.json#types[0].name: error[schema]: 'UINT16' spells a base datatype; a declared type carries a name of its own, so that reading a declaration tells the two apart (got: "UINT16")
    1 error
 
 A ``typename`` that names no type any file of the project declares is answered by the
@@ -150,7 +151,8 @@ A ``typename`` that names no type any file of the project declares is answered b
 
    $ ddd check project.ddd.json
    a.ddd.json#component.interface[0].definition.typename: error[unknown-type]: 'Count' is declared as 'unit16', which is neither a base datatype nor a type any file of this project declares - did you mean 'uint16' or 'uint64' or 'sint16'?
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Count' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 Scalar types
 ------------
@@ -171,7 +173,9 @@ Scalar types
        type of the project.
    * - ``description``
      - ``""``
-     - Free text saying what the type *is*, offered to the c templates.
+     - Free text saying what the type *is*: documentation for the reader of this file. The
+       editor's hover shows it, and no generated file carries it, a scalar type having no
+       typedef.
    * - ``datatype``
      - required
      - The storage, as one of the base datatypes.
@@ -212,8 +216,8 @@ same one:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   sensing.ddd.json#component.interface[0].definition: error[schema]: Value error, 'Temperature_t' is a declared type and already fixes what this value means, so 'limits' may not be stated here as well (got: {'name': 'Inlet', 'kind': 'measurement', 'typename': 'Tem...)
-   types.ddd.json#types[1].members[0]: error[schema]: Value error, 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {'name': 'value', 'member': 'value', 'typename': 'Tempera...)
+   sensing.ddd.json#component.interface[0].definition: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'limits' may not be stated here as well (got: {"name": "Inlet", "kind": "measurement", "typename": "Tem...)
+   types.ddd.json#types[1].members[0]: error[schema]: 'Temperature_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "value", "member": "value", "typename": "Tempera...)
    2 errors
 
 The ``datatype`` of a scalar type is a base datatype and not another declared name, so a scalar
@@ -256,8 +260,8 @@ into a full width member and move every offset after it.
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].members[0]: error[schema]: Value error, a 'bits' member needs a 'bits' (got: {'name': 'ready', 'member': 'bits', 'datatype': 'uint16',...)
-   types.ddd.json#types[0].members[1]: error[schema]: Value error, a 'value' member has no 'bits' (got: {'name': 'history', 'member': 'value', 'datatype': 'uint1...)
+   types.ddd.json#types[0].members[0]: error[schema]: a 'bits' member needs a 'bits' (got: {"name": "ready", "member": "bits", "datatype": "uint16",...)
+   types.ddd.json#types[0].members[1]: error[schema]: a 'value' member has no 'bits' (got: {"name": "history", "member": "value", "datatype": "uint1...)
    2 errors
 
 A member says what its bytes *mean* as well as where they are, because once a structure is
@@ -316,9 +320,9 @@ contradicts:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[0].members[0]: error[schema]: Value error, a bitfield of 17 bits does not fit in 'uint16', which holds 16 (got: {'name': 'wide', 'member': 'bits', 'datatype': 'uint16', ...)
-   types.ddd.json#types[0].members[1]: error[schema]: Value error, a bitfield needs an integer datatype, got 'float32'; only an integer can carry one in c (got: {'name': 'counted', 'member': 'bits', 'datatype': 'float3...)
-   types.ddd.json#types[0].members[2]: error[schema]: Value error, a 'bits' member has no 'dimensions' (got: {'name': 'flags', 'member': 'bits', 'datatype': 'uint8', ...)
+   types.ddd.json#types[0].members[0]: error[schema]: a bitfield of 17 bits does not fit in 'uint16', which holds 16 (got: {"name": "wide", "member": "bits", "datatype": "uint16", ...)
+   types.ddd.json#types[0].members[1]: error[schema]: a bitfield needs an integer datatype, got 'float32'; only an integer can carry one in c (got: {"name": "counted", "member": "bits", "datatype": "float3...)
+   types.ddd.json#types[0].members[2]: error[schema]: a 'bits' member has no 'dimensions' (got: {"name": "flags", "member": "bits", "datatype": "uint8", ...)
    3 errors
 
 The limits of a bitfield are derived from its **width** and not from the datatype carrying it.
@@ -376,8 +380,10 @@ it in the description would drift.
 ``header`` is spelled exactly the way the generated inclusion writes it: ``my_driver.h`` for
 the quoted form, ``<os_types.h>`` for the angle form, a subdirectory path such as
 ``drivers/status.h`` in either. The ``name`` follows the rules of every declared type - it
-cannot spell a base datatype, it shares the project wide namespace, and ``duplicate-type``,
-``reserved-identifier`` and ``name-collision`` reach it unchanged.
+cannot spell a base datatype, it shares the project wide namespace, and ``duplicate-type`` and
+``name-collision`` reach it unchanged - but one: ``reserved-identifier`` refuses it only as a c
+keyword. The header declares the name, and DDD declares nothing of it, so an entry may name
+``size_t`` from ``<stddef.h>``, or a vendor's type whose name begins with two underscores.
 
 Only a structure **member** may name an external type, and such a member is opaque storage: it
 reaches the generated structure verbatim, may carry ``dimensions``, and states nothing about
@@ -388,7 +394,7 @@ refused too, because no a2l record exists for it to shape:
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   types.ddd.json#types[1].members[0]: error[schema]: Value error, 'DriverStatus_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {'name': 'status', 'member': 'value', 'typename': 'Driver...)
+   types.ddd.json#types[1].members[0]: error[schema]: 'DriverStatus_t' is a declared type and already fixes what this value means, so 'unit' may not be stated here as well (got: {"name": "status", "member": "value", "typename": "Driver...)
    1 error
 
 .. code-block:: text
@@ -406,7 +412,8 @@ declaration the checks could say nothing about:
    $ ddd check project.ddd.json
    sensing.ddd.json#component.interface[0].definition: error[type-kind]: 'DriverWord' is declared as 'DriverStatus_t', but that is an external type, whose layout and meaning DDD does not know; only a structure member may name one
        note: types.ddd.json#types[0]: declared here
-   1 error
+   sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'DriverWord' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 1 info
 
 DDD generates no typedef for an external type; what it generates is the include. The headers
 of the external types in use reach ``ddd_types.h`` after the standard includes, deduplicated
@@ -576,8 +583,9 @@ well. All six are errors.
      - what it means
    * - ``duplicate-type``
      - two files declare a type of the same name. Which of two layouts, or of two units, the
-       generated c would get is not something an include order should decide, so the second is
-       refused rather than allowed to win.
+       generated c would get is not something an include order should decide, so the
+       declaration whose file's path sorts later by code point is refused rather than allowed
+       to win, whichever is read first.
    * - ``unknown-type``
      - a ``typename`` names no type any file of the project declares,
        whether it is written on a member or on a declaration. It is refused rather than skipped:
@@ -594,13 +602,22 @@ well. All six are errors.
        has no size at all, and the finding names the chain because that says which member to
        remove.
    * - ``reserved-identifier``
-     - a type name is a c keyword, or is declared by one of the headers the generated code
-       includes. A structure becomes a typedef in ``ddd_types.h``, so the rule that already
-       applied to variable, component and enum names applies here unchanged.
+     - a type name is a c keyword, is declared by one of the headers the generated code
+       includes, starts with two underscores or with one underscore and a capital letter, or
+       holds a double underscore, which DDD keeps for the names it generates. A structure
+       becomes a typedef in ``ddd_types.h``, at file scope, so the rule that already applied to
+       variable and enum names applies to it unchanged: a name starting with an underscore, or
+       a name of the C library such as ``time``, is refused too. A scalar type is no typedef,
+       so it is held to the rest alone. An external type's name is refused only as a keyword,
+       its header declaring it.
    * - ``name-collision``
-     - a type name and a variable name are the same. C keeps a typedef name at file scope in the
-       same namespace as the variables, so ``uint16_t Sample_t;`` beside
-       ``typedef struct { ... } Sample_t;`` is a redeclaration rather than two things.
+     - a type name and a variable name are the same. The shipped types header makes a
+       structure's name a typedef name, and an external type's header declares its own, which
+       C keeps at file scope in the same namespace as the variables, so ``uint16_t Sample_t;``
+       beside ``typedef struct { ... } Sample_t;`` is a redeclaration rather than two things.
+       No generated file holds a scalar type's name, and a variable of its name is refused by
+       a rule of DDD's own, which keeps a project's types in one namespace with its variables
+       and its constants.
 
 .. code-block:: text
 
@@ -621,7 +638,7 @@ is one and a member naming a scalar or an external type adds none - and a deeper
 
 .. code-block:: text
 
-   $ ddd check project.ddd.json   # a chain of sixty five structures, each nesting the next
+   $ ddd check project.ddd.json   # a chain of sixty five structures, each nesting the one before it: T65_t holds T64_t
    types.ddd.json#types[64]: error[schema]: structure 'T65_t' nests 65 levels deep; DDD reads at most 64
    1 error
 
@@ -630,10 +647,18 @@ rather than one per level, and a declaration naming any of them is dropped exact
 naming a recursive structure is.
 
 A structure carries at most 100 000 leaves, and a variable that is an array of structures the
-same in total - its elements times the leaves of one - because the dictionary, the a2l and the
-generated code carry every leaf; a wider structure is ``schema`` at the innermost type already
+same in total - its elements times the leaves of one - because the dictionary and the a2l carry
+an entry for every leaf; a wider structure is ``schema`` at the innermost type already
 over the limit, a wider array is ``schema`` at the ``dimensions`` of the declaration, and both
 are dropped the way a chain too deep is.
+
+A member's own shape is held to the caps of a declaration's - at most 64 dimensions and
+10 000 000 elements - counted over the member alone and not over the variables of its
+structure. A longer or a larger one is ``schema`` at the member's ``dimensions``, whether or
+not anything declares a variable of the structure, and the structure is unusable, a
+declaration naming it dropped as for a chain too deep. A structure that has no leaf, its
+members opaque all the way down, adds nothing at any of its elements, and is not spread out,
+whether a member nests it or a declaration names it.
 
 ``type-kind`` is reported against the declaration and not against the type, because the type is
 usually perfectly good and the use made of it is not; the note points at the declaration of the
@@ -646,7 +671,9 @@ type so that both ends are on screen:
        note: types.ddd.json#types[0]: declared here
    sensing.ddd.json#component.interface[1].definition: error[type-kind]: 'Preset' is declared as the structure 'Sample_t', but the initial value of a structure is written by the code that starts it
        note: types.ddd.json#types[0]: declared here
-   2 errors
+   sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'History' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   sensing.ddd.json#component.interface[1].definition.name: info[missing-id]: 'Preset' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 2 infos
 
 ``duplicate-type`` and ``name-collision`` both name the other place, since the fix is to rename
 one of the two and the author needs to see both before choosing which:
@@ -655,13 +682,15 @@ one of the two and the author needs to see both before choosing which:
 
    $ ddd check project.ddd.json
    types.ddd.json#types[0]: error[duplicate-type]: type 'Temperature_t' is already declared
-       note: shared.ddd.json#types[0]: first declared here
+       note: shared.ddd.json#types[0]: the declaration kept
+       note: this declaration is dropped
    1 error
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
-   sensing.ddd.json#component.interface[0].definition.name: error[name-collision]: 'Sample_t' is declared as a variable and is also the name of a type; the types header makes that a typedef name, which c keeps in the same namespace as the variable
+   sensing.ddd.json#component.interface[0].definition.name: error[name-collision]: 'Sample_t' is declared as a variable and is also the name of a structure; the shipped types header makes that a typedef name, which c keeps in the same namespace as the variable
        note: types.ddd.json#types[0]: type declared here
    types.ddd.json#types[1].name: error[reserved-identifier]: type name 'uint8_t' is reserved by the c language
-   2 errors
+   sensing.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Sample_t' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 errors, 1 info

@@ -114,6 +114,17 @@ does not spell out, since ``{component}`` is filled in from the description file
 that template to ``{component}_if.h.jinja2`` yields ``Controller_if.h`` and the rest without
 listing a single component anywhere.
 
+A component's name decides its file, so it cannot be one the include path already holds. The
+directory of the generated headers comes ahead of the system's, and a case insensitive file
+system - Windows's, and macOS's by default - takes ``Signal.h`` for ``<signal.h>``: so
+``name-collision`` refuses a component whose ``<name>.h`` is a header of the C library or
+the bare name of the header an external type is included from (no directory, a leading
+``./`` ignored), without regard to case, and a component or a project named after a Windows
+device (``NUL``, ``CON``, ``AUX``, ``COM1``, ``LPT1`` and the rest). It asks of
+``<name>.h``, the name the example templates give, and a project whose templates spell the
+header otherwise can relax it with ``-W``, which relaxes every other pair of
+``name-collision`` as well.
+
 .. note::
    ``ddd generate`` accepts a single component description as well as a project. In that
    case the component name is used where a project name would be, so a component called
@@ -1197,6 +1208,12 @@ target and recalibrating them moves both curves at the same time, which is what 
 break point set is supposed to mean. For a map the ``AXIS_DESCR`` records appear in x, y
 order, which pairs with the c declaration ``const int8_t MapA[4][6]`` - six columns along the
 x axis, four rows along the y axis, deposited ``ROW_DIR``.
+
+An axis and the measurement named by its ``input`` are one quantity, and the a2l writes the
+conversion of each: ASAP2 1.6.1 expects them to lead to the same result. Two units that differ,
+an axis in ``Hz`` over a measurement in ``rpm``, are reported as ``input-mismatch``, a warning
+that names both conversions where they differ besides the units; one unit over two datatypes
+is no finding.
 
 .. warning::
    A referenced object is **always** exported, whatever its description says. An

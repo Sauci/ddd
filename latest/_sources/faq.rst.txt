@@ -36,10 +36,10 @@ continues into the interface checks as usual:
 
    $ ddd check sensor_hub.json -W file-extension=warning
    sensor_hub.json: warning[file-extension]: 'sensor_hub.json' is a DDD description file and has to be named '*.ddd.json'
-   sensor_hub.json#component.interface[0]: warning[unused-output]: 'ValueA' is written by component 'SensorHub' but read by nobody
-   sensor_hub.json#component.interface[1]: warning[unused-output]: 'ValueB' is written by component 'SensorHub' but read by nobody
-   sensor_hub.json#component.interface[2]: warning[unused-output]: 'ValueC' is written by component 'SensorHub' but read by nobody
-   sensor_hub.json#component.interface[3]: warning[unused-output]: 'FlagA' is written by component 'SensorHub' but read by nobody
+   sensor_hub.json#component.interface[0]: warning[unused-output]: 'ValueA' is written by component 'SensorHub' but declared as input by nobody
+   sensor_hub.json#component.interface[1]: warning[unused-output]: 'ValueB' is written by component 'SensorHub' but declared as input by nobody
+   sensor_hub.json#component.interface[2]: warning[unused-output]: 'ValueC' is written by component 'SensorHub' but declared as input by nobody
+   sensor_hub.json#component.interface[3]: warning[unused-output]: 'FlagA' is written by component 'SensorHub' but declared as input by nobody
    5 warnings
 
 .. note::
@@ -72,12 +72,12 @@ a file that is not there. Holding those back is what makes the result meaningful
    $ ddd check examples/demo/components/controller.ddd.json
    examples/demo/components/controller.ddd.json#component.interface[0]: error[missing-producer]: 'ValueA' is read by component 'Controller' but no component declares it as output
    examples/demo/components/controller.ddd.json#component.interface[1]: error[missing-producer]: 'ValueB' is read by component 'Controller' but no component declares it as output
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but read by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but read by nobody
+   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
+   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
    2 errors, 6 warnings
 
    $ ddd check examples/demo/components/controller.ddd.json --standalone
@@ -115,6 +115,9 @@ calibration tool still using yesterday's a2l:
    device.ddd.json: error[changed-interface]: 'InletPressure' is not the same object any more (conversion: linear(factor=0.2, offset=0) != linear(factor=0.1, offset=0)), read by Controller
    1 error
    device.ddd.json cannot replace baseline.json
+
+The ``device.ddd.json`` of these transcripts is a project whose producers carry an ``id``,
+so no ``missing-id`` info is shown.
 
 The other direction happens too: a delivery can be a flawless replacement for the baseline
 and still be internally broken, because the baseline says nothing about the components that
@@ -222,6 +225,9 @@ reported:
        note: sensor_hub.ddd.json#component.interface[0].definition: reference declaration
    1 warning
 
+The ``device.ddd.json`` of these transcripts is a project whose producers carry an ``id``,
+so no ``missing-id`` info is shown.
+
 .. code-block:: c
 
    /* ddd_globals.c */
@@ -259,6 +265,9 @@ Stating limits that differ from the producer's *is* a disagreement, and it is re
        note: sensor_hub.ddd.json#component.interface[0].definition: reference declaration
    1 error
 
+The ``device.ddd.json`` of these transcripts is a project whose producers carry an ``id``,
+so no ``missing-id`` info is shown.
+
 The limits that reach the a2l are the producer's either way - a consumer never widens or
 narrows what the calibration tool is shown:
 
@@ -283,7 +292,7 @@ identity is an answer to state rather than a default to fall into:
 .. code-block:: text
 
    $ ddd check a.ddd.json
-   a.ddd.json#component.interface[0].definition: error[schema]: Value error, a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {'name': 'Speed', 'kind': 'measurement', 'datatype': 'uin...)
+   a.ddd.json#component.interface[0].definition: error[schema]: a 'datatype' comes with a 'conversion': the identity ({"kind": "identity"}) is an answer to state, not a default to fall into (got: {"name": "Speed", "kind": "measurement", "datatype": "uin...)
    1 error
 
 ``{}`` and ``{ "kind": "identity" }`` both state it. A declaration naming a ``typename``
@@ -346,7 +355,9 @@ declared spelling:
 
    $ ddd check p.ddd.json
    b.ddd.json#component.interface[0].definition.unit: error[unknown-unit]: 'nm' is not a unit this project declares - did you mean 'Nm'?
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'TorqueA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'TorqueB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 The empty unit stays always allowed: a dimensionless value states no unit rather than a
 spelling of one.
@@ -371,10 +382,12 @@ guarantees - and let the producing declaration place its object with the ``secti
 Placement is storage, like ``init``: the producer states it, a consumer stating one is
 refused as ``consumer-storage``, and a structured variable is placed whole. Naming a section
 no file declares is ``unknown-section``, a measurement placed in a ``read-only`` section is
-``section-access``, and an object needing stricter alignment than its section guarantees is
-``section-alignment``. How the placement is spelled in c - an ``__attribute__``, a pragma -
-is the :doc:`templates' <templates>` decision; the example templates write the GCC
-attribute.
+``section-access``, and so is calibration data placed in a ``read-write`` section beside a
+measurement, which the example templates define ``const`` and the measurement not, a section
+type conflict for gcc and clang; an object needing stricter alignment than its section
+guarantees is ``section-alignment``. How the placement is spelled in c - an
+``__attribute__``, a pragma - is the :doc:`templates' <templates>` decision; the example
+templates write the GCC attribute.
 
 Where does my editor get the project and the severities from?
 -------------------------------------------------------------
@@ -399,13 +412,19 @@ identifiers in the single namespace c has for them. Three rules follow from that
 three are checked before any code is generated, so that the finding names the declaration
 instead of a compiler naming a line in a generated file nobody wrote.
 
-The name may not be one that the c language, or a header DDD includes, has already claimed.
-``reserved-identifier`` covers the C11 and C23 keywords, everything ``<stdint.h>`` declares
-or brings in with it - ``<stddef.h>``'s ``size_t`` and ``offsetof`` among them -
-and the identifiers C11 7.1.3 reserves for the implementation - which is why any name
-containing a double underscore, or starting with an underscore and a capital letter, is
-refused. Beyond that, two enums may not contribute the same enumerator, and no variable may
-be named like an enumerator; both are reported as ``name-collision``:
+The name may not be one that the c language, or a header DDD includes, has already claimed, nor
+one DDD keeps for itself. ``reserved-identifier`` covers the C11 and C23 keywords, everything
+``<stdint.h>`` declares or brings in with it - ``<stddef.h>``'s ``size_t`` and ``offsetof``
+among them - and the identifiers C11 7.1.3 reserves at file scope, where an enum and its
+enumerators are written: a name starting with an underscore, as ``_idle`` or ``__state_t``
+does, and a name the C library declares with external linkage, such as ``time`` or ``log``,
+which a source including the library's header beside the generated one meets declared twice. A
+name holding a double underscore further in is refused as well, as DDD's own rule rather than
+c's, which reserves only a name that starts with two: the names DDD generates beside a
+project's, the example templates' ``<name>__FACTOR`` among them, rely on it. Beyond that, two
+enums may not contribute the same enumerator, no variable may be named like an enumerator, and
+no enum either, of its own enumerators or another's, since the ``typedef enum`` makes the enum's
+name an identifier beside them; each is reported as ``name-collision``:
 
 .. code-block:: text
 
@@ -415,7 +434,10 @@ be named like an enumerator; both are reported as ``name-collision``:
        note: enums.ddd.json#component.interface[0].definition.conversion: first defined here
    enums.ddd.json#component.interface[2].definition.name: error[name-collision]: 'ON' is declared as a variable and is also an enumerator of enum '__state_t'; both become the same c identifier
        note: enums.ddd.json#component.interface[0].definition.conversion: enumerator declared here
-   3 errors
+   enums.ddd.json#component.interface[0].definition.name: info[missing-id]: 'S' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   enums.ddd.json#component.interface[1].definition.name: info[missing-id]: 'M' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   enums.ddd.json#component.interface[2].definition.name: info[missing-id]: 'ON' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   3 errors, 3 infos
 
 The third rule is about a name being reused rather than refused: two components may declare
 the same enum, and they then have to declare the *same* enum, because only one type of that
@@ -428,7 +450,9 @@ out both sides so that it is obvious which of the two moved:
    b.ddd.json#component.interface[0].definition.conversion: error[enum-conflict]: enum 'State_t' is defined with different enumerators
        note: here: OFF=0, ON=1, FAULT=2
        note: a.ddd.json#component.interface[0].definition.conversion: first defined as: OFF=0, ON=1
-   1 error
+   a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'StateA' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   b.ddd.json#component.interface[0].definition.name: info[missing-id]: 'StateB' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 error, 2 infos
 
 How do I keep a variable out of the a2l?
 -----------------------------------------
@@ -655,10 +679,10 @@ they multiply out to - five places in all:
    * - what
      - at most
      - reported at
-   * - the dimensions of one shape
+   * - the dimensions of one shape, a structure member's as well
      - 64
      - ``dimensions``
-   * - the elements of an array
+   * - the elements of an array, a member's counted over the member alone
      - 10 000 000
      - ``dimensions``, or the ``size`` of an axis
    * - the elements of a map, over its two axes
@@ -684,8 +708,9 @@ narrower still and says so where it matters - ``MATRIX_DIM`` in ASAP2 1.6.1 carr
 and a shape longer than that is ``a2l-unrepresentable``, a warning rather than a refusal.
 
 Past any of the five, the shape is ``schema`` where it is written - ``'Huge' has 10000001
-elements; DDD carries at most 10000000`` - and the declaration is dropped, so the run is one
-finding rather than an expansion nobody waits for. The limits sit well past any array a
+elements; DDD carries at most 10000000`` - and the declaration is dropped, or, past a cap at a
+structure member, the structure is unusable and every declaration naming it dropped, so the run
+is one finding rather than an expansion nobody waits for. The limits sit well past any array a
 description means to state: a shape larger than one of them is usually a constant that
 resolved to the wrong number, and one that is meant needs splitting into objects a
 calibration tool can carry.

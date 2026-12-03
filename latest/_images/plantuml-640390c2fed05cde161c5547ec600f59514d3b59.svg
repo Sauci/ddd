@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" contentScriptType="application/ecmascript" contentStyleType="text/css" height="667px" preserveAspectRatio="none" style="width:782px;height:667px;" version="1.1" viewBox="0 0 782 667" width="782px" zoomAndPan="magnify"><defs><filter height="300%" id="f15q248dpeh3jd" width="300%" x="-1" y="-1"><feGaussianBlur result="blurOut" stdDeviation="2.0"/><feColorMatrix in="blurOut" result="blurOut2" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .4 0"/><feOffset dx="4.0" dy="4.0" in="blurOut2" result="blurOut3"/><feBlend in="SourceGraphic" in2="blurOut3" mode="normal"/></filter></defs><g><!--MD5=[ee6d731577c23ac144afbc8ce78681d8]
+cluster ddd.models--><polygon fill="#FFFFFF" filter="url(#f15q248dpeh3jd)" points="22,24,120,24,127,46.2969,179,46.2969,179,655,22,655,22,24" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="22" x2="127" y1="46.2969" y2="46.2969"/><text fill="#000000" font-family="sans-serif" font-size="14" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="92" x="26" y="38.9951">ddd.models</text><!--MD5=[1db5c05723c809c91520399ae0b3da49]
+cluster ddd.ir--><polygon fill="#FFFFFF" filter="url(#f15q248dpeh3jd)" points="471,288,523,288,530,310.2969,623,310.2969,623,391,471,391,471,288" style="stroke: #000000; stroke-width: 1.5;"/><line style="stroke: #000000; stroke-width: 1.5;" x1="471" x2="530" y1="310.2969" y2="310.2969"/><text fill="#000000" font-family="sans-serif" font-size="14" font-weight="bold" lengthAdjust="spacingAndGlyphs" textLength="46" x="475" y="302.9951">ddd.ir</text><!--MD5=[3d7280668cc2073565cd2e6d023b7fe4]
+entity project_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="101" x="50" y="586.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="71" x="60" y="609.6951">ProjectFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="60" y="625.992">(*.ddd.json)</text><!--MD5=[676b9666e780c88daa5170bd09725f4a]
+entity component_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="125" x="38" y="498.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="105" x="48" y="521.6951">ComponentFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="48" y="537.992">(*.ddd.json)</text><!--MD5=[39bfb22749faf24a05f17dcbe49fc7e5]
+entity types_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="101" x="50" y="410.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="65" x="60" y="433.6951">TypesFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="60" y="449.992">(*.ddd.json)</text><!--MD5=[beef410f4a0e0cecc1b6336ce995c48b]
+entity units_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="101" x="50" y="322.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="58" x="60" y="345.6951">UnitsFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="60" y="361.992">(*.ddd.json)</text><!--MD5=[c90ad282fb78ff12f175e74217c49559]
+entity sections_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="103" x="49" y="234.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="83" x="59" y="257.6951">SectionsFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="59" y="273.992">(*.ddd.json)</text><!--MD5=[bdef9dedfba54e59f28e781cf9de5421]
+entity constants_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="114" x="43.5" y="146.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="94" x="53.5" y="169.6951">ConstantsFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="53.5" y="185.992">(*.ddd.json)</text><!--MD5=[1d5a394305efdc3ec522339b1ad03fb0]
+entity rasters_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="101" x="50" y="58.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="76" x="60" y="81.6951">RastersFile</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="60" y="97.992">(*.ddd.json)</text><!--MD5=[0bc885aa0206aa06c0b37c8ec6fd8032]
+entity dictionary_model--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="52.5938" style="stroke: #000000; stroke-width: 1.5;" width="120" x="487" y="322.7"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="100" x="497" y="345.6951">DataDictionary</text><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="81" x="497" y="361.992">(ddd dump)</text><!--MD5=[82baf439a90eede0fb64fe0703dd92f7]
+entity loader--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="36.2969" style="stroke: #A80036; stroke-width: 1.5;" width="70" x="223" y="330.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="218" y="335.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="218" y="357.1469"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="50" x="233" y="353.8451">loading</text><!--MD5=[bc98c22ec29a4ee6d970209b2caf4b56]
+entity analysis--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="36.2969" style="stroke: #A80036; stroke-width: 1.5;" width="74" x="353" y="330.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="348" y="335.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="348" y="357.1469"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="54" x="363" y="353.8451">analysis</text><!--MD5=[3c9ae4c59bfc56cb195221cbdea4bc41]
+entity c_backend--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="36.2969" style="stroke: #A80036; stroke-width: 1.5;" width="92" x="673" y="259.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="668" y="264.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="668" y="286.1469"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="72" x="683" y="282.8451">c backend</text><!--MD5=[f6ccf61b7c30d5c2641f514a59891527]
+entity a2l_backend--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="36.2969" style="stroke: #A80036; stroke-width: 1.5;" width="104" x="667" y="330.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="662" y="335.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="662" y="357.1469"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="84" x="677" y="353.8451">a2l backend</text><!--MD5=[0abf05d13f4ce4b8f0d460277a8b762c]
+entity comparison--><rect fill="#FEFECE" filter="url(#f15q248dpeh3jd)" height="36.2969" style="stroke: #A80036; stroke-width: 1.5;" width="81" x="678.5" y="401.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="673.5" y="406.85"/><rect fill="#FEFECE" height="5" style="stroke: #A80036; stroke-width: 1.5;" width="10" x="673.5" y="428.1469"/><text fill="#000000" font-family="sans-serif" font-size="14" lengthAdjust="spacingAndGlyphs" textLength="61" x="688.5" y="424.8451">compare</text><!--MD5=[1ca889b674a8dde04b81a4b6805f4417]
+link project_model to loader--><path d="M151.38,595.52 C164.45,588.92 177.52,580.22 187,569 C236.1,510.92 250.87,418.06 255.23,373.9 " fill="none" id="project_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="255.68,369,250.8727,377.5959,255.2222,373.979,258.8391,378.3285,255.68,369" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[c4fff516a5e561d723e2cac47c533862]
+link component_model to loader--><path d="M163.46,498.96 C171.96,493.78 180.11,487.8 187,481 C218.36,450.03 238.93,402.02 249.21,373.23 " fill="none" id="component_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="250.75,368.82,244.0179,376.0088,249.1091,373.5431,251.5748,378.6343,250.75,368.82" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[d859e6252ced2d214e8dbb075ad10f1e]
+link types_model to loader--><path d="M151.17,412.35 C163.02,406.22 175.54,399.53 187,393 C199,386.16 211.87,378.24 223.27,371.02 " fill="none" id="types_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="227.45,368.36,217.7105,369.8236,223.2335,371.0472,222.0099,376.5701,227.45,368.36" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[82d27ed94cad546d3ac84cf3ab036061]
+link units_model to loader--><path d="M151.13,349 C172.14,349 196.32,349 216.26,349 " fill="none" id="units_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="221.07,349,212.07,345,216.07,349,212.07,353,221.07,349" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[9e196cec135310216432ca52adce22f1]
+link sections_model to loader--><path d="M152.07,286.11 C163.65,292.12 175.83,298.63 187,305 C199,311.84 211.87,319.76 223.27,326.98 " fill="none" id="sections_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="227.45,329.64,222.0099,321.4299,223.2335,326.9528,217.7105,328.1764,227.45,329.64" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[805391aa18b754ca476bb15bf456beba]
+link constants_model to loader--><path d="M157.71,195.67 C168.24,201.58 178.57,208.67 187,217 C218.36,247.97 238.93,295.98 249.21,324.77 " fill="none" id="constants_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="250.75,329.18,251.5748,319.3657,249.1091,324.4569,244.0179,321.9912,250.75,329.18" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[4649554c4497422588b1d1f46c3040a3]
+link rasters_model to loader--><path d="M151.38,102.48 C164.45,109.08 177.52,117.78 187,129 C236.1,187.08 250.87,279.94 255.23,324.1 " fill="none" id="rasters_model-&gt;loader" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="255.68,329,258.8391,319.6715,255.2222,324.021,250.8727,320.4041,255.68,329" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[e99d48e62a81b13f208c758123fbb7c1]
+link loader to analysis--><path d="M293.5,349 C309.71,349 329.2,349 346.33,349 " fill="none" id="loader-&gt;analysis" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="351.01,349,342.01,345,346.01,349,342.01,353,351.01,349" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[ff99f5a212701ebe75cabeeb506823e9]
+link analysis to dictionary_model--><path d="M427.34,349 C443.18,349 462.25,349 480.42,349 " fill="none" id="analysis-&gt;dictionary_model" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="485.03,349,476.03,345,480.03,349,476.03,353,485.03,349" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[6dab89676ba9616b2da02563a99827d3]
+link dictionary_model to c_backend--><path d="M607.46,324.17 C627.15,315.94 648.87,306.87 667.8,298.97 " fill="none" id="dictionary_model-&gt;c_backend" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="672.18,297.13,662.3342,296.8841,667.5617,299.046,665.3998,304.2734,672.18,297.13" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[64b568a4b87fde5b7fea8419eeebbd74]
+link dictionary_model to a2l_backend--><path d="M607.46,349 C624.68,349 643.45,349 660.55,349 " fill="none" id="dictionary_model-&gt;a2l_backend" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="665.26,349,656.26,345,660.26,349,656.26,353,665.26,349" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[30a07eeb88cc40089f236a771cac6921]
+link dictionary_model to comparison--><path d="M607.46,373.83 C628.72,382.71 652.34,392.58 672.26,400.9 " fill="none" id="dictionary_model-&gt;comparison" style="stroke: #A80036; stroke-width: 1.0;"/><polygon fill="#A80036" points="676.65,402.73,669.8886,395.5687,672.0367,400.8019,666.8036,402.95,676.65,402.73" style="stroke: #A80036; stroke-width: 1.0;"/><!--MD5=[6894f2dcb0adf328134c08ccc459807f]
+@startuml
+left to right direction
+
+package "ddd.models" {
+    rectangle "ProjectFile\n(*.ddd.json)" as project_model
+    rectangle "ComponentFile\n(*.ddd.json)" as component_model
+    rectangle "TypesFile\n(*.ddd.json)" as types_model
+    rectangle "UnitsFile\n(*.ddd.json)" as units_model
+    rectangle "SectionsFile\n(*.ddd.json)" as sections_model
+    rectangle "ConstantsFile\n(*.ddd.json)" as constants_model
+    rectangle "RastersFile\n(*.ddd.json)" as rasters_model
+}
+
+package "ddd.ir" {
+    rectangle "DataDictionary\n(ddd dump)" as dictionary_model
+}
+
+component "loading" as loader
+component "analysis" as analysis
+component "c backend" as c_backend
+component "a2l backend" as a2l_backend
+component "compare" as comparison
+
+project_model - -> loader
+component_model - -> loader
+types_model - -> loader
+units_model - -> loader
+sections_model - -> loader
+constants_model - -> loader
+rasters_model - -> loader
+loader - -> analysis
+analysis - -> dictionary_model
+dictionary_model - -> c_backend
+dictionary_model - -> a2l_backend
+dictionary_model - -> comparison
+
+@enduml
+
+PlantUML version 1.2020.02(Sun Mar 01 10:22:07 UTC 2020)
+(GPL source distribution)
+Java Runtime: OpenJDK Runtime Environment
+JVM: OpenJDK 64-Bit Server VM
+Java Version: 25.0.5.1+2-LTS
+Operating System: Linux
+Default Encoding: UTF-8
+Language: en
+Country: null
+--></g></svg>

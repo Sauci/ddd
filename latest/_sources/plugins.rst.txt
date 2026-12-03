@@ -63,7 +63,12 @@ Only the producing declaration states one. An ``input`` stating a block is
 keys: a block says what the object *is*, and a component that only reads it has no claim
 over that. A block naming no loaded plugin is ``unknown-extension``; relaxing that check is
 how a project deliberately carries a block no installed plugin interprets, which then reaches
-the dictionary as written.
+the dictionary as written. Whoever reads it, a block holds only what the dictionary carries: a
+number too large for a double, such as ``1e400``, which python's reader takes for infinity,
+and a whole number past 64 bits are each ``schema`` where they are written, and a block nesting
+more than 64 levels of arrays and objects, its own among them, is ``schema`` at the block -
+each before the plugin's model is asked, so that a model's ``float`` is never handed an
+infinity, nor its ``int`` a number no datatype holds.
 
 Writing one
 -----------
@@ -121,21 +126,24 @@ skipped (``--no-plugins``), which checks it registers is not known, and an overr
 plugin's check is accepted unverified.
 
 A ``CheckInfo`` is an identifier, a default severity and a description, then three flags, each
-of which ``ddd checks`` lists beside the check and ``--format json`` carries by name:
+of which ``ddd checks`` lists beside the check and ``--format json`` carries by name. The
+default severity is a ``Severity``: ``"warning"`` is a string, which the ``CheckInfo`` refuses
+with a ``TypeError`` as it is made, so the module making it fails to import and the project
+naming the plugin is ``plugin-invalid``, with the reason.
 
 * ``overridable``, ``True`` unless stated, says whether a ``-W`` can change the severity the
   check is reported with. A check declared with ``overridable=False`` is reported at its
-  default severity whatever a ``-W`` says of it - one naming it is accepted, and changes
-  nothing - and ``--strict`` still reports a fixed warning as an error. ``ddd checks`` marks it
-  ``(fixed)``.
+  default severity, and a ``-W`` naming it is a usage error once the project is read, the one
+  a ``-W`` naming a fixed built-in check is; ``--strict`` still reports a fixed warning as an
+  error. ``ddd checks`` marks it ``(fixed)``.
 * ``needs_every_component``, ``False`` unless stated, marks a check that reaches the wrong
   answer when it is not shown every component of a project: one that concludes from the absence
   of a declaration, such as an object no component produces or a name no component declares.
   ``ddd check --standalone``, which a build's per-component target runs, holds such a check
   back as it holds back the built-in ones that need the whole project, and so do ``ddd list``
   and ``ddd dump`` given ``--standalone`` and the language server for a file belonging to no
-  project. A ``-W`` naming it on the same run asks for it back, and one declared
-  ``overridable=False`` is held back all the same. ``ddd checks`` marks it ``(project)``.
+  project. A ``-W`` naming it on the same run asks for it back, unless it is declared
+  ``overridable=False``, which a ``-W`` cannot name. ``ddd checks`` marks it ``(project)``.
 * ``comparison``, ``False`` unless stated, marks a check that grades a difference between two
   deliveries, which a plugin's ``compare`` hook files, rather than one project. ``ddd checks``
   lists it apart as ``(comparison)``, and the Compare tab of ``ddd gui`` grades its findings as

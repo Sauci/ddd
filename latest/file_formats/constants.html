@@ -140,7 +140,7 @@ evaluation order into a description format, and a constant cannot name another c
 what cannot be written cannot cycle. <code class="docutils literal notranslate"><span class="pre">description</span></code> is where the meaning of a number is
 written down once, instead of being implied by every object that happens to use it. The file is listed in the <code class="docutils literal notranslate"><span class="pre">includes</span></code> of a
 project like any other description, and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">constants</span></code> prints its published
-contract.</p>
+contract. A file that declares no constant loads, reported as <code class="docutils literal notranslate"><span class="pre">empty-vocabulary</span></code>.</p>
 <p>A declared constant has a second possible home, with entries of exactly this form: the
 <code class="docutils literal notranslate"><span class="pre">constants</span></code> list a <a class="reference internal" href="component.html"><span class="doc">component</span></a> may carry for the constants it publishes.
 Either home puts the name in the same project wide namespace - any shape of any component
@@ -178,7 +178,8 @@ declares is refused whether or not any constants file exists, with the nearest d
 suggested, and the finding lands on the dimension entry that names it:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check p.ddd.json  # a project whose component misspells PRESSURE_CELLS
 a.ddd.json#component.interface[0].definition.dimensions[0]: error[unknown-constant]: 'CellPressure' is dimensioned by 'PRESURE_CELLS', which is not a constant any file of this project declares - did you mean 'PRESSURE_CELLS'?
-1 error
+a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'CellPressure' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 1 info
 </pre></div>
 </div>
 <p>A constant a shape names has to be a whole number of at least 1 - the rule a dimension
@@ -188,7 +189,8 @@ emitted, and naming it as a dimension is reported where the name is written, wit
 declaration dropped as it is for an unknown constant:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check p.ddd.json  # a project whose component is dimensioned by SPARE_CELLS, which is 0
 a.ddd.json#component.interface[0].definition.dimensions[0]: error[dimension-value]: 'CellPressure' is dimensioned by 'SPARE_CELLS', whose value is 0; a dimension is a whole number of at least 1
-1 error
+a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'CellPressure' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 1 info
 </pre></div>
 </div>
 <p>A constant declared a second time, in the same file or another, is refused rather than merged - a
@@ -196,7 +198,8 @@ size that depends on which file loads first is exactly what the vocabulary exist
 prevent:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check p.ddd.json  # a project whose two constants files both declare PRESSURE_CELLS
 two.ddd.json#constants[0]: error[duplicate-constant]: constant 'PRESSURE_CELLS' is already declared
-    note: one.ddd.json#constants[0]: first declared here
+    note: one.ddd.json#constants[0]: the declaration kept
+    note: this declaration is dropped
 1 error
 </pre></div>
 </div>

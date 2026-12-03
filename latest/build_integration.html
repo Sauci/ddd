@@ -466,7 +466,10 @@ keeps the shape of format 1: a record without the key is read as collected, so a
 with a record of an older module beside it stays refused until the build is configured again. The
 key is the one change to the record, and falls on <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> builds alone: a DDD from 0.11.0 on
 declines a record of format 2 as written by a newer DDD and says so, and an older one skips it in
-silence, as it skips any record it cannot validate.</p>
+silence, as it skips any record it cannot validate.
+The <code class="docutils literal notranslate"><span class="pre">format</span></code> of a record is a whole number of at least 1: a record stating <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">-1</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;1&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">true</span></code> there is declined, skipped as any record this version cannot validate is, and
+not read as a record of format 1. The CMake module writes none of them.</p>
 <p>The project description is named rather than read, because in the collected mode it does not
 exist yet at that point - <code class="docutils literal notranslate"><span class="pre">file(GENERATE)</span></code> produces it at the end of the configure run, after
 this file is written. A severity that names no known check is refused here, which is a

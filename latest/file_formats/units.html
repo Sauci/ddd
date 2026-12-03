@@ -139,7 +139,8 @@ ok: 4 variables in 1 component are consistent
 type - is checked where it is written:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check p.ddd.json  # a project whose component states the unit 'newton_meter'
 a.ddd.json#component.interface[0].definition.unit: error[unknown-unit]: 'newton_meter' is not a unit this project declares
-1 error
+a.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Torque' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+1 error, 1 info
 </pre></div>
 </div>
 <p>A near miss is answered with the declared spelling - <code class="docutils literal notranslate"><span class="pre">'nm'</span> <span class="pre">...</span> <span class="pre">did</span> <span class="pre">you</span> <span class="pre">mean</span> <span class="pre">'Nm'?</span></code> - and a
@@ -152,7 +153,8 @@ grown project can start with <code class="docutils literal notranslate"><span cl
 <p>A unit declared a second time, in the same file or another, is refused rather than merged:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd check p.ddd.json  # a project whose two units files both declare 'Nm'
 two.ddd.json#units[0]: error[duplicate-unit]: unit 'Nm' is already declared
-    note: one.ddd.json#units[0]: first declared here
+    note: one.ddd.json#units[0]: the declaration kept
+    note: this declaration is dropped
 1 error
 </pre></div>
 </div>

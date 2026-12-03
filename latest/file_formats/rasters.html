@@ -142,7 +142,8 @@ It is optional: an event with no period is not cyclic, which is what a crank syn
 an on-change raster is, and that is a description rather than an omission. <code class="docutils literal notranslate"><span class="pre">description</span></code> is
 free text.</p>
 <p>The file is project wide, listed in the <code class="docutils literal notranslate"><span class="pre">includes</span></code> of a project like any other description;
-<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">rasters</span></code> prints its published contract. It has no place inside a component, for
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span> <span class="pre">rasters</span></code> prints its published contract. A file that declares no raster loads,
+reported as <code class="docutils literal notranslate"><span class="pre">empty-vocabulary</span></code>. It has no place inside a component, for
 the reason the <a class="reference internal" href="units.html"><span class="doc">unit vocabulary</span></a> and the <a class="reference internal" href="sections.html"><span class="doc">memory sections</span></a> have
 none: an event channel number is a property of the target’s XCP configuration, and a
 component declaring one would be asserting a number it does not decide.</p>

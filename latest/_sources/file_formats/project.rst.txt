@@ -46,7 +46,8 @@ The keys
        ``<name>.a2l`` and the ``PROJECT`` and ``MODULE`` inside it are called ``<name>`` too,
        so this is the name the calibration engineer sees in the measurement tool. It has to be
        usable as an identifier - letters, digits and underscore, not starting with a digit,
-       at most 128 characters.
+       at most 128 characters, and not a name Windows keeps for a device, ``NUL``, ``CON``
+       and ``AUX`` among them.
    * - ``description``
      - ``""``
      - Free text. It becomes the long identifier of the a2l ``PROJECT``, its ``HEADER`` and
@@ -63,7 +64,8 @@ The keys
    * - ``extensions``
      - ``{}``
      - Settings for each named :doc:`plugin <../plugins>`, keyed by plugin name and validated
-       against its own model.
+       against its own model, a number that reads as infinity, a whole number past 64 bits and
+       a block nested more than 64 levels deep refused first.
    * - ``point_counts``
      - none
      - Where the project's curves, maps and axes store their point counts by default:
@@ -97,7 +99,11 @@ Wildcards
 ~~~~~~~~~
 
 Shell style wildcards are expanded: ``*`` for any part of a name, ``?`` for a single
-character, ``[...]`` for a character class, and ``**`` for any number of directory levels.
+character, ``[...]`` for a character class, and ``**`` for any number of directory levels. A
+``**`` is a whole path component, and it names directories: ``**/*.ddd.json`` reaches every depth,
+an entry ending in ``**`` matches no file (``include-empty``), and one holding it among other
+characters, such as ``components/**.ddd.json``, cannot be expanded (``include-empty`` too), on every
+Python.
 An entry holding one of ``*``, ``?`` or ``[`` is a pattern; anything else is a literal path.
 With ``components/*.ddd.json``, adding a component to the project is a matter of adding its
 file - nobody has to remember to edit the project as well, and nobody can forget to.
@@ -114,7 +120,9 @@ file - nobody has to remember to edit the project as well, and nobody can forget
 .. code-block:: text
 
    $ ddd check top.ddd.json
-   ok: 2 variables in 2 components are consistent
+   c/comp1.ddd.json#component.interface[0].definition.name: info[missing-id]: 'A' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   d/two.ddd.json#component.interface[0].definition.name: info[missing-id]: 'B' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   2 infos
 
 One file is deliberately left out of a pattern's matches: the project file that contains the
 pattern. It sits exactly where a
@@ -200,7 +208,8 @@ two spellings are recognised as the same file and it is loaded once:
 .. code-block:: text
 
    $ ddd check top.ddd.json
-   ok: 1 variable in 1 component is consistent
+   shared/common.ddd.json#component.interface[0].definition.name: info[missing-id]: 'Shared' has no 'id', so a later delivery that renames it reports a removal and an unrelated addition; 'ddd id --assign' writes one
+   1 info
 
 Without that rule the component would be loaded twice under the same name and the run would
 fail with ``duplicate-component`` - a finding about the shape of the include graph rather than
@@ -209,13 +218,17 @@ tolerated but expected.
 
 The check that does fire is the one that matters: two **different** files declaring the same
 component name. That is a real collision, since a component name decides the name of the
-generated header, and the second file would silently overwrite the first:
+generated header, and the second file would silently overwrite the first. Of ``first.ddd.json``
+and ``second.ddd.json``, each declaring a component ``Sensing``, the one whose path sorts first
+by code point is kept, whichever is read first, and the finding names what the other declared,
+here one measurement:
 
 .. code-block:: text
 
    $ ddd check project.ddd.json
    second.ddd.json#component: error[duplicate-component]: component 'Sensing' is already declared
-       note: first.ddd.json#component: first declared here
+       note: first.ddd.json#component: the declaration kept
+       note: this declaration is dropped, and with it the declaration of 'Speed'
    1 error
 
 Cycles are reported, not followed
@@ -249,6 +262,9 @@ a file of any kind as a level, and an entry that crosses the limit is ``include-
 
 That file and everything under it is left out, and the rest of the project is read as usual,
 so a tree that goes too deep in one place is one finding rather than one per file below it.
+A file that several routes reach counts at the shallowest of them, whichever of the entries
+is written first, and what it includes is followed from there: a route that crosses the limit
+onto a file another route reaches within it leaves nothing out, and is no finding.
 ``include-depth`` cannot be relaxed either: the entry is not followed whatever the finding is
 reported as, so relaxing it would hide the absence rather than allow it.
 
@@ -257,7 +273,7 @@ What the project is built out of
 
 The set of files that were actually read is more than the project file, and a build system
 needs all of them to know when the generated artefacts are out of date. ``ddd sources`` prints
-them, one absolute path per line, sorted and without duplicates - the root file, every
+them, one absolute path per line, sorted by code point and without duplicates - the root file, every
 sub-project and every component:
 
 .. code-block:: text

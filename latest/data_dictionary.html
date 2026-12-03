@@ -143,6 +143,9 @@ implementation:</p>
 ddd<span class="w"> </span>schema<span class="w"> </span>dictionary<span class="w"> </span>&gt;<span class="w"> </span>dictionary.schema.json
 </pre></div>
 </div>
+<p>The redirection is the bash spelling. In Windows PowerShell 5.1 a <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> re-encodes what it
+writes as UTF-16 with a byte order mark, which no description file may be: <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code>
+refuses the file, naming it, and a script writes it with <code class="docutils literal notranslate"><span class="pre">-o</span></code> instead, as described below.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>$ ddd dump examples/demo/demo.ddd.json
 {
   "format": 10,
@@ -167,13 +170,14 @@ ddd<span class="w"> </span>schema<span class="w"> </span>dictionary<span class="
 to standard error and the redirection above works whether or not the project has any. A
 script writes the file with <code class="docutils literal notranslate"><span class="pre">-o</span> <span class="pre">dictionary.json</span></code> instead: the same text, as the same bytes
 on every platform, and a file whose content would not change is left untouched, so that what
-reads it does not run again for nothing - a redirection leaves the bytes to the shell, and
-empties the file before the tool has even started. A run that generates anyway writes it
-beside the artefacts with <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">--dictionary</span></code>, in the same write as them, which is
-what the <a class="reference internal" href="build_integration.html"><span class="doc">cmake integration</span></a> does. The
-same file is what <a class="reference internal" href="comparing_deliveries.html"><span class="doc">comparing two deliveries</span></a> needs: archive the
-dictionary of a delivery next to its binary, and a later <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> can answer whether
-the next delivery may replace it, long after the sources of the first one have moved on.</p>
+reads it does not run again for nothing - a redirection leaves the bytes to the shell, which
+is UTF-16 in Windows PowerShell 5.1, and empties the file before the tool has even started.
+A run that generates anyway writes it beside the artefacts with
+<code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span> <span class="pre">--dictionary</span></code>, in the same write as them, which is what the
+<a class="reference internal" href="build_integration.html"><span class="doc">cmake integration</span></a> does. The same file is what
+<a class="reference internal" href="comparing_deliveries.html"><span class="doc">comparing two deliveries</span></a> needs: archive the dictionary of a
+delivery next to its binary, and a later <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> can answer whether the next
+delivery may replace it, long after the sources of the first one have moved on.</p>
 <section id="what-is-already-resolved">
 <h2>What is already resolved<a class="headerlink" href="#what-is-already-resolved" title="Link to this heading"></a></h2>
 <p>The value of the dictionary is what a backend no longer has to work out. By the time a
@@ -313,8 +317,9 @@ governs:</p>
 <p>Two <a class="reference internal" href="consistency_checks.html"><span class="doc">consistency checks</span></a> come with the setting:
 <code class="docutils literal notranslate"><span class="pre">point-counts-unrepresentable</span></code> refuses a table whose datatype cannot hold one of its
 counts, and <code class="docutils literal notranslate"><span class="pre">point-counts-mismatch</span></code> warns when a curve or a map resolves to one convention
-and one of its axes to the other. From format 9 on, every resolved object carries the
-<code class="docutils literal notranslate"><span class="pre">point_counts</span></code> it was given, <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> for every kind but a curve, a map or an axis.</p>
+and one of its axes to the other, where the run holds a producer of both. From format 9 on,
+every resolved object carries the <code class="docutils literal notranslate"><span class="pre">point_counts</span></code> it was given, <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> for every kind but
+a curve, a map or an axis.</p>
 </section>
 <section id="the-format-field">
 <h2>The format field<a class="headerlink" href="#the-format-field" title="Link to this heading"></a></h2>
@@ -361,7 +366,11 @@ dictionary written by <code class="docutils literal notranslate"><span class="pr
 the reloaded document produces byte identical output. Both properties are asserted by the
 test suite (<code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code>), because they are the whole point of publishing the
 contract - a third party generating from a dumped dictionary has to get what DDD would have
-got.</p>
+got. They hold of a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> blocks too: no number in the dictionary is
+infinite, which the dump would have written as <code class="docutils literal notranslate"><span class="pre">null</span></code>, and none is a whole number past 64
+bits, since <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> refuses either where it is written. A whole number is written as its
+digits, so a consumer keeps one of 64 bits whole, as DDD does, rather than reading it as a
+double.</p>
 <p>One field asks something of its reader: <code class="docutils literal notranslate"><span class="pre">init</span></code> is carried as the declaration wrote it, so a
 list is nested one level per dimension and a scalar written for an array is still a scalar -
 <code class="docutils literal notranslate"><span class="pre">&quot;init&quot;:</span> <span class="pre">0</span></code> beside <code class="docutils literal notranslate"><span class="pre">&quot;shape&quot;:</span> <span class="pre">[4]</span></code> means four zeros. It is not expanded here because
@@ -699,7 +708,7 @@ document has nothing to do with.&amp;#xA;&quot;];
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"enums"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Distinct enumerations used by the objects, sorted by name."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Every enumeration the project declares, one per name, sorted by name.\n\nWhether or not an object of this dictionary carries it: a scalar type nothing names, a member\nof a structure nobody instantiates and a declaration the analysis dropped declare one too,\nand the types header declares them all."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="nt">"$ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/EnumConversion"</span>
 <span class="w">         </span><span class="p">},</span>
@@ -1464,7 +1473,7 @@ document has nothing to do with.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the member's conversion, or the identity when none was given."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the conversion the member states, or the one of the scalar type it names."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"discriminator"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                  </span><span class="nt">"mapping"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                     </span><span class="nt">"enum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/EnumConversion"</span><span class="p">,</span>
@@ -1660,7 +1669,7 @@ document has nothing to do with.&amp;#xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Storage of the member when it is a base one; ``null`` when it names a declared type."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Storage of the member: a base one it states, or the one of the scalar type it names.\n\n``null`` when it names a structure or an external type."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -1797,7 +1806,7 @@ document has nothing to do with.&amp;#xA;&quot;];
 <span class="w">               </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the declared conversion, or the identity when none was given."</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the conversion the declaration states, as a base ``datatype`` needs one."</span><span class="p">,</span>
 <span class="w">               </span><span class="nt">"discriminator"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                  </span><span class="nt">"mapping"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">                     </span><span class="nt">"enum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/EnumConversion"</span><span class="p">,</span>
@@ -2171,7 +2180,14 @@ no version to compare them with.</p>
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="ddd.ir.DataDictionary.enums">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">enums</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="data_contracts.html#ddd.models.EnumConversion" title="ddd.models.EnumConversion"><span class="pre">EnumConversion</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#ddd.ir.DataDictionary.enums" title="Link to this definition"></a></dt>
-<dd><p>Distinct enumerations used by the objects, sorted by name.</p>
+<dd><p>Every enumeration the project declares, one per name, sorted by name.</p>
+<p>Whether or not an object of this dictionary carries it: a scalar type nothing names, a member
+of a structure nobody instantiates and a declaration the analysis dropped declare one too,
+and the types header declares them all.</p>
+<p>Every enumeration the project declares, one per name, sorted by name.</p>
+<p>Whether or not an object of this dictionary carries it: a scalar type nothing names, a member
+of a structure nobody instantiates and a declaration the analysis dropped declare one too,
+and the types header declares them all.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -2383,7 +2399,7 @@ out.&amp;#xA;&quot;];
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the declared conversion, or the identity when none was given."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the conversion the declaration states, as a base ``datatype`` needs one."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"discriminator"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="nt">"mapping"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"enum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/EnumConversion"</span><span class="p">,</span>
@@ -2972,7 +2988,7 @@ none, and empty for an object nothing stamped.</p>
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="ddd.ir.ResolvedObject.conversion">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">conversion</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Conversion</span></span><span class="property"> <span class="pre">[Required]</span></span><a class="headerlink" href="#ddd.ir.ResolvedObject.conversion" title="Link to this definition"></a></dt>
-<dd><p>Always present: the declared conversion, or the identity when none was given.</p>
+<dd><p>Always present: the conversion the declaration states, as a base <code class="docutils literal notranslate"><span class="pre">datatype</span></code> needs one.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -3623,7 +3639,7 @@ xA;&quot;];
 <span class="w">                  </span><span class="p">}</span>
 <span class="w">               </span><span class="p">],</span>
 <span class="w">               </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Storage of the member when it is a base one; ``null`` when it names a declared type."</span>
+<span class="w">               </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Storage of the member: a base one it states, or the one of the scalar type it names.\n\n``null`` when it names a structure or an external type."</span>
 <span class="w">            </span><span class="p">},</span>
 <span class="w">            </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -3805,7 +3821,7 @@ document has nothing to do with.&amp;#xA;&quot;];
 <span class="w">            </span><span class="p">}</span>
 <span class="w">         </span><span class="p">],</span>
 <span class="w">         </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Storage of the member when it is a base one; ``null`` when it names a declared type."</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Storage of the member: a base one it states, or the one of the scalar type it names.\n\n``null`` when it names a structure or an external type."</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">         </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
@@ -3937,7 +3953,8 @@ document has nothing to do with.&amp;#xA;&quot;];
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="ddd.ir.ResolvedMember.datatype">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">datatype</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Datatype</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#ddd.ir.ResolvedMember.datatype" title="Link to this definition"></a></dt>
-<dd><p>Storage of the member when it is a base one; <code class="docutils literal notranslate"><span class="pre">null</span></code> when it names a declared type.</p>
+<dd><p>Storage of the member: a base one it states, or the one of the scalar type it names.</p>
+<p><code class="docutils literal notranslate"><span class="pre">null</span></code> when it names a structure or an external type.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -4550,7 +4567,7 @@ one plain identifier; this one is written by the analysis alone.&amp;#xA;&quot;]
 <span class="w">         </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="w">      </span><span class="p">},</span>
 <span class="w">      </span><span class="nt">"conversion"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the member's conversion, or the identity when none was given."</span><span class="p">,</span>
+<span class="w">         </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Always present: the conversion the member states, or the one of the scalar type it names."</span><span class="p">,</span>
 <span class="w">         </span><span class="nt">"discriminator"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">            </span><span class="nt">"mapping"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">               </span><span class="nt">"enum"</span><span class="p">:</span><span class="w"> </span><span class="s2">"#/$defs/EnumConversion"</span><span class="p">,</span>
@@ -5073,7 +5090,7 @@ path is half of the identity. Empty in a dictionary from format 5 or older.</p>
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="ddd.ir.ResolvedLeaf.conversion">
 <span class="property"><span class="pre">field</span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">conversion</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Conversion</span></span><span class="property"> <span class="pre">[Required]</span></span><a class="headerlink" href="#ddd.ir.ResolvedLeaf.conversion" title="Link to this definition"></a></dt>
-<dd><p>Always present: the member’s conversion, or the identity when none was given.</p>
+<dd><p>Always present: the conversion the member states, or the one of the scalar type it names.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">

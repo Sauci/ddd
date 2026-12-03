@@ -105,12 +105,30 @@ The split is enforced by a test
 -------------------------------
 
 A layering that lives only in the documentation rots the first time somebody is in a hurry,
-so DDD asserts it. ``tests/test_backends.py`` parses the layered modules - ``loading.py``,
-``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under ``backends/``,
-``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` - with
-``ast``, collects the
-``ddd.*`` modules each one imports, and fails if the import graph disagrees with the table
-above:
+so DDD asserts it. ``tests/test_layers.py`` holds the layers as data: one row for every module
+under ``src/ddd`` names the layer it belongs to, and one row for every layer names the layers
+it may import. A test reads every import of every module with ``ast`` - at the top of a file or
+deferred into a function, written absolute or relative, ``from ddd import backends`` where
+``backends`` is a module - and fails on one the table does not allow. Only what sits under
+``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
+test, so whoever adds a module must pick its layer. ``importlib.import_module`` in any module
+but ``plugins.py`` fails it as well.
+
+Some modules import against that table today: the plans and read models that reach into
+``ddd.lsp`` for the finder of a json pointer in a document's bytes, the front end of the
+browser reaching into the language server, and a few more. They are listed in the test, pair by
+pair, as its ratchet, and the list only shrinks. A new pair fails the test, and so does a listed
+pair that the code no longer holds, so the change that mends one deletes its line in the same
+commit. A second list holds the groups of modules that import one another in a circle, deferred
+imports counted, and follows the same rule. ``tests/test_layers.py`` also imports
+``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
+``ddd.gui``, which every test of the core would otherwise pay for.
+
+``tests/test_backends.py`` goes on holding the rules that are about more than who imports whom.
+It parses the layered modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``,
+everything under ``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything
+under ``toolbox/`` - with ``ast``, collects the ``ddd.*`` modules each one imports by name, and
+fails if the import graph disagrees with the table above:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
@@ -307,8 +325,9 @@ the paths that only a coverage run reaches - unreadable files, malformed json, r
 severities, odd float literals - are collected in ``tests/test_edge_cases.py`` rather than
 being scattered through the suite that describes behaviour.
 
-Five suites guard things a type checker cannot. ``tests/test_backends.py`` walks the import
-graph, as described above. ``tests/test_cmake.py`` configures and builds the cmake module -
+Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
+against a table of layers, and ``tests/test_backends.py`` holds the rules beside it, as
+described above. ``tests/test_cmake.py`` configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the
 development requirements install, so that the module is held to

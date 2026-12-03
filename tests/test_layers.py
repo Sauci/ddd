@@ -1,0 +1,730 @@
+"""The layers of ``src/ddd`` as data, and a walk of every module's imports against them.
+
+A layering that only the documentation states rots the first time somebody is in a hurry, so this
+file holds it: one row for every module says which layer it belongs to, one row for every layer
+says which layers it may import, and the walk below reads every import of every module - at the
+top of the file or deferred into a function, spelled absolute or relative, ``from ddd import x``
+where ``x`` is a module - and fails on one the table does not allow.
+
+Two lists record what is wrong today and only ever shrink. :data:`RATCHET` holds the pairs of
+modules that import against the table, and :data:`CYCLES` the groups of modules that import one
+another round and round; a pair or a group the walk no longer finds fails the test just as a new
+one does, so the move that mends one deletes its entry in its own commit.
+
+The edit layer is the engine of ``editing.py`` and what is built on it: the plans, the read
+models and the finders of findings. ``lsp`` and ``gui`` sit above it, the two front ends that
+turn what it says into a protocol and into pages, and neither may import the other. A module in
+``src/ddd`` that has no row fails the test, so whoever adds a module must pick its layer.
+"""
+
+from __future__ import annotations
+
+import ast
+import functools
+import os
+import subprocess
+import sys
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+SOURCE: Final = Path(__file__).resolve().parents[1] / "src"
+PACKAGE: Final = SOURCE / "ddd"
+PLUGINS: Final = "ddd.plugins"
+"""The one module that may load another by name at run time: it loads what a description file or
+an installed distribution names, which no import statement can say."""
+
+
+def _layer(*layers: str) -> frozenset[str]:
+    return frozenset(layers)
+
+
+_CORE: Final = ("leaf", "models", "diagnostics", "ir", "plugins", "loading", "analysis")
+"""The layers every layer above them may import, bottom to top."""
+
+LAYERS: Final[Mapping[str, frozenset[str]]] = {
+    # Imports nothing of ddd, not even another leaf.
+    "leaf": _layer(),
+    "models": _layer("leaf", "models"),
+    # diagnostics, ir, plugins and loading each import the ones before them in this order.
+    "diagnostics": _layer("leaf", "models"),
+    "ir": _layer("leaf", "models", "diagnostics"),
+    "plugins": _layer("leaf", "models", "diagnostics", "ir"),
+    "loading": _layer("leaf", "models", "diagnostics", "ir", "plugins"),
+    # The comparison, the analysis, the image reader's agreement and the deliveries.
+    "analysis": _layer(*_CORE),
+    # The three parts of the backends, in which the c one never names the a2l one or the other
+    # way round, and neither reaches up to the loader, the analysis or the front ends.
+    "backend_base": _layer("leaf", "models", "diagnostics", "ir"),
+    "backend_c": _layer("leaf", "models", "diagnostics", "ir", "backend_base", "backend_c"),
+    "backend_a2l": _layer("leaf", "models", "diagnostics", "ir", "backend_base", "backend_a2l"),
+    "backends": _layer(
+        "leaf",
+        "models",
+        "diagnostics",
+        "ir",
+        "backend_base",
+        "backend_c",
+        "backend_a2l",
+        "backends",
+    ),
+    # No backend, no edit layer.
+    "toolbox": _layer(*_CORE, "toolbox"),
+    # No backend, no toolbox.
+    "edit": _layer(*_CORE, "edit"),
+    # The two front ends: the edit layer and below, the package's facade, and never each other,
+    # the command line or a backend.
+    "lsp": _layer(*_CORE, "edit", "facade", "lsp"),
+    "gui": _layer(*_CORE, "edit", "facade", "gui"),
+    # The package's own module, a facade over the diagnostics.
+    "facade": _layer("diagnostics"),
+    # The command line may import anything: it is where the pieces are put together.
+    "cli": _layer(
+        *_CORE,
+        "backend_base",
+        "backend_c",
+        "backend_a2l",
+        "backends",
+        "toolbox",
+        "edit",
+        "lsp",
+        "gui",
+        "facade",
+        "cli",
+    ),
+    "entry": _layer("cli"),
+}
+
+MODULES: Final[Mapping[str, str]] = {
+    # leaves
+    "ddd.build_info": "leaf",
+    "ddd.difflib_lock": "leaf",
+    "ddd.elf": "leaf",
+    "ddd.file_names": "leaf",
+    "ddd.names": "leaf",
+    "ddd.pointers": "leaf",
+    # models
+    "ddd.models": "models",
+    "ddd.models.a2l_keywords": "models",
+    "ddd.models.common": "models",
+    "ddd.models.component": "models",
+    "ddd.models.constants": "models",
+    "ddd.models.conversion": "models",
+    "ddd.models.objects": "models",
+    "ddd.models.project": "models",
+    "ddd.models.rasters": "models",
+    "ddd.models.refusals": "models",
+    "ddd.models.reserved": "models",
+    "ddd.models.schema": "models",
+    "ddd.models.sections": "models",
+    "ddd.models.types": "models",
+    "ddd.models.units": "models",
+    "ddd.value_identity": "models",
+    # the pipeline, in the order each imports the ones before it
+    "ddd.diagnostics": "diagnostics",
+    "ddd.ir": "ir",
+    "ddd.plugins": "plugins",
+    "ddd.loading": "loading",
+    "ddd.addresses": "analysis",
+    "ddd.agreement": "analysis",
+    "ddd.analysis": "analysis",
+    "ddd.compare": "analysis",
+    "ddd.deliveries": "analysis",
+    # the backends
+    "ddd.backends": "backends",
+    "ddd.backends.base": "backend_base",
+    "ddd.backends.a2l": "backend_a2l",
+    "ddd.backends.a2l.backend": "backend_a2l",
+    "ddd.backends.a2l.model": "backend_a2l",
+    "ddd.backends.a2l.options": "backend_a2l",
+    "ddd.backends.a2l.types": "backend_a2l",
+    "ddd.backends.c": "backend_c",
+    "ddd.backends.c.backend": "backend_c",
+    "ddd.backends.c.literals": "backend_c",
+    "ddd.backends.c.model": "backend_c",
+    "ddd.backends.c.options": "backend_c",
+    "ddd.backends.c.types": "backend_c",
+    # the toolbox
+    "ddd.toolbox": "toolbox",
+    "ddd.toolbox.checked": "toolbox",
+    "ddd.toolbox.findings": "toolbox",
+    "ddd.toolbox.from_elf": "toolbox",
+    "ddd.toolbox.mapping": "toolbox",
+    "ddd.toolbox.selection": "toolbox",
+    "ddd.toolbox.values": "toolbox",
+    # the edit layer: the engine, the plans, the read models and the finders of findings
+    "ddd.editing": "edit",
+    "ddd.declaration_plans": "edit",
+    "ddd.file_plans": "edit",
+    "ddd.finding_fixes": "edit",
+    "ddd.finding_routes": "edit",
+    "ddd.findings_by_file": "edit",
+    "ddd.graph": "edit",
+    "ddd.identity": "edit",
+    "ddd.object_values": "edit",
+    "ddd.plans": "edit",
+    "ddd.project_shared": "edit",
+    "ddd.project_types": "edit",
+    "ddd.project_units": "edit",
+    "ddd.shared_plans": "edit",
+    "ddd.type_plans": "edit",
+    "ddd.variable_keys": "edit",
+    "ddd.variables": "edit",
+    # the language server
+    "ddd.lsp": "lsp",
+    "ddd.lsp.diagnostics": "lsp",
+    "ddd.lsp.discovery": "lsp",
+    "ddd.lsp.edits": "lsp",
+    "ddd.lsp.hover": "lsp",
+    "ddd.lsp.navigation": "lsp",
+    "ddd.lsp.protocol": "lsp",
+    "ddd.lsp.ranges": "lsp",
+    "ddd.lsp.server": "lsp",
+    "ddd.lsp.units": "lsp",
+    # the browser interface
+    "ddd.gui": "gui",
+    "ddd.gui.api": "gui",
+    "ddd.gui.compare": "gui",
+    "ddd.gui.contract": "gui",
+    "ddd.gui.depth": "gui",
+    "ddd.gui.derived": "gui",
+    "ddd.gui.queries": "gui",
+    "ddd.gui.routes": "gui",
+    "ddd.gui.server": "gui",
+    "ddd.gui.session": "gui",
+    # the package itself, the command line and what runs it
+    "ddd": "facade",
+    "ddd.cli": "cli",
+    "ddd.__main__": "entry",
+}
+
+RATCHET: Final[frozenset[tuple[str, str]]] = frozenset(
+    {
+        ("ddd.diagnostics", "ddd.loading"),
+        ("ddd.declaration_plans", "ddd.lsp.edits"),
+        ("ddd.declaration_plans", "ddd.lsp.navigation"),
+        ("ddd.declaration_plans", "ddd.lsp.ranges"),
+        ("ddd.editing", "ddd.lsp.ranges"),
+        ("ddd.file_plans", "ddd.lsp.diagnostics"),
+        ("ddd.file_plans", "ddd.lsp.navigation"),
+        ("ddd.file_plans", "ddd.lsp.ranges"),
+        ("ddd.file_plans", "ddd.lsp.units"),
+        ("ddd.finding_fixes", "ddd.lsp.edits"),
+        ("ddd.finding_fixes", "ddd.lsp.navigation"),
+        ("ddd.finding_fixes", "ddd.lsp.ranges"),
+        ("ddd.finding_routes", "ddd.lsp.edits"),
+        ("ddd.finding_routes", "ddd.lsp.ranges"),
+        ("ddd.graph", "ddd.lsp.navigation"),
+        ("ddd.identity", "ddd.lsp.ranges"),
+        ("ddd.object_values", "ddd.lsp.navigation"),
+        ("ddd.object_values", "ddd.lsp.ranges"),
+        ("ddd.project_shared", "ddd.lsp.navigation"),
+        ("ddd.project_shared", "ddd.lsp.ranges"),
+        ("ddd.project_types", "ddd.lsp.navigation"),
+        ("ddd.project_types", "ddd.lsp.ranges"),
+        ("ddd.project_units", "ddd.lsp.navigation"),
+        ("ddd.project_units", "ddd.lsp.ranges"),
+        ("ddd.project_units", "ddd.lsp.units"),
+        ("ddd.shared_plans", "ddd.lsp.navigation"),
+        ("ddd.shared_plans", "ddd.lsp.ranges"),
+        ("ddd.shared_plans", "ddd.lsp.units"),
+        ("ddd.type_plans", "ddd.lsp.navigation"),
+        ("ddd.type_plans", "ddd.lsp.ranges"),
+        ("ddd.variable_keys", "ddd.lsp.edits"),
+        ("ddd.variable_keys", "ddd.lsp.navigation"),
+        ("ddd.variables", "ddd.lsp.edits"),
+        ("ddd.variables", "ddd.lsp.navigation"),
+        ("ddd.variables", "ddd.lsp.ranges"),
+        ("ddd.gui.api", "ddd.lsp.edits"),
+        ("ddd.gui.api", "ddd.lsp.navigation"),
+        ("ddd.gui.api", "ddd.lsp.ranges"),
+        ("ddd.gui.api", "ddd.lsp.units"),
+        ("ddd.gui.compare", "ddd.lsp.diagnostics"),
+        ("ddd.gui.queries", "ddd.lsp.edits"),
+        ("ddd.gui.server", "ddd.cli"),
+        ("ddd.gui.session", "ddd.lsp.diagnostics"),
+        ("ddd.gui.session", "ddd.lsp.discovery"),
+        ("ddd.gui.session", "ddd.lsp.navigation"),
+        ("ddd.gui.session", "ddd.lsp.ranges"),
+    }
+)
+"""The pairs ``(importer, imported)`` of modules that import against :data:`LAYERS` today. Every
+one is a debt: the list only shrinks, and a pair the walk no longer finds fails the test until its
+entry is deleted."""
+
+CYCLES: Final[frozenset[frozenset[str]]] = frozenset(
+    {
+        frozenset({"ddd.diagnostics", "ddd.ir", "ddd.loading", "ddd.plugins"}),
+        frozenset({"ddd.cli", "ddd.gui.server"}),
+    }
+)
+"""The groups of modules that import one another round and round today, deferred imports
+counted. Like :data:`RATCHET` it only shrinks, and a group that is no longer exactly what the
+walk finds fails the test."""
+
+
+# The walk.
+
+
+@dataclass(frozen=True)
+class Walked:
+    """What one module's source imports: the ``ddd`` modules it names, as ``(module, line)``
+    pairs; the lines on which it names a ``ddd`` module that does not exist; and the lines on
+    which it loads a module by a name computed at run time."""
+
+    imports: tuple[tuple[str, int], ...]
+    unknown: tuple[int, ...]
+    dynamic: tuple[int, ...]
+
+
+class _Walker(ast.NodeVisitor):
+    """Collects every import outside the body of an ``if TYPE_CHECKING:``, however deep."""
+
+    def __init__(self, module: str, is_package: bool, known: Collection[str]) -> None:
+        self.package = module if is_package else module.rpartition(".")[0]
+        self.known = known
+        self.imports: list[tuple[str, int]] = []
+        self.unknown: list[int] = []
+        self.dynamic: list[int] = []
+
+    def visit_If(self, node: ast.If) -> None:
+        test = node.test
+        if (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+            isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+        ):
+            # Only the body is for the type checker: its else branch runs.
+            for child in node.orelse:
+                self.visit(child)
+        else:
+            self.generic_visit(node)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            self._note(alias.name, node.lineno)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.level:
+            parts = self.package.split(".")
+            base = ".".join(parts[: len(parts) - (node.level - 1)])
+            origin = f"{base}.{node.module}" if node.module else base
+        else:
+            origin = node.module or ""
+        for alias in node.names:
+            # `from ddd import backends` loads the module `ddd.backends`; a name that is not a
+            # module is a name inside `origin`, which is the module that is loaded.
+            submodule = f"{origin}.{alias.name}"
+            self._note(submodule if submodule in self.known else origin, node.lineno)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        function = node.func
+        if (isinstance(function, ast.Attribute) and function.attr == "import_module") or (
+            isinstance(function, ast.Name) and function.id in {"import_module", "__import__"}
+        ):
+            self.dynamic.append(node.lineno)
+        self.generic_visit(node)
+
+    def _note(self, name: str, line: int) -> None:
+        if name != "ddd" and not name.startswith("ddd."):
+            return
+        if name in self.known:
+            self.imports.append((name, line))
+        else:
+            self.unknown.append(line)
+
+
+def walk(source: str, module: str, is_package: bool, known: Collection[str]) -> Walked:
+    """What ``source``, the text of the module ``module``, imports of the modules in ``known``."""
+    walker = _Walker(module, is_package, known)
+    walker.visit(ast.parse(source))
+    return Walked(tuple(walker.imports), tuple(walker.unknown), tuple(walker.dynamic))
+
+
+def source_files() -> dict[str, Path]:
+    """Every module of ``src/ddd`` by its dotted name, and the file that holds it."""
+    files: dict[str, Path] = {}
+    for path in sorted(PACKAGE.rglob("*.py")):
+        parts = list(path.relative_to(SOURCE).with_suffix("").parts)
+        if parts[-1] == "__init__":
+            parts.pop()
+        files[".".join(parts)] = path
+    return files
+
+
+@functools.cache
+def walked_tree() -> dict[str, Walked]:
+    """The walk of every module of ``src/ddd``."""
+    files = source_files()
+    return {
+        name: walk(path.read_text(encoding="utf-8"), name, path.name == "__init__.py", files)
+        for name, path in files.items()
+    }
+
+
+def breaks_the_table(module: str, imported: str) -> bool:
+    """Whether ``module`` importing ``imported`` crosses a line :data:`LAYERS` does not allow."""
+    return MODULES[imported] not in LAYERS[MODULES[module]]
+
+
+def pairs_against_the_table(walked: Mapping[str, Walked]) -> set[tuple[str, str]]:
+    """The ``(importer, imported)`` pairs of the walk that :data:`LAYERS` does not allow."""
+    return {
+        (module, imported)
+        for module, found in walked.items()
+        for imported, _ in found.imports
+        if imported != module and breaks_the_table(module, imported)
+    }
+
+
+def cycles_of(walked: Mapping[str, Walked]) -> set[frozenset[str]]:
+    """The groups of two or more modules each of which reaches every other through imports:
+    the strongly connected components of the import graph."""
+    graph = {
+        module: {imported for imported, _ in found.imports} for module, found in walked.items()
+    }
+    index: dict[str, int] = {}
+    lowest: dict[str, int] = {}
+    stack: list[str] = []
+    found: set[frozenset[str]] = set()
+
+    def visit(module: str) -> None:
+        index[module] = lowest[module] = len(index)
+        stack.append(module)
+        for imported in graph[module]:
+            if imported not in index:
+                visit(imported)
+                lowest[module] = min(lowest[module], lowest[imported])
+            elif imported in stack:
+                lowest[module] = min(lowest[module], index[imported])
+        if lowest[module] == index[module]:
+            group = {stack.pop()}
+            while module not in group:
+                group.add(stack.pop())
+            if len(group) > 1:
+                found.add(frozenset(group))
+
+    for module in graph:
+        if module not in index:
+            visit(module)
+    return found
+
+
+# The table itself.
+
+
+class TestTheTable:
+    """A module has to choose a layer, and the table has to be one a walk can use."""
+
+    def test_every_module_has_a_row(self) -> None:
+        missing = sorted(set(source_files()) - set(MODULES))
+        assert not missing, f"choose a layer in MODULES for {missing}"
+
+    def test_no_row_names_a_module_that_is_gone(self) -> None:
+        gone = sorted(set(MODULES) - set(source_files()))
+        assert not gone, f"MODULES has rows for modules that no longer exist: {gone}"
+
+    def test_every_row_names_a_layer_that_has_a_rule(self) -> None:
+        assert sorted(set(MODULES.values()) - set(LAYERS)) == []
+
+    def test_every_layer_has_a_module_and_names_only_layers_that_exist(self) -> None:
+        assert sorted(set(LAYERS) - set(MODULES.values())) == []
+        named = set().union(*LAYERS.values())
+        assert sorted(named - set(LAYERS)) == []
+
+    def test_nothing_in_the_tree_names_a_module_that_does_not_exist(self) -> None:
+        """An import of a ``ddd`` module that is not there fails when it runs; here it fails
+        before, and cannot be taken for one the table allows."""
+        unknown = {name: found.unknown for name, found in walked_tree().items() if found.unknown}
+        assert not unknown, unknown
+
+    def test_no_layer_imports_a_layer_that_imports_it_back(self) -> None:
+        """A table that allows both directions between two layers states no layering."""
+        both = sorted(
+            (first, second)
+            for first, allowed in LAYERS.items()
+            for second in allowed
+            if first < second and first in LAYERS[second]
+        )
+        assert both == []
+
+
+# What the walk sees.
+
+KNOWN: Final = frozenset(
+    {
+        "ddd",
+        "ddd.names",
+        "ddd.backends",
+        "ddd.backends.base",
+        "ddd.lsp",
+        "ddd.lsp.ranges",
+        "ddd.sub",
+        "ddd.sub.inner",
+        "ddd.sub.other",
+    }
+)
+"""The modules the walk's own cases pretend there are."""
+
+
+class TestTheWalkReadsEverySpelling:
+    """Each spelling of an import that Python has, and the ones that are not imports."""
+
+    @staticmethod
+    def targets(source: str, module: str = "ddd.sub.inner", is_package: bool = False) -> list[str]:
+        return [name for name, _ in walk(source, module, is_package, KNOWN).imports]
+
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            ("import ddd.names\n", ["ddd.names"]),
+            ("import ddd.names as n, ddd.lsp.ranges\n", ["ddd.names", "ddd.lsp.ranges"]),
+            ("from ddd.names import ALL\n", ["ddd.names"]),
+            ("from ddd.lsp.ranges import locate\n", ["ddd.lsp.ranges"]),
+            ("def f():\n    from ddd.names import ALL\n", ["ddd.names"]),
+            ("class C:\n    def f(self):\n        import ddd.names\n", ["ddd.names"]),
+            ("try:\n    import ddd.names\nexcept ImportError:\n    pass\n", ["ddd.names"]),
+            ("from ddd import names\n", ["ddd.names"]),
+            ("from ddd import names, backends\n", ["ddd.names", "ddd.backends"]),
+            ("from ddd import __version__\n", ["ddd"]),
+            ("from ddd.backends import base\n", ["ddd.backends.base"]),
+            ("from ddd.backends import Backend\n", ["ddd.backends"]),
+            ("from ddd import *\n", ["ddd"]),
+            ("from .other import x\n", ["ddd.sub.other"]),
+            ("from . import other\n", ["ddd.sub.other"]),
+            ("from . import something\n", ["ddd.sub"]),
+            ("from .. import names\n", ["ddd.names"]),
+            ("from ..names import ALL\n", ["ddd.names"]),
+            ("from ..backends import base\n", ["ddd.backends.base"]),
+            ("from ... import names\n", []),
+            ("import json\nfrom pathlib import Path\nfrom importlib import resources\n", []),
+            ("import ddd_not_this\nfrom dddx import y\n", []),
+        ],
+    )
+    def test_a_spelling(self, source: str, expected: list[str]) -> None:
+        assert self.targets(source) == expected
+
+    def test_a_package_resolves_relative_spellings_from_itself(self) -> None:
+        assert self.targets("from . import inner\n", "ddd.sub", True) == ["ddd.sub.inner"]
+        assert self.targets("from .other import x\n", "ddd.sub", True) == ["ddd.sub.other"]
+        assert self.targets("from .. import names\n", "ddd.sub", True) == ["ddd.names"]
+
+    def test_a_module_directly_under_the_package(self) -> None:
+        assert self.targets("from . import names\n", "ddd.elf") == ["ddd.names"]
+        assert self.targets("from .names import ALL\n", "ddd.elf") == ["ddd.names"]
+
+    def test_the_type_checking_block_is_skipped_and_its_else_branch_is_not(self) -> None:
+        source = (
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from ddd.names import ALL\n"
+            "else:\n"
+            "    import ddd.lsp.ranges\n"
+        )
+        assert self.targets(source) == ["ddd.lsp.ranges"]
+
+    def test_the_type_checking_block_may_be_spelt_through_typing(self) -> None:
+        source = (
+            "import typing\n"
+            "if typing.TYPE_CHECKING:\n"
+            "    from ddd.names import ALL\n"
+            "    def f():\n"
+            "        import ddd.lsp.ranges\n"
+        )
+        assert self.targets(source) == []
+
+    def test_another_condition_is_not_the_type_checker(self) -> None:
+        assert self.targets("import sys\nif sys.platform:\n    import ddd.names\n") == ["ddd.names"]
+
+    def test_the_lines_are_those_of_the_statements(self) -> None:
+        walked = walk("import json\n\ndef f():\n    import ddd.names\n", "ddd.elf", False, KNOWN)
+        assert walked.imports == (("ddd.names", 4),)
+
+    def test_a_ddd_module_that_is_not_there_is_reported(self) -> None:
+        walked = walk("import ddd.nowhere\nfrom ddd.gone import x\n", "ddd.elf", False, KNOWN)
+        assert walked.imports == ()
+        assert walked.unknown == (1, 2)
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "import importlib\nimportlib.import_module(name)\n",
+            "from importlib import import_module\nimport_module(name)\n",
+            "import importlib as il\nil.import_module('ddd.names')\n",
+            "__import__('ddd.names')\n",
+        ],
+    )
+    def test_a_module_loaded_by_name_is_seen(self, source: str) -> None:
+        assert walk(source, "ddd.elf", False, KNOWN).dynamic != ()
+
+    def test_importlib_util_is_not_a_load_by_name(self) -> None:
+        source = "import importlib.util\nimportlib.util.find_spec('x')\n"
+        assert walk(source, "ddd.elf", False, KNOWN).dynamic == ()
+
+
+# What the table forbids: the thirteen forbidden imports a review injected one at a time into a
+# copy of the tree, which the guards of tests/test_backends.py let ten through.
+
+MUTANTS: Final = [
+    pytest.param(
+        "ddd.loading", "from ddd.backends.base import Backend\n", "ddd.backends.base", id="loader"
+    ),
+    pytest.param(
+        "ddd.backends.c.model",
+        "import ddd.backends.a2l.model\n",
+        "ddd.backends.a2l.model",
+        id="c-to-a2l",
+    ),
+    pytest.param(
+        "ddd.file_plans", "import ddd.gui.session\n", "ddd.gui.session", id="plans-to-gui"
+    ),
+    pytest.param(
+        "ddd.loading", "from ddd import backends\n", "ddd.backends", id="from-ddd-import-a-module"
+    ),
+    pytest.param(
+        "ddd.plugins", "from .backends import base\n", "ddd.backends.base", id="relative-import"
+    ),
+    pytest.param("ddd.elf", "from . import names\n", "ddd.names", id="leaf-imports-a-leaf"),
+    pytest.param(
+        "ddd.models.objects",
+        "def late() -> None:\n    import ddd.analysis\n",
+        "ddd.analysis",
+        id="deferred-analysis",
+    ),
+    pytest.param(
+        "ddd.ir", "def late() -> None:\n    import ddd.cli\n", "ddd.cli", id="deferred-cli"
+    ),
+    pytest.param(
+        "ddd.backends.a2l.backend",
+        "def late() -> None:\n    import ddd.lsp.ranges\n",
+        "ddd.lsp.ranges",
+        id="deferred-language-server",
+    ),
+    pytest.param(
+        "ddd.lsp.hover",
+        "def late() -> None:\n    import ddd.backends.c.model\n",
+        "ddd.backends.c.model",
+        id="deferred-backend",
+    ),
+    pytest.param(
+        "ddd.analysis",
+        "def late() -> None:\n    import ddd.gui.api\n",
+        "ddd.gui.api",
+        id="deferred-gui-api",
+    ),
+    pytest.param(
+        "ddd.file_plans",
+        "def late() -> None:\n    import ddd.gui.session\n",
+        "ddd.gui.session",
+        id="deferred-gui-session",
+    ),
+    pytest.param(
+        "ddd.editing",
+        "def late() -> None:\n    import ddd.gui.session\n",
+        "ddd.gui.session",
+        id="deferred-gui-from-the-engine",
+    ),
+]
+
+
+class TestTheTableForbids:
+    """Each forbidden import is a pair the table refuses and the ratchet does not list, so that
+    the test below it fails when it appears."""
+
+    @pytest.mark.parametrize(("module", "line", "imported"), MUTANTS)
+    def test_an_import(self, module: str, line: str, imported: str) -> None:
+        walked = walk(line, module, False, source_files())
+        assert [name for name, _ in walked.imports] == [imported]
+        assert (module, imported) in pairs_against_the_table({module: walked})
+        assert (module, imported) not in RATCHET
+
+    def test_an_import_the_table_allows_is_not_a_pair(self) -> None:
+        walked = walk("from ddd.models import Datatype\n", "ddd.ir", False, source_files())
+        assert pairs_against_the_table({"ddd.ir": walked}) == set()
+
+    def test_a_module_importing_itself_is_not_a_pair(self) -> None:
+        walked = walk("import ddd.elf\n", "ddd.elf", False, source_files())
+        assert pairs_against_the_table({"ddd.elf": walked}) == set()
+
+
+class TestTheCyclesAreFound:
+    def test_a_cycle_through_a_third_module(self) -> None:
+        walked = {
+            "a": Walked((("b", 1),), (), ()),
+            "b": Walked((("c", 1),), (), ()),
+            "c": Walked((("a", 1), ("d", 2)), (), ()),
+            "d": Walked((), (), ()),
+            "e": Walked((("e", 1), ("a", 2)), (), ()),
+        }
+        assert cycles_of(walked) == {frozenset("abc")}
+
+    def test_a_chain_is_none(self) -> None:
+        walked = {"a": Walked((("b", 1),), (), ()), "b": Walked((), (), ())}
+        assert cycles_of(walked) == set()
+
+
+# The tree.
+
+
+class TestTheTreeKeepsToTheTable:
+    def test_every_import_is_allowed_or_listed(self) -> None:
+        new = sorted(pairs_against_the_table(walked_tree()) - RATCHET)
+        assert not new, (
+            f"these modules import against the table of layers in {Path(__file__).name}: "
+            f"{new}. Move the import, or the module to the layer it belongs in; the ratchet "
+            "RATCHET is for what is wrong already, and does not grow"
+        )
+
+    def test_every_listed_pair_is_still_a_pair(self) -> None:
+        mended = sorted(RATCHET - pairs_against_the_table(walked_tree()))
+        assert not mended, f"these pairs no longer import against the table: delete {mended}"
+
+    def test_every_cycle_is_listed_and_every_listed_cycle_is_still_one(self) -> None:
+        found = cycles_of(walked_tree())
+        assert sorted(sorted(group) for group in found - CYCLES) == [], "a new cycle"
+        assert sorted(sorted(group) for group in CYCLES - found) == [], "a cycle that is gone"
+
+    def test_only_the_plugin_loader_loads_a_module_by_name(self) -> None:
+        elsewhere = {
+            name: found.dynamic
+            for name, found in walked_tree().items()
+            if found.dynamic and name != PLUGINS
+        }
+        assert not elsewhere, elsewhere
+
+
+class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
+    def test_importing_conftest_loads_no_language_server_and_no_gui(self) -> None:
+        """``tests/conftest.py`` is imported by every test of the core: what it imports at its top
+        is loaded for each of them, and the two front ends are not the core's to have loaded.
+        Imported in an interpreter of its own, so that what is counted is what it pulls in and
+        not what this suite happens to have loaded already."""
+        tests = Path(__file__).resolve().parent
+        finished = subprocess.run(
+            [sys.executable, "-c", "import sys, conftest; print(' '.join(sorted(sys.modules)))"],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(SOURCE), str(tests)])},
+        )
+        loaded = finished.stdout.split()
+        assert "conftest" in loaded
+        assert [
+            name
+            for name in loaded
+            if name in {"ddd.gui", "ddd.lsp"} or name.startswith(("ddd.gui.", "ddd.lsp."))
+        ] == []
+
+    def test_the_gated_session_is_still_there_to_import(self) -> None:
+        import conftest
+
+        gated = conftest.Gated
+        assert gated is conftest.Gated
+        assert [base.__name__ for base in gated.__mro__[1:2]] == ["Session"]
+
+    def test_the_helpers_module_has_no_other_names_to_give(self) -> None:
+        import conftest
+
+        with pytest.raises(AttributeError, match="no attribute 'Nothing'"):
+            conftest.Nothing  # noqa: B018

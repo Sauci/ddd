@@ -631,12 +631,15 @@ a :doc:`plugin's <plugins>` backend, which touches nothing inside the tool, and 
 is a package next to the two existing ones, registered as an artefact of the generate command
 the way :doc:`developer_documentation` describes.
 
-The boundary is not a matter of intent. The test suite walks the import graph and fails the
-build if the front end imports a backend, if a backend reaches into the loader or the analysis,
-or if one backend imports the other; it also fails if a spelling that belongs to a single
-output format - ``uint16_t``, ``UWORD``, ``AXIS_PTS`` - appears anywhere in the file formats.
-The layering therefore cannot rot silently, and :doc:`developer_documentation` describes those
-guards in detail.
+The boundary is not a matter of intent. ``tests/test_layers.py`` gives every module of the tool
+a layer and every layer the layers it may import, reads every import of every module - at the
+top of a file, deferred into a function, relative or not - and fails the build if the front
+end imports a backend, if a backend reaches into the loader or the analysis, or if one backend
+imports the other. The imports that break the table today are listed in that test, and the
+list only shrinks: a new one fails, and so does one that has been mended and is still on the
+list. The suite also fails if a spelling that belongs to a single output format - ``uint16_t``,
+``UWORD``, ``AXIS_PTS`` - appears anywhere in the file formats. :doc:`developer_documentation`
+describes those guards in detail.
 
 One last property of the front end is easier to appreciate here than in a reference page: the
 loader and the analysis never raise on a bad project. They collect as many findings as they

@@ -1126,9 +1126,11 @@ knowing:
   severities, odd float literals - live together in
   [tests/test_edge_cases.py](https://github.com/Sauci/ddd/blob/master/tests/test_edge_cases.py).
 
-Five more suites guard things a type checker cannot:
-[tests/test_backends.py](https://github.com/Sauci/ddd/blob/master/tests/test_backends.py) walks the import graph so the layering
-cannot rot, [tests/test_cmake.py](https://github.com/Sauci/ddd/blob/master/tests/test_cmake.py) configures and builds the cmake module
+Six more suites guard things a type checker cannot:
+[tests/test_layers.py](https://github.com/Sauci/ddd/blob/master/tests/test_layers.py) walks every module's imports against a table of
+layers, with a list of today's violations that only shrinks,
+[tests/test_backends.py](https://github.com/Sauci/ddd/blob/master/tests/test_backends.py) holds the rules beside the imports,
+[tests/test_cmake.py](https://github.com/Sauci/ddd/blob/master/tests/test_cmake.py) configures and builds the cmake module
 over the examples with the `cmake` the development requirements install,
 [tests/test_hardening.py](https://github.com/Sauci/ddd/blob/master/tests/test_hardening.py) holds one test per defect that
 once reached a customer-facing artefact or verdict, and
@@ -1156,8 +1158,9 @@ A backend is anything with a `name` and a `generate(dictionary, output_dir)` met
 ([backends/base.py](https://github.com/Sauci/ddd/blob/master/src/ddd/backends/base.py)); an output format DDD does not ship is a
 [plugin](#plugins)'s backend, which touches nothing inside the tool, and a built-in one is a
 package next to the two existing ones, registered as an artefact of `ddd generate`, as the
-developer documentation describes.  `tests/test_backends.py` enforces the
-layering by walking the import graph, so the split cannot rot silently.
+developer documentation describes.  `tests/test_layers.py` enforces the
+layering by walking every module's imports against a table of layers; the imports that
+break the table today are listed there, and the list only shrinks.
 
 Diagnostics never raise: the loader and the analysis collect as many findings as possible in
 one run.

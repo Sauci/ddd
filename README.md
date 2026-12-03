@@ -1129,7 +1129,7 @@ knowing:
 Six more suites guard things a type checker cannot:
 [tests/test_layers.py](https://github.com/Sauci/ddd/blob/master/tests/test_layers.py) walks every module's imports against a table of
 layers, with a list of today's violations that only shrinks,
-[tests/test_backends.py](https://github.com/Sauci/ddd/blob/master/tests/test_backends.py) holds the rules beside the imports,
+[tests/test_backends.py](https://github.com/Sauci/ddd/blob/master/tests/test_backends.py) keeps its own import rules and the ones that are not about imports,
 [tests/test_cmake.py](https://github.com/Sauci/ddd/blob/master/tests/test_cmake.py) configures and builds the cmake module
 over the examples with the `cmake` the development requirements install,
 [tests/test_hardening.py](https://github.com/Sauci/ddd/blob/master/tests/test_hardening.py) holds one test per defect that

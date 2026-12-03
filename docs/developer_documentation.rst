@@ -111,8 +111,8 @@ it may import. A test reads every import of every module with ``ast`` - at the t
 deferred into a function, written absolute or relative, ``from ddd import backends`` where
 ``backends`` is a module - and fails on one the table does not allow. Only what sits under
 ``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
-test, so whoever adds a module must pick its layer. ``importlib.import_module`` in any module
-but ``plugins.py`` fails it as well.
+test, so whoever adds a module must pick its layer. A module loaded by a name computed at run time
+(``importlib.import_module``, ``__import__``) fails it as well, outside ``plugins.py``.
 
 Some modules import against that table today: the plans and read models that reach into
 ``ddd.lsp`` for the finder of a json pointer in a document's bytes, the front end of the
@@ -124,11 +124,14 @@ imports counted, and follows the same rule. ``tests/test_layers.py`` also import
 ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_backends.py`` goes on holding the rules that are about more than who imports whom.
-It parses the layered modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``,
-everything under ``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything
-under ``toolbox/`` - with ``ast``, collects the ``ddd.*`` modules each one imports by name, and
-fails if the import graph disagrees with the table above:
+``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` now holds
+more strictly, together with the rules that are not about imports. It parses the layered
+modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under
+``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` -
+with ``ast`` and collects the ``ddd.*`` modules each one imports by an absolute name, so it does
+not see a relative import, a ``from ddd import backends`` or a module loaded with ``importlib``,
+nor a module that no rule names. It fails if the import graph disagrees with the table above,
+and it holds these rules besides:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,

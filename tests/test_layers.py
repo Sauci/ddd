@@ -38,6 +38,13 @@ PLUGINS: Final = "ddd.plugins"
 an installed distribution names, which no import statement can say."""
 
 
+LOAD_NAMES: Final = frozenset({"import_module", "__import__"})
+"""The functions that load a module by a name computed at run time."""
+LOADERS: Final = frozenset({"importlib", "builtins"})
+"""The modules that hold them; the rest of ``importlib`` (``util``, ``metadata``, ``resources``)
+loads no module of ddd by name."""
+
+
 def _layer(*layers: str) -> frozenset[str]:
     return frozenset(layers)
 
@@ -122,7 +129,6 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.models.sections": "models",
     "ddd.models.types": "models",
     "ddd.models.units": "models",
-    "ddd.value_identity": "models",
     # the pipeline, in the order each imports the ones before it
     "ddd.diagnostics": "diagnostics",
     "ddd.ir": "ir",
@@ -173,6 +179,9 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.type_plans": "edit",
     "ddd.variable_keys": "edit",
     "ddd.variables": "edit",
+    # The one rule variable_keys and the language server's edits compare values by: it imports
+    # only the models, and sits with the edit layer as its first caller does.
+    "ddd.value_identity": "edit",
     # the language server
     "ddd.lsp": "lsp",
     "ddd.lsp.diagnostics": "lsp",
@@ -312,6 +321,10 @@ class _Walker(ast.NodeVisitor):
             origin = f"{base}.{node.module}" if node.module else base
         else:
             origin = node.module or ""
+        # Binding a loader under another name hides the call from its spelling, so the
+        # binding is the load.
+        if origin in LOADERS and any(alias.name in LOAD_NAMES for alias in node.names):
+            self.dynamic.append(node.lineno)
         for alias in node.names:
             # `from ddd import backends` loads the module `ddd.backends`; a name that is not a
             # module is a name inside `origin`, which is the module that is loaded.
@@ -320,8 +333,8 @@ class _Walker(ast.NodeVisitor):
 
     def visit_Call(self, node: ast.Call) -> None:
         function = node.func
-        if (isinstance(function, ast.Attribute) and function.attr == "import_module") or (
-            isinstance(function, ast.Name) and function.id in {"import_module", "__import__"}
+        if (isinstance(function, ast.Attribute) and function.attr in LOAD_NAMES) or (
+            isinstance(function, ast.Name) and function.id in LOAD_NAMES
         ):
             self.dynamic.append(node.lineno)
         self.generic_visit(node)
@@ -411,6 +424,18 @@ def cycles_of(walked: Mapping[str, Walked]) -> set[frozenset[str]]:
     return found
 
 
+def layer_loops(layers: Mapping[str, Collection[str]]) -> set[frozenset[str]]:
+    """The groups of layers that may import one another round and round, which the table must
+    not allow: :func:`cycles_of` over the layers, each as a module that imports the layers it
+    may."""
+    return cycles_of(
+        {
+            layer: Walked(tuple((name, 0) for name in sorted(allowed)), (), ())
+            for layer, allowed in layers.items()
+        }
+    )
+
+
 # The table itself.
 
 
@@ -439,15 +464,22 @@ class TestTheTable:
         unknown = {name: found.unknown for name, found in walked_tree().items() if found.unknown}
         assert not unknown, unknown
 
-    def test_no_layer_imports_a_layer_that_imports_it_back(self) -> None:
-        """A table that allows both directions between two layers states no layering."""
-        both = sorted(
-            (first, second)
-            for first, allowed in LAYERS.items()
-            for second in allowed
-            if first < second and first in LAYERS[second]
-        )
-        assert both == []
+    def test_the_layers_allow_no_loop(self) -> None:
+        """A table in which a layer may import one that may import it back, directly or through
+        others, states no layering."""
+        assert sorted(sorted(loop) for loop in layer_loops(LAYERS)) == []
+
+    def test_a_loop_of_three_layers_is_found(self) -> None:
+        table = {
+            "a": frozenset({"a", "b"}),
+            "b": frozenset({"c"}),
+            "c": frozenset({"a"}),
+            "d": frozenset({"a"}),
+        }
+        assert layer_loops(table) == {frozenset("abc")}
+
+    def test_a_layer_importing_itself_is_no_loop(self) -> None:
+        assert layer_loops({"a": frozenset({"a"})}) == set()
 
 
 # What the walk sees.
@@ -553,18 +585,32 @@ class TestTheWalkReadsEverySpelling:
             "from importlib import import_module\nimport_module(name)\n",
             "import importlib as il\nil.import_module('ddd.names')\n",
             "__import__('ddd.names')\n",
+            "from importlib import import_module as load\nload('ddd.names')\n",
+            "from importlib import __import__ as load\nload('ddd.names')\n",
+            "import importlib\nimportlib.__import__('ddd.names')\n",
+            "import builtins\nbuiltins.__import__('ddd.names')\n",
+            "from builtins import __import__ as load\nload('ddd.names')\n",
         ],
     )
     def test_a_module_loaded_by_name_is_seen(self, source: str) -> None:
         assert walk(source, "ddd.elf", False, KNOWN).dynamic != ()
 
-    def test_importlib_util_is_not_a_load_by_name(self) -> None:
-        source = "import importlib.util\nimportlib.util.find_spec('x')\n"
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "import importlib.util\nimportlib.util.find_spec('x')\n",
+            "from importlib import resources, metadata\nresources.files('x')\n",
+            "from importlib.metadata import version\nversion('x')\n",
+            "import importlib.resources\nimportlib.resources.files('x')\n",
+        ],
+    )
+    def test_the_rest_of_importlib_is_not_a_load_by_name(self, source: str) -> None:
         assert walk(source, "ddd.elf", False, KNOWN).dynamic == ()
 
 
-# What the table forbids: the thirteen forbidden imports a review injected one at a time into a
-# copy of the tree, which the guards of tests/test_backends.py let ten through.
+# What the table forbids: the thirteen forbidden imports that 2:I4's check put into a copy of the
+# tree one at a time. tests/test_backends.py alone lets eleven of them through (the other two
+# are a plain ``import ddd.x`` in a module it names a rule for), and the table refuses all.
 
 MUTANTS: Final = [
     pytest.param(

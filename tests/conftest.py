@@ -693,7 +693,7 @@ def first_revision(root: Path, project_file: Path) -> Revision:
 @functools.cache
 def _gated() -> type[Session]:
     """The class :data:`Gated` names, built on the first ask: it derives from the session of
-    ``ddd gui``, which a module that only helps the core's tests must not import to be loaded."""
+    ``ddd gui``, which loading this module must not import: the tests of the core load it too."""
     from ddd.gui.session import Session
 
     class Gated(Session):
@@ -718,7 +718,7 @@ def _gated() -> type[Session]:
 
 
 def __getattr__(name: str) -> Any:
-    """``Gated``, built when a test first imports it (PEP 562): the four suites of ``ddd gui``
+    """``Gated``, built when a test first imports it (PEP 562): the three suites of ``ddd gui``
     that name it keep their ``from conftest import Gated``."""
     if name == "Gated":
         return _gated()

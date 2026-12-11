@@ -67,9 +67,10 @@ export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
 /** The code a refusal carries when the server wrote it: one of the contract's own (`Refusal`). */
 export type RefusalCode = Refusal["error"];
 
-/** The codes the page gives an ask it refuses itself, or one whose answer carries none: an address
- * too long to send, an answer that is not json (`not-json`), and a failure with no body of the
- * server's, `http-` and its status. */
+/** The codes of the page's own that no server writes: `too-long` for an address it will not send,
+ * `not-json` for a success that does not parse, and `http-` with the status for a failure whose
+ * body names no code. A body it will not send is refused under `too-large`, which the server uses
+ * too, so that one is typed through `RefusalCode`. */
 export type PageCode = "too-long" | "not-json" | `http-${number}`;
 
 /** A refusal or a failure the server answered with, carrying its code for the page to act on - or

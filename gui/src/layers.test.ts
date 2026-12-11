@@ -20,7 +20,10 @@ import { afterAll, describe, expect, test } from "vitest";
  * and `stories/`, the fixtures the stories and the tests draw from) and `vite-env.d.ts`. Each is
  * read by a tool, never imported by the page, and says nothing of how the page is layered - a test
  * of a view reaches for the controls and the fixtures it needs. That none of them is imported by
- * the page is held below, so that the exemption stays one.
+ * the page is held below, so that the exemption stays one. `styles/` holds only css, which is no
+ * source file and so needs no place: an import of a stylesheet (or any other asset) is not walked.
+ * A worker's `new URL("./x.ts", import.meta.url)` is walked as the import it is, since Vite bundles
+ * the file it names as a module of the page.
  */
 const LAYERS = [
   "generated",
@@ -60,12 +63,14 @@ function sourceFiles(root: string, at = ""): string[] {
 }
 
 /** The relative specifiers a file imports: a static import, type-only or not, a side-effect import,
- * a re-export with a source, and a dynamic `import()`. */
+ * a re-export with a source, a dynamic `import()`, and a `new URL("./x", import.meta.url)`, which
+ * is how a worker or an asset is named, and which the bundler follows to the file. */
 function specifiersOf(text: string): string[] {
   const found: string[] = [];
   const static_ = /^[ \t]*(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\sfrom\s+)?["']([^"']+)["']/gm;
   const dynamic = /\bimport\(\s*["']([^"']+)["']\s*\)/g;
-  for (const pattern of [static_, dynamic]) {
+  const located = /\bnew\s+URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
+  for (const pattern of [static_, dynamic, located]) {
     for (const match of text.matchAll(pattern)) found.push(match[1] as string);
   }
   return found.filter((specifier) => specifier.startsWith("."));
@@ -209,8 +214,9 @@ const WRONG_WAY: readonly string[] = [
   "ui/UpdatingNote.tsx -> lib/announcing.ts",
 ];
 
-/** The one loop of files today: two type-only imports of each other (`lib/layout.ts` and the
- * answers it is given). Within one folder, so the direction does not see it. */
+/** The one loop of files today, inside `lib/`: the layout takes a constant from its answers' module,
+ * and that module names the layout's `Placed` type. Erase the types and the loop closes no more.
+ * It sits within one folder, so the direction does not see it. */
 const LOOPS: readonly (readonly string[])[] = [["lib/layout.ts", "lib/layoutAnswers.ts"]];
 
 describe("the page's imports go one way", () => {
@@ -275,6 +281,15 @@ describe("the walk itself", () => {
       "lib/f.ts -> screens/e.tsx",
       "lib/h.ts -> screens/b.tsx",
     ]);
+  });
+
+  test("a worker's url is read as an import of the file it names", () => {
+    const root = tree({
+      "lib/a.ts": 'export const w = new Worker(new URL("../app/w.ts", import.meta.url), {});\n',
+      "lib/b.ts": 'const icon = new URL("./icon.svg", import.meta.url);\n',
+      "app/w.ts": "export const w = 1;\n",
+    });
+    expect(faults(root).wrong).toEqual(["lib/a.ts -> app/w.ts"]);
   });
 
   test("an import of an earlier layer is right, and so is one of its own folder", () => {

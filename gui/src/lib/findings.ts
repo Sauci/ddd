@@ -242,9 +242,9 @@ export function routeOf(finding: Finding): Route | null {
       // entry's own key for `include-empty` or the file's own path for `empty-vocabulary`.
       return name === null ? here : { page: "project", view: "files", path: name };
     default:
-      // A kind the contract gains is named here, or this stops compiling: no kind is left to lead
-      // to the component's page by the arm that used to be the last. One a server newer than the
-      // page sends is still taken there, which is the page that always opens.
+      // A kind this page has no case for, as a newer server can send, opens the component's
+      // page. Where the contract's kinds are all named above, the `never` parameter is satisfied;
+      // one it adds is a type error here until it has a case.
       return openedAnyway(kind, here);
   }
 }

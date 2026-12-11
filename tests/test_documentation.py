@@ -57,6 +57,7 @@ from ddd.analysis import (
     _init_by_fault,
     _named_type,
     _range_held,
+    points_not_rising,
 )
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
@@ -15318,6 +15319,42 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert (
             "The fill compares no point with another, and is told beside a scalar the storage "
             "does not hold: a second mistake, not the first seen again."
+        ) in axis
+
+    def test_the_grid_keeps_the_points_of_an_axis_rising(self) -> None:
+        """1:M4 in ``ddd gui``: its values grid refuses a change that would leave the points of an
+        axis not rising where they rose before it, in ``init-invalid``'s sentence, and mends an
+        axis whose points do not rise a cell at a time."""
+        page = self.said(PAGES["docs/command_line_interface.rst"])
+        assert (
+            "An axis whose points rise, each above the one before it - a cell the file does not "
+            "state counting as the zero the startup code makes of it - keeps them rising: a cell "
+            "typed, the cells typed together or a table pasted that would leave them not rising "
+            "is refused, in the sentence ``init-invalid`` reports such points in."
+        ) in page
+        assert (
+            "An axis whose points do not rise is mended a cell at a time, whatever each cell "
+            "leaves."
+        ) in page
+        rule = self.said(common_module.first_fall.__doc__)
+        assert "The rule the points of an axis are held to, weighed raw" in rule
+        assert (
+            "``ddd gui``'s values grid keeps the points of an axis rising by it, refusing in the "
+            "check's own sentence a change that would leave them not rising where they rose "
+            "before it"
+        ) in rule
+        sentence = self.said(points_not_rising.__doc__)
+        assert "the sentence the check files of the points once they are written" in sentence
+        kept = self.said(object_values_module._rising_kept.__doc__)
+        assert "a cell its init does not state being the zero the startup code makes of it" in (
+            kept
+        )
+        assert "refused, they are the finding it would file of them" in kept
+        assert "is mended a cell at a time, whatever each cell leaves" in kept
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert (
+            "Which point first fails to rise is :func:`~ddd.models.common.first_fall`'s, the rule "
+            "``ddd gui``'s values grid keeps the points of an axis rising by"
         ) in axis
 
 

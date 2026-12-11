@@ -9,6 +9,7 @@ Those mappings belong to the backend that needs them (:mod:`ddd.backends.c.types
 from __future__ import annotations
 
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
 from typing import Annotated, Any, Final
@@ -456,6 +457,19 @@ def init_problem(value: float | int | bool, datatype: Datatype) -> InitProblem |
     if datatype.rounds_to_zero(value):
         return InitProblem.ROUNDS_TO_ZERO
     return None
+
+
+def first_fall(points: Sequence[float | int | bool]) -> int | None:
+    """The index of the first of ``points`` that is not above the one before it - below it or
+    equal to it - or ``None`` where each is above the one before it: where points first fail to
+    rise strictly.
+
+    The rule the points of an axis are held to, weighed raw, as they are written and read.
+    ``ddd check`` reports the points of an axis by it (``init-invalid``), and ``ddd gui``'s values
+    grid keeps the points of an axis rising by it, refusing in the check's own sentence a change
+    that would leave them not rising where they rose before it.
+    """
+    return next((at for at in range(1, len(points)) if not points[at - 1] < points[at]), None)
 
 
 _BASE_DATATYPE_NAMES: Final = frozenset(member.value for member in Datatype)

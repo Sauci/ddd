@@ -1442,6 +1442,193 @@ class TestSettingSeveral:
             assert (refused.value.code, refused.value.message) == ("invalid", says)
 
 
+class TestAnAxisKeepsItsPointsRising:
+    """1:M4: a cell set, the cells typed together or a table pasted that would leave the points of
+    an axis not rising, where they rose before it, are refused, in the sentence ``init-invalid``
+    reports such points in; an axis whose points do not rise is mended a cell at a time, whatever
+    each cell leaves. AxisB of examples/demo is a ``uint8`` axis of four points, 0, 60, 140 and
+    200."""
+
+    FALLS = "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50"
+
+    @staticmethod
+    def _revision(tmp_path: Path, init: object = None, datatype: str = "uint8") -> Revision:
+        """A project of one component stating ``Ax``, an axis of four points of ``datatype``
+        initialised with ``init``, or stating none: its first revision."""
+        stated = {} if init is None else {"init": init}
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("output", "Ax", datatype, kind="axis", size=4, **stated)
+                ),
+            },
+        )
+        return first_revision(tmp_path, tmp_path / "p.ddd.json")
+
+    @staticmethod
+    def _set(revision: Revision, at: str, raw: float) -> Plan:
+        assert revision.dictionary is not None and revision.index is not None
+        return set_cell(revision.dictionary, revision.index, "Ax", at, raw, {})
+
+    @staticmethod
+    def _init(plan: Plan) -> list[object]:
+        """The ``init`` the plan's one edit leaves its file stating."""
+        (edit,) = plan.edits
+        text = edit_text(edit.path.read_text(encoding="utf-8"), edit.operations)
+        init = _definition_of(text, "Ax")["init"]
+        assert isinstance(init, list)
+        return init
+
+    def test_a_cell_that_would_leave_the_points_falling_is_refused(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "AxisB", "[2]", 50, {})
+        assert (refused.value.code, refused.value.message) == ("invalid", self.FALLS)
+
+    def test_a_cell_that_would_leave_two_points_standing_still_is_refused(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "AxisB", "[2]", 60, {})
+        assert refused.value.message == (
+            "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 60"
+        )
+
+    def test_a_cell_that_keeps_them_rising_is_planned(self, demo) -> None:
+        dictionary, built = demo
+        plan = set_cell(dictionary, built, "AxisB", "[2]", 100, {})
+        assert [operation.raw for operation in plan.edits[0].operations] == ["100"]
+
+    def test_the_cells_typed_together_are_weighed_together(self, demo) -> None:
+        """Each would leave the points falling alone; set together, they rise."""
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cells(dictionary, built, "AxisB", [("[1]", 150)], {})
+        assert refused.value.message == (
+            "the points of axis 'AxisB' do not rise strictly: [1] is 150 and [2] is 140"
+        )
+        plan = set_cells(dictionary, built, "AxisB", [("[1]", 150), ("[2]", 170)], {})
+        assert [operation.raw for operation in plan.edits[0].operations] == ["150", "170"]
+
+    def test_a_table_pasted_is_weighed_whole(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_values(dictionary, built, "AxisB", [[0, 60, 50, 200]], {})
+        assert (refused.value.code, refused.value.message) == ("invalid", self.FALLS)
+        plan = set_values(dictionary, built, "AxisB", [[0, 10, 20, 30]], {})
+        assert [operation.raw for operation in plan.edits[0].operations] == ["[0, 10, 20, 30]"]
+
+    def test_a_value_the_datatype_cannot_hold_is_refused_for_that_first(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "AxisB", "[2]", 300, {})
+        assert refused.value.message == "300 does not fit into uint8 (0 .. 255)"
+
+    def test_the_points_are_weighed_before_the_declaration_is_looked_for(self, tmp_path) -> None:
+        """The order the plans ask in: the values, then the declaration's place - here moved by
+        a declaration put in above it since the analysis."""
+        revision = self._revision(tmp_path, [0, 60, 140, 200])
+        other = declare(
+            "output", "Other", kind="value_block", datatype="uint8", dimensions=[3], init=[7, 8, 9]
+        )
+        axis = declare("output", "Ax", "uint8", kind="axis", size=4, init=[0, 60, 140, 200])
+        write_tree(tmp_path, {"a.ddd.json": component("A", other, axis)})
+        dictionary, built = revision.dictionary, revision.index
+        assert dictionary is not None and built is not None
+        falls = ("invalid", "the points of axis 'Ax' do not rise strictly: [1] is 60 and [2] is 50")
+        with pytest.raises(PlanRefusalError) as by_cell:
+            set_cell(dictionary, built, "Ax", "[2]", 50, {})
+        with pytest.raises(PlanRefusalError) as by_cells:
+            set_cells(dictionary, built, "Ax", [("[2]", 50)], {})
+        with pytest.raises(PlanRefusalError) as by_table:
+            set_values(dictionary, built, "Ax", [[0, 60, 50, 200]], {})
+        for refused in (by_cell, by_cells, by_table):
+            assert (refused.value.code, refused.value.message) == falls
+        with pytest.raises(PlanRefusalError) as rising:
+            set_cell(dictionary, built, "Ax", "[2]", 100, {})
+        assert rising.value.code == "stale"
+
+    @pytest.mark.parametrize(
+        ("init", "at", "raw", "written"),
+        [
+            ([0, 60, 140, 200], "[2]", 50, [0, 60, 50, 200]),
+            ([-30, -20, -10], "[3]", -15, [-30, -20, -10, -15]),
+        ],
+        ids=["a-cell-set-where-it-stands", "the-init-written-whole"],
+    )
+    def test_the_refusal_is_the_finding_the_check_files_of_the_points_refused(
+        self, tmp_path, init: list[int], at: str, raw: int, written: list[int]
+    ) -> None:
+        """The points refused, written into the file by hand, are reported in that very
+        sentence."""
+        with pytest.raises(PlanRefusalError) as refused:
+            self._set(self._revision(tmp_path, init, "sint16"), at, raw)
+        checked = self._revision(tmp_path, written, "sint16")
+        filed = [
+            one.diagnostic.message
+            for one in checked.findings
+            if one.diagnostic.check == "init-invalid"
+        ]
+        assert filed == [refused.value.message]
+
+    def test_a_cell_the_init_does_not_state_counts_as_the_zero_the_startup_code_makes(
+        self, tmp_path
+    ) -> None:
+        """Three points of four, below zero and rising, rise with the zero the startup code makes
+        of the fourth: one set where it stands is planned as the check weighs the three, and the
+        fourth written below the third is refused."""
+        revision = self._revision(tmp_path, [-30, -20, -10], "sint8")
+        assert self._init(self._set(revision, "[2]", 5)) == [-30, -20, 5]
+        assert self._init(self._set(revision, "[3]", -5)) == [-30, -20, -10, -5]
+        with pytest.raises(PlanRefusalError) as refused:
+            self._set(revision, "[3]", -15)
+        assert refused.value.message == (
+            "the points of axis 'Ax' do not rise strictly: [2] is -10 and [3] is -15"
+        )
+
+    @pytest.mark.parametrize(
+        ("init", "at", "raw", "left"),
+        [
+            ([0, 140, 60, 200], "[3]", 100, [0, 140, 60, 100]),
+            ([0, 140, 60, 200], "[2]", 150, [0, 140, 150, 200]),
+            ([0, 60], "[3]", 10, [0, 60, 0, 10]),
+            ([0, 60, 140, 300], "[1]", 150, [0, 150, 140, 300]),
+            (5, "[0]", 10, [10, 5, 5, 5]),
+            (None, "[3]", 10, [0, 0, 0, 10]),
+        ],
+        ids=[
+            "falling-as-written",
+            "falling-as-written-mended",
+            "short-of-two-points",
+            "a-point-its-storage-does-not-hold",
+            "a-scalar-filling-them",
+            "stating-no-init",
+        ],
+    )
+    def test_an_axis_whose_points_do_not_rise_is_mended_a_cell_at_a_time(
+        self, tmp_path, init: object, at: str, raw: int, left: list[int]
+    ) -> None:
+        """Every point it has weighed, a cell its init does not state as a zero: where they do
+        not rise, or one is a value its storage does not hold, each cell is planned whatever it
+        leaves."""
+        assert self._init(self._set(self._revision(tmp_path, init), at, raw)) == left
+
+    def test_only_an_axis_is_kept_rising(self, demo) -> None:
+        """A value block's values go up and down as they please: BlockA's rise, 0, 12, 28 and on,
+        and a third of 5 is planned whichever way it is set."""
+        dictionary, built = demo
+        by_cell = set_cell(dictionary, built, "BlockA", "[2]", 5, {})
+        assert [operation.raw for operation in by_cell.edits[0].operations] == ["5"]
+        by_cells = set_cells(dictionary, built, "BlockA", [("[2]", 5)], {})
+        assert [operation.raw for operation in by_cells.edits[0].operations] == ["5"]
+        table = [[0, 12, 5, 52, 84, 124, 180, 255]]
+        by_table = set_values(dictionary, built, "BlockA", table, {})
+        assert [operation.raw for operation in by_table.edits[0].operations] == [
+            "[0, 12, 5, 52, 84, 124, 180, 255]"
+        ]
+
+
 class TestAProducerMovedSinceTheAnalysis:
     """A cell set, or a table pasted, after a declaration was put in above the one producing the
     object and before an analysis reads the file again: the place the index recorded holds the

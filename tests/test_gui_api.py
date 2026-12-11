@@ -12487,6 +12487,25 @@ class TestTheValuesGrid:
         assert body["unshown"] is None
         assert (body["minimum_text"], body["maximum_text"]) == (None, None)
 
+    def test_an_axis_whose_points_rise_is_refused_a_change_leaving_them_falling(self, demo) -> None:
+        """1:M4: by each route the grid plans by, in the sentence ``init-invalid`` reports such
+        points in; AxisB's are 0, 60, 140 and 200."""
+        api, root = demo
+        before = contents(root)
+        falls = Reply(
+            409,
+            {
+                "error": "invalid",
+                "message": "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] "
+                "is 50",
+            },
+        )
+        assert get(api, "/api/value-plan", name="AxisB", at="[2]", raw="50") == falls
+        assert get(api, "/api/cells-plan", name="AxisB", at="[0],[2]", raw="0,50") == falls
+        assert get(api, "/api/values-plan", name="AxisB", raw="0,60,50,200") == falls
+        assert get(api, "/api/value-plan", name="AxisB", at="[2]", raw="100").status == 200
+        assert contents(root) == before
+
     def test_a_map_answers_four_rows_of_six(self, demo) -> None:
         api, _ = demo
         body = get(api, "/api/values", name="MapA").body

@@ -16,9 +16,10 @@ cannot be shown, and a change that cannot be made, raise a :class:`~ddd.plans.Pl
 ``not-found`` where the project declares no object of that name; ``invalid`` where the grid
 cannot be drawn - a shape of more dimensions than rows of cells, an init with a list where a
 number belongs or a number where a row belongs - or the change cannot be made: an element
-outside the shape, a value the datatype cannot hold, an object whose init is text, or no one
-declaration to write into; ``stale`` where the producing declaration's file no longer holds it
-where the index found it, having changed since the analysis read it.
+outside the shape, a value the datatype cannot hold, a change leaving the points of an axis that
+rise not rising, an object whose init is text, or no one declaration to write into; ``stale``
+where the producing declaration's file no longer holds it where the index found it, having
+changed since the analysis read it.
 """
 
 from __future__ import annotations
@@ -30,14 +31,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, cast
 
+from ddd.analysis import points_not_rising
 from ddd.diagnostics import Diagnostic, Severity
 from ddd.editing import Operation
 from ddd.findings_by_file import FindingsByFile
 from ddd.ir import DataDictionary
 from ddd.lsp.navigation import Index, Site, changed_since, drift
-from ddd.models.common import Datatype, InitProblem, init_problem
+from ddd.models.common import Datatype, InitProblem, first_fall, init_problem
 from ddd.models.conversion import Conversion
-from ddd.models.objects import InitElement, InitValue, check_shape
+from ddd.models.objects import InitElement, InitValue, ObjectKind, check_shape
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_types import kind_of
 from ddd.ranges import Document, read
@@ -474,8 +476,10 @@ def set_cell(
     value to show - text, and a list written for an object of no shape - has no cell for a value
     to sit in, refused here before ``at`` is checked against the empty shape.
 
-    Refused while the producing declaration's file no longer holds it where the index found it
-    (:func:`_in_place`): the cell set there would be another declaration's.
+    Refused where the object is an axis whose points rise and the cell would leave them not
+    rising (:func:`_rising_kept`), and while the producing declaration's file no longer holds it
+    where the index found it (:func:`_in_place`): the cell set there would be another
+    declaration's.
     """
     grid = grid_of(dictionary, built, name)
     if not grid.shape and not grid.rows:
@@ -498,6 +502,8 @@ def set_cell(
     datatype = Datatype(grid.datatype)
     _acceptable(raw, datatype, name)
     raw = _written(raw, datatype)
+    if grid.kind == ObjectKind.AXIS:
+        _rising_kept(grid, datatype, _points_after(grid, datatype, [(found[0], raw)]))
     site = sites[0]
     _in_place(site, name, cache)
     if not grid.shape:
@@ -546,8 +552,9 @@ def set_cells(
     producer or more than one; then an element of another number of indices than the shape's,
     which names no element of the object at all (:func:`_indices`); then every cell past the end
     of the shape and every value its datatype cannot hold, each named with its own reason as
-    :func:`set_values` names a table's (:func:`_all_of_them`); then a producing declaration no
-    longer where the index found it (:func:`_in_place`).
+    :func:`set_values` names a table's (:func:`_all_of_them`); then the points of an axis that
+    rise, left not rising by the cells together (:func:`_rising_kept`); then a producing
+    declaration no longer where the index found it (:func:`_in_place`).
     """
     grid = grid_of(dictionary, built, name)
     if not grid.shape:
@@ -572,6 +579,9 @@ def set_cells(
             offenders.append((label, refused.message))
     if offenders:
         raise PlanRefusalError("invalid", _all_of_them(offenders, name))
+    if grid.kind == ObjectKind.AXIS:
+        cells_set = [(element[0], raw) for element, _, raw in found]
+        _rising_kept(grid, datatype, _points_after(grid, datatype, cells_set))
     site = sites[0]
     _in_place(site, name, cache)
     written = read(site.path, cache).value_at(f"{site.pointer}.init")
@@ -621,7 +631,8 @@ def set_values(
     It always writes the whole ``init``, so where :func:`set_cell` reads whether the file already
     holds an array, this reads one thing alone through ``cache``: whether the producing
     declaration is still where the index found it (:func:`_in_place`), the table pasted over
-    another declaration's values otherwise.
+    another declaration's values otherwise. A table that would leave the points of an axis that
+    rise not rising is refused before that (:func:`_rising_kept`).
     """
     grid = grid_of(dictionary, built, name)
     # Shape before text, the order :func:`set_cell` asks them in: an object that is both - a
@@ -661,9 +672,11 @@ def set_values(
                 offenders.append((_element_label(r, c, grid.shape), refused.message))
     if offenders:
         raise PlanRefusalError("invalid", _all_of_them(offenders, name))
+    written = [[_written(value, datatype) for value in row] for row in rows]
+    if grid.kind == ObjectKind.AXIS:
+        _rising_kept(grid, datatype, written[0])
     site = sites[0]
     _in_place(site, name, cache)
-    written = [[_written(value, datatype) for value in row] for row in rows]
     whole: list[float] | list[list[float]] = written[0] if len(grid.shape) == 1 else written
     operation = Operation("set", f"{site.pointer}.init", json.dumps(whole))
     return Plan((PlannedEdit(site.path, (operation,)),))
@@ -755,6 +768,46 @@ def _written(raw: float, datatype: Datatype) -> float:
     if datatype is Datatype.BOOLEAN:
         return bool(raw)
     return float(raw) if datatype.is_float else raw
+
+
+def _points_after(
+    grid: Grid, datatype: Datatype, cells: Sequence[tuple[int, float]]
+) -> list[float]:
+    """An axis's points as its ``init`` states them once ``cells`` - each a column and the raw
+    count given for it - are set the way :func:`set_cell` and :func:`set_cells` set them: each
+    where it stands while the init holds every one of them, and otherwise the whole init written
+    out to the shape with the zeros the startup code makes (:func:`_filled_out`)."""
+    listed = list(grid.rows[0])
+    if all(column < len(listed) for column, _ in cells):
+        points = listed
+    else:
+        points = _filled_out(grid.rows, grid.shape, datatype)[0]
+    for column, raw in cells:
+        points[column] = _written(raw, datatype)
+    return points
+
+
+def _rising_kept(grid: Grid, datatype: Datatype, after: Sequence[float]) -> None:
+    """Refuse a change that would leave the points of an axis not rising where they rose before
+    it, in the sentence ``init-invalid`` files of such points (1:M4).
+
+    They rose before it where every point the axis has - a cell its init does not state being the
+    zero the startup code makes of it (:func:`_filled_out`) - is one its storage holds
+    (:func:`~ddd.models.common.init_problem`) and stands above the one before it
+    (:func:`~ddd.models.common.first_fall`). ``after`` is the points the init states once the
+    change is made, which the check weighs: refused, they are the finding it would file of them
+    (:func:`ddd.analysis.points_not_rising`). An axis whose points did not rise - written falling
+    or standing still, filled by a scalar, short of points whose zeros do not rise, or holding a
+    point its storage does not hold - is mended a cell at a time, whatever each cell leaves.
+    """
+    before = _filled_out(grid.rows, grid.shape, datatype)[0]
+    if any(init_problem(point, datatype) is not None for point in before):
+        return
+    if first_fall(before) is not None:
+        return
+    refused = points_not_rising(grid.name, after)
+    if refused is not None:
+        raise PlanRefusalError("invalid", refused)
 
 
 def _indices(at: str, shape: tuple[int, ...]) -> tuple[int, ...]:

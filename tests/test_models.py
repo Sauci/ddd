@@ -51,7 +51,13 @@ from ddd.models import (
 )
 from ddd.models import component as component_module
 from ddd.models import conversion as conversion_module
-from ddd.models.common import MAX_VALUE_DEPTH, InitProblem, init_problem, nested_deeper_than
+from ddd.models.common import (
+    MAX_VALUE_DEPTH,
+    InitProblem,
+    first_fall,
+    init_problem,
+    nested_deeper_than,
+)
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.objects import InitElement, InitValue
 from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
@@ -160,6 +166,36 @@ class TestWhichWayAValueIsWrongForItsStorage:
         self, value: float, datatype: Datatype
     ) -> None:
         assert init_problem(value, datatype) is None
+
+
+class TestWherePointsFirstFailToRise:
+    """1:M4: one rule says where the points of an axis first fail to rise, each above the one
+    before it: ``ddd check`` reports the points of an axis by it, and the values grid of ``ddd gui``
+    keeps the points of an axis rising by it (``test_analysis.py``, ``test_object_values.py``)."""
+
+    @pytest.mark.parametrize(
+        ("points", "at"),
+        [
+            ([0, 60, 50, 200], 2),
+            ([0, 60, 60, 200], 2),
+            ([0, 60, 140, 0], 3),
+            ([3, 1, 0, -1], 1),
+            ([0.5, 0.25], 1),
+            ([True, True], 1),
+        ],
+    )
+    def test_the_first_point_not_above_the_one_before_it_is_named(
+        self, points: list[float], at: int
+    ) -> None:
+        """Below the one before it or equal to it, and the first of them alone."""
+        assert first_fall(points) == at
+
+    @pytest.mark.parametrize(
+        "points",
+        [[], [7], [0, 60, 140, 200], [-30, -20, -10], [0.25, 0.5, 1], [False, True]],
+    )
+    def test_points_each_above_the_one_before_it_have_none(self, points: list[float]) -> None:
+        assert first_fall(points) is None
 
 
 class TestIdentifiers:

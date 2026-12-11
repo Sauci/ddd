@@ -880,6 +880,30 @@ test("a value the datatype cannot hold is refused, and nothing is written", asyn
   expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
+// 1:M4: an axis whose points rise keeps them rising. AxisB's are 0, 60, 140 and 200 in raw counts;
+// a third point of 50 would stand below the second, and the cell is refused in the sentence `ddd
+// check` reports such points in, while one between its neighbours is offered.
+test("a value that would leave an axis's points falling is refused, and nothing is written", async ({
+  page,
+  gui,
+}) => {
+  const before = readFileSync(join(gui.directory, CONTROLLER));
+  await openValues(page, gui.address, "AxisB");
+  await page.getByRole("button", { name: "Raw" }).click();
+  const offer = page.getByRole("region", { name: "Set the cell" });
+
+  await typed(page.getByRole("textbox", { name: "element 3" }), "50");
+  await expect(offer.getByRole("status")).toHaveText(
+    "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50",
+  );
+  await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
+  expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
+
+  await typed(page.getByRole("textbox", { name: "element 3" }), "100");
+  await expect(offer.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Apply to 1 file" })).toBeVisible();
+});
+
 // Past 2^53 a double, the number the page holds, no longer holds every whole number, and the grid
 // read and planned from one: a uint64 block whose file holds 9007199254740993 and
 // 18446744073709551615 came over the wire as 9007199254740992 and 18446744073709551616 and was drawn

@@ -541,7 +541,11 @@ The commands
        that choice: a range's two fields, a size, a dimension, a constant's value, a section's
        alignment and a raster's event refuse such a comma in the same sentence, and a range's
        sentence names the field it is about. A boolean takes 0 and 1 alone, in physical as in
-       raw. The page
+       raw. An axis whose points rise, each above the one before it - a cell the file does not
+       state counting as the zero the startup code makes of it - keeps them rising: a cell
+       typed, the cells typed together or a table pasted that would leave them not rising is
+       refused, in the sentence ``init-invalid`` reports such points in. An axis whose points
+       do not rise is mended a cell at a time, whatever each cell leaves. The page
        holds a number as a double, which past 2^53 no longer holds every whole number, so a
        cell of an integer datatype refuses a number past 2^53 either side of zero, however it
        is spelled, where it is typed or pasted in raw, and a fraction the double would drop

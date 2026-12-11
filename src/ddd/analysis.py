@@ -90,7 +90,7 @@ from ddd.models import (
     string_type_problem,
     written_elements_problem,
 )
-from ddd.models.common import InitProblem, init_problem
+from ddd.models.common import InitProblem, first_fall, init_problem
 from ddd.models.reserved import (
     C_KEYWORDS,
     external_header_key,
@@ -275,6 +275,30 @@ def _as_written(value: float | int | bool) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return format_number(value)
+
+
+def points_not_rising(name: str, points: Sequence[float | int | bool]) -> str | None:
+    """What ``init-invalid`` says of the points of axis ``name`` where they do not rise strictly,
+    naming the first that is not above the one before it, and that one; ``None`` where each is.
+
+    Which point that is is :func:`~ddd.models.common.first_fall`'s. ``ddd gui``'s values grid
+    refuses in this sentence a change that would leave the points of an axis not rising where they
+    rose before it: the sentence the check files of the points once they are written.
+    """
+    fall = first_fall(points)
+    if fall is None:
+        return None
+    return _not_rising(
+        name,
+        f"[{fall - 1}] is {_as_written(points[fall - 1])} and [{fall}] is "
+        f"{_as_written(points[fall])}",
+    )
+
+
+def _not_rising(name: str, said: str) -> str:
+    """The sentence ``init-invalid`` files of the points of axis ``name`` that do not rise,
+    ``said`` saying where."""
+    return f"the points of axis '{name}' do not rise strictly: {said}"
 
 
 type _InitFault = tuple[list[float | int | bool], Callable[[Any], str], str]
@@ -4406,7 +4430,10 @@ class _Analysis:
         one value, which does not rise once there are two, while an axis stating no init states
         no points to weigh: the startup code zeroes it, as it zeroes every object that states
         none. The fill compares no point with another, and is told beside a scalar the storage
-        does not hold: a second mistake, not the first seen again.
+        does not hold: a second mistake, not the first seen again. Which point first fails to rise
+        is :func:`~ddd.models.common.first_fall`'s, the rule ``ddd gui``'s values grid keeps the
+        points of an axis rising by, and the sentence :func:`points_not_rising`'s, which the grid
+        refuses a change in.
         """
         definition = ref.definition
         init = definition.init
@@ -4417,15 +4444,9 @@ class _Analysis:
             faults, _ = _init_by_fault(definition, points)
             if any(offending for offending, _, _ in faults):
                 return
-            fall = next(
-                (at for at in range(1, len(points)) if not points[at - 1] < points[at]), None
-            )
-            if fall is None:
+            problem = points_not_rising(ref.name, points)
+            if problem is None:
                 return
-            said = (
-                f"[{fall - 1}] is {_as_written(points[fall - 1])} "
-                f"and [{fall}] is {_as_written(points[fall])}"
-            )
         else:
             declared = definition.declared_shape
             # An axis states its size, which its own init is counted against, as its shape is.
@@ -4433,12 +4454,10 @@ class _Analysis:
             (count,) = self._numeric_shape(declared)
             if count < 2:
                 return
-            said = f"the init {_as_written(init)} fills all {count} of them"
-        self._bag.add(
-            "init-invalid",
-            f"the points of axis '{ref.name}' do not rise strictly: {said}",
-            ref.location("definition.init"),
-        )
+            problem = _not_rising(
+                ref.name, f"the init {_as_written(init)} fills all {count} of them"
+            )
+        self._bag.add("init-invalid", problem, ref.location("definition.init"))
 
     def _check_string_init(self, ref: DeclarationRef, init: str, shape: Shape) -> None:
         """A string init is printable, with room for its terminating zero.

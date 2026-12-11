@@ -395,6 +395,27 @@ class TestWhatATypeStates:
         assert json.loads(stated["conversion"]) == {"factor": 0.1, "offset": -40}
         assert json.loads(stated["limits"]) == {"min": -40, "max": 150}
 
+    def test_a_scalar_states_its_keys_as_its_author_wrote_them(self, tmp_path, cache) -> None:
+        """The json text of each key is the text of the file: the unit's characters and the
+        numbers' spellings arrive as written."""
+        (tmp_path / "p.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "includes": ["t.ddd.json"]}}), encoding="utf-8"
+        )
+        (tmp_path / "t.ddd.json").write_text(
+            '{"types": [{"type": "scalar", "name": "Temp_t", "datatype": "sint16", '
+            '"unit": "\N{DEGREE SIGN}C", '
+            '"conversion": {"kind": "linear", "factor": 1e-1, "offset": 0}, '
+            '"limits": {"min": -4.0e1, "max": 1.5e2}}]}',
+            encoding="utf-8",
+        )
+        built = index(load_workspace(tmp_path / "p.ddd.json", DiagnosticBag()))
+        assert fixed_by(built, "Temp_t", cache) == {
+            "datatype": '"sint16"',
+            "unit": '"\N{DEGREE SIGN}C"',
+            "conversion": '{"kind": "linear", "factor": 1e-1, "offset": 0}',
+            "limits": '{"min": -4.0e1, "max": 1.5e2}',
+        }
+
     def test_an_external_states_its_header_and_no_datatype(self, built, cache) -> None:
         stated = fixed_by(built, "DriverStatus_t", cache)
         assert stated["header"] == '"driver_status.h"'

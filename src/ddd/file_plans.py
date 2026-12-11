@@ -28,7 +28,6 @@ and what the second has more of is what the change would break. It counts a find
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from collections import Counter
@@ -55,7 +54,7 @@ from ddd.models.reserved import (
     reserved_by_c,
 )
 from ddd.paths import resolve_path, told_apart
-from ddd.plans import PlannedEdit, PlanRefusalError
+from ddd.plans import PlannedEdit, PlanRefusalError, json_text
 from ddd.ranges import Document, read
 
 
@@ -409,7 +408,7 @@ def create_plan(
     if (described.parent / filename).exists():
         raise PlanRefusalError("invalid", f"{filename} is there already, beside {described.name}")
     content = _content(described, kind, component, taken, units, built, checks_units=checks_units)
-    edits = created_beside(described, filename, json.dumps(content, ensure_ascii=False), cache)
+    edits = created_beside(described, filename, json_text(content), cache)
     return tuple(sorted(edits, key=lambda edit: edit.path.as_posix()))
 
 

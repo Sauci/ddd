@@ -14,7 +14,6 @@ asks, so that arm is only reachable from a test - which is where it is covered.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -252,7 +251,8 @@ def type_in_place(built: Index, name: str, cache: dict[Path, Document]) -> bool:
 
 
 def fixed_by(built: Index, name: str, cache: dict[Path, Document]) -> dict[str, str]:
-    """What the type states, as the json text it is written as, per key."""
+    """What the type states, as the json text it is written as, per key: each value's characters
+    as they stand in the file, so a unit and a number are spelt as their author spelt them."""
     site = built.types.get(name)
     if site is None:
         return {}
@@ -261,9 +261,12 @@ def fixed_by(built: Index, name: str, cache: dict[Path, Document]) -> dict[str, 
     keys = ("description", *SCALAR_KEYS) if kind == "scalar" else ("description", "header")
     stated: dict[str, str] = {}
     for key in keys:
-        value = document.value_at(f"{site.pointer}.{key}")
-        if value is not None:
-            stated[key] = json.dumps(value)
+        pointer = f"{site.pointer}.{key}"
+        if document.value_at(pointer) is not None:
+            written = document.raw_at(pointer)
+            # A value that is read is a value the scan placed.
+            assert written is not None
+            stated[key] = written
     return stated
 
 

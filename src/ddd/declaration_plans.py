@@ -19,7 +19,6 @@ the index found it, its file having changed since the analysis read it.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,7 +31,7 @@ from ddd.lsp.edits import type_conversions
 from ddd.lsp.navigation import Index, Site, changed_since, drift, rename_problem
 from ddd.models.component import Scope
 from ddd.models.objects import definition_keys, definition_problem
-from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.plans import Plan, PlannedEdit, PlanRefusalError, json_text
 from ddd.pointers import parent_pointer
 from ddd.ranges import Document, read
 from ddd.variable_keys import KEY_ORDER, KeyOffer, offer_for
@@ -226,12 +225,24 @@ def read_object(
         raise PlanRefusalError(
             "stale", changed_since((owner.path,), f"'{name}' cannot be declared here")
         )
-    definition = {key: value for key, value in stated.items() if key not in CARRIED_BY_A_READER}
+    document = read(owner.path, cache)
+    spelt: dict[str, str] = {}
+    for key in stated:
+        if key not in CARRIED_BY_A_READER:
+            written = document.raw_at(f"{owner.pointer}.{key}")
+            # Each key was read out of this document a line above.
+            assert written is not None
+            spelt[key] = written
     if scope in PRODUCING_SCOPES:
-        definition = _stamped(name, definition)
-    condition = read(owner.path, cache).value_at(f"{parent_pointer(owner.pointer)}.condition")
+        rest = {key: text for key, text in spelt.items() if key != "name"}
+        spelt = {"name": json_text(name), "id": json_text(new_id()), **rest}
+    condition = document.value_at(f"{parent_pointer(owner.pointer)}.condition")
     return _appended(
-        here, entries, scope, definition, condition if isinstance(condition, str) else None
+        here,
+        entries,
+        scope,
+        "{" + ", ".join(f"{json_text(key)}: {text}" for key, text in spelt.items()) + "}",
+        condition if isinstance(condition, str) else None,
     )
 
 
@@ -288,7 +299,7 @@ def declare_object(
     problem = definition_problem(stated, type_conversions(built, cache))
     if problem is not None:
         raise PlanRefusalError("invalid", problem)
-    return _appended(here, entries, scope, stated)
+    return _appended(here, entries, scope, json_text(stated))
 
 
 def remove_declaration(built: Index, file: Path, name: str, cache: dict[Path, Document]) -> Plan:
@@ -342,10 +353,7 @@ def describe_declaration(
             "invalid", "a description holds a character that no file can hold, a lone surrogate"
         )
     if description:
-        # Every character as written, as the plans of units and shared entries spell theirs: a
-        # description holding a degree sign arrives in the file as one, where json's default
-        # would write an escape.
-        operation = Operation("set", pointer, json.dumps(description, ensure_ascii=False))
+        operation = Operation("set", pointer, json_text(description))
     elif read(here, cache).value_at(pointer) is None:
         raise PlanRefusalError(
             "invalid", f"{here.name} states no description of '{name}', so there is none to remove"
@@ -401,16 +409,17 @@ def _appended(
     here: Path,
     entries: list[object],
     scope: str,
-    definition: Mapping[str, object],
+    definition: str,
     condition: str | None = None,
 ) -> Plan:
     """The plan that appends one declaration: an ``insert`` at the end of the interface, its
     ``condition`` - where it has one - between its scope and its definition, as the model orders
-    them."""
-    entry: dict[str, object] = {"scope": scope}
+    them. ``definition`` is the json text of the definition, so that a declaration read from a
+    producer keeps the spelling of each of its values."""
+    fields = [f'"scope": {json_text(scope)}']
     if condition is not None:
-        entry["condition"] = condition
-    entry["definition"] = definition
-    raw = json.dumps(entry)
+        fields.append(f'"condition": {json_text(condition)}')
+    fields.append(f'"definition": {definition}')
+    raw = "{" + ", ".join(fields) + "}"
     operation = Operation("insert", f"{INTERFACE}[{len(entries)}]", raw)
     return Plan((PlannedEdit(here, (operation,)),))

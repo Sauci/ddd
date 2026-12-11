@@ -450,6 +450,71 @@ class TestReadingWhatTheProjectHas:
         assert len(written["definition"]["id"]) == OBJECT_ID_LENGTH
         assert checks_after(tmp_path, plan) == []
 
+    def test_a_reader_carries_its_producer_s_definition_as_its_author_wrote_it(
+        self, tmp_path: Path, cache: dict[Path, Document]
+    ) -> None:
+        """Every value is copied as it is spelt in the producer's file, so the unit, the factor
+        and the limits arrive as their author typed them, and the file the page writes holds
+        the characters and the numbers the producer holds."""
+        write_tree(
+            tmp_path,
+            {"p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"), "b.ddd.json": component("B")},
+        )
+        (tmp_path / "a.ddd.json").write_text(
+            '{"component": {"name": "A", "interface": [{"scope": "output", "definition": {'
+            '"name": "Temp", "id": "aaaaaaaaaaaa", "kind": "measurement", "datatype": "sint16", '
+            '"unit": "\N{DEGREE SIGN}C", '
+            '"conversion": {"kind": "linear", "factor": 1e-1, "offset": 0}, '
+            '"limits": {"min": -4.0e1, "max": 1.5e2}, "volatile": false}}]}}',
+            encoding="utf-8",
+        )
+        built = index(load_workspace(tmp_path / "p.ddd.json", DiagnosticBag()))
+        plan = read_object(built, tmp_path / "b.ddd.json", "Temp", "input", cache)
+        raw = plan.edits[0].operations[0].raw or ""
+        for spelt in (
+            '"unit": "\N{DEGREE SIGN}C"',
+            '"factor": 1e-1',
+            '"min": -4.0e1',
+            '"max": 1.5e2',
+        ):
+            assert spelt in raw
+        assert list(json.loads(raw)["definition"]) == [
+            "name",
+            "kind",
+            "datatype",
+            "unit",
+            "conversion",
+            "limits",
+            "volatile",
+        ]
+        assert checks_after(tmp_path, plan) == []
+        written = (tmp_path / "b.ddd.json").read_text(encoding="utf-8")
+        assert "\\u00b0" not in written
+        for spelt in ("\N{DEGREE SIGN}C", "1e-1", "-4.0e1", "1.5e2"):
+            assert spelt in written
+
+    def test_an_orphan_is_read_stamped_after_its_name_and_written_as_its_author_did(
+        self, tmp_path: Path, cache: dict[Path, Document]
+    ) -> None:
+        write_tree(
+            tmp_path,
+            {"p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"), "b.ddd.json": component("B")},
+        )
+        (tmp_path / "a.ddd.json").write_text(
+            '{"component": {"name": "A", "interface": [{"scope": "input", "definition": {'
+            '"kind": "measurement", "name": "Temp", "datatype": "sint16", '
+            '"unit": "\N{DEGREE SIGN}C", '
+            '"conversion": {"kind": "linear", "factor": 1e-1, "offset": 0}, '
+            '"volatile": false}}]}}',
+            encoding="utf-8",
+        )
+        built = index(load_workspace(tmp_path / "p.ddd.json", DiagnosticBag()))
+        plan = read_object(built, tmp_path / "b.ddd.json", "Temp", "output", cache)
+        raw = plan.edits[0].operations[0].raw or ""
+        assert list(json.loads(raw)["definition"])[:3] == ["name", "id", "kind"]
+        assert '"unit": "\N{DEGREE SIGN}C"' in raw
+        assert '"factor": 1e-1' in raw
+
     def test_reading_an_object_a_condition_wraps_carries_the_condition(
         self, tmp_path: Path, cache: dict[Path, Document]
     ) -> None:
@@ -603,6 +668,25 @@ class TestDeclaringSomethingNew:
         written = json.loads(plan.edits[0].operations[0].raw or "")
         assert list(written["definition"])[:2] == ["name", "id"]
         assert len(written["definition"]["id"]) == OBJECT_ID_LENGTH
+
+    def test_a_declaration_is_written_with_every_character_the_form_sent(self, demo, cache) -> None:
+        """A unit holding a degree sign arrives in the file as one, where json's default would
+        write an escape."""
+        plan = declare_object(
+            demo,
+            CONTROLLER,
+            "output",
+            {
+                "name": "Pressure",
+                "kind": "measurement",
+                "datatype": "uint16",
+                "unit": "\N{DEGREE SIGN}C",
+                "conversion": {"kind": "identity"},
+                "volatile": False,
+            },
+            cache,
+        )
+        assert '"unit": "\N{DEGREE SIGN}C"' in (plan.edits[0].operations[0].raw or "")
 
     def test_a_local_is_stamped_too_and_only_a_reader_is_not(self, demo, cache) -> None:
         # Review finding: this used to pin `local` as unstamped, which `Scope.is_producer` and

@@ -7729,6 +7729,28 @@ class TestTheTypesTab:
         assert offers["limits"]["carried"][0]["required"] is False
         assert body["members"] == []
 
+    def test_a_scalar_answers_what_it_fixes_as_its_author_wrote_it(self, tmp_path: Path) -> None:
+        """``GET /api/type`` answers each key as the json text the file holds, so a unit's
+        characters and a number's spelling are the author's."""
+        write_tree(tmp_path, {"p.ddd.json": project("P", "t.ddd.json")})
+        (tmp_path / "t.ddd.json").write_text(
+            '{"types": [{"type": "scalar", "name": "Temp_t", "datatype": "sint16", '
+            '"unit": "\N{DEGREE SIGN}C", '
+            '"conversion": {"kind": "linear", "factor": 1e-1, "offset": 0}, '
+            '"limits": {"min": -4.0e1, "max": 1.5e2}}]}',
+            encoding="utf-8",
+        )
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        api = Api(session, tmp_path / "p.ddd.json", wait_seconds=0.05)
+        body = get(api, "/api/type", name="Temp_t").body
+        offers = {offer["key"]: offer for offer in body["keys"]}
+        assert offers["unit"]["values"][0]["raw"] == '"\N{DEGREE SIGN}C"'
+        assert offers["conversion"]["values"][0]["raw"] == (
+            '{"kind": "linear", "factor": 1e-1, "offset": 0}'
+        )
+        assert offers["limits"]["values"][0]["raw"] == '{"min": -4.0e1, "max": 1.5e2}'
+
     def test_a_structure_answers_its_members_and_no_offers(self, structures) -> None:
         api, _ = structures
         body = get(api, "/api/type", name="Sensor_t").body

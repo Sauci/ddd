@@ -66,7 +66,7 @@ from typing import Any, Final, Literal
 from ddd.analysis import close_units
 from ddd.editing import EditError, TextEdit, engine_edit, member_addition, removal
 from ddd.identity import stamp, unstamped
-from ddd.loading import description_stem, parse_json_text
+from ddd.loading import description_stem, named_as_a_description, parse_json_text
 from ddd.lsp.navigation import Index, Site, renameable_at
 from ddd.lsp.units import (
     VocabularyProject,
@@ -1369,8 +1369,19 @@ def _from_producer(
     decided = settled_at(built, here, name, key, raw, cache)
     if not isinstance(decided, Settled):
         return None
-    owner = description_stem(producer.path.name)
-    return Reconciliation(f"Use the {key} declared in {owner}", key, Settlement((decided,), ()))
+    return Reconciliation(
+        f"Use the {key} declared in {_owner(producer.path)}", key, Settlement((decided,), ())
+    )
+
+
+def _owner(path: Path) -> str:
+    """The file a producer is declared in, as an offer names it: a description by its name less
+    the suffix in whatever case (:func:`~ddd.loading.description_stem`), and a file not named as
+    one - which the loader reads all the same, under its ``file-extension`` finding - by its stem
+    less a ``.ddd``, so ``A.json`` as ``A``."""
+    if named_as_a_description(path.name):
+        return description_stem(path.name)
+    return path.stem.removesuffix(".ddd")
 
 
 def _remove_here(
@@ -1439,7 +1450,7 @@ def _remove_here(
     if not isinstance(decided, Settled):
         return None
     where = (
-        f"which {description_stem(producers[0].path.name)} does not declare"
+        f"which {_owner(producers[0].path)} does not declare"
         if len(producers) == 1
         else f"which no other declaration of '{name}' has"
     )

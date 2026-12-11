@@ -4296,6 +4296,30 @@ class TestPropagating:
         )
         assert title in reconciled(offered)
 
+    @pytest.mark.parametrize(
+        ("unit", "title"),
+        [
+            ("1/min", "Use the unit declared in A"),
+            (None, "Remove this unit, which A does not declare"),
+        ],
+    )
+    def test_an_offer_names_a_file_without_the_suffix_by_its_stem(
+        self, tmp_path: Path, unit: str | None, title: str
+    ) -> None:
+        """A file whose name lacks the suffix is read all the same, under its ``file-extension``
+        finding, and an offer names the producer declared there by the file's stem."""
+        stated = {} if unit is None else {"unit": unit}
+        offered, _ = self.offer(
+            tmp_path,
+            "b.ddd.json",
+            "component.interface[0].definition.unit",
+            **{
+                "A.json": component("A", declare("output", "Speed", **stated)),
+                "b.ddd.json": component("B", declare("input", "Speed", unit="rpm")),
+            },
+        )
+        assert title in reconciled(offered)
+
     def test_a_key_nobody_else_states_can_be_removed(self, tmp_path: Path) -> None:
         """Two declarations disagree just as much when one of them says nothing.
 

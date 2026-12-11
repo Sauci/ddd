@@ -64,7 +64,9 @@ scripts and editors match them with a single pattern. It is compared without reg
 
 def named_as_a_description(name: str) -> bool:
     """Whether a file of this name is a description by its name: it ends in :data:`DDD_SUFFIX`,
-    compared without regard to case, as a file system that ignores case reads it.
+    compared without regard to case as python lowers a name - a long s is no ``s`` of the
+    suffix, as it is none to the CMake module, the pre-commit hook and the editor, though a file
+    system ignoring case may take one for an ``s``.
 
     The one test the loader's ``file-extension``, ``ddd gui``, the language server and the command
     line ask of a name, or of a path whose name ends it. The CMake module and the pre-commit hook

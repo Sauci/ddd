@@ -28,12 +28,11 @@ from ddd.gui.session import Session
 from ddd.loading import included_files, load_workspace
 from ddd.lsp.navigation import Index, index
 from ddd.lsp.units import VocabularyProject, vocabulary_project
-from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.plans import Plan, PlannedEdit, PlanRefusalError, json_text
 from ddd.project_shared import RASTERS, SECTIONS, Vocabulary
 from ddd.ranges import Document
 from ddd.shared_plans import (
     CONSTANTS_FILE,
-    _raw,
     add_entry,
     remove_entry,
     rename_entry,
@@ -587,13 +586,12 @@ class TestRemoving:
 
 
 def test_a_value_travels_as_the_json_text_it_would_be_written_as() -> None:
-    """`_raw` has no caller in this module: `set_entry` and `remove_entry` both carry the
-    text their caller already gave them, exactly because re-serialising a value is the mistake
-    this module's own docstring warns against. It is written here for `rename_entry` and
-    `add_entry` to share, which is why it is tested directly - a degree sign is what
-    `json.dumps`'s default would escape, and the escaped spelling is not what this exists to
-    prevent."""
-    assert _raw("30\N{DEGREE SIGN}") == '"30\N{DEGREE SIGN}"'
+    """`json_text` has no caller in this module's tests but `rename_entry` and `add_entry`:
+    `set_entry` and `remove_entry` both carry the text their caller already gave them, exactly
+    because re-serialising a value is the mistake this module's own docstring warns against. It
+    is tested directly - a degree sign is what `json.dumps`'s default would escape, and the
+    escaped spelling is not what this exists to prevent."""
+    assert json_text("30\N{DEGREE SIGN}") == '"30\N{DEGREE SIGN}"'
 
 
 class TestRenaming:
@@ -1624,11 +1622,15 @@ class TestSectionRefusals:
             (
                 PlannedEdit(
                     (tmp_path / "a.ddd.json").resolve(),
-                    (Operation("set", "component.interface[0].definition.section", _raw(".nvm")),),
+                    (
+                        Operation(
+                            "set", "component.interface[0].definition.section", json_text(".nvm")
+                        ),
+                    ),
                 ),
                 PlannedEdit(
                     (tmp_path / "s.ddd.json").resolve(),
-                    (Operation("set", "sections[0].section", _raw(".nvm")),),
+                    (Operation("set", "sections[0].section", json_text(".nvm")),),
                 ),
             )
         )
@@ -1980,13 +1982,15 @@ class TestRasterRefusals:
                 PlannedEdit(
                     (tmp_path / "a.ddd.json").resolve(),
                     (
-                        Operation("set", "component.raster", _raw("5ms")),
-                        Operation("set", "component.interface[0].definition.raster", _raw("5ms")),
+                        Operation("set", "component.raster", json_text("5ms")),
+                        Operation(
+                            "set", "component.interface[0].definition.raster", json_text("5ms")
+                        ),
                     ),
                 ),
                 PlannedEdit(
                     (tmp_path / "r.ddd.json").resolve(),
-                    (Operation("set", "rasters[0].raster", _raw("5ms")),),
+                    (Operation("set", "rasters[0].raster", json_text("5ms")),),
                 ),
             )
         )

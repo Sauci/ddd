@@ -162,7 +162,7 @@ from ddd.gui.session import KINDS as DESCRIPTION_KINDS
 from ddd.ir import DataDictionary
 from ddd.loading import description_stem, fingerprint
 from ddd.lsp.edits import settle, type_conversions
-from ddd.lsp.navigation import Index, told_apart
+from ddd.lsp.navigation import Index
 from ddd.lsp.units import (
     VocabularyProject,
     add_unit,
@@ -181,7 +181,7 @@ from ddd.object_values import (
     set_cells,
     set_values,
 )
-from ddd.paths import resolve_path
+from ddd.paths import resolve_path, told_apart
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_shared import (
     CONSTANTS,
@@ -2143,7 +2143,7 @@ def _named(built: Index, derived: Derived, name: str) -> dict[str, str]:
 def _file_names(revision: Revision) -> dict[Path, str]:
     """Each file of ``revision`` as the Findings tab's File column names it: by its name alone, and
     two of one name in different folders by as much of their paths as tells them apart
-    (:func:`~ddd.lsp.navigation.told_apart`) among every file of the revision, as the page names
+    (:func:`~ddd.paths.told_apart`) among every file of the revision, as the page names
     them (``toldApartAll``, ``gui/src/lib/paths.ts``)."""
     paths = [file.path for file in revision.files]
     return dict(zip(paths, told_apart(paths), strict=True))
@@ -2260,7 +2260,7 @@ def _did_not_load(named: Sequence[str], consequence: str) -> Reply:
 def _unread(revision: Revision) -> list[str]:
     """Each file of ``revision`` that did not load, as a refusal names it: by its name, and two of
     one name in different folders by as much of their paths as tells them apart
-    (:func:`~ddd.lsp.navigation.told_apart`), so that a reader sent to repair one is not sent to
+    (:func:`~ddd.paths.told_apart`), so that a reader sent to repair one is not sent to
     whichever came first."""
     return told_apart([file.path for file in revision.files if not file.loaded])
 

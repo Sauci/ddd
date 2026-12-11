@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -651,37 +650,6 @@ def named_at(check: str, location: Location) -> list[Path] | None:
     if check not in _UNREAD_AT_THE_ENTRY or not _INCLUDE_ENTRY.fullmatch(location.pointer):
         return None
     return included_files(location.path, read(location.path, {}).value_at(location.pointer))
-
-
-def told_apart(files: Iterable[Path]) -> list[str]:
-    """Each file as a sentence names it, in order: by its name alone, as a refusal always named a
-    file, unless another of ``files`` has that name too - then by its path from the first directory
-    up that the two do not share, and in full where nothing short of the root tells them apart.
-
-    Named by their names alone, a units file in each of two images' folders was
-    ``units.ddd.json`` twice, and a reader sent to fix it opened whichever one came first.
-
-    Walked over the segments of each path's posix spelling, so that its anchor - nothing before
-    the first slash for a root, a drive, a share's double slash - is one segment like any other,
-    and all of them together spell the path in full.
-    """
-    listed = [(file, file.as_posix().split("/")) for file in files]
-    # Counted rather than compared pair by pair: a project of thousands of files, named all at
-    # once for a filter over its findings, took seconds to compare each with every other.
-    ending: Counter[tuple[str, ...]] = Counter()
-    for _, segments in listed:
-        for depth in range(1, len(segments) + 1):
-            ending[tuple(segments[-depth:])] += 1
-    listing = Counter(file for file, _ in listed)
-    named = []
-    for file, segments in listed:
-        # The last segment is the name, so a file of another name stops the walk at once. Those
-        # equal to the file are the file itself, set aside.
-        depth = 1
-        while depth < len(segments) and ending[tuple(segments[-depth:])] > listing[file]:
-            depth += 1
-        named.append("/".join(segments[-depth:]))
-    return named
 
 
 def resolve_projects(

@@ -90,7 +90,6 @@ from ddd.lsp.navigation import (
     rename_problem,
     renameable_at,
     subject_at,
-    told_apart,
     type_at,
     workspaces,
 )
@@ -116,6 +115,7 @@ from ddd.lsp.units import (
     unit_drift,
     vocabulary_project,
 )
+from ddd.paths import told_apart
 from ddd.plans import Plan, PlanRefusalError
 from ddd.ranges import Document, differs_from_disk, lines_differ, read
 
@@ -1087,7 +1087,7 @@ class Server:
         that loaded with an error, as the files holding a block for a plugin that does not
         import do, has an error, which stops the project being analysed and did not stop it
         reading the file. Two files of one name are told apart by their paths
-        (:func:`~ddd.lsp.navigation.told_apart`).
+        (:func:`~ddd.paths.told_apart`).
         """
         if not loaded.unreadable:
             return None

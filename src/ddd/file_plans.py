@@ -45,7 +45,7 @@ from ddd.file_names import device_named, uncreatable
 from ddd.findings_by_file import Pair
 from ddd.loading import included_files
 from ddd.lsp.diagnostics import finding_identity
-from ddd.lsp.navigation import Index, told_apart
+from ddd.lsp.navigation import Index
 from ddd.lsp.units import VocabularyProject, created_beside, entry_appended
 from ddd.models.common import Identifier
 from ddd.models.reserved import (
@@ -54,7 +54,7 @@ from ddd.models.reserved import (
     names_a_c_library_header,
     reserved_by_c,
 )
-from ddd.paths import resolve_path
+from ddd.paths import resolve_path, told_apart
 from ddd.plans import PlannedEdit, PlanRefusalError
 from ddd.ranges import Document, read
 

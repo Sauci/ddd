@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from ddd.editing import Operation
 from ddd.lsp.navigation import (
@@ -49,10 +49,9 @@ from ddd.lsp.navigation import (
     conditions_spelling,
     drift,
     rename_sites,
-    told_apart,
 )
 from ddd.lsp.units import VocabularyProject, appended_at, created_beside
-from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.plans import Plan, PlanRefusalError, json_text, names_of, plan_of
 from ddd.pointers import parent_pointer
 from ddd.project_shared import CONSTANTS, Vocabulary, entry_in_place
 from ddd.ranges import Document, read, word_spans
@@ -106,7 +105,7 @@ def set_entry(
     would refuse meets the model's refusal and not a second one about who holds it.
 
     The two arms this function had - the required key's and the ordinary one's - ended in the same
-    two lines apiece, a ``_judged`` and a ``return _plan(...)``, and the consult would have had to
+    two lines apiece, a ``_judged`` and a ``return plan_of(...)``, and the consult would have had to
     be written into both. Turned inside out instead, on ``raw is None`` rather than on
     ``required``, so that judging and asking happen in exactly one place. The refusal of a required
     key taken away still comes before any judging, since nothing is judged on that arm at all, and
@@ -127,10 +126,10 @@ def set_entry(
             )
         if read(entry.path, cache).value_at(f"{entry.pointer}.{key}") is None:
             return Plan(())
-        return _plan({entry.path: [Operation("remove", f"{entry.pointer}.{key}")]})
+        return plan_of({entry.path: [Operation("remove", f"{entry.pointer}.{key}")]})
     _judged(vocabulary, key, raw, name, entry.path)
     _untaken(vocabulary, built, name, key, raw, cache)
-    return _plan({entry.path: [Operation("set", f"{entry.pointer}.{key}", raw)]})
+    return plan_of({entry.path: [Operation("set", f"{entry.pointer}.{key}", raw)]})
 
 
 def rename_entry(
@@ -167,11 +166,11 @@ def rename_entry(
         )
     by_file: dict[Path, list[Operation]] = {}
     for site in sites:
-        by_file.setdefault(site.path, []).append(Operation("set", site.pointer, _raw(to)))
+        by_file.setdefault(site.path, []).append(Operation("set", site.pointer, json_text(to)))
     for site in conditions:
         reworded = _reworded(read(site.path, cache), site.pointer, name, to)
         by_file.setdefault(site.path, []).append(Operation("set", site.pointer, reworded))
-    return _plan(by_file)
+    return plan_of(by_file)
 
 
 def add_entry(
@@ -238,7 +237,7 @@ def add_entry(
         if project.untold:
             raise PlanRefusalError(
                 "unreadable",
-                f"{_names(project.untold)} did not parse, so whether this project already "
+                f"{names_of(project.untold)} did not parse, so whether this project already "
                 f"keeps its {vocabulary.kind}s there is unknown and '{name}' cannot be declared "
                 "into a new file",
             )
@@ -259,7 +258,7 @@ def add_entry(
     operation = Operation(
         "insert", f"{vocabulary.containers[0]}[{position}]", _entry_text(vocabulary, name, raws)
     )
-    return _plan({file: [operation]})
+    return plan_of({file: [operation]})
 
 
 def remove_entry(
@@ -323,8 +322,8 @@ def remove_entry(
     if holding != vocabulary.containers[0]:
         listed = read(entry.path, cache).value_at(holding)
         if isinstance(listed, list) and len(listed) <= 1:
-            return _plan({entry.path: [Operation("remove", holding)]})
-    return _plan({entry.path: [Operation("remove", entry.pointer)]})
+            return plan_of({entry.path: [Operation("remove", holding)]})
+    return plan_of({entry.path: [Operation("remove", entry.pointer)]})
 
 
 def _entry(vocabulary: Vocabulary, built: Index, name: str) -> Site:
@@ -436,25 +435,6 @@ def _untaken(
     raise PlanRefusalError("invalid", problem)
 
 
-def _plan(operations: Mapping[Path, Sequence[Operation]]) -> Plan:
-    """One edit per file, sorted by path, as :class:`~ddd.plans.Plan` promises and the interface
-    applies them."""
-    return Plan(
-        tuple(
-            PlannedEdit(path, tuple(operations[path]))
-            for path in sorted(operations, key=Path.as_posix)
-        )
-    )
-
-
-def _names(files: Sequence[Path]) -> str:
-    """The files a refusal is about, as :func:`ddd.lsp.units._names` spells them: a refusal
-    names the file it concerns, and a project can include more than one nobody could read - by
-    name, and two of one name in different folders by as much of their paths as tells them
-    apart (:func:`~ddd.lsp.navigation.told_apart`)."""
-    return ", ".join(told_apart(files))
-
-
 def _plural(count: int, noun: str) -> str:
     """ "1 use", "2 uses" - the wording `remove_entry` names a blocking use's count with."""
     return f"{count} {noun}{'' if count == 1 else 's'}"
@@ -510,13 +490,6 @@ def _listed(words: Sequence[str]) -> str:
     return f"{', '.join(words[:-1])} and {words[-1]}"
 
 
-def _raw(value: Any) -> str:
-    """A value as the json text an operation carries, every character as written: a description
-    holding a degree sign arrives in the file as one, where json's default would write an
-    escape."""
-    return json.dumps(value, ensure_ascii=False)
-
-
 def _reworded(document: Document, pointer: str, old: str, new: str) -> str:
     """The json text of the condition at ``pointer``, ``new`` written at each of its words that is
     ``old`` (:func:`~ddd.ranges.word_spans`) and every other character as its author wrote
@@ -529,7 +502,7 @@ def _reworded(document: Document, pointer: str, old: str, new: str) -> str:
     pieces: list[str] = []
     last = span[0]
     for start, end in word_spans(document, pointer, old):
-        pieces.extend((text[last:start], _raw(new)[1:-1]))
+        pieces.extend((text[last:start], json_text(new)[1:-1]))
         last = end
     pieces.append(text[last : span[1]])
     return "".join(pieces)
@@ -584,10 +557,11 @@ def _entry_text(vocabulary: Vocabulary, name: str, raws: Mapping[str, str]) -> s
     declared raster states no ``cycle`` at all, which ``test_declaring_one_takes_a_json_text_per
     _key_the_model_gives_no_default`` asserts in the written bytes.
 
-    Built as text rather than dumped from a dict, for the reason :func:`_raw` keeps a value's own
-    spelling: a dict would carry a number through python's own types, and ``1e3`` would come back
-    ``1000.0``. Every value here has passed :func:`_judged`, so what is built is json.
+    Built as text rather than dumped from a dict, so that each value keeps its own spelling (a
+    dict would carry a number through python's own types, and ``1e3`` would come back ``1000.0``);
+    the keys and the name are written by :func:`~ddd.plans.json_text`. Every value here has
+    passed :func:`_judged`, so what is built is json.
     """
-    fields = [f"{_raw(vocabulary.name_key)}: {_raw(name)}"]
-    fields.extend(f"{_raw(key)}: {raws[key]}" for key in vocabulary.keys if key in raws)
+    fields = [f"{json_text(vocabulary.name_key)}: {json_text(name)}"]
+    fields.extend(f"{json_text(key)}: {raws[key]}" for key in vocabulary.keys if key in raws)
     return f"{{{', '.join(fields)}}}"

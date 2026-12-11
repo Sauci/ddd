@@ -10733,7 +10733,7 @@ class TestAPlanWhileAFileDidNotLoad:
 class TestTwoFilesOfOneNameThatDidNotLoad:
     """Two components saved half way, each ``b.ddd.json`` in a folder of its own: every refusal
     naming the files that did not load tells the two apart by as much of their paths as it takes,
-    as the editor's does (:func:`ddd.lsp.navigation.told_apart`). By their names alone they read
+    as the editor's does (:func:`ddd.paths.told_apart`). By their names alone they read
     ``b.ddd.json, b.ddd.json``, and a reader sent to repair it opened whichever came first."""
 
     @staticmethod

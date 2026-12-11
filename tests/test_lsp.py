@@ -79,6 +79,7 @@ from ddd.lsp.protocol import (
 )
 from ddd.lsp.server import Server, uri_to_path
 from ddd.lsp.units import rename_unit, text_edits, unit_drift, vocabulary_project
+from ddd.paths import told_apart
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.ranges import Document, differs_from_disk, read
 from test_plugins import SKIPPED, naming_the_marker, ran
@@ -1696,7 +1697,7 @@ class TestNavigation:
         """A file is named by its name, as a refusal always named it, unless another of the list
         shares that name: then by its path from the first directory up that the two do not share,
         and in full where nothing short of that does, as for a file at the root."""
-        named = navigation.told_apart(
+        named = told_apart(
             [
                 Path("/w/one/units.ddd.json"),
                 Path("/w/two/units.ddd.json"),
@@ -1717,7 +1718,7 @@ class TestNavigation:
 
     def test_a_file_listed_twice_is_not_another_file_of_its_name(self) -> None:
         """The same path twice is one file twice, not two files to tell apart."""
-        assert navigation.told_apart(
+        assert told_apart(
             [Path("/w/a/u.ddd.json"), Path("/w/a/u.ddd.json"), Path("/w/b/u.ddd.json")]
         ) == ["a/u.ddd.json", "a/u.ddd.json", "b/u.ddd.json"]
 

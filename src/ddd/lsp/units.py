@@ -29,8 +29,7 @@ analysis read it.
 
 from __future__ import annotations
 
-import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -48,9 +47,9 @@ from ddd.editing import (
     newline_at,
 )
 from ddd.loading import included_files
-from ddd.lsp.navigation import Index, Site, changed_since, drift, told_apart
+from ddd.lsp.navigation import Index, Site, changed_since, drift
 from ddd.paths import resolve_path
-from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.plans import Plan, PlannedEdit, PlanRefusalError, json_text, names_of, plan_of
 from ddd.ranges import Document, read
 
 ADOPTED: Final = "units.ddd.json"
@@ -129,9 +128,9 @@ def entry_appended(project: Path, entry: str, cache: dict[Path, Document]) -> Op
     """
     document = read(project, cache)
     if _lacks_includes(document.value_at("project")):
-        return Operation("set", "project.includes", _raw([entry]))
+        return Operation("set", "project.includes", json_text([entry]))
     listed = document.value_at("project.includes")
-    return Operation("insert", f"project.includes[{appended_at(listed)}]", _raw(entry))
+    return Operation("insert", f"project.includes[{appended_at(listed)}]", json_text(entry))
 
 
 def _lacks_includes(described: object) -> bool:
@@ -276,12 +275,12 @@ def rename_unit(
     if project.unread:
         raise PlanRefusalError(
             "unreadable",
-            f"{_names(project.unread)} did not load, so renaming '{old}' could not reach every "
+            f"{names_of(project.unread)} did not load, so renaming '{old}' could not reach every "
             "place it is stated",
         )
     _known(built, old)
     _in_place(unit_drift(built, old, cache), f"renaming '{old}' cannot be planned")
-    raw = _raw(new)
+    raw = json_text(new)
     operations: dict[Path, list[Operation]] = {}
     for stated in built.units.get(old, ()):
         operations.setdefault(stated.site.path, []).append(
@@ -297,7 +296,7 @@ def rename_unit(
             if isinstance(read(entry.path, cache).value_at(entry.pointer), dict):
                 spelled = f"{entry.pointer}.unit"
             operations.setdefault(entry.path, []).append(Operation("set", spelled, raw))
-    return _plan(operations)
+    return plan_of(operations)
 
 
 def add_unit(
@@ -311,7 +310,7 @@ def add_unit(
         if project.untold:
             raise PlanRefusalError(
                 "unreadable",
-                f"{_names(project.untold)} did not parse, so whether {project.project.name} "
+                f"{names_of(project.untold)} did not parse, so whether {project.project.name} "
                 f"includes a units file is unknown and '{unit}' cannot be added to one",
             )
         raise PlanRefusalError(
@@ -325,12 +324,12 @@ def add_unit(
     if unit in built.vocabulary:
         raise PlanRefusalError(
             "invalid",
-            f"'{unit}' is in the vocabulary already, in {_names(_paths(built.vocabulary[unit]))}",
+            f"'{unit}' is in the vocabulary already, in {names_of(_paths(built.vocabulary[unit]))}",
         )
     listed = read(file, cache).value_at("units") or []
     plain = all(isinstance(entry, str) for entry in listed)
-    written = _raw(unit if plain else {"unit": unit, "description": ""})
-    return _plan({file: [Operation("insert", f"units[{len(listed)}]", written)]})
+    written = json_text(unit if plain else {"unit": unit, "description": ""})
+    return plan_of({file: [Operation("insert", f"units[{len(listed)}]", written)]})
 
 
 def describe_unit(
@@ -357,12 +356,12 @@ def describe_unit(
     operations: dict[Path, list[Operation]] = {}
     for entry in entries:
         if isinstance(read(entry.path, cache).value_at(entry.pointer), dict):
-            made = Operation("set", f"{entry.pointer}.description", _raw(description))
+            made = Operation("set", f"{entry.pointer}.description", json_text(description))
         else:
-            whole = _raw({"unit": unit, "description": description})
+            whole = json_text({"unit": unit, "description": description})
             made = Operation("set", entry.pointer, whole)
         operations.setdefault(entry.path, []).append(made)
-    return _plan(operations)
+    return plan_of(operations)
 
 
 def remove_unit(
@@ -384,7 +383,7 @@ def remove_unit(
     if project.unread:
         raise PlanRefusalError(
             "unreadable",
-            f"{_names(project.unread)} did not load, so taking out '{unit}' could not tell "
+            f"{names_of(project.unread)} did not load, so taking out '{unit}' could not tell "
             "whether anything still states it",
         )
     stated = built.units.get(unit)
@@ -399,7 +398,7 @@ def remove_unit(
     if entries is None:
         raise PlanRefusalError("not-found", f"no file of this project states or lists '{unit}'")
     _in_place(_unlisted(built, unit, cache), f"'{unit}' cannot be taken out of the vocabulary")
-    return _plan(_taken_out(entries))
+    return plan_of(_taken_out(entries))
 
 
 def adopt_units(built: Index, project: VocabularyProject, cache: dict[Path, Document]) -> Plan:
@@ -440,9 +439,9 @@ def adopt_units(built: Index, project: VocabularyProject, cache: dict[Path, Docu
         raise PlanRefusalError(
             "invalid", "this project states no unit, so there is nothing to adopt"
         )
-    listing = [_raw({"unit": unit, "description": ""}) for unit in planned.units]
+    listing = [json_text({"unit": unit, "description": ""}) for unit in planned.units]
     if planned.into is not None:
-        return _plan(
+        return plan_of(
             {
                 planned.into: [
                     Operation("insert", f"units[{position}]", entry)
@@ -486,11 +485,14 @@ def adoption(built: Index, project: VocabularyProject) -> Adoption | None:
     """
     held = listing_files(built)
     if held:
-        raise PlanRefusalError("invalid", f"this project has a vocabulary already: {_names(held)}")
+        raise PlanRefusalError(
+            "invalid", f"this project has a vocabulary already: {names_of(held)}"
+        )
     if project.unread:
         raise PlanRefusalError(
             "unreadable",
-            f"{_names(project.unread)} did not load, so adopting could not list every unit in use",
+            f"{names_of(project.unread)} did not load, so adopting could not list every unit "
+            "in use",
         )
     if not built.units:
         return None
@@ -542,7 +544,7 @@ def _vocabulary_loaded(
     files = _paths(entries) if entries is not None else [*project.files, *project.untold]
     unread = [file for file in files if file in project.unread]
     if unread:
-        raise PlanRefusalError("unreadable", f"{_names(unread)} did not load, so {consequence}")
+        raise PlanRefusalError("unreadable", f"{names_of(unread)} did not load, so {consequence}")
 
 
 def _in_place(moved: Sequence[Path], consequence: str) -> None:
@@ -573,30 +575,8 @@ def _position(entry: Site) -> int:
     return int(entry.pointer.removeprefix("units[").removesuffix("]"))
 
 
-def _plan(operations: Mapping[Path, Sequence[Operation]]) -> Plan:
-    """One edit per file, sorted by path, each file's operations in the order they were planned."""
-    return Plan(
-        tuple(
-            PlannedEdit(path, tuple(made))
-            for path, made in sorted(operations.items(), key=lambda item: item[0].as_posix())
-        )
-    )
-
-
-def _raw(value: Any) -> str:
-    """A value as the json text an operation carries, every character as written: a unit such as
-    ``°C`` arrives in the file as ``°C``, where json's default would write ``\\u00b0C``."""
-    return json.dumps(value, ensure_ascii=False)
-
-
 def _paths(entries: Iterable[Site]) -> list[Path]:
     return sorted({entry.path for entry in entries}, key=Path.as_posix)
-
-
-def _names(files: Iterable[Path]) -> str:
-    """The files as a refusal lists them, two of one name told apart by their paths
-    (:func:`~ddd.lsp.navigation.told_apart`)."""
-    return ", ".join(told_apart(files))
 
 
 def text_edits(plan: Plan, cache: dict[Path, Document]) -> dict[str, list[dict[str, Any]]]:

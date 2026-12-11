@@ -14,7 +14,6 @@ asks, so that arm is only reachable from a test - which is where it is covered.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,19 +22,9 @@ from typing import Any, Final
 from ddd.diagnostics import Diagnostic
 from ddd.findings_by_file import FindingsByFile, Pair, noted_at
 from ddd.lsp.navigation import Index, Site
+from ddd.pointers import MEMBER_TYPENAME
 from ddd.ranges import Document, read
 from ddd.variables import declarations_of
-
-_MEMBER_TYPENAME: Final = re.compile(
-    r"^((?:component\.)?types\[\d+\])\.(members\[\d+\])\.typename$"
-)
-"""A member's ``typename``, and the two halves of its address: the structure, and the member.
-
-The ``component.`` prefix is optional because a component may declare its own types inline,
-alongside its interface, at ``component.types[i]`` rather than a types file's own ``types[i]``
-(:mod:`ddd.loading` registers both the same way, under one name). ``ddd.lsp.navigation``'s own
-``_MEMBER`` matches the same two homes, for the same reason.
-"""
 
 SCALAR_KEYS: Final = ("datatype", "unit", "conversion", "limits")
 """What a scalar type fixes, in the order the panel lists it."""
@@ -164,7 +153,7 @@ def uses_of(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, 
     found: list[Use] = []
     for site in built.type_uses.get(name, ()):
         document = read(site.path, cache)
-        within = _MEMBER_TYPENAME.match(site.pointer)
+        within = MEMBER_TYPENAME.match(site.pointer)
         if within is not None:
             owner = document.value_at(f"{within.group(1)}.name")
             member = document.value_at(f"{within.group(1)}.{within.group(2)}.name")

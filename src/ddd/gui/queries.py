@@ -49,8 +49,9 @@ from ddd.file_names import device_named
 from ddd.gui.depth import MAX_DEPTH, finite, text_depth
 from ddd.loading import NESTED_TOO_DEEPLY
 from ddd.lsp.edits import PROPAGATED_KEYS
+from ddd.pointers import QUERY_ELEMENTS, QUERY_INDEX_DIGITS
 
-MAX_DIGITS: Final = 9
+MAX_DIGITS: Final = QUERY_INDEX_DIGITS
 """The most digits a whole number of a query has: a page offset, a version, a cell's index -
 every one far below a billion, and ``int()`` of more than 4,300 digits raises."""
 
@@ -1173,16 +1174,13 @@ class ValuePlanQuery(QueryModel):
     refusal of the count."""
 
 
-_ELEMENT: Final = re.compile(r"(?:\[(?:0|[1-9][0-9]{0,8})\])+")
-"""One element's indices as a pointer writes them: ``[2]``, or ``[1][3]`` - each a whole number of
-at most :data:`MAX_DIGITS` digits, written with no zero before it."""
-
-
 def _elements(value: object) -> str:
     """Elements' indices joined by commas, ``[0],[2]`` or ``[1][1],[1][3]``; anything else -
     the empty text, a piece of no element's form, a comma with nothing on either side - is
     refused. Whether each names an element of the object is the handler's question."""
-    if isinstance(value, str) and all(_ELEMENT.fullmatch(piece) for piece in value.split(",")):
+    if isinstance(value, str) and all(
+        QUERY_ELEMENTS.fullmatch(piece) for piece in value.split(",")
+    ):
         return value
     raise refusal("cells-plan takes ?at= as elements' indices joined by commas")
 

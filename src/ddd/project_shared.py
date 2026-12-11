@@ -23,7 +23,6 @@ asks, so that arm is only reachable from a test - which is where it is covered.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +37,14 @@ from ddd.lsp.navigation import Index, Site, conditions_spelling, rename_problem
 from ddd.models.constants import ConstantValue
 from ddd.models.rasters import CYCLE_COUNT_MAX, EVENT_MAX, RasterDeclaration
 from ddd.models.sections import SectionAccess, SectionDeclaration
+from ddd.pointers import (
+    CONDITION_SHAPE,
+    DECLARATION_SHAPE,
+    MEMBER_SHAPE,
+    PLACEMENT_KEY,
+    RASTER_DEFAULT,
+    RASTER_DEFINITION,
+)
 from ddd.ranges import Document, read
 from ddd.variables import component_of, declarations_of
 
@@ -243,24 +250,6 @@ class Vocabulary:
                 "rename and add both ask it for unconditionally"
             )
             raise ValueError(msg)
-
-
-_DECLARATION_SHAPE: Final = re.compile(
-    r"^(component\.interface\[\d+\]\.definition)\.(?:dimensions\[\d+\]|size)$"
-)
-"""A declaration's own shape - an entry of its ``dimensions``, or the ``size`` of its axis - and
-the definition it belongs to, whose ``name`` names the variable."""
-
-_MEMBER_SHAPE: Final = re.compile(
-    r"^((?:component\.)?types\[\d+\])\.(members\[\d+\])\.dimensions\[\d+\]$"
-)
-"""A structure member's dimension, and the two halves of its address: the structure and the member.
-
-The ``component.`` prefix is optional because a component may declare its own types inline,
-alongside its interface, at ``component.types[i]`` rather than a types file's ``types[i]`` -
-exactly as :data:`ddd.project_types._MEMBER_TYPENAME` allows, and for the same reason:
-:mod:`ddd.loading` registers both homes under one name.
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -550,12 +539,6 @@ def uses_of(
     return vocabulary.uses(built, name, cache)
 
 
-_CONDITION_SHAPE: Final = re.compile(r"^(component\.interface\[\d+\])\.condition$")
-"""A declaration's own ``condition``, and the declaration it guards, whose definition's ``name``
-names the variable: where :func:`ddd.lsp.navigation.index` records a condition spelling a
-constant."""
-
-
 def _constant_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, ...]:
     """:data:`CONSTANTS`'s :attr:`~Vocabulary.uses`: a dimension entry, an axis size, or a
     structure member's dimension, in the order the index recorded them, then every condition
@@ -574,18 +557,18 @@ def _constant_uses(built: Index, name: str, cache: dict[Path, Document]) -> tupl
     found: list[Use] = []
     for site in built.constant_uses.get(name, ()):
         document = read(site.path, cache)
-        member = _MEMBER_SHAPE.match(site.pointer)
+        member = MEMBER_SHAPE.match(site.pointer)
         if member is not None:
             structure = document.value_at(f"{member.group(1)}.name")
             named = document.value_at(f"{member.group(1)}.{member.group(2)}.name")
             if isinstance(structure, str) and isinstance(named, str):
                 found.append(Use(site, "member", f"{structure}.{named}", None))
             continue
-        shape = _DECLARATION_SHAPE.match(site.pointer)
-        # `_DECLARATION_SHAPE` and `_MEMBER_SHAPE` between them cover exactly what
-        # `_DIMENSION_KEY` matches, which is the pointer shape navigation.index() writes here,
+        shape = DECLARATION_SHAPE.match(site.pointer)
+        # `DECLARATION_SHAPE` and `MEMBER_SHAPE` between them cover exactly what
+        # `DIMENSION_KEY` matches, which is the pointer shape navigation.index() writes here,
         # and tests/test_project_shared.py pins the two patterns to that authority. A pointer
-        # neither matches would mean this module and `_DIMENSION_KEY` have drifted apart, not
+        # neither matches would mean this module and `DIMENSION_KEY` have drifted apart, not
         # that the file holds anything unexpected - and undercounting a constant's uses
         # silently is worse than failing loudly the moment the two fall out of step.
         assert shape is not None
@@ -593,7 +576,7 @@ def _constant_uses(built: Index, name: str, cache: dict[Path, Document]) -> tupl
         if use is not None:
             found.append(use)
     for site in built.condition_uses.get(name, ()):
-        guarded = _CONDITION_SHAPE.match(site.pointer)
+        guarded = CONDITION_SHAPE.match(site.pointer)
         # As above: navigation.index() records each declaration's own `condition` here, and
         # `test_the_condition_pattern_matches_what_the_index_records_of_a_condition` pins this
         # pattern to what it records.
@@ -618,17 +601,6 @@ def _declared_use(
     return None
 
 
-_PLACEMENT_SHAPE: Final = re.compile(r"^(component\.interface\[\d+\]\.definition)\.section$")
-"""The one shape that names a section - a definition's own ``section`` key - and the definition it
-belongs to, whose ``name`` names the variable placed there.
-
-One where a constant has three, and no second home: a section is a project wide vocabulary with no
-place inside a component the way a constant has ``component.constants``, which
-:data:`ddd.lsp.navigation._SECTION_KEY` is the authority for and
-``test_the_placement_pattern_matches_what_the_index_calls_a_placement`` pins this pattern to.
-"""
-
-
 def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, ...]:
     """:data:`SECTIONS`'s :attr:`~Vocabulary.uses`: every definition placing its data in the
     section, in the order the index recorded them.
@@ -647,8 +619,8 @@ def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple
     found: list[Use] = []
     for site in built.section_uses.get(name, ()):
         document = read(site.path, cache)
-        shape = _PLACEMENT_SHAPE.match(site.pointer)
-        # As in `_constant_uses`: `_SECTION_KEY` is the shape navigation.index() writes here, and
+        shape = PLACEMENT_KEY.match(site.pointer)
+        # As in `_constant_uses`: `PLACEMENT_KEY` is the shape navigation.index() writes here, and
         # the test named above pins this pattern to it. A pointer this fails to match would mean
         # the two have drifted apart, and undercounting a section's uses silently is worse than
         # failing loudly the moment they do.
@@ -668,16 +640,6 @@ def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple
         if declared is not None:
             found.append(Use(site, "variable", variable, declared.component))
     return tuple(found)
-
-
-_RASTER_DEFAULT_SHAPE: Final = re.compile(r"^component\.raster$")
-"""A component's own default raster - the one use written outside any definition at all, and the
-first of the two shapes a raster may be named at."""
-
-_RASTER_DEFINITION_SHAPE: Final = re.compile(r"^(component\.interface\[\d+\]\.definition)\.raster$")
-"""A definition's own raster, and the definition it belongs to, whose ``name`` names the variable
-sampled on it - the second of the two shapes, read exactly as ``_PLACEMENT_SHAPE`` reads a
-section's one."""
 
 
 def _raster_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, ...]:
@@ -705,15 +667,15 @@ def _raster_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[
     found: list[Use] = []
     for site in built.raster_uses.get(name, ()):
         document = read(site.path, cache)
-        if _RASTER_DEFAULT_SHAPE.match(site.pointer):
+        if RASTER_DEFAULT.match(site.pointer):
             component = component_of(document, site.path)
             found.append(Use(site, "component", component, component))
             continue
-        shape = _RASTER_DEFINITION_SHAPE.match(site.pointer)
-        # As in `_constant_uses` and `_section_uses`: `_RASTER_KEY` is the shape
+        shape = RASTER_DEFINITION.match(site.pointer)
+        # As in `_constant_uses` and `_section_uses`: `RASTER_KEY` is the shape
         # navigation.index() writes here, and
         # `test_the_two_raster_patterns_match_what_the_index_calls_a_raster_key` pins these two
-        # patterns to it. A pointer neither matches would mean this module and `_RASTER_KEY` have
+        # patterns to it. A pointer neither matches would mean this module and `RASTER_KEY` have
         # drifted apart, not that the file holds anything unexpected.
         assert shape is not None
         definition = shape.group(1)

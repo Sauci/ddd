@@ -10,7 +10,6 @@ once the load errors are gone.
 from __future__ import annotations
 
 import json
-import re
 import tempfile
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
@@ -29,6 +28,7 @@ from ddd.diagnostics import (
 )
 from ddd.elf import Image, Variable
 from ddd.loading import load_workspace
+from ddd.pointers import COMPONENT_TYPE_INDEX, DECLARATION_INDEX
 from ddd.toolbox.findings import place
 
 POLICY: Final = (*STANDALONE_POLICY, "missing-id=ignore")
@@ -36,8 +36,6 @@ POLICY: Final = (*STANDALONE_POLICY, "missing-id=ignore")
 on purpose, says so once in ``elf-not-inferred``, and every producing entry would earn one."""
 
 CHECKED_FILE: Final = "from_elf.ddd.json"
-_INTERFACE: Final = re.compile(r"component\.interface\[(\d+)\]")
-_TYPES: Final = re.compile(r"component\.types\[(\d+)\]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,10 +110,10 @@ def _concerned(
 ) -> list[int]:
     """The indices of the candidates a finding is about; none for a finding outside them."""
     pointer = location.pointer if location is not None else ""
-    match = _INTERFACE.match(pointer)
+    match = DECLARATION_INDEX.match(pointer)
     if match is not None:
         return [int(match.group(1))]
-    match = _TYPES.match(pointer)
+    match = COMPONENT_TYPE_INDEX.match(pointer)
     if match is not None:
         name = names[int(match.group(1))]
         return [index for index, candidate in enumerate(alive) if name in candidate.reaches]

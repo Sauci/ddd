@@ -11,14 +11,16 @@ import pytest
 from conftest import built_of, component, declare, write_tree
 from ddd.diagnostics import CHECKS, Diagnostic, Location, Severity
 from ddd.findings_by_file import FindingsByFile
-from ddd.lsp.navigation import _DIMENSION_KEY, _RASTER_KEY, _SECTION_KEY
+from ddd.pointers import CONDITION_SHAPE as _CONDITION_SHAPE
+from ddd.pointers import DECLARATION_SHAPE as _DECLARATION_SHAPE
+from ddd.pointers import DIMENSION_KEY as _DIMENSION_KEY
+from ddd.pointers import MEMBER_SHAPE as _MEMBER_SHAPE
+from ddd.pointers import PLACEMENT_KEY as _PLACEMENT_SHAPE
+from ddd.pointers import PLACEMENT_KEY as _SECTION_KEY
+from ddd.pointers import RASTER_DEFAULT as _RASTER_DEFAULT_SHAPE
+from ddd.pointers import RASTER_DEFINITION as _RASTER_DEFINITION_SHAPE
+from ddd.pointers import RASTER_KEY as _RASTER_KEY
 from ddd.project_shared import (
-    _CONDITION_SHAPE,
-    _DECLARATION_SHAPE,
-    _MEMBER_SHAPE,
-    _PLACEMENT_SHAPE,
-    _RASTER_DEFAULT_SHAPE,
-    _RASTER_DEFINITION_SHAPE,
     CONSTANTS,
     HELD,
     RASTERS,

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Final, Self
 
 from ddd.paths import resolve_path
-from ddd.pointers import INDEX_DIGITS
+from ddd.pointers import BRACKETED_INDEX
 
 
 class Severity(StrEnum):
@@ -445,12 +445,8 @@ def index_order(text: str) -> tuple[tuple[bool, int | str], ...]:
     need (:data:`~ddd.pointers.INDEX_DIGITS`) one: it is text, as the grammar of a pointer reads
     it, and never reaches ``int``, which refuses a run of more than 4,300 digits.
     """
-    parts = _INDEX.split(text)
+    parts = BRACKETED_INDEX.split(text)
     return tuple((False, int(p)) if i % 2 else (True, p) for i, p in enumerate(parts) if p)
-
-
-_INDEX: Final = re.compile(rf"\[(\d{{1,{INDEX_DIGITS}}})\]")
-"""An index as a pointer spells one, its digits the group: ``[2]``."""
 
 
 @dataclass(frozen=True, slots=True)

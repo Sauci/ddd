@@ -25,7 +25,6 @@ changed since the analysis read it.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,14 +40,10 @@ from ddd.models.common import Datatype, InitProblem, first_fall, init_problem
 from ddd.models.conversion import Conversion
 from ddd.models.objects import InitElement, InitValue, ObjectKind, check_shape
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.pointers import ELEMENT_INDEX, ELEMENT_INDICES
 from ddd.project_types import kind_of
 from ddd.ranges import Document, read
 from ddd.variables import declarations_of, located_on
-
-_ELEMENT: Final = re.compile(r"(?:\[[0-9]+\])+")
-"""An element's indices as the pointer writes them: each in brackets, ``[2]`` or ``[1][3]``."""
-
-_INDEX: Final = re.compile(r"\[([0-9]+)\]")
 
 EXACT: Final = 2**53
 """Where a double, the number the page holds, stops holding every whole number.
@@ -814,7 +809,7 @@ def _indices(at: str, shape: tuple[int, ...]) -> tuple[int, ...]:
     """The indices ``at`` names - ``[2]``, or ``[1][3]`` - one for each of the shape's dimensions,
     whether or not they fall inside it. Each is in brackets, as the pointer the edit is made at
     writes them: ``1`` is no element, where read as one it planned a key of its own, ``init1``."""
-    parts = _INDEX.findall(at) if _ELEMENT.fullmatch(at) else []
+    parts = ELEMENT_INDEX.findall(at) if ELEMENT_INDICES.fullmatch(at) else []
     if len(parts) != len(shape):
         raise PlanRefusalError("invalid", f"'{at}' is not an element of this object")
     return tuple(int(piece) for piece in parts)

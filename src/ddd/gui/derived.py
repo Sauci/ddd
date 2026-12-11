@@ -21,24 +21,16 @@ beforehand, the analysis still running - one run at each of four moments, each w
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
 
 from ddd.diagnostics import Location, Severity
 from ddd.findings_by_file import FindingsByFile
 from ddd.gui.session import Filed, Revision, SourceFile
 from ddd.paths import resolve_path
-from ddd.pointers import INDEX_DIGITS
-
-_ENTRY: Final = re.compile(rf"project\.includes\[(0|[1-9][0-9]{{0,{INDEX_DIGITS - 1}}})\]")
-"""The pointer of one entry of a project description's ``includes``, matched whole: its index in
-ascii digits with no leading zero, which is the one way ``f"project.includes[{i}]"`` spells it, and
-of no more digits than an index can need (:data:`~ddd.pointers.INDEX_DIGITS`). A longer run is a
-key, the unknown key it is, and never reaches ``int()``, which refuses one of more than 4,300."""
+from ddd.pointers import CANONICAL_INCLUDE_ENTRY
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,7 +179,7 @@ def _entry_of(project: Path, location: Location | None) -> int | None:
     entry is not the entry, and a finding placed nowhere is no entry's either."""
     if location is None:
         return None
-    matched = _ENTRY.fullmatch(location.pointer)
+    matched = CANONICAL_INCLUDE_ENTRY.fullmatch(location.pointer)
     if matched is None or location != Location(project, location.pointer):
         return None
     return int(matched[1])

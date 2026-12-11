@@ -23,8 +23,9 @@ from typing import Final
 
 from ddd.editing import Operation
 from ddd.identity import stamp, unstamped
-from ddd.lsp.edits import WITHIN_DEFINITION, reconciliations
+from ddd.lsp.edits import reconciliations
 from ddd.lsp.navigation import Index
+from ddd.pointers import WITHIN_DEFINITION
 from ddd.ranges import Document, read
 from ddd.variables import operations_for
 

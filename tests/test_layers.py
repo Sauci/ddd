@@ -226,7 +226,6 @@ RATCHET: Final[frozenset[tuple[str, str]]] = frozenset(
         ("ddd.file_plans", "ddd.lsp.units"),
         ("ddd.finding_fixes", "ddd.lsp.edits"),
         ("ddd.finding_fixes", "ddd.lsp.navigation"),
-        ("ddd.finding_routes", "ddd.lsp.edits"),
         ("ddd.graph", "ddd.lsp.navigation"),
         ("ddd.object_values", "ddd.lsp.navigation"),
         ("ddd.project_shared", "ddd.lsp.navigation"),

@@ -14,14 +14,21 @@ answers, and nothing else reads them.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from ddd.lsp.edits import WITHIN_DECLARATION
 from ddd.models.component import Scope
 from ddd.paths import resolve_path
+from ddd.pointers import (
+    PLACEMENT_KEY,
+    WITHIN_CONSTANT,
+    WITHIN_DECLARATION,
+    WITHIN_INIT,
+    WITHIN_RASTER,
+    WITHIN_SECTION,
+    WITHIN_TYPE,
+)
 from ddd.ranges import Document, read
 
 UNIT_CHECKS: Final = frozenset({"unknown-unit", "duplicate-unit"})
@@ -52,7 +59,7 @@ pointer carries the route and the id set names the exception; here two of three 
 else, so the pointer cannot carry it and the id says which finding is the raster's.
 
 ``unknown-raster`` is filed at both shapes a raster is named at - a definition's own ``raster`` and
-a component's default, the pair :data:`ddd.lsp.navigation._RASTER_KEY` spells - and the route reads
+a component's default, the pair :data:`ddd.pointers.RASTER_KEY` spells - and the route reads
 the value at whichever it was given, so neither shape is written out a third time here. The name is
 carried whether or not a file declares it, as ``unknown-constant``'s is: the panel's 404 is what
 tells the reader the name is the problem.
@@ -91,60 +98,6 @@ COMPONENT_KIND: Final = "component"
 """The one file kind the page has a screen of its own for: a constant, a section and a raster each
 have a panel on the Shared files tab, which is why every branch reading one is tried above the gate
 that asks this."""
-
-WITHIN_TYPE: Final = re.compile(r"^(?:component\.)?types\[\d+\]")
-"""The entry a pointer inside a type lies in: the type itself, one of its keys, or a member of
-it, all of which the same panel shows - whether the type was declared in a types file
-(``types[i]``) or inline by a component (``component.types[i]``)."""
-
-WITHIN_CONSTANT: Final = re.compile(r"^(?:component\.)?constants\[\d+\]")
-"""The entry a pointer inside a constant lies in - whether the constant was declared in a constants
-file (``constants[i]``) or inline by a component (``component.constants[i]``), which
-:mod:`ddd.loading` registers the same way."""
-
-WITHIN_SECTION: Final = re.compile(r"^sections\[\d+\]")
-"""The entry a pointer inside a section lies in: the entry itself, its name, its ``access``, its
-``alignment`` or its ``description``, all of which the one panel shows.
-
-No ``component.`` alternative, where :data:`WITHIN_CONSTANT` has one: a section is a project wide
-vocabulary with no home inside a component, which :attr:`ddd.project_shared.SECTIONS.containers`
-is the authority for - one container, ``sections``, where a constant has two.
-"""
-
-WITHIN_RASTER: Final = re.compile(r"^rasters\[\d+\]")
-"""The entry a pointer inside a raster lies in: the entry itself - where ``duplicate-raster`` and
-``duplicate-event`` are both filed, :meth:`ddd.loading.LoadedRaster.location` naming no key - its
-name, its ``event``, its ``cycle`` or its ``description``, all of which the one panel shows.
-
-No ``component.`` alternative, for the reason :data:`WITHIN_SECTION` gives and with the same
-authority: :attr:`ddd.project_shared.RASTERS.containers` holds one container, ``rasters``. A
-component names a raster, and declares none.
-"""
-
-PLACEMENT_KEY: Final = re.compile(r"^component\.interface\[\d+\]\.definition\.section$")
-"""A definition's own ``section`` key: the one shape outside a sections file that names a section,
-and the second half of spec 4.6's section route - "a pointer a definition's ``section`` key
-matches".
-
-**Pointer shaped, where a unit's, a constant's and a raster's routes are check-id shaped**
-(:data:`UNIT_CHECKS`, :data:`CONSTANT_CHECKS`, :data:`RASTER_CHECKS`), and the asymmetry is not an
-accident. A check id set exists to *override* the pointer, and is needed wherever the pointer's
-shape belongs to something else as well: a constant is named at a declaration's ``dimensions[i]``
-and at its axis ``size``, pointers that ``limits-out-of-range`` and the rest of the declaration's
-checks sit inside, so only the id can say which findings there are about the constant rather than
-about the variable. Nothing else is written at ``definition.section``, so the pointer carries the
-route and a placement check added to the analysis tomorrow leads here without this module being
-told - which is the whole benefit, and the reason this is not simply a list of three ids.
-
-What the pointer does not settle on its own is *what the finding is about*, and that is
-:data:`ABOUT_THE_DECLARATION`'s business. Three of the four checks filed here are about the
-placement - ``unknown-section``, ``section-access``, ``section-alignment``, all from one ``where``
-in :meth:`ddd.analysis.Analysis._check_sections` - and the section's panel is the right screen for
-each: it holds the ``access`` and the ``alignment`` two of them name, and it lists every definition
-placing data there, so the variable a finding is *also* about is one click away with the rest of
-the section's tenants visible beside it. That is what a reader deciding between "change this
-variable" and "change this section" has to see.
-"""
 
 ABOUT_THE_DECLARATION: Final = frozenset({"consumer-storage", "consumer-raster", "raster-kind"})
 """The checks filed where a vocabulary's entry is named that are not about that entry, and so are
@@ -190,22 +143,6 @@ finding its panel can do nothing about is worse than one reading nothing.
 
 An exclusion with a reason, then, not a carve-out: the pointer says *where* the finding sits, this
 says *whose* it is.
-"""
-
-WITHIN_INIT: Final = re.compile(r"^(component\.interface\[\d+\])\.definition\.init\b")
-"""A pointer inside a declaration's ``init``: the values grid is what opens on it, where the
-declaration produces the variable - an output or a local.
-
-Measured: ``init-invalid`` is filed at ``component.interface[0].definition.init`` - the whole
-init, with no element index, because the check folds every value wrong in the same way into
-one finding. So the route names the object and the grid opens; which cell is wrong is not
-something the finding says.
-
-The grid is the producers': read from each declaration producing the variable, it lists the
-findings filed at each one's ``init`` and no other (:func:`ddd.gui.api._grid_findings`).
-A reader's ``init`` - its ``consumer-storage``, the reader stating what only the producer may, and
-whatever else is filed beside it - leads to the declaration's own route instead, whose variable's
-panel lists every finding under the reader's declaration (14:M8).
 """
 
 

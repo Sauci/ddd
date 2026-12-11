@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import ast
+import re
 import sys
+from pathlib import Path
 
 import pytest
 
-from ddd import editing, pointers
+from ddd import pointers
 from ddd.pointers import parent_pointer, segments
 
 LONGEST_INDEX = "9" * len(str(sys.maxsize))
@@ -43,9 +46,6 @@ class TestTheBoundOfAnIndex:
     def test_it_is_as_many_digits_as_an_index_of_a_list_can_need(self):
         assert len(str(sys.maxsize)) == pointers.INDEX_DIGITS
 
-    def test_the_edit_engine_reads_an_index_by_the_same_bound(self):
-        assert editing._INDEX_DIGITS == pointers.INDEX_DIGITS
-
 
 class TestParentPointer:
     @pytest.mark.parametrize(
@@ -63,3 +63,249 @@ class TestParentPointer:
             current = parent_pointer(current)
             walked.append(current)
         assert walked == parents
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "ddd"
+
+NOT_POINTER_PATTERNS = {
+    "models/objects.py": "a variable's access path in the image, ``V[1].J.b``, not a pointer",
+    "addresses.py": "the steps of an access path into an image, not a pointer of a description",
+}
+"""The modules that spell bracketed indices in a pattern without reading a description's pointer,
+and why."""
+
+POINTER_SHAPE = re.compile(
+    r"\\\[(?:\\d|\[0-9\]|\(|\[1-9\])|\.interface\\\[|(?:types|constants|sections)\\\[|component\\\.raster"
+)
+"""A bracketed index in a pattern's text, or one of the keys that holds the entries a pointer
+names: how a regular expression over a pointer reads."""
+
+
+def _patterns_outside_pointers() -> list[str]:
+    found = []
+    for path in sorted(SOURCE.rglob("*.py")):
+        relative = path.relative_to(SOURCE).as_posix()
+        if relative == "pointers.py" or relative in NOT_POINTER_PATTERNS:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                text = node.value
+            elif isinstance(node, ast.JoinedStr):
+                text = "".join(
+                    part.value
+                    for part in node.values
+                    if isinstance(part, ast.Constant) and isinstance(part.value, str)
+                )
+            else:
+                continue
+            if POINTER_SHAPE.search(text):
+                found.append(f"{relative}:{node.lineno}")
+    return found
+
+
+class TestOneOwnerOfTheGrammar:
+    def test_no_module_but_pointers_spells_a_pattern_over_a_pointer(self):
+        assert _patterns_outside_pointers() == []
+
+    def test_each_module_left_out_still_spells_one(self):
+        """The list above goes stale if a module on it stops spelling indices in a pattern."""
+        for relative in NOT_POINTER_PATTERNS:
+            text = (SOURCE / relative).read_text(encoding="utf-8")
+            assert re.search(r"\\\[(?:\[0-9\]|\(\\d)", text), relative
+
+
+def _spelled(**shapes: str) -> dict[str, re.Pattern[str]]:
+    return {name: re.compile(shape) for name, shape in shapes.items()}
+
+
+MAX = str(sys.maxsize)
+POINTERS = [
+    "component.interface[0]",
+    "component.interface[12]",
+    "component.interface[0].definition",
+    "component.interface[0].definition.name",
+    "component.interface[0].definition.axis",
+    "component.interface[0].definition.input",
+    "component.interface[0].definition.conversion.name",
+    "component.interface[0].definition.dimensions[1]",
+    "component.interface[0].definition.size",
+    "component.interface[0].definition.typename",
+    "component.interface[0].definition.unit",
+    "component.interface[0].definition.section",
+    "component.interface[0].definition.raster",
+    "component.interface[0].definition.init",
+    "component.interface[0].definition.init[3]",
+    "component.interface[0].definition.initial",
+    "component.interface[0].condition",
+    "component.interface[0].scope",
+    "component.interface[x]",
+    "component.interface[]",
+    "component.interface",
+    "component.raster",
+    "component.types[2]",
+    "component.types[2].name",
+    "component.types[2].unit",
+    "component.types[2].members[1].typename",
+    "component.types[2].members[1].dimensions[0]",
+    "component.types[2].members[1].unit",
+    "component.types[x]",
+    "types[2]",
+    "types[2].name",
+    "types[2].unit",
+    "types[2].members[1].typename",
+    "types[2].members[1].dimensions[0]",
+    "types[2].members[1].unit",
+    "types[",
+    "component.constants[3]",
+    "component.constants[3].name",
+    "constants[3].name",
+    "constants[3]",
+    "constants[",
+    "sections[0]",
+    "sections[0].section",
+    "sections[0].access",
+    "component.sections[0]",
+    "rasters[1]",
+    "rasters[1].raster",
+    "rasters[1].cycle",
+    "units[4]",
+    "units[4].unit",
+    "units[4].name",
+    "project.includes[0]",
+    "project.includes[7]",
+    "project.includes[07]",
+    "project.includes[007]",
+    "project.includes[7].path",
+    "project.includes[٣]",
+    f"project.includes[{MAX}]",
+    f"project.includes[{MAX}9]",
+    "project.includes[x]",
+    "[0]",
+    "[2][3]",
+    "[02]",
+    "a[1]",
+    "a[1][2]",
+    f"a[{MAX}]",
+    f"a[{MAX}9]",
+    "x[٣]",
+    "",
+]
+"""Pointers and what is not one, spelled the ways the grammars tell apart: the component's own
+entries and a file's, a key beside one a pattern names, a leading zero, a digit of another script,
+an index at the bound and past it."""
+
+OLD = {
+    "WITHIN_DECLARATION": [r"^component\.interface\[\d+\]", r"^component\.interface\[\d+\]"],
+    "WITHIN_TYPE": [r"^(?:component\.)?types\[\d+\]", r"^(?:component\.)?types\[\d+\]"],
+    "PLACEMENT_KEY": [
+        r"^component\.interface\[\d+\]\.definition\.section$",
+        r"^component\.interface\[\d+\]\.definition\.section$",
+        r"^(component\.interface\[\d+\]\.definition)\.section$",
+    ],
+    "DECLARATION_SHAPE": [
+        r"^(component\.interface\[\d+\]\.definition)\.(?:dimensions\[\d+\]|size)$"
+    ],
+    "MEMBER_SHAPE": [r"^((?:component\.)?types\[\d+\])\.(members\[\d+\])\.dimensions\[\d+\]$"],
+    "DIMENSION_KEY": [
+        r"^(?:component\.interface\[\d+\]\.definition\.(?:dimensions\[\d+\]|size)"
+        r"|(?:component\.)?types\[\d+\]\.members\[\d+\]\.dimensions\[\d+\])$"
+    ],
+    "RASTER_DEFINITION": [r"^(component\.interface\[\d+\]\.definition)\.raster$"],
+    "RASTER_KEY": [r"^(?:component\.raster|component\.interface\[\d+\]\.definition\.raster)$"],
+    "BRACKETED_INDEX": [rf"\[(\d{{1,{len(MAX)}}})\]"],
+    "LONG_INDEX": [rf"\[\d{{{len(MAX) + 1},}}\]"],
+    "CANONICAL_INCLUDE_ENTRY": [rf"project\.includes\[(0|[1-9][0-9]{{0,{len(MAX) - 1}}})\]"],
+    "QUERY_ELEMENTS": [r"(?:\[(?:0|[1-9][0-9]{0,8})\])+"],
+}
+"""Each pattern of ``ddd.pointers`` that stands in for a pattern spelled more than once, or that
+now composes what was spelled out, with the spellings it replaced. Each must match the same
+strings, from the same place, as every one of them."""
+
+
+class TestAMergeMatchesWhatEveryOneOfItsSpellingsMatched:
+    @pytest.mark.parametrize("name", sorted(OLD))
+    def test_the_same_pointers_are_matched(self, name):
+        new = getattr(pointers, name)
+        for old in OLD[name]:
+            old_pattern = re.compile(old)
+            for pointer in POINTERS:
+                for how in ("match", "fullmatch", "search"):
+                    mine = getattr(new, how)(pointer)
+                    theirs = getattr(old_pattern, how)(pointer)
+                    assert (mine is None) == (theirs is None), (name, how, pointer, old)
+                    if (
+                        mine is not None
+                        and theirs is not None
+                        and mine.re.groups == old_pattern.groups
+                    ):
+                        assert mine.span() == theirs.span(), (name, how, pointer)
+                        assert mine.groups() == theirs.groups(), (name, how, pointer)
+
+    def test_the_table_has_a_pointer_each_pattern_matches_and_one_it_refuses(self):
+        for name in OLD:
+            new = getattr(pointers, name)
+            hits = [pointer for pointer in POINTERS if new.search(pointer)]
+            assert hits and len(hits) < len(POINTERS), name
+
+
+class TestTheGrammarsThatDifferStayApart:
+    """A pair that does not match the same strings is two names, and the table shows where."""
+
+    @pytest.mark.parametrize(
+        ("pointer", "any_index", "canonical"),
+        [
+            ("project.includes[7]", True, True),
+            ("project.includes[0]", True, True),
+            ("project.includes[07]", True, False),
+            ("project.includes[007]", True, False),
+            (f"project.includes[{MAX}9]", True, False),
+            ("project.includes[x]", False, False),
+        ],
+    )
+    def test_an_include_entry_with_leading_zeros_or_past_the_bound(
+        self, pointer, any_index, canonical
+    ):
+        assert bool(pointers.INCLUDE_ENTRY.fullmatch(pointer)) is any_index
+        assert bool(pointers.CANONICAL_INCLUDE_ENTRY.fullmatch(pointer)) is canonical
+
+    @pytest.mark.parametrize(
+        ("pointer", "of_a_pointer", "of_a_query"),
+        [
+            ("[2]", True, True),
+            ("[1][3]", True, True),
+            ("[02]", True, False),
+            ("[1234567890]", True, False),
+            ("[123456789]", True, True),
+            ("[]", False, False),
+        ],
+    )
+    def test_an_element_of_a_stored_value_and_of_a_query(self, pointer, of_a_pointer, of_a_query):
+        assert bool(pointers.ELEMENT_INDICES.fullmatch(pointer)) is of_a_pointer
+        assert bool(pointers.QUERY_ELEMENTS.fullmatch(pointer)) is of_a_query
+
+    @pytest.mark.parametrize(
+        ("pointer", "entry", "inside"),
+        [
+            ("types[2]", True, True),
+            ("component.types[2].name", True, True),
+            ("types[x]", False, True),
+            ("types[", False, True),
+        ],
+    )
+    def test_a_type_entry_and_what_is_inside_a_type_entry(self, pointer, entry, inside):
+        assert bool(pointers.WITHIN_TYPE.match(pointer)) is entry
+        assert bool(pointers.TYPE_ENTRIES.match(pointer)) is inside
+
+    def test_the_two_raster_shapes_are_the_one_key(self):
+        for pointer in POINTERS:
+            union = pointers.RASTER_DEFAULT.match(pointer) or pointers.RASTER_DEFINITION.match(
+                pointer
+            )
+            assert bool(union) == bool(pointers.RASTER_KEY.match(pointer)), pointer
+
+    def test_the_two_shapes_are_the_one_dimension_key(self):
+        for pointer in POINTERS:
+            union = pointers.DECLARATION_SHAPE.match(pointer) or pointers.MEMBER_SHAPE.match(
+                pointer
+            )
+            assert bool(union) == bool(pointers.DIMENSION_KEY.match(pointer)), pointer

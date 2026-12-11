@@ -84,6 +84,7 @@ from ddd.models import (
 )
 from ddd.models.objects import FIXED_BY_A_TYPE, STORAGE_NAMES, storage_keys
 from ddd.plans import PlanRefusalError
+from ddd.pointers import WITHIN_DEFINITION
 from ddd.ranges import Document, read
 from ddd.value_identity import same_value
 
@@ -167,22 +168,6 @@ UNKNOWN_UNIT: Final = frozenset({"unknown-unit"})
 
 Its own set for the reason :data:`UNIDENTIFIED` has one: these actions change the vocabulary, or
 every place a unit is stated, rather than one declaration to agree with another.
-"""
-
-
-WITHIN_DEFINITION: Final = re.compile(r"^component\.interface\[\d+\]\.definition")
-"""Anywhere inside one definition, however deep - the prefix names the definition."""
-
-
-WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
-"""Anywhere inside one declaration, definition or not - the prefix names the declaration.
-
-:data:`WITHIN_DEFINITION` names the definition a key belongs to; this names the declaration a
-finding is about, which is broader by exactly the keys a declaration carries beside its
-definition - ``scope`` and ``condition``. ``missing-producer`` and ``local-conflict`` are filed
-on the declaration itself, and a ``condition-mismatch`` on the condition or, stating none, on
-the declaration too - none of them under ``definition``, so :data:`WITHIN_DEFINITION` would miss
-every one.
 """
 
 

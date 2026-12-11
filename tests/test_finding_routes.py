@@ -896,7 +896,7 @@ class TestARaster:
 
         Measured: `Analysis._check_rasters` files `unknown-raster` at
         `loaded.location("component.raster")` for a component whose default names nothing, which
-        is the second of the two shapes `navigation._RASTER_KEY` spells."""
+        is the second of the two shapes `pointers.RASTER_KEY` spells."""
         root = built(tmp_path, **TIMED_NOWHERE)
         assert route_of(
             "unknown-raster", root / "a.ddd.json", "component.raster", "component", True, {}

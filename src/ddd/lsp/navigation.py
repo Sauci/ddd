@@ -53,45 +53,26 @@ from ddd.models import (
 from ddd.models.common import RASTER_NAME_LENGTH, RASTER_NAME_PATTERN, SECTION_NAME_PATTERN
 from ddd.models.reserved import reserved_by_c
 from ddd.plugins import PluginError
+from ddd.pointers import (
+    CONSTANT_ENTRIES,
+    CONSTANT_NAME,
+    DEFINITION_KEY,
+    DIMENSION_KEY,
+    INCLUDE_ENTRY,
+    PLACEMENT_KEY,
+    RASTER_KEY,
+    RASTER_NAME,
+    SECTION_NAME,
+    TYPE_ENTRIES,
+    TYPE_NAME,
+    TYPENAME_KEY,
+    UNIT_KEY,
+    WITHIN_DECLARATION,
+    WITHIN_TYPE,
+)
 from ddd.ranges import WORD, Document, read, word_spans
 
-_WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
-"""Anywhere inside one declaration, however deep - the prefix names the declaration."""
-_TYPE_ENTRIES: Final = re.compile(r"^(?:component\.)?types\[")
-"""Inside a type entry, in either of its homes: a types file, or a component's own list."""
-_TYPE_ENTRY: Final = re.compile(r"^(?:component\.)?types\[\d+\]")
-"""One type entry, the prefix naming it; what a question about the whole entry starts from."""
-_CONSTANT_ENTRIES: Final = re.compile(r"^(?:component\.)?constants\[")
-"""Inside a constant entry, in a constants file or in a component's own list."""
 _INCLUDES: Final = "project.includes["
-
-_DEFINITION_KEY: Final = re.compile(
-    r"^component\.interface\[\d+\]\.definition\.(?:name|axis|x_axis|y_axis|input)$"
-)
-"""One of the keys naming a data object, *directly* under a definition.
-
-``name`` is among them on purpose: from the name of an ``input``, the jump the author wants is
-to whoever writes it, which is exactly the jump a reference key makes.
-
-Anchored rather than matched on the last segment of the pointer, which is how F2 on an enum's
-name or on one of its enumerators - ``definition.conversion.name``,
-``definition.conversion.enumerators[0].name`` - used to pass as the object's own name. So did
-any key an ``extensions`` block happens to spell that way, and a plugin may spell anything.
-"""
-
-_MEMBER: Final = r"(?:component\.)?types\[\d+\]\.members\[\d+\]"
-_DIMENSION_KEY: Final = re.compile(
-    rf"^(?:component\.interface\[\d+\]\.definition\.(?:dimensions\[\d+\]|size)"
-    rf"|{_MEMBER}\.dimensions\[\d+\])$"
-)
-"""Where a shape is written, and therefore where a constant name may be spelled."""
-
-_TYPENAME_KEY: Final = re.compile(
-    rf"^(?:component\.interface\[\d+\]\.definition|{_MEMBER})\.typename$"
-)
-"""The two homes of a ``typename``: a declaration, and a structure member."""
-
-_TYPE_NAME: Final = re.compile(r"^(?:component\.)?types\[\d+\]\.name$")
 
 _C_NAMESPACE: Final = "which shares c's namespace with the variables"
 """What an identifier the generated headers declare is refused for: c keeps it in the namespace of
@@ -103,29 +84,6 @@ _OWN_NAMESPACE: Final = (
 )
 """What a scalar type's name is refused for: no generated file holds it, so c's namespace is not
 the reason."""
-
-_CONSTANT_NAME: Final = re.compile(r"^(?:component\.)?constants\[\d+\]\.name$")
-
-_SECTION_NAME: Final = re.compile(r"^sections\[\d+\]\.section$")
-_SECTION_KEY: Final = re.compile(r"^component\.interface\[\d+\]\.definition\.section$")
-"""The one place a definition places its data: a section is a project wide vocabulary, with
-no home inside a component the way a type or a constant may have one."""
-
-_RASTER_NAME: Final = re.compile(r"^rasters\[\d+\]\.raster$")
-_RASTER_KEY: Final = re.compile(
-    r"^(?:component\.raster|component\.interface\[\d+\]\.definition\.raster)$"
-)
-"""Where a raster is spelled: a definition's own, or the component's default for everything
-it produces - the one use written outside any definition at all."""
-
-_UNIT_KEY: Final = re.compile(
-    rf"^(?:(?:component\.interface\[\d+\]\.definition|(?:component\.)?types\[\d+\]|{_MEMBER}"
-    rf"|units\[\d+\])\.unit|units\[\d+\])$"
-)
-"""Where a unit is spelled: a declaration's ``unit``; a scalar type's or a structure member's, in
-a types file or in a component's own list; and an entry of a units file - the spelling on its
-own, or the ``unit`` of an object. The places ``unknown-unit`` checks, and the vocabulary it
-checks them against."""
 
 _BASE_DATATYPES: Final = frozenset(member.value for member in Datatype)
 """The keys whose string value names a constant: one dimension entry, or an axis size."""
@@ -140,9 +98,6 @@ One notion for both clients: ``ddd gui`` shows such a file as not loaded, and a 
 _UNREAD_AT_THE_ENTRY: Final = frozenset({"file-not-found", "json-syntax"})
 """The checks the loader reports at the include entry naming a file it could not read - one that
 is not there, or holds no text - rather than in the file, which has no place to point into."""
-
-_INCLUDE_ENTRY: Final = re.compile(r"project\.includes\[\d+\]")
-"""Where it reports them: one entry of a project description's ``includes``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -647,7 +602,7 @@ def named_at(check: str, location: Location) -> list[Path] | None:
     """The files the include entry at ``location`` names, by the loader's own reading of it,
     where ``check`` is one it reports there for a file it could not read; ``None`` for any other
     error, which is about the file it sits in."""
-    if check not in _UNREAD_AT_THE_ENTRY or not _INCLUDE_ENTRY.fullmatch(location.pointer):
+    if check not in _UNREAD_AT_THE_ENTRY or not INCLUDE_ENTRY.fullmatch(location.pointer):
         return None
     return included_files(location.path, read(location.path, {}).value_at(location.pointer))
 
@@ -910,7 +865,7 @@ def variable_at(document: Document, pointer: str) -> str | None:
     value = document.value_at(pointer)
     if not isinstance(value, str):
         return None
-    if _DEFINITION_KEY.match(pointer):
+    if DEFINITION_KEY.match(pointer):
         return value
     return None
 
@@ -926,7 +881,7 @@ def constant_at(document: Document, pointer: str) -> str | None:
     value = document.value_at(pointer)
     if not isinstance(value, str):
         return None
-    if _DIMENSION_KEY.match(pointer) or _CONSTANT_ENTRIES.match(pointer):
+    if DIMENSION_KEY.match(pointer) or CONSTANT_ENTRIES.match(pointer):
         return value
     return None
 
@@ -941,9 +896,9 @@ def type_at(document: Document, pointer: str) -> str | None:
     nothing, the way an unknown constant does.
     """
     value = document.value_at(pointer)
-    if isinstance(value, str) and _TYPENAME_KEY.match(pointer):
+    if isinstance(value, str) and TYPENAME_KEY.match(pointer):
         return value
-    entry = _TYPE_ENTRY.match(pointer)
+    entry = WITHIN_TYPE.match(pointer)
     if entry is None:
         return None
     name = document.value_at(f"{entry.group()}.name")
@@ -970,7 +925,7 @@ def subject_at(document: Document, pointer: str) -> str | None:
     named = variable_at(document, pointer)
     if named is not None:
         return named
-    within = _WITHIN_DECLARATION.match(pointer)
+    within = WITHIN_DECLARATION.match(pointer)
     if within is None:
         return None
     name = document.value_at(f"{within.group()}.definition.name")
@@ -998,9 +953,9 @@ def definition(built: Index, document: Document, path: Path, pointer: str) -> li
         # the type is what is under the pointer. A base datatype names no file, so it falls
         # through to the declaration jump, which is what somebody resting there expects.
         found = built.types.get(value)
-        if found is not None and (_TYPE_ENTRIES.match(pointer) or _TYPENAME_KEY.match(pointer)):
+        if found is not None and (TYPE_ENTRIES.match(pointer) or TYPENAME_KEY.match(pointer)):
             return [found]
-        if _TYPE_ENTRIES.match(pointer):
+        if TYPE_ENTRIES.match(pointer):
             return []
     name = subject_at(document, pointer)
     if name is not None:
@@ -1020,11 +975,11 @@ def references(built: Index, document: Document, pointer: str) -> list[Site]:
         found = built.constants.get(named)
         return [found, *built.constant_uses.get(named, ())] if found is not None else []
     value = document.value_at(pointer)
-    if isinstance(value, str) and (_TYPE_ENTRIES.match(pointer) or _TYPENAME_KEY.match(pointer)):
+    if isinstance(value, str) and (TYPE_ENTRIES.match(pointer) or TYPENAME_KEY.match(pointer)):
         declared = built.types.get(value)
         if declared is not None:
             return [declared, *built.type_uses.get(value, ())]
-        if _TYPE_ENTRIES.match(pointer):
+        if TYPE_ENTRIES.match(pointer):
             return []
     name = subject_at(document, pointer)
     if name is not None:
@@ -1075,17 +1030,17 @@ def renameable_at(document: Document, pointer: str) -> tuple[str, str] | None:
     variable = variable_at(document, pointer)
     if variable is not None:
         return ("variable", variable)
-    if _TYPENAME_KEY.match(pointer) or _TYPE_NAME.match(pointer):
+    if TYPENAME_KEY.match(pointer) or TYPE_NAME.match(pointer):
         return ("type", value)
-    if _DIMENSION_KEY.match(pointer) or _CONSTANT_NAME.match(pointer):
+    if DIMENSION_KEY.match(pointer) or CONSTANT_NAME.match(pointer):
         return ("constant", value)
-    if _SECTION_KEY.match(pointer) or _SECTION_NAME.match(pointer):
+    if PLACEMENT_KEY.match(pointer) or SECTION_NAME.match(pointer):
         return ("section", value)
-    if _RASTER_KEY.match(pointer) or _RASTER_NAME.match(pointer):
+    if RASTER_KEY.match(pointer) or RASTER_NAME.match(pointer):
         return ("raster", value)
     # The empty unit is no unit - a dimensionless value states none - so there is nothing
     # spelled there to rename.
-    if value and _UNIT_KEY.match(pointer):
+    if value and UNIT_KEY.match(pointer):
         return ("unit", value)
     return None
 

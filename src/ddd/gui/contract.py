@@ -1255,7 +1255,7 @@ class RasterUse(_Frozen):
     pointer: str
     """Dotted path of the ``raster`` key inside that file: ``component.raster`` for a component's
     own default, ``component.interface[i].definition.raster`` for a definition's own - the two
-    shapes :data:`ddd.lsp.navigation._RASTER_KEY` spells."""
+    shapes :data:`ddd.pointers.RASTER_KEY` spells."""
 
     kind: Literal["variable", "component"]
     """Which of the two the use is. Wider than :class:`SectionUse.kind`, and the widening is the

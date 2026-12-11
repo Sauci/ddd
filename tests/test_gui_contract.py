@@ -687,6 +687,8 @@ class TestARefusalCodeIsOneTheServerWrites:
         # The edit refusals a page can act on, and the codes of the ``EditError`` calls.
         assert {"unwritable", "generated", "plugins"} <= ways["refusals"]
         assert "unverified" in ways["edit error"]
+        # A plan's four are modelled from ``PlanRefusalCode``, not read off a source.
+        assert "stale" in ways["plan"]
         # These three each find a code that no other way finds. The others overlap with them, and
         # the plan's four are modelled rather than read.
         for way in ("parameter", "body", "settlement"):

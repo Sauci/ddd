@@ -199,7 +199,7 @@ class TestTheRefusals:
 
     def test_a_directory_named_as_a_baseline_is_unreadable(self, tmp_path: Path) -> None:
         """Reading a directory's bytes is the same ``OSError`` an unreadable file raises, not a
-        shape a reader would ever call json - the loader's own ``_read_text`` treats it the
+        shape a reader would ever call json - the loader's own ``read_text`` treats it the
         same way, and this does not invent a second rule for it."""
         root = tmp_path / "project"
         revision = _revision(root, {"p.ddd.json": project("P")})

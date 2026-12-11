@@ -16,7 +16,6 @@ from typing import Any, Final, Protocol
 from pydantic import BaseModel, ValidationError
 
 from ddd.diagnostics import DiagnosticBag, Location, index_order
-from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     AnyDataObject,
     AnyType,
@@ -235,7 +234,7 @@ def parse_json_text(text: str) -> Any:
     return data
 
 
-def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
+def parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
     """One json object out of one file's text, or a finding saying why there is none.
 
     Every document DDD reads goes through here - a description file and an archived
@@ -1071,85 +1070,10 @@ def read_json_document(path: Path) -> dict[str, Any] | None:
     time. A 45 MB dump costs about a third of a second per pass.
     """
     quiet = DiagnosticBag()
-    text = _read_text(path, quiet, None)
+    text = read_text(path, quiet, None)
     if text is None:
         return None
-    return _parse_json(text, path, quiet)
-
-
-def load_dictionary(
-    path: Path, bag: DiagnosticBag, document: dict[str, Any] | None = None
-) -> DataDictionary | None:
-    """Read a data dictionary that ``ddd dump`` wrote earlier.
-
-    The counterpart of :func:`load_workspace`: it takes the resolved form rather than the
-    description files, which is what makes a published dictionary usable as a baseline long
-    after the sources of that delivery have moved on.
-
-    The path is resolved first, as the root of a workspace is: everything reported about
-    this file - that it does not exist, that its json is malformed, that its format is one
-    this version cannot read, that a field does not validate - is located at it, and the
-    ``location`` of a finding is an absolute path whether the caller typed one or not.
-
-    ``document`` is what :func:`read_json_document` already read out of that same file, so a
-    caller that had to look inside it to decide whose file it is does not pay for the read
-    and the parse twice. Left out - or ``None``, which is what that function answers for a
-    file it could not read at all - the file is read here, and the failure is reported.
-    """
-    path = resolve_path(path)
-    data = document
-    if data is None:
-        text = _read_text(path, bag, None)
-        if text is None:
-            return None
-
-        # Read through the same hooks a description file goes through, rather than handed to
-        # pydantic's own parser: that one has no ``object_pairs_hook``, so a dump spelling one
-        # key twice - ``"name": "P", "name": "Q"`` - kept the last spelling silently and came
-        # back as a delivery of a project the file says twice it is not. What a description
-        # may not do, an archived dictionary of the same project may not do either.
-        data = _parse_json(text, path, bag)
-        if data is None:
-            return None
-
-    # The version is read before the document is validated, not after. A dictionary from a
-    # later DDD is precisely one that carries fields this version does not know, and the
-    # contract forbids unknown fields - so validating first would answer "extra inputs are
-    # not permitted", which tells the reader nothing about what actually happened. Reading it
-    # anyway is not an option either: the parts this version does understand would compare
-    # clean and the rest would silently count as unchanged.
-    if not _dictionary_format_is_supported(data, path, bag):
-        return None
-
-    try:
-        return DataDictionary.model_validate(data)
-    except ValidationError as error:
-        # The document goes with the error, as it does for a description: without it every
-        # segment below the first is judged by its spelling alone, so a punctuated key under
-        # ``extensions`` was dropped from the pointer and two malformed blocks counted as
-        # one finding about the whole block.
-        _report_validation_error(path, error, bag, document=data)
-        return None
-
-
-def _dictionary_format_is_supported(data: dict[str, Any], path: Path, bag: DiagnosticBag) -> bool:
-    """Whether the ``format`` of a dumped dictionary is one this version can read.
-
-    Tolerant about everything except the version itself: a document carrying no ``format``, or
-    spelling it as something that is not a version at all, is left to the real validation to
-    report properly - the field is a strict whole number of at least 1, so a spelling this
-    cannot compare is refused there, with a pointer at the key.
-    """
-    found = data.get("format", DICTIONARY_FORMAT)
-    if not isinstance(found, int) or isinstance(found, bool) or found <= DICTIONARY_FORMAT:
-        return True
-    bag.add(
-        "schema",
-        f"this dictionary is in format {found}, and this DDD understands up to "
-        f"{DICTIONARY_FORMAT}; use a newer DDD to read it",
-        Location(path, "format"),
-    )
-    return False
+    return parse_json(text, path, quiet)
 
 
 def load_workspace(
@@ -1459,7 +1383,7 @@ class _Loader:
         if text is None:
             self._noted(path, data, None)
             return None
-        parsed = _parse_json(text, path, self._bag)
+        parsed = parse_json(text, path, self._bag)
         self._noted(path, data, parsed)
         return parsed
 
@@ -2009,7 +1933,7 @@ class _Loader:
             with guarding_plugin_model(name, "validating an 'extensions' block"):
                 return model.model_validate(block)
         except ValidationError as error:
-            _report_validation_error(
+            report_validation_error(
                 location.path, error, self._bag, prefix=location.pointer, document=block
             )
         except PluginError as error:
@@ -2141,10 +2065,10 @@ class _Loader:
     def _report_validation_error(
         self, path: Path, error: ValidationError, document: Any = None
     ) -> None:
-        _report_validation_error(path, error, self._bag, document=document)
+        report_validation_error(path, error, self._bag, document=document)
 
 
-def _read_text(path: Path, bag: DiagnosticBag, origin: Location | None) -> str | None:
+def read_text(path: Path, bag: DiagnosticBag, origin: Location | None) -> str | None:
     """Read a file's text, reporting anything that stops it instead of raising: its bytes, by
     :func:`_read_bytes`, and the text they hold, by :func:`_text_of`."""
     data = _read_bytes(path, bag, origin)
@@ -2227,7 +2151,7 @@ def _read_bytes(path: Path, bag: DiagnosticBag, origin: Location | None) -> byte
     return None
 
 
-def _report_validation_error(
+def report_validation_error(
     path: Path,
     error: ValidationError,
     bag: DiagnosticBag,

@@ -57,11 +57,12 @@ LAYERS: Final[Mapping[str, frozenset[str]]] = {
     # Imports nothing of ddd, not even another leaf.
     "leaf": _layer(),
     "models": _layer("leaf", "models"),
-    # diagnostics, ir, plugins and loading each import the ones before them in this order.
+    # diagnostics, ir, plugins and loading each import the ones before them in this order, but
+    # the loader: it reads the description files, and the dictionary is the other format.
     "diagnostics": _layer("leaf", "models"),
     "ir": _layer("leaf", "models", "diagnostics"),
     "plugins": _layer("leaf", "models", "diagnostics", "ir"),
-    "loading": _layer("leaf", "models", "diagnostics", "ir", "plugins"),
+    "loading": _layer("leaf", "models", "diagnostics", "plugins"),
     # The comparison, the analysis, the image reader's agreement and the deliveries.
     "analysis": _layer(*_CORE),
     # The three parts of the backends, in which the c one never names the a2l one or the other
@@ -603,8 +604,9 @@ class TestTheWalkReadsEverySpelling:
 
 
 # What the table forbids: the thirteen forbidden imports that 2:I4's check put into a copy of the
-# tree one at a time. tests/test_backends.py alone lets eleven of them through (the other two
-# are a plain ``import ddd.x`` in a module it names a rule for), and the table refuses all.
+# tree one at a time, and one more, the loader reading the dictionary. tests/test_backends.py
+# alone lets eleven of the thirteen through (the other two are a plain ``import ddd.x`` in a
+# module it names a rule for), and the table refuses all of them.
 
 MUTANTS: Final = [
     pytest.param(
@@ -626,6 +628,12 @@ MUTANTS: Final = [
         "ddd.plugins", "from .backends import base\n", "ddd.backends.base", id="relative-import"
     ),
     pytest.param("ddd.elf", "from . import names\n", "ddd.names", id="leaf-imports-a-leaf"),
+    pytest.param(
+        "ddd.loading",
+        "from ddd.ir import DataDictionary\n",
+        "ddd.ir",
+        id="loader-reads-the-dictionary",
+    ),
     pytest.param(
         "ddd.models.objects",
         "def late() -> None:\n    import ddd.analysis\n",

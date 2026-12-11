@@ -31,8 +31,8 @@ from ddd.backends import (
     write,
 )
 from ddd.backends.a2l.model import a2l_string
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag
-from ddd.loading import load_dictionary
 
 
 def a2l(tree: Path, *declarations: dict[str, Any], **options: Any) -> str:

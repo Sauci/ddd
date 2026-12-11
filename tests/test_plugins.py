@@ -44,6 +44,7 @@ from ddd.cli import (
     main,
     schema_text,
 )
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import (
     CHECKS,
     CheckInfo,
@@ -54,7 +55,7 @@ from ddd.diagnostics import (
     UnknownCheckError,
 )
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
-from ddd.loading import load_dictionary, load_workspace
+from ddd.loading import load_workspace
 from ddd.lsp.diagnostics import analyse_standalone, run_build, run_project
 from ddd.models import ComponentFile, ProjectFile
 from ddd.plugins import (

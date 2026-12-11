@@ -3298,7 +3298,7 @@ def test_a_dumped_baseline_survives_a_rename_end_to_end(tree, capsys):
     """Every other identity test builds its dictionaries in memory through ``resolve()``; none
     of them go through the path a project actually runs in production: ``ddd dump`` to a real
     file, archived, and ``ddd compare`` reading it back through
-    :func:`ddd.loading.load_dictionary` rather than the project loader, against a candidate
+    :func:`ddd.deliveries.load_dictionary` rather than the project loader, against a candidate
     resolved fresh from a later working tree.
 
     It is also the shape that reproduces Finding 1: the curve's own rename is tracked by a

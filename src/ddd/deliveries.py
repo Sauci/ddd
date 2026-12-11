@@ -30,6 +30,7 @@ from ddd.diagnostics import (
     SeverityPolicy,
     where,
 )
+from ddd.paths import resolve_path
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -150,6 +151,90 @@ class Resolved:
     not said to be missing from it (:func:`~ddd.plugins.run_compare_hooks`)."""
 
 
+def load_dictionary(
+    path: Path, bag: DiagnosticBag, document: dict[str, Any] | None = None
+) -> DataDictionary | None:
+    """Read a data dictionary that ``ddd dump`` wrote earlier.
+
+    The counterpart of :func:`~ddd.loading.load_workspace`: it takes the resolved form rather
+    than the description files, which is what makes a published dictionary usable as a baseline
+    long after the sources of that delivery have moved on.
+
+    The path is resolved first, as the root of a workspace is: everything reported about
+    this file - that it does not exist, that its json is malformed, that its format is one
+    this version cannot read, that a field does not validate - is located at it, and the
+    ``location`` of a finding is an absolute path whether the caller typed one or not.
+
+    ``document`` is what :func:`~ddd.loading.read_json_document` already read out of that same
+    file, so a caller that had to look inside it to decide whose file it is does not pay for
+    the read and the parse twice. Left out - or ``None``, which is what that function answers
+    for a file it could not read at all - the file is read here, and the failure is reported.
+    """
+    # Imported where it is read, as every reader of this module does: the contracts are what a
+    # command that never reads a dictionary has no use for, and ``ddd --help`` loads this module.
+    from pydantic import ValidationError
+
+    from ddd.ir import DataDictionary
+    from ddd.loading import parse_json, read_text, report_validation_error
+
+    path = resolve_path(path)
+    data = document
+    if data is None:
+        text = read_text(path, bag, None)
+        if text is None:
+            return None
+
+        # Read through the same hooks a description file goes through, rather than handed to
+        # pydantic's own parser: that one has no ``object_pairs_hook``, so a dump spelling one
+        # key twice - ``"name": "P", "name": "Q"`` - kept the last spelling silently and came
+        # back as a delivery of a project the file says twice it is not. What a description
+        # may not do, an archived dictionary of the same project may not do either.
+        data = parse_json(text, path, bag)
+        if data is None:
+            return None
+
+    # The version is read before the document is validated, not after. A dictionary from a
+    # later DDD is precisely one that carries fields this version does not know, and the
+    # contract forbids unknown fields - so validating first would answer "extra inputs are
+    # not permitted", which tells the reader nothing about what actually happened. Reading it
+    # anyway is not an option either: the parts this version does understand would compare
+    # clean and the rest would silently count as unchanged.
+    if not _dictionary_format_is_supported(data, path, bag):
+        return None
+
+    try:
+        return DataDictionary.model_validate(data)
+    except ValidationError as error:
+        # The document goes with the error, as it does for a description: without it every
+        # segment below the first is judged by its spelling alone, so a punctuated key under
+        # ``extensions`` was dropped from the pointer and two malformed blocks counted as
+        # one finding about the whole block.
+        report_validation_error(path, error, bag, document=data)
+        return None
+
+
+def _dictionary_format_is_supported(data: dict[str, Any], path: Path, bag: DiagnosticBag) -> bool:
+    """Whether the ``format`` of a dumped dictionary is one this version can read.
+
+    Tolerant about everything except the version itself: a document carrying no ``format``, or
+    spelling it as something that is not a version at all, is left to the real validation to
+    report properly - the field is a strict whole number of at least 1, so a spelling this
+    cannot compare is refused there, with a pointer at the key.
+    """
+    from ddd.ir import DICTIONARY_FORMAT
+
+    found = data.get("format", DICTIONARY_FORMAT)
+    if not isinstance(found, int) or isinstance(found, bool) or found <= DICTIONARY_FORMAT:
+        return True
+    bag.add(
+        "schema",
+        f"this dictionary is in format {found}, and this DDD understands up to "
+        f"{DICTIONARY_FORMAT}; use a newer DDD to read it",
+        Location(path, "format"),
+    )
+    return False
+
+
 def read_dictionary(
     path: Path,
     bag: DiagnosticBag,
@@ -179,7 +264,7 @@ def read_dictionary(
     names (:func:`~ddd.loading.load_workspace`); a dumped dictionary runs none either way.
     """
     from ddd.analysis import analyze
-    from ddd.loading import load_dictionary, load_workspace, read_json_document
+    from ddd.loading import load_workspace, read_json_document
     from ddd.plugins import settings_of
 
     account = Reading() if reading is None else reading
@@ -365,7 +450,7 @@ def holds_a_dictionary(document: dict[str, Any] | None) -> bool:
     """True for a file ``ddd dump`` wrote, by the one key every dump stamps.
 
     ``format`` is what a dictionary declares itself with, and the only field
-    :func:`~ddd.loading.load_dictionary` reads before validating anything - so that a dictionary
+    :func:`~ddd.deliveries.load_dictionary` reads before validating anything - so that a dictionary
     from a newer DDD is told it is one rather than judged against a contract it was never
     written to. A file carrying it is that reader's, however badly it reads; one carrying
     neither it nor a description's own key belongs to nobody, which is what a reader who has

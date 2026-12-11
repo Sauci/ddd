@@ -35,9 +35,10 @@ from ddd.addresses import load_address_map
 from ddd.backends import weigh_addresses
 from ddd.backends.c.literals import c_literal
 from ddd.cli import EXIT_FINDINGS, main
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, index_order
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
-from ddd.loading import load_dictionary, load_workspace
+from ddd.loading import load_workspace
 from ddd.lsp.diagnostics import group_findings
 from ddd.models import Datatype
 from ddd.models.refusals import TOO_LARGE

@@ -29,6 +29,7 @@ from conftest import (
     write_tree,
 )
 from ddd.analysis import _Analysis
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag, Severity
 from ddd.ir import (
     DICTIONARY_FORMAT,
@@ -37,7 +38,7 @@ from ddd.ir import (
     ResolvedLeaf,
     ResolvedObject,
 )
-from ddd.loading import LoadedType, load_dictionary, load_workspace
+from ddd.loading import LoadedType, load_workspace
 from ddd.models import Axis, ConstantsFile, Measurement
 
 

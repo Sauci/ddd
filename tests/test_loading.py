@@ -38,6 +38,7 @@ from conftest import (
 from ddd import loading as loading_module
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, main
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.identity import NOWHERE_TO_POINT
 from ddd.loading import (
@@ -48,13 +49,12 @@ from ddd.loading import (
     _Loader,
     _pattern_anchor,
     _read_float,
-    _report_validation_error,
     expand_include,
     fingerprint,
     included_files,
-    load_dictionary,
     load_workspace,
     parse_json_text,
+    report_validation_error,
 )
 from ddd.lsp.diagnostics import _mirrors
 from ddd.models import (
@@ -2692,7 +2692,7 @@ def told_of(file: Path, kind: str, document: Any) -> list[str]:
     try:
         MODELS[kind].model_validate(document)
     except ValidationError as error:
-        _report_validation_error(file, error, bag, document=document)
+        report_validation_error(file, error, bag, document=document)
     return [finding.message for finding in bag]
 
 

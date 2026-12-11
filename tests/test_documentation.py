@@ -10380,7 +10380,7 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         assert claim in flattened(homes[home] or "")
 
     def test_the_loader_says_it(self) -> None:
-        said = flattened(loading_module._parse_json.__doc__ or "")
+        said = flattened(loading_module.parse_json.__doc__ or "")
         for claim in (
             "is refused where it is written, which a second parse finds (:func:`_first_refusal`), "
             "in the words every reader of :func:`parse_json_text` is given;",
@@ -10423,7 +10423,7 @@ class TestEveryHomeRefusesALoneSurrogate:
         assert (
             "a key spelled twice, ``NaN``, a number no double holds, a lone surrogate - is refused "
             "where it is written"
-        ) in flattened(loading_module._parse_json.__doc__ or "")
+        ) in flattened(loading_module.parse_json.__doc__ or "")
 
     def test_the_reader_says_where_it_places_one(self) -> None:
         refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
@@ -10757,7 +10757,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         assert spoken == []
 
     def test_the_loader_says_where_and_how(self) -> None:
-        reported = flattened(loading_module._report_validation_error.__doc__ or "")
+        reported = flattened(loading_module.report_validation_error.__doc__ or "")
         assert "One ``schema`` finding per place, in DDD's words" in reported
 
     def test_the_question_an_edit_asks_says_it_in_the_loader_s_words(self) -> None:

@@ -64,7 +64,7 @@ class Declared:
         else what the type it names fixes, and ``None`` where neither says anything. A
         declaration naming a type states none of what the type fixes, so the type's answer is
         the declaration's: what the variable's panel lists as each declaration's value
-        (:mod:`ddd.variable_keys`), and the unit a component's table shows
+        (:mod:`ddd.variable_keys`), and the unit of a declaration's row in a component's table
         (:mod:`ddd.component_table`)."""
         return self.stated.get(key, self.fixed.get(key))
 

@@ -1517,16 +1517,20 @@ a name that is not produced by exactly one declaration answers its grid read-onl
 because the values and the owner are the analysis's own
 producer's and ``Index.producers`` need not name that same declaration first.
 
-``ddd.component_table`` reads a component's declarations as the table of its page shows
-them, the rows ``GET /api/component`` answers, and decides no rule of its own: each
-declaration is read as a variable's panel reads one (``ddd.variables.declared_at``), its unit
-being what it says of ``unit`` there - its own, or the one the type it names fixes - its
-dimensions spelled as the Types tab spells a member's, a type it names told a number by the
-kind that tab lists it with, and whether its grid opens asked of
-``ddd.object_values.grids_opening``, which refuses a name exactly where ``grid_of`` does, so
-that no row offers a grid ``GET /api/values`` then refuses. The route reads the file as
-``GET /api/file`` reads it, and refuses it, or says why it was not read, in that route's
-words.
+``ddd.component_table`` reads the rows ``GET /api/component`` answers for a component's
+table, one for each declaration of its interface. One field of a row is put together there:
+the shape text - the declaration's dimensions joined by a multiplication sign, the kind's own
+word for an axis, a curve or a map, or ``scalar`` for a number. Its rule moved there from the
+page's table, and the module is its one home. Every other field is asked of the code that
+already answers it. Each declaration is read as a variable's panel reads one
+(``ddd.variables.declared_at``), and its unit is what it says of ``unit`` there - its own, or
+the one the type it names fixes. Its dimensions are spelled as the Types tab spells a member's
+(``ddd.project_types.dimension_texts``). Whether the type it names holds a number is read from
+the kind the Types tab gives that type (``ddd.project_types.listed_kind``). Whether its grid
+opens is asked of ``ddd.object_values.grids_opening``, which refuses a name exactly where
+``grid_of`` does, so that no row offers a grid ``GET /api/values`` then refuses. The route
+reads the file as ``GET /api/file`` reads it, and refuses it, or says why it was not read, in
+that route's words.
 
 The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
 creates its file, one ``set`` of the whole document at the root pointer, and is refused as

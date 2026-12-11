@@ -211,7 +211,7 @@ def grids_opening(dictionary: DataDictionary, names: Iterable[str]) -> frozenset
     """Which of ``names`` :func:`grid_of` draws a grid of, rather than refusing: each asked what
     it asks before it draws one (:func:`_drawable`), and nothing drawn. One mapping of the
     dictionary's objects by name serves every name, since a component's table asks this of each
-    declaration it shows (:mod:`ddd.component_table`)."""
+    declaration it has a row for (:mod:`ddd.component_table`)."""
     objects = dictionary.by_name
     opening: set[str] = set()
     for name in names:

@@ -311,13 +311,13 @@ TABLED: Final = {
         declare("input", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
     ),
 }
-"""A component's table, its rows answered by what already answers each (3:I3): a value block
-naming a scalar type with dimensions, whose grid opens; a measurement naming that type, which
-means the type's unit; and a curve naming a structure, whose grid is refused. Beside them an axis;
-a measurement of a structure; a block of three dimensions, one a constant's name; a measurement
-of its own unit and description; a local naming an external type; and a measurement whose init is
-text, which the values page draws as text. ``B`` reads ``Own`` naming the scalar type, whose unit
-is not the producer's, and ``Block`` as it is written."""
+"""Two components whose tables hold 3:I3's cases: a value block naming a scalar type with
+dimensions, whose grid opens; a measurement naming that type, which means the type's unit; and a
+curve naming a structure, whose grid is refused. Beside them an axis; a measurement of a
+structure; a block of three dimensions, one a constant's name; a measurement of its own unit and
+description; a local naming an external type; and a measurement whose init is text, which the
+values page draws as text. ``B`` reads ``Own`` naming the scalar type, whose unit is not the
+producer's, and ``Block`` as it is written."""
 
 
 def write_tree(base: Path, files: Mapping[str, Any]) -> Path:

@@ -1,11 +1,15 @@
-"""One component's declarations as the table of its page in ``ddd gui`` shows them.
+"""The rows ``GET /api/component`` answers for the table of a component in ``ddd gui``, one for
+each declaration of its interface.
 
 Transport-neutral, like :mod:`ddd.project_types` beside it: nothing here knows about http or the
-session, and no rule is decided here. Each row is read from the component's file as it stands,
-each declaration as the variable's panel reads one (:func:`ddd.variables.declared_at`), and each
-question is asked of the code that already answers it: the unit a declaration means, of that same
-reading (:meth:`ddd.variables.Declared.says`); how its dimensions are spelled, and whether the
-type it names is a scalar one, of the Types tab's (:func:`ddd.project_types.spelled_dimensions`,
+session. Each row is read from the component's file as it stands, each declaration as the
+variable's panel reads one (:func:`ddd.variables.declared_at`).
+
+One field is put together here: the shape text (:attr:`DeclarationRow.shape`). Its rule moved
+here from the page's table, and this module is its one home. Every other field is asked of the
+code that already answers it: the unit a declaration means, of that same reading
+(:meth:`ddd.variables.Declared.says`); how its dimensions are spelled, and whether the type it
+names is a scalar one, of the Types tab's (:func:`ddd.project_types.dimension_texts`,
 :func:`ddd.project_types.listed_kind`); and whether its values page draws a grid, of the refusals
 the code drawing one makes (:func:`ddd.object_values.grids_opening`, as
 :func:`~ddd.object_values.grid_of` makes them for ``GET /api/values``) - so that no row offers a
@@ -22,7 +26,7 @@ from typing import TYPE_CHECKING, Final
 from ddd.declaration_plans import INTERFACE
 from ddd.models.objects import COUNTED_KINDS, STORAGE_NAMES
 from ddd.object_values import grids_opening
-from ddd.project_types import listed_kind, spelled_dimensions
+from ddd.project_types import dimension_texts, listed_kind
 from ddd.ranges import Document, read
 from ddd.variables import Declared, declared_at
 
@@ -37,16 +41,22 @@ spaces, as the page spells the shape of a type's member."""
 
 @dataclass(frozen=True, slots=True)
 class DeclarationRow:
-    """One declaration of a component, as the table of its page shows it."""
+    """One row of a component's table: a declaration of its interface, as its file states it."""
 
     pointer: str
     """Where it is in its file, ``component.interface[N]``: the place a finding on it is filed
     under."""
 
     scope: str | None
+    """The ``scope`` the entry states - ``input``, ``output`` or ``local`` in a file that loads;
+    ``None`` where it states no text there."""
+
     name: str | None
+    """The ``name`` its definition states; ``None`` where that is no text, which no grid is
+    asked of."""
+
     kind: str | None
-    """Each as the declaration states it; ``None`` where it states no text there."""
+    """The ``kind`` its definition states; ``None`` where it states no text there."""
 
     type: str | None
     """What its storage is named: the ``datatype`` it states, or the ``typename``, a definition
@@ -58,7 +68,7 @@ class DeclarationRow:
 
     shape: str | None
     """Its shape as text. Its ``dimensions``, each spelled as the Types tab spells a member's
-    (:func:`~ddd.project_types.spelled_dimensions`) and joined by :data:`_TIMES`; for a kind with
+    (:func:`~ddd.project_types.dimension_texts`) and joined by :data:`_TIMES`; for a kind with
     axis points, which states none (:data:`~ddd.models.objects.COUNTED_KINDS`), the kind's own
     word; ``scalar`` for a number of no dimensions, its storage a ``datatype`` or a type the Types
     tab lists as a scalar one (:func:`~ddd.project_types.listed_kind`); and ``None`` otherwise: a
@@ -75,7 +85,7 @@ class DeclarationRow:
 
 @dataclass(frozen=True, slots=True)
 class ComponentTable:
-    """A component's file as the table of its page reads it."""
+    """What ``GET /api/component`` answers of a component's file: its name and its rows."""
 
     name: str | None
     """The name the component states; ``None`` where it states none."""
@@ -146,7 +156,7 @@ def _unit(declared: Declared) -> str:
 def _shape(dimensions: object, kind: str | None, *, numeric: bool) -> str | None:
     """:attr:`DeclarationRow.shape`, of a declaration stating ``dimensions`` and ``kind`` as they
     are written, its storage a number or not (``numeric``)."""
-    spelled = spelled_dimensions(dimensions)
+    spelled = dimension_texts(dimensions)
     if spelled:
         return _TIMES.join(spelled)
     if kind in COUNTED_KINDS:

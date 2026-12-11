@@ -695,8 +695,9 @@ class Api:
         file nested deeper than its answer carries (:func:`~ddd.gui.depth.file_too_deep`), naming
         it. The rest of its refusals are :meth:`handle`'s: ``404`` for a path that is no
         description file of the project or lies outside the directories served, ``409`` with no
-        project open. What ``GET /api/component`` reads a component by, so that the two routes
-        refuse a file, and say why it was not read, in one way."""
+        project open, and ``409`` ``analysing`` while the open project's first analysis has yet to
+        land. What ``GET /api/component`` reads a component by, so that the two routes refuse a
+        file, and say why it was not read, in one way."""
         content = self.session.read_file(path)
         refused = file_too_deep(content.path, content.data)
         if refused is not None:
@@ -704,7 +705,7 @@ class Api:
         return content
 
     def _component(self, query: ComponentQuery, body: None) -> Reply:
-        """A component's file as the table of its page reads it (:mod:`ddd.component_table`),
+        """The rows of a component's table and its name (:mod:`ddd.component_table`), its file
         read as ``GET /api/file`` reads it and refused, or answered with why it was not read, as
         that route refuses or answers (:meth:`_readable`). The rows are of the file as it stands,
         and whether each opens a grid is of the newest revision's resolved dictionary, as

@@ -1,4 +1,4 @@
-"""A component's declarations as the table of its page shows them (3:I3)."""
+"""The rows ``GET /api/component`` answers for a component's table (3:I3)."""
 
 from __future__ import annotations
 

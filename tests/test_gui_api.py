@@ -2777,9 +2777,8 @@ class TestFiles:
 
 
 class TestAComponentsTable:
-    """``GET /api/component``: a component's declarations as the table of its page shows them,
-    each row answered by what already answers it (3:I3), and a file read as ``GET /api/file``
-    reads it."""
+    """``GET /api/component``: the rows of a component's table, each field but the shape text
+    asked of what already answers it (3:I3), and the file read as ``GET /api/file`` reads it."""
 
     @staticmethod
     def row(api: Api, root: Path, file: str, name: str) -> dict[str, Any]:
@@ -2890,8 +2889,9 @@ class TestAComponentsTable:
     def test_a_file_that_does_not_parse_is_answered_with_the_file_route_s_reason(
         self, tmp_path: Path, text: bytes
     ) -> None:
-        """One reading of "does not parse": the file the Graph draws as a module not loaded is
-        the file whose rows are not read, ``GET /api/file``'s reason in their place."""
+        """One reading of "does not parse", the loader's: such a file is drawn by the Graph as a
+        module not loaded, and no row of it is read - the reply carries ``GET /api/file``'s reason
+        instead."""
         write_tree(
             tmp_path,
             {

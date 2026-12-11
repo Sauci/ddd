@@ -368,8 +368,8 @@ class TestWhatTheGridShows:
 
 
 class TestWhichGridsOpen:
-    """What a component's table asks of every declaration it shows: whether its grid is drawn,
-    asked once for all of them."""
+    """What a component's table asks of every declaration it has a row for: whether its grid is
+    drawn, asked once for all of them."""
 
     def test_a_name_is_among_them_exactly_where_its_grid_is_drawn(self, tmp_path) -> None:
         """Each of the grid's refusals met, a name the project does not declare among them, and

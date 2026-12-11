@@ -23,13 +23,13 @@ from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
 from ddd.project_types import (
     REPEATED,
+    dimension_texts,
     fixed_by,
     kind_of,
     listed_kind,
     located_in_type,
     members_of,
     row_of,
-    spelled_dimensions,
     type_findings,
     type_rows,
     uses_of,
@@ -207,8 +207,8 @@ class TestTheKindATypeIsListedWith:
         assert (listed_kind(built, "S_t", cache), listed_kind(built, "Speed_t", cache)) == ("", "")
 
     def test_a_dimension_is_spelled_as_text_and_what_is_no_list_as_none(self) -> None:
-        assert spelled_dimensions([4, "N"]) == ("4", "N")
-        assert spelled_dimensions("4") == spelled_dimensions(None) == ()
+        assert dimension_texts([4, "N"]) == ("4", "N")
+        assert dimension_texts("4") == dimension_texts(None) == ()
 
 
 class TestATypeDeclaredTwice:

@@ -133,8 +133,9 @@ class TestDeclarations:
     def test_a_declaration_is_read_at_its_place_whatever_name_it_states(
         self, tmp_path: Path
     ) -> None:
-        """What a component's table reads of each declaration it shows: the one at the place
-        asked, as :func:`declarations_of` reads one, though the index recorded none of its name."""
+        """What a component's table reads of each declaration it has a row for: the one at the
+        place asked, as :func:`declarations_of` reads one, though the index recorded none of its
+        name."""
         idx = speed(tmp_path)
         write_tree(tmp_path, {"b.ddd.json": component("B", declare("input", "Torque", unit="Nm"))})
         entry = variables.declared_at(idx, tmp_path / "b.ddd.json", DEFINITION, {})

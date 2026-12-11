@@ -516,17 +516,23 @@ class FileContent(_Frozen):
 
 
 class ComponentRow(_Frozen):
-    """One declaration of a component, a row of the table of its page, as the file states it now
-    (``ddd.component_table.DeclarationRow``)."""
+    """One row of what ``GET /api/component`` answers for a component's table: a declaration of
+    its interface, as its file states it now (``ddd.component_table.DeclarationRow``)."""
 
     pointer: str
     """Dotted path of the declaration inside its file, ``component.interface[N]``: where a
     finding on it is filed."""
 
     scope: str | None
+    """The ``scope`` the entry states - ``input``, ``output`` or ``local`` in a file that loads;
+    ``None`` where it states no text there."""
+
     name: str | None
+    """The ``name`` its definition states; ``None`` where that is no text, and then no grid
+    opens."""
+
     kind: str | None
-    """Each as the declaration states it; ``None`` where it states no text there."""
+    """The ``kind`` its definition states; ``None`` where it states no text there."""
 
     type: str | None
     """The ``datatype`` it states, or the ``typename``; ``None`` for neither."""
@@ -549,8 +555,8 @@ class ComponentRow(_Frozen):
 
 
 class ComponentReply(_Frozen):
-    """What ``GET /api/component`` answers: a component's file as the table of its page reads it,
-    or why it cannot be read, in ``GET /api/file``'s words."""
+    """What ``GET /api/component`` answers of a component's file: its name and the rows of its
+    table, or why the file cannot be read, in ``GET /api/file``'s words."""
 
     revision: int
     """The revision whose resolved dictionary says which grids open."""
@@ -559,11 +565,14 @@ class ComponentReply(_Frozen):
     """Absolute, posix-separated path of the file."""
 
     name: str | None
-    """The name the component states; ``None`` where it states none, and where the file did not
-    parse."""
+    """The name the component states; ``None`` where it states none, where the file did not
+    parse, and, ``error`` being ``None``, where the open project's index was not built, its own
+    description not loading."""
 
     declarations: tuple[ComponentRow, ...]
-    """One for each entry of its interface, in the file's order; none where ``error`` says why."""
+    """One for each entry of its interface, in the file's order; empty where ``error`` says why
+    the file was not read, and empty too, ``error`` being ``None``, where the open project's index
+    was not built."""
 
     error: str | None
     """Why the file was not read, as ``GET /api/file`` says it (``FileContent.error``); ``None``

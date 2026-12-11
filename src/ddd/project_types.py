@@ -288,7 +288,7 @@ def _member(entry: dict[str, Any]) -> dict[str, Any]:
     is answered before the next analysis files its finding, and what the file holds there is not
     an answer. A ``name`` that is no text reads ``""``, a ``member`` that is neither of the two
     reads ``value``, a ``typename``, ``datatype``, ``unit`` or ``bits`` of the wrong kind reads
-    ``None`` and ``dimensions`` that is no list reads none (:func:`spelled_dimensions`).
+    ``None`` and ``dimensions`` that is no list reads none (:func:`dimension_texts`).
     """
     bits = entry.get("bits")
     return {
@@ -298,11 +298,11 @@ def _member(entry: dict[str, Any]) -> dict[str, Any]:
         "datatype": _text(entry.get("datatype")),
         "unit": _text(entry.get("unit")),
         "bits": bits if isinstance(bits, int) and not isinstance(bits, bool) else None,
-        "dimensions": spelled_dimensions(entry.get("dimensions")),
+        "dimensions": dimension_texts(entry.get("dimensions")),
     }
 
 
-def spelled_dimensions(sized: object) -> tuple[str, ...]:
+def dimension_texts(sized: object) -> tuple[str, ...]:
     """Each dimension of ``sized``, a ``dimensions`` as a file states it, as text: a dimension is
     an integer or the name of a declared constant, and either is shown as text; none where
     ``sized`` is no list. How the Types tab spells a member's (:func:`members_of`), and a

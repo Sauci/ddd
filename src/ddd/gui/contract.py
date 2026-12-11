@@ -500,7 +500,7 @@ class GraphModule(_Frozen):
     loader read no document from, which no reading tells from one."""
 
     path: str
-    """Absolute, posix-separated path of the component's description file."""
+    """Absolute, posix-separated path of the module's description file."""
 
     name: str
     """The component's name, or the file's stem when it did not load or states none."""

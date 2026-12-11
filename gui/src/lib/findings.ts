@@ -208,37 +208,52 @@ export function relativeToProject(path: string, project: string): string {
 export function routeOf(finding: Finding): Route | null {
   const route = finding.route;
   if (route === null) return null;
-  if (route.kind === "unit" && route.name !== null) {
-    return { page: "project", view: "units", unit: route.name };
+  const kind = route.kind;
+  const name = route.name;
+  // Where a route that names nothing to open leads: the component's own page, as `component`
+  // does by kind.
+  const here: Route = { page: "component", file: finding.file };
+  switch (kind) {
+    case "component":
+      return here;
+    case "unit":
+      return name === null ? here : { page: "project", view: "units", unit: name };
+    case "variable":
+      return name === null ? here : { page: "component", file: finding.file, variable: name };
+    case "values":
+      return name === null
+        ? here
+        : { page: "component", file: finding.file, variable: name, view: "values" };
+    case "type":
+      return name === null ? here : { page: "project", view: "types", type: name };
+    case "constant":
+    case "section":
+    case "raster":
+      // The one route kind, whether or not the name is declared (design §2 "the page decides"):
+      // `SharedPage` asks `isDeclared` of its own table and opens the panel or the pre-filled add
+      // form accordingly, which is also what `unknown-constant` and `unknown-section` need - the
+      // name either carries names nothing yet. One tab for all three vocabularies is the design
+      // decision this rests on, so a raster joining it widened this arm, rather than adding a
+      // third one beside it.
+      return name === null ? here : { page: "project", view: "shared", kind, name };
+    case "file":
+      // The Files tab's own row, keyed by `name` exactly as `rowsOf` (lib/files.ts) keys a row:
+      // the resolved path `ddd.finding_routes.route_of`'s `FILE_CHECKS` branch answers, an
+      // entry's own key for `include-empty` or the file's own path for `empty-vocabulary`.
+      return name === null ? here : { page: "project", view: "files", path: name };
+    default:
+      // A kind the contract gains is named here, or this stops compiling: no kind is left to lead
+      // to the component's page by the arm that used to be the last. One a server newer than the
+      // page sends is still taken there, which is the page that always opens.
+      return openedAnyway(kind, here);
   }
-  if (route.kind === "variable" && route.name !== null) {
-    return { page: "component", file: finding.file, variable: route.name };
-  }
-  if (route.kind === "values" && route.name !== null) {
-    return { page: "component", file: finding.file, variable: route.name, view: "values" };
-  }
-  if (route.kind === "type" && route.name !== null) {
-    return { page: "project", view: "types", type: route.name };
-  }
-  if (
-    (route.kind === "constant" || route.kind === "section" || route.kind === "raster") &&
-    route.name !== null
-  ) {
-    // The one route kind, whether or not the name is declared (design §2 "the page decides"):
-    // `SharedPage` asks `isDeclared` of its own table and opens the panel or the pre-filled add
-    // form accordingly, which is also what `unknown-constant` and `unknown-section` need - the
-    // name either carries names nothing yet. One tab for all three vocabularies is the design
-    // decision this rests on, so a raster joining it widened this arm's condition, rather than
-    // adding a third one beside it.
-    return { page: "project", view: "shared", kind: route.kind, name: route.name };
-  }
-  if (route.kind === "file" && route.name !== null) {
-    // The Files tab's own row, keyed by `route.name` exactly as `rowsOf` (lib/files.ts) keys a
-    // row: the resolved path `ddd.finding_routes.route_of`'s `FILE_CHECKS` branch answers, an
-    // entry's own key for `include-empty` or the file's own path for `empty-vocabulary`.
-    return { page: "project", view: "files", path: route.name };
-  }
-  return { page: "component", file: finding.file };
+}
+
+/** Where a route of a kind this page does not know leads, `fallback`: the argument's type is
+ * `never` where every kind the contract has is handled, so a kind added to it fails the type
+ * check at the call. */
+function openedAnyway(_kind: never, fallback: Route): Route {
+  return fallback;
 }
 
 /** The address that route is written as, or `null` when the finding leads nowhere, or where no

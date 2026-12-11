@@ -442,6 +442,29 @@ describe("where a finding leads", () => {
     expect(routeOf(one)).toEqual({ page: "project", view: "units", unit });
   });
 
+  test("to the component's own page, for every kind whose route names nothing", () => {
+    const kinds = [
+      "component",
+      "variable",
+      "unit",
+      "type",
+      "values",
+      "constant",
+      "section",
+      "raster",
+      "file",
+    ] as const;
+    for (const kind of kinds) {
+      const one = finding({ route: { kind, name: null } });
+      expect(routeOf(one), kind).toEqual({ page: "component", file: SENSOR_HUB });
+    }
+  });
+
+  test("to the component's own page, for a kind a newer server names", () => {
+    const one = finding({ route: { kind: "widget" as never, name: "w" } });
+    expect(routeOf(one)).toEqual({ page: "component", file: SENSOR_HUB });
+  });
+
   test("the route itself is what a screen navigates to", () => {
     // The address and the route are one answer in two forms: a link carries the address, and
     // the screen hands the route to the app's own navigate.

@@ -195,8 +195,8 @@ function cellOf(
 /** `raw`'s own entries, each a literal number's text or a name paired with where it opens - `null`
  * where `raw` is not a json array, which leaves `text` to show it whole (spec 5.3: a dimension is
  * the one key naming a constant that this table draws, `dimensions` on a variable's declaration -
- * `_DIMENSION_KEY`'s other two places, a declaration's `size` and a structure member's own
- * `dimensions`, are neither this table's row). */
+ * `ddd.pointers.DIMENSION_KEY`'s other two places, a declaration's `size` and a structure member's
+ * own `dimensions`, are neither this table's row). */
 function dimensionEntries(raw: string): readonly DimensionEntry[] | null {
   let value: unknown;
   try {

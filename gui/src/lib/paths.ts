@@ -40,7 +40,7 @@ function rootLength(parts: readonly string[]): number {
 
 /**
  * `path` as a sentence naming the files `among` names it - what the server's own sentences answer
- * (`ddd.lsp.navigation.told_apart`), so that one file is one name on the page and in a refusal:
+ * (`ddd.paths.told_apart`), so that one file is one name on the page and in a refusal:
  * by its name alone, as a sentence always named a file, unless another of `among` has that name
  * too, and then by its path from the first directory up that the two do not share, or in full
  * where nothing short of the root tells them apart.

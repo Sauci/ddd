@@ -57,7 +57,7 @@ describe("a file's path as the Table tab's File column shows it", () => {
 
 describe("a file as a sentence naming several names it", () => {
   // The server's own case (`tests/test_lsp.py`, `told_apart`): every path named among all six
-  // answers what `ddd.lsp.navigation.told_apart` answers for them.
+  // answers what `ddd.paths.told_apart` answers for them.
   const among = [
     "/w/one/units.ddd.json",
     "/w/two/units.ddd.json",

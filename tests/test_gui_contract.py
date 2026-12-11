@@ -667,8 +667,10 @@ class TestARefusalCodeIsOneTheServerWrites:
     def _written() -> set[str]:
         return set().union(*_written_by_way().values())
 
-    def test_each_way_the_measure_reads_is_pinned_by_a_code_only_it_finds(self) -> None:
-        """A way that read nothing would hold nothing: each has a code it alone finds today."""
+    def test_each_way_the_measure_reads_is_pinned_by_a_code_it_finds(self) -> None:
+        """A way that read nothing would hold nothing: every way has a code asserted to come from
+        it, and three of them find a code no other way does (a literal passed on, a body written by
+        hand and a settlement's), which is asserted too."""
         ways = _written_by_way()
         others = {
             way: set().union(*(codes for other, codes in ways.items() if other != way))
@@ -685,9 +687,9 @@ class TestARefusalCodeIsOneTheServerWrites:
         # The edit refusals a page can act on, and the codes of the ``EditError`` calls.
         assert {"unwritable", "generated", "plugins"} <= ways["refusals"]
         assert "unverified" in ways["edit error"]
-        # Every way but a plan's, whose four are each written as a literal elsewhere too, finds a
-        # code none of the others does.
-        for way in ("body", "settlement"):
+        # These three each find a code that no other way finds. The others overlap with them, and
+        # the plan's four are modelled rather than read.
+        for way in ("parameter", "body", "settlement"):
             assert ways[way] - others[way], way
         assert len(self._written()) >= 12
 

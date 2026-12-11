@@ -13,9 +13,13 @@
 # python3 is older fails in pip with "requires a different Python". Pinning one here would
 # pick a version for every consumer instead, so the floor is stated on the build integration
 # page, with the `language_version` a consumer adds to its own hook entry when it needs one.
+#
+# `files` takes a description by its name as ddd does, in any case of its ascii letters alone:
+# a pattern ignoring case in every script would take a long s for the s of `.json`, which ddd
+# reads as no description.
 - id: ddd-id
   name: stamp ddd object identities
   description: give every producing declaration an id, so that a later rename can be seen as one
   entry: ddd id --assign
   language: python
-  files: (?i)\.ddd\.json$
+  files: (?ai)\.ddd\.json$

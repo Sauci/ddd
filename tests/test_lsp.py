@@ -1010,6 +1010,21 @@ class TestDiagnostics:
         reports = service.collect([], [document], tmp_path)
         assert document in reports
 
+    def test_a_file_above_named_with_a_long_s_is_no_candidate(self, tmp_path: Path) -> None:
+        """The search above a document reads a name's case as the loader does, ASCII letters
+        alone: a long s is no ``s`` of ``.ddd.json`` to the loader, so a file named with one in
+        place of it holds no project the search reads, nor one it fails to read."""
+        named = "P.ddd.j" + chr(0x17F) + "on"
+        write_tree(
+            tmp_path,
+            {
+                named: project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "X")),
+            },
+        )
+        found = navigation.resolve_projects(tmp_path / "a.ddd.json", tmp_path)
+        assert (found.projects, found.failed) == ((), {})
+
     def test_a_project_above_named_in_capitals_is_found_and_checks_the_document(
         self, tmp_path: Path
     ) -> None:

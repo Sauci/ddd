@@ -34,7 +34,13 @@ from typing import Any, Final, Literal
 
 from ddd.build_info import BuildInfo
 from ddd.diagnostics import DiagnosticBag, Location, Severity
-from ddd.loading import DDD_SUFFIX, Workspace, included_files, load_workspace
+from ddd.loading import (
+    DDD_SUFFIX,
+    Workspace,
+    included_files,
+    load_workspace,
+    named_as_a_description,
+)
 from ddd.models import (
     C_IDENTIFIER_PATTERN,
     IDENTIFIER_MAX_LENGTH,
@@ -702,8 +708,14 @@ def resolve_projects(
 
 def _descriptions_in(directory: Path) -> list[Path]:
     """The candidates of one directory of the search above a document: its ``*.ddd.json``, in any
-    case, as the loader reads a description's name, in sorted order."""
-    return sorted(directory.glob(f"*{DDD_SUFFIX}", case_sensitive=False))
+    case, as the loader reads a description's name, in sorted order. Of what the glob finds, the
+    loader's own test of a name keeps those it reads as a description: the glob ignores case in
+    every script, and takes a long s for the ``s`` of ``.json``, which the loader does not."""
+    return sorted(
+        path
+        for path in directory.glob(f"*{DDD_SUFFIX}", case_sensitive=False)
+        if named_as_a_description(path.name)
+    )
 
 
 def _walked(document: Path, root: Path | None) -> list[Path]:

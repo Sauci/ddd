@@ -8750,6 +8750,40 @@ class TestTheReleaseInstallsWhatItUploads:
         ) in said
 
 
+class TestThePagesSayADescriptionIsNamedInAnyCase:
+    """2:M4, 5:M14. Every reader tells a description by its name without regard to case, by the
+    loader's one rule (:func:`ddd.loading.named_as_a_description`), and each page saying a
+    description is named ``*.ddd.json`` says so: SPEC 3 for every reader, SPEC 7.1 for a file
+    ``ddd_add_component`` registers, and the build integration page for the module and the
+    pre-commit hook."""
+
+    def test_spec_3_says_every_reader_compares_the_suffix_without_regard_to_case(self) -> None:
+        assert (
+            "A description file **must** be named `*.ddd.json` (`file-extension`), compared "
+            "without regard to case wherever a description is told by its name - by the loader, "
+            "the build system integration ([section 7.1](#71-build-system-integration)), the "
+            "pre-commit hook, `ddd gui` and the language server alike - so that it is "
+            "recognisable as a DDD description"
+        ) in flattened(SPEC)
+
+    def test_spec_7_1_says_a_registered_file_is_named_so_in_any_case(self) -> None:
+        assert (
+            "A registered file not named `*.ddd.json`, compared without regard to case as "
+            "everywhere ([section 3](#3-file-formats)), is a configure error"
+        ) in flattened(SPEC)
+
+    def test_the_build_integration_page_says_the_module_and_the_hook_take_any_case(self) -> None:
+        said = flattened(PAGES["docs/build_integration.rst"])
+        assert (
+            "The files must be named ``*.ddd.json``, in any case, as the tool reads a "
+            "description's name,"
+        ) in said
+        assert (
+            "pre-commit passes the staged ``*.ddd.json`` files, whatever the case of their "
+            "names, and the hook stamps an id"
+        ) in said
+
+
 class TestPreCommitHook:
     """The hook definition this repository publishes for projects that use ddd.
 
@@ -8790,6 +8824,14 @@ class TestPreCommitHook:
         assert re.search(pattern, "components/controller.ddd.json")
         assert not re.search(pattern, "src/main.c")
         assert not re.search(pattern, "package.json")
+
+    def test_it_takes_the_case_of_ascii_letters_alone_as_the_tool_does(self) -> None:
+        """A long s is no ``s`` of ``.ddd.json`` to the tool, which lowers a name, nor to the
+        CMake module, and a pattern ignoring case in every script would take it for one: the
+        hook's reads ASCII letters alone."""
+        path = "components/a.ddd.j" + chr(0x17F) + "on"
+        assert not named_as_a_description(PurePosixPath(path).name)
+        assert re.search(self.hook()["files"], path) is None
 
     @pytest.mark.parametrize("path", DESCRIPTION_NAMES)
     def test_it_is_offered_each_file_the_tool_reads_as_a_description(self, path: str) -> None:

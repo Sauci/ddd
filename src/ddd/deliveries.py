@@ -323,9 +323,12 @@ def read_dictionary(
 
 
 def _is_a_component(document: dict[str, Any] | None) -> bool:
-    """True for a file whose top level states a component: the one the loader reads alone. A file
-    stating a project as well is refused, whichever floor it was read under."""
-    return document is not None and "component" in document
+    """True for a file the loader reads as one component (:func:`~ddd.loading.file_kind`): the one
+    it reads alone. A file stating a component beside another kind is refused, and read under no
+    floor."""
+    from ddd.loading import file_kind
+
+    return file_kind(document) == "component"
 
 
 def _with_the_floor(policy: SeverityPolicy) -> SeverityPolicy:
@@ -441,7 +444,10 @@ def holds_a_description(document: dict[str, Any] | None) -> bool:
 
     A file :func:`read_json_document` could not read at all answers ``False`` rather than
     raising, because this is only a sniff: whichever reader the file actually reaches is what
-    has something to say about it, and it reads the file again to say it.
+    has something to say about it, and it reads the file again to say it. So it reads the keys a
+    file states rather than the kind the loader reads (:func:`~ddd.loading.file_kind`): a file
+    stating a project or a component beside another kind is the loader's to refuse, in words
+    naming both, where the comparison's own refusal would say it states neither.
     """
     return document is not None and ("project" in document or "component" in document)
 

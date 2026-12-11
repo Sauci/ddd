@@ -10,7 +10,7 @@ import math
 import sys
 from dataclasses import replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, Final, NamedTuple
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -50,11 +50,13 @@ from ddd.loading import (
     _pattern_anchor,
     _read_float,
     expand_include,
+    file_kind,
     fingerprint,
     included_files,
     load_workspace,
     parse_json_text,
     report_validation_error,
+    top_level_kind,
 )
 from ddd.lsp.diagnostics import _mirrors
 from ddd.models import (
@@ -1092,6 +1094,57 @@ def test_both_top_level_keys(tree: Path) -> None:
 def test_top_level_array(tree: Path) -> None:
     _, bag = run_analysis(tree, {"project.ddd.json": [1, 2]})
     assert checks(bag) == ["file-kind"]
+
+
+DUMPED: Final = {"format": 1, "name": "P", "objects": [], "types": [], "constants": []}
+"""The top level of what ``ddd dump`` writes, as far as a reader of kinds looks: a ``format``, the
+``objects`` list, and keys a vocabulary states too."""
+
+
+class TestWhatKindAFileIs:
+    """:func:`~ddd.loading.file_kind`, the loader's reading of a kind, which the loader, the
+    comparison of deliveries and the language server ask: one kind, or none for a file the loader
+    refuses with ``file-kind``."""
+
+    @pytest.mark.parametrize("kind", FILE_KINDS)
+    def test_a_file_stating_one_kind_is_of_that_kind(self, kind: str) -> None:
+        assert file_kind({kind: {}, "$schema": "x"}) == kind
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"project": {}, "component": {}},
+            {"component": {}, "types": []},
+            DUMPED,
+            {"format": 1, "objects": [], "component": {}},
+            {"components": []},
+            {},
+            [1, 2],
+            "text",
+            None,
+        ],
+        ids=[
+            "a project and a component",
+            "a component and its types",
+            "a dumped dictionary",
+            "a dumped dictionary stating a component",
+            "no kind",
+            "an empty object",
+            "an array",
+            "a string",
+            "nothing",
+        ],
+    )
+    def test_a_file_the_loader_refuses_for_its_kind_is_of_none(self, data: Any, tree: Path) -> None:
+        assert file_kind(data) is None
+        _, bag = run_analysis(tree, {"x.ddd.json": json.dumps(data)}, root="x.ddd.json")
+        assert checks(bag) == ["file-kind"]
+
+    def test_the_tolerant_reading_still_names_a_file_by_its_first_kind(self) -> None:
+        """What ``ddd gui`` names a file by: the two readings differ for the files above alone."""
+        assert top_level_kind({"project": {}, "component": {}}) == "project"
+        assert top_level_kind({"component": {}, "types": []}) == "component"
+        assert top_level_kind(DUMPED) == "types"
 
 
 def test_schema_error_points_at_the_offending_value(tree: Path) -> None:

@@ -647,14 +647,31 @@ def top_level_kind(data: Any) -> str | None:
     """The first of :data:`FILE_KINDS` at the top level of a document as :func:`parse_json_text`
     reads one, or ``None`` where it is no object or holds none of them.
 
-    Tolerant where the loader's own reading of a kind is not: a file stating two kinds is refused
-    with a ``file-kind`` finding, and still named by the first of them here. What ``ddd gui``
-    shows a file as (:func:`ddd.gui.session.kind_of`), by this one rule whether the file is one an
-    analysis read (:class:`FileRead`) or one a reader would add to the project.
+    Tolerant where the loader's own reading of a kind (:func:`file_kind`) is not: a file stating
+    two kinds is refused with a ``file-kind`` finding, and still named by the first of them here.
+    What ``ddd gui`` shows a file as (:func:`ddd.gui.session.kind_of`), by this one rule whether
+    the file is one an analysis read (:class:`FileRead`) or one a reader would add to the
+    project.
     """
     if isinstance(data, dict):
         return next((key for key in FILE_KINDS if key in data), None)
     return None
+
+
+def file_kind(data: Any) -> str | None:
+    """What a document is by the loader's own rule: the one of :data:`FILE_KINDS` its top level
+    states, or ``None`` - for a document that is no object, that ``ddd dump`` wrote, or that
+    states several kinds or none, each of which the loader refuses with ``file-kind``.
+
+    The reading a run, the comparison of deliveries (:mod:`ddd.deliveries`) and the language
+    server's choice between a project and a file read alone all ask, so that none of them takes
+    a file for a kind the loader would refuse it as. :func:`top_level_kind` is the tolerant
+    reading ``ddd gui`` names a file by, and differs from this one only for such a file.
+    """
+    if not isinstance(data, dict) or _is_a_dumped_dictionary(data):
+        return None
+    present = [key for key in FILE_KINDS if key in data]
+    return present[0] if len(present) == 1 else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1402,6 +1419,11 @@ class _Loader:
             )
 
     def _detect_kind(self, path: Path, data: dict[str, Any]) -> str | None:
+        """The file's kind as :func:`file_kind` reads it, and where it reads none, a ``file-kind``
+        finding saying why."""
+        stated = file_kind(data)
+        if stated is not None:
+            return stated
         if _is_a_dumped_dictionary(data):
             # Said before the count below, which would otherwise describe this file as a
             # vocabulary stating three kinds at once - "file has 'types' and 'constants' and
@@ -1416,7 +1438,8 @@ class _Loader:
             )
             return None
         present = [key for key in FILE_KINDS if key in data]
-        if len(present) > 1:
+        if present:
+            # Several: a file stating one has its kind, returned above.
             listed = " and ".join(f"'{key}'" for key in present)
             self._bag.add(
                 "file-kind",
@@ -1424,8 +1447,6 @@ class _Loader:
                 Location(path),
             )
             return None
-        if present:
-            return present[0]
         keys = ", ".join(sorted(data)) or "none"
         offered = ", ".join(f"'{kind}'" for kind in FILE_KINDS)
         self._bag.add(

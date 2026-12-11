@@ -697,6 +697,15 @@ class TestOpening:
     def test_a_description_of_no_known_kind_is_unknown(self) -> None:
         assert module.kind_of(Path("x.ddd.json"), {"other": 1}) == "unknown"
 
+    def test_a_description_the_loader_refuses_for_its_kind_is_named_by_its_first(self) -> None:
+        """The tolerant reading (:func:`~ddd.loading.top_level_kind`), where the loader reads no
+        kind at all: a file stating two is named by the first, and a dumped dictionary by the
+        first vocabulary key it holds."""
+        both = {"project": {"name": "P"}, "component": {"name": "A"}}
+        assert module.kind_of(Path("x.ddd.json"), both) == "project"
+        dumped = {"format": 1, "name": "P", "objects": [], "types": [], "constants": []}
+        assert module.kind_of(Path("x.json"), dumped) == "types"
+
 
 def test_a_revision_keeps_the_index_its_analysis_built(tmp_path: Path) -> None:
     write_tree(

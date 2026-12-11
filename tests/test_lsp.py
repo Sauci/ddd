@@ -828,6 +828,16 @@ class TestDiagnostics:
             "unused-output",
         }
 
+    def test_a_file_stating_a_project_and_a_component_is_read_alone_and_refused(
+        self, tmp_path: Path
+    ) -> None:
+        """The loader reads such a file as no kind at all (:func:`~ddd.loading.file_kind`), so it
+        is no project to check as one: it is read alone, and refused there as it is everywhere."""
+        write_tree(tmp_path, {"both.ddd.json": {**project("P"), **component("A")}})
+        bag, _ = service._analyse_root(tmp_path / "both.ddd.json", {}, run_plugins=False)
+        assert checks(bag) == ["file-kind"]
+        assert bag.policy.standalone
+
     def test_a_file_no_project_claims_falls_back_to_reading_it_alone(self, tmp_path: Path) -> None:
         """A thin answer, but the only honest one when there is nothing else to read."""
         write_tree(tmp_path, {"lonely.ddd.json": component("A", declare("local", "X"))})

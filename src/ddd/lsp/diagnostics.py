@@ -36,7 +36,7 @@ from ddd.diagnostics import (
     UnknownCheckError,
 )
 from ddd.ir import DataDictionary
-from ddd.loading import FileRead, load_workspace
+from ddd.loading import FileRead, file_kind, load_workspace
 from ddd.lsp.navigation import Descriptions, Index, Loaded, resolve_projects
 from ddd.lsp.navigation import index as index_of
 from ddd.plugins import PluginError
@@ -175,9 +175,10 @@ def _analyse_root(
 
 
 def _declares_a_project(path: Path, cache: dict[Path, Document]) -> bool:
-    """Whether the file is a project file, keyed on what the loader keys the kind on."""
-    data = read(path, cache).data
-    return isinstance(data, dict) and "project" in data
+    """Whether the file is a project file, by the loader's own reading of a kind
+    (:func:`~ddd.loading.file_kind`): one stating a project beside another kind is none, and is
+    read alone, where the loader refuses it as it does everywhere."""
+    return file_kind(read(path, cache).data) == "project"
 
 
 def _analysed(loaded: Loaded) -> tuple[DiagnosticBag, frozenset[Path]]:

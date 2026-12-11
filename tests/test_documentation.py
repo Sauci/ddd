@@ -12692,9 +12692,9 @@ class TestTheGuiRowSaysWhatThePageIsTold:
 
 
 class TestTheGuiRowSaysWhatTheGraphDraws:
-    """14:M10. A description of the project the loader reads no document from is drawn on the
-    Graph as the component it may be, named by its file and not loaded, and the command page's gui
-    row says so where it says what the project opens on."""
+    """14:M10. A description of the project whose text does not parse is drawn on the Graph as the
+    component it may be, named by its file and not loaded, and the command page's gui row says so
+    where it says what the project opens on."""
 
     def test_the_command_page_says_a_description_that_does_not_parse_is_a_module(self) -> None:
         assert (

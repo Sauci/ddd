@@ -448,7 +448,8 @@ test("the components table's summary says the findings are updating while they a
  * the file fails `schema`, one of the checks after which a file did not load (`LOAD_CHECKS`,
  * lsp/navigation.py). It still parses, so it is still a component (`kind_of`, session.py) and
  * the canvas still draws its module. Cut in half, as this file's first journey cuts it, it is of
- * kind `unknown`, and drawn as a module all the same, as any description that does not parse is.
+ * kind `unknown`, and still drawn as a module, as the Graph draws each description but the
+ * project's own whose text does not parse.
  */
 function unloaded(directory: string): void {
   const path = join(directory, CONTROLLER);

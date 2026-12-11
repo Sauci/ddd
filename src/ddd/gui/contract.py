@@ -496,8 +496,8 @@ class DictionaryReply(_Frozen):
 
 
 class GraphModule(_Frozen):
-    """One module of the project graph, as the canvas draws it: a component, or a description the
-    loader read no document from, which no reading tells from one."""
+    """One module of the project graph, as the canvas draws it: a component, or a description whose
+    text does not parse, which no reading tells from one."""
 
     path: str
     """Absolute, posix-separated path of the module's description file."""
@@ -570,8 +570,8 @@ class GraphReply(_Frozen):
     """
 
     modules: tuple[GraphModule, ...]
-    """Every component of the project, and every description of it but its own that the loader
-    read no document from, sorted by path."""
+    """Every component of the project, and every description of it but its own whose text does
+    not parse, sorted by path."""
 
     flows: tuple[GraphFlow, ...]
     """Every flow between two modules, sorted by source then target."""

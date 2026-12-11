@@ -665,8 +665,9 @@ class TestOpening:
     def test_an_include_naming_several_files_leaves_the_error_on_the_description(
         self, tmp_path: Path
     ) -> None:
-        """A pattern does not say which of the files it matches could not be read, so none is
-        named for it: the description holding it stays the file that did not load."""
+        """A pattern does not say which of the files it matches could not be read, so the error
+        stays on the description holding it, the file to open to mend the entry, which did not
+        load; the file the analysis read bytes and no text from did not load either."""
         write_tree(
             tmp_path,
             {
@@ -679,8 +680,52 @@ class TestOpening:
         assert {f.path.name: f.loaded for f in revision.files} == {
             "p.ddd.json": False,
             "a.ddd.json": True,
-            "bad.ddd.json": True,
+            "bad.ddd.json": False,
         }
+
+    def test_of_the_files_an_include_names_those_of_no_utf_8_did_not_load_and_do_not_parse(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The loader files a file's want of utf-8 at the entry naming it, and the analysis's own
+        record of each file it read tells which of the entry's files held no text: bytes read,
+        no document, and no error of the file's own saying why. Each of the others keeps the marks
+        it had: one whose text is no json, one stating no kind, each with an error of its own,
+        and one that could not be read, whose error at the entry marks none of them."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "lib/*.ddd.json"),
+                "lib/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "lib/cut.ddd.json": '{"component": ',
+                "lib/listed.ddd.json": [1, 2],
+                "lib/locked.ddd.json": component("K"),
+            },
+        )
+        utf_16 = b"\xff\xfe" + json.dumps(component("B")).encode("utf-16-le")
+        (tmp_path / "lib" / "bad.ddd.json").write_bytes(utf_16)
+        real = Path.read_bytes
+
+        def refusing(self: Path) -> bytes:
+            if self.name == "locked.ddd.json":
+                raise PermissionError(13, "Permission denied")
+            return real(self)
+
+        monkeypatch.setattr(Path, "read_bytes", refusing)
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert {f.path.name: (f.loaded, f.unparsed) for f in revision.files} == {
+            "p.ddd.json": (False, False),
+            "a.ddd.json": (True, False),
+            "bad.ddd.json": (False, True),
+            "cut.ddd.json": (False, True),
+            "listed.ddd.json": (False, False),
+            "locked.ddd.json": (True, False),
+        }
+        assert sorted((f.file.name, f.diagnostic.check) for f in revision.findings) == [
+            ("cut.ddd.json", "json-syntax"),
+            ("listed.ddd.json", "file-kind"),
+            ("p.ddd.json", "file-not-found"),
+            ("p.ddd.json", "json-syntax"),
+        ]
 
     def test_a_load_error_that_names_no_place_is_the_file_it_is_filed_on(
         self, tmp_path: Path

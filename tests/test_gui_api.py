@@ -3364,6 +3364,38 @@ class TestGraph:
         ]
         assert body["flows"] == []
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            b"\xff\xfe" + json.dumps(component("Control")).encode("utf-16-le"),
+            json.dumps(component("Control \N{DEGREE SIGN}C"), ensure_ascii=False).encode("cp1252"),
+        ],
+        ids=["utf-16, as windows powershell 5.1 redirects", "windows-1252"],
+    )
+    def test_a_description_of_no_utf_8_a_pattern_names_among_others_is_a_module(
+        self, tmp_path: Path, text: bytes
+    ) -> None:
+        """The loader files its error at the entry, which names several files, and the analysis's
+        record of each file it read tells which of them held no text: that one is drawn as the
+        component it may be, named by its file's stem and not loaded, where a file of the same
+        pattern stating no kind is no module."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "comps/*.ddd.json"),
+                "comps/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "comps/listed.ddd.json": [1, 2],
+            },
+        )
+        (tmp_path / "comps" / "control.ddd.json").write_bytes(text)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        body = get(Api(session), "/api/graph").body
+        assert [(m["name"], m["loaded"]) for m in body["modules"]] == [
+            ("A", True),
+            ("control", False),
+        ]
+
     def test_a_description_that_parses_and_is_no_component_is_no_module(
         self, tmp_path: Path
     ) -> None:

@@ -2172,8 +2172,8 @@ def _route(route: FindingRoute | None) -> dict[str, Any] | None:
 
 def _is_a_module(file: SourceFile, revision: Revision) -> bool:
     """Whether the Graph draws ``file`` as a module: a component, or a description of the project
-    the loader read no document from (:attr:`~ddd.gui.session.SourceFile.unparsed`), which no
-    reading tells from one - a vocabulary file among them - but the project's own description."""
+    whose text does not parse (:attr:`~ddd.gui.session.SourceFile.unparsed`), which no reading
+    tells from one - a vocabulary file among them - but the project's own description."""
     return file.kind == "component" or (file.unparsed and file.path != revision.project)
 
 

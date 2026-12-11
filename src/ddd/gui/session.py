@@ -232,9 +232,10 @@ class SourceFile:
     infos: int
 
     unparsed: bool = False
-    """Whether the loader read no document from it (:data:`_UNPARSED`), so that no reading tells
-    what it is: the Graph draws such a file as the component it may be, the project's own
-    description apart (:func:`ddd.gui.api._is_a_module`)."""
+    """Whether its text does not parse: the loader read its bytes and found no document in them -
+    no utf-8, no json, or json it refuses (:data:`_UNPARSED`, :func:`_unloaded`) - so that no
+    reading tells what it is. The Graph draws such a file as the component it may be, the
+    project's own description apart (:func:`ddd.gui.api._is_a_module`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -990,8 +991,8 @@ class Session:
         _tell_changed_plugins(runs, plugins)
         grouped, covered = _grouped(runs, project)
         registered = {info.identifier: info for run in runs for info in run.bag.registered.values()}
-        unloaded = _unloaded(grouped)
-        unparsed = _unloaded(grouped, _UNPARSED)
+        unloaded = _unloaded(grouped, read=read)
+        unparsed = _unloaded(grouped, _UNPARSED, read)
         files = tuple(
             _described(
                 path, grouped.get(path, ()), read.get(path), path in unloaded, path in unparsed
@@ -1726,15 +1727,23 @@ read at all (``file-not-found``)."""
 
 
 def _unloaded(
-    grouped: Mapping[Path, Sequence[Diagnostic]], checks: frozenset[str] = LOAD_CHECKS
+    grouped: Mapping[Path, Sequence[Diagnostic]],
+    checks: frozenset[str] = LOAD_CHECKS,
+    read: Mapping[Path, FileRead] | None = None,
 ) -> set[Path]:
     """The files an error of one of ``checks`` - every one of
     :data:`~ddd.lsp.navigation.LOAD_CHECKS`, or some of them - says did not load: the file it is
     filed on, but for one the loader reports at the include entry naming a single file it could not
     read, which is about that file - the description holding the entry read and matched its shape,
     and listed as the one that did not load it sent the reader to repair the wrong file, where the
-    file named was the one missing. An entry naming several files does not say which of them could
-    not be read, and the error stays the description's."""
+    file named was the one missing.
+
+    An error at an entry naming several files stays the description's, the file to open to mend
+    the entry. A ``json-syntax`` error there is about the entry's files that held no text as well,
+    which the analysis's own record of each file it read tells (``read``, :func:`_held_no_text`):
+    the loader files it at the entry for a file whose bytes are no utf-8, that file having no place
+    to point into, so each such file of the entry did not load either. A ``file-not-found`` there
+    marks none of the entry's files."""
     unloaded: set[Path] = set()
     for path, found in grouped.items():
         for finding in found:
@@ -1745,9 +1754,33 @@ def _unloaded(
                 named = named_at(finding.check, finding.location)
             if named is not None and len(named) == 1:
                 unloaded.add(named[0])
-            else:
-                unloaded.add(path)
+                continue
+            unloaded.add(path)
+            if named is not None and finding.check == "json-syntax" and read is not None:
+                unloaded.update(file for file in named if _held_no_text(file, grouped, read))
     return unloaded
+
+
+_NO_BYTES: Final = fingerprint(b"")
+"""What :class:`~ddd.loading.FileRead` records of a file that could not be read: the fingerprint
+of no bytes at all."""
+
+
+def _held_no_text(
+    file: Path, grouped: Mapping[Path, Sequence[Diagnostic]], read: Mapping[Path, FileRead]
+) -> bool:
+    """Whether the analysis read bytes of ``file`` and no text from them, by its own record of the
+    file (``read``): bytes it read, none of which came to a document, and no error of
+    :data:`~ddd.lsp.navigation.LOAD_CHECKS` filed on the file to say why - as one is of text that
+    is no json, of json the loader refuses, and of a document stating no kind. A file that could
+    not be read is recorded as holding no bytes, and one no run read has no record."""
+    record = read.get(file)
+    if record is None or record.kind is not None or record.fingerprint == _NO_BYTES:
+        return False
+    return not any(
+        finding.check in LOAD_CHECKS and finding.severity is Severity.ERROR
+        for finding in grouped.get(file, ())
+    )
 
 
 def _described(

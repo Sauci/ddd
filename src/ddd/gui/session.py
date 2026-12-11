@@ -87,6 +87,7 @@ from ddd.loading import (
     included_files,
     named_as_a_description,
     parse_json_text,
+    read_include,
     top_level_kind,
 )
 from ddd.lsp.diagnostics import Run, finding_identity, group_findings, run_build, run_project
@@ -161,8 +162,8 @@ _HOME_DIRECTORY: Final = "CMAKE_HOME_DIRECTORY:INTERNAL="
 the one entry :func:`_source_tree` reads."""
 
 _WILDCARDS: Final = frozenset("*?[")
-"""The characters that make an ``includes`` entry a pattern, as the loader reads one
-(:func:`ddd.loading.expand_include`): an entry holding none names a file."""
+"""The characters that make a name of an ``includes`` pattern one matched rather than looked up,
+as the loader's walk reads it (:func:`ddd.loading.expand_include`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1998,20 +1999,22 @@ def _expanded_in(source: Path, entry: str) -> set[Path]:
     ``../shared/*.ddd.json`` leaves the directory holding the project's checkout unwatched, a
     sibling clone made there no change either. Nothing for an entry naming a file,
     wildcard characters and all, which the loader reads before it reads the entry as a pattern
-    and the revision stamps as one of its files; nothing either for a pattern pathlib refuses,
-    which the analysis reports as ``include-empty``. Each directory is spelled as the loader's
-    walk finds it, under the directory the walk starts in, so that two analyses stamp one
-    spelling."""
-    if not any(character in entry for character in _WILDCARDS):
+    and the revision stamps as one of its files; nothing either for an entry the loader refuses,
+    a ``**`` among other characters, or a pattern pathlib refuses to expand, which the analysis
+    reports as ``include-empty``. Each directory is spelled as the loader's walk finds it, under
+    the directory the walk starts in, so that two analyses stamp one spelling."""
+    # Whether the entry names a file or is a pattern, and where a pattern's walk starts, is the
+    # loader's to decide (`ddd.loading.read_include`): the watch walks what the analysis reads.
+    try:
+        read = read_include(source, entry)
+    except (OSError, ValueError):
+        # No file is read through an entry the loader refuses, nor through one naming a file no
+        # path can hold - python 3.12 raises asking whether a name too long for the file system
+        # is a file - and there is nothing to stamp for either.
         return set()
-    raw = Path(entry)
-    # The loader's own reading of the entry: tried as a file first, and a pattern's walk starting
-    # at its own anchor joined onto the description's directory (`ddd.loading._pattern_anchor`).
-    candidate = raw if raw.is_absolute() else source.parent / raw
-    if os.path.isfile(candidate):  # noqa: PTH113
+    if isinstance(read, Path):
         return set()
-    base = source.parent / raw.anchor if raw.anchor else source.parent
-    parts = (raw.relative_to(raw.anchor) if raw.anchor else raw).parts
+    base, parts = read.base, read.relative.parts
     expanded: set[Path] = set()
     # The paths the name at each depth is matched in, or looked up at.
     level = [base]

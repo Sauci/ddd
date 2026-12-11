@@ -46,6 +46,7 @@ from ddd.loading import (
     FILE_KINDS,
     NESTED_TOO_DEEPLY,
     FileRead,
+    IncludePattern,
     Workspace,
     _Loader,
     _pattern_anchor,
@@ -58,6 +59,7 @@ from ddd.loading import (
     load_workspace,
     named_as_a_description,
     parse_json_text,
+    read_include,
     report_validation_error,
     top_level_kind,
 )
@@ -3284,6 +3286,48 @@ class TestADoubleStarNamesDirectoriesAlone:
         assert expand_include(source, "components/**") == []
         with pytest.raises(ValueError, match=r"a '\*\*' is a whole path component"):
             expand_include(source, "components/**.ddd.json")
+
+
+class TestHowAnIncludeEntryIsRead:
+    """:func:`~ddd.loading.read_include`, the loader's one reading of an ``includes`` entry, which
+    its expansion and ``ddd gui``'s watch both ask: the file it names, tried first, and otherwise a
+    pattern walked from its own anchor."""
+
+    def test_an_entry_holding_no_wildcard_names_a_file_there_or_not(self, tree: Path) -> None:
+        source = tree / "p.ddd.json"
+        elsewhere = tree / "elsewhere" / "a.ddd.json"
+        assert read_include(source, "sub/a.ddd.json") == tree / "sub" / "a.ddd.json"
+        assert read_include(source, str(elsewhere)) == elsewhere
+
+    def test_an_entry_spelling_a_file_that_is_there_names_it_wildcards_and_all(
+        self, tree: Path
+    ) -> None:
+        write_tree(tree, {"v[2].ddd.json": component("V")})
+        assert read_include(tree / "p.ddd.json", "v[2].ddd.json") == tree / "v[2].ddd.json"
+
+    def test_a_pattern_is_walked_from_the_directory_of_the_description_naming_it(
+        self, tree: Path
+    ) -> None:
+        read = read_include(tree / "sub" / "p.ddd.json", "comps/**/*.ddd.json")
+        assert isinstance(read, IncludePattern)
+        assert (read.base, read.relative.parts) == (tree / "sub", ("comps", "**", "*.ddd.json"))
+
+    def test_an_absolute_pattern_is_walked_from_its_own_anchor(self, tree: Path) -> None:
+        pattern = tree / "lib" / "*.ddd.json"
+        read = read_include(tree / "sub" / "p.ddd.json", str(pattern))
+        assert isinstance(read, IncludePattern)
+        assert (read.base, read.relative.parts) == (Path(pattern.anchor), pattern.parts[1:])
+
+    def test_a_trailing_double_star_is_a_pattern(self, tree: Path) -> None:
+        """Read as one, naming directories alone, so that its expansion names no file."""
+        read = read_include(tree / "p.ddd.json", "comps/**")
+        assert isinstance(read, IncludePattern)
+        assert read.relative.parts == ("comps", "**")
+
+    @pytest.mark.parametrize("entry", ["comps/**.ddd.json", "a**", "**a/*.ddd.json"])
+    def test_a_double_star_among_other_characters_is_refused(self, tree: Path, entry: str) -> None:
+        with pytest.raises(ValueError, match=r"a '\*\*' is a whole path component"):
+            read_include(tree / "p.ddd.json", entry)
 
 
 class TestTheSourcesAreListedByCodePoint:

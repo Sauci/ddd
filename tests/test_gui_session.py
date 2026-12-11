@@ -71,6 +71,7 @@ from ddd.gui.session import (
     findings_with,
     walk_finds,
 )
+from ddd.loading import IncludePattern
 from ddd.lsp.diagnostics import Run, run_build
 
 REGISTERING_PLUGIN = """
@@ -2330,6 +2331,41 @@ class TestWhatThePollWatches:
         a_second_writer(tmp_path / "v2.ddd.json")
         moved(tmp_path)
         assert session.poll() is False
+
+    def test_an_entry_the_loader_refuses_watches_no_directory(self, tmp_path: Path) -> None:
+        """``lib/**.ddd.json`` holds a ``**`` among other characters, which the loader refuses on
+        every python and the analysis reports as ``include-empty``: no file is read through it, so
+        no directory is watched for it, and a file saved in ``lib`` is no change."""
+        project_file = a_pattern_of_writers(tmp_path, "lib/**.ddd.json", "lib/w.ddd.json")
+        session = opened_and_settled(project_file)
+        assert "include-empty" in checks_of(session)
+        revision = session.revision
+        assert revision is not None and revision.watched == (record_beside(project_file),)
+        a_second_writer(tmp_path / "lib" / "v.ddd.json")
+        moved(tmp_path / "lib")
+        assert session.poll() is False
+
+    def test_the_watch_walks_a_pattern_from_where_the_loader_reads_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Whether an entry names a file or is a pattern, and where a pattern's walk starts, is
+        the loader's to say (:func:`ddd.loading.read_include`): read as starting in
+        ``elsewhere``, ``comps/*.ddd.json`` is watched there and not beside the project."""
+        project_file = a_pattern_of_writers(tmp_path, "comps/*.ddd.json", "comps/w.ddd.json")
+        real = session_module.read_include
+
+        def elsewhere(source: Path, entry: str) -> Path | IncludePattern:
+            read = real(source, entry)
+            if isinstance(read, Path):
+                return read
+            return replace(read, base=read.base / "elsewhere")
+
+        monkeypatch.setattr(session_module, "read_include", elsewhere)
+        revision = first_revision(tmp_path, project_file)
+        root = tmp_path.resolve()
+        assert revision.watched == tuple(
+            sorted({root / "elsewhere" / "comps", record_beside(project_file)})
+        )
 
     def test_a_pattern_the_platform_refuses_to_expand_is_analysed_all_the_same(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

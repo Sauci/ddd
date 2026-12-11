@@ -2291,6 +2291,54 @@ levels deep on Windows, and pydantic's guard against recursion, which validates 
 that holds itself 99 levels deep on Windows and 255 elsewhere."""
 
 
+@dataclass(frozen=True, slots=True)
+class IncludePattern:
+    """An ``includes`` entry the loader reads as a pattern (:func:`read_include`)."""
+
+    base: Path
+    """The directory its walk starts in: the entry's own anchor joined onto the directory of the
+    description naming it (:func:`_pattern_anchor`)."""
+
+    relative: PurePath
+    """The pattern below :attr:`base`, whose names are matched in turn, a ``**`` only ever a whole
+    one of them."""
+
+
+def read_include(source: Path, entry: str) -> Path | IncludePattern:
+    """How the loader reads the ``includes`` entry ``entry`` of the description ``source``: the
+    file it names, where it holds no wildcard or where a file of its spelling exists, which is
+    tried first, and otherwise a pattern walked from its own anchor (:func:`expand_include` says
+    why).
+
+    Public so that what else follows an entry - ``ddd gui``'s watch of the directories a pattern
+    walks - reads it by the loader's own rule. A ``**`` among other characters is refused with
+    ``ValueError`` on every python, before pathlib is asked; whether a file of the entry's
+    spelling exists raises what pathlib raises asking it, an ``OSError`` on python 3.12 for a
+    name too long for the file system.
+    """
+    raw = Path(entry)
+    candidate = raw if raw.is_absolute() else source.parent / raw
+    # `is_file()` rather than `exists()` for the second half: a directory of that name is no
+    # more includable than a missing one, and reading it as a pattern is the better of the two
+    # answers, a pattern being what it looks like. It answers False rather than raising for a
+    # name the platform refuses outright, as every other reading here does.
+    if not any(character in entry for character in _GLOB_CHARACTERS) or candidate.is_file():
+        return candidate
+    # The anchor decides where a pattern starts, not is_absolute(): on Windows both the rooted
+    # '/shared/*.ddd.json' and the drive relative 'C:*.ddd.json' carry an anchor while
+    # reporting is_absolute() as false, and handing either to Path.glob unchanged makes
+    # pathlib refuse a non-relative pattern.
+    anchor = raw.anchor
+    relative = raw.relative_to(anchor) if anchor else raw
+    # A `**` is a whole path component naming directories, whichever python reads it: pathlib
+    # answers a trailing one with directories alone up to 3.12 and with files too from 3.13, and
+    # refuses a partial one (`**.ddd.json`) before 3.13 where 3.13 reads it as `*`. Decided here,
+    # before pathlib is asked, so that one project is one project on every python.
+    if any("**" in part and part != "**" for part in relative.parts):
+        raise ValueError("a '**' is a whole path component, never a part of a name")
+    return IncludePattern(_pattern_anchor(source.parent, raw), relative)
+
+
 def expand_include(
     source: Path, pattern: str, excluded: Collection[Path] = frozenset()
 ) -> list[Path]:
@@ -2315,31 +2363,12 @@ def expand_include(
     entry ending in one names no file, and one that holds it among other characters is refused
     with ``ValueError``, on every python.
     """
-    raw = Path(pattern)
-    candidate = raw if raw.is_absolute() else source.parent / raw
-    # `is_file()` rather than `exists()` for the second half: a directory of that name is no
-    # more includable than a missing one, and reading it as a pattern is the better of the two
-    # answers, a pattern being what it looks like. It answers False rather than raising for a
-    # name the platform refuses outright, as every other reading here does.
-    if not any(character in pattern for character in _GLOB_CHARACTERS) or candidate.is_file():
-        return [resolve_path(candidate)]
-
-    # The anchor decides where a pattern starts, not is_absolute(): on Windows both the rooted
-    # '/shared/*.ddd.json' and the drive relative 'C:*.ddd.json' carry an anchor while
-    # reporting is_absolute() as false, and handing either to Path.glob unchanged makes
-    # pathlib refuse a non-relative pattern.
-    anchor = raw.anchor
-    base = _pattern_anchor(source.parent, raw)
-    relative = raw.relative_to(anchor) if anchor else raw
-    # A `**` is a whole path component naming directories, whichever python reads it: pathlib
-    # answers a trailing one with directories alone up to 3.12 and with files too from 3.13, and
-    # refuses a partial one (`**.ddd.json`) before 3.13 where 3.13 reads it as `*`. Decided here,
-    # before pathlib is asked, so that one project is one project on every python.
-    if any("**" in part and part != "**" for part in relative.parts):
-        raise ValueError("a '**' is a whole path component, never a part of a name")
-    if relative.parts and relative.parts[-1] == "**":
+    read = read_include(source, pattern)
+    if isinstance(read, Path):
+        return [resolve_path(read)]
+    if read.relative.parts and read.relative.parts[-1] == "**":
         return []
-    found = list(dict.fromkeys(base.glob(relative.as_posix())))
+    found = list(dict.fromkeys(read.base.glob(read.relative.as_posix())))
     # Sorted by the POSIX spelling rather than by the Path, which compares as the platform
     # compares a path: case insensitively on Windows and by code point on Linux, so one project
     # loaded 'alpha' before 'Zeta' here and the other way round there, and the definition file

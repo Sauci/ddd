@@ -45,7 +45,8 @@ Layers
      - ``UWORD``, compu methods, record layouts, its own templates
      - c, the loader, the checks
    * - ``src/ddd/lsp/``
-     - the language server protocol, a document's bytes and positions in it
+     - the language server protocol, finding the projects a file belongs to, and what an editor
+       underlines and offers
      - any output format
    * - ``src/ddd/elf.py``
      - ELF images, DWARF 2 to 5, C types, the variables of static storage
@@ -90,12 +91,14 @@ reformatted document, and writes a file as ``ddd gui`` does. ``build_info.py``
 is the hand-off from a build to an editor: which project description was configured, and
 under which severity policy, neither of which any ``*.ddd.json`` file records.
 
-``src/ddd/lsp/`` is a layer of its own rather than a smaller module: nine modules that speak
-the language server protocol over a pipe, locate a json pointer in the bytes of a document
-(``ranges.py``, which ``identity.py`` reuses rather than growing a second scanner), find the
-projects a file belongs to and turn the findings into what an editor underlines. It is a
-second front end over the same loader and analysis, and knows about no output format.
-:doc:`editor_integration` describes what it offers a client.
+``src/ddd/lsp/`` is a layer of its own rather than a smaller module: eight modules that speak
+the language server protocol over a pipe, find the projects a file belongs to and turn the
+findings into what an editor underlines. It is a second front end over the same loader and
+analysis, and knows about no output format. :doc:`editor_integration` describes what it offers a
+client. What it shares with the rest is below it: ``ranges.py`` locates a json pointer in the
+bytes of a document, and is read by the edit engine, ``identity.py`` and the plans as well, which
+reuse it rather than growing a second scanner; ``paths.py`` is how a path is resolved, ``names.py``
+holds the exit codes, and ``deliveries.py`` reads a dumped dictionary.
 
 The two contract pages describe the data that travels between the layers: the input file
 formats under :doc:`data contracts <data_contracts>`, and the resolved form under
@@ -115,13 +118,13 @@ test, so whoever adds a module must pick its layer. A module loaded by a name co
 (``importlib.import_module``, ``__import__``) fails it as well, outside ``plugins.py``.
 
 Some modules import against that table today: the plans and read models that reach into
-``ddd.lsp`` for the finder of a json pointer in a document's bytes, the front end of the
-browser reaching into the language server, and a few more. They are listed in the test, pair by
+``ddd.lsp`` for the language server's own finders and edits, the front end of the browser
+reaching into the language server, and a few more. They are listed in the test, pair by
 pair, as its ratchet, and the list only shrinks. A new pair fails the test, and so does a listed
 pair that the code no longer holds, so the change that mends one deletes its line in the same
 commit. A second list holds the groups of modules that import one another in a circle, deferred
-imports counted, and follows the same rule. ``tests/test_layers.py`` also imports
-``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
+imports counted, and follows the same rule; it is empty today. ``tests/test_layers.py`` also
+imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
 ``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` now holds

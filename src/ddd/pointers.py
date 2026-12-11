@@ -1,6 +1,6 @@
 """The spelling of a ddd pointer, such as ``component.interface[2].definition.unit``.
 
-Both the language server's scanner (:mod:`ddd.lsp.ranges`) and the edit engine
+Both the language server's scanner (:mod:`ddd.ranges`) and the edit engine
 (:mod:`ddd.editing`) need to take a pointer apart or find its parent, and the two must agree on
 what a pointer means - so the grammar lives here, once, rather than in either of them. This
 module imports nothing but the standard library, so both can import it at module level without

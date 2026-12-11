@@ -21,7 +21,6 @@ from ddd.diagnostics import CHECKS, Diagnostic, DiagnosticBag, Location, Severit
 from ddd.findings_by_file import FindingsByFile
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.project_types import (
     REPEATED,
     fixed_by,
@@ -33,6 +32,7 @@ from ddd.project_types import (
     type_rows,
     uses_of,
 )
+from ddd.ranges import Document
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 

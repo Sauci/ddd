@@ -1045,7 +1045,7 @@ class TestInputTheToolMustSurvive:
         about five hundred and three thousand levels python read the document and the scanner
         died on it. A document nobody can point into answers every question with nothing,
         which is what the callers already read an unparsable one as."""
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         text = "[" * 600 + "]" * 600
         assert json.loads(text) is not None

@@ -50,12 +50,15 @@ def _layer(*layers: str) -> frozenset[str]:
     return frozenset(layers)
 
 
-_CORE: Final = ("leaf", "models", "diagnostics", "ir", "plugins", "loading", "analysis")
+_CORE: Final = ("leaf", "scanner", "models", "diagnostics", "ir", "plugins", "loading", "analysis")
 """The layers every layer above them may import, bottom to top."""
 
 LAYERS: Final[Mapping[str, frozenset[str]]] = {
     # Imports nothing of ddd, not even another leaf.
     "leaf": _layer(),
+    # The scan of a json text: it reads the grammar of a pointer, which is a leaf's, and nothing
+    # else.
+    "scanner": _layer("leaf"),
     "models": _layer("leaf", "models"),
     # diagnostics, ir, plugins and loading each import the ones before them in this order, but
     # the loader: it reads the description files, and the dictionary is the other format.
@@ -116,6 +119,8 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.names": "leaf",
     "ddd.paths": "leaf",
     "ddd.pointers": "leaf",
+    # the scanner of a json text: what a leaf asks of the pointers' grammar and no more
+    "ddd.ranges": "scanner",
     # models
     "ddd.models": "models",
     "ddd.models.a2l_keywords": "models",
@@ -193,7 +198,6 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.lsp.hover": "lsp",
     "ddd.lsp.navigation": "lsp",
     "ddd.lsp.protocol": "lsp",
-    "ddd.lsp.ranges": "lsp",
     "ddd.lsp.server": "lsp",
     "ddd.lsp.units": "lsp",
     # the browser interface
@@ -217,48 +221,33 @@ RATCHET: Final[frozenset[tuple[str, str]]] = frozenset(
     {
         ("ddd.declaration_plans", "ddd.lsp.edits"),
         ("ddd.declaration_plans", "ddd.lsp.navigation"),
-        ("ddd.declaration_plans", "ddd.lsp.ranges"),
-        ("ddd.editing", "ddd.lsp.ranges"),
         ("ddd.file_plans", "ddd.lsp.diagnostics"),
         ("ddd.file_plans", "ddd.lsp.navigation"),
-        ("ddd.file_plans", "ddd.lsp.ranges"),
         ("ddd.file_plans", "ddd.lsp.units"),
         ("ddd.finding_fixes", "ddd.lsp.edits"),
         ("ddd.finding_fixes", "ddd.lsp.navigation"),
-        ("ddd.finding_fixes", "ddd.lsp.ranges"),
         ("ddd.finding_routes", "ddd.lsp.edits"),
-        ("ddd.finding_routes", "ddd.lsp.ranges"),
         ("ddd.graph", "ddd.lsp.navigation"),
-        ("ddd.identity", "ddd.lsp.ranges"),
         ("ddd.object_values", "ddd.lsp.navigation"),
-        ("ddd.object_values", "ddd.lsp.ranges"),
         ("ddd.project_shared", "ddd.lsp.navigation"),
-        ("ddd.project_shared", "ddd.lsp.ranges"),
         ("ddd.project_types", "ddd.lsp.navigation"),
-        ("ddd.project_types", "ddd.lsp.ranges"),
         ("ddd.project_units", "ddd.lsp.navigation"),
-        ("ddd.project_units", "ddd.lsp.ranges"),
         ("ddd.project_units", "ddd.lsp.units"),
         ("ddd.shared_plans", "ddd.lsp.navigation"),
-        ("ddd.shared_plans", "ddd.lsp.ranges"),
         ("ddd.shared_plans", "ddd.lsp.units"),
         ("ddd.type_plans", "ddd.lsp.navigation"),
-        ("ddd.type_plans", "ddd.lsp.ranges"),
         ("ddd.variable_keys", "ddd.lsp.edits"),
         ("ddd.variable_keys", "ddd.lsp.navigation"),
         ("ddd.variables", "ddd.lsp.edits"),
         ("ddd.variables", "ddd.lsp.navigation"),
-        ("ddd.variables", "ddd.lsp.ranges"),
         ("ddd.gui.api", "ddd.lsp.edits"),
         ("ddd.gui.api", "ddd.lsp.navigation"),
-        ("ddd.gui.api", "ddd.lsp.ranges"),
         ("ddd.gui.api", "ddd.lsp.units"),
         ("ddd.gui.compare", "ddd.lsp.diagnostics"),
         ("ddd.gui.queries", "ddd.lsp.edits"),
         ("ddd.gui.session", "ddd.lsp.diagnostics"),
         ("ddd.gui.session", "ddd.lsp.discovery"),
         ("ddd.gui.session", "ddd.lsp.navigation"),
-        ("ddd.gui.session", "ddd.lsp.ranges"),
     }
 )
 """The pairs ``(importer, imported)`` of modules that import against :data:`LAYERS` today. Every
@@ -486,7 +475,7 @@ KNOWN: Final = frozenset(
         "ddd.backends",
         "ddd.backends.base",
         "ddd.lsp",
-        "ddd.lsp.ranges",
+        "ddd.lsp.navigation",
         "ddd.sub",
         "ddd.sub.inner",
         "ddd.sub.other",
@@ -506,9 +495,9 @@ class TestTheWalkReadsEverySpelling:
         ("source", "expected"),
         [
             ("import ddd.names\n", ["ddd.names"]),
-            ("import ddd.names as n, ddd.lsp.ranges\n", ["ddd.names", "ddd.lsp.ranges"]),
+            ("import ddd.names as n, ddd.lsp.navigation\n", ["ddd.names", "ddd.lsp.navigation"]),
             ("from ddd.names import ALL\n", ["ddd.names"]),
-            ("from ddd.lsp.ranges import locate\n", ["ddd.lsp.ranges"]),
+            ("from ddd.lsp.navigation import locate\n", ["ddd.lsp.navigation"]),
             ("def f():\n    from ddd.names import ALL\n", ["ddd.names"]),
             ("class C:\n    def f(self):\n        import ddd.names\n", ["ddd.names"]),
             ("try:\n    import ddd.names\nexcept ImportError:\n    pass\n", ["ddd.names"]),
@@ -547,9 +536,9 @@ class TestTheWalkReadsEverySpelling:
             "if TYPE_CHECKING:\n"
             "    from ddd.names import ALL\n"
             "else:\n"
-            "    import ddd.lsp.ranges\n"
+            "    import ddd.lsp.navigation\n"
         )
-        assert self.targets(source) == ["ddd.lsp.ranges"]
+        assert self.targets(source) == ["ddd.lsp.navigation"]
 
     def test_the_type_checking_block_may_be_spelt_through_typing(self) -> None:
         source = (
@@ -557,7 +546,7 @@ class TestTheWalkReadsEverySpelling:
             "if typing.TYPE_CHECKING:\n"
             "    from ddd.names import ALL\n"
             "    def f():\n"
-            "        import ddd.lsp.ranges\n"
+            "        import ddd.lsp.navigation\n"
         )
         assert self.targets(source) == []
 
@@ -645,8 +634,8 @@ MUTANTS: Final = [
     ),
     pytest.param(
         "ddd.backends.a2l.backend",
-        "def late() -> None:\n    import ddd.lsp.ranges\n",
-        "ddd.lsp.ranges",
+        "def late() -> None:\n    import ddd.lsp.navigation\n",
+        "ddd.lsp.navigation",
         id="deferred-language-server",
     ),
     pytest.param(
@@ -789,7 +778,7 @@ class TestTheEditLayerLoadsNoServer:
         [
             *sorted(name for name, layer in MODULES.items() if layer == "edit"),
             "ddd.lsp",
-            "ddd.lsp.ranges",
+            "ddd.ranges",
         ],
     )
     def test_importing_it_leaves_the_protocol_modules_unloaded(self, module: str) -> None:
@@ -829,6 +818,6 @@ class TestTheEditLayerLoadsNoServer:
         top = [
             node.module
             for node in tree.body
-            if isinstance(node, ast.ImportFrom) and node.module == "ddd.lsp.ranges"
+            if isinstance(node, ast.ImportFrom) and node.module == "ddd.ranges"
         ]
-        assert top == ["ddd.lsp.ranges"]
+        assert top == ["ddd.ranges"]

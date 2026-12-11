@@ -11,7 +11,7 @@ from conftest import EXAMPLES, component, declare, project, scalar_type, types, 
 from ddd.file_plans import included_entries
 from ddd.finding_routes import Route, route_of
 from ddd.gui.contract import FindingRoute
-from ddd.lsp.ranges import Document
+from ddd.ranges import Document
 
 DEFINITION = "component.interface[0].definition"
 
@@ -299,7 +299,7 @@ class TestRoutes:
     ) -> None:
         # Every finding of the project is routed on every state request, so a file saved
         # half-edited between the analysis and the request must answer nothing rather than
-        # raise: `ddd.lsp.ranges.read` gives an empty document for a file it cannot read, and
+        # raise: `ddd.ranges.read` gives an empty document for a file it cannot read, and
         # an empty document answers every question with nothing.
         root = built(
             tmp_path, **{"a.ddd.json": component("A", declare("output", "Speed", unit="rpm"))}

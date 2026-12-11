@@ -35,10 +35,10 @@ from ddd.diagnostics import Diagnostic
 from ddd.finding_routes import ABOUT_THE_DECLARATION
 from ddd.findings_by_file import FindingsByFile, Pair, noted_at
 from ddd.lsp.navigation import Index, Site, conditions_spelling, rename_problem
-from ddd.lsp.ranges import Document, read
 from ddd.models.constants import ConstantValue
 from ddd.models.rasters import CYCLE_COUNT_MAX, EVENT_MAX, RasterDeclaration
 from ddd.models.sections import SectionAccess, SectionDeclaration
+from ddd.ranges import Document, read
 from ddd.variables import component_of, declarations_of
 
 CONSTANT: Final = "constant"

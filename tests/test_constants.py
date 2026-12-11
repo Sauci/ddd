@@ -1245,7 +1245,7 @@ class TestTheEditor:
 
     def test_a_dimension_jumps_to_the_constant_that_states_it(self, tmp_path: Path) -> None:
         from ddd.lsp.navigation import definition
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         built = self.index_of(self.workspace(tmp_path))
         path = tmp_path / "a.ddd.json"
@@ -1257,7 +1257,7 @@ class TestTheEditor:
 
     def test_an_axis_size_and_a_member_dimension_jump_too(self, tmp_path: Path) -> None:
         from ddd.lsp.navigation import definition
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         built = self.index_of(self.workspace(tmp_path))
         path = tmp_path / "a.ddd.json"
@@ -1269,7 +1269,7 @@ class TestTheEditor:
 
     def test_inside_the_constants_file_the_name_answers_for_itself(self, tmp_path: Path) -> None:
         from ddd.lsp.navigation import definition
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         built = self.index_of(self.workspace(tmp_path))
         path = tmp_path / "constants.ddd.json"
@@ -1278,7 +1278,7 @@ class TestTheEditor:
 
     def test_a_name_nobody_declares_jumps_nowhere(self, tmp_path: Path) -> None:
         from ddd.lsp.navigation import definition
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         root = self.workspace(tmp_path)
         path = tmp_path / "a.ddd.json"
@@ -1294,7 +1294,7 @@ class TestTheEditor:
     def test_an_integer_dimension_still_jumps_to_the_declaration(self, tmp_path: Path) -> None:
         """A number names no constant, so the wide rule answers: the object's producer."""
         from ddd.lsp.navigation import definition
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         built = self.index_of(self.workspace(tmp_path))
         path = tmp_path / "a.ddd.json"
@@ -1305,7 +1305,7 @@ class TestTheEditor:
 
     def test_references_list_the_declaration_and_every_use(self, tmp_path: Path) -> None:
         from ddd.lsp.navigation import references
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         built = self.index_of(self.workspace(tmp_path))
         path = tmp_path / "constants.ddd.json"
@@ -1319,7 +1319,7 @@ class TestTheEditor:
 
     def test_a_reference_from_an_undeclared_spelling_answers_nothing(self, tmp_path: Path) -> None:
         from ddd.lsp.navigation import references
-        from ddd.lsp.ranges import read
+        from ddd.ranges import read
 
         built = self.index_of(self.workspace(tmp_path))
         path = tmp_path / "a.ddd.json"
@@ -1347,8 +1347,8 @@ class TestTheEditor:
     def hovered(self, tmp_path: Path, path: Path, pointer: str) -> Any:
         import io
 
-        from ddd.lsp.ranges import Document
         from ddd.lsp.server import Server
+        from ddd.ranges import Document
         from test_lsp import answered, build_record, session
 
         build_record(tmp_path, tmp_path / "p.ddd.json")
@@ -1392,8 +1392,8 @@ class TestTheEditor:
         """No build and no project claim the file, so there is nothing to resolve against."""
         import io
 
-        from ddd.lsp.ranges import Document
         from ddd.lsp.server import Server
+        from ddd.ranges import Document
         from test_lsp import answered, session
 
         write_tree(tmp_path, {"constants.ddd.json": constants(constant("PRESSURE_CELLS", 8))})

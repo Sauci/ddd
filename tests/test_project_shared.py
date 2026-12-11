@@ -12,7 +12,6 @@ from conftest import built_of, component, declare, write_tree
 from ddd.diagnostics import CHECKS, Diagnostic, Location, Severity
 from ddd.findings_by_file import FindingsByFile
 from ddd.lsp.navigation import _DIMENSION_KEY, _RASTER_KEY, _SECTION_KEY
-from ddd.lsp.ranges import Document
 from ddd.project_shared import (
     _CONDITION_SHAPE,
     _DECLARATION_SHAPE,
@@ -34,6 +33,7 @@ from ddd.project_shared import (
     text_of,
     uses_of,
 )
+from ddd.ranges import Document
 
 # `p.ddd.json` is deliberately absent from every tree below: `conftest.built_of` writes it
 # itself, from the other files it is handed, so a tree naming its own would fight the helper

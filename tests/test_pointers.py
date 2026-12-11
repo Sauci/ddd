@@ -1,4 +1,4 @@
-"""The shared spelling of a pointer: what ``ddd.lsp.ranges`` and ``ddd.editing`` both read."""
+"""The shared spelling of a pointer: what ``ddd.ranges`` and ``ddd.editing`` both read."""
 
 from __future__ import annotations
 

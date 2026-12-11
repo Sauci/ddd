@@ -7,7 +7,7 @@ describe("pointers, spelled the way ddd reports them", () => {
     ["component.interface[10].definition", ["component", "interface", 10, "definition"]],
     ["[0]", [0]],
     ["", []],
-  ])("%s has the segments ddd.lsp.ranges.segments gives it", (pointer, parts) => {
+  ])("%s has the segments ddd.pointers.segments gives it", (pointer, parts) => {
     expect(segments(pointer)).toEqual(parts);
     expect(pointerOf(parts)).toBe(pointer);
   });

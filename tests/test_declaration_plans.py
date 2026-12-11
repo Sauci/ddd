@@ -37,9 +37,9 @@ from ddd.editing import Operation, edit_text
 from ddd.identity import OBJECT_ID_LENGTH
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.models.component import Scope
 from ddd.plans import Plan, PlanRefusalError
+from ddd.ranges import Document
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 CONTROLLER = EXAMPLES / "demo" / "components" / "controller.ddd.json"

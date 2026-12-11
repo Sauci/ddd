@@ -35,7 +35,6 @@ from typing import Any, Final, Literal
 from ddd.build_info import BuildInfo
 from ddd.diagnostics import DiagnosticBag, Location, Severity
 from ddd.loading import Workspace, included_files, load_workspace
-from ddd.lsp.ranges import Document, read
 from ddd.models import (
     C_IDENTIFIER_PATTERN,
     IDENTIFIER_MAX_LENGTH,
@@ -49,6 +48,7 @@ from ddd.models import (
 from ddd.models.common import RASTER_NAME_LENGTH, RASTER_NAME_PATTERN, SECTION_NAME_PATTERN
 from ddd.models.reserved import reserved_by_c
 from ddd.plugins import PluginError
+from ddd.ranges import WORD, Document, read, word_spans
 
 _WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
 """Anywhere inside one declaration, however deep - the prefix names the declaration."""
@@ -113,23 +113,6 @@ checks them against."""
 _BASE_DATATYPES: Final = frozenset(member.value for member in Datatype)
 """The keys whose string value names a constant: one dimension entry, or an axis size."""
 
-_WORD: Final = re.compile(r"[\w$\u0300-\u036f\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
-"""One word of a condition: a run of the characters an identifier holds there, as long as it goes -
-a letter or a digit of any script, the underscore, the dollar sign gcc and clang take in an
-identifier, and the combining marks C11's Annex D allows in one after its first character, from
-U+0300 to U+036F, U+1DC0 to U+1DFF, U+20D0 to U+20FF and U+FE20 to U+FE2F. ``CELLS`` is a word of
-``CELLS > 2`` and of ``defined(CELLS)``, and no word of ``MAX_CELLS``, ``CELLS2``, ``CELLS$1`` or
-``CELLS`` and a combining accent, each of which is a longer identifier holding it."""
-
-_JSON_CHARACTER: Final = re.compile(
-    r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\.|[^\\]"
-)
-"""One character of a json string as it is written between the quotes: an escape - the two of a
-surrogate pair, which json writes for a character beyond the basic plane, four hex digits, or the
-one character after the backslash - or the character itself. The pair is tried first: read half
-by half, a letter beyond the basic plane was two characters no identifier holds, and ``CELLS``
-after one read as a word."""
-
 LOAD_CHECKS: Final = frozenset({"file-not-found", "json-syntax", "file-kind", "schema"})
 """The checks whose error on a file means that file did not load.
 
@@ -193,15 +176,16 @@ class Index:
     """Constant name -> every dimension entry and axis size that spells it."""
 
     condition_uses: dict[str, list[Site]] = field(default_factory=dict)
-    """Constant name -> every declaration whose ``condition`` spells it as a word (:data:`_WORD`),
-    at that ``condition``, in the order the project lists its components.
+    """Constant name -> every declaration whose ``condition`` spells it as a word
+    (:data:`~ddd.ranges.WORD`), at that ``condition``, in the order the project lists its
+    components.
 
     Apart from :attr:`constant_uses` on purpose. A shape's string is the constant's name and
     nothing else, so a rename writes the new name over the whole of it, and a panel reads the
     variable it shapes; a condition is an expression, of which a rename rewrites the word alone
-    (:func:`word_spans`). A word is a constant only where the project declares one of that name -
-    the shipped templates define each constant as a macro in the types header, which ``#if``
-    reads - and any other word of a condition is a macro the build defines, or none.
+    (:func:`~ddd.ranges.word_spans`). A word is a constant only where the project declares one of
+    that name - the shipped templates define each constant as a macro in the types header, which
+    ``#if`` reads - and any other word of a condition is a macro the build defines, or none.
     """
 
     sections: dict[str, Site] = field(default_factory=dict)
@@ -374,7 +358,7 @@ def index(workspace: Workspace) -> Index:
     # Once every constant is known, since a word of a condition is a constant's only where one is
     # declared; each word once a condition, which spelling it twice is still one use of.
     for site, condition in conditions:
-        for word in dict.fromkeys(_WORD.findall(condition)):
+        for word in dict.fromkeys(WORD.findall(condition)):
             if word in built.constants:
                 built.condition_uses.setdefault(word, []).append(site)
     # Neither a section nor a raster joins `occupied`. A constant's name reaches generated code
@@ -1132,36 +1116,6 @@ def conditions_spelling(built: Index, kind: str, name: str) -> list[Site]:
     if kind != "constant":
         return []
     return list(built.condition_uses.get(name, ()))
-
-
-def word_spans(document: Document, pointer: str, word: str) -> list[tuple[int, int]]:
-    """Where the string at ``pointer`` spells ``word`` as a word (:data:`_WORD`), as offsets into
-    the document's text: each time it does, in order, and none where no string is written there.
-
-    Found in the string as json reads it and placed in the text as it is written. An escape is one
-    character of the string and several of the text, so ``CELLS`` after a ``\\t`` or a ``\\"`` sits
-    further along in the file than in the condition, and ``C\\u0045LLS`` is the word too, its span
-    taking the escape with it.
-    """
-    span = document.text_span_of(pointer)
-    if span is None:
-        return []
-    written = list(_JSON_CHARACTER.finditer(document.text, *span))
-    read_as = "".join(_character(found.group()) for found in written)
-    return [
-        (written[found.start()].start(), written[found.end() - 1].end())
-        for found in _WORD.finditer(read_as)
-        if found.group() == word
-    ]
-
-
-def _character(written: str) -> str:
-    """The character one :data:`_JSON_CHARACTER` reads as: the escape decoded, as json reads it,
-    or the character itself."""
-    if written.startswith("\\"):
-        decoded: str = json.loads(f'"{written}"')
-        return decoded
-    return written
 
 
 def drift(

@@ -30,7 +30,7 @@ from ddd.editing import edit_text
 from ddd.loading import load_workspace
 from ddd.lsp.edits import Settled, Settlement, Unsettled, settle
 from ddd.lsp.navigation import Index, Site, index
-from ddd.lsp.ranges import Document, read
+from ddd.ranges import Document, read
 from ddd.variables import operations_for
 
 DEFINITION = "component.interface[0].definition"

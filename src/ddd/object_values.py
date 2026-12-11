@@ -35,12 +35,12 @@ from ddd.editing import Operation
 from ddd.findings_by_file import FindingsByFile
 from ddd.ir import DataDictionary
 from ddd.lsp.navigation import Index, Site, changed_since, drift
-from ddd.lsp.ranges import Document, read
 from ddd.models.common import Datatype
 from ddd.models.conversion import Conversion
 from ddd.models.objects import InitElement, InitValue, check_shape
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_types import kind_of
+from ddd.ranges import Document, read
 from ddd.variables import declarations_of, located_on
 
 _ELEMENT: Final = re.compile(r"(?:\[[0-9]+\])+")

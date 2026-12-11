@@ -31,7 +31,7 @@ from conftest import (
 )
 from ddd.lsp.edits import Unsettled, _propagate, loading_problem, reconciliations, settled_at
 from ddd.lsp.navigation import Index, Site
-from ddd.lsp.ranges import Document, read
+from ddd.ranges import Document, read
 
 DEFINITION = "component.interface[0].definition"
 

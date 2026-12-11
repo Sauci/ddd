@@ -24,7 +24,7 @@ from typing import Any, Final
 from ddd.diagnostics import Diagnostic
 from ddd.findings_by_file import FindingsByFile, Pair, noted_at
 from ddd.lsp.navigation import Index, Site
-from ddd.lsp.ranges import Document, read
+from ddd.ranges import Document, read
 from ddd.variables import declarations_of
 
 _MEMBER_TYPENAME: Final = re.compile(

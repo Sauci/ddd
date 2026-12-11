@@ -31,7 +31,7 @@ from ddd.editing import edit_text
 from ddd.finding_fixes import CODE_NOT_TOUCHED, Fix, fixes_for
 from ddd.loading import load_workspace
 from ddd.lsp.edits import reconciliations, settle
-from ddd.lsp.ranges import read
+from ddd.ranges import read
 
 DEFINITION = "component.interface[0].definition"
 

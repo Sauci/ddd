@@ -25,7 +25,7 @@ from ddd.editing import Operation
 from ddd.identity import stamp, unstamped
 from ddd.lsp.edits import WITHIN_DEFINITION, reconciliations
 from ddd.lsp.navigation import Index
-from ddd.lsp.ranges import Document, read
+from ddd.ranges import Document, read
 from ddd.variables import operations_for
 
 MISSING_ID: Final = "missing-id"

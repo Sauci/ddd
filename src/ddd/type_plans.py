@@ -49,10 +49,10 @@ from ddd.lsp.navigation import (
     rename_problem,
     rename_sites,
 )
-from ddd.lsp.ranges import Document, read
 from ddd.models import type_problem
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_types import kind_of, type_in_place
+from ddd.ranges import Document, read
 
 SETTABLE: Final[Mapping[str, frozenset[str]]] = {
     "scalar": frozenset({"description", "datatype", "unit", "conversion", "limits"}),

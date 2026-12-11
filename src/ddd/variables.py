@@ -25,8 +25,8 @@ from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
 from ddd.editing import UNREADABLE, EditError, Operation, TextEdit, edit_spans
 from ddd.lsp.edits import PROPAGATED_KEYS, Settlement, Unsettled, loading_problem
 from ddd.lsp.navigation import Index, Site
-from ddd.lsp.ranges import Document, read
 from ddd.models.objects import FIXED_BY_A_TYPE, TypeConversions
+from ddd.ranges import Document, read
 
 ROLES: Final = (("output", "produces"), ("input", "reads"), ("local", "local"))
 """What a declaration's scope says its component does with the variable."""

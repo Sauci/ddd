@@ -3,7 +3,7 @@
 ``ddd gui`` writes into the same ``*.ddd.json`` files that people edit by hand and review in
 git, so a change it makes has to read like a hand edit - the value that changed and nothing
 else. A json round trip would reformat the whole file, so every change here is textual: a span
-of the file's text replaced, computed from the positions :class:`ddd.lsp.ranges.Document`
+of the file's text replaced, computed from the positions :class:`ddd.ranges.Document`
 records.
 
 Three rules keep that safe:
@@ -20,7 +20,7 @@ Three rules keep that safe:
 * **Every edit is verified.** The operations are applied to the parsed document as well, and
   the edited text has to read back as exactly that document, or nothing is written.
 
-The positions of a text's values come from :mod:`ddd.lsp.ranges`, the scanner this engine
+The positions of a text's values come from :mod:`ddd.ranges`, the scanner this engine
 shares with the language server.
 """
 
@@ -45,8 +45,8 @@ from typing import Any, BinaryIO, Final, NamedTuple
 
 from ddd.file_names import STAGING_TOKEN_BYTES, staged_name, uncreatable
 from ddd.loading import NESTED_TOO_DEEPLY, fingerprint, parse_json_text
-from ddd.lsp.ranges import Document
 from ddd.pointers import parent_pointer, segments
+from ddd.ranges import Document
 
 INVALID: Final = "invalid"
 """A pointer names nothing, an operation does not fit what it names, or a value is not json."""
@@ -408,6 +408,23 @@ def replacement(document: Document, pointer: str, raw: str) -> TextEdit:
         newline=newline_at(text, span[0]),
     )
     return TextEdit(span[0], span[1], value)
+
+
+def engine_edit(document: Document, operation: Operation) -> TextEdit:
+    """The edit the engine makes for one operation, as :func:`edit_text` makes it:
+    an entry taken out with one comma, an element inserted into an array, a value replaced, or
+    a member added to an object that has none of that name. A plan makes no ``move``."""
+    if operation.op == "remove":
+        return removal(document, operation.pointer)
+    # Every other operation of a plan writes a value, carried as json text.
+    assert operation.raw is not None
+    if operation.op == "insert":
+        return insertion(document, operation.pointer, operation.raw)
+    if document.raw_at(operation.pointer) is not None:
+        return replacement(document, operation.pointer, operation.raw)
+    parent = parent_pointer(operation.pointer)
+    key = operation.pointer[len(parent) + 1 :] if parent else operation.pointer
+    return member_addition(document, parent, key, operation.raw)
 
 
 def member_addition(

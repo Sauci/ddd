@@ -18,6 +18,10 @@ Two behaviours are deliberate:
 * **A pointer that does not resolve falls back to its parent**, and so on up to the whole
   document. A finding shown slightly too high up is still a finding somebody can act on,
   where one dropped for lack of a span is a check that silently stopped running.
+
+The module is a leaf: the plans, the edit engine and the two front ends all read a document
+through it, so it imports the grammar of a pointer (:mod:`ddd.pointers`) and nothing else of
+the package, and loads no protocol module when it is imported.
 """
 
 from __future__ import annotations
@@ -471,3 +475,51 @@ class _Scanner:
 
     def _skip_whitespace(self) -> None:
         self.pos = _WHITESPACE(self.text, self.pos).end()
+
+
+WORD: Final = re.compile(r"[\w$\u0300-\u036f\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
+"""One word of a condition: a run of the characters an identifier holds there, as long as it goes -
+a letter or a digit of any script, the underscore, the dollar sign gcc and clang take in an
+identifier, and the combining marks C11's Annex D allows in one after its first character, from
+U+0300 to U+036F, U+1DC0 to U+1DFF, U+20D0 to U+20FF and U+FE20 to U+FE2F. ``CELLS`` is a word of
+``CELLS > 2`` and of ``defined(CELLS)``, and no word of ``MAX_CELLS``, ``CELLS2``, ``CELLS$1`` or
+``CELLS`` and a combining accent, each of which is a longer identifier holding it."""
+
+_JSON_CHARACTER: Final = re.compile(
+    r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\.|[^\\]"
+)
+"""One character of a json string as it is written between the quotes: an escape - the two of a
+surrogate pair, which json writes for a character beyond the basic plane, four hex digits, or the
+one character after the backslash - or the character itself. The pair is tried first: read half
+by half, a letter beyond the basic plane was two characters no identifier holds, and ``CELLS``
+after one read as a word."""
+
+
+def word_spans(document: Document, pointer: str, word: str) -> list[tuple[int, int]]:
+    """Where the string at ``pointer`` spells ``word`` as a word (:data:`WORD`), as offsets into
+    the document's text: each time it does, in order, and none where no string is written there.
+
+    Found in the string as json reads it and placed in the text as it is written. An escape is one
+    character of the string and several of the text, so ``CELLS`` after a ``\\t`` or a ``\\"`` sits
+    further along in the file than in the condition, and ``C\\u0045LLS`` is the word too, its span
+    taking the escape with it.
+    """
+    span = document.text_span_of(pointer)
+    if span is None:
+        return []
+    written = list(_JSON_CHARACTER.finditer(document.text, *span))
+    read_as = "".join(_character(found.group()) for found in written)
+    return [
+        (written[found.start()].start(), written[found.end() - 1].end())
+        for found in WORD.finditer(read_as)
+        if found.group() == word
+    ]
+
+
+def _character(written: str) -> str:
+    """The character one :data:`_JSON_CHARACTER` reads as: the escape decoded, as json reads it,
+    or the character itself."""
+    if written.startswith("\\"):
+        decoded: str = json.loads(f'"{written}"')
+        return decoded
+    return written

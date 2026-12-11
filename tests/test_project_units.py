@@ -20,8 +20,8 @@ from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, Sever
 from ddd.findings_by_file import FindingsByFile, Pair
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.project_units import description_of, places_of, unit_findings
+from ddd.ranges import Document
 
 UNIT = "component.interface[0].definition.unit"
 

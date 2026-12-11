@@ -30,11 +30,11 @@ from ddd.editing import Operation
 from ddd.identity import new_id
 from ddd.lsp.edits import type_conversions
 from ddd.lsp.navigation import Index, Site, changed_since, drift, rename_problem
-from ddd.lsp.ranges import Document, read
 from ddd.models.component import Scope
 from ddd.models.objects import definition_keys, definition_problem
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.pointers import parent_pointer
+from ddd.ranges import Document, read
 from ddd.variable_keys import KEY_ORDER, KeyOffer, offer_for
 
 KINDS: Final = ("measurement", "parameter", "value_block", "curve", "map", "axis")

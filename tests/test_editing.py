@@ -44,7 +44,7 @@ from ddd.editing import (
     unchanged,
 )
 from ddd.file_names import CREATED_NAME_MAX, NAME_MAX, STAGING_SUFFIX
-from ddd.lsp.ranges import Document
+from ddd.ranges import Document
 
 
 class TestRawValues:

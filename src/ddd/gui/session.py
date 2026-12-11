@@ -91,9 +91,9 @@ from ddd.loading import (
 from ddd.lsp.diagnostics import Run, finding_identity, group_findings, run_build, run_project
 from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS, build_files, discover, load_builds
 from ddd.lsp.navigation import LOAD_CHECKS, Index, named_at
-from ddd.lsp.ranges import Document
 from ddd.paths import resolve_path
 from ddd.plugins import changed_since_imported, plugin_files
+from ddd.ranges import Document
 
 KINDS: Final = FILE_KINDS
 """The top-level keys that say what a description file is, as the loader reads them: the

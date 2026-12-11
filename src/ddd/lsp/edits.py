@@ -64,15 +64,13 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from ddd.analysis import close_units
-from ddd.editing import EditError, TextEdit, member_addition, removal
+from ddd.editing import EditError, TextEdit, engine_edit, member_addition, removal
 from ddd.identity import stamp, unstamped
 from ddd.loading import parse_json_text
 from ddd.lsp.navigation import Index, Site, renameable_at
-from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import (
     VocabularyProject,
     add_unit,
-    engine_edit,
     rename_unit,
     text_edits,
     unit_drift,
@@ -86,6 +84,7 @@ from ddd.models import (
 )
 from ddd.models.objects import FIXED_BY_A_TYPE, STORAGE_NAMES, storage_keys
 from ddd.plans import PlanRefusalError
+from ddd.ranges import Document, read
 from ddd.value_identity import same_value
 
 PROPAGATED_KEYS: Final = frozenset(

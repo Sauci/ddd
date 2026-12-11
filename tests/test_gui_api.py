@@ -86,13 +86,13 @@ from ddd.gui.routes import Policy
 from ddd.gui.session import Filed, Revision, Session
 from ddd.loading import included_files, load_workspace
 from ddd.lsp.navigation import Index, Site
-from ddd.lsp.ranges import Document
 from ddd.models.common import MAX_VALUE_DEPTH
 from ddd.paths import resolve_path
 from ddd.project_shared import CONSTANTS, RASTERS, SECTIONS, Vocabulary
 from ddd.project_shared import located_on as located_on_entry
 from ddd.project_types import located_in_type
 from ddd.project_units import located_on_unit
+from ddd.ranges import Document
 from ddd.variable_keys import KEY_ORDER
 from ddd.variables import declarations_of, located_on
 

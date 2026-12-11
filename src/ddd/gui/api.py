@@ -163,7 +163,6 @@ from ddd.ir import DataDictionary
 from ddd.loading import fingerprint
 from ddd.lsp.edits import settle, type_conversions
 from ddd.lsp.navigation import Index, told_apart
-from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import (
     VocabularyProject,
     add_unit,
@@ -214,6 +213,7 @@ from ddd.project_units import (
     unit_findings,
     unit_rows,
 )
+from ddd.ranges import Document, read
 from ddd.shared_plans import add_entry, remove_entry, rename_entry, set_entry
 from ddd.type_plans import REQUIRED, rename_type, set_key
 from ddd.variable_keys import offer_for, offers, unit_refusal

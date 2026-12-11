@@ -582,8 +582,8 @@ class TestTheEditor:
         }
 
     def served(self, tree: Path, path: Path, pointer: str) -> Any:
-        from ddd.lsp.ranges import Document
         from ddd.lsp.server import Server
+        from ddd.ranges import Document
 
         build_record(tree, tree / "p.ddd.json")
         position = Document(path.read_text(encoding="utf-8")).range_of(pointer)["start"]
@@ -644,7 +644,7 @@ class TestTheEditor:
 
     def test_type_at_answers_from_the_entry_and_from_a_typename(self, tree: Path) -> None:
         from ddd.lsp.navigation import type_at
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         write_tree(tree, self.workspace_files())
         document = Document((tree / "t.ddd.json").read_text(encoding="utf-8"))
@@ -654,14 +654,14 @@ class TestTheEditor:
 
     def test_type_at_survives_an_entry_without_a_name(self) -> None:
         from ddd.lsp.navigation import type_at
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         document = Document(json.dumps({"types": [{"type": "external", "header": "x.h"}]}))
         assert type_at(document, "types[0].type") is None
 
     def test_navigation_reaches_the_entry_and_back(self, tree: Path) -> None:
         from ddd.lsp.navigation import definition, index, references
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         write_tree(tree, self.workspace_files())
         workspace = load_workspace(tree / "p.ddd.json", DiagnosticBag())

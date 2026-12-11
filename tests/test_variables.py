@@ -30,7 +30,7 @@ from ddd.editing import UNREADABLE, EditError, Operation, TextEdit, edit_text, f
 from ddd.loading import load_workspace
 from ddd.lsp.edits import Settlement, Unsettled, settle
 from ddd.lsp.navigation import Index, Site, index
-from ddd.lsp.ranges import Document, read
+from ddd.ranges import Document, read
 from ddd.variables import (
     Hunk,
     declarations_of,

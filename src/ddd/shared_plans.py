@@ -50,13 +50,12 @@ from ddd.lsp.navigation import (
     drift,
     rename_sites,
     told_apart,
-    word_spans,
 )
-from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import VocabularyProject, appended_at, created_beside
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.pointers import parent_pointer
 from ddd.project_shared import CONSTANTS, Vocabulary, entry_in_place
+from ddd.ranges import Document, read, word_spans
 
 _VOWELS: Final = frozenset("aeio")
 """The letters :func:`_article` writes ``an`` in front of. ``u`` is not one of them, for the reason
@@ -520,7 +519,7 @@ def _raw(value: Any) -> str:
 
 def _reworded(document: Document, pointer: str, old: str, new: str) -> str:
     """The json text of the condition at ``pointer``, ``new`` written at each of its words that is
-    ``old`` (:func:`~ddd.lsp.navigation.word_spans`) and every other character as its author wrote
+    ``old`` (:func:`~ddd.ranges.word_spans`) and every other character as its author wrote
     it - an escape among them, which a condition parsed and dumped again would write otherwise."""
     span = document.value_span_of(pointer)
     # `rename_entry` asked `drift` first, which refuses the plan unless the condition at `pointer`

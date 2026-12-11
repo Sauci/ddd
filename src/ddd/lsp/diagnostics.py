@@ -39,8 +39,8 @@ from ddd.ir import DataDictionary
 from ddd.loading import FileRead, load_workspace
 from ddd.lsp.navigation import Descriptions, Index, Loaded, resolve_projects
 from ddd.lsp.navigation import index as index_of
-from ddd.lsp.ranges import Document, read
 from ddd.plugins import PluginError
+from ddd.ranges import Document, read
 
 SOURCE: Final = "ddd"
 """What the editor shows next to each finding, so its origin is never in doubt."""
@@ -299,7 +299,7 @@ def collect(
     client's text, though: ``buffers`` holds the text of every document the client has open, by
     its resolved path, and a finding about one is drawn where that text holds its key - over the
     nearest key around it that the text holds where it does not, and at the top of a text that is
-    not json (:meth:`~ddd.lsp.ranges.Document.range_of`). Drawn at the disk's place, a squiggle
+    not json (:meth:`~ddd.ranges.Document.range_of`). Drawn at the disk's place, a squiggle
     landed on whatever the text held there once lines were typed above it, unsaved.
 
     ``reported``, where given, takes which files each run reported on, by the resolved path of

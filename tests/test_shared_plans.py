@@ -16,10 +16,10 @@ from ddd.editing import FileChange, Operation, edit_text, fingerprint
 from ddd.gui.session import Session
 from ddd.loading import included_files, load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.lsp.units import VocabularyProject, vocabulary_project
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_shared import RASTERS, SECTIONS, Vocabulary
+from ddd.ranges import Document
 from ddd.shared_plans import (
     CONSTANTS_FILE,
     _raw,

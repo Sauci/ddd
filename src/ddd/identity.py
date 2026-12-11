@@ -13,7 +13,7 @@ link names, staged under a name of its own and looked at once more right before 
 into place - and one the loader refuses, a key spelled twice or ``NaN``, left as it is. The
 engine writes the key right after the declaration's ``name``.
 
-The text positions come from :mod:`ddd.lsp.ranges`, which is a json-pointer-to-text utility
+The text positions come from :mod:`ddd.ranges`, which is a json-pointer-to-text utility
 that happens to live under the language server; the command reuses it rather than growing a
 second scanner that would drift from it.
 
@@ -37,10 +37,10 @@ from ddd.editing import (
     apply_changes,
 )
 from ddd.loading import fingerprint, parse_json_text
-from ddd.lsp.ranges import Document
 from ddd.models.common import OBJECT_ID_ALPHABET, OBJECT_ID_LENGTH
 from ddd.models.component import Scope
 from ddd.paths import resolve_path
+from ddd.ranges import Document
 
 _PRODUCING = (Scope.OUTPUT.value, Scope.LOCAL.value)
 """Spelled as the raw strings a description carries, not as ``Scope`` itself.

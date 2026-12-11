@@ -48,8 +48,8 @@ from ddd.editing import (
 )
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import index
-from ddd.lsp.ranges import Document
 from ddd.lsp.units import rename_unit, vocabulary_project
+from ddd.ranges import Document
 from ddd.variables import hunks, planned
 
 

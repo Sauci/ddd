@@ -42,20 +42,16 @@ from ddd.editing import (
     Operation,
     TextEdit,
     edits_at_once,
+    engine_edit,
     indent_unit,
-    insertion,
     lay_out,
-    member_addition,
     newline_at,
-    removal,
-    replacement,
 )
 from ddd.loading import included_files
 from ddd.lsp.navigation import Index, Site, changed_since, drift, told_apart
-from ddd.lsp.ranges import Document, read
 from ddd.paths import resolve_path
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
-from ddd.pointers import parent_pointer
+from ddd.ranges import Document, read
 
 ADOPTED: Final = "units.ddd.json"
 """The units file adopting a vocabulary writes, beside the project description."""
@@ -155,7 +151,7 @@ def _written_like(project: Path) -> tuple[str, str]:
     be written the same: a project laid out with tabs and ``\\r\\n`` has no line feeds and two
     spaces in a file beside it.
 
-    Read from the bytes on disk, not through :func:`ddd.lsp.ranges.read`, which reads text as
+    Read from the bytes on disk, not through :func:`ddd.ranges.read`, which reads text as
     python's universal newlines do and so loses the spelling. A description that cannot be read,
     or does not parse, has no layout to copy: the defaults."""
     try:
@@ -699,23 +695,6 @@ def _simultaneous(document: Document, operations: Sequence[Operation]) -> list[T
             written = []
         kept = origin + 1
     return edits
-
-
-def engine_edit(document: Document, operation: Operation) -> TextEdit:
-    """The edit the engine makes for one operation, as :func:`ddd.editing.edit_text` makes it:
-    an entry taken out with one comma, an element inserted into an array, a value replaced, or
-    a member added to an object that has none of that name. A plan makes no ``move``."""
-    if operation.op == "remove":
-        return removal(document, operation.pointer)
-    # Every other operation of a plan writes a value, carried as json text.
-    assert operation.raw is not None
-    if operation.op == "insert":
-        return insertion(document, operation.pointer, operation.raw)
-    if document.raw_at(operation.pointer) is not None:
-        return replacement(document, operation.pointer, operation.raw)
-    parent = parent_pointer(operation.pointer)
-    key = operation.pointer[len(parent) + 1 :] if parent else operation.pointer
-    return member_addition(document, parent, key, operation.raw)
 
 
 def _protocol_edit(document: Document, edit: TextEdit) -> dict[str, Any]:

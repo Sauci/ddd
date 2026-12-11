@@ -77,10 +77,10 @@ from ddd.lsp.protocol import (
     read_message,
     response,
 )
-from ddd.lsp.ranges import Document, differs_from_disk, read
 from ddd.lsp.server import Server, uri_to_path
 from ddd.lsp.units import rename_unit, text_edits, unit_drift, vocabulary_project
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.ranges import Document, differs_from_disk, read
 from test_plugins import SKIPPED, naming_the_marker, ran
 from test_variable_keys import edited
 
@@ -4861,7 +4861,7 @@ class TestPositions:
         assert document.position(after_emoji)["character"] == len('  "unit": "°C 😀') + 1
 
 
-# The scanner ``ddd.lsp.ranges`` walked the text with before it matched regular expressions,
+# The scanner ``ddd.ranges`` walked the text with before it matched regular expressions,
 # copied from that module verbatim but for its names, as the oracle the tests below compare
 # ``Document`` with. Kept because the rewrite claims answers identical to this walk's, on every
 # text, and only the walk itself can say what it answered: an oracle written afresh could share
@@ -9595,7 +9595,7 @@ class TestErasingADuplicatedKey:
         """The parsed object keeps a key's first position; the text keeps its last. The
         neighbours have to be read off the text, or the cut runs backwards."""
         from ddd.lsp.edits import _erase
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         text = (
             '{"component": {"name": "A", "interface": [{"scope": "output", "definition": '

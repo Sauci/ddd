@@ -34,8 +34,8 @@ from ddd.diagnostics import DiagnosticBag, SeverityPolicy
 from ddd.loading import load_workspace
 from ddd.lsp.hover import describe_constant
 from ddd.lsp.navigation import constant_at, definition, index, references, rename_problem
-from ddd.lsp.ranges import Document, read
 from ddd.models import ComponentFile
+from ddd.ranges import Document, read
 
 
 def constant(name: str, value: int = 8) -> dict[str, Any]:

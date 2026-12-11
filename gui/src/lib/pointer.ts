@@ -1,6 +1,6 @@
 const SEGMENT = /\[(\d+)\]|([^.[\]]+)/g;
 
-/** `a.b[2].c` -> `["a", "b", 2, "c"]`: the twin of `ddd.lsp.ranges.segments`. */
+/** `a.b[2].c` -> `["a", "b", 2, "c"]`: the twin of `ddd.pointers.segments`. */
 export function segments(pointer: string): (string | number)[] {
   return Array.from(pointer.matchAll(SEGMENT), (match) =>
     match[1] === undefined ? (match[2] as string) : Number(match[1]),

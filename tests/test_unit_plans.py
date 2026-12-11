@@ -33,7 +33,6 @@ from ddd.diagnostics import DiagnosticBag
 from ddd.editing import Operation, edit_text
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.lsp.units import (
     ADOPTED,
     VocabularyProject,
@@ -47,6 +46,7 @@ from ddd.lsp.units import (
 )
 from ddd.plans import Plan, PlanRefusalError
 from ddd.project_units import adoptable
+from ddd.ranges import Document
 
 
 def opened(

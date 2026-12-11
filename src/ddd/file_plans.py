@@ -46,7 +46,6 @@ from ddd.findings_by_file import Pair
 from ddd.loading import included_files
 from ddd.lsp.diagnostics import finding_identity
 from ddd.lsp.navigation import Index, told_apart
-from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import VocabularyProject, created_beside, entry_appended
 from ddd.models.common import Identifier
 from ddd.models.reserved import (
@@ -57,6 +56,7 @@ from ddd.models.reserved import (
 )
 from ddd.paths import resolve_path
 from ddd.plans import PlannedEdit, PlanRefusalError
+from ddd.ranges import Document, read
 
 
 def new_errors(before: Sequence[Pair], after: Sequence[Pair]) -> tuple[Pair, ...]:

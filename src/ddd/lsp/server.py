@@ -4,7 +4,7 @@ What each answer is made of lives in the modules beside this one, where a test a
 the checks in :mod:`ddd.lsp.diagnostics`, the build records in :mod:`ddd.lsp.discovery`, the
 projects, their index and a rename's edits in :mod:`ddd.lsp.navigation`, the quick fixes in
 :mod:`ddd.lsp.edits`, a unit's plan in :mod:`ddd.lsp.units`, the hover in :mod:`ddd.lsp.hover`
-and every place in a text in :mod:`ddd.lsp.ranges`. What is decided here needs what the session
+and every place in a text in :mod:`ddd.ranges`. What is decided here needs what the session
 holds - the open documents, what is on screen, the folders, what has been read from disk since
 anything may have changed it: which messages are checked together, and when; which files a check
 publishes and which it withdraws; which folders and which files the session follows; and which
@@ -110,7 +110,6 @@ from ddd.lsp.protocol import (
     response,
     write_message,
 )
-from ddd.lsp.ranges import Document, differs_from_disk, lines_differ, read
 from ddd.lsp.units import (
     rename_unit,
     text_edits,
@@ -118,6 +117,7 @@ from ddd.lsp.units import (
     vocabulary_project,
 )
 from ddd.plans import Plan, PlanRefusalError
+from ddd.ranges import Document, differs_from_disk, lines_differ, read
 
 _DID_OPEN: Final = "textDocument/didOpen"
 _DID_CHANGE: Final = "textDocument/didChange"
@@ -820,7 +820,7 @@ class Server:
         saving, the buffer is gone: lines typed above a key, unsaved, kept the key's finding that
         many lines below it on the disk, until the next check that reported on the file. Checked
         again, the findings are drawn in the disk's text. A buffer holding the file's lines drew
-        them where the disk has them, and costs no check (:func:`~ddd.lsp.ranges.lines_differ`).
+        them where the disk has them, and costs no check (:func:`~ddd.ranges.lines_differ`).
         """
         resolved = path.resolve()
         closed = self._open.pop(resolved, None)

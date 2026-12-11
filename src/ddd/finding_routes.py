@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Final, Literal
 
 from ddd.lsp.edits import WITHIN_DECLARATION
-from ddd.lsp.ranges import Document, read
 from ddd.models.component import Scope
 from ddd.paths import resolve_path
+from ddd.ranges import Document, read
 
 UNIT_CHECKS: Final = frozenset({"unknown-unit", "duplicate-unit"})
 """The checks filed where a unit is written, whose finding leads to that unit's own panel.

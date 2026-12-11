@@ -51,7 +51,7 @@ from ddd.models import (
 )
 from ddd.models import component as component_module
 from ddd.models import conversion as conversion_module
-from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than
+from ddd.models.common import MAX_VALUE_DEPTH, InitProblem, init_problem, nested_deeper_than
 from ddd.models.conversion import TAIL_ULPS, is_above, is_below, reads_outside
 from ddd.models.objects import InitElement, InitValue
 from ddd.models.refusals import TOO_LARGE, _meaningful, refusals, written
@@ -103,6 +103,63 @@ class TestDatatype:
         assert Datatype.SINT16.raw_min == -32768
         assert Datatype.BOOLEAN.is_integer is False
         assert Datatype.FLOAT32.is_float is True
+
+
+class TestWhichWayAValueIsWrongForItsStorage:
+    """2:M5: one rule says which way a value is wrong for the storage it is written into, and both
+    the init check and the values grid ask it (``test_analysis.py``, ``test_object_values.py``)."""
+
+    @pytest.mark.parametrize(
+        ("value", "datatype", "way"),
+        [
+            (True, Datatype.UINT8, InitProblem.TRUTH_VALUE),
+            (False, Datatype.FLOAT64, InitProblem.TRUTH_VALUE),
+            (2.5, Datatype.SINT16, InitProblem.FRACTION),
+            (1.0, Datatype.UINT8, InitProblem.FRACTION),
+            (1.0, Datatype.BOOLEAN, InitProblem.FRACTION),
+            (0.5, Datatype.BOOLEAN, InitProblem.FRACTION),
+            (300.5, Datatype.UINT8, InitProblem.FRACTION),
+            (1e-50, Datatype.UINT8, InitProblem.FRACTION),
+            (300, Datatype.UINT8, InitProblem.OUT_OF_RANGE),
+            (-1, Datatype.UINT64, InitProblem.OUT_OF_RANGE),
+            (2**64, Datatype.UINT64, InitProblem.OUT_OF_RANGE),
+            (2, Datatype.BOOLEAN, InitProblem.OUT_OF_RANGE),
+            (-1, Datatype.BOOLEAN, InitProblem.OUT_OF_RANGE),
+            (3.5e38, Datatype.FLOAT32, InitProblem.OUT_OF_RANGE),
+            (10**400, Datatype.FLOAT64, InitProblem.OUT_OF_RANGE),
+            (1e-50, Datatype.FLOAT32, InitProblem.ROUNDS_TO_ZERO),
+            (-1e-46, Datatype.FLOAT32, InitProblem.ROUNDS_TO_ZERO),
+        ],
+    )
+    def test_a_value_is_wrong_in_the_first_way_that_holds_of_it(
+        self, value: float, datatype: Datatype, way: InitProblem
+    ) -> None:
+        """A fraction is no whole count however far past the range it is, and a truth value is
+        no number whatever count it stands for: each is told the one way, not two."""
+        assert init_problem(value, datatype) is way
+
+    @pytest.mark.parametrize(
+        ("value", "datatype"),
+        [
+            (True, Datatype.BOOLEAN),
+            (False, Datatype.BOOLEAN),
+            (1, Datatype.BOOLEAN),
+            (0, Datatype.BOOLEAN),
+            (255, Datatype.UINT8),
+            (-128, Datatype.SINT8),
+            (2**64 - 1, Datatype.UINT64),
+            (-(2**63), Datatype.SINT64),
+            (3, Datatype.FLOAT32),
+            (2.5, Datatype.FLOAT32),
+            (-0.0, Datatype.FLOAT32),
+            (FLT_MAX, Datatype.FLOAT32),
+            (1e-50, Datatype.FLOAT64),
+        ],
+    )
+    def test_a_value_its_storage_holds_as_written_has_none(
+        self, value: float, datatype: Datatype
+    ) -> None:
+        assert init_problem(value, datatype) is None
 
 
 class TestIdentifiers:

@@ -35,7 +35,7 @@ from ddd.editing import Operation
 from ddd.findings_by_file import FindingsByFile
 from ddd.ir import DataDictionary
 from ddd.lsp.navigation import Index, Site, changed_since, drift
-from ddd.models.common import Datatype
+from ddd.models.common import Datatype, InitProblem, init_problem
 from ddd.models.conversion import Conversion
 from ddd.models.objects import InitElement, InitValue, check_shape
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
@@ -797,36 +797,23 @@ def _in_place(site: Site, name: str, cache: dict[Path, Document]) -> None:
 def _acceptable(raw: float, datatype: Datatype, name: str) -> None:
     """What an init value is refused for, in the words the check refuses it with.
 
-    Read from :class:`~ddd.models.common.Datatype`'s own properties, which is where
-    ``ddd.analysis``'s own init check reads them: the rule a value is written by and the rule
-    it is read back by cannot then drift apart. The object's limits are deliberately not
-    weighed - the analysis weighs an init against them only to warn (``init-outside-limits``),
-    the storage holding the value, and a grid stricter than ``ddd check`` would leave cells a
-    person wrote by hand that it could not edit.
+    Which way a value is wrong for its storage is :func:`~ddd.models.common.init_problem`'s, the
+    rule ``ddd.analysis``'s own init check sorts an ``init`` by: the rule a value is written by is
+    the rule it is read back by, and only the words are this module's. The object's limits are
+    deliberately not weighed - the analysis weighs an init against them only to warn
+    (``init-outside-limits``), the storage holding the value, and a grid stricter than ``ddd
+    check`` would leave cells a person wrote by hand that it could not edit.
 
     One refusal is stricter than the check, and on purpose: a 64 bit integer is refused a whole
     number at or past :data:`EXACT`, which ``ddd check`` takes. The number the page sends there
     may be another it rounded - ``2**53`` stands for ``2**53 + 1`` too - and nothing here can tell
     which was meant. What it costs is the cells it leaves: a value past 2^53 is set in the
-    file, and the grid holding one says it cannot show it. Asked after the range, so that a
+    file, and the grid holding one says it cannot show it. Asked after the rule, so that a
     number the datatype cannot hold at all is still refused as not fitting.
     """
-    if datatype is Datatype.BOOLEAN:
-        if not isinstance(raw, bool) and raw not in (0, 1):
-            raise PlanRefusalError("invalid", f"{raw!r} is not a valid bool")
-        return
-    if datatype.is_integer and isinstance(raw, float):
-        raise PlanRefusalError(
-            "invalid",
-            f"{raw!r} is written as a fractional number, but '{name}' has the integer "
-            f"datatype {datatype.value}",
-        )
-    info = datatype.info
-    if not info.raw_min <= raw <= info.raw_max:
-        raise PlanRefusalError(
-            "invalid",
-            f"{raw} does not fit into {datatype.value} ({info.raw_min} .. {info.raw_max})",
-        )
+    way = init_problem(raw, datatype)
+    if way is not None:
+        raise PlanRefusalError("invalid", _refused_for(way, raw, datatype, name))
     if datatype.is_integer and abs(raw) >= EXACT:
         # Only a 64 bit integer reaches this: a narrower one holds no number this large, and
         # is refused it above as not fitting.
@@ -835,5 +822,24 @@ def _acceptable(raw: float, datatype: Datatype, name: str) -> None:
             f"{raw} is at or past {'-' if raw < 0 else ''}2^53, where the page cannot hold every "
             f"whole number exactly, so no {datatype.value} is set to it here",
         )
-    if datatype.rounds_to_zero(raw):
-        raise PlanRefusalError("invalid", f"{raw} rounds to zero in {datatype.value}")
+
+
+def _refused_for(way: InitProblem, raw: float, datatype: Datatype, name: str) -> str:
+    """What :func:`_acceptable` says of ``raw`` wrong for its storage in ``way``: every way is one
+    sentence for a ``boolean``, which holds a truth value and nothing else, as the check says it."""
+    if datatype is Datatype.BOOLEAN:
+        return f"{raw!r} is not a valid bool"
+    if way is InitProblem.TRUTH_VALUE:
+        return (
+            f"{json.dumps(raw)} is written as a truth value, but '{name}' has the numeric "
+            f"datatype {datatype.value}"
+        )
+    if way is InitProblem.FRACTION:
+        return (
+            f"{raw!r} is written as a fractional number, but '{name}' has the integer "
+            f"datatype {datatype.value}"
+        )
+    if way is InitProblem.OUT_OF_RANGE:
+        info = datatype.info
+        return f"{raw} does not fit into {datatype.value} ({info.raw_min} .. {info.raw_max})"
+    return f"{raw} rounds to zero in {datatype.value}"

@@ -27,6 +27,8 @@ from conftest import (
 )
 from ddd import analysis
 from ddd.diagnostics import CHECKS, DiagnosticBag, Severity
+from ddd.models import Datatype
+from ddd.models.common import InitProblem
 
 
 def identifiers_added_under(root: Path) -> dict[str, list[str]]:
@@ -1424,6 +1426,35 @@ class TestATruthValueAndANumberAreTwoSpellings:
         assert checks(self.initialised(tree, "uint8", 1)) == []
         assert checks(self.initialised(tree, "float32", 1.0)) == []
         assert checks(self.initialised(tree, "float32", 1)) == []
+
+
+class TestTheInitCheckAsksTheOneRule:
+    """2:M5: which way an init value is wrong for its storage is ``init_problem``'s, the rule the
+    values grid asks too; what ``init-invalid`` says of each way is the check's own."""
+
+    def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: list[tuple[object, Datatype]] = []
+
+        def rule(value: float | int | bool, datatype: Datatype) -> InitProblem | None:
+            asked.append((value, datatype))
+            return InitProblem.FRACTION if value == 7 else None
+
+        monkeypatch.setattr(analysis, "init_problem", rule)
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", kind="value_block", dimensions=[2], init=[7, 300])],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "init value 7 is written as a fractional number, but 'X' has the integer datatype "
+            "uint8" in messages(bag)
+        ), messages(bag)
+        assert (300, Datatype.UINT8) in asked
 
 
 class TestTheInitOfAnAxisRises:

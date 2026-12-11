@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum, auto
 from typing import Annotated, Any, Final
 
 from pydantic import (
@@ -402,6 +402,60 @@ _DATATYPE_INFO: Final[dict[Datatype, DatatypeInfo]] = {
     Datatype.FLOAT32: DatatypeInfo(4, True, True, -FLOAT32_MAX, FLOAT32_MAX),
     Datatype.FLOAT64: DatatypeInfo(8, True, True, -FLOAT64_MAX, FLOAT64_MAX),
 }
+
+
+class InitProblem(Enum):
+    """A way a value can be wrong for the storage it is written into (:func:`init_problem`).
+
+    In the order they are asked: a value is wrong in the first of them that holds of it, and in
+    that one alone."""
+
+    TRUTH_VALUE = auto()
+    """``true`` or ``false`` written for a number. A ``boolean`` holds a truth value and every
+    other datatype a number, which a truth value is not, whatever count it stands for."""
+
+    FRACTION = auto()
+    """A number written with a fraction where the storage holds whole counts: ``2.5`` on a
+    ``uint8``, and ``1.0`` too, which is spelled as a fraction, and either on a ``boolean``, whose
+    counts are 0 and 1. It is not weighed against the range as well: it is wrong about the
+    datatype, not about what the datatype can reach."""
+
+    OUT_OF_RANGE = auto()
+    """Below the storage's :attr:`~Datatype.raw_min` or above its :attr:`~Datatype.raw_max`."""
+
+    ROUNDS_TO_ZERO = auto()
+    """Inside a float's range and too small for it, so that what it stores is zero
+    (:meth:`Datatype.rounds_to_zero`), which is not the value written."""
+
+
+def init_problem(value: float | int | bool, datatype: Datatype) -> InitProblem | None:
+    """Which way ``value`` is wrong for the storage ``datatype`` gives it, or ``None`` where that
+    storage holds it as it is written.
+
+    A ``boolean`` holds a truth value as it is spelled: ``true``, ``false``, ``1`` or ``0``, a
+    whole number and not a float, ``1.0`` being a number written as a fraction, which a truth
+    value is not, as ``1.0`` on a ``uint8`` is no integer. Every other datatype holds a number of
+    its range, a whole one where it is an integer, and one a float stores as itself, not as zero.
+
+    The one reading of what a storage holds. ``ddd check`` sorts the values of an ``init`` by it -
+    ``init-invalid`` refuses the ones it finds wrong, and ``init-outside-limits`` weighs only the
+    others - and ``ddd gui``'s values grid refuses a value it is asked to write by it, so that a
+    value the grid writes is one the check reads back. What each of them says of a way is its own.
+
+    The loader's bound of 64 bits on a whole number (:func:`within_64_bits`) is not one of the
+    ways: it holds of every number a description states, before any storage is known, and a float
+    holds a whole number past it as the float nearest it, which is how the grid writes one.
+    """
+    info = datatype.info
+    if isinstance(value, bool):
+        return None if datatype is Datatype.BOOLEAN else InitProblem.TRUTH_VALUE
+    if isinstance(value, float) and not info.is_float:
+        return InitProblem.FRACTION
+    if not info.raw_min <= value <= info.raw_max:
+        return InitProblem.OUT_OF_RANGE
+    if datatype.rounds_to_zero(value):
+        return InitProblem.ROUNDS_TO_ZERO
+    return None
 
 
 _BASE_DATATYPE_NAMES: Final = frozenset(member.value for member in Datatype)

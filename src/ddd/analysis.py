@@ -90,6 +90,7 @@ from ddd.models import (
     string_type_problem,
     written_elements_problem,
 )
+from ddd.models.common import InitProblem, init_problem
 from ddd.models.reserved import (
     C_KEYWORDS,
     external_header_key,
@@ -226,14 +227,6 @@ def _describe_limits(definition: DataObject) -> str:
     return f"[{format_number(low)}, {format_number(high)}]"
 
 
-def _is_truth_value(value: float | int | bool) -> bool:
-    """Whether an init value is spelled as a ``boolean`` is: ``true``, ``false``, ``1`` or ``0``.
-
-    A whole number and not a float, ``1.0`` being a number written as a fraction, which a truth
-    value is not, as ``1.0`` on a ``uint8`` is no integer."""
-    return isinstance(value, bool) or (isinstance(value, int) and value in (0, 1))
-
-
 def _range_held(conversion: Conversion, raw_min: float, raw_max: float) -> tuple[float, float]:
     """The range stated limits are held to under ``conversion``, from the raw ends of the storage.
 
@@ -296,63 +289,62 @@ def _init_by_fault(
 
     One reading of what the storage holds, for the check that refuses the rest and for
     ``init-outside-limits``, which weighs only the values held: a value is wrong in the first
-    way that holds of it, and one finding rather than two.
+    way that holds of it, and one finding rather than two. The way is
+    :func:`~ddd.models.common.init_problem`'s, the rule ``ddd gui``'s values grid refuses a value
+    by too; what is said of each way, and how its values are spelled, is the check's own.
     """
     datatype = definition.storage
+    # One pass, each list in the order the init writes its values.
+    held: list[float | int | bool] = []
+    refused: list[float | int | bool] = []
+    wrong: dict[InitProblem, list[float | int | bool]] = {way: [] for way in InitProblem}
+    for value in values:
+        way = init_problem(value, datatype)
+        if way is None:
+            held.append(value)
+        else:
+            refused.append(value)
+            wrong[way].append(value)
     if datatype is Datatype.BOOLEAN:
         # Spelled the way it was written, for the reason the integer case below is:
         # format_number renders 2.0 as "2", so the refusal read as a complaint about a
         # whole number nobody had written - and 1.0 as "1", the spelling it is refused for.
-        wrong = [value for value in values if not _is_truth_value(value)]
-        return [(wrong, repr, "is not a valid bool")], [
-            value for value in values if _is_truth_value(value)
-        ]
+        # Every way a value is wrong for a boolean is one finding: it is no truth value.
+        return [(refused, repr, "is not a valid bool")], held
     faults: list[_InitFault] = [
         (
-            [value for value in values if isinstance(value, bool)],
+            wrong[InitProblem.TRUTH_VALUE],
             _as_written,
             f"is written as a truth value, "
             f"but '{definition.name}' has the numeric datatype {datatype.value}",
         )
     ]
-    # A truth value is weighed no further: it is wrong about the datatype, whatever count it
-    # stands for, and its count is no value the storage holds as written.
-    weighed = [value for value in values if not isinstance(value, bool)]
     if datatype.is_integer:
         # format_number renders 2.0 as "2", which would read as a contradiction, so the
-        # value is spelled the way it was written in the file. A fractional value is not
-        # weighed against the range as well: it is wrong about the datatype, not about
-        # what that datatype can reach.
+        # value is spelled the way it was written in the file.
         faults.append(
             (
-                [value for value in weighed if isinstance(value, float)],
+                wrong[InitProblem.FRACTION],
                 repr,
                 f"is written as a fractional number, "
                 f"but '{definition.name}' has the integer datatype {datatype.value}",
             )
         )
-        weighed = [value for value in weighed if not isinstance(value, float)]
     low, high = datatype.raw_min, datatype.raw_max
     faults.append(
         (
-            [value for value in weighed if not low <= value <= high],
+            wrong[InitProblem.OUT_OF_RANGE],
             format_number,
             f"does not fit into {datatype.value} ({format_number(low)} .. {format_number(high)})",
         )
     )
-    # Inside the magnitude the datatype states and past the precision it has, so the range
-    # check above cannot see it: the value the storage would hold is zero, which is not the
-    # value the description states, and the generated c says so out loud - a float32 literal
-    # that rounds to zero is `-Werror=overflow`, the warning set the artefacts page verifies
-    # with.
-    zeroed: list[float | int | bool] = []
-    held: list[float | int | bool] = []
-    for value in weighed:
-        if low <= value <= high:
-            (zeroed if datatype.rounds_to_zero(value) else held).append(value)
+    # Inside the magnitude the datatype states and past the precision it has, so a check of the
+    # range cannot see it: the value the storage would hold is zero, which is not the value the
+    # description states, and the generated c says so out loud - a float32 literal that rounds
+    # to zero is `-Werror=overflow`, the warning set the artefacts page verifies with.
     faults.append(
         (
-            zeroed,
+            wrong[InitProblem.ROUNDS_TO_ZERO],
             format_number,
             f"rounds to zero in {datatype.value}, which holds no magnitude that small",
         )

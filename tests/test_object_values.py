@@ -8,12 +8,15 @@ from pathlib import Path
 import pytest
 
 from conftest import component, declare, first_revision, project, write_tree
+from ddd import object_values as object_values_module
 from ddd.diagnostics import DiagnosticBag
 from ddd.editing import edit_text
 from ddd.findings_by_file import FindingsByFile
 from ddd.gui.session import Revision, Session
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
+from ddd.models import Datatype
+from ddd.models.common import InitProblem
 from ddd.object_values import (
     AXIS_REFERENCES,
     grid_of,
@@ -750,6 +753,48 @@ class TestChangingOne:
         assert isinstance(plan, Plan)
         assert plan.edits[0].operations[0].raw == "true"
         assert refused.value.message == "2 is not a valid bool"
+
+    def test_a_number_with_a_fraction_is_refused_a_boolean_as_the_check_refuses_it(
+        self, demo
+    ) -> None:
+        """``1.0`` on a ``boolean`` is ``init-invalid``, and the plan asks the check's own rule; the
+        page itself sends a boolean's count as 1 or 0."""
+        dictionary, built = demo
+        for raw in (1.0, 0.0):
+            with pytest.raises(PlanRefusalError) as refused:
+                set_cell(dictionary, built, "FlagA", "", raw, {})
+            assert refused.value.message == f"{raw!r} is not a valid bool"
+
+    def test_a_truth_value_is_refused_a_number_as_the_check_refuses_it(self, demo) -> None:
+        """The routes read ``?raw=`` as a number, which ``true`` is not; a caller of the plan in
+        python is held to the rule ``ddd check`` reads the file back by."""
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "CurveA", "[2]", True, {})
+        assert refused.value.message == (
+            "true is written as a truth value, but 'CurveA' has the numeric datatype uint16"
+        )
+
+    def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
+        self, demo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """2:M5: which way a value is wrong for its storage is ``init_problem``'s, the rule the
+        init check asks too; the grid's words for each way are its own, and nothing else is
+        refused but the page's own 2^53."""
+        dictionary, built = demo
+        asked: list[tuple[object, Datatype]] = []
+
+        def rule(value: float | int | bool, datatype: Datatype) -> InitProblem | None:
+            asked.append((value, datatype))
+            return InitProblem.OUT_OF_RANGE if value == 750 else None
+
+        monkeypatch.setattr(object_values_module, "init_problem", rule)
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "CurveA", "[2]", 750, {})
+        assert refused.value.message == "750 does not fit into uint16 (0 .. 65535)"
+        plan = set_cell(dictionary, built, "CurveA", "[2]", 70000, {})
+        assert plan.edits[0].operations[0].raw == "70000"
+        assert asked[:2] == [(750, Datatype.UINT16), (70000, Datatype.UINT16)]
 
     def test_a_float_past_its_precision_rounds_to_zero_and_is_refused(self, tmp_path) -> None:
         # Inside float32's magnitude and past its precision: the storage would hold zero, not

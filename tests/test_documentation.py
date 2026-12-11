@@ -55,7 +55,6 @@ from ddd.analysis import (
     _Analysis,
     _as_written,
     _init_by_fault,
-    _is_truth_value,
     _named_type,
     _range_held,
 )
@@ -15295,7 +15294,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "under a negative factor rising counts read as falling values" in axis
         assert "A scalar fills every point with one value, which does not rise once" in axis
         assert "an axis stating no init states no points to weigh" in axis
-        truth = self.said(_is_truth_value.__doc__)
+        truth = self.said(common_module.init_problem.__doc__)
         assert "``1.0`` being a number written as a fraction, which a truth value is not" in truth
         assert "a truth value as json spells one, ``true`` or ``false``" in self.said(
             _as_written.__doc__
@@ -15320,6 +15319,52 @@ class TestEveryHomeOfTheInitRulesSaysThem:
             "The fill compares no point with another, and is told beside a scalar the storage "
             "does not hold: a second mistake, not the first seen again."
         ) in axis
+
+
+class TestEveryHomeOfTheOneStorageRuleSaysIt:
+    """2:M5, pinned by claim in each home: one rule answers which way a value is wrong for its
+    storage, ``ddd check`` and the values grid of ``ddd gui`` ask it, and each says what it finds
+    in words of its own."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_the_rule_says_it_is_the_one_reading_and_whose_the_words_are(self) -> None:
+        rule = self.said(common_module.init_problem.__doc__)
+        assert "The one reading of what a storage holds." in rule
+        assert (
+            "``init-invalid`` refuses the ones it finds wrong, and ``init-outside-limits`` weighs "
+            "only the others"
+        ) in rule
+        assert (
+            "``ddd gui``'s values grid refuses a value it is asked to write by it, so that a value "
+            "the grid writes is one the check reads back. What each of them says of a way is its "
+            "own."
+        ) in rule
+        assert (
+            "The loader's bound of 64 bits on a whole number (:func:`within_64_bits`) is not one "
+            "of the ways"
+        ) in rule
+        ways = self.said(common_module.InitProblem.__doc__)
+        assert "a value is wrong in the first of them that holds of it, and in that one alone" in (
+            ways
+        )
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "which a truth value is not, whatever count it stands for" in source
+        assert "it is wrong about the datatype, not about what the datatype can reach" in source
+
+    def test_the_check_and_the_grid_each_say_they_ask_it(self) -> None:
+        sorting = self.said(_init_by_fault.__doc__)
+        assert (
+            "the rule ``ddd gui``'s values grid refuses a value by too; what is said of each way, "
+            "and how its values are spelled, is the check's own"
+        ) in sorting
+        grid = self.said(object_values_module._acceptable.__doc__)
+        assert (
+            "the rule a value is written by is the rule it is read back by, and only the words "
+            "are this module's"
+        ) in grid
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:

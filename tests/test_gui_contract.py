@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import ast
 import inspect
+from pathlib import Path
+from typing import Final, get_args
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from ddd.gui import contract, queries
+from ddd.gui import api, contract, queries, server
+from ddd.plans import PlanRefusalCode
+from ddd.variables import SETTLE_CODES
 
 
 def _public_models() -> list[type[BaseModel]]:
@@ -556,11 +561,76 @@ class TestTheContractSaysWhatHolds:
             "Every request and every answer but a refusal is a model of :mod:`ddd.gui.contract`"
         ) in said
         assert (
-            'A refusal is the one body that is no model: ``{"error": code, "message": text}``, '
-            "two strings that ``_error`` alone builds, which the page reads as its ``ApiError`` "
-            "and ``gui/src/generated/api.ts`` does not declare."
+            'A refusal is the one body that no handler builds as a model: ``{"error": code, '
+            '"message": text}``, two strings that ``_error`` alone builds, which '
+            ":class:`~ddd.gui.contract.Refusal` declares for ``gui/src/generated/api.ts`` and "
+            "the page reads as its ``ApiError``."
         ) in said
         assert (
             "never hand-assembled into a ``dict``, a refusal alone excepted: "
-            '``{"error": code, "message": text}``, two strings no model declares'
+            '``{"error": code, "message": text}``, two strings no model builds, which '
+            ":class:`Refusal` declares for the page"
         ) in _flat(contract.__doc__)
+
+
+class TestARefusalCodeIsOneTheServerWrites:
+    """The codes a refusal carries are a ``Literal`` of the contract, which the page's
+    ``ApiError.code`` is typed by, so that every code the page compares against is one the server
+    writes - and every one the server writes is one the page can compare."""
+
+    @staticmethod
+    def _written() -> set[str]:
+        """Every code the api and the server write, read off their own sources: the second argument
+        of each ``_error(...)`` (a literal, or a constant read where it is named), each
+        ``{"error": ...}`` body written by hand, the edit refusals a page can act on
+        (:data:`ddd.gui.api.REFUSALS`) and the codes a settlement is refused with."""
+        codes: set[str] = set()
+        for module in (api, server):
+            tree = ast.parse(Path(str(module.__file__)).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "_error"
+                ):
+                    named = node.args[1]
+                    value = (
+                        named.value
+                        if isinstance(named, ast.Constant)
+                        else getattr(module, getattr(named, "id", ""), None)
+                    )
+                    if isinstance(value, str):
+                        codes.add(value)
+                if isinstance(node, ast.Dict):
+                    for key, value in zip(node.keys, node.values, strict=True):
+                        if (
+                            isinstance(key, ast.Constant)
+                            and key.value == "error"
+                            and isinstance(value, ast.Constant)
+                        ):
+                            codes.add(str(value.value))
+        return codes | set(api.REFUSALS) | set(SETTLE_CODES.values())
+
+    MOST_OFTEN: Final = ("not-found", "bad-request", "unreadable", "busy", "internal", "forbidden")
+
+    def test_the_measure_reads_the_sources_it_is_pointed_at(self) -> None:
+        """A walk that found nothing would hold nothing: it finds the codes each source writes in
+        each of the ways it writes them."""
+        written = self._written()
+        assert len(written) >= 12
+        assert set(self.MOST_OFTEN) <= written
+        assert {"fixed-by-type", "not-a-project", "unauthorised"} <= written
+
+    def test_the_literal_holds_every_code_the_server_writes_and_no_other(self) -> None:
+        assert set(get_args(contract.RefusalCode)) == self._written()
+
+    def test_the_four_of_a_plan_s_refusal_are_the_ones_it_is_spelt_with(self) -> None:
+        """``ddd.plans`` spells them once, and the contract's literal takes them by reference."""
+        assert set(get_args(PlanRefusalCode)) <= set(get_args(contract.RefusalCode))
+
+    def test_the_page_s_types_declare_a_refusal_with_that_literal(self) -> None:
+        schema = contract.api_schema()["$defs"]["Refusal"]
+        assert sorted(schema["properties"]) == ["error", "message"]
+        assert sorted(schema["properties"]["error"]["enum"]) == sorted(
+            get_args(contract.RefusalCode)
+        )

@@ -14,8 +14,9 @@ Three things follow from that:
   which is what replaces the hand-written checks ``api.py`` used to make.
 * A response model is built once a request is answered, then written as ``model_dump(mode="json")``
   by :func:`ddd.gui.depth.written` - never hand-assembled into a ``dict``, a refusal alone
-  excepted: ``{"error": code, "message": text}``, two strings no model declares - so the shape a
-  test asserts on is the shape the schema below describes.
+  excepted: ``{"error": code, "message": text}``, two strings no model builds, which
+  :class:`Refusal` declares for the page - so the shape a test asserts on is the shape the schema
+  below describes.
 * :func:`api_schema` is the one json schema of the whole api, the way ``ddd schema`` is the one
   json schema of a description file; ``gui/scripts/schemas.mjs`` turns it into
   ``gui/src/generated/api.ts`` the same way it turns ``ddd schema all`` into the types of the
@@ -35,6 +36,7 @@ from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 
 from ddd.diagnostics import Severity
 from ddd.gui import queries
+from ddd.plans import PlanRefusalCode
 
 __all__ = [
     "BroughtError",
@@ -82,6 +84,8 @@ __all__ = [
     "PlannedOperation",
     "ProjectType",
     "ProjectUnit",
+    "Refusal",
+    "RefusalCode",
     "RefusedBuild",
     "Renamed",
     "SessionInfo",
@@ -116,6 +120,30 @@ __all__ = [
 ]
 
 
+RefusalCode = Literal[
+    PlanRefusalCode,
+    "unverified",
+    "unwritable",
+    "analysing",
+    "generated",
+    "plugins",
+    "fixed-by-type",
+    "no-project",
+    "not-a-project",
+    "bad-request",
+    "method-not-allowed",
+    "busy",
+    "internal",
+    "forbidden",
+    "too-large",
+    "unauthorised",
+]
+"""Every code a refusal of ``ddd gui``'s api carries as its ``error``: the four a change that cannot
+be planned is refused with (:data:`ddd.plans.PlanRefusalCode`), spelt there once, and the ones the
+edit engine, a settlement, the session and the server add. The page's ``ApiError.code`` is typed by
+it, so that a code compared against is one the server writes."""
+
+
 class _Frozen(BaseModel):
     """Base of every contract model: immutable, and refusing a key it does not declare."""
 
@@ -132,6 +160,16 @@ class _Request(_Frozen):
     """
 
     model_config = ConfigDict(strict=True)
+
+
+class Refusal(_Frozen):
+    """The body of a refusal, whatever the status: what the page reads as its ``ApiError``."""
+
+    error: RefusalCode
+    """What kind of refusal: the code the page acts on."""
+
+    message: str
+    """The sentence the refusal is shown with."""
 
 
 # --- GET /api/session, POST /api/open --------------------------------------------------------
@@ -1868,6 +1906,7 @@ class _ApiSchema(GenerateJsonSchema):
 
 
 _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]], ...] = (
+    (Refusal, "serialization"),
     (SessionInfo, "serialization"),
     (Found, "serialization"),
     (OpenRequest, "validation"),

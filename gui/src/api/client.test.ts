@@ -582,6 +582,20 @@ describe("requests to the server", () => {
     expect(calls.urls).toEqual([]);
   });
 
+  test("getFindings writes its parameters in one order, whichever order they were given in", async () => {
+    const calls = recorded();
+    await getFindings(
+      { text: "t", check: "c", file: "f", severity: "error", limit: 5, offset: 10 },
+      calls.fetch,
+    );
+    expect(calls.urls).toEqual([
+      [
+        "/api/findings?offset=10&limit=5&severity=error&file=f&check=c&text=t",
+        { credentials: "omit" },
+      ],
+    ]);
+  });
+
   test("an apostrophe in a query is asked for as %27, as a browser sends it", async () => {
     // Both builders of a query: the routes' own (`queryOf`) and the findings page's.
     const calls = recorded();

@@ -11,8 +11,9 @@ anything the page's own types would not have sent, and an answer is built as a m
 :func:`ddd.gui.depth.written` - never a hand-assembled ``dict`` - so the shape answered here and the
 shape ``gui/src/generated/api.ts`` declares cannot drift apart, and an answer nested deeper than the
 serializer writes is refused, ``409``, rather than failing to be written. A refusal is the one body
-that is no model: ``{"error": code, "message": text}``, two strings that ``_error`` alone builds,
-which the page reads as its ``ApiError`` and ``gui/src/generated/api.ts`` does not declare.
+that no handler builds as a model: ``{"error": code, "message": text}``, two strings that ``_error``
+alone builds, which :class:`~ddd.gui.contract.Refusal` declares for ``gui/src/generated/api.ts`` and
+the page reads as its ``ApiError``.
 """
 
 from __future__ import annotations

@@ -273,11 +273,12 @@ export function FindingsPage({ state, text, onText, place, onPlace, stopped, onO
       setSelected(undefined);
     },
     onError: (error) => setRefused(refusalSentence(error, STALE)),
-    // Applying a fix changes the file it wrote to, the findings the next revision reports, and
-    // any panel reading what it edited: asked for again, as `UnitsPage` does for its own edits.
+    // Applying a fix changes the file it wrote to and any panel reading what it edited: asked for
+    // again, as `UnitsPage` does for its own edits. The project's state and the findings the next
+    // revision reports are not asked for here: the long poll brings the one, and the revision in
+    // each findings query's key the other.
     onSettled: () =>
       Promise.all([
-        queries.invalidateQueries({ queryKey: ["state"] }),
         queries.invalidateQueries({ queryKey: ["fix"] }),
         queries.invalidateQueries({ queryKey: ["variable"] }),
         queries.invalidateQueries({ queryKey: ["unit"] }),

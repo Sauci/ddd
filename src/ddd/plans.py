@@ -49,11 +49,17 @@ class Plan:
     edits: tuple[PlannedEdit, ...]
 
 
+PlanRefusalCode = Literal["unreadable", "invalid", "not-found", "stale"]
+"""The codes a change that cannot be planned is refused with, spelt once: :class:`PlanRefusalError`
+carries one, and the refusal codes of ``ddd gui``'s api (``ddd.gui.contract.RefusalCode``) are these
+and the ones its server and its edit engine add."""
+
+
 class PlanRefusalError(Exception):
     """A change that cannot be planned - or, for an object's values, a grid that cannot be shown -
     and the code both clients refuse it with."""
 
-    code: Literal["unreadable", "invalid", "not-found", "stale"]
+    code: PlanRefusalCode
     """``unreadable``: a file the change has to see did not load, so what it holds is unknown.
     ``invalid``: the change cannot be made - a key, a value or a name it may not take, or a project
     it cannot be made in. ``not-found``: what the change is of is not there to change - a name the
@@ -63,9 +69,7 @@ class PlanRefusalError(Exception):
     message: str
     """The sentence the refusal is shown with, naming the file it concerns where there is one."""
 
-    def __init__(
-        self, code: Literal["unreadable", "invalid", "not-found", "stale"], message: str
-    ) -> None:
+    def __init__(self, code: PlanRefusalCode, message: str) -> None:
         super().__init__(message)
         self.code = code
         self.message = message

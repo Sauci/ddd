@@ -31,6 +31,7 @@ import type {
   RasterPlanQuery,
   RasterQuery,
   RasterReply,
+  Refusal,
   SectionPlanQuery,
   SectionQuery,
   SectionReply,
@@ -63,14 +64,22 @@ import type {
  * here and imported where else it is needed (`signIn.ts`), so the two cannot drift apart. */
 export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
 
+/** The code a refusal carries when the server wrote it: one of the contract's own (`Refusal`). */
+export type RefusalCode = Refusal["error"];
+
+/** The codes the page gives an ask it refuses itself, or one whose answer carries none: an address
+ * too long to send, an answer that is not json (`not-json`), and a failure with no body of the
+ * server's, `http-` and its status. */
+export type PageCode = "too-long" | "not-json" | `http-${number}`;
+
 /** A refusal or a failure the server answered with, carrying its code for the page to act on - or
  * a refusal `request` makes itself, as the server would have answered it: of an address too long
  * to send, `414` and `too-long`, and of a body too large, `413` and `too-large`. */
 export class ApiError extends Error {
   readonly status: number;
-  readonly code: string;
+  readonly code: RefusalCode | PageCode;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: RefusalCode | PageCode, message: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -249,8 +258,12 @@ export async function request<T>(
       if (kept.get() === held) kept.clear();
       out.mark();
     }
-    const code =
-      isRecord(body) && typeof body.error === "string" ? body.error : `http-${response.status}`;
+    // Read as the contract says the server writes it (`Refusal`), as every answer is read as its
+    // model: no list of the codes is kept here to check it against.
+    const code: RefusalCode | PageCode =
+      isRecord(body) && typeof body.error === "string"
+        ? (body.error as RefusalCode)
+        : `http-${response.status}`;
     const message =
       isRecord(body) && typeof body.message === "string" ? body.message : response.statusText;
     throw new ApiError(response.status, code, message);
@@ -293,17 +306,25 @@ export const getState = (after: number | null, signal?: AbortSignal, fetchImpl: 
 export const getFindings = (query: FindingsQuery, fetchImpl: Fetch = fetch) =>
   request<FindingsReply>(`/api/findings${findingsQuery(query)}`, {}, fetchImpl);
 
+/** The parameters of a findings page, in the order the address writes them. A record of every key
+ * `FindingsQuery` has, so that a parameter the server's model gains stops this compiling until it
+ * is put here, and is never dropped from the address unseen. */
+const FINDINGS_ORDER = {
+  offset: true,
+  limit: true,
+  severity: true,
+  file: true,
+  check: true,
+  text: true,
+} satisfies Record<keyof FindingsQuery, true>;
+
 /** A page's query: each parameter given, encoded, in a fixed order; nothing for one left out. */
 function findingsQuery(query: FindingsQuery): string {
-  const parts: [string, string][] = [];
-  if (query.offset !== undefined) parts.push(["offset", String(query.offset)]);
-  if (query.limit !== undefined) parts.push(["limit", String(query.limit)]);
-  if (query.severity !== undefined) parts.push(["severity", query.severity]);
-  if (query.file !== undefined) parts.push(["file", query.file]);
-  if (query.check !== undefined) parts.push(["check", query.check]);
-  if (query.text !== undefined) parts.push(["text", query.text]);
-  if (parts.length === 0) return "";
-  return `?${parts.map(([key, value]) => `${key}=${encoded(value)}`).join("&")}`;
+  const given: FindingsQuery = {};
+  for (const key of Object.keys(FINDINGS_ORDER) as (keyof FindingsQuery)[]) {
+    if (query[key] !== undefined) Object.assign(given, { [key]: query[key] });
+  }
+  return queryOf<FindingsQuery>(given);
 }
 
 export const getFile = (path: string, fetchImpl: Fetch = fetch) =>

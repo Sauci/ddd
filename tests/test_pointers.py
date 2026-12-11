@@ -280,9 +280,9 @@ OLD = {
 }
 """Each pattern of ``ddd.pointers`` that stands in for a pattern spelled more than once, or that
 now composes what was spelled out, with the spellings it replaced. Each must match the same
-strings, from the same place, as every one of them: ``search`` is compared where both anchor at the
-start or neither does, because a call that asks an unanchored spelling with ``match`` anchors it
-there."""
+strings, from the same place, as every one of them: ``search`` is compared unless the spelling it
+replaced is unanchored and the pattern anchors, because a call that asks an unanchored spelling
+with ``match`` anchors it there."""
 
 
 class TestAMergeMatchesWhatEveryOneOfItsSpellingsMatched:
@@ -292,7 +292,7 @@ class TestAMergeMatchesWhatEveryOneOfItsSpellingsMatched:
         for old in OLD[name]:
             old_pattern = re.compile(old)
             hows = ["match", "fullmatch"]
-            if old.startswith("^") == new.pattern.startswith("^"):
+            if old.startswith("^") or not new.pattern.startswith("^"):
                 hows.append("search")
             for pointer in POINTERS:
                 for how in hows:

@@ -254,7 +254,6 @@ RATCHET: Final[frozenset[tuple[str, str]]] = frozenset(
         ("ddd.gui.api", "ddd.lsp.units"),
         ("ddd.gui.compare", "ddd.lsp.diagnostics"),
         ("ddd.gui.queries", "ddd.lsp.edits"),
-        ("ddd.gui.server", "ddd.cli"),
         ("ddd.gui.session", "ddd.lsp.diagnostics"),
         ("ddd.gui.session", "ddd.lsp.discovery"),
         ("ddd.gui.session", "ddd.lsp.navigation"),
@@ -268,7 +267,6 @@ entry is deleted."""
 CYCLES: Final[frozenset[frozenset[str]]] = frozenset(
     {
         frozenset({"ddd.diagnostics", "ddd.ir", "ddd.loading", "ddd.plugins"}),
-        frozenset({"ddd.cli", "ddd.gui.server"}),
     }
 )
 """The groups of modules that import one another round and round today, deferred imports

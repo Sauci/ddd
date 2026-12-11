@@ -32,6 +32,10 @@ from ddd.names import (
     BUILT_IN_ARTEFACTS,
     BUILT_IN_GENERATED,
     BYTE_ORDERS,
+    EXIT_FINDINGS,
+    EXIT_INTERRUPTED,
+    EXIT_OK,
+    EXIT_USAGE,
     PLUGIN_NAME_PATTERN,
     SCHEMA_KINDS,
 )
@@ -53,16 +57,6 @@ if TYPE_CHECKING:
 # about a third of a second of pydantic building contracts the answer never looks at. The
 # names argparse needs while it is still deciding what was asked for are in :mod:`ddd.names`,
 # which imports nothing, and ddd.diagnostics comes with the package itself.
-
-EXIT_OK = 0
-EXIT_FINDINGS = 1
-EXIT_USAGE = 2
-EXIT_INTERRUPTED = 130
-"""What a shell reports for a command killed by SIGINT, and what Ctrl-C ends a run with.
-
-Distinct from the findings and usage codes on purpose: a script that stops a long run by hand
-must not read the result as a project with errors.
-"""
 
 CONST_INPUTS_REMOVED = (
     "--const-inputs was removed in 0.12.0: the header it wrote declared an input const while "

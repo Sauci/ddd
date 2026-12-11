@@ -78,10 +78,10 @@ from pathlib import Path
 from typing import Any, Final, cast
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from ddd.cli import EXIT_OK, EXIT_USAGE
 from ddd.file_names import device_named
 from ddd.gui.api import Api
 from ddd.gui.session import Session
+from ddd.names import EXIT_OK, EXIT_USAGE
 
 TOKEN_BYTES: Final = 32
 """Random bytes in the long-lived token, and in each single-use launch code: the same

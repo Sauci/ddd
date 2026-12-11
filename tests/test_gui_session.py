@@ -727,6 +727,51 @@ class TestOpening:
             ("p.ddd.json", "json-syntax"),
         ]
 
+    def test_a_file_saved_under_the_pattern_after_the_run_waits_for_the_next_analysis(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Which files an entry names is read from the disk when the session reads the entry's
+        error, after the run. A file saved under the pattern in between has no record of the run
+        to tell whether it held text, so the error leaves it unmarked and the revision has no row
+        for it; the next poll analyses again, and its row is there, of no utf-8 as the other is,
+        not loaded and unparsed."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "lib/*.ddd.json"),
+                "lib/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+            },
+        )
+        no_utf_8 = b"\xff\xfe{"
+        (tmp_path / "lib" / "bad.ddd.json").write_bytes(no_utf_8)
+        late = tmp_path / "lib" / "late.ddd.json"
+        real = module.run_project
+
+        def run(project_file: Path, *, includes: Sequence[str] | None = None) -> Run:
+            answer = real(project_file, includes=includes)
+            late.write_bytes(no_utf_8)
+            return answer
+
+        monkeypatch.setattr(module, "run_project", run)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        monkeypatch.undo()
+        rows = {
+            "p.ddd.json": (False, False),
+            "a.ddd.json": (True, False),
+            "bad.ddd.json": (False, True),
+        }
+        opened = session.revision
+        assert opened is not None
+        assert {f.path.name: (f.loaded, f.unparsed) for f in opened.files} == rows
+        assert session.poll() is True
+        polled = session.revision
+        assert polled is not None
+        assert {f.path.name: (f.loaded, f.unparsed) for f in polled.files} == {
+            **rows,
+            "late.ddd.json": (False, True),
+        }
+
     def test_a_load_error_that_names_no_place_is_the_file_it_is_filed_on(
         self, tmp_path: Path
     ) -> None:

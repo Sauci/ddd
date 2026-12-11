@@ -60,7 +60,8 @@ Registering a component
 ~~~~~~~~~~~~~~~~~~~~~~~
 
 ``ddd_add_component(<target> JSON <file>...)`` attaches one or more description files to the
-target of a component. The files must be named ``*.ddd.json`` and, unless they live in the
+target of a component. The files must be named ``*.ddd.json``, in any case, as the tool reads
+a description's name, and, unless they live in the
 build tree and are generated later, must exist at configure time; a violation of either is a
 fatal error, because the alternative is an image whose data dictionary is quietly incomplete.
 
@@ -1070,7 +1071,8 @@ repository rather than writing an invocation of its own:
        hooks:
          - id: ddd-id
 
-pre-commit passes the staged ``*.ddd.json`` files, and the hook stamps an id into every
+pre-commit passes the staged ``*.ddd.json`` files, whatever the case of their names, and the
+hook stamps an id into every
 producing declaration that has none. A project, types or units file among them is a no-op: only
 a component file declares data objects.
 

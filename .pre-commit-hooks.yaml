@@ -18,4 +18,4 @@
   description: give every producing declaration an id, so that a later rename can be seen as one
   entry: ddd id --assign
   language: python
-  files: \.ddd\.json$
+  files: (?i)\.ddd\.json$

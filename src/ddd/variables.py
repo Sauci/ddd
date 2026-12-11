@@ -23,6 +23,7 @@ from typing import Any, Final
 from ddd.diagnostics import Diagnostic
 from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
 from ddd.editing import UNREADABLE, EditError, Operation, TextEdit, edit_spans
+from ddd.loading import description_stem
 from ddd.lsp.edits import PROPAGATED_KEYS, Settlement, Unsettled, loading_problem
 from ddd.lsp.navigation import Index, Site
 from ddd.models.objects import FIXED_BY_A_TYPE, TypeConversions
@@ -484,7 +485,7 @@ def _within(pointer: str, entry: str) -> bool:
 def component_of(document: Document, path: Path) -> str:
     """The component's name, or ``path``'s own name when the file never states one."""
     named = document.value_at("component.name")
-    return named if isinstance(named, str) else path.name.removesuffix(".ddd.json")
+    return named if isinstance(named, str) else description_stem(path.name)
 
 
 def role_of(scope: Any) -> str:

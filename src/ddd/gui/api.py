@@ -160,7 +160,7 @@ from ddd.gui.session import (
 )
 from ddd.gui.session import KINDS as DESCRIPTION_KINDS
 from ddd.ir import DataDictionary
-from ddd.loading import fingerprint
+from ddd.loading import description_stem, fingerprint
 from ddd.lsp.edits import settle, type_conversions
 from ddd.lsp.navigation import Index, told_apart
 from ddd.lsp.units import (
@@ -2173,7 +2173,7 @@ def _route(route: FindingRoute | None) -> dict[str, Any] | None:
 def _module(file: SourceFile) -> Module:
     """A file of the revision, as the graph wants it: named by its component, or by the file's
     own stem when it did not load or names none."""
-    stem = file.path.name.removesuffix(".ddd.json")
+    stem = description_stem(file.path.name)
     return Module(
         PurePosixPath(file.path.as_posix()),
         file.name if file.loaded and file.name else stem,

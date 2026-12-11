@@ -276,6 +276,29 @@ class TestFindingProjects:
             write_tree(tmp_path / directory, {"p.ddd.json": project(directory)})
         assert [p.name for p in find_projects(tmp_path).projects] == ["src"]
 
+    def test_a_project_named_in_capitals_is_found_as_the_tool_reads_it(
+        self, tmp_path: Path
+    ) -> None:
+        """The walk reads a description's name without regard to case, as ``ddd check`` does:
+        ``P.DDD.JSON`` and ``l.Ddd.Json`` are listed, and an open of either is one the walk
+        finds."""
+        write_tree(tmp_path, {"src/P.DDD.JSON": project("P"), "lib/l.Ddd.Json": project("L")})
+        found = find_projects(tmp_path)
+        assert sorted((p.path.name, p.name) for p in found.projects) == [
+            ("P.DDD.JSON", "P"),
+            ("l.Ddd.Json", "L"),
+        ]
+        assert walk_finds(tmp_path, (tmp_path / "src" / "P.DDD.JSON").resolve())
+
+    def test_a_record_naming_its_project_in_capitals_offers_it(self, tmp_path: Path) -> None:
+        """A build record's project is read as a description by its name in any case: one the
+        build wrote into its own tree, where the walk does not go, is offered by its record."""
+        generated = tmp_path / "build" / "ddd" / "fw" / "FW.DDD.JSON"
+        write_tree(generated.parent, {generated.name: project("Fw")})
+        build_record(tmp_path, generated, image="fw")
+        (found,) = find_projects(tmp_path).projects
+        assert (found.path.name, found.name, found.images) == ("FW.DDD.JSON", "Fw", ("fw",))
+
     def test_the_walk_goes_four_directories_deep_and_no_further(self, tmp_path: Path) -> None:
         write_tree(tmp_path / "1/2/3/4", {"p.ddd.json": project("four")})
         write_tree(tmp_path / "1/2/3/4/5", {"p.ddd.json": project("five")})

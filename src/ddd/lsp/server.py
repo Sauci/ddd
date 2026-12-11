@@ -61,7 +61,7 @@ from ddd import __version__
 from ddd.build_info import BUILD_INFO_FILENAME, BuildInfo
 from ddd.editing import EditError
 from ddd.ir import DataDictionary
-from ddd.loading import DDD_SUFFIX
+from ddd.loading import DDD_SUFFIX, named_as_a_description
 from ddd.lsp.diagnostics import collect
 from ddd.lsp.discovery import build_files, load_builds
 from ddd.lsp.edits import QUICK_FIX, UNKNOWN_UNIT, Asked, Elsewhere, actions_across
@@ -140,8 +140,16 @@ _REGISTER: Final = "client/registerCapability"
 _WATCHER: Final = "ddd-watch"
 """The id of the server's one registration, the watcher, and of the request that asks for it."""
 
-_WATCHED: Final = (f"**/*{DDD_SUFFIX}", f"**/{BUILD_INFO_FILENAME}")
-"""What the watcher watches: every description of the workspace, and every build record."""
+
+def _in_any_case(text: str) -> str:
+    """A glob of ``text`` in any case: each letter a class of its two cases, which the protocol's
+    glob pattern spells as a range of characters, and the rest as it is."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.lower() != c.upper() else c for c in text)
+
+
+_WATCHED: Final = (f"**/*{_in_any_case(DDD_SUFFIX)}", f"**/{BUILD_INFO_FILENAME}")
+"""What the watcher watches: every description of the workspace, named ``*.ddd.json`` in any case
+as the loader reads a description's name, and every build record."""
 
 _DID_CHANGE_FOLDERS: Final = "workspace/didChangeWorkspaceFolders"
 """The client added workspace folders, or removed some, while the session runs."""
@@ -861,7 +869,7 @@ class Server:
             )
             for change in changes
         ]
-        descriptions = [path for path in touched if path.name.lower().endswith(DDD_SUFFIX)]
+        descriptions = [path for path in touched if named_as_a_description(path.name)]
         documents = sorted(self._open)
         if documents:
             documents.extend(

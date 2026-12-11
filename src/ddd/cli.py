@@ -2860,9 +2860,9 @@ def _refuse_a_description_name(path: Path) -> None:
     compared with. No schema (``ddd_<kind>.schema.json``) and no record (``ddd-build.json``) is
     named so, which is what makes the name enough to refuse.
     """
-    from ddd.loading import DDD_SUFFIX
+    from ddd.loading import named_as_a_description
 
-    if path.name.lower().endswith(DDD_SUFFIX):
+    if named_as_a_description(path.name):
         msg = (
             f"-o names a description, '{_as_typed(path).as_posix()}', and what this command "
             f"writes is not one; give it another name"

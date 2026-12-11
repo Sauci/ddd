@@ -66,7 +66,7 @@ from typing import Any, Final, Literal
 from ddd.analysis import close_units
 from ddd.editing import EditError, TextEdit, engine_edit, member_addition, removal
 from ddd.identity import stamp, unstamped
-from ddd.loading import parse_json_text
+from ddd.loading import description_stem, parse_json_text
 from ddd.lsp.navigation import Index, Site, renameable_at
 from ddd.lsp.units import (
     VocabularyProject,
@@ -1369,7 +1369,7 @@ def _from_producer(
     decided = settled_at(built, here, name, key, raw, cache)
     if not isinstance(decided, Settled):
         return None
-    owner = producer.path.stem.removesuffix(".ddd")
+    owner = description_stem(producer.path.name)
     return Reconciliation(f"Use the {key} declared in {owner}", key, Settlement((decided,), ()))
 
 
@@ -1439,7 +1439,7 @@ def _remove_here(
     if not isinstance(decided, Settled):
         return None
     where = (
-        f"which {producers[0].path.stem.removesuffix('.ddd')} does not declare"
+        f"which {description_stem(producers[0].path.name)} does not declare"
         if len(producers) == 1
         else f"which no other declaration of '{name}' has"
     )

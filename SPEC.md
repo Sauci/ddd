@@ -193,9 +193,11 @@ All description files used by DDD contain plain JSON, encoded UTF-8; a byte orde
 tolerated on reading, because Windows editors commonly prepend one. A file Windows
 PowerShell 5.1's `>` wrote is UTF-16, with its own mark, and is refused as any file that is
 not UTF-8 text is; `ddd dump -o FILE` writes the file itself, as UTF-8. A description file
-**must** be named `*.ddd.json` (`file-extension`), compared without regard to case, so
-that it is recognisable as a DDD description in a project that contains JSON for other
-purposes. The top level key of a file
+**must** be named `*.ddd.json` (`file-extension`), compared without regard to case wherever
+a description is told by its name - by the loader, the build system integration
+([section 7.1](#71-build-system-integration)), the pre-commit hook, `ddd gui` and the language
+server alike - so that it is recognisable as a DDD description in a project that contains JSON
+for other purposes. The top level key of a file
 decides what the file is: `project` ([section 3.1](#31-project-description)),
 `component` ([section 3.2](#32-software-component-description)),
 `types` ([section 3.7](#37-type-description)), `units` ([section 3.8](#38-unit-vocabulary)),
@@ -3194,7 +3196,8 @@ those of the plugins the call names with `PLUGINS` ([section 3.11](#311-plugins)
 writes into the collected project description; a plugin's files are produced beside the
 built-in ones without being declared as outputs, their names being the plugin's own, which
 the module cannot know before it runs (below). `ddd_add_component` needs CMake 3.30. A
-registered file not named `*.ddd.json` is a configure error, and so is one whose top level key
+registered file not named `*.ddd.json`, compared without regard to case as everywhere
+([section 3](#3-file-formats)), is a configure error, and so is one whose top level key
 is `project`, where the file exists when the build is configured - one the build writes later
 passes, saying nothing of its kind. A project file is named with `PROJECT` of `ddd_generate`,
 which follows what it includes, where nothing follows the includes of a registered file. So,
@@ -3599,7 +3602,8 @@ that a plugin defect stopped has already reported on every file it read, and tho
 not read a second time on their own.
 
 The server asks the client to watch every description file and every build record of the workspace,
-`**/*.ddd.json` and `**/ddd-build.json`, once the client has said it is initialized, wherever the
+`**/*.[dD][dD][dD].[jJ][sS][oO][nN]` - every `*.ddd.json` in any case, a range of characters
+for each letter - and `**/ddd-build.json`, once the client has said it is initialized, wherever the
 client announced that it takes such a registration while the session runs; a client that did not is
 asked for nothing, and a file changed behind the editor's back is read again at the next open or
 save. A description the client reports changed is checked again where its findings are on screen

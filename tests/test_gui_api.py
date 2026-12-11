@@ -3329,6 +3329,23 @@ class TestGraph:
         assert (modules[broken]["loaded"], modules[broken]["name"]) == (False, "b")
         assert body["flows"] == []
 
+    def test_a_component_named_in_capitals_is_named_by_its_file_without_the_suffix(
+        self, tmp_path: Path
+    ) -> None:
+        """A module that did not load is named by its file's stem, the suffix taken off in
+        whatever case it is spelt, as the tool reads a description's name."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "Broken.DDD.JSON"),
+                "Broken.DDD.JSON": '{"component": {}}',
+            },
+        )
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        (module,) = get(Api(session), "/api/graph").body["modules"]
+        assert (module["loaded"], module["name"]) == (False, "Broken")
+
 
 class TestEdit:
     def test_an_edit_is_written_and_its_number_answered(self, api: Api, root: Path) -> None:

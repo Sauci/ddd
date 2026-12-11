@@ -25,7 +25,7 @@ import textwrap
 import tomllib
 import zipfile
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, Literal, NamedTuple
 
 import dev_version
@@ -37,7 +37,7 @@ import verify_symbols
 from packaging.version import Version
 from pydantic import BaseModel, ValidationError
 
-from conftest import DEMO
+from conftest import DEMO, DESCRIPTION_NAMES
 from ddd import __version__
 from ddd import analysis as analysis_module
 from ddd import compare as compare_module
@@ -92,7 +92,7 @@ from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.ir import DataDictionary, ResolvedMember
-from ddd.loading import FILE_KINDS
+from ddd.loading import FILE_KINDS, named_as_a_description
 from ddd.lsp import navigation as navigation_module
 from ddd.models import (
     MAX_ELEMENTS,
@@ -8791,6 +8791,14 @@ class TestPreCommitHook:
         assert not re.search(pattern, "src/main.c")
         assert not re.search(pattern, "package.json")
 
+    @pytest.mark.parametrize("path", DESCRIPTION_NAMES)
+    def test_it_is_offered_each_file_the_tool_reads_as_a_description(self, path: str) -> None:
+        """Whatever the case of its name, and nothing the tool does not read as one: the hook's
+        ``files`` held to :func:`ddd.loading.named_as_a_description` over the table the CMake
+        module's test reads too, so that a staged ``Controller.DDD.JSON`` is stamped."""
+        offered = re.search(self.hook()["files"], path) is not None
+        assert offered is named_as_a_description(PurePosixPath(path).name)
+
     def test_it_installs_this_package(self) -> None:
         """``language: python`` is what makes pre-commit build the hook from this repository.
 
@@ -12232,7 +12240,7 @@ class TestTheExtensionStartsTheServerForADescription:
         description is the extension's to decide once it runs (``config.ts``)."""
         manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
         assert manifest["activationEvents"] == [
-            "workspaceContains:**/*.ddd.json",
+            "workspaceContains:**/*.[dD][dD][dD].[jJ][sS][oO][nN]",
             "onLanguage:json",
         ]
 
@@ -12249,11 +12257,12 @@ class TestTheServerWatchesWhatItReads:
             SPEC,
             (
                 "The server asks the client to watch every description file and every build record "
-                "of the workspace, `**/*.ddd.json` and `**/ddd-build.json`, once the client has "
-                "said it is initialized, wherever the client announced that it takes such a "
-                "registration while the session runs; a client that did not is asked for nothing, "
-                "and a file changed behind the editor's back is read again at the next open or "
-                "save.",
+                "of the workspace, `**/*.[dD][dD][dD].[jJ][sS][oO][nN]` - every `*.ddd.json` in "
+                "any case, a range of characters for each letter - and `**/ddd-build.json`, once "
+                "the client has said it is initialized, wherever the client announced that it "
+                "takes such a registration while the session runs; a client that did not is asked "
+                "for nothing, and a file changed behind the editor's back is read again at the "
+                "next open or save.",
                 "A description the client reports changed is checked again where its findings are "
                 "on screen or a check ran from it, whatever is open, and while no document is "
                 "open whether they are or not:",

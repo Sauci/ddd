@@ -1010,6 +1010,25 @@ class TestDiagnostics:
         reports = service.collect([], [document], tmp_path)
         assert document in reports
 
+    def test_a_project_above_named_in_capitals_is_found_and_checks_the_document(
+        self, tmp_path: Path
+    ) -> None:
+        """The search above a document reads a description's name as the loader does, whatever
+        its case: ``P.DDD.JSON`` holding the component is found, and the component is checked
+        under it, its input read from nobody."""
+        write_tree(
+            tmp_path,
+            {
+                "P.DDD.JSON": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "X")),
+            },
+        )
+        document = tmp_path / "a.ddd.json"
+        found = navigation.resolve_projects(document, tmp_path)
+        assert [loaded.path.name for loaded in found.projects] == ["P.DDD.JSON"]
+        reports = service.collect([], [document], tmp_path)
+        assert "missing-producer" in {entry["code"] for entry in reports[document]}
+
     def test_a_project_that_could_not_be_read_is_named_even_with_no_build_record(
         self, tmp_path: Path
     ) -> None:
@@ -4237,6 +4256,30 @@ class TestPropagating:
             },
         )
         assert reconciled(offered) == ["Apply this unit to 2 other declarations of 'Speed'"]
+
+    @pytest.mark.parametrize(
+        ("producer", "unit", "title"),
+        [
+            ("A.DDD.JSON", "1/min", "Use the unit declared in A"),
+            ("A.Ddd.Json", None, "Remove this unit, which A does not declare"),
+        ],
+    )
+    def test_a_producer_named_in_capitals_is_named_by_its_file_without_the_suffix(
+        self, tmp_path: Path, producer: str, unit: str | None, title: str
+    ) -> None:
+        """An offer names the producer by its file's stem, the suffix taken off in whatever case
+        it is spelt, as the tool reads a description's name."""
+        stated = {} if unit is None else {"unit": unit}
+        offered, _ = self.offer(
+            tmp_path,
+            "b.ddd.json",
+            "component.interface[0].definition.unit",
+            **{
+                producer: component("A", declare("output", "Speed", **stated)),
+                "b.ddd.json": component("B", declare("input", "Speed", unit="rpm")),
+            },
+        )
+        assert title in reconciled(offered)
 
     def test_a_key_nobody_else_states_can_be_removed(self, tmp_path: Path) -> None:
         """Two declarations disagree just as much when one of them says nothing.
@@ -14245,7 +14288,7 @@ REGISTRATION: Final = {
                 "method": "workspace/didChangeWatchedFiles",
                 "registerOptions": {
                     "watchers": [
-                        {"globPattern": "**/*.ddd.json"},
+                        {"globPattern": "**/*.[dD][dD][dD].[jJ][sS][oO][nN]"},
                         {"globPattern": "**/ddd-build.json"},
                     ]
                 },
@@ -14254,7 +14297,7 @@ REGISTRATION: Final = {
     },
 }
 """What the server asks of a client that takes registrations while the session runs: to watch
-every description and every build record of the workspace."""
+every description of the workspace, named ``*.ddd.json`` in any case, and every build record."""
 
 
 def opening(*folders: Path, **workspace: Any) -> dict[str, Any]:

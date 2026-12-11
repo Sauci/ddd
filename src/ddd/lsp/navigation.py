@@ -34,7 +34,7 @@ from typing import Any, Final, Literal
 
 from ddd.build_info import BuildInfo
 from ddd.diagnostics import DiagnosticBag, Location, Severity
-from ddd.loading import Workspace, included_files, load_workspace
+from ddd.loading import DDD_SUFFIX, Workspace, included_files, load_workspace
 from ddd.models import (
     C_IDENTIFIER_PATTERN,
     IDENTIFIER_MAX_LENGTH,
@@ -685,7 +685,7 @@ def resolve_projects(
     outermost: list[Loaded] = []
     for directory in _walked(document, root):
         found = []
-        for candidate in sorted(directory.glob("*.ddd.json")):
+        for candidate in _descriptions_in(directory):
             if candidate == resolved:
                 continue
             loaded = _read_once(candidate, failed, descriptions)
@@ -698,6 +698,12 @@ def resolve_projects(
             # would say everything twice, so the nearer one is dropped.
             outermost = found
     return Containing(tuple(outermost), failed)
+
+
+def _descriptions_in(directory: Path) -> list[Path]:
+    """The candidates of one directory of the search above a document: its ``*.ddd.json``, in any
+    case, as the loader reads a description's name, in sorted order."""
+    return sorted(directory.glob(f"*{DDD_SUFFIX}", case_sensitive=False))
 
 
 def _walked(document: Path, root: Path | None) -> list[Path]:
@@ -736,7 +742,7 @@ def _held_above(
     failed: dict[Path, str] = {}
     holding: dict[tuple[Path, Path], list[Loaded]] = {}
     for directory, asked in asking.items():
-        for candidate in sorted(directory.glob("*.ddd.json")):
+        for candidate in _descriptions_in(directory):
             if asked == {candidate}:
                 # The one file whose walk reaches here is this candidate, which is not asked
                 # whether it holds itself.

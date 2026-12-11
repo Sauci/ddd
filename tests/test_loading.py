@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 
 from conftest import (
     BLOCK_TOO_DEEP,
+    DESCRIPTION_NAMES,
     EXAMPLES,
     LONE,
     LONE_SAID,
@@ -49,11 +50,13 @@ from ddd.loading import (
     _Loader,
     _pattern_anchor,
     _read_float,
+    description_stem,
     expand_include,
     file_kind,
     fingerprint,
     included_files,
     load_workspace,
+    named_as_a_description,
     parse_json_text,
     report_validation_error,
     top_level_kind,
@@ -1099,6 +1102,31 @@ def test_top_level_array(tree: Path) -> None:
 DUMPED: Final = {"format": 1, "name": "P", "objects": [], "types": [], "constants": []}
 """The top level of what ``ddd dump`` writes, as far as a reader of kinds looks: a ``format``, the
 ``objects`` list, and keys a vocabulary states too."""
+
+
+class TestADescriptionsName:
+    """:func:`~ddd.loading.named_as_a_description`, the one test of a description's name that the
+    loader, ``ddd gui``, the language server and the command line ask, and the CMake module's and
+    the pre-commit hook's are held to (``test_cmake.py``, ``test_documentation.py``)."""
+
+    @pytest.mark.parametrize(("path", "named"), DESCRIPTION_NAMES.items())
+    def test_a_description_is_told_by_its_name_in_any_case(self, path: str, named: bool) -> None:
+        assert named_as_a_description(PurePosixPath(path).name) is named
+
+    @pytest.mark.parametrize(
+        ("name", "stem"),
+        [
+            ("controller.ddd.json", "controller"),
+            ("Controller.DDD.JSON", "Controller"),
+            ("logger.Ddd.Json", "logger"),
+            ("v1.3.ddd.json", "v1.3"),
+            ("package.json", "package.json"),
+        ],
+    )
+    def test_its_stem_is_its_name_without_the_suffix_in_any_case(
+        self, name: str, stem: str
+    ) -> None:
+        assert description_stem(name) == stem
 
 
 class TestWhatKindAFileIs:

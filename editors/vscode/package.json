@@ -31,7 +31,7 @@
     "autosar"
   ],
   "activationEvents": [
-    "workspaceContains:**/*.ddd.json",
+    "workspaceContains:**/*.[dD][dD][dD].[jJ][sS][oO][nN]",
     "onLanguage:json"
   ],
   "capabilities": {

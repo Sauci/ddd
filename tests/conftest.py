@@ -48,6 +48,27 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 DEMO = EXAMPLES / "demo" / "demo.ddd.json"
 INCONSISTENT = EXAMPLES / "inconsistent" / "project.ddd.json"
 
+DESCRIPTION_NAMES: Final[Mapping[str, bool]] = {
+    "components/controller.ddd.json": True,
+    "components/Controller.DDD.JSON": True,
+    "components/logger.Ddd.Json": True,
+    "a.dDd.JsOn": True,
+    "v1.3.ddd.json": True,
+    "components/controller.json": False,
+    "package.json": False,
+    "ddd.json": False,
+    "a.ddd.json.bak": False,
+    "a.DDD.JSON~": False,
+    "a.ddd.jsonc": False,
+    "a_ddd.json": False,
+    "a.ddd-json": False,
+    "src/main.c": False,
+}
+"""Paths named as a description, in every case, and paths named as nothing of the sort, each with
+whether it is one: the table the tool's test of a description's name
+(:func:`ddd.loading.named_as_a_description`), the CMake module's and the pre-commit hook's are held
+to."""
+
 
 def placement(image: Path, name: str) -> tuple[str, bool]:
     """The section the symbol table puts the variable ``name`` of an ELF image in, and whether

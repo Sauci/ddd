@@ -85,6 +85,7 @@ from ddd.loading import (
     FileRead,
     fingerprint,
     included_files,
+    named_as_a_description,
     parse_json_text,
     top_level_kind,
 )
@@ -101,10 +102,6 @@ loader's own, which :func:`kind_of` tells a file's kind by."""
 
 SEARCH_DEPTH: Final = 4
 """How many directories below the start the search for project descriptions goes."""
-
-DESCRIPTION_SUFFIX: Final = ".ddd.json"
-"""How the name of a project description ends: the walk's finds, and the only files a build record
-may name as its project for the start page to read."""
 
 UNKNOWN: Final = (-1, -1)
 """The stamp of a path whose modification time and size were not taken before an analysis read
@@ -412,9 +409,11 @@ def _readable_project(project: str, *served: Path) -> bool:
     request is served (:attr:`Revision.served`), the open project's own directory among them, and
     so does the record beside the open project's description that says how it is generated
     (:func:`_generated`): a project whose build records name it by a network path in its own
-    directory is fed by the builds those records describe, as a request may name a path there."""
+    directory is fed by the builds those records describe, as a request may name a path there.
+    Named ``*.ddd.json`` in any case, as the loader reads a description's name
+    (:func:`~ddd.loading.named_as_a_description`)."""
     directories = tuple(directory.as_posix() for directory in served)
-    return project.endswith(DESCRIPTION_SUFFIX) and is_a_path(project, directories)
+    return named_as_a_description(project) and is_a_path(project, directories)
 
 
 def _offering(records: Iterable[BuildInfo], *served: Path) -> list[BuildInfo]:
@@ -495,8 +494,8 @@ def walk_finds(root: Path, path: Path) -> bool:
     descriptions under ``root``, asked of that one path rather than walked for: it lies under
     ``root`` by directories the walk goes into - real ones, neither a symbolic link nor a
     junction, that it can list, ``root`` among them, none of them left out, no deeper than
-    :data:`SEARCH_DEPTH` - it is named ``*.ddd.json``, and it is a project description as it
-    stands now. A project a build record offers is not asked
+    :data:`SEARCH_DEPTH` - it is named ``*.ddd.json``, in any case, and it is a project
+    description as it stands now. A project a build record offers is not asked
     about: the walk finds it by reading the records, and one outside ``root`` only a record
     offers.
 
@@ -507,7 +506,7 @@ def walk_finds(root: Path, path: Path) -> bool:
     if not path.is_relative_to(base):
         return False
     *directories, name = path.relative_to(base).parts or ("",)
-    if not name.endswith(DESCRIPTION_SUFFIX) or len(directories) > SEARCH_DEPTH:
+    if not named_as_a_description(name) or len(directories) > SEARCH_DEPTH:
         return False
     if any(_skipped(directory) for directory in directories):
         return False
@@ -1665,7 +1664,7 @@ def _refuse_created_kind(change: FileChange, after: Any) -> None:
     # writes (:data:`ddd.loading.DDD_SUFFIX`). kind_of reads a name that is not a plugin's by its
     # content alone, so this is what keeps a valid description from being written under any other
     # name.
-    if not change.path.name.lower().endswith(DDD_SUFFIX):
+    if not named_as_a_description(change.path.name):
         raise EditError(
             INVALID,
             f"{change.path.as_posix()} cannot be created: ddd gui names a description it "
@@ -1791,7 +1790,7 @@ def _kind_shown(path: Path, stated: str | None) -> str:
 
 def _descriptions(root: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
     """The project descriptions under ``root`` the walk finds, and the ``*.ddd.json`` files it
-    could not read with why (:func:`_unread`)."""
+    could not read with why (:func:`_unread`), a name ending so in any case among them."""
     found: list[Path] = []
     unread: list[tuple[Path, str]] = []
     for directory, subdirectories, files in root.walk():
@@ -1805,7 +1804,7 @@ def _descriptions(root: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
             if depth < SEARCH_DEPTH and not _skipped(name) and not (directory / name).is_junction()
         ]
         for name in files:
-            if not name.endswith(DESCRIPTION_SUFFIX):
+            if not named_as_a_description(name):
                 continue
             data, why = _unread(directory / name)
             if why is not None:

@@ -57,8 +57,28 @@ DDD_SUFFIX = ".ddd.json"
 
 In a large repository a plain ``*.json`` says nothing about who owns the file; the
 double extension makes a DDD description recognisable at a glance and lets build
-scripts and editors match them with a single pattern.
+scripts and editors match them with a single pattern. It is compared without regard to case
+(:func:`named_as_a_description`).
 """
+
+
+def named_as_a_description(name: str) -> bool:
+    """Whether a file of this name is a description by its name: it ends in :data:`DDD_SUFFIX`,
+    compared without regard to case, as a file system that ignores case reads it.
+
+    The one test the loader's ``file-extension``, ``ddd gui``, the language server and the command
+    line ask of a name, or of a path whose name ends it. The CMake module and the pre-commit hook
+    spell it in their own languages, and their tests hold each to this one over a table of names.
+    """
+    return name.lower().endswith(DDD_SUFFIX)
+
+
+def description_stem(name: str) -> str:
+    """``name`` without :data:`DDD_SUFFIX`, however its case is spelt, or ``name`` as it is where
+    it is not named as a description (:func:`named_as_a_description`): what a component is named
+    by where its file says nothing more."""
+    return name[: -len(DDD_SUFFIX)] if named_as_a_description(name) else name
+
 
 _GLOB_CHARACTERS = frozenset("*?[")
 
@@ -1411,7 +1431,7 @@ class _Loader:
             self._files_read[path] = FileRead.of(data, parsed)
 
     def _check_extension(self, path: Path) -> None:
-        if not path.name.lower().endswith(DDD_SUFFIX):
+        if not named_as_a_description(path.name):
             self._bag.add(
                 "file-extension",
                 f"'{path.name}' is a DDD description file and has to be named '*{DDD_SUFFIX}'",

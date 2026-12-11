@@ -33,6 +33,7 @@ from ddd.lsp.navigation import Index, Site, index
 from ddd.ranges import Document, read
 from ddd.variables import (
     Hunk,
+    component_of,
     declarations_of,
     hunks,
     lines_replaced,
@@ -430,6 +431,16 @@ def replaced(**lines: str) -> str:
     for spelled, text in lines.items():
         changed[int(spelled.removeprefix("_")) - 1] = text
     return text_of(changed)
+
+
+@pytest.mark.parametrize(
+    ("name", "named"), [("pump.ddd.json", "pump"), ("Pump.DDD.JSON", "Pump"), ("p.Ddd.Json", "p")]
+)
+def test_a_component_that_states_no_name_is_named_by_its_file_without_the_suffix(
+    name: str, named: str
+) -> None:
+    """In whatever case the suffix is spelt, as the tool reads a description's name."""
+    assert component_of(Document('{"component": {}}'), Path(name)) == named
 
 
 class TestHunks:

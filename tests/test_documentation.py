@@ -8752,10 +8752,9 @@ class TestTheReleaseInstallsWhatItUploads:
 
 class TestThePagesSayADescriptionIsNamedInAnyCase:
     """2:M4, 5:M14. Every reader tells a description by its name without regard to case, by the
-    loader's one rule (:func:`ddd.loading.named_as_a_description`), and each page saying a
-    description is named ``*.ddd.json`` says so: SPEC 3 for every reader, SPEC 7.1 for a file
-    ``ddd_add_component`` registers, and the build integration page for the module and the
-    pre-commit hook."""
+    loader's one rule (:func:`ddd.loading.named_as_a_description`), and three pages say so, each
+    held here: SPEC 3 for every reader, SPEC 7.1 for a file ``ddd_add_component`` registers, and
+    the build integration page for the module and the pre-commit hook."""
 
     def test_spec_3_says_every_reader_compares_the_suffix_without_regard_to_case(self) -> None:
         assert (

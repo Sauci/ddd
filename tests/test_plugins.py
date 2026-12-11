@@ -55,8 +55,7 @@ from ddd.diagnostics import (
 )
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.loading import load_dictionary, load_workspace
-from ddd.lsp import analyse_standalone
-from ddd.lsp.diagnostics import run_build, run_project
+from ddd.lsp.diagnostics import analyse_standalone, run_build, run_project
 from ddd.models import ComponentFile, ProjectFile
 from ddd.plugins import (
     CheckContext,

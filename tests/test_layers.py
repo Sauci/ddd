@@ -24,6 +24,7 @@ import functools
 import os
 import subprocess
 import sys
+import types
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -774,3 +775,59 @@ class TestTheSuiteHelpersLeaveTheFrontEndsAlone:
 
         with pytest.raises(AttributeError, match="no attribute 'Nothing'"):
             conftest.Nothing  # noqa: B018
+
+
+SERVER_MODULES: Final = ("ddd.lsp.server", "ddd.lsp.protocol", "ddd.lsp.hover")
+"""The modules of the language server that speak the protocol: what a plan, a read model or the
+scanner has no use for, and so must not bring up by being imported."""
+
+
+class TestTheEditLayerLoadsNoServer:
+    @pytest.mark.parametrize(
+        "module",
+        [
+            *sorted(name for name, layer in MODULES.items() if layer == "edit"),
+            "ddd.lsp",
+            "ddd.lsp.ranges",
+        ],
+    )
+    def test_importing_it_leaves_the_protocol_modules_unloaded(self, module: str) -> None:
+        """Imported in an interpreter of its own, so that what is counted is what the import
+        pulls in and not what this suite happens to have loaded already."""
+        finished = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                f"import sys, {module}; print(' '.join(sorted(sys.modules)))",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "PYTHONPATH": str(SOURCE)},
+        )
+        loaded = finished.stdout.split()
+        assert module in loaded
+        assert [name for name in loaded if name in SERVER_MODULES] == []
+
+    def test_the_package_is_empty_of_names(self) -> None:
+        """A submodule that has been imported is an attribute of its package, so only what is not a
+        module counts as a name the package gives."""
+        import ddd.lsp
+
+        names = [
+            name
+            for name, value in vars(ddd.lsp).items()
+            if not name.startswith("__") and not isinstance(value, types.ModuleType)
+        ]
+        assert names == []
+
+    @pytest.mark.parametrize("module", ["ddd.editing", "ddd.identity"])
+    def test_the_engine_and_the_command_import_the_scanner_at_the_top(self, module: str) -> None:
+        source = source_files()[module].read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        top = [
+            node.module
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom) and node.module == "ddd.lsp.ranges"
+        ]
+        assert top == ["ddd.lsp.ranges"]

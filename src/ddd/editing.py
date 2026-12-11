@@ -20,9 +20,8 @@ Three rules keep that safe:
 * **Every edit is verified.** The operations are applied to the parsed document as well, and
   the edited text has to read back as exactly that document, or nothing is written.
 
-:mod:`ddd.lsp.ranges` is imported inside the functions that scan a text rather than at the top:
-importing it runs ``ddd.lsp``, which brings up the whole language server, and
-:mod:`ddd.identity` - which the language server imports - takes its layout helpers from here.
+The positions of a text's values come from :mod:`ddd.lsp.ranges`, the scanner this engine
+shares with the language server.
 """
 
 from __future__ import annotations
@@ -42,14 +41,12 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Final, NamedTuple
+from typing import Any, BinaryIO, Final, NamedTuple
 
 from ddd.file_names import STAGING_TOKEN_BYTES, staged_name, uncreatable
 from ddd.loading import NESTED_TOO_DEEPLY, fingerprint, parse_json_text
+from ddd.lsp.ranges import Document
 from ddd.pointers import parent_pointer, segments
-
-if TYPE_CHECKING:
-    from ddd.lsp.ranges import Document
 
 INVALID: Final = "invalid"
 """A pointer names nothing, an operation does not fit what it names, or a value is not json."""
@@ -764,8 +761,6 @@ def _read(text: str, code: str, refusal: str) -> Document:
     though it could be read, and an edit spelling a key twice read back as the document it was
     meant to be - the last spelling winning - and was written.
     """
-    from ddd.lsp.ranges import Document
-
     _ruled(text, code, refusal)
     return _scanned(Document(text), code, refusal)
 
@@ -830,8 +825,6 @@ def _set_edit(document: Document, pointer: str, raw: str) -> TextEdit:
 def _moved(
     document: Document, operation: Operation, expected: Any
 ) -> tuple[str, Any, tuple[TextEdit, ...]]:
-    from ddd.lsp.ranges import Document
-
     found = _indexed(operation.pointer)
     to = operation.to
     elements = None if found is None else document.value_at(found[0])

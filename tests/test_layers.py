@@ -60,8 +60,8 @@ LAYERS: Final[Mapping[str, frozenset[str]]] = {
     # else.
     "scanner": _layer("leaf"),
     "models": _layer("leaf", "models"),
-    # diagnostics, ir, plugins and loading each import the ones before them in this order, but
-    # the loader: it reads the description files, and the dictionary is the other format.
+    # diagnostics, ir, plugins and loading each import the ones before them in this order;
+    # the loader does not import the ir.
     "diagnostics": _layer("leaf", "models"),
     "ir": _layer("leaf", "models", "diagnostics"),
     "plugins": _layer("leaf", "models", "diagnostics", "ir"),

@@ -97,8 +97,8 @@ findings into what an editor underlines. It is a second front end over the same 
 analysis, and knows about no output format. :doc:`editor_integration` describes what it offers a
 client. What it shares with the rest is below it: ``ranges.py`` locates a json pointer in the
 bytes of a document, and is read by the edit engine, ``identity.py`` and the plans as well, which
-reuse it rather than growing a second scanner; ``paths.py`` is how a path is resolved, ``names.py``
-holds the exit codes, and ``deliveries.py`` reads a dumped dictionary.
+reuse it rather than growing a second scanner; ``paths.py`` is how a path is resolved, and
+``deliveries.py`` reads a dumped dictionary, which the server's diagnostics take from it.
 
 The two contract pages describe the data that travels between the layers: the input file
 formats under :doc:`data contracts <data_contracts>`, and the resolved form under

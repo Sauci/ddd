@@ -93,6 +93,18 @@ _TYPENAME_KEY: Final = re.compile(
 """The two homes of a ``typename``: a declaration, and a structure member."""
 
 _TYPE_NAME: Final = re.compile(r"^(?:component\.)?types\[\d+\]\.name$")
+
+_C_NAMESPACE: Final = "which shares c's namespace with the variables"
+"""What an identifier the generated headers declare is refused for: c keeps it in the namespace of
+the variables."""
+
+_OWN_NAMESPACE: Final = (
+    "DDD keeps a project's types in one namespace with its variables and its constants, a rule "
+    "of its own"
+)
+"""What a scalar type's name is refused for: no generated file holds it, so c's namespace is not
+the reason."""
+
 _CONSTANT_NAME: Final = re.compile(r"^(?:component\.)?constants\[\d+\]\.name$")
 
 _SECTION_NAME: Final = re.compile(r"^sections\[\d+\]\.section$")
@@ -220,11 +232,23 @@ class Index:
     """
 
     occupied: dict[str, str] = field(default_factory=dict)
-    """C identifier -> what already spends it, for identifiers that are not variables.
+    """Identifier -> why a variable, a constant or a type may not take it, for the identifiers
+    that are not variables.
 
-    Enumerators and enum names, both of which the types header emits and c keeps in the same
-    file scope namespace as the variables. The value is the phrase that goes in the refusal,
-    because "already taken" without saying by what leaves the author guessing.
+    The names of the declared types (a structure's and an external type's, which the generated
+    headers make typedef names; a scalar type's, which no generated file holds and which DDD
+    keeps from the others by a rule of its own), the declared constants, and the enum names and
+    enumerators of every enum, wherever it is written. The value is the rest of the refusal's
+    sentence after the identifier, because "already taken" without saying by what, and why that
+    is no use, leaves the author guessing.
+    """
+
+    members: dict[str, str] = field(default_factory=dict)
+    """Structure member name -> the phrase naming the first structure that has one.
+
+    Apart from ``occupied``, since a member shares no namespace with the variables: only a
+    constant, which the generated header defines as a preprocessor macro, replaces the member's
+    name where the structure declares it. A variable, a type or an enum may be called by one.
     """
 
     mentions: dict[str, list[Site]] = field(default_factory=dict)
@@ -327,10 +351,14 @@ def index(workspace: Workspace) -> Index:
             )
     for entry in workspace.types:
         built.types[entry.name] = Site(entry.path, entry.location().pointer)
-        built.occupied[entry.name] = f"the name of the type '{entry.name}'"
         if entry.external is not None:
             built.externals[entry.name] = entry.external.header
         declared = entry.declared
+        built.occupied[entry.name] = (
+            f"the name of the type '{entry.name}'; {_OWN_NAMESPACE}"
+            if isinstance(declared, ScalarType)
+            else f"the name of the type '{entry.name}', {_C_NAMESPACE}"
+        )
         if isinstance(declared, ScalarType):
             _occupy(built, declared.conversion)
             _unit_stated(built, declared.unit, entry.location("unit"), "type", entry.name)
@@ -338,6 +366,7 @@ def index(workspace: Workspace) -> Index:
         if structure is None:
             continue
         for position, member in enumerate(structure.members):
+            built.members.setdefault(member.name, f"a member of structure '{entry.name}'")
             _occupy(built, member.conversion)
             _unit_stated(
                 built,
@@ -360,7 +389,9 @@ def index(workspace: Workspace) -> Index:
                     )
     for constant in workspace.constants:
         built.constants[constant.name] = Site(constant.path, constant.location().pointer)
-        built.occupied[constant.name] = f"the name of the declared constant '{constant.name}'"
+        built.occupied[constant.name] = (
+            f"the name of the declared constant '{constant.name}', {_C_NAMESPACE}"
+        )
     # Once every constant is known, since a word of a condition is a constant's only where one is
     # declared; each word once a condition, which spelling it twice is still one use of.
     for site, condition in conditions:
@@ -407,9 +438,11 @@ def _occupy(built: Index, conversion: Conversion | None) -> None:
     """
     if not isinstance(conversion, EnumConversion):
         return
-    built.occupied[conversion.name] = f"the name of enum '{conversion.name}'"
+    built.occupied[conversion.name] = f"the name of enum '{conversion.name}', {_C_NAMESPACE}"
     for enumerator in conversion.enumerators:
-        built.occupied[enumerator.name] = f"an enumerator of enum '{conversion.name}'"
+        built.occupied[enumerator.name] = (
+            f"an enumerator of enum '{conversion.name}', {_C_NAMESPACE}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1250,7 +1283,15 @@ def rename_problem(built: Index, name: str, kind: str = "variable") -> str | Non
         # through would report the collision as a finding on the next check, which is the
         # right finding in the wrong place: by then it is spread over every file the rename
         # touched, and the author has to undo a rewrite rather than pick another name.
-        return f"'{name}' is {occupant}, which shares c's namespace with the variables"
+        return f"'{name}' is {occupant}"
+    holder = built.members.get(name) if kind == "constant" else None
+    if holder is not None:
+        # The check refuses a constant named like a member, and the next one would say so over
+        # every file the rename had rewritten.
+        return (
+            f"'{name}' is {holder}; a constant is a preprocessor definition in the same header, "
+            "and it replaces the member's name where the structure declares it"
+        )
     return None
 
 

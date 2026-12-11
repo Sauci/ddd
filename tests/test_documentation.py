@@ -2051,6 +2051,12 @@ class TestWhatARenameReaches:
             EDITOR_INTEGRATION,
             (
                 "or one a project it reaches already uses - for another object",
+                "A constant is refused the name of a structure's member too, which the header's "
+                "definition of the constant would replace where the structure declares it; a "
+                "variable, a type or an enum may take one. A scalar type's name is refused to a "
+                "variable, a constant or a type by DDD's own rule, which keeps a project's types "
+                "in one namespace with its variables and its constants - no generated file holds "
+                "it, so c's namespace is not the reason given.",
                 "and one a project it reaches already declares as a section: the format permits "
                 "two",
                 "or one a project it reaches already declares as a raster, is refused",

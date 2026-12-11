@@ -9,7 +9,18 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from conftest import built_of, checks, component, declare, project, run_analysis, write_tree
+from conftest import (
+    built_of,
+    checks,
+    component,
+    declare,
+    project,
+    run_analysis,
+    struct_type,
+    types,
+    value_member,
+    write_tree,
+)
 from ddd import project_shared
 from ddd.diagnostics import DiagnosticBag, Location, Severity
 from ddd.editing import FileChange, Operation, edit_text, fingerprint
@@ -677,6 +688,14 @@ class TestRenaming:
         assert raised.value.code == "invalid"
         assert because in raised.value.message
 
+    def test_a_constant_is_not_renamed_onto_a_structure_member(self, tmp_path: Path) -> None:
+        files = {**TWO_HOMES, "t.ddd.json": types(struct_type("Pair_t", value_member("rpm")))}
+        built = _index(tmp_path, files)
+        with pytest.raises(PlanRefusalError) as raised:
+            rename_entry(project_shared.CONSTANTS, built, "TREND_SAMPLES", "rpm", {})
+        assert raised.value.code == "invalid"
+        assert raised.value.message.startswith("'rpm' is a member of structure 'Pair_t'")
+
     def test_a_name_no_file_declares_is_not_found(self, tmp_path: Path) -> None:
         built = _index(tmp_path, TWO_HOMES)
         cache: dict[Path, Document] = {}
@@ -831,6 +850,20 @@ class TestAnEntryMovedSinceTheIndex:
 
 
 class TestDeclaringOne:
+    def test_a_constant_may_not_be_named_like_a_structure_member(self, tmp_path: Path) -> None:
+        """The tab asks the editor's judge, so a constant it declares is refused as a rename is:
+        the check would report the name against the structure's member."""
+        files = {**TWO_HOMES, "t.ddd.json": types(struct_type("Pair_t", value_member("rpm")))}
+        built = _index(tmp_path, files)
+        cache: dict[Path, Document] = {}
+        found = vocabulary_project(
+            tmp_path / "p.ddd.json", project_shared.CONSTANTS.containers[0], (), cache, skims=False
+        )
+        with pytest.raises(PlanRefusalError) as raised:
+            add_entry(project_shared.CONSTANTS, built, found, "rpm", {"value": "8"}, cache)
+        assert raised.value.code == "invalid"
+        assert raised.value.message.startswith("'rpm' is a member of structure 'Pair_t'")
+
     def test_it_is_appended_to_the_first_constants_file_the_project_includes(
         self, tmp_path: Path
     ) -> None:

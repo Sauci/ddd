@@ -2644,6 +2644,67 @@ class TestRename:
         assert "enumerator of enum 'SensorMode_t'" in str(rename_problem(built, "MODE_IDLE"))
         assert "name of enum 'SensorMode_t'" in str(rename_problem(built, "SensorMode_t"))
 
+    def members_tree(self, tmp_path: Path) -> Any:
+        """A structure with a member called ``rpm``, a scalar type, and a constant."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "types.ddd.json", "constants.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    struct_type("Pair_t", value_member("rpm")), scalar_type("Level_t")
+                ),
+                "constants.ddd.json": {"constants": [{"name": "OTHER", "value": 2}]},
+                "a.ddd.json": component("A", declare("output", "Speed", "uint16")),
+            },
+        )
+        return self.index_of(tmp_path / "p.ddd.json")
+
+    def test_a_constant_may_not_be_renamed_onto_a_structure_member(self, tmp_path: Path) -> None:
+        """The check refuses a constant named like a member, so the rename refuses it first,
+        before any file is rewritten."""
+        from ddd.lsp.navigation import rename_problem
+
+        problem = rename_problem(self.members_tree(tmp_path), "rpm", "constant")
+        assert problem == (
+            "'rpm' is a member of structure 'Pair_t'; a constant is a preprocessor definition "
+            "in the same header, and it replaces the member's name where the structure "
+            "declares it"
+        )
+
+    @pytest.mark.parametrize("kind", ["variable", "type", "enum"])
+    def test_a_name_other_than_a_constant_may_take_a_member_s_name(
+        self, tmp_path: Path, kind: str
+    ) -> None:
+        """A member has a namespace of its own in c; only a constant's text replaces it."""
+        from ddd.lsp.navigation import rename_problem
+
+        assert rename_problem(self.members_tree(tmp_path), "rpm", kind) is None
+
+    def test_a_member_is_no_part_of_what_a_variable_s_name_is_refused_for(
+        self, tmp_path: Path
+    ) -> None:
+        """``occupied`` holds the identifiers the headers spend, which a member is not."""
+        assert "rpm" not in self.members_tree(tmp_path).occupied
+
+    def test_a_name_kept_by_a_scalar_type_is_refused_on_ddd_s_own_rule(
+        self, tmp_path: Path
+    ) -> None:
+        """No generated file holds a scalar type's name, so the reason given is the rule DDD
+        keeps for itself and not the namespace c keeps."""
+        from ddd.lsp.navigation import rename_problem
+
+        built = self.members_tree(tmp_path)
+        for kind in ("variable", "constant", "type"):
+            assert rename_problem(built, "Level_t", kind) == (
+                "'Level_t' is the name of the type 'Level_t'; DDD keeps a project's types in "
+                "one namespace with its variables and its constants, a rule of its own"
+            )
+        # A structure's name is a typedef in the types header, which is c's reason.
+        assert rename_problem(built, "Pair_t") == (
+            "'Pair_t' is the name of the type 'Pair_t', which shares c's namespace with the "
+            "variables"
+        )
+
     def test_only_the_characters_between_the_quotes_are_replaced(self, tmp_path: Path) -> None:
         """Whatever else a project puts on the line is left exactly as it was."""
         from ddd.lsp.navigation import rename_edits

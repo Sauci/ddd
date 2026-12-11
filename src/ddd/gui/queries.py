@@ -457,6 +457,15 @@ class FileQuery(QueryModel):
     """The description file to read, a file of the open project."""
 
 
+class ComponentQuery(QueryModel):
+    """What ``GET /api/component`` takes."""
+
+    missing: ClassVar[str] = "component takes ?file="
+
+    file: Annotated[str, file_path("component takes ?file= as a file's path")]
+    """The component whose table to answer, a description file of the open project."""
+
+
 class UndoQuery(QueryModel):
     """What ``GET /api/undo`` takes: the edit the page offers to put back, as its state names it
     (``UndoableEdit.at``), so that what the preview answers, and what its refusal does to the

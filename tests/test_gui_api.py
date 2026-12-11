@@ -34,6 +34,7 @@ from conftest import (
     MARK_SAID,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
+    TABLED,
     TEXT,
     TOO_MANY_DIGITS,
     Gated,
@@ -666,6 +667,7 @@ class TestTheRouteTable:
             ("GET", "/api/state"),
             ("GET", "/api/findings"),
             ("GET", "/api/file"),
+            ("GET", "/api/component"),
             ("GET", "/api/dictionary"),
             ("GET", "/api/graph"),
             ("GET", "/api/checks"),
@@ -2772,6 +2774,252 @@ class TestFiles:
             },
         )
         assert capsys.readouterr() == ("", "")
+
+
+class TestAComponentsTable:
+    """``GET /api/component``: a component's declarations as the table of its page shows them,
+    each row answered by what already answers it (3:I3), and a file read as ``GET /api/file``
+    reads it."""
+
+    @staticmethod
+    def row(api: Api, root: Path, file: str, name: str) -> dict[str, Any]:
+        reply = get(api, "/api/component", file=posix(root, file))
+        assert reply.status == 200, reply.body
+        (found,) = [row for row in reply.body["declarations"] if row["name"] == name]
+        return found
+
+    def test_every_row_opens_a_grid_where_the_values_route_answers_one(
+        self, tmp_path: Path
+    ) -> None:
+        """Each row's flag, paired with what ``GET /api/values`` answers of that declaration: a
+        grid, or a refusal. Both are met, so a flag saying a grid opens where the grid is
+        refused fails this, and so does one saying none opens where it is drawn - text among
+        them, which the values page draws as text."""
+        api = opened(tmp_path, TABLED)
+        paired: dict[tuple[str, str], bool] = {}
+        for file in ("a.ddd.json", "b.ddd.json"):
+            reply = get(api, "/api/component", file=posix(tmp_path, file))
+            assert reply.status == 200, reply.body
+            for row in reply.body["declarations"]:
+                values = get(api, "/api/values", name=row["name"])
+                assert row["grid"] is (values.status == 200), (file, row["name"], values.body)
+                paired[(file, row["name"])] = row["grid"]
+        assert paired == {
+            ("a.ddd.json", "Block"): True,
+            ("a.ddd.json", "Meas"): True,
+            ("a.ddd.json", "Ax"): True,
+            ("a.ddd.json", "OverStruct"): False,
+            ("a.ddd.json", "Sampled"): False,
+            ("a.ddd.json", "Cube"): False,
+            ("a.ddd.json", "Own"): True,
+            ("a.ddd.json", "Driven"): False,
+            ("a.ddd.json", "Label"): True,
+            ("b.ddd.json", "Own"): True,
+            ("b.ddd.json", "Block"): True,
+        }
+
+    def test_a_value_block_naming_a_scalar_type_with_dimensions_opens_its_grid(
+        self, tmp_path: Path
+    ) -> None:
+        api = opened(tmp_path, TABLED)
+        block = self.row(api, tmp_path, "a.ddd.json", "Block")
+        assert (block["type"], block["shape"], block["grid"]) == ("Speed_t", "4", True)
+
+    def test_a_measurement_naming_a_scalar_type_means_the_type_s_unit(self, tmp_path: Path) -> None:
+        api = opened(tmp_path, TABLED)
+        meas = self.row(api, tmp_path, "a.ddd.json", "Meas")
+        assert (meas["unit"], meas["shape"], meas["grid"]) == ("rpm", "scalar", True)
+
+    def test_a_curve_naming_a_structure_opens_no_grid(self, tmp_path: Path) -> None:
+        api = opened(tmp_path, TABLED)
+        curve = self.row(api, tmp_path, "a.ddd.json", "OverStruct")
+        assert (curve["shape"], curve["grid"]) == ("curve", False)
+
+    def test_every_row_means_the_unit_the_variable_route_lists_for_its_declaration(
+        self, tmp_path: Path
+    ) -> None:
+        """What ``GET /api/variable`` lists of each declaration: the unit it states, or the one
+        the type it names fixes. A reader naming the scalar type means the type's ``rpm``
+        beside a producer stating ``1/min``, which is the disagreement the analysis reports."""
+        api = opened(tmp_path, TABLED)
+        units: dict[tuple[str, str], str] = {}
+        for file in ("a.ddd.json", "b.ddd.json"):
+            path = posix(tmp_path, file)
+            for row in get(api, "/api/component", file=path).body["declarations"]:
+                listed = get(api, "/api/variable", name=row["name"]).body["declarations"]
+                (declared,) = [entry for entry in listed if entry["path"] == path]
+                raw = declared["stated"].get("unit", declared["fixed"].get("unit"))
+                assert row["unit"] == ("" if raw is None else json.loads(raw)), (file, row)
+                units[(file, row["name"])] = row["unit"]
+        assert (units[("a.ddd.json", "Own")], units[("b.ddd.json", "Own")]) == ("1/min", "rpm")
+        assert units[("a.ddd.json", "Ax")] == ""
+
+    def test_the_reply_names_the_component_and_its_file_at_the_newest_revision(
+        self, tmp_path: Path
+    ) -> None:
+        api = opened(tmp_path, TABLED)
+        body = get(api, "/api/component", file=posix(tmp_path, "a.ddd.json")).body
+        assert {key: body[key] for key in ("revision", "path", "name", "error")} == {
+            "revision": 1,
+            "path": posix(tmp_path, "a.ddd.json"),
+            "name": "A",
+            "error": None,
+        }
+        assert body["declarations"][6] == {
+            "pointer": "component.interface[6]",
+            "scope": "output",
+            "name": "Own",
+            "kind": "measurement",
+            "type": "uint8",
+            "unit": "1/min",
+            "shape": "scalar",
+            "grid": True,
+            "description": "the engine's own speed",
+        }
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            b'{"component": {"name": "Control", "interface": [',
+            b'{"component": {"name": "Control"}, "component": {"name": "Control"}}',
+            b'{"component": {"name": "Contr\xc3\x28l"}}',
+            b'{"component": {"name": "Control", "x": ' + LONG_WHOLE.encode() + b"}}",
+        ],
+        ids=["cut short", "a key spelled twice", "no utf-8", "a number past python's digits"],
+    )
+    def test_a_file_that_does_not_parse_is_answered_with_the_file_route_s_reason(
+        self, tmp_path: Path, text: bytes
+    ) -> None:
+        """One reading of "does not parse": the file the Graph draws as a module not loaded is
+        the file whose rows are not read, ``GET /api/file``'s reason in their place."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "control.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+            },
+        )
+        (tmp_path / "control.ddd.json").write_bytes(text)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        api = Api(session)
+        path = posix(tmp_path, "control.ddd.json")
+        modules = {module["path"]: module for module in get(api, "/api/graph").body["modules"]}
+        assert (modules[path]["name"], modules[path]["loaded"]) == ("control", False)
+        file = get(api, "/api/file", path=path)
+        assert (file.status, file.body["data"]) == (200, None)
+        assert file.body["error"].startswith(f"{path} is not json: ")
+        assert get(api, "/api/component", file=path) == Reply(
+            200,
+            {
+                "revision": 1,
+                "path": path,
+                "name": None,
+                "declarations": [],
+                "error": file.body["error"],
+            },
+        )
+
+    def test_a_component_that_parses_and_does_not_load_is_read_as_it_stands(
+        self, tmp_path: Path
+    ) -> None:
+        """The Graph draws it as a module not loaded too, but its text parses, and
+        ``GET /api/file`` answers it whole: its rows are read as it states them, a grid opening
+        nowhere while the project does not resolve."""
+        unnamed = {"component": {"interface": [declare("input", "Torque", unit="Nm")]}}
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "b.ddd.json": unnamed,
+            },
+        )
+        path = posix(tmp_path, "b.ddd.json")
+        modules = {module["path"]: module for module in get(api, "/api/graph").body["modules"]}
+        assert (modules[path]["name"], modules[path]["loaded"]) == ("b", False)
+        assert get(api, "/api/file", path=path).body["error"] is None
+        body = get(api, "/api/component", file=path).body
+        assert (body["name"], body["error"]) == (None, None)
+        assert [(row["name"], row["unit"], row["grid"]) for row in body["declarations"]] == [
+            ("Torque", "Nm", False)
+        ]
+
+    def test_a_file_gone_since_the_analysis_is_answered_with_the_file_route_s_reason(
+        self, api: Api, root: Path
+    ) -> None:
+        (root / "b.ddd.json").unlink()
+        path = (root / "b.ddd.json").as_posix()
+        file = get(api, "/api/file", path=path)
+        assert file.body["error"].startswith(f"{path} cannot be read: ")
+        component = get(api, "/api/component", file=path)
+        assert (component.status, component.body["declarations"]) == (200, [])
+        assert component.body["error"] == file.body["error"]
+
+    @pytest.mark.parametrize(
+        ("described", "status"),
+        [(nested(97), 200), (around(97), 200), (nested(98), 409), (around(98), 409)],
+        ids=["99-levels-of-lists", "99-levels-to-a-number", "100-of-lists", "100-to-a-number"],
+    )
+    def test_a_file_is_refused_for_its_depth_where_the_file_route_refuses_it(
+        self, root: Path, described: Any, status: int
+    ) -> None:
+        deep = {"component": {"name": "B", "description": described}}
+        (root / "b.ddd.json").write_text(json.dumps(deep), encoding="utf-8")
+        session = Session(root)
+        session.open(root / "p.ddd.json")
+        api = Api(session)
+        path = (root / "b.ddd.json").as_posix()
+        file = get(api, "/api/file", path=path)
+        component = get(api, "/api/component", file=path)
+        assert (file.status, component.status) == (status, status)
+        if status == 409:
+            assert component == file
+        else:
+            assert (component.body["name"], component.body["error"]) == ("B", None)
+
+    def test_a_file_that_is_no_description_of_the_project_is_refused_as_the_file_route_does(
+        self, api: Api, root: Path
+    ) -> None:
+        path = (root / "other" / "q.ddd.json").as_posix()
+        refused = get(api, "/api/file", path=path)
+        assert (refused.status, refused.body["error"]) == (404, "not-found")
+        assert get(api, "/api/component", file=path) == refused
+
+    def test_a_component_request_needs_an_open_project(self, root: Path) -> None:
+        api = Api(Session(root))
+        path = (root / "a.ddd.json").as_posix()
+        refused = get(api, "/api/component", file=path)
+        assert (refused.status, refused.body["error"]) == (409, "no-project")
+        assert refused == get(api, "/api/file", path=path)
+
+    def test_a_project_whose_own_description_did_not_load_has_no_rows(self, tmp_path: Path) -> None:
+        """Its index was never built, so no type is known to read a row's unit or shape by: its
+        description, the one file of the revision, is answered with no rows, though it states a
+        component's interface beside its project, which no description may."""
+        both = {
+            "project": {"name": "P", "includes": 3},
+            **component("X", declare("output", "Speed", typename="Speed_t")),
+        }
+        api = opened(tmp_path, {"p.ddd.json": both})
+        assert api.session.revision is not None and api.session.revision.index is None
+        path = posix(tmp_path, "p.ddd.json")
+        assert get(api, "/api/file", path=path).body["error"] is None
+        assert get(api, "/api/component", file=path) == Reply(
+            200, {"revision": 1, "path": path, "name": None, "declarations": [], "error": None}
+        )
+
+    def test_asking_writes_nothing(self, tmp_path: Path) -> None:
+        api = opened(tmp_path, TABLED)
+
+        def files() -> dict[Path, bytes]:
+            return {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+
+        before = files()
+        for file in ("a.ddd.json", "b.ddd.json", "types.ddd.json", "p.ddd.json"):
+            assert get(api, "/api/component", file=posix(tmp_path, file)).status == 200
+        assert files() == before
+        assert api.session.revision is not None and api.session.revision.number == 1
 
 
 class TestWhatTheSessionServes:

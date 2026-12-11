@@ -1548,6 +1548,76 @@ class TestWhatTheDirectoriesServedGuard:
             assert outside.as_posix() in asked["message"]
 
 
+class TestAComponentsTableIsAskedAsAFileIs:
+    """``GET /api/component`` answers what ``GET /api/file`` answers of who asks and for what:
+    the token is asked, a page of another origin is refused, a file outside the directories
+    served is refused, and nothing is written. Each is answered alike by both routes, each
+    beside what both answer the token holder, from this server's own page, for a file served."""
+
+    @staticmethod
+    def both(server: GuiServer, path: Path) -> tuple[str, str]:
+        quoted = quote(path.as_posix())
+        return f"/api/file?path={quoted}", f"/api/component?file={quoted}"
+
+    def test_without_the_token_both_are_unauthorised(self, server, project_file) -> None:
+        for asked in self.both(server, project_file.parent / "a.ddd.json"):
+            response, data = ask(server, "GET", asked, signed_in=False)
+            assert (response.status, json.loads(data)) == (
+                401,
+                {"error": "unauthorised", "message": _SIGN_IN},
+            ), asked
+            response, _ = ask(server, "GET", asked)
+            assert response.status == 200, asked
+
+    def test_from_another_origin_both_are_refused(self, server, project_file) -> None:
+        for asked in self.both(server, project_file.parent / "a.ddd.json"):
+            response, data = ask(server, "GET", asked, origin="http://elsewhere.example")
+            assert (response.status, json.loads(data)) == (
+                403,
+                {"error": "forbidden", "message": _ELSEWHERE},
+            ), asked
+            response, _ = ask(server, "GET", asked, origin=f"http://127.0.0.1:{server.port}")
+            assert response.status == 200, asked
+
+    def test_a_file_outside_the_directories_served_is_refused_by_both(
+        self, tmp_path: Path, pages: Path
+    ) -> None:
+        """A component the project includes from above the directory ``ddd gui`` serves: the
+        analysis reads it, and neither route reads it by its path, where both read one served."""
+        write_tree(
+            tmp_path,
+            {
+                "outside.ddd.json": component("S", declare("output", "Pressure", unit="bar")),
+                "inside/p.ddd.json": project("P", "a.ddd.json", "../outside.ddd.json"),
+                "inside/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+            },
+        )
+        described = tmp_path / "inside" / "p.ddd.json"
+        session = Session(described.parent)
+        session.open(described)
+        outside = (tmp_path / "outside.ddd.json").resolve()
+        revision = session.revision
+        assert revision is not None and outside in {file.path for file in revision.files}
+        for server in serving(Api(session, described, wait_seconds=0.05), pages):
+            file, table = self.both(server, outside)
+            refused = answered(server, "GET", file, status=404)
+            assert refused["error"] == "not-found"
+            assert outside.as_posix() in refused["message"]
+            assert answered(server, "GET", table, status=404) == refused
+            inside = (tmp_path / "inside" / "a.ddd.json").resolve()
+            served_file, served_table = self.both(server, inside)
+            assert answered(server, "GET", served_file)["error"] is None
+            assert answered(server, "GET", served_table)["name"] == "A"
+
+    def test_asking_writes_nothing(self, server, project_file) -> None:
+        directory = project_file.parent
+        before = {path: path.read_bytes() for path in directory.rglob("*") if path.is_file()}
+        for asked in self.both(server, directory / "a.ddd.json"):
+            answered(server, "GET", asked)
+        after = {path: path.read_bytes() for path in directory.rglob("*") if path.is_file()}
+        assert after == before
+
+
 INDEX: Final = (200, "text/html; charset=utf-8", b"stand-in")
 """The ``pages`` fixture's ``index.html``, as it is answered: what a path naming no file of the
 pages is served."""
@@ -3206,6 +3276,15 @@ class TestEveryEndpointOnTheDemo:
         assert body["data"]["component"]["name"] == "Controller"
         assert (body["fingerprint"], body["error"]) == (fingerprint(controller.read_bytes()), None)
 
+    def test_a_component_s_table_is_read_with_the_grids_it_opens(self, demo) -> None:
+        server, root = demo
+        controller = root / "components" / "controller.ddd.json"
+        body = answered(server, "GET", f"/api/component?file={quote(controller.as_posix())}")
+        assert (body["name"], body["error"]) == ("Controller", None)
+        rows = {row["name"]: row for row in body["declarations"]}
+        assert rows["CurveA"]["grid"] is True
+        assert answered(server, "GET", "/api/values?name=CurveA")["name"] == "CurveA"
+
     def test_the_dictionary_is_the_demos(self, demo) -> None:
         server, _ = demo
         body = answered(server, "GET", "/api/dictionary")
@@ -3338,6 +3417,7 @@ class TestBlankParameters:
             ("/api/values?name=", "values takes ?name="),
             ("/api/unit?name=", "unit takes ?name="),
             ("/api/file?path=", "file takes ?path="),
+            ("/api/component?file=", "component takes ?file="),
             ("/api/declarable?file=", "declarable takes ?file="),
             ("/api/compare?baseline=", "compare takes ?baseline="),
             (
@@ -3444,6 +3524,14 @@ class TestAProjectWithAFileThatDoesNotParse:
         body = answered(server, "GET", f"/api/file?path={quote(target.as_posix())}")
         assert (body["data"], body["fingerprint"]) == (None, fingerprint(target.read_bytes()))
         assert body["error"].startswith(f"{target} is not json: ")
+
+    def test_its_table_is_answered_with_the_reason_the_file_route_gives(self, broken) -> None:
+        server, root = broken
+        target = quote((root / "b.ddd.json").as_posix())
+        file = answered(server, "GET", f"/api/file?path={target}")
+        table = answered(server, "GET", f"/api/component?file={target}")
+        assert (table["name"], table["declarations"]) == (None, [])
+        assert table["error"] == file["error"]
 
 
 class TestLoopback:

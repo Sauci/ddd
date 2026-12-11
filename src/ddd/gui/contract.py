@@ -46,6 +46,8 @@ __all__ = [
     "CheckInfo",
     "ChecksReply",
     "CompareReply",
+    "ComponentReply",
+    "ComponentRow",
     "ConstantReply",
     "ConstantUse",
     "DeclarableName",
@@ -508,6 +510,64 @@ class FileContent(_Frozen):
     data: Any
     error: str | None
     """Why ``data`` is ``None``, or ``None`` when it parsed."""
+
+
+# --- GET /api/component ----------------------------------------------------------------------
+
+
+class ComponentRow(_Frozen):
+    """One declaration of a component, a row of the table of its page, as the file states it now
+    (``ddd.component_table.DeclarationRow``)."""
+
+    pointer: str
+    """Dotted path of the declaration inside its file, ``component.interface[N]``: where a
+    finding on it is filed."""
+
+    scope: str | None
+    name: str | None
+    kind: str | None
+    """Each as the declaration states it; ``None`` where it states no text there."""
+
+    type: str | None
+    """The ``datatype`` it states, or the ``typename``; ``None`` for neither."""
+
+    unit: str
+    """The unit it means: its own, or the one the type it names fixes, as ``GET /api/variable``
+    lists each declaration's; ``""`` for none."""
+
+    shape: str | None
+    """Its shape as text: its ``dimensions``, each as ``GET /api/type`` spells a member's, joined
+    by a multiplication sign between two spaces; the kind's own word for an axis, a curve or a
+    map; ``scalar`` for a number of no dimensions; ``None`` for anything else - a structure, an
+    external type, or no storage at all."""
+
+    grid: bool
+    """Whether ``GET /api/values`` answers this declaration's grid, rather than refusing one."""
+
+    description: str
+    """What the declaration says it is; ``""`` where it says nothing."""
+
+
+class ComponentReply(_Frozen):
+    """What ``GET /api/component`` answers: a component's file as the table of its page reads it,
+    or why it cannot be read, in ``GET /api/file``'s words."""
+
+    revision: int
+    """The revision whose resolved dictionary says which grids open."""
+
+    path: str
+    """Absolute, posix-separated path of the file."""
+
+    name: str | None
+    """The name the component states; ``None`` where it states none, and where the file did not
+    parse."""
+
+    declarations: tuple[ComponentRow, ...]
+    """One for each entry of its interface, in the file's order; none where ``error`` says why."""
+
+    error: str | None
+    """Why the file was not read, as ``GET /api/file`` says it (``FileContent.error``); ``None``
+    when it parsed."""
 
 
 # --- GET /api/dictionary -------------------------------------------------------------------
@@ -1913,6 +1973,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (State, "serialization"),
     (FindingsReply, "serialization"),
     (FileContent, "serialization"),
+    (ComponentReply, "serialization"),
     (DictionaryReply, "serialization"),
     (GraphReply, "serialization"),
     (ChecksReply, "serialization"),
@@ -1943,6 +2004,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (queries.StateQuery, "validation"),
     (queries.FindingsQuery, "validation"),
     (queries.FileQuery, "validation"),
+    (queries.ComponentQuery, "validation"),
     (queries.UndoQuery, "validation"),
     (queries.VariableQuery, "validation"),
     (queries.NamesQuery, "validation"),

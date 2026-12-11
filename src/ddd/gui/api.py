@@ -32,6 +32,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 from ddd import __version__
+from ddd.component_table import ComponentTable, component_table
 from ddd.declaration_plans import (
     KINDS,
     PRODUCING_SCOPES,
@@ -84,6 +85,7 @@ from ddd.gui.queries import (
     AdoptUnits,
     CellsPlanQuery,
     CompareQuery,
+    ComponentQuery,
     ConstantPlanQuery,
     ConstantQuery,
     CreateFile,
@@ -139,6 +141,7 @@ from ddd.gui.routes import Policy, Route, one_value_each
 from ddd.gui.session import (
     GENERATED,
     PLUGINS,
+    FileContent,
     Filed,
     NoProjectError,
     NotAnalysedError,
@@ -669,11 +672,10 @@ class Api:
 
     def _file(self, query: FileQuery, body: None) -> Reply:
         """A description file's own json, refused where it nests deeper than its answer carries
-        (:func:`~ddd.gui.depth.file_too_deep`), naming the file."""
-        content = self.session.read_file(Path(query.path))
-        refused = file_too_deep(content.path, content.data)
-        if refused is not None:
-            return _error(409, UNREADABLE, refused)
+        (:func:`~ddd.gui.depth.file_too_deep`), naming the file (:meth:`_readable`)."""
+        content = self._readable(Path(query.path))
+        if isinstance(content, Reply):
+            return content
         return Reply(
             200,
             written(
@@ -681,6 +683,52 @@ class Api:
                     path=content.path.as_posix(),
                     fingerprint=content.fingerprint,
                     data=content.data,
+                    error=content.error,
+                )
+            ),
+        )
+
+    def _readable(self, path: Path) -> FileContent | Reply:
+        """A description file of the open project as ``GET /api/file`` reads one, parsed by the
+        loader's rule and its reason kept where it cannot be read or does not parse
+        (:meth:`~ddd.gui.session.Session.read_file`), or that route's refusal of it: ``409`` for a
+        file nested deeper than its answer carries (:func:`~ddd.gui.depth.file_too_deep`), naming
+        it. The rest of its refusals are :meth:`handle`'s: ``404`` for a path that is no
+        description file of the project or lies outside the directories served, ``409`` with no
+        project open. What ``GET /api/component`` reads a component by, so that the two routes
+        refuse a file, and say why it was not read, in one way."""
+        content = self.session.read_file(path)
+        refused = file_too_deep(content.path, content.data)
+        if refused is not None:
+            return _error(409, UNREADABLE, refused)
+        return content
+
+    def _component(self, query: ComponentQuery, body: None) -> Reply:
+        """A component's file as the table of its page reads it (:mod:`ddd.component_table`),
+        read as ``GET /api/file`` reads it and refused, or answered with why it was not read, as
+        that route refuses or answers (:meth:`_readable`). The rows are of the file as it stands,
+        and whether each opens a grid is of the newest revision's resolved dictionary, as
+        ``GET /api/values`` answers a grid of it: no row where the file was not read, and none
+        where the project's index was not built, its own description not loading, which leaves
+        that description the one file there is to ask for."""
+        content = self._readable(Path(query.file))
+        if isinstance(content, Reply):
+            return content
+        revision = self._opened()
+        built = revision.index
+        table = ComponentTable(name=None, rows=())
+        if built is not None and content.error is None:
+            table = component_table(built, revision.dictionary, content.path, {})
+        return Reply(
+            200,
+            written(
+                contract.ComponentReply(
+                    revision=revision.number,
+                    path=content.path.as_posix(),
+                    name=table.name,
+                    # The dataclass of `ddd.component_table` is the contract's model field for
+                    # field, as `ddd.variable_keys`' are `GET /api/variable`'s.
+                    declarations=[asdict(row) for row in table.rows],
                     error=content.error,
                 )
             ),
@@ -2013,6 +2061,7 @@ ROUTES: Final[tuple[Route, ...]] = (
     Route("/api/state", "GET", StateQuery, None, Api._state, Policy(waits=True)),
     Route("/api/findings", "GET", FindingsQuery, None, Api._findings),
     Route("/api/file", "GET", FileQuery, None, Api._file),
+    Route("/api/component", "GET", ComponentQuery, None, Api._component),
     Route("/api/dictionary", "GET", NoQuery, None, Api._dictionary),
     Route("/api/graph", "GET", NoQuery, None, Api._graph),
     Route("/api/checks", "GET", NoQuery, None, Api._checks),

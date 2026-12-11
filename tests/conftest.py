@@ -285,6 +285,40 @@ LOCAL_BESIDE_OUTPUT: Final = {
 reader that keeps one object of its own: the project reports nothing, and ``Out`` is all ``R`` may
 read of it. ``Loc`` declared in ``R``, in any scope, is a ``local-conflict``."""
 
+TABLED: Final = {
+    "p.ddd.json": project("P", "types.ddd.json", "c.ddd.json", "a.ddd.json", "b.ddd.json"),
+    "types.ddd.json": types(
+        scalar_type("Speed_t", unit="rpm"),
+        struct_type("Sample_t"),
+        {"type": "external", "name": "Driver_t", "header": "driver.h"},
+    ),
+    "c.ddd.json": {"constants": [{"name": "N", "value": 3}]},
+    "a.ddd.json": component(
+        "A",
+        declare("output", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
+        declare("output", "Meas", typename="Speed_t"),
+        declare("output", "Ax", kind="axis", datatype="uint8", size=3, init=[1, 2, 3]),
+        declare("output", "OverStruct", kind="curve", typename="Sample_t", axis="Ax"),
+        declare("output", "Sampled", typename="Sample_t"),
+        declare("output", "Cube", kind="value_block", dimensions=[2, 2, "N"]),
+        declare("output", "Own", unit="1/min", description="the engine's own speed"),
+        declare("local", "Driven", typename="Driver_t"),
+        declare("output", "Label", init="OFF"),
+    ),
+    "b.ddd.json": component(
+        "B",
+        declare("input", "Own", typename="Speed_t"),
+        declare("input", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
+    ),
+}
+"""A component's table, its rows answered by what already answers each (3:I3): a value block
+naming a scalar type with dimensions, whose grid opens; a measurement naming that type, which
+means the type's unit; and a curve naming a structure, whose grid is refused. Beside them an axis;
+a measurement of a structure; a block of three dimensions, one a constant's name; a measurement
+of its own unit and description; a local naming an external type; and a measurement whose init is
+text, which the values page draws as text. ``B`` reads ``Own`` naming the scalar type, whose unit
+is not the producer's, and ``Block`` as it is written."""
+
 
 def write_tree(base: Path, files: Mapping[str, Any]) -> Path:
     """Write a mapping of relative path -> json document (or raw string).

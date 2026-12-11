@@ -25,7 +25,7 @@ changed since the analysis read it.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, cast
@@ -34,7 +34,7 @@ from ddd.analysis import points_not_rising
 from ddd.diagnostics import Diagnostic, Severity
 from ddd.editing import Operation
 from ddd.findings_by_file import FindingsByFile
-from ddd.ir import DataDictionary
+from ddd.ir import DataDictionary, ResolvedObject
 from ddd.lsp.navigation import Index, Site, changed_since, drift
 from ddd.models.common import Datatype, InitProblem, first_fall, init_problem
 from ddd.models.conversion import Conversion
@@ -149,25 +149,10 @@ def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
     """One object's grid, read from the resolved dictionary and the index.
 
     No document is read: every value here is already resolved, and where the change goes is
-    the index's answer.
+    the index's answer. Refused as :func:`_drawable` refuses, and drawn otherwise.
     """
-    resolved = dictionary.by_name.get(name)
-    if resolved is None:
-        raise PlanRefusalError("not-found", f"the project declares no '{name}'")
+    resolved = _drawable(dictionary.by_name, name)
     shape = tuple(resolved.shape)
-    if len(shape) > 2:
-        # `dimensions: [2, 3, 4]` is ordinary DDD - the loader takes it and no check reports
-        # it - and a grid is rows of cells and nothing deeper, which :attr:`Grid.rows`,
-        # :func:`_laid_out` and :func:`_element` all assume. Refused where the page can draw
-        # the sentence, rather than drawn a dimension short.
-        raise PlanRefusalError(
-            "invalid", f"'{name}' has {len(shape)} dimensions, and a grid draws at most two"
-        )
-    _fits(name, resolved.init, shape)
-    for position in AXIS_REFERENCES:
-        axis = dictionary.by_name.get(resolved.references.get(position) or "")
-        if axis is not None:
-            _fits(axis.name, axis.init, tuple(axis.shape))
     stated, rows = _laid_out(resolved.init, shape)
     axes = tuple(
         Axis(
@@ -220,6 +205,48 @@ def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
         file=file,
         pointer=pointer,
     )
+
+
+def grids_opening(dictionary: DataDictionary, names: Iterable[str]) -> frozenset[str]:
+    """Which of ``names`` :func:`grid_of` draws a grid of, rather than refusing: each asked what
+    it asks before it draws one (:func:`_drawable`), and nothing drawn. One mapping of the
+    dictionary's objects by name serves every name, since a component's table asks this of each
+    declaration it shows (:mod:`ddd.component_table`)."""
+    objects = dictionary.by_name
+    opening: set[str] = set()
+    for name in names:
+        try:
+            _drawable(objects, name)
+        except PlanRefusalError:
+            continue
+        opening.add(name)
+    return frozenset(opening)
+
+
+def _drawable(objects: Mapping[str, ResolvedObject], name: str) -> ResolvedObject:
+    """The object ``name``'s grid is drawn from, or every refusal of one :func:`grid_of` makes:
+    ``not-found`` where ``objects`` - the dictionary's, by name - hold no such object, and
+    ``invalid`` where its shape has more dimensions than a grid draws, or its init, or that of
+    an axis it is laid against, has a list where a number belongs or a number where a row
+    belongs (:func:`_fits`)."""
+    resolved = objects.get(name)
+    if resolved is None:
+        raise PlanRefusalError("not-found", f"the project declares no '{name}'")
+    shape = tuple(resolved.shape)
+    if len(shape) > 2:
+        # `dimensions: [2, 3, 4]` is ordinary DDD - the loader takes it and no check reports
+        # it - and a grid is rows of cells and nothing deeper, which :attr:`Grid.rows`,
+        # :func:`_laid_out` and :func:`_element` all assume. Refused where the page can draw
+        # the sentence, rather than drawn a dimension short.
+        raise PlanRefusalError(
+            "invalid", f"'{name}' has {len(shape)} dimensions, and a grid draws at most two"
+        )
+    _fits(name, resolved.init, shape)
+    for position in AXIS_REFERENCES:
+        axis = objects.get(resolved.references.get(position) or "")
+        if axis is not None:
+            _fits(axis.name, axis.init, tuple(axis.shape))
+    return resolved
 
 
 def no_grid_because(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import json
 import random
@@ -128,6 +129,60 @@ class TestDeclarations:
             ("A", "produces"),
             ("b", "reads"),
         ]
+
+    def test_a_declaration_is_read_at_its_place_whatever_name_it_states(
+        self, tmp_path: Path
+    ) -> None:
+        """What a component's table reads of each declaration it shows: the one at the place
+        asked, as :func:`declarations_of` reads one, though the index recorded none of its name."""
+        idx = speed(tmp_path)
+        write_tree(tmp_path, {"b.ddd.json": component("B", declare("input", "Torque", unit="Nm"))})
+        entry = variables.declared_at(idx, tmp_path / "b.ddd.json", DEFINITION, {})
+        assert (entry.site, entry.component, entry.role, entry.type_name, dict(entry.fixed)) == (
+            Site(tmp_path / "b.ddd.json", DEFINITION),
+            "B",
+            "reads",
+            None,
+            {},
+        )
+        assert {key: json.loads(raw) for key, raw in entry.stated.items()} == {
+            "kind": "measurement",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+            "unit": "Nm",
+            "volatile": False,
+        }
+        assert declarations_of(idx, "Torque", {}) == ()
+
+    def test_what_a_declaration_says_of_a_key_is_its_own_else_its_type_s(
+        self, tmp_path: Path
+    ) -> None:
+        idx = built(
+            tmp_path,
+            **{
+                "types.ddd.json": types(scalar_type("Speed_t", unit="rpm")),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Speed", typename="Speed_t"),
+                    declare("output", "Torque", unit="Nm"),
+                    declare("output", "Count"),
+                ),
+            },
+        )
+        named, own, silent = (
+            variables.declared_at(idx, tmp_path / "a.ddd.json", pointer, {})
+            for pointer in (
+                DEFINITION,
+                DEFINITION.replace("[0]", "[1]"),
+                DEFINITION.replace("[0]", "[2]"),
+            )
+        )
+        assert [entry.says("unit") for entry in (named, own, silent)] == ['"rpm"', '"Nm"', None]
+        assert named.says("datatype") == '"uint16"'
+        assert own.says("kind") == '"measurement"'
+        # Its own, where the file states it beside the type's though no file should: the
+        # declaration's word first, as the panel lists it.
+        assert dataclasses.replace(named, stated={"unit": '"Hz"'}).says("unit") == '"Hz"'
 
 
 class TestFindings:

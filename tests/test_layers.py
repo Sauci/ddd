@@ -171,6 +171,7 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.toolbox.values": "toolbox",
     # the edit layer: the engine, the plans, the read models and the finders of findings
     "ddd.editing": "edit",
+    "ddd.component_table": "edit",
     "ddd.declaration_plans": "edit",
     "ddd.file_plans": "edit",
     "ddd.finding_fixes": "edit",

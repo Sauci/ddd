@@ -267,7 +267,7 @@ def _in_play(declared: Sequence[Declared], key: str) -> tuple[InPlay, ...]:
     spelling: dict[str, str] = {}
     produced: set[str] = set()
     for entry in declared:
-        raw = entry.stated.get(key, entry.fixed.get(key))
+        raw = entry.says(key)
         if raw is None:
             continue
         same = same_value(key, raw)

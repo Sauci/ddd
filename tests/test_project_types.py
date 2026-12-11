@@ -25,9 +25,11 @@ from ddd.project_types import (
     REPEATED,
     fixed_by,
     kind_of,
+    listed_kind,
     located_in_type,
     members_of,
     row_of,
+    spelled_dimensions,
     type_findings,
     type_rows,
     uses_of,
@@ -172,6 +174,41 @@ def _repeating(
         Location(file, pointer),
         notes=(("first declared here", Location(first, there)),),
     )
+
+
+class TestTheKindATypeIsListedWith:
+    """What a component's table asks of the type a declaration names, to tell a number from a
+    structure: the Types tab's own word for it."""
+
+    def test_it_is_the_kind_its_row_lists(self, built, cache) -> None:
+        rows = {row.name: row.kind for row in type_rows(built, FindingsByFile(()), cache)}
+        assert {name: listed_kind(built, name, cache) for name in rows} == rows
+        assert set(rows.values()) == {"scalar", "external", "struct"}
+
+    def test_a_name_no_type_holds_is_listed_with_none(self, built, cache) -> None:
+        assert listed_kind(built, "Nothing_t", cache) == ""
+
+    def test_a_type_whose_place_holds_another_now_is_listed_with_none(
+        self, tmp_path, cache
+    ) -> None:
+        """The structure taken out from above the scalar type: the place recorded for the
+        structure holds the scalar type until the analysis reads the file again, whose kind is
+        not the structure's, and the scalar type's own place holds nothing."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "types.ddd.json"),
+                "types.ddd.json": types(struct_type("S_t"), scalar_type("Speed_t")),
+            },
+        )
+        built = index(load_workspace(tmp_path / "p.ddd.json", DiagnosticBag()))
+        write_tree(tmp_path, {"types.ddd.json": types(scalar_type("Speed_t"))})
+        assert kind_of(built, "S_t", cache) == "scalar"
+        assert (listed_kind(built, "S_t", cache), listed_kind(built, "Speed_t", cache)) == ("", "")
+
+    def test_a_dimension_is_spelled_as_text_and_what_is_no_list_as_none(self) -> None:
+        assert spelled_dimensions([4, "N"]) == ("4", "N")
+        assert spelled_dimensions("4") == spelled_dimensions(None) == ()
 
 
 class TestATypeDeclaredTwice:

@@ -113,6 +113,14 @@ def row_of(
     )
 
 
+def listed_kind(built: Index, name: str, cache: dict[Path, Document]) -> str:
+    """The kind the Types tab lists the type ``name`` with (:attr:`TypeRow.kind`): ``scalar``,
+    ``external`` or ``struct``, ``""`` where the place the index recorded no longer names it
+    (:func:`type_in_place`), and ``""`` for a name the index holds no type of - what a
+    component's table asks of the type a declaration names (:mod:`ddd.component_table`)."""
+    return _said(built, name, cache)[0] if name in built.types else ""
+
+
 def _said(built: Index, name: str, cache: dict[Path, Document]) -> tuple[str, str]:
     """What a type's row reads of its own entry, its kind and its description - two empty strings
     where the place the index recorded no longer names it (:func:`type_in_place`).
@@ -280,10 +288,8 @@ def _member(entry: dict[str, Any]) -> dict[str, Any]:
     is answered before the next analysis files its finding, and what the file holds there is not
     an answer. A ``name`` that is no text reads ``""``, a ``member`` that is neither of the two
     reads ``value``, a ``typename``, ``datatype``, ``unit`` or ``bits`` of the wrong kind reads
-    ``None`` and ``dimensions`` that is no list reads none; a dimension is an integer or the
-    name of a declared constant, and the column shows either as text.
+    ``None`` and ``dimensions`` that is no list reads none (:func:`spelled_dimensions`).
     """
-    sized = entry.get("dimensions")
     bits = entry.get("bits")
     return {
         "name": _text(entry.get("name")) or "",
@@ -292,8 +298,16 @@ def _member(entry: dict[str, Any]) -> dict[str, Any]:
         "datatype": _text(entry.get("datatype")),
         "unit": _text(entry.get("unit")),
         "bits": bits if isinstance(bits, int) and not isinstance(bits, bool) else None,
-        "dimensions": tuple(str(each) for each in sized) if isinstance(sized, list) else (),
+        "dimensions": spelled_dimensions(entry.get("dimensions")),
     }
+
+
+def spelled_dimensions(sized: object) -> tuple[str, ...]:
+    """Each dimension of ``sized``, a ``dimensions`` as a file states it, as text: a dimension is
+    an integer or the name of a declared constant, and either is shown as text; none where
+    ``sized`` is no list. How the Types tab spells a member's (:func:`members_of`), and a
+    component's table a declaration's (:mod:`ddd.component_table`)."""
+    return tuple(str(each) for each in sized) if isinstance(sized, list) else ()
 
 
 def _text(value: object) -> str | None:

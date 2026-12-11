@@ -160,7 +160,7 @@ from ddd.gui.session import (
 )
 from ddd.gui.session import KINDS as DESCRIPTION_KINDS
 from ddd.ir import DataDictionary
-from ddd.loading import fingerprint, resolve_path
+from ddd.loading import fingerprint
 from ddd.lsp.edits import settle, type_conversions
 from ddd.lsp.navigation import Index, told_apart
 from ddd.lsp.ranges import Document, read
@@ -182,6 +182,7 @@ from ddd.object_values import (
     set_cells,
     set_values,
 )
+from ddd.paths import resolve_path
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_shared import (
     CONSTANTS,

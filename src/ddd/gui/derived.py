@@ -31,7 +31,7 @@ from typing import Final
 from ddd.diagnostics import Location, Severity
 from ddd.findings_by_file import FindingsByFile
 from ddd.gui.session import Filed, Revision, SourceFile
-from ddd.loading import resolve_path
+from ddd.paths import resolve_path
 from ddd.pointers import INDEX_DIGITS
 
 _ENTRY: Final = re.compile(rf"project\.includes\[(0|[1-9][0-9]{{0,{INDEX_DIGITS - 1}}})\]")

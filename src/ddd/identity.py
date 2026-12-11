@@ -36,10 +36,11 @@ from ddd.editing import (
     Operation,
     apply_changes,
 )
-from ddd.loading import fingerprint, parse_json_text, resolve_path
+from ddd.loading import fingerprint, parse_json_text
 from ddd.lsp.ranges import Document
 from ddd.models.common import OBJECT_ID_ALPHABET, OBJECT_ID_LENGTH
 from ddd.models.component import Scope
+from ddd.paths import resolve_path
 
 _PRODUCING = (Scope.OUTPUT.value, Scope.LOCAL.value)
 """Spelled as the raw strings a description carries, not as ``Scope`` itself.
@@ -151,7 +152,7 @@ def assign(path: Path) -> int | Skipped:
     new bytes beside the file it writes and renames them onto it, which on the link's own name
     replaces the link with a copy and leaves the file the link names as it was - a description
     shared between projects, forked in silence. Resolved as the loader and ``ddd gui`` resolve
-    a path (:func:`ddd.loading.resolve_path`).
+    a path (:func:`ddd.paths.resolve_path`).
     """
     path = resolve_path(path)
     # The bytes as they are: their fingerprint is what the engine checks the edit against, and

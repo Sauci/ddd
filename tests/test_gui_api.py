@@ -84,10 +84,11 @@ from ddd.gui.derived import Derived
 from ddd.gui.queries import AddRaster, AddSection
 from ddd.gui.routes import Policy
 from ddd.gui.session import Filed, Revision, Session
-from ddd.loading import included_files, load_workspace, resolve_path
+from ddd.loading import included_files, load_workspace
 from ddd.lsp.navigation import Index, Site
 from ddd.lsp.ranges import Document
 from ddd.models.common import MAX_VALUE_DEPTH
+from ddd.paths import resolve_path
 from ddd.project_shared import CONSTANTS, RASTERS, SECTIONS, Vocabulary
 from ddd.project_shared import located_on as located_on_entry
 from ddd.project_types import located_in_type
@@ -1115,7 +1116,7 @@ def unreadable_baseline(baseline: str) -> str:
 class TestAPathThatWillNotResolve:
     """Every route that takes a path, given one through a loop of links: answered as a path that
     names nothing of the project, never ``500``. Each resolves it as the loader does
-    (:func:`ddd.loading.resolve_path`), which hands back a path it cannot resolve as given; on
+    (:func:`ddd.paths.resolve_path`), which hands back a path it cannot resolve as given; on
     python 3.12 ``Path.resolve`` itself raised ``RuntimeError`` there, and every one of these
     answered ``500`` with a traceback. On 3.13 and later the loop is walked past and these pass
     either way - the raising ``resolve`` is what holds each route to it on every python."""

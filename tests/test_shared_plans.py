@@ -40,7 +40,7 @@ class TestWhichFilesAnEntryNames:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Forced rather than found: a NUL byte in a literal entry never reaches this function's
-        own `except` at all, since :func:`~ddd.loading.resolve_path` swallows exactly that
+        own `except` at all, since :func:`~ddd.paths.resolve_path` swallows exactly that
         exception one frame further in and hands back an unresolved path instead - so the one
         arm this test can still reach is the pattern branch's, forced the way
         `test_unit_plans.py`'s own `test_an_entry_the_loader_cannot_expand_names_no_units_file`

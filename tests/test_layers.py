@@ -113,6 +113,7 @@ MODULES: Final[Mapping[str, str]] = {
     "ddd.elf": "leaf",
     "ddd.file_names": "leaf",
     "ddd.names": "leaf",
+    "ddd.paths": "leaf",
     "ddd.pointers": "leaf",
     # models
     "ddd.models": "models",
@@ -213,7 +214,6 @@ MODULES: Final[Mapping[str, str]] = {
 
 RATCHET: Final[frozenset[tuple[str, str]]] = frozenset(
     {
-        ("ddd.diagnostics", "ddd.loading"),
         ("ddd.declaration_plans", "ddd.lsp.edits"),
         ("ddd.declaration_plans", "ddd.lsp.navigation"),
         ("ddd.declaration_plans", "ddd.lsp.ranges"),
@@ -264,14 +264,9 @@ RATCHET: Final[frozenset[tuple[str, str]]] = frozenset(
 one is a debt: the list only shrinks, and a pair the walk no longer finds fails the test until its
 entry is deleted."""
 
-CYCLES: Final[frozenset[frozenset[str]]] = frozenset(
-    {
-        frozenset({"ddd.diagnostics", "ddd.ir", "ddd.loading", "ddd.plugins"}),
-    }
-)
+CYCLES: Final[frozenset[frozenset[str]]] = frozenset()
 """The groups of modules that import one another round and round today, deferred imports
-counted. Like :data:`RATCHET` it only shrinks, and a group that is no longer exactly what the
-walk finds fails the test."""
+counted: none. A group the walk finds fails the test, and the list does not grow."""
 
 
 # The walk.

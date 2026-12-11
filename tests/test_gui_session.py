@@ -3423,7 +3423,7 @@ class TestCreatingAFile:
     def test_a_created_path_the_system_will_not_resolve_is_confined_as_given(
         self, shared: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Resolved as the loader resolves a path (``ddd.loading.resolve_path``), which hands back
+        """Resolved as the loader resolves a path (``ddd.paths.resolve_path``), which hands back
         one the system will not look at rather than raise: Windows may answer a lookup with an
         error ``Path.resolve`` does not walk past, and resolved directly it failed the edit,
         ``500``. Its name was judged before, so nothing is left to the answer."""

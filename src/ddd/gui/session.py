@@ -86,13 +86,13 @@ from ddd.loading import (
     fingerprint,
     included_files,
     parse_json_text,
-    resolve_path,
     top_level_kind,
 )
 from ddd.lsp.diagnostics import Run, finding_identity, group_findings, run_build, run_project
 from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS, build_files, discover, load_builds
 from ddd.lsp.navigation import LOAD_CHECKS, Index, named_at
 from ddd.lsp.ranges import Document
+from ddd.paths import resolve_path
 from ddd.plugins import changed_since_imported, plugin_files
 
 KINDS: Final = FILE_KINDS
@@ -316,7 +316,7 @@ class Revision:
 
     resolved_paths: Mapping[Path, Path] = field(default_factory=dict)
     """Each path this revision names - each file's and each finding's - and what it resolves to
-    by the loader's own rule (:func:`ddd.loading.resolve_path`), resolved once, by the analysis
+    by the loader's own rule (:func:`ddd.paths.resolve_path`), resolved once, by the analysis
     that made it: a request about the revision looks a path up here rather than resolving it
     again, a system call for each directory of the path, each of which waits out any busy
     thread's turn of the interpreter. Empty for a revision made any other way - a test's - whose
@@ -1315,7 +1315,7 @@ def source_path(revision: Revision, path: Path) -> Path:
     What this does not bound, what the analysis reads of such a file, :attr:`Revision.served`
     says.
 
-    Resolved as the loader resolves a path (:func:`ddd.loading.resolve_path`), which hands one it
+    Resolved as the loader resolves a path (:func:`ddd.paths.resolve_path`), which hands one it
     cannot resolve back as given, to be no file of the project: on python 3.12 a loop of links
     made ``Path.resolve`` raise, which answered the request ``500``.
     """
@@ -1617,7 +1617,7 @@ def _confined(revision: Revision, pending: FileChange, changes: Sequence[FileCha
 
     A file to be created has had its name judged already, as every one of the edit has
     (:func:`_creatable`). Its path is resolved as the loader resolves one
-    (:func:`ddd.loading.resolve_path`), and so is each other change's, to find the project
+    (:func:`ddd.paths.resolve_path`), and so is each other change's, to find the project
     description among them: a path the system will not resolve is handed back as given rather
     than raised on."""
     if pending.fingerprint is not None:
@@ -1901,7 +1901,7 @@ def _watched(
     passed over: finding its file can import its parents, running code no analysis ran - a
     description that does not validate loads none of the plugins it names. So is a path the
     system will not resolve, for each reason ``Path.resolve`` raises that the loader's
-    :func:`~ddd.loading.resolve_path` lists - a NUL in it, on Windows an error its walk does not
+    :func:`~ddd.paths.resolve_path` lists - a NUL in it, on Windows an error its walk does not
     list, on python 3.12 a loop of links or a chain of them, whose ``RecursionError`` is a
     ``RuntimeError`` already. It names no file to watch, and raised here, it ended every analysis
     where a description that does not validate names it, ``ddd check`` reporting that

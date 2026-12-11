@@ -55,7 +55,6 @@ from ddd.loading import (
     load_dictionary,
     load_workspace,
     parse_json_text,
-    resolve_path,
 )
 from ddd.lsp.diagnostics import _mirrors
 from ddd.models import (
@@ -68,6 +67,7 @@ from ddd.models import (
     UnitsFile,
     definition_problem,
 )
+from ddd.paths import resolve_path
 from ddd.pointers import parent_pointer, segments
 from test_plugins import naming_the_marker, ran, write_plugin
 

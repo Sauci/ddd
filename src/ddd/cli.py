@@ -2108,8 +2108,8 @@ def _command_tool_from_elf(args: argparse.Namespace) -> int:
     would have been found to hold.
     """
     open_image = _image_reader()
-    from ddd.loading import resolve_path
     from ddd.models.common import C_IDENTIFIER_PATTERN, IDENTIFIER_MAX_LENGTH
+    from ddd.paths import resolve_path
     from ddd.toolbox.from_elf import describe, document_text
     from ddd.toolbox.selection import wanted
 
@@ -2275,7 +2275,8 @@ def _files_of(argument: Path, skipped: list[str]) -> list[tuple[Path, Path]]:
     starting directory holds it, where a relative pattern was typed, and as it resolves
     otherwise.
     """
-    from ddd.loading import expand_include, resolve_path
+    from ddd.loading import expand_include
+    from ddd.paths import resolve_path
 
     typed = _as_typed(argument)
     if argument.is_file() or not any(character in str(typed) for character in _PATTERN_CHARACTERS):
@@ -2466,7 +2467,7 @@ def _command_build_info(args: argparse.Namespace) -> int:
     # instead of here, while the project is being configured.
     from ddd.backends import GeneratedFile, describe_write_failure, write
     from ddd.build_info import BuildInfo, build_info_text
-    from ddd.loading import resolve_path
+    from ddd.paths import resolve_path
 
     SeverityPolicy.from_strings(args.severity, strict=args.strict)
     info = BuildInfo(
@@ -2838,7 +2839,7 @@ def _files_the_run_read(
     Resolved as the sources are, to be compared with a path resolved the same way.
     """
     from ddd.backends.c.backend import TEMPLATE_SUFFIX
-    from ddd.loading import resolve_path
+    from ddd.paths import resolve_path
 
     reads = set(resolved.sources)
     reads.update(resolve_path(path) for path in (image, address_map, fragment) if path is not None)
@@ -2884,7 +2885,7 @@ def _refuse_a_source(
     Compared on the resolved path, as the sources themselves are, so that an alias, a
     relative spelling or a junction cannot slip past the comparison.
     """
-    from ddd.loading import resolve_path
+    from ddd.paths import resolve_path
 
     if resolve_path(path) in set(sources):
         msg = (

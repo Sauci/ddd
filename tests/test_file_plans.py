@@ -42,10 +42,11 @@ from ddd.file_plans import (
     remove_plan,
 )
 from ddd.gui.session import Revision, Session, findings_with
-from ddd.loading import included_files, load_workspace, resolve_path
+from ddd.loading import included_files, load_workspace
 from ddd.lsp.diagnostics import finding_identity, run_project
 from ddd.lsp.navigation import Index, index
 from ddd.lsp.units import vocabulary_project
+from ddd.paths import resolve_path
 from ddd.plans import PlannedEdit, PlanRefusalError
 
 PROJECT = Path("/p/p.ddd.json")

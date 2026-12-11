@@ -10,6 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, Self
 
+from ddd.paths import resolve_path
 from ddd.pointers import INDEX_DIGITS
 
 
@@ -499,13 +500,6 @@ def where(path: Path) -> Location:
     the very file it is about. The text report is unchanged, because it renders every path
     back against the working directory.
     """
-    # Imported here, and it has to stay here: ``ddd.loading`` imports ``DiagnosticBag`` and
-    # ``Location`` from this module at module level, so hoisting this line answers "cannot
-    # import name 'DiagnosticBag' from partially initialized module 'ddd.diagnostics'". It was
-    # a startup-cost habit where this function used to live, in ``cli.py``; here it is the one
-    # thing keeping the import graph acyclic, and nothing said so.
-    from ddd.loading import resolve_path
-
     return Location(resolve_path(path))
 
 

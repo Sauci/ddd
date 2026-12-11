@@ -50,9 +50,10 @@ from ddd.editing import (
     removal,
     replacement,
 )
-from ddd.loading import included_files, resolve_path
+from ddd.loading import included_files
 from ddd.lsp.navigation import Index, Site, changed_since, drift, told_apart
 from ddd.lsp.ranges import Document, read
+from ddd.paths import resolve_path
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.pointers import parent_pointer
 

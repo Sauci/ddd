@@ -56,6 +56,7 @@ from ddd.analysis import (
     _as_written,
     _init_by_fault,
     _named_type,
+    _not_rising,
     _range_held,
     points_not_rising,
 )
@@ -15357,6 +15358,86 @@ class TestEveryHomeOfTheInitRulesSaysThem:
             "``ddd gui``'s values grid keeps the points of an axis rising by"
         ) in axis
 
+    def test_each_plan_of_the_grid_says_it_keeps_an_axis_rising(self) -> None:
+        """1:M4 in ``ddd gui``, sentence by sentence: the module and each of the values grid's
+        three plans say they refuse a change that would leave an axis's points not rising, and
+        the rule's helpers say what they weigh."""
+        plans = self.said(object_values_module.__doc__)
+        assert "a change leaving the points of an axis that rise not rising" in plans
+        one = self.said(object_values_module.set_cell.__doc__)
+        assert (
+            "Refused where the object is an axis whose points rise and the cell would leave them "
+            "not rising (:func:`_rising_kept`)"
+        ) in one
+        several = self.said(object_values_module.set_cells.__doc__)
+        assert (
+            "then the points of an axis that rise, left not rising by the cells together "
+            "(:func:`_rising_kept`); then a producing declaration"
+        ) in several
+        table = self.said(object_values_module.set_values.__doc__)
+        assert (
+            "A table that would leave the points of an axis that rise not rising is refused "
+            "before that (:func:`_rising_kept`)."
+        ) in table
+        after = self.said(object_values_module._points_after.__doc__)
+        assert (
+            "An axis's points as its ``init`` states them once ``cells`` - each a column and the "
+            "raw count given for it - are set the way :func:`set_cell` and :func:`set_cells` set "
+            "them: each where it stands while the init holds every one of them, and otherwise the "
+            "whole init written out to the shape with the zeros the startup code makes "
+            "(:func:`_filled_out`)."
+        ) in after
+        kept = self.said(object_values_module._rising_kept.__doc__)
+        assert (
+            "Refuse a change that would leave the points of an axis not rising where they rose "
+            "before it, in the sentence ``init-invalid`` files of such points (1:M4)."
+        ) in kept
+        assert "They rose before it where every point the axis has" in kept
+        assert (
+            "is one its storage holds (:func:`~ddd.models.common.init_problem`) and stands above "
+            "the one before it (:func:`~ddd.models.common.first_fall`)."
+        ) in kept
+        assert (
+            "``after`` is the points the init states once the change is made, which the check "
+            "weighs"
+        ) in kept
+        assert (
+            "An axis whose points did not rise - written falling or standing still, filled by a "
+            "scalar, short of points whose zeros do not rise, or holding a point its storage does "
+            "not hold -"
+        ) in kept
+
+    def test_the_rule_and_the_check_s_sentence_say_which_point_they_name(self) -> None:
+        """1:M4, sentence by sentence: the rule says which point it answers, the check's sentence
+        what it says and whose that point is, and the check where its sentence comes from."""
+        rule = self.said(common_module.first_fall.__doc__)
+        assert (
+            "The index of the first of ``points`` that is not above the one before it - below it "
+            "or equal to it - or ``None`` where each is above the one before it: where points "
+            "first fail to rise strictly."
+        ) in rule
+        assert "``ddd check`` reports the points of an axis by it (``init-invalid``)" in rule
+        sentence = self.said(points_not_rising.__doc__)
+        assert (
+            "What ``init-invalid`` says of the points of axis ``name`` where they do not rise "
+            "strictly, naming the first that is not above the one before it, and that one; "
+            "``None`` where each is."
+        ) in sentence
+        assert "Which point that is is :func:`~ddd.models.common.first_fall`'s." in sentence
+        assert (
+            "``ddd gui``'s values grid refuses in this sentence a change that would leave the "
+            "points of an axis not rising where they rose before it"
+        ) in sentence
+        words = self.said(_not_rising.__doc__)
+        assert (
+            "The sentence ``init-invalid`` files of the points of axis ``name`` that do not rise, "
+            "``said`` saying where."
+        ) in words
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert (
+            "and the sentence :func:`points_not_rising`'s, which the grid refuses a change in."
+        ) in axis
+
 
 class TestEveryHomeOfTheOneStorageRuleSaysIt:
     """2:M5, pinned by claim in each home: one rule answers which way a value is wrong for its
@@ -15402,6 +15483,64 @@ class TestEveryHomeOfTheOneStorageRuleSaysIt:
             "the rule a value is written by is the rule it is read back by, and only the words "
             "are this module's"
         ) in grid
+
+    def test_each_way_a_value_is_wrong_says_what_it_is(self) -> None:
+        """2:M5, sentence by sentence: the rule says what it answers and what every other
+        datatype holds, and each way what it is."""
+        ways = self.said(common_module.InitProblem.__doc__)
+        assert (
+            "A way a value can be wrong for the storage it is written into (:func:`init_problem`)."
+        ) in ways
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        assert '"""``true`` or ``false`` written for a number.' in source
+        assert (
+            "A number written with a fraction where the storage holds whole counts: ``2.5`` on a "
+            "``uint8``, and ``1.0`` too, which is spelled as a fraction, and either on a "
+            "``boolean``, whose counts are 0 and 1."
+        ) in source
+        assert (
+            "Below the storage's :attr:`~Datatype.raw_min` or above its :attr:`~Datatype.raw_max`."
+        ) in source
+        assert (
+            "Inside a float's range and too small for it, so that what it stores is zero "
+            "(:meth:`Datatype.rounds_to_zero`), which is not the value written."
+        ) in source
+        rule = self.said(common_module.init_problem.__doc__)
+        assert (
+            "Which way ``value`` is wrong for the storage ``datatype`` gives it, or ``None`` where "
+            "that storage holds it as it is written."
+        ) in rule
+        assert (
+            "Every other datatype holds a number of its range, a whole one where it is an "
+            "integer, and one a float stores as itself, not as zero."
+        ) in rule
+        assert (
+            "it holds of every number a description states, before any storage is known, and a "
+            "float holds a whole number past it as the float nearest it, which is how the grid "
+            "writes one."
+        ) in rule
+
+    def test_the_check_and_the_grid_say_whose_the_way_is_and_how_the_grid_words_it(self) -> None:
+        """2:M5, sentence by sentence: the check and the grid each say whose the way is, and the
+        grid how it words each way and what it asks after the rule."""
+        sorting = self.said(_init_by_fault.__doc__)
+        assert "The way is :func:`~ddd.models.common.init_problem`'s, the rule" in sorting
+        grid = self.said(object_values_module._acceptable.__doc__)
+        assert (
+            "Which way a value is wrong for its storage is "
+            ":func:`~ddd.models.common.init_problem`'s, the rule ``ddd.analysis``'s own init "
+            "check sorts an ``init`` by"
+        ) in grid
+        assert (
+            "Asked after the rule, so that a number the datatype cannot hold at all is still "
+            "refused as not fitting."
+        ) in grid
+        words = self.said(object_values_module._refused_for.__doc__)
+        assert (
+            "What :func:`_acceptable` says of ``raw`` wrong for its storage in ``way``: every way "
+            "is one sentence for a ``boolean``, which holds a truth value and nothing else, as "
+            "the check says it."
+        ) in words
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:

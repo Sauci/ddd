@@ -2,7 +2,7 @@
 
 Every reader of a pointer must agree on what one means - the scanner (:mod:`ddd.ranges`), the edit
 engine (:mod:`ddd.editing`), the language server, the checks that route a finding, the read models
-and the pages of ``ddd gui`` - so the grammar lives here, once: how a pointer is taken apart, how
+and the server of ``ddd gui`` - so the grammar lives here, once: how a pointer is taken apart, how
 its parent is found, and every pattern that says which key or which entry a pointer names. Each
 pattern is named for what it matches. Where two readers need grammars that differ - an index with
 or without leading zeros, of one bound or another - both are here, named apart. This module
@@ -54,16 +54,19 @@ def parent_pointer(pointer: str) -> str:
     return pointer[:cut] if cut > 0 else ""
 
 
-# What a pointer is inside, and where a key is spelled. Each reads an index as ``\d+``: a pointer
-# is matched by the shape of its keys, and its index is checked no further.
+# What a pointer is inside, and where a key is spelled. Each of these that reads an index reads it
+# as ``\d+``: a pointer is matched by the shape of its keys, and its index is checked no further.
+# (``TYPE_ENTRIES`` and ``CONSTANT_ENTRIES`` read no index at all.)
 
-_DECLARATION: Final = r"component\.interface\[\d+\]"
+_INTERFACE: Final = r"component\.interface"
+_DECLARATION: Final = rf"{_INTERFACE}\[\d+\]"
 _DEFINITION: Final = rf"{_DECLARATION}\.definition"
 _TYPE: Final = r"(?:component\.)?types\[\d+\]"
 _MEMBER: Final = rf"{_TYPE}\.members\[\d+\]"
 
-WITHIN_DECLARATION: Final = re.compile(rf"^{_DECLARATION}")
-"""Anywhere inside one declaration, definition or not - the prefix names the declaration.
+WITHIN_DECLARATION: Final = re.compile(rf"^{_INTERFACE}\[(\d+)\]")
+"""Anywhere inside one declaration, definition or not - the prefix names the declaration, and its
+index is the group.
 
 :data:`WITHIN_DEFINITION` names the definition a key belongs to; this names the declaration a
 finding is about, which is broader by exactly the keys a declaration carries beside its
@@ -182,15 +185,17 @@ UNIT_KEY: Final = re.compile(
 an entry of a units file - the spelling on its own, or the ``unit`` of an object. The places
 ``unknown-unit`` checks, and the vocabulary it checks them against."""
 
-DECLARATION_INDEX: Final = re.compile(r"component\.interface\[(\d+)\]")
-"""The index of the declaration a pointer starts in, the one group; not anchored at its end."""
-
 COMPONENT_TYPE_INDEX: Final = re.compile(r"component\.types\[(\d+)\]")
-"""The index of the component's own type a pointer starts in, the one group; not anchored at its
-end."""
+"""The index of the component's own type a pointer starts in, the one group. Narrower than
+:data:`WITHIN_TYPE`, which also reads a types file's ``types[i]``; a reader asks it with ``match``,
+which anchors it at the start."""
 
 INCLUDE_ENTRY: Final = re.compile(r"project\.includes\[\d+\]")
-"""One entry of a project description's ``includes``, whatever its index reads like."""
+"""One entry of a project description's ``includes``: its index any run of digits, of any script,
+and ``[x]`` no entry."""
+
+# The grammars below read ascii digits only, each with a bound of its own: they stay apart from
+# the ``\d+`` patterns above on purpose, and a ``\d`` here would let other scripts' digits pass.
 
 CANONICAL_INCLUDE_ENTRY: Final = re.compile(
     rf"project\.includes\[(0|[1-9][0-9]{{0,{INDEX_DIGITS - 1}}})\]"

@@ -50,8 +50,16 @@ and the value is the thing to change.
 RASTER_CHECKS: Final = frozenset({"unknown-raster"})
 """The checks filed where a raster is named, whose finding leads to that raster.
 
-One, and check-id shaped where a section's route is pointer shaped (:data:`PLACEMENT_KEY`) - the
-asymmetry that docstring predicts, decided by the census at the pointer rather than by taste.
+One, and check-id shaped where a section's route is pointer shaped (a definition's ``section`` key,
+:data:`ddd.pointers.PLACEMENT_KEY`), decided by the census at the pointer rather than by taste.
+A check id set exists to *override* the pointer: it earns its place where the same pointer is
+filed by checks about two different things at once. A constant is named at a declaration's
+``dimensions[i]`` and at its axis ``size``, pointers that ``limits-out-of-range`` and the rest of
+the declaration's checks sit inside, so only the id can say which findings there are about the
+constant rather than about the variable. Nothing else is written at ``definition.section``, so
+the pointer carries the section's route, and a placement check added to the analysis tomorrow
+leads there without this module being told.
+
 ``component.interface[i].definition.raster`` carries three checks: ``unknown-raster``, which is
 about the raster the definition names, and ``consumer-raster`` and ``raster-kind``, which are about
 the declaration stating it. A section's key carries four, three of them the section's, so there the
@@ -114,10 +122,10 @@ the place the analysis chose on purpose.
 Its sibling agrees. ``PRODUCER_KEYS`` gives this check exactly two keys, ``init`` and ``section``;
 the other three entries in that table belong to ``consumer-raster``, ``consumer-identity`` and
 ``consumer-extension``, one key each. The ``init`` copy is a reader's, as every copy of the check
-is, and :data:`WITHIN_INIT` opens the values grid for a producing declaration alone: the grid is
-the producer's, read from another file, and never listed this finding. So it falls through to the
-declaration's own route as the ``section`` copy does, and both of this check's keys lead to the
-variable's panel, which lists every finding under the reader's declaration.
+is, and :data:`ddd.pointers.WITHIN_INIT` opens the values grid for a producing declaration alone:
+the grid is the producer's, read from another file, and never listed this finding. So it falls
+through to the declaration's own route as the ``section`` copy does, and both of this check's keys
+lead to the variable's panel, which lists every finding under the reader's declaration.
 ``test_the_same_check_at_its_other_key_leads_to_the_declaration_too`` is what pins the ``init``
 half.
 
@@ -241,8 +249,13 @@ def route_of(
         # The value at the pointer is the name, as it is for a unit and a constant above. What
         # differs is that the id is asked only whether the finding is the *declaration's* -
         # `consumer-storage` alone - rather than which of the section's checks it is: the pointer
-        # carries the route, for the reason PLACEMENT_KEY gives, and a check the id set does not
-        # name falls through to the declaration's own route below.
+        # carries the route, for the reason RASTER_CHECKS gives, and a check the id set does not
+        # name falls through to the declaration's own route below. Three of the four checks filed
+        # here are about the placement - `unknown-section`, `section-access`, `section-alignment`
+        # - and the section's panel is where each belongs: it holds the access and the
+        # alignment two of them name, and lists every definition placing data there, so the
+        # variable a finding is also about is one click away. This is the section route spec 4.6
+        # describes as the pointer a definition's `section` key matches.
         #
         # Ahead of WITHIN_DECLARATION, which matches this pointer too, being broader: caught
         # there first, every finding about where a variable's data sits would open the variable.
@@ -257,14 +270,16 @@ def route_of(
     within_constant = WITHIN_CONSTANT.match(pointer)
     if within_constant is not None:
         # Before the kind check below, as WITHIN_TYPE is: a constants file's kind is `constants`,
-        # and a component may declare a constant inline at `component.constants[i]`.
+        # and a component may declare a constant inline at `component.constants[i]`, which
+        # ddd.loading registers the same way as a constants file's own entry.
         name = read(path, cache).value_at(f"{within_constant.group()}.name")
         return Route("constant", name) if isinstance(name, str) else None
     within_section = WITHIN_SECTION.match(pointer)
     if within_section is not None:
         # Before the kind check below, as WITHIN_CONSTANT is, and for the sharper version of the
         # same reason: a sections file's kind is `sections`, and a section has no second home
-        # inside a component, so every pointer this matches comes from a file the gate stops.
+        # inside a component (SECTIONS.containers holds the one, `sections`), so every pointer
+        # this matches comes from a file the gate stops.
         #
         # The name is read from the entry's own `section` key, which is what SECTIONS calls its
         # name - a constant's is `name` - so the two branches differ in that one word and in
@@ -276,8 +291,11 @@ def route_of(
     within_raster = WITHIN_RASTER.match(pointer)
     if within_raster is not None:
         # Before the kind check below, as WITHIN_SECTION is, and for the same reason exactly: a
-        # rasters file's kind is `rasters`, and a raster has no second home inside a component, so
-        # every pointer this matches comes from a file the gate stops.
+        # rasters file's kind is `rasters`, and a raster has no second home inside a component
+        # (RASTERS.containers holds the one, `rasters`; a component names a raster and declares
+        # none), so every pointer this matches comes from a file the gate stops. The pointer is the
+        # whole entry because `duplicate-raster` and `duplicate-event` are filed at it, the
+        # loader's raster location naming no key.
         #
         # The name is read from the entry's own `raster` key, which is what RASTERS calls its name -
         # a constant's is `name` and a section's `section` - so the three branches differ in that
@@ -301,7 +319,8 @@ def route_of(
     if within_init is not None:
         # Tried ahead of WITHIN_DECLARATION below, which a pointer inside an ``init`` also
         # matches, being broader: caught here first or the values grid would never open. A
-        # reader's ``init`` falls through to it, the grid being the producer's (WITHIN_INIT).
+        # reader's ``init`` falls through to it, the grid being the producer's (see
+        # ABOUT_THE_DECLARATION, and ``ddd.gui.api._grid_findings`` for what the grid lists).
         declaration = within_init.group(1)
         document = read(path, cache)
         if _produces(document, declaration):
@@ -309,6 +328,9 @@ def route_of(
             return Route("values", name) if isinstance(name, str) else None
     within = WITHIN_DECLARATION.match(pointer)
     if within is None:
+        # The declaration's own keys beside its definition - `scope` and `condition` - are filed
+        # here too (`missing-producer`, `local-conflict`, `condition-mismatch`), which is why this
+        # arm reads the wider prefix than WITHIN_DEFINITION, which would miss them.
         # Somewhere else in a component: its own page is what there is to open.
         return Route("component", None) if pointer else None
     declaration = within.group()

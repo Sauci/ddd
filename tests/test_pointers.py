@@ -67,55 +67,95 @@ class TestParentPointer:
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "ddd"
 
-NOT_POINTER_PATTERNS = {
-    "models/objects.py": "a variable's access path in the image, ``V[1].J.b``, not a pointer",
-    "addresses.py": "the steps of an access path into an image, not a pointer of a description",
+EXEMPT = {
+    ("models/objects.py", "A2L_PATH_PATTERN"): "the path a leaf's a2l display name is written as, "
+    "``V[1].J.b``, not a pointer",
+    ("addresses.py", "_STEP"): "a step of an access path into an image, not a pointer of a "
+    "description",
 }
-"""The modules that spell bracketed indices in a pattern without reading a description's pointer,
-and why."""
+"""The patterns outside ``ddd.pointers`` that spell bracketed indices without reading a
+description's pointer, by module and name, and why."""
 
 POINTER_SHAPE = re.compile(
-    r"\\\[(?:\\d|\[0-9\]|\(|\[1-9\])|\.interface\\\[|(?:types|constants|sections)\\\[|component\\\.raster"
+    "|".join(
+        [
+            r"\\\[(?:\\d|\[0-9\]|\(|\[1-9\])",  # an index in brackets
+            r"(?:types|constants|sections|rasters|units|includes|members|interface|definition)\\\[",
+            r"\\\.(?:typename|definition|section|raster|unit|interface|members|dimensions|includes)\b",
+            r"\^component|component\\\.",
+            r"\[\[\]",  # a bracket in a character class
+        ]
+    )
 )
-"""A bracketed index in a pattern's text, or one of the keys that holds the entries a pointer
-names: how a regular expression over a pointer reads."""
+"""How a regular expression over a pointer reads in its text: a bracketed index, a key that holds
+entries or is spelled beneath one, the ``component.`` prefix, or a bracket in a class."""
 
 
-def _patterns_outside_pointers() -> list[str]:
+def _spellings() -> list[tuple[str, str | None, int]]:
+    """Every string of ``src/ddd`` outside ``pointers.py`` - text or bytes, or the literal parts of
+    an f-string - that reads like a pattern over a pointer: its module, the name it is assigned
+    to at the top of the module, and its line. A docstring is no pattern."""
     found = []
     for path in sorted(SOURCE.rglob("*.py")):
         relative = path.relative_to(SOURCE).as_posix()
-        if relative == "pointers.py" or relative in NOT_POINTER_PATTERNS:
+        if relative == "pointers.py":
             continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                text = node.value
-            elif isinstance(node, ast.JoinedStr):
-                text = "".join(
-                    part.value
-                    for part in node.values
-                    if isinstance(part, ast.Constant) and isinstance(part.value, str)
-                )
-            else:
-                continue
-            if POINTER_SHAPE.search(text):
-                found.append(f"{relative}:{node.lineno}")
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+        for statement in tree.body:
+            name = None
+            if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+                name = statement.target.id
+            elif isinstance(statement, ast.Assign) and isinstance(statement.targets[0], ast.Name):
+                name = statement.targets[0].id
+            for node in ast.walk(statement):
+                if id(node) in docstrings:
+                    continue
+                text = None
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    text = node.value
+                elif isinstance(node, ast.Constant) and isinstance(node.value, bytes):
+                    text = node.value.decode("latin-1")
+                elif isinstance(node, ast.JoinedStr):
+                    text = "".join(
+                        part.value
+                        for part in node.values
+                        if isinstance(part, ast.Constant) and isinstance(part.value, str)
+                    )
+                if text is not None and POINTER_SHAPE.search(text):
+                    found.append((relative, name, node.lineno))
     return found
 
 
 class TestOneOwnerOfTheGrammar:
     def test_no_module_but_pointers_spells_a_pattern_over_a_pointer(self):
-        assert _patterns_outside_pointers() == []
+        outside = [
+            f"{relative}:{line} ({name})"
+            for relative, name, line in _spellings()
+            if (relative, name) not in EXEMPT
+        ]
+        assert outside == []
 
-    def test_each_module_left_out_still_spells_one(self):
-        """The list above goes stale if a module on it stops spelling indices in a pattern."""
-        for relative in NOT_POINTER_PATTERNS:
-            text = (SOURCE / relative).read_text(encoding="utf-8")
-            assert re.search(r"\\\[(?:\[0-9\]|\(\\d)", text), relative
+    def test_each_pattern_left_out_still_spells_one(self):
+        """The list above goes stale if a pattern on it stops spelling indices."""
+        spelt = {(relative, name) for relative, name, _ in _spellings()}
+        assert set(EXEMPT) <= spelt
 
-
-def _spelled(**shapes: str) -> dict[str, re.Pattern[str]]:
-    return {name: re.compile(shape) for name, shape in shapes.items()}
+    def test_the_reading_sees_the_spellings_it_is_meant_to(self):
+        """Each of the ways a pattern over a pointer may be written, as the walk reads it."""
+        for text in (
+            r"^component\.interface\[\d+\]",
+            r"rasters\[",
+            r"units\[",
+            r"project\.includes\[",
+            r"\.typename$",
+            r"\.definition\.section$",
+            r"^component\.interface",
+            r"(?:\[[0-9]+\])+",
+            r"[[]",
+        ):
+            assert POINTER_SHAPE.search(text), text
+        assert not POINTER_SHAPE.search(r"[\r\n]")
 
 
 MAX = str(sys.maxsize)
@@ -132,6 +172,23 @@ POINTERS = [
     "component.interface[0].definition.typename",
     "component.interface[0].definition.unit",
     "component.interface[0].definition.section",
+    "component.interface[12].definition.section",
+    "x.component.interface[1].definition.size",
+    "component.interface[0].definition.sections",
+    "a.types[5]",
+    "component.interface[0].definition.section.extra",
+    "types[2].members[1].dimensions[0].more",
+    "component.interface[3].definition.raster.more",
+    "x.project.includes[7]",
+    "component.interface[0].definition.size.tail",
+    "x.component.raster",
+    "component.raster.tail",
+    "x.component.interface[2]",
+    "component.types[2].members[1].dimensions[0].tail",
+    "x.types[1].members[0].dimensions[3]",
+    "component.interface[1].definition.dimensions[0].tail",
+    "x.component.interface[4].definition.section",
+    "x.component.interface[5].definition.raster",
     "component.interface[0].definition.raster",
     "component.interface[0].definition.init",
     "component.interface[0].definition.init[3]",
@@ -195,7 +252,11 @@ entries and a file's, a key beside one a pattern names, a leading zero, a digit 
 an index at the bound and past it."""
 
 OLD = {
-    "WITHIN_DECLARATION": [r"^component\.interface\[\d+\]", r"^component\.interface\[\d+\]"],
+    "WITHIN_DECLARATION": [
+        r"^component\.interface\[\d+\]",
+        r"^component\.interface\[\d+\]",
+        r"component\.interface\[(\d+)\]",
+    ],
     "WITHIN_TYPE": [r"^(?:component\.)?types\[\d+\]", r"^(?:component\.)?types\[\d+\]"],
     "PLACEMENT_KEY": [
         r"^component\.interface\[\d+\]\.definition\.section$",
@@ -219,7 +280,9 @@ OLD = {
 }
 """Each pattern of ``ddd.pointers`` that stands in for a pattern spelled more than once, or that
 now composes what was spelled out, with the spellings it replaced. Each must match the same
-strings, from the same place, as every one of them."""
+strings, from the same place, as every one of them: ``search`` is compared where both anchor at the
+start or neither does, because a call that asks an unanchored spelling with ``match`` anchors it
+there."""
 
 
 class TestAMergeMatchesWhatEveryOneOfItsSpellingsMatched:
@@ -228,18 +291,18 @@ class TestAMergeMatchesWhatEveryOneOfItsSpellingsMatched:
         new = getattr(pointers, name)
         for old in OLD[name]:
             old_pattern = re.compile(old)
+            hows = ["match", "fullmatch"]
+            if old.startswith("^") == new.pattern.startswith("^"):
+                hows.append("search")
             for pointer in POINTERS:
-                for how in ("match", "fullmatch", "search"):
+                for how in hows:
                     mine = getattr(new, how)(pointer)
                     theirs = getattr(old_pattern, how)(pointer)
                     assert (mine is None) == (theirs is None), (name, how, pointer, old)
-                    if (
-                        mine is not None
-                        and theirs is not None
-                        and mine.re.groups == old_pattern.groups
-                    ):
-                        assert mine.span() == theirs.span(), (name, how, pointer)
-                        assert mine.groups() == theirs.groups(), (name, how, pointer)
+                    if mine is not None and theirs is not None:
+                        assert mine.span() == theirs.span(), (name, how, pointer, old)
+                        if mine.re.groups == old_pattern.groups:
+                            assert mine.groups() == theirs.groups(), (name, how, pointer, old)
 
     def test_the_table_has_a_pointer_each_pattern_matches_and_one_it_refuses(self):
         for name in OLD:
@@ -309,3 +372,53 @@ class TestTheGrammarsThatDifferStayApart:
                 pointer
             )
             assert bool(union) == bool(pointers.DIMENSION_KEY.match(pointer)), pointer
+
+    @pytest.mark.parametrize(
+        ("pointer", "of_the_component", "within_a_type"),
+        [
+            ("component.types[2]", True, True),
+            ("component.types[2].name", True, True),
+            ("types[2]", False, True),
+            ("x.component.types[2]", False, False),
+            ("component.types[x]", False, False),
+        ],
+    )
+    def test_a_components_own_type_and_a_type_in_either_home(
+        self, pointer, of_the_component, within_a_type
+    ):
+        assert bool(pointers.COMPONENT_TYPE_INDEX.match(pointer)) is of_the_component
+        assert bool(pointers.WITHIN_TYPE.match(pointer)) is within_a_type
+
+    @pytest.mark.parametrize(
+        ("pointer", "any_typename", "a_members"),
+        [
+            ("component.interface[0].definition.typename", True, False),
+            ("component.types[2].members[1].typename", True, True),
+            ("types[2].members[1].typename", True, True),
+            ("types[2].typename", False, False),
+            ("types[2].members[1].typename.extra", False, False),
+        ],
+    )
+    def test_a_typename_anywhere_and_a_members(self, pointer, any_typename, a_members):
+        assert bool(pointers.TYPENAME_KEY.match(pointer)) is any_typename
+        assert bool(pointers.MEMBER_TYPENAME.match(pointer)) is a_members
+
+    @pytest.mark.parametrize(
+        ("pointer", "inside", "an_entry"),
+        [
+            ("constants[3]", True, True),
+            ("component.constants[3].name", True, True),
+            ("constants[x]", True, False),
+            ("constants[", True, False),
+            ("component.constants", False, False),
+        ],
+    )
+    def test_what_is_inside_a_constant_entry_and_an_entry_of_one(self, pointer, inside, an_entry):
+        assert bool(pointers.CONSTANT_ENTRIES.match(pointer)) is inside
+        assert bool(pointers.WITHIN_CONSTANT.match(pointer)) is an_entry
+
+    def test_a_declaration_names_its_index(self):
+        match = pointers.WITHIN_DECLARATION.match("component.interface[12].definition.name")
+        assert match is not None
+        assert match.group() == "component.interface[12]"
+        assert match.group(1) == "12"

@@ -567,10 +567,10 @@ def _constant_uses(built: Index, name: str, cache: dict[Path, Document]) -> tupl
         shape = DECLARATION_SHAPE.match(site.pointer)
         # `DECLARATION_SHAPE` and `MEMBER_SHAPE` between them cover exactly what
         # `DIMENSION_KEY` matches, which is the pointer shape navigation.index() writes here,
-        # and tests/test_project_shared.py pins the two patterns to that authority. A pointer
-        # neither matches would mean this module and `DIMENSION_KEY` have drifted apart, not
-        # that the file holds anything unexpected - and undercounting a constant's uses
-        # silently is worse than failing loudly the moment the two fall out of step.
+        # and tests/test_project_shared.py pins the two patterns to that key. A pointer neither
+        # matches would mean the index and the grammar have drifted apart, not that the file
+        # holds anything unexpected - and undercounting a constant's uses silently is worse than
+        # failing loudly the moment the two fall out of step.
         assert shape is not None
         use = _declared_use(built, site, shape.group(1), cache)
         if use is not None:
@@ -620,9 +620,9 @@ def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple
     for site in built.section_uses.get(name, ()):
         document = read(site.path, cache)
         shape = PLACEMENT_KEY.match(site.pointer)
-        # As in `_constant_uses`: `PLACEMENT_KEY` is the shape navigation.index() writes here, and
-        # the test named above pins this pattern to it. A pointer this fails to match would mean
-        # the two have drifted apart, and undercounting a section's uses silently is worse than
+        # As in `_constant_uses`: navigation.index() writes the pointer of each section use, and
+        # `PLACEMENT_KEY` must match it. A pointer it fails to match would mean the index and the
+        # grammar have drifted apart, and undercounting a section's uses silently is worse than
         # failing loudly the moment they do.
         assert shape is not None
         definition = shape.group(1)
@@ -675,7 +675,7 @@ def _raster_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[
         # As in `_constant_uses` and `_section_uses`: `RASTER_KEY` is the shape
         # navigation.index() writes here, and
         # `test_the_two_raster_patterns_match_what_the_index_calls_a_raster_key` pins these two
-        # patterns to it. A pointer neither matches would mean this module and `RASTER_KEY` have
+        # patterns to it. A pointer neither matches would mean the index and the grammar have
         # drifted apart, not that the file holds anything unexpected.
         assert shape is not None
         definition = shape.group(1)

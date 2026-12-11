@@ -808,9 +808,9 @@ def test_the_condition_pattern_matches_what_the_index_records_of_a_condition(
     tmp_path: Path,
 ) -> None:
     """The index writes a condition's place itself, as every declaration's own ``condition``,
-    and no pattern of :mod:`ddd.lsp.navigation` names it, since nothing in an editor starts from
-    one: what it records is the authority, and ``_constant_uses`` asserts on its own reading of
-    it rather than skip a condition it does not know."""
+    and no pattern of the editor starts from one: the grammar's owner (:mod:`ddd.pointers`) holds
+    ``CONDITION_SHAPE``, what the index records is the authority, and ``_constant_uses`` asserts
+    on that reading rather than skip a condition it does not know."""
     built, _ = built_of(tmp_path, **_UNDER_CONDITIONS)
     recorded = [site.pointer for sites in built.condition_uses.values() for site in sites]
     assert recorded == ["component.interface[0].condition", "component.interface[1].condition"]
@@ -825,10 +825,12 @@ def test_the_condition_pattern_matches_what_the_index_records_of_a_condition(
 
 
 def test_the_placement_pattern_matches_what_the_index_calls_a_placement() -> None:
-    """The same authority, for the one shape that names a section: `_SECTION_KEY` decides where a
-    section may be named, and a pointer this module fails to recognise is a use the panel silently
-    drops - which is why `_section_uses` asserts on its own pattern rather than skipping what it
-    does not know."""
+    """The same authority, for the one shape that names a section: ``PLACEMENT_KEY`` decides where
+    a section may be named, and since the merge the two names here are the one pattern, so the
+    comparison holds what it did and the strings past the anchors are in the table of
+    ``tests/test_pointers.py``. A pointer the grammar fails to recognise is a use the panel
+    silently drops - which is why `_section_uses` asserts rather than skipping what it does not
+    know."""
     pointers = [
         "component.interface[0].definition.section",
         "component.interface[12].definition.section",
@@ -844,8 +846,8 @@ def test_the_placement_pattern_matches_what_the_index_calls_a_placement() -> Non
 def test_the_two_raster_patterns_match_what_the_index_calls_a_raster_key() -> None:
     """The same authority again, for the two shapes that name a raster: `_RASTER_KEY` decides
     where a raster may be named - a component's own default, or a definition's - and a pointer
-    this module fails to recognise is a use the panel silently drops, which is why `_raster_uses`
-    asserts on its own pattern rather than skipping what it does not know."""
+    the grammar fails to recognise is a use the panel silently drops, which is why `_raster_uses`
+    asserts rather than skipping what it does not know."""
     pointers = [
         "component.raster",
         "component.interface[0].definition.raster",

@@ -2600,7 +2600,7 @@ def _grid_findings(derived: Derived, built: Index, grid: Grid) -> list[Pair]:
     """The findings about the ``init`` of each declaration producing a grid's object, filed at its
     ``definition.init``: asked only of the findings on those declarations' files. Every
     producer's, not the grid's file's alone: a finding at a producing declaration's ``init`` leads
-    to this grid (:data:`ddd.finding_routes.WITHIN_INIT`), and one that several declarations
+    to this grid (:func:`ddd.finding_routes.route_of`), and one that several declarations
     produce, which has no file of its own and can be read and not changed, listed none of them
     (14:M8)."""
     sites = built.producers.get(grid.name, ())

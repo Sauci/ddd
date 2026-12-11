@@ -28,7 +28,7 @@ from ddd.diagnostics import (
 )
 from ddd.elf import Image, Variable
 from ddd.loading import load_workspace
-from ddd.pointers import COMPONENT_TYPE_INDEX, DECLARATION_INDEX
+from ddd.pointers import COMPONENT_TYPE_INDEX, WITHIN_DECLARATION
 from ddd.toolbox.findings import place
 
 POLICY: Final = (*STANDALONE_POLICY, "missing-id=ignore")
@@ -110,7 +110,7 @@ def _concerned(
 ) -> list[int]:
     """The indices of the candidates a finding is about; none for a finding outside them."""
     pointer = location.pointer if location is not None else ""
-    match = DECLARATION_INDEX.match(pointer)
+    match = WITHIN_DECLARATION.match(pointer)
     if match is not None:
         return [int(match.group(1))]
     match = COMPONENT_TYPE_INDEX.match(pointer)

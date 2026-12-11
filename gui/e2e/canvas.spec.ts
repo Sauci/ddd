@@ -107,11 +107,18 @@ test("a project with a file that does not load is drawn without arrows, and says
   const bytes = readFileSync(path);
   writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2)));
   await page.goto(gui.address);
-  // Named as the cause, where the file's own module is gone from the canvas (16:I9).
+  // Named as the cause (16:I9), and drawn all the same: no reading tells what a description that
+  // does not parse is, so it is the component it may be, named by its file and not loaded
+  // (`_is_a_module`, api.py).
   await expect(page.getByRole("status").filter({ hasText: "no dictionary" })).toHaveText(
     "controller.ddd.json did not load, so this project has no dictionary, and its modules are " +
       "drawn without arrows.",
   );
+  await expect(
+    page
+      .locator(".module.unloaded")
+      .getByRole("button", { name: "controller (not loaded)", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "SensorHub", exact: true })).toBeVisible();
   await expect(page.locator(".react-flow__edge")).toHaveCount(0);
 });
@@ -440,8 +447,8 @@ test("the components table's summary says the findings are updating while they a
  * The model forbids one (`additionalProperties: false`, schemas/ddd_component.schema.json), so
  * the file fails `schema`, one of the checks after which a file did not load (`LOAD_CHECKS`,
  * lsp/navigation.py). It still parses, so it is still a component (`kind_of`, session.py) and
- * the canvas still draws its module. Cut in half, as this file's first journey cuts it, it would
- * be of kind `unknown` and draw no module at all.
+ * the canvas still draws its module. Cut in half, as this file's first journey cuts it, it is of
+ * kind `unknown`, and drawn as a module all the same, as any description that does not parse is.
  */
 function unloaded(directory: string): void {
   const path = join(directory, CONTROLLER);

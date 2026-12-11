@@ -12649,6 +12649,20 @@ class TestTheGuiRowSaysWhatThePageIsTold:
         ) in said
 
 
+class TestTheGuiRowSaysWhatTheGraphDraws:
+    """14:M10. A description of the project the loader reads no document from is drawn on the
+    Graph as the component it may be, named by its file and not loaded, and the command page's gui
+    row says so where it says what the project opens on."""
+
+    def test_the_command_page_says_a_description_that_does_not_parse_is_a_module(self) -> None:
+        assert (
+            "The project opens on a graph of its modules - its components, and each description "
+            "of it but its own whose text does not parse, which no reading tells from one, named "
+            "by its file and drawn as not loaded - an arrow per pair coloured by the worst "
+            "disagreement between them,"
+        ) in flattened(COMMAND_LINE_INTERFACE)
+
+
 class TestEveryPageNamesTheProjectOpen:
     """15:I3. The server has one project open at a time, and a page asked which as it loaded or
     opened one, and never again: once another page opened another project, it went on naming the

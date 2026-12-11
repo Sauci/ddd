@@ -396,7 +396,9 @@ The commands
    * - ``ddd gui [PROJECT]``
      - preview: serve a browser interface over one project's description files, on this
        computer by default, and open the browser on it. The project opens on a graph
-       of its modules, an arrow per pair coloured by the worst disagreement between
+       of its modules - its components, and each description of it but its own whose text
+       does not parse, which no reading tells from one, named by its file and drawn as not
+       loaded - an arrow per pair coloured by the worst disagreement between
        them, laid out in a worker rather than on the page's own thread, falling back to
        ranks alone when the layout overflows its own stack on a chain too long for it -
        ``Laid out in ranks only: the project is too large for the full layout.`` -

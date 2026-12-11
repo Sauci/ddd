@@ -230,6 +230,11 @@ class SourceFile:
     warnings: int
     infos: int
 
+    unparsed: bool = False
+    """Whether the loader read no document from it (:data:`_UNPARSED`), so that no reading tells
+    what it is: the Graph draws such a file as the component it may be, the project's own
+    description apart (:func:`ddd.gui.api._is_a_module`)."""
+
 
 @dataclass(frozen=True, slots=True)
 class Filed:
@@ -985,8 +990,11 @@ class Session:
         grouped, covered = _grouped(runs, project)
         registered = {info.identifier: info for run in runs for info in run.bag.registered.values()}
         unloaded = _unloaded(grouped)
+        unparsed = _unloaded(grouped, _UNPARSED)
         files = tuple(
-            _described(path, grouped.get(path, ()), read.get(path), path in unloaded)
+            _described(
+                path, grouped.get(path, ()), read.get(path), path in unloaded, path in unparsed
+            )
             for path in sorted(covered)
         )
         findings = _filed(grouped)
@@ -1708,17 +1716,28 @@ def _files_read(runs: Sequence[Run], indexed: Run | None) -> dict[Path, FileRead
     return read
 
 
-def _unloaded(grouped: Mapping[Path, Sequence[Diagnostic]]) -> set[Path]:
-    """The files an error of one of :data:`~ddd.lsp.navigation.LOAD_CHECKS` says did not load: the
-    file it is filed on, but for one the loader reports at the include entry naming a single file
-    it could not read, which is about that file - the description holding the entry read and
-    matched its shape, and listed as the one that did not load it sent the reader to repair the
-    wrong file, where the file named was the one missing. An entry naming several files does not
-    say which of them could not be read, and the error stays the description's."""
+_UNPARSED: Final = frozenset({"json-syntax", "schema"})
+"""The checks of :data:`~ddd.lsp.navigation.LOAD_CHECKS` whose error on a file no reading tells the
+kind of says the loader read no document from its text: no utf-8, no json, or json the loader
+refuses - a number of more digits than python reads among it (:func:`ddd.loading.parse_json`).
+The other two say such a file was read to a document stating no kind (``file-kind``), or never
+read at all (``file-not-found``)."""
+
+
+def _unloaded(
+    grouped: Mapping[Path, Sequence[Diagnostic]], checks: frozenset[str] = LOAD_CHECKS
+) -> set[Path]:
+    """The files an error of one of ``checks`` - every one of
+    :data:`~ddd.lsp.navigation.LOAD_CHECKS`, or some of them - says did not load: the file it is
+    filed on, but for one the loader reports at the include entry naming a single file it could not
+    read, which is about that file - the description holding the entry read and matched its shape,
+    and listed as the one that did not load it sent the reader to repair the wrong file, where the
+    file named was the one missing. An entry naming several files does not say which of them could
+    not be read, and the error stays the description's."""
     unloaded: set[Path] = set()
     for path, found in grouped.items():
         for finding in found:
-            if finding.check not in LOAD_CHECKS or finding.severity is not Severity.ERROR:
+            if finding.check not in checks or finding.severity is not Severity.ERROR:
                 continue
             named = None
             if finding.location is not None:
@@ -1731,24 +1750,32 @@ def _unloaded(grouped: Mapping[Path, Sequence[Diagnostic]]) -> set[Path]:
 
 
 def _described(
-    path: Path, findings: Iterable[Diagnostic], read: FileRead | None, unloaded: bool = False
+    path: Path,
+    findings: Iterable[Diagnostic],
+    read: FileRead | None,
+    unloaded: bool = False,
+    unparsed: bool = False,
 ) -> SourceFile:
     """One file of a revision, as its analysis read it (``read``) and never as the disk holds it
     once the analysis is over: a save landing in between holds other bytes than the ones the
     findings and the index are of. A file no run's read parsed has no such record and is read as
-    it stands (:func:`_as_it_stands`). ``unloaded`` is :func:`_unloaded`'s say of this file."""
+    it stands (:func:`_as_it_stands`). ``unloaded`` is :func:`_unloaded`'s say of this file, and
+    ``unparsed`` its say under the checks of :data:`_UNPARSED` alone, which a file a reading tells
+    the kind of - one failing its model - has parsed all the same."""
     listed = list(findings)
     if read is None:
         read = _as_it_stands(path)
+    kind = _kind_shown(path, read.kind)
     return SourceFile(
         path=path,
-        kind=_kind_shown(path, read.kind),
+        kind=kind,
         name=read.name,
         loaded=not unloaded,
         fingerprint=read.fingerprint,
         errors=sum(1 for f in listed if f.severity is Severity.ERROR),
         warnings=sum(1 for f in listed if f.severity is Severity.WARNING),
         infos=sum(1 for f in listed if f.severity is Severity.INFO),
+        unparsed=unparsed and kind == "unknown",
     )
 
 

@@ -712,7 +712,7 @@ class Api:
         return self._memoised(revision, ("graph",), lambda: self._graph_of(revision))
 
     def _graph_of(self, revision: Revision) -> Reply:
-        modules = [_module(file) for file in revision.files if file.kind == "component"]
+        modules = [_module(file) for file in revision.files if _is_a_module(file, revision)]
         findings = [(PurePosixPath(f.file.as_posix()), f.diagnostic) for f in revision.findings]
         built = graph_of(revision.dictionary, modules, findings, index=revision.index)
         return Reply(
@@ -2168,6 +2168,13 @@ def _holds(filed: Filed, wanted: str, named: Mapping[Path, str], *, exact: bool)
 
 def _route(route: FindingRoute | None) -> dict[str, Any] | None:
     return None if route is None else {"kind": route.kind, "name": route.name}
+
+
+def _is_a_module(file: SourceFile, revision: Revision) -> bool:
+    """Whether the Graph draws ``file`` as a module: a component, or a description of the project
+    the loader read no document from (:attr:`~ddd.gui.session.SourceFile.unparsed`), which no
+    reading tells from one - a vocabulary file among them - but the project's own description."""
+    return file.kind == "component" or (file.unparsed and file.path != revision.project)
 
 
 def _module(file: SourceFile) -> Module:

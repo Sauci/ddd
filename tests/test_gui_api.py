@@ -3329,6 +3329,87 @@ class TestGraph:
         assert (modules[broken]["loaded"], modules[broken]["name"]) == (False, "b")
         assert body["flows"] == []
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            b'{"component": {"name": "Control", "interface": [',
+            b'{"component": {"name": "Control"}, "component": {"name": "Control"}}',
+            b'{"component": {"name": "Contr\xc3\x28l"}}',
+            b'{"component": {"name": "Control", "x": ' + LONG_WHOLE.encode() + b"}}",
+        ],
+        ids=["cut short", "a key spelled twice", "no utf-8", "a number past python's digits"],
+    )
+    def test_a_description_that_does_not_parse_is_a_module_named_by_its_file(
+        self, tmp_path: Path, text: bytes
+    ) -> None:
+        """No reading tells what it is, so it is drawn as the component it may be, as a
+        vocabulary file that does not parse is too: named by its file's stem and not loaded,
+        beside the modules that loaded, with no flow while the project has no dictionary."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "control.ddd.json", "units.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "units.ddd.json": '{"units": [',
+            },
+        )
+        (tmp_path / "control.ddd.json").write_bytes(text)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        body = get(Api(session), "/api/graph").body
+        assert [(m["name"], m["loaded"]) for m in body["modules"]] == [
+            ("A", True),
+            ("control", False),
+            ("units", False),
+        ]
+        assert body["flows"] == []
+
+    def test_a_description_that_parses_and_is_no_component_is_no_module(
+        self, tmp_path: Path
+    ) -> None:
+        """Of the files that did not load, the Graph draws only those the loader read no document
+        from: not one that states no kind, nor one of another kind failing its model, nor one
+        that is not there."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project(
+                    "P",
+                    "a.ddd.json",
+                    "named.ddd.json",
+                    "listed.ddd.json",
+                    "units.ddd.json",
+                    "sub.ddd.json",
+                    "missing.ddd.json",
+                ),
+                "a.ddd.json": component("A"),
+                "named.ddd.json": {"name": "X"},
+                "listed.ddd.json": [1, 2],
+                "units.ddd.json": {"units": 5},
+                "sub.ddd.json": {"project": {"name": "S", "includes": [], "unexpected": 1}},
+            },
+        )
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        revision = session.revision
+        assert revision is not None
+        unloaded = {file.path.name for file in revision.files if not file.loaded}
+        assert unloaded >= {"named.ddd.json", "listed.ddd.json", "units.ddd.json", "sub.ddd.json"}
+        body = get(Api(session), "/api/graph").body
+        assert [m["name"] for m in body["modules"]] == ["A"]
+
+    def test_the_project_s_own_description_that_does_not_parse_is_no_module(
+        self, tmp_path: Path
+    ) -> None:
+        """Saved cut short once it is open, the project's own description is the one whose text
+        the Graph never draws."""
+        api = opened(
+            tmp_path, {"p.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")}
+        )
+        (tmp_path / "p.ddd.json").write_text('{"project": {"name": "P", "includes": [', "utf-8")
+        assert api.session.poll() is True
+        assert get(api, "/api/graph").body["modules"] == []
+
     def test_a_component_named_in_capitals_is_named_by_its_file_without_the_suffix(
         self, tmp_path: Path
     ) -> None:

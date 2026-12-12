@@ -292,9 +292,8 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   const banner = values.isError && <Banner tone="error">{values.error.message}</Banner>;
   if (!drawable(reply) && reply.stated !== "text") {
     // A list written for an object of no shape: no cell for a value to sit in, the same words
-    // `object_values.py`'s own `set_cell` refuses one with - reached by the Shape button of a
-    // declaration of no shape initialised with a list - its row says a grid opens, the server
-    // answering the values it holds - by a finding on it, or by a typed address.
+    // `object_values.py`'s own `set_cell` refuses one with - reached by a finding on it or a
+    // typed address: the Shape column offers no button for one, its row saying no grid opens.
     return (
       <section>
         <div className="heading">

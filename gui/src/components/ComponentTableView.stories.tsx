@@ -49,8 +49,8 @@ function line(
 
 /** What each column holds, one case to a row, as `GET /api/component` answers a Controller of the
  * demo with a few declarations beside it: a measurement of its own unit; a value block of four (a
- * button, its shape the dimensions); a block initialised with text, whose page shows the text, a
- * button too; a parameter naming a scalar type, whose unit - hertz - is the type's, not its own; a
+ * button, its shape the dimensions); a block initialised with text, shown and not offered, the values page
+ * having no cell to draw of text; a parameter naming a scalar type, whose unit - hertz - is the type's, not its own; a
  * block of three dimensions, shown and not offered, a grid drawing at most two; a curve naming a
  * structure, whose grid is refused, plain text with an error beside it; a declaration naming a
  * structure, no shape at all; and one whose name the file does not state. */
@@ -64,7 +64,7 @@ const ROWS: readonly DeclarationLine[] = [
     grid: true,
   }),
   line(1, { scope: "input", name: "ValueB", unit: "V", shape: "4", grid: true }),
-  line(2, { scope: "output", name: "StateName", type: "uint8", shape: "16", grid: true }),
+  line(2, { scope: "output", name: "StateName", type: "uint8", shape: "16", grid: false }),
   line(3, {
     kind: "parameter",
     name: "GainA",
@@ -130,10 +130,6 @@ export const Selected = () => <Table on={POINTER(3)} />;
 
 /** The page stopped: its buttons disabled, every cell still read. */
 export const Stopped = () => <Table stopped />;
-
-/** An interface that declares nothing: the page draws a box with nothing in it, its header cut
- * away (`tableDrawn`, lib/filter.ts). */
-export const NoDeclarations = () => <Table rows={[]} />;
 
 /** A file that does not load: the server's reason where the table would be. */
 export const FileDoesNotLoad = () => (

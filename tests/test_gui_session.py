@@ -786,6 +786,12 @@ class TestOpening:
         described = module._described(tmp_path / "gone.ddd.json", [], None)
         assert (described.kind, described.fingerprint) == ("unknown", fingerprint(b""))
 
+    def test_a_file_described_without_saying_whether_it_loaded_is_shown_as_not_loaded(
+        self, tmp_path: Path
+    ) -> None:
+        described = module._described(tmp_path / "gone.ddd.json", [], None)
+        assert described.loaded is False
+
     def test_a_plugin_which_no_read_parses_is_fingerprinted_as_it_stands(
         self, tmp_path: Path
     ) -> None:

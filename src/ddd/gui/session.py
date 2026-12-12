@@ -1004,7 +1004,11 @@ class Session:
         unparsed = _unloaded(grouped, _UNPARSED, read)
         files = tuple(
             _described(
-                path, grouped.get(path, ()), read.get(path), path in unloaded, path in unparsed
+                path,
+                grouped.get(path, ()),
+                read.get(path),
+                unloaded=path in unloaded,
+                unparsed=path in unparsed,
             )
             for path in sorted(covered)
         )
@@ -1799,7 +1803,8 @@ def _described(
     path: Path,
     findings: Iterable[Diagnostic],
     read: FileRead | None,
-    unloaded: bool = False,
+    *,
+    unloaded: bool = True,
     unparsed: bool = False,
 ) -> SourceFile:
     """One file of a revision, as its analysis read it (``read``) and never as the disk holds it
@@ -1807,7 +1812,9 @@ def _described(
     findings and the index are of. A file no run's read parsed has no such record and is read as
     it stands (:func:`_as_it_stands`). ``unloaded`` is :func:`_unloaded`'s say of this file, and
     ``unparsed`` its say under the checks of :data:`_UNPARSED` alone, which a file a reading tells
-    the kind of - one failing its model - has parsed all the same."""
+    the kind of - one failing its model - has parsed all the same. Both are passed by name, and
+    ``unloaded`` left out says the file did not load, so that no file is shown as loaded for want
+    of an answer; the session gives both (:meth:`Session._analysed`)."""
     listed = list(findings)
     if read is None:
         read = _as_it_stands(path)

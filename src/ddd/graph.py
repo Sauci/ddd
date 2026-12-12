@@ -3,9 +3,9 @@
 Transport neutral, and the only place that decides what counts as a disagreement between two
 components: everything before this module is a dictionary, the index of where the project writes
 each name, and the diagnostics, and everything after it is a page or an endpoint drawing what this
-returns. Task 2 is the only caller; it turns a revision's files into :class:`Module` and pairs
-each finding with the file it is filed on, so that this module never has to import ``ddd.gui`` to
-do its own job.
+returns. ``GET /api/graph`` (:mod:`ddd.gui.api`) is the only caller; it turns a revision's files
+into :class:`Module` and pairs each finding with the file it is filed on, so that this module
+never has to import ``ddd.gui`` to do its own job.
 """
 
 from __future__ import annotations
@@ -181,7 +181,7 @@ def _declared_object(declared: Mapping[Site, str], location: Location | None) ->
     Read by its place, never by its position among the declarations the analysis kept: those
     leave out every one it drops - a repeated name, an unknown type, a curve over a dropped
     axis - so that past the first dropped, a position names the declaration after the one meant,
-    or one that flows nowhere, and the disagreement leaves the arrow it is about (14:M2).
+    or one that flows nowhere, and the disagreement leaves the arrow it is about.
 
     ``None`` when the finding has no place, when the pointer does not have that shape, or when
     the index records no declaration there: the disagreement is still built, only unable to say

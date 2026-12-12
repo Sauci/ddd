@@ -2,7 +2,7 @@
 
 Transport-neutral, like :mod:`ddd.type_plans` beside it. Nothing here writes a file: a verb
 answers a plan of edit-engine operations, and ``POST /api/edit`` is what writes it, so one
-engine makes every change ``ddd gui`` makes and part 5's stack puts any of them back.
+engine makes every change ``ddd gui`` makes and one undo stack puts any of them back.
 
 Nothing here formats json either. ``ddd.editing.insertion`` lays a value out in the layout of
 the place it goes - a key per line, a container of literals on one line - which is exactly how

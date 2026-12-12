@@ -1041,7 +1041,7 @@ def settle(
     A key a declaration may leave to whoever states it (:data:`DEFERRED_KEYS`) is taken by none
     that leaves it, as the checker reads it. Where no declaration states it, every one has left it
     and nobody is there to state it: the producers state it then - every declaration of a
-    producing scope, both of two - and the readers go on leaving it to them (decision 3.3), not
+    producing scope, both of two - and the readers go on leaving it to them, not
     asked at all. Each was read through the type it names, so that a reader naming a type that
     states none leaves it as the analysis reads it, where asked it would have answered that its
     type fixes the key. With none producing the variable no declaration is the one to state it,

@@ -49,7 +49,7 @@ taking that one away is right, because it is ours by construction. What stands a
 looked at first, and taken away where it is a regular file or a link, the link never followed,
 before the stage is made afresh: nothing is ever written through what stands there. A run that
 writes takes away, too, the leftover it finds beside each file its record names, which no run
-that stopped writing that file would otherwise reach (19:M15)."""
+that stopped writing that file would otherwise reach."""
 
 REPLACE_TRIES: Final = 50
 """How many times :func:`write` renames a file into place, or takes one away, before a refusal
@@ -58,7 +58,7 @@ stands on Windows; elsewhere one try is all.
 Windows refuses both while another handle holds the file, and a file written a moment ago is held
 so now and then with nothing of DDD's reading it: something else on the machine opens what it sees
 written, and lets go within milliseconds. ``ddd generate`` was refused so on its manifest and on
-its artefacts, ``Access is denied``, runs repeated one after the other above all (19:M1), and a
+its artefacts, ``Access is denied``, runs repeated one after the other above all, and a
 second try made at once is too soon for some of those holds. The count and the pause are
 therefore the edit engine's (:data:`ddd.editing.REPLACE_TRIES`). On posix neither a rename nor a
 removal waits on a reader, and a refusal is final at once."""
@@ -86,7 +86,7 @@ this one, which costs one run's worth of leftovers and no file anybody wanted.
 Format 2 holds, beside the artefact each file came from, a SHA-256 of the bytes written there
 (:class:`Recorded`). Format 1 held the artefact alone, so that a file put at a recorded path
 since - a header written by hand where a generated one had been - was taken away as the
-generated one would have been (1:M5). A record of format 1 is still read, as names without
+generated one would have been. A record of format 1 is still read, as names without
 digests: a run removes none of the files it names, and carries none of them into its own
 record, which costs the first run of each artefact after the upgrade the same leftovers as a
 format it does not know."""
@@ -169,7 +169,7 @@ def resolve_from_existing(path: Path) -> Path:
     Windows a path that is not there resolves by two looks at it: where a directory on the way
     is created between the two - another process making the output directory the run was about
     to make - the answer keeps a ``\\\\?\\`` prefix the directory's has not, and the run refused its
-    own files as written outside it, or left one out of its record (24:M1). A path that exists
+    own files as written outside it, or left one out of its record. A path that exists
     reads the same at both looks, so the output directory, each file and every path weighed
     against them are resolved here, alike, a dry run's included, which makes nothing."""
     tail: list[str] = []
@@ -234,7 +234,7 @@ class Manifest:
     holds the bytes this tool recorded writing there, whose digest the manifest keeps beside its
     name: one that holds others - edited or replaced by hand, or renamed into place by a run that
     then failed - or that cannot be read is left where it is and named, and the record names it no
-    longer (1:M5). And **only the artefacts this run
+    longer. And **only the artefacts this run
     produced** are weighed: ``ddd generate a2l`` into the directory a ``generate all`` filled
     regenerates the A2L "without touching the sources the image was built from"
     (``SPEC.md`` section 6), so the c entries of the manifest are carried over untouched
@@ -296,7 +296,7 @@ class Manifest:
         that holds others - edited or replaced by hand, or renamed into place by a run that then
         failed, its record left as it stood - is no longer this tool's to take back: it is left in
         place for the caller to name, and the record this run writes no longer names it
-        (:meth:`record`), so that no later run takes it back either (1:M5). One that cannot be
+        (:meth:`record`), so that no later run takes it back either. One that cannot be
         read is left so too, since nothing shows that it still holds what was recorded. Which of
         the two a file is, and why its bytes differ, is not said: the note says what is known.
         A file a record of format 1 names, with no digest, is
@@ -308,7 +308,7 @@ class Manifest:
         :func:`os.path.samefile` tells two paths apart - is no file this run no longer writes. A
         disk that does not tell case apart, read through posix paths, spells one file ``Sensor.h``
         and ``SENSOR.h``, so that a component whose name changed only in its case had the run
-        take back the header it had just written (19:M10)."""
+        take back the header it had just written."""
         removed: list[Path] = []
         kept: list[Path] = []
         same = _identities(written)
@@ -372,7 +372,7 @@ class Manifest:
         stands at one once a run is done is what a run killed before it was done left there,
         DDD's to take away. A later run made a stage afresh only beside a file it wrote again,
         and no record names a stage, so the one beside a file no run wrote again stayed for
-        good (19:M15). A name that climbs out of the directory, or names the directory itself,
+        good. A name that climbs out of the directory, or names the directory itself,
         comes from a hand edit of the record: what stands beside it is no stage of a run's."""
         named = {resolve_from_existing(self.directory / name) for name in previous}
         return sorted(
@@ -543,13 +543,12 @@ def write(
     named in it, so the next run tries again instead of losing sight of it. The record is not
     a result: what a run reports is what it generated, and this is the bookkeeping underneath.
     A file it names that the run no longer writes is reported ``removed`` while it holds the
-    bytes recorded for it, and ``kept``, left in place, where it holds others or cannot be read
-    (1:M5). Once the
-    record is in place, the run takes away what a run killed before it was done left at the name
-    of a stage beside each file the last record or this run names, and beside the record
+    bytes recorded for it, and ``kept``, left in place, where it holds others or cannot be read.
+    Once the record is in place, the run takes away what a run killed before it was done left at
+    the name of a stage beside each file the last record or this run names, and beside the record
     (:meth:`Manifest.stages`), as the stage's own rule takes away what stands at its name
     (:func:`_clear`): a run made a stage afresh only beside a file it wrote again, and a stage
-    beside a file no run wrote again stayed for good (19:M15). It says nothing of them, a stage
+    beside a file no run wrote again stayed for good. It says nothing of them, a stage
     being no file of the run's, and a run that changes nothing takes them away as well.
 
     ``dry_run`` returns the decided statuses - the removals included, so that a dry run says
@@ -691,7 +690,7 @@ def _staged(stage: Path, payload: bytes) -> None:
     the stage is created where nothing is, as the edit engine creates its own stages: nothing
     that stands at the name is ever written into. Written over, a link there had the file it
     named take the bytes, and was itself renamed onto the target; and a leftover kept its mode,
-    which a target the run created took in place of the one any new file gets (19:M9). It is
+    which a target the run created took in place of the one any new file gets. It is
     made in binary, as Windows needs for a file to hold the bytes written rather than each
     ``\\n`` as ``\\r\\n``. What else stands at the name - a directory - refuses the stage at
     once."""
@@ -728,7 +727,7 @@ def _keep_access(original: Path, staged: Path) -> None:
 
     Renamed onto it as written, it had this process's umask and user rather than the file's own:
     a file kept readable by its group alone came back readable by everybody, and one kept
-    read-only came back writable (19:M9). The edit engine's rule, written again here, since a
+    read-only came back writable. The edit engine's rule, written again here, since a
     backend may not import that engine. Giving a file away is root's alone on a posix system and
     no notion at all on Windows, so a refusal - or a system without ``chown`` - leaves the owner
     the write gave it."""
@@ -752,7 +751,7 @@ def _discard(stage: Path) -> None:
 
 def _destination(target: Path) -> tuple[Path, bool]:
     """The file whose bytes :func:`write` replaces at ``target``, and whether it writes them
-    through that file rather than staging them beside it (19:M9, decision 19.3).
+    through that file rather than staging them beside it.
 
     A symbolic link is followed: the file it names is the one written, staged beside it and
     renamed onto it, and the link stays the link it was, as the edit engine writes a description.
@@ -769,7 +768,7 @@ def _destination(target: Path) -> tuple[Path, bool]:
     looked up, though the system steps back out of that part once it is there: weighed as
     typed, such a target passed for a file to create where a file stood, which a new one was
     renamed over, the stage making ``missing`` on its way, and a run that failed later took
-    back a file that was there before it (24:M1). A target that can be looked at is weighed as
+    back a file that was there before it. A target that can be looked at is weighed as
     it stands: resolved, ``/dev/fd/N`` leads into ``/proc`` to a name that is not there."""
     try:
         mode: int | None = target.stat().st_mode

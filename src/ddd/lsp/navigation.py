@@ -1175,12 +1175,9 @@ def rename_problem(built: Index, name: str, kind: str = "variable") -> str | Non
 
     A raster is judged by its own rule too, and leaves beside the section's: its name is the
     short name of an a2l ``EVENT``, not a c identifier, and none of the checks below apply to
-    it. Before this arm existed it fell through to them and answered wrong - ``10ms`` is no c
-    identifier and is a perfectly usable a2l short name. That wrong answer was latent before
-    part 14's third task and reachable after it: :func:`renameable_at` had no raster arm before
-    then, so it never answered ``("raster", …)`` and :meth:`ddd.lsp.server.Server._rename` could
-    not hand this function that kind at all. Teaching the index to see rasters is what made F2 on
-    one arrive here, so the rasters part owed this its arm beside the section's.
+    it - ``10ms`` is no c identifier and is a perfectly usable a2l short name.
+    :func:`renameable_at` answers ``raster`` for a raster's name, so F2 on one arrives here
+    through :meth:`ddd.lsp.server.Server._rename`.
     """
     if kind == "section":
         return _section_problem(built, name)
@@ -1239,8 +1236,7 @@ def _section_problem(built: Index, name: str) -> str | None:
     ``duplicate-section`` is a check and not a schema error, so the format permits two sections
     under one name - but each carries its own ``access`` and ``alignment``, and a rename that
     merged them would silently move data into memory with different properties. The reader can
-    see the name is taken and pick another, which is the line part 14's design draws between what
-    the interface refuses and what it lets a check report.
+    see the name is taken and pick another.
     """
     if not re.fullmatch(SECTION_NAME_PATTERN, name):
         return f"'{name}' is not a usable linker section name"

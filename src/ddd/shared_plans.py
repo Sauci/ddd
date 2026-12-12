@@ -14,10 +14,10 @@ is strict on both arms and refuses a whole number in the fractional one, so ``2`
 two different constants; a plan that parsed a value and wrote it back would retype one nobody
 asked it to.
 
-The four verbs below take a :class:`~ddd.project_shared.Vocabulary` first, the way part 13's
-read side already takes one, and everywhere a constant's own reach differed from a section's or a
-raster's - the settable keys, the required ones, the judge of a value, the file created, the noun
-a removal names, the sentence a name is refused with - now comes off the descriptor instead of
+The four verbs below take a :class:`~ddd.project_shared.Vocabulary` first, as the tab's read side
+in :mod:`ddd.project_shared` does, and everywhere a constant's own reach differed from a section's
+or a raster's - the settable keys, the required ones, the judge of a value, the file created, the
+noun a removal names, the sentence a name is refused with - now comes off the descriptor instead of
 being written into the verb. The constants-named bindings that carried the api across that change
 - ``set_constant``, ``rename_constant``, ``add_constant``, ``remove_constant`` and
 ``shared_project`` - are gone: the api asks for the verb and the vocabulary it means, so a
@@ -271,8 +271,8 @@ def remove_entry(
     those shapes would name nothing, which is an ``unknown-*`` finding apiece in files the reader
     was not looking at - a worse answer than saying no - and a condition would read a name nothing
     defines, which ``#if`` takes for 0, compiling its object out with no finding at all. What is in
-    use is asked of the index, never of a file's text: reading text to answer a question about
-    meaning is the mistake part 11 filed against ``variable_keys._storage_of``.
+    use is asked of the index, never of a file's text: a question about meaning is the index's to
+    answer.
 
     Otherwise the entry goes, and what that leaves depends on which list held it - told from the
     descriptor alone, the list's pointer against the first of
@@ -290,10 +290,8 @@ def remove_entry(
       out of the project with the constant, so the last entry takes the key with it instead.
 
     A Remove of the last constant a component declares is therefore a different edit from every
-    other Remove - the key holding the entry rather than the entry - which the version before this
-    one refused to make, reading the design's "the entry, and nothing else" as forbidding it. Each
-    edit leaves the list's home in the format's own spelling of none, which is what taking the
-    entry out means.
+    other Remove - the key holding the entry rather than the entry. Each edit leaves the list's home
+    in the format's own spelling of none, which is what taking the entry out means.
 
     A nested list is read from the file rather than counted off the index, because the index holds
     the project's entries by name across every file, not the entries of one list; ``cache`` is the

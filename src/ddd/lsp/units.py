@@ -235,7 +235,7 @@ def vocabulary_project(
     is written spells none, and skimmed, a second file would be created beside the one being
     saved.
 
-    One function for every vocabulary (2:I9), where one per family had read the same files the
+    One function for every vocabulary, where one per family had read the same files the
     same way, and only the units' had learnt to skim them.
     """
     path = resolve_path(project)
@@ -262,11 +262,9 @@ def vocabulary_project(
 def _may_hold(file: Path, key: str, cache: dict[Path, Document]) -> bool:
     """Whether ``file`` can be a file of the vocabulary keeping ``key`` at its top, asked before
     parsing it: such a document spells the key in its text, as ``"key"`` or with an escape
-    somewhere in it. A file already parsed is left to the parse. ``GET /api/units`` spent 1.4 s of
-    its 1.5 s parsing every file of a 1,200-component project to find its one units file - one run
-    profiled with cProfile, which roughly doubles a Python call's time, on the Linux development
-    PC while this part was planned, over the 36,000-declaration "many" project of the spec's
-    section 2 probe (66,005 findings); reading them for two strings is what is left of that."""
+    somewhere in it. A file already parsed is left to the parse. Asked so that a search that skims
+    parses no file whose text holds neither string: most files of a project are no vocabulary's,
+    and reading them for two strings costs less than parsing them."""
     if file in cache:
         return True
     try:

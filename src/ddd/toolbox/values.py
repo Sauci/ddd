@@ -1,4 +1,4 @@
-"""Initial values out of an image's bytes, spelled as DDD states them (section 4.6)."""
+"""Initial values out of an image's bytes, spelled as DDD states them."""
 
 from __future__ import annotations
 

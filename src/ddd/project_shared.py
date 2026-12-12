@@ -86,10 +86,6 @@ class Vocabulary:
     may change and what judges each. Everything else - how a row is counted, how a use is found,
     how a rename reaches every naming site, how a file is created - is written once and takes one
     of these.
-
-    Part 13 wrote all of it concretely for constants and recorded the ruling that this part would
-    refactor rather than extend, so that the shape would be drawn from more than one real case. This
-    record is that shape, drawn from three.
     """
 
     kind: str
@@ -187,8 +183,8 @@ class Vocabulary:
 
     The entry is given because an event needs it: a panel asks for a plan on every keystroke, so a
     reader re-typing the event their raster already claims must not be told it is taken by
-    themselves. A name judge ignores it, which preserves what part 14 settled - a rename of a name
-    to itself is refused, and says nothing about a reader's real mistake either way.
+    themselves. A name judge ignores it, which keeps the rule that a rename of a name to itself is
+    refused, and says nothing about a reader's real mistake either way.
 
     The cache is given because :attr:`Index.rasters` maps a name to a :class:`Site` and **not** to
     its event: asking which raster claims one means reading each entry's own text, as
@@ -322,17 +318,17 @@ def located_on(
 
     Where a finding sits does not by itself say whose it is, and
     :data:`~ddd.finding_routes.ABOUT_THE_DECLARATION` is the one place that difference is written
-    down. This asks it for the same reason :func:`ddd.finding_routes.route_of` does, and asking it
-    in only one of the two is what the branch's final review caught: ``consumer-storage`` is filed
-    at a definition's ``section`` key, so it matched every pointer test here, and a section whose
-    name a consumer had wrongly stated showed ``1`` in the tab's Findings column and listed a
-    finding in its panel that routed away from it. That column is what a reader scans for what
-    needs attention; a count they can do nothing about is worse than no count.
+    down. This asks it for the same reason :func:`ddd.finding_routes.route_of` does, and the two
+    have to ask it alike: ``consumer-storage`` is filed at a definition's ``section`` key, so it
+    matches every pointer test here, and were this not asked, a section whose name a consumer had
+    wrongly stated would count the finding in the tab's Findings column and list it in its panel,
+    a finding routing away from that section. That column is what a reader scans for what needs
+    attention; a count they can do nothing about is worse than no count.
 
     And filed at a later entry repeating the name, which the loader refuses with a note naming the
     first (:func:`_repeats`): the panel the finding leads to is this entry's, the later one's name
     being this one's, and it lists the finding at both places it is filed - its note's, this
-    entry's own record, being the other - as a unit listed twice is listed (14:M8).
+    entry's own record, being the other - as a unit listed twice is listed.
 
     ``resolve`` resolves both paths compared; :func:`entry_findings` passes its findings' own
     (:meth:`ddd.findings_by_file.FindingsByFile.resolve`), which resolves no path a revision's
@@ -862,10 +858,10 @@ annotation, for the reason :func:`_evented` gives.
 
 Its :attr:`Judgement.tail` names both halves of what the field refuses and takes the bound from
 :data:`~ddd.models.rasters.EVENT_MAX` rather than spelling it out, so the sentence follows the
-field if the field ever moves. ``a whole number the target offers as a channel``, which this task
-inherited from the plan, named neither: ``1e3`` *is* a whole number by value, and what refuses it
-is the spelling ``strict=True`` forbids - the one
-:attr:`ddd.models.rasters.RasterDeclaration.event` states itself as ``4``, not ``4.0``."""
+field if the field ever moves. A tail such as ``a whole number the target offers as a channel``
+would name neither: ``1e3`` *is* a whole number by value, and what refuses it is the spelling
+``strict=True`` forbids - the one :attr:`ddd.models.rasters.RasterDeclaration.event` states
+itself as ``4``, not ``4.0``."""
 
 
 def _cycled(value: Any) -> dict[str, Any]:
@@ -897,25 +893,22 @@ _CYCLE: Final[TypeAdapter[RasterDeclaration]] = TypeAdapter(
 model's own period rule, for the reason :func:`_cycled` gives.
 
 Its :attr:`Judgement.tail` names the period rule rather than the annotation, as :data:`_ALIGNMENT`'s
-names the power-of-two rule rather than ``int``. ``a json string, or nothing`` - the plan's wording,
-written before the ruling that made this wrap the model - was the annotation, and it made the one
-sentence a reader with a mistyped period ever sees refute itself: ``"potato" is not a cycle a raster
-may state ... : a json string, or nothing`` tells them to write what they just wrote. A tail that
-names the type can only ever describe what the adapter would have refused on its own, which for
-this key is not what refuses anything. The count comes from
+names the power-of-two rule rather than ``int``. A tail naming the annotation, ``a json string, or
+nothing``, would make the one sentence a reader with a mistyped period ever sees refute itself:
+``"potato" is not a cycle a raster may state ... : a json string, or nothing`` tells them to write
+what they just wrote. A tail that names the type can only ever describe what the adapter would
+have refused on its own, which for this key is not what refuses anything. The count comes from
 :data:`~ddd.models.rasters.CYCLE_COUNT_MAX`, and the rest is the sentence
 ``_cycle_is_a_period_xcp_carries`` answers in, so the tab and ``ddd check`` say the same thing.
 
-The trailing ``or nothing`` was that same defect surviving the correction that named it. A
-mistyped period was the case the rewording above was made for; **clearing the field** is the
-commoner keystroke and sends ``""``, so the sentence a reader met after asking for no cycle ended
-by telling them that no cycle was allowed. It was true of the *file* - ``cycle`` is ``str | None``,
-and a raster that is not cyclic is a real kind of raster - and false of the field, which cannot
-send it: :func:`ddd.shared_plans.set_entry` takes a key out only for a ``raw`` of ``None``, and
-``rasterRaw("cycle", "")`` in ``gui/src/lib/shared.ts`` answers ``'""'``. So the tail now says what
-an acyclic raster *is* - its entry with the key left out - and that no value set here reaches one.
-The behaviour stays open, and the plan's "What was left open" carries it; a sentence advertising
-the state the reader has just been refused is not a way to leave it open."""
+Nor does the tail end ``or nothing``. **Clearing the field** is a commoner keystroke than a
+mistyped period and sends ``""``, so a tail ending so would tell a reader who asked for no cycle
+that no cycle is allowed. That is true of the *file* - ``cycle`` is ``str | None``, and a raster
+that is not cyclic is a real kind of raster - and false of the field, which cannot send it:
+:func:`ddd.shared_plans.set_entry` takes a key out only for a ``raw`` of ``None``, and
+``rasterRaw("cycle", "")`` in ``gui/src/lib/shared.ts`` answers ``'""'``. So the tail says what
+an acyclic raster *is* - its entry with the key left out - and that no value set here reaches
+one, rather than offering the reader the state just refused."""
 
 
 def _raster_states(texts: Mapping[str, str]) -> str:
@@ -956,7 +949,7 @@ def _event_taken(
     """Why this event may not be claimed, or nothing if it may.
 
     The second judge of :data:`RASTERS`'s :attr:`~Vocabulary.taken`, and the reason that field is a
-    map where part 13 had a single name judge: a raster has two keys whose value is the project's
+    map rather than a single name judge: a raster has two keys whose value is the project's
     alone. What the model will take is a different question from what another raster has already
     got, and only the second needs an :class:`Index` to answer.
 
@@ -965,8 +958,8 @@ def _event_taken(
     ``add`` passes ``None``, there being no entry yet for one to be exempt from.
 
     Which rasters there are is asked of the index, for the reason
-    :func:`ddd.shared_plans.remove_entry` gives about what is in use: reading text to answer a
-    question about meaning is the mistake part 11 filed against ``variable_keys._storage_of``.
+    :func:`ddd.shared_plans.remove_entry` gives about what is in use: a question about meaning is
+    the index's to answer.
     What each of them *claims* cannot be asked of it - :attr:`ddd.lsp.navigation.Index.rasters`
     maps a name to a :class:`Site` and not to its event - so the event is read from the entry's
     own text through :func:`text_of`, which is why :attr:`Vocabulary.taken` hands a judge the

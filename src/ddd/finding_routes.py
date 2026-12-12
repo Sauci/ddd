@@ -130,13 +130,11 @@ lead to the variable's panel, which lists every finding under the reader's decla
 half.
 
 ``consumer-raster`` is the same rule at the raster's key, and it is here for the counting half
-rather than the routing one. :data:`RASTER_CHECKS` does not name it, so it was already left to the
-declaration's route; what it was *not* left out of was the raster's row. Measured on the revision
-before this one: a project whose consumer restates the producer's ``raster`` answered
-``findings: 1`` on that raster's row from :func:`ddd.project_shared.located_on`, which counts a
-finding filed at any shape naming the entry - and the panel this milestone adds would have listed
-it, routing away from itself. That is exactly the split the sections pair's final review closed,
-found again at the next vocabulary.
+rather than the routing one: :data:`RASTER_CHECKS` does not name it, so it reaches the
+declaration's route either way, and what this set keeps it out of is the raster's row.
+:func:`ddd.project_shared.located_on` counts a finding filed at any shape naming the entry, so
+without it here, a project whose consumer restates the producer's ``raster`` would count the
+finding on that raster's row, and the raster's panel would list it, routing away from itself.
 
 ``raster-kind`` is the third check filed at ``definition.raster`` and the second that is not the
 raster's. It says a calibration object states a raster and no daq list carries one: the entry is
@@ -163,12 +161,11 @@ class Route:
     ]
     """Which screen the page opens.
 
-    A ``Literal`` and not a ``str``, which is the guard this pair went three milestones without.
+    A ``Literal`` and not a ``str``, so that the type gate checks the kind of every ``Route`` built.
     Every kind here has to be a member of :attr:`ddd.gui.contract.FindingRoute.kind`'s ``Literal``
     too: :func:`ddd.gui.api._finding` builds that model for every finding of every request, so a
     kind this answers and the contract does not raises a :class:`pydantic.ValidationError` for
-    *every* finding carrying it rather than merely leading nowhere - which part 13's ``constant``,
-    part 14's ``section`` and this part's ``raster`` each came within one test of shipping.
+    *every* finding carrying it rather than merely leading nowhere.
 
     Written out here rather than imported from the contract, because the dependency runs the other
     way: :mod:`ddd.gui.contract` is the wire format and imports nothing of this module, and making
@@ -176,7 +173,7 @@ class Route:
     sake of one tuple. So the two tables are stated twice and pinned together instead, by
     ``test_every_kind_a_route_answers_is_one_the_contract_publishes``, which may import both where
     neither may import the other. mypy closes the near half: a ``Route`` built with a kind that is
-    not one of these fails the type gate at the construction site, which is where a fourth screen
+    not one of these fails the type gate at the construction site, which is where a new screen
     would be added."""
 
     name: str | None
@@ -203,8 +200,8 @@ def route_of(
     if not loaded:
         return None
     if check in UNIT_CHECKS:
-        # A unit is stated in a component, in a scalar type and in a structure member, and part
-        # 2's panel lists all three: the one route that does not care which file it was on.
+        # A unit is stated in a component, in a scalar type and in a structure member, and the
+        # unit's panel lists all three: the one route that does not care which file it was on.
         stated = read(path, cache).value_at(pointer)
         if isinstance(stated, dict):
             # A vocabulary entry is a spelling on its own or an object carrying a description,
@@ -254,8 +251,8 @@ def route_of(
         # here are about the placement - `unknown-section`, `section-access`, `section-alignment`
         # - and the section's panel is where each belongs: it holds the access and the
         # alignment two of them name, and lists every definition placing data there, so the
-        # variable a finding is also about is one click away. This is the section route spec 4.6
-        # describes as the pointer a definition's `section` key matches.
+        # variable a finding is also about is one click away. The section's route is thus the
+        # pointer a definition's `section` key matches, PLACEMENT_KEY.
         #
         # Ahead of WITHIN_DECLARATION, which matches this pointer too, being broader: caught
         # there first, every finding about where a variable's data sits would open the variable.

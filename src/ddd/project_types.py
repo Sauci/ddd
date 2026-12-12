@@ -198,7 +198,7 @@ def located_in_type(
     loader's refusal of a later entry repeating its name (:data:`REPEATED`), filed at that entry
     in another file and naming this one's record by its note. The panel that refusal leads to is
     this type's, the later entry's name being this one's, and it lists the refusal at both places
-    it is filed, its note's being this entry's own (14:M8).
+    it is filed, its note's being this entry's own.
 
     ``resolve`` resolves both paths compared; :func:`type_findings` passes its findings' own
     (:meth:`ddd.findings_by_file.FindingsByFile.resolve`), which resolves no path a revision's

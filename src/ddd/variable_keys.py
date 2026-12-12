@@ -74,7 +74,7 @@ EDITORS: Final = {
 ``conversion`` or a ``dimensions`` that is all - four kinds of conversion, an enumeration's
 enumerators and a list of dimensions are a second loader's worth of form, and an editor writes
 them better than a panel would. The rest are one field wide: a name, a number, a truth value,
-a range, or part 1's unit picker.
+a range, or the unit picker.
 """
 
 

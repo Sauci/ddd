@@ -134,7 +134,7 @@ def _settle_the_streams() -> None:
     """Both standard streams as a run writes them: utf-8, stdout ending each line with a line
     feed alone, and stderr writing what it cannot encode as its escape.
 
-    stdout ends a line with a line feed on every system (decision 9.5), as every file DDD writes
+    stdout ends a line with a line feed on every system, as every file DDD writes
     does: on Windows each line it printed ended with a carriage return as well, so a shell
     reading ``ddd sources`` line by line met every path with a ``\\r`` on its end, and ``ddd
     dump > d.json`` wrote other bytes than ``ddd dump -o d.json``. What it cannot encode stays
@@ -299,7 +299,7 @@ def _fixed_paths(args: argparse.Namespace) -> Iterator[None]:
     relative path read or written after it named a place under the directory the plugin chose:
     ``generate`` found no template directory at a ``-t`` that was there, or wrote its files there
     while it reported them written where they were asked for, and a second ``--plugin`` was
-    looked for there (19:M6). Fixed before the first plugin is imported, the paths name what was
+    looked for there. Fixed before the first plugin is imported, the paths name what was
     typed whatever runs later, and what is printed still spells each as it was typed
     (:func:`_as_typed`). Given back as the block ends, so that nothing of one run is left to the
     next one made in the same process.
@@ -474,7 +474,7 @@ def _to_stderr(text: str) -> None:
     (:func:`_report`), and what a command says of its own run - a file written, a comparison's
     verdict, the line saying a project is consistent, a note beside a listing, a refusal.
     Printed, each of those reached the stdout of ``2>&-`` too, where a listing or a directory is
-    read, or where nothing is promised (9:M13).
+    read, or where nothing is promised.
     """
     stream = sys.stderr
     if stream is None:
@@ -1277,7 +1277,7 @@ def _plugins_from_arguments(
     from ddd.plugins import PluginInvalidError, PluginNotFoundError, load_plugin
 
     # The directory the run started in, not the working directory: the plugin loaded before
-    # this one may have moved that (19:M6).
+    # this one may have moved that.
     base = _started_in()
     plugins: list[Plugin] = []
     for spelling in specs:
@@ -1313,7 +1313,7 @@ def _command_check(args: argparse.Namespace) -> int:
             # with errors, the overrides are still held to what did load, so a typo is
             # reported by the run that made it; where it could not be opened, no plugin was
             # loaded to register anything, and holding them to nothing would blame the
-            # command line for a file (9:M10).
+            # command line for a file.
             baseline = (
                 read_baseline(
                     args.baseline,
@@ -1352,7 +1352,7 @@ def _command_check(args: argparse.Namespace) -> int:
 def _write_renames(path: Path, text: str) -> None:
     """The ``--renames`` file, through the writer ``dump -o`` and ``build-info -o`` use: its
     directory made, the file staged beside its target, and left untouched when it would not
-    change (9:M9). A failure names the option and says what was really refused."""
+    change. A failure names the option and says what was really refused."""
     from ddd.backends import GeneratedFile, describe_write_failure, write
 
     shown = _as_typed(path).as_posix()
@@ -1670,7 +1670,7 @@ def _written(status: WriteStatus, shown: str, prefix: str = "wrote") -> str:
     run - padded so that the paths line up under ``unchanged``. A file the run took back
     carries no status in parentheses: ``removed`` is the whole of what happened to it. A file
     it would have taken back, but that does not hold the bytes recorded for it or cannot be read,
-    is named in a note instead: nothing happened to it, and what the reader needs is why (1:M5).
+    is named in a note instead: nothing happened to it, and what the reader needs is why.
     The note says what is known, and not why the bytes differ: edited by hand, or renamed into
     place by a run that then failed, the file reads the same.
     """
@@ -1997,7 +1997,7 @@ def _report_generated(
 
     In json the files are ``generated``, which a run stopped before it wrote - by a project it
     could not resolve, or by the errors that keep it from writing - carries empty, so that a
-    script reading the key finds it on such a run too (9:M3); in text each is a line on stderr,
+    script reading the key finds it on such a run too; in text each is a line on stderr,
     after the findings.
     """
     if args.format == "json":
@@ -2046,7 +2046,7 @@ def _listing(dictionary: DataDictionary | None, bag: DiagnosticBag) -> dict[str,
 
     A run that resolved no project - ``dictionary`` is ``None`` - carries the same keys with
     nothing in them, the project ``None`` and the two lists empty, so that a script reading one
-    finds it on such a run too (9:M3); it met a ``KeyError`` on an ordinary failing run, where
+    finds it on such a run too; it met a ``KeyError`` on an ordinary failing run, where
     ``sources`` and ``artefacts`` always carried theirs.
     """
     if dictionary is None:
@@ -2202,7 +2202,7 @@ def _write_output(
             raise OSError(describe_write_failure(error, _as_typed(path).as_posix())) from None
     shown = _as_typed(path).as_posix()
     # On stderr through the writer that gives up one that is `None`, as `_report` writes: the
-    # stdout a `print` would fall back to is the one this command promises empty (9:M13).
+    # stdout a `print` would fall back to is the one this command promises empty.
     if output_format == "json":
         payload = _diagnostics_payload(bag)
         payload["generated"] = [{"path": shown, "status": result.status.value}]
@@ -2414,7 +2414,7 @@ def _command_lsp(args: argparse.Namespace) -> int:
 def _command_gui(args: argparse.Namespace) -> int:
     # Refused before the server is imported, let alone bound, as the server refuses a --host
     # it cannot serve: a build directory that is not there yet is a mistake of the command
-    # line, and a project that names no file has nothing to open (R106).
+    # line, and a project that names no file has nothing to open.
     for directory in args.build_directory:
         typed = _as_typed(directory).as_posix()
         if directory.is_file():
@@ -2446,7 +2446,7 @@ def _path(text: str) -> Path:
 
     ``Path("")`` is the working directory, so ``-o "$UNSET"`` was taken for ``-o .``:
     ``generate`` wrote its files there and exited 0, where ``dump`` refused the same mistake
-    (19:M13). Refused here, before :func:`_fixed_paths` would make it the directory the run
+    Refused here, before :func:`_fixed_paths` would make it the directory the run
     starts in.
     """
     if not text:
@@ -2500,7 +2500,7 @@ def _write_schema(path: Path, typed: Path, kind: str, plugins: Sequence[Plugin] 
     # Guarded like every other file this tool writes: `ddd schema all -o afile.txt` answered
     # `[WinError 183] Cannot create a file when that file already exists: 'afile.txt'`, which
     # is the mkdir talking about a file the caller named as a directory, and says neither.
-    # `typed` is `path` as the command line spelled it, which is what is printed (19:M6).
+    # `typed` is `path` as the command line spelled it, which is what is printed.
     from ddd.backends import describe_write_failure
 
     _refuse_a_description_name(typed)
@@ -2790,7 +2790,7 @@ def _analyze_read(
             _verify_overrides(bag)
         if bag.has_errors:
             return None, bag, True
-        # A plugin hook that raises is a usage error naming the plugin (section 3.11); the
+        # A plugin hook that raises is a usage error naming the plugin (SPEC.md section 3.11); the
         # findings collected before the hook ran are the project's, and are printed first.
         dictionary = analyze(workspace, bag)
     resolved = Resolved(
@@ -2912,7 +2912,7 @@ def _report(bag: DiagnosticBag, output_format: str, *, on_stderr: bool = False) 
 
     What goes to stderr goes through :func:`_to_stderr`, which gives up a stderr that refuses it or
     that is ``None``. A ``print`` handed a ``None`` stderr writes to stdout, so ``ddd dump p 2>&-``
-    printed its findings after the dictionary, where the dictionary alone may stand (9:M13). A
+    printed its findings after the dictionary, where the dictionary alone may stand. A
     stderr whose reader is gone keeps what it refused, and meets the closed pipe again where
     :func:`main` flushes it, which then ends the run as its clause for a closed pipe decides.
     """
@@ -2924,7 +2924,7 @@ def _report(bag: DiagnosticBag, output_format: str, *, on_stderr: bool = False) 
             print(document)
         return
     # The directory the run started in, not the working directory: a plugin may have moved that
-    # since (19:M6).
+    # since.
     root = _started_in()
     for diagnostic in bag.sorted:
         _to_stderr(f"{diagnostic.render(root)}\n")

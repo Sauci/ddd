@@ -6,8 +6,8 @@ Transport-neutral, like :mod:`ddd.project_types` beside it. A rename is the edit
 an external type is not renamed at all, and :func:`~ddd.lsp.navigation.rename_problem` why a
 name may not be used, each in the sentence the editor shows. What is not borrowed is
 ``rename_edits``, which answers text edits with ranges: the interface plans operations on json
-pointers, the way part 4's identity fix does, so that one engine writes every change ``ddd gui``
-makes and one undo puts it back.
+pointers, as the fix giving a declaration its id does (:mod:`ddd.finding_fixes`), so that one
+engine writes every change ``ddd gui`` makes and one undo puts it back.
 
 ``rename_edits``'s own ``drifted`` has its counterpart here, the same question asked of the disk
 rather than of a buffer (:func:`~ddd.lsp.navigation.drift`): the index is of the files as the last

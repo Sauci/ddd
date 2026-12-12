@@ -3628,7 +3628,7 @@ class _Analysis:
     ) -> None:
         """A reference into another component's local object is a use, and is refused as one.
 
-        Section 2.1 promises that a local object is used by nobody else; comparing
+        ``SPEC.md`` section 2.1 promises that a local object is used by nobody else; comparing
         declarations alone kept that promise only for declarations. A curve of one component
         bound to an axis another declared local compiles, links and reaches the a2l bound to
         that private axis, which is exactly the coupling the scope forbids. Reported where the

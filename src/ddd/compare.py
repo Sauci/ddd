@@ -546,7 +546,7 @@ def _identity(entry: _Joined) -> tuple[str, str] | None:
     A plain object is its id. A leaf is its instance's id together with the part of its path
     below the instance, because a member has no declaration of its own to carry one: renaming
     the instance keeps the pair, and renaming a member of the *type* changes the second half
-    and is therefore not tracked - which section 2 of the design records as a known gap.
+    and is therefore not tracked.
     """
     if isinstance(entry, ResolvedLeaf):
         if entry.instance_id is None:
@@ -822,7 +822,7 @@ def _report_reused_names[T: _Joined](
         # name there is not it; or it may have matched a *different* baseline object onto this
         # name, which proves the same thing from the other side - the entry the candidate
         # publishes here is one the baseline called something else. Either way the entry that
-        # is silent about its identity is the one whose id nobody has to read (design 5.3).
+        # is silent about its identity is the one whose id nobody has to read.
         moved = renamed.get(name)
         taken = claimed.get(name)
         # The failure that compiles, links, runs and reads the wrong storage: a dataset or a
@@ -1160,8 +1160,8 @@ def _lost_identity_note(
     adopted ids yet, exactly like the comparison it borrows it from.
 
     A same-named candidate is excluded too. The only way an unpaired removal and an unpaired
-    addition still share a name is ruling 3's pairing skip - two known ids that differ - and
-    there the name never changed at all, so there is no rename to hypothesise: ``reused-name``
+    addition still share a name is the one pair :func:`_pair` refuses, two known ids that differ,
+    and there the name never changed at all, so there is no rename to hypothesise: ``reused-name``
     already says exactly what happened, and this note would only contradict it right beside
     the highest-severity finding the whole feature produces.
 
@@ -1248,7 +1248,7 @@ def _same_referent(
     """Whether two written referent names name the same object across the two deliveries.
 
     Resolved by identity when *both* referents carry one; falls back to comparing the written
-    names the moment either side's referent has none (design section 5.4). Resolving each side
+    names the moment either side's referent has none. Resolving each side
     on its own and comparing the two answers - what an earlier version of this function did -
     does not implement that fallback: an id and a bare name never compare equal, so the moment
     only one side of a project had adopted ids, every reference to the object that had would

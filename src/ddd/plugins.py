@@ -815,7 +815,7 @@ class _GuardedBackend:
     Its ``name`` is the plugin's, not the one the plugin's backend gives itself: the renderer
     stamps every file with the name of the backend it came from, which a manifest then records
     the file under, and a plugin's backend that called itself ``c`` would be recorded as the c
-    sources are, and take them back (9:M11). The plugin's name is the artefact a plugin is
+    sources are, and take them back. The plugin's name is the artefact a plugin is
     asked for by, and a lowercase identifier no built-in artefact shares
     (:class:`Plugin`); the backend's own name is read, and must be a string, and goes no
     further.

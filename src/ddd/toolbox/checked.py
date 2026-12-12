@@ -1,4 +1,4 @@
-"""DDD's own verdict on what ``ddd tool from-elf`` built (section 5.2 of the design).
+"""DDD's own verdict on what ``ddd tool from-elf`` built.
 
 The translator states what an image states and nothing of DDD's rules; this module hands the
 result to DDD's loader and analysis, under the policy ``ddd check --standalone`` applies, and

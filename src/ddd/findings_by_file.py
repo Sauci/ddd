@@ -2,14 +2,10 @@
 
 Every per-name question the browser interface asks - which findings are a variable's, a unit's,
 a type's, a shared entry's - comes down to a finding shown on a file one of the name's places is
-in. Asked finding by finding, each question resolved both paths: ``GET /api/variable`` spent
-2.9 s of its 3.9 s in :meth:`pathlib.Path.resolve`, the same 1,200 files resolved for every
-finding - one run profiled with cProfile, which roughly doubles a Python call's time, on the Linux
-development PC while this part was planned, over the 36,000-declaration "many" project of the
-spec's section 2 probe: 1,200 components, 66,005 findings, about two a declaration. Grouped
-here once, a question reads only the findings of the files it is about, and gets them in the
-order they were given - the revision's own - so that an answer asked this way is the answer asked
-of them all.
+in. Asked finding by finding, each question would resolve both paths of every finding, the same
+files again and again (:meth:`pathlib.Path.resolve`). Grouped here once, a question reads only
+the findings of the files it is about, and gets them in the order they were given - the
+revision's own - so that an answer asked this way is the answer asked of them all.
 
 One finding about a name is shown on a file none of the name's places is in: the loader's refusal
 of a later entry repeating a name, shown on that entry's file, which no index records, the

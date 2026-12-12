@@ -29,8 +29,8 @@ if TYPE_CHECKING:
 ADDRESS_PATTERN: Final = re.compile(r"^(?:0[xX][0-9A-Fa-f]+|[0-9]+)$")
 """The two spellings an address may be written in: ``0x20000100`` or ``536871168``.
 
-The grammar of section 6, rather than python's ``int()``, which the reader used to hand the
-text to: that accepts a digit separator (``0x1_0000`` became ``0x00010000``), a leading
+The grammar of ``SPEC.md`` section 6, rather than python's ``int()``, which the reader used to
+hand the text to: that accepts a digit separator (``0x1_0000`` became ``0x00010000``), a leading
 ``+``, and any Unicode decimal digit at all - the Arabic-Indic ``١٢`` became ``0x0000000C``.
 None of those is a spelling anything writes on purpose, and a map is written by a linker
 script or a patch tool nobody is looking at, which is the argument for reading exactly what

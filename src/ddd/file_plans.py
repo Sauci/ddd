@@ -227,7 +227,7 @@ def _place(diagnostic: Diagnostic) -> tuple[object, ...]:
 CREATABLE: Final = ("component", "types", "units", "constants", "sections", "rasters")
 """The kinds :func:`create_plan` makes a file of, in the order a reader is to be offered them.
 Not ``project``: a sub-project's own includes belong to opening it, and are out of the Files
-tab's reach (spec §6)."""
+tab's reach."""
 
 FILE_NAME: Final = re.compile(r"[A-Za-z0-9_-]+")
 """A name a new file may take, before ``.ddd.json`` is added: one or more of the letters ``a``

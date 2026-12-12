@@ -956,12 +956,14 @@ class Api:
         component may read: nothing is read from disk, and nothing said that ``GET /api/variable``
         and ``GET /api/declarable`` do not say already - a name, its kind, a component declaring
         it. Refused ``unreadable`` where there is no index, naming the files that did not load, or
-        the description where every file read loaded, as :func:`_nothing_loaded` names them."""
+        the description where every file read loaded, as every refusal for want of an index names
+        them (:func:`_unloaded_named`)."""
         revision = self._opened()
         built = revision.index
         if built is None:
-            named = _unread(revision) or [revision.project.name]
-            return _did_not_load(named, "no variable of the project can be found")
+            return _did_not_load(
+                _unloaded_named(revision), "no variable of the project can be found"
+            )
         derived = self._derive(revision)
         wanted = query.text.lower()
         exact = [query.text] if query.text in built.declarations else []
@@ -2298,11 +2300,18 @@ def _while_unread(revision: Revision, consequence: str) -> Reply | None:
 def _nothing_loaded(revision: Revision, noun: str) -> Reply:
     """The refusal of a change of the project's ``noun`` - a unit, a type, a constant, a section, a
     raster, an interface - while ``revision`` has no index, the analysis having read too little of
-    the project to say where anything is: ``unreadable``, naming each file that did not load - the
-    project description, where its own read stopped the analysis - or the description itself
-    where every file read loaded, there being no other file to name."""
-    named = _unread(revision) or [revision.project.name]
-    return _did_not_load(named, f"no {noun} of the project can be changed")
+    the project to say where anything is: ``unreadable``, naming the files
+    :func:`_unloaded_named` names."""
+    return _did_not_load(_unloaded_named(revision), f"no {noun} of the project can be changed")
+
+
+def _unloaded_named(revision: Revision) -> list[str]:
+    """What a refusal for want of an index names: each file of ``revision`` that did not load -
+    the project description, where its own read stopped the analysis - or the description itself
+    where every file read loaded, there being no other file to name. One rule for
+    :func:`_nothing_loaded` and ``GET /api/names``, which refuse for that want in two sentences
+    and must not name two different files."""
+    return _unread(revision) or [revision.project.name]
 
 
 def _did_not_load(named: Sequence[str], consequence: str) -> Reply:

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { ProjectType, TypeReply, TypesReply, TypeUse, VariableKeyOffer } from "../api/types";
 import {
   activeWrite,
+  descriptionDraft,
   keyRowsOfType,
   kindWord,
   memberRows,
+  typeMeta,
   typeRows,
   typesTitle,
   typeUseWhat,
@@ -190,6 +192,19 @@ describe("the word for a type's kind", () => {
   });
 });
 
+describe("the line under a type's name on its panel", () => {
+  it("says its kind and its file's own name", () => {
+    expect(typeMeta(SCALAR)).toBe("scalar · types.ddd.json");
+    expect(typeMeta(STRUCT)).toBe("structure · types.ddd.json");
+  });
+
+  it("says an external type's header after them", () => {
+    expect(typeMeta({ ...SCALAR, kind: "external", header: "sensor.h" })).toBe(
+      "external · types.ddd.json · sensor.h",
+    );
+  });
+});
+
 describe("what a row of a type's uses says under What", () => {
   const use = (fields: Partial<TypeUse>): TypeUse => ({
     path: "C:/work/demo/components/sensing.ddd.json",
@@ -215,6 +230,18 @@ describe("what a row of a type's uses says under What", () => {
   it("leaves blank what the answer does not say of a variable's use", () => {
     expect(typeUseWhat(use({ component: null }))).toBe(" · local");
     expect(typeUseWhat(use({ role: null }))).toBe("Sensing · ");
+  });
+});
+
+describe("the description a type's panel would write", () => {
+  it("is none while nothing is typed, or the field holds the type's own", () => {
+    expect(descriptionDraft(undefined, "A temperature")).toBeNull();
+    expect(descriptionDraft("A temperature", "A temperature")).toBeNull();
+  });
+
+  it("is what is typed once it differs from the type's own, an emptied field among it", () => {
+    expect(descriptionDraft("A temperature in K", "A temperature")).toBe("A temperature in K");
+    expect(descriptionDraft("", "A temperature")).toBe("");
   });
 });
 

@@ -1,4 +1,5 @@
 import type { TypeMember, TypeReply, TypesReply, TypeUse, VariableKeyOffer } from "../api/types";
+import { baseName } from "./units";
 import { shortValue } from "./variableKeys";
 
 /** What a kind is called on the page: the file says `struct`, a reader reads "structure". */
@@ -36,6 +37,15 @@ export function typesTitle(reply: TypesReply): string {
     .filter(([, count]) => count > 0)
     .map(([kind, count]) => `${count} ${plural(KIND_WORDS[kind] as string, count)}`);
   return `${reply.types.length} ${plural("type", reply.types.length)} · ${counted.join(", ")}`;
+}
+
+/** The line under a type's name on its panel: the word for its kind and its file's own name, and
+ * for an external type its header too - an external type fixes nothing a chooser edits, and its
+ * header is the one fact that makes it external. "scalar · types.ddd.json", "external ·
+ * types.ddd.json · sensor.h". */
+export function typeMeta(type: Pick<TypeReply, "kind" | "file" | "header">): string {
+  const meta = `${kindWord(type.kind)} · ${baseName(type.file)}`;
+  return type.header === null ? meta : `${meta} · ${type.header}`;
 }
 
 export interface TypeKeyRow {
@@ -105,6 +115,17 @@ export function typeUseWhat(use: TypeUse): string {
 
 /** One of the three writes a type's panel offers: a key it fixes, its description, or its name. */
 export type TypeWrite = "key" | "describe" | "rename";
+
+/** The description a type's panel would write, `null` while there is none: the text in its field
+ * once it differs from the type's own, `typed` being `undefined` until anything is typed there. An
+ * emptied field is a description too. What `activeWrite` takes as `described`, where it is not
+ * `null`. */
+export function descriptionDraft(
+  typed: string | undefined,
+  own: string | undefined,
+): string | null {
+  return typed !== undefined && typed !== own ? typed : null;
+}
 
 /**
  * Which of a type's panel's three writes is previewed and applied, `null` while none is: a key's

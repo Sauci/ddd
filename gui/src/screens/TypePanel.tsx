@@ -4,7 +4,7 @@ import { getType, getTypePlan, getUnits, type TypePlanRequest } from "../api/cli
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
 import { TypePanelView } from "../components/TypePanelView";
-import { activeWrite, type TypeWrite } from "../lib/projectTypes";
+import { activeWrite, descriptionDraft, type TypeWrite } from "../lib/projectTypes";
 import { isGone, panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { unsettled } from "../lib/typing";
@@ -130,7 +130,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   const asks = settleAsk(selected, { broken, target });
   // What the reader has changed the description away from, `null` while it reads the type's own -
   // the third write path, with no marker of its own the way `selected`/`renameTo` are.
-  const draft = description !== undefined && description !== type?.description ? description : null;
+  const draft = descriptionDraft(description, type?.description);
 
   // Named once, so that whichever of the three is applied posts the very request its preview was
   // asked for, and the label an undo offers reads that same request too (part 5's Task 4, as

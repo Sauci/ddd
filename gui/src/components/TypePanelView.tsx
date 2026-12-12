@@ -1,6 +1,13 @@
 import type { PlanReply, TypeReply, UnitsReply } from "../api/types";
 import { distinctFindings, keyedFindings, routeOf } from "../lib/findings";
-import { activeWrite, keyRowsOfType, kindWord, memberRows, typeUseWhat } from "../lib/projectTypes";
+import {
+  activeWrite,
+  descriptionDraft,
+  keyRowsOfType,
+  memberRows,
+  typeMeta,
+  typeUseWhat,
+} from "../lib/projectTypes";
 import { type Route, routeOfUse } from "../lib/route";
 import { baseName, consequence, PLANNING, shownChanges } from "../lib/units";
 import { typeUnit } from "../lib/variableKeys";
@@ -66,22 +73,15 @@ export function TypePanelView(props: TypePanelViewProps) {
   const { type, units, selected, preview, refusal, renameTo, busy } = props;
   const keyRows = keyRowsOfType(type);
   const selectedRow = keyRows.find((row) => row.key === selected);
-  const kind = kindWord(type.kind);
   // Any of the panel's three write paths can be what `preview`/`refusal` are about (`activeWrite`):
   // a key chosen, a rename typed, or - the one the props carry no marker for - the description
   // edited away from the type's own. Without the last, a description-only edit could never be
   // previewed or applied: `selected` and `renameTo` both stay at their nothing-pending value
   // throughout.
-  const pending = activeWrite(selected, renameTo, props.description !== type.description) !== null;
-  // An external type fixes nothing a chooser edits (`keys` is empty, like a structure's) but its
-  // header is the one fact that makes it external at all, so the meta line carries it - the same
-  // place `unitMeta`/`typesTitle` already pack a quick fact onto the line under a title.
-  const meta =
-    type.header === null
-      ? `${kind} · ${baseName(type.file)}`
-      : `${kind} · ${baseName(type.file)} · ${type.header}`;
+  const described = descriptionDraft(props.description, type.description) !== null;
+  const pending = activeWrite(selected, renameTo, described) !== null;
   return (
-    <Panel title={type.name} meta={meta} onClose={props.onClose}>
+    <Panel title={type.name} meta={typeMeta(type)} onClose={props.onClose}>
       <section className="panel-offer" aria-label="Description">
         <label className="panel-field">
           Description

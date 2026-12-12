@@ -1529,8 +1529,9 @@ the one the type it names fixes. Its dimensions are spelled as the Types tab spe
 the kind the Types tab gives that type (``ddd.project_types.listed_kind``). Whether its grid
 opens is asked of ``ddd.object_values.grids_opening``, which refuses a name exactly where
 ``grid_of`` does, so that no row offers a grid ``GET /api/values`` then refuses. The route
-reads the file as ``GET /api/file`` reads it, and refuses it, or says why it was not read, in
-that route's words.
+reads the file once, as ``GET /api/file`` reads it, and draws the rows from the text that read
+judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not read, in that
+route's words.
 
 The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
 creates its file, one ``set`` of the whole document at the root pointer, and is refused as

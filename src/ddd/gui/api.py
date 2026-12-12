@@ -217,7 +217,7 @@ from ddd.project_units import (
     unit_findings,
     unit_rows,
 )
-from ddd.ranges import Document, read
+from ddd.ranges import Document, document_of, read
 from ddd.shared_plans import add_entry, remove_entry, rename_entry, set_entry
 from ddd.type_plans import REQUIRED, rename_type, set_key
 from ddd.variable_keys import offer_for, offers, unit_refusal
@@ -707,19 +707,23 @@ class Api:
     def _component(self, query: ComponentQuery, body: None) -> Reply:
         """The rows of a component's table and its name (:mod:`ddd.component_table`), its file
         read as ``GET /api/file`` reads it and refused, or answered with why it was not read, as
-        that route refuses or answers (:meth:`_readable`). The rows are of the file as it stands,
-        and whether each opens a grid is of the newest revision's resolved dictionary, as
-        ``GET /api/values`` answers a grid of it: no row where the file was not read, and none
-        where the project's index was not built, its own description not loading, which leaves
-        that description the one file there is to ask for."""
+        that route refuses or answers (:meth:`_readable`). The file is read once: the rows are of
+        the text that read judged (:attr:`~ddd.gui.session.FileContent.text`), and whether each
+        opens a grid is of the newest revision's resolved dictionary, as ``GET /api/values``
+        answers a grid of it. No row where the file was not read, and none where the project's
+        index was not built, its own description not loading, which leaves that description the
+        one file there is to ask for."""
         content = self._readable(Path(query.file))
         if isinstance(content, Reply):
             return content
         revision = self._opened()
         built = revision.index
         table = ComponentTable(name=None, rows=())
-        if built is not None and content.error is None:
-            table = component_table(built, revision.dictionary, content.path, {})
+        if built is not None and content.text is not None:
+            # The table reads its file through this cache, which holds the text the verdict
+            # above judged, so that a save since cannot give the rows of another text.
+            cache = {content.path: document_of(content.text)}
+            table = component_table(built, revision.dictionary, content.path, cache)
         return Reply(
             200,
             written(

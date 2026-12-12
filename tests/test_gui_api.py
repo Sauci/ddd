@@ -2964,6 +2964,28 @@ class TestAComponentsTable:
             (None, "measurement", False),
         ]
 
+    def test_its_rows_are_of_the_text_its_one_read_judged(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The file is read once, for its verdict and its rows alike: a save landing right after
+        that read - a text cut short, which no longer parses - leaves the reply as it was before
+        the save, where a second read would draw the rows of the text saved."""
+        api = opened(tmp_path, TABLED)
+        path = posix(tmp_path, "b.ddd.json")
+        before = get(api, "/api/component", file=path)
+        assert [row["name"] for row in before.body["declarations"]] == ["Own", "Block"]
+        read_file = api.session.read_file
+
+        def saved_after(asked: Path) -> session_module.FileContent:
+            content = read_file(asked)
+            (tmp_path / "b.ddd.json").write_bytes(b'{"component": {"name": "B", "interface": [')
+            return content
+
+        monkeypatch.setattr(api.session, "read_file", saved_after)
+        assert get(api, "/api/component", file=path) == before
+        said = get(api, "/api/file", path=path).body["error"]
+        assert said.startswith(f"{Path(path)} is not json: ")
+
     def test_a_file_gone_since_the_analysis_is_answered_with_the_file_route_s_reason(
         self, api: Api, root: Path
     ) -> None:

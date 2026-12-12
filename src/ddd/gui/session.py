@@ -401,6 +401,10 @@ class FileContent:
     fingerprint: str
     data: Any
     error: str | None
+    text: str | None
+    """The text ``data`` was parsed from, decoded; ``None`` where the file was not read or did
+    not parse. What ``GET /api/component`` reads its rows of, so that they are of the bytes this
+    verdict judged, the file read once."""
 
 
 def _readable_project(project: str, *served: Path) -> bool:
@@ -752,17 +756,22 @@ class Session:
         Parsed by the loader's rule, like every file the session reads: python's own reader
         takes ``NaN``, which went to the page as a value no browser's parser reads, and a key
         spelled twice, which showed the page a file ``ddd check`` refuses as though it loaded.
+        The text it parsed is kept (:attr:`FileContent.text`), for a reader of the file that must
+        not read it a second time.
         """
         target = source_path(self._required(), path)
         try:
             data = target.read_bytes()
         except OSError as error:
-            return FileContent(target, fingerprint(b""), None, f"{target} cannot be read: {error}")
+            reason = f"{target} cannot be read: {error}"
+            return FileContent(target, fingerprint(b""), None, reason, None)
         try:
-            parsed = parse_json_text(data.decode("utf-8-sig"))
+            text = data.decode("utf-8-sig")
+            parsed = parse_json_text(text)
         except ValueError as error:
-            return FileContent(target, fingerprint(data), None, f"{target} is not json: {error}")
-        return FileContent(target, fingerprint(data), parsed, None)
+            reason = f"{target} is not json: {error}"
+            return FileContent(target, fingerprint(data), None, reason, None)
+        return FileContent(target, fingerprint(data), parsed, None, text)
 
     def edit(self, changes: Sequence[FileChange], label: str) -> tuple[int, tuple[Written, ...]]:
         """Make an edit of description files of the open project, ask for its analysis, and

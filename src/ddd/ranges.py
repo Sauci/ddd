@@ -307,15 +307,26 @@ def read(path: Path, cache: dict[Path, Document]) -> Document:
             raw = path.read_bytes().decode("utf-8-sig")
         except (OSError, UnicodeDecodeError):
             raw = ""
-        # Through universal newlines, as ``read_text`` reads: a client counts a line at each
-        # of the three endings, so positions are of the text with each one a line feed. The
-        # file's own spelling, the first it uses, goes with the document for the edits made in
-        # it, set once the document is built from its text alone (``Document.__init__``).
-        found = Document(_LINE_ENDING.sub("\n", raw))
-        ending = _LINE_ENDING.search(raw)
-        if ending is not None:
-            found.newline = ending.group()
+        found = document_of(raw)
         cache[path] = found
+    return found
+
+
+def document_of(text: str) -> Document:
+    """The document of a file whose decoded text is ``text``, built as :func:`read` builds one:
+    what a caller that has read the file already puts in the cache it gives :func:`read`, so
+    that the file is read once - as ``ddd gui`` reads a component's file once for its verdict and
+    its rows.
+
+    Through universal newlines, as ``read_text`` reads: a client counts a line at each of the
+    three endings, so positions are of the text with each one a line feed. The file's own
+    spelling, the first it uses, goes with the document for the edits made in it, set once the
+    document is built from its text alone (``Document.__init__``).
+    """
+    found = Document(_LINE_ENDING.sub("\n", text))
+    ending = _LINE_ENDING.search(text)
+    if ending is not None:
+        found.newline = ending.group()
     return found
 
 

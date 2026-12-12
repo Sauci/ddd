@@ -97,9 +97,10 @@ class ComponentTable:
 def component_table(
     built: Index, dictionary: DataDictionary | None, file: Path, cache: dict[Path, Document]
 ) -> ComponentTable:
-    """The table of the component ``file`` holds, read as the file stands now. ``dictionary`` is
-    the project's resolved one, or ``None`` where it did not resolve, which draws no grid at all,
-    as ``GET /api/values`` then draws none."""
+    """The table of the component ``file`` holds, read through ``cache``: of the document it
+    holds of ``file`` where it holds one, else of the file as it stands now. ``dictionary`` is the
+    project's resolved one, or ``None`` where it did not resolve, which draws no grid at all, as
+    ``GET /api/values`` then draws none."""
     document = read(file, cache)
     entries = document.value_at(INTERFACE)
     count = len(entries) if isinstance(entries, list) else 0

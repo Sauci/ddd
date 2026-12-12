@@ -48,9 +48,9 @@ function line(
 }
 
 /** What each column holds, one case to a row, as `GET /api/component` answers a Controller of the
- * demo with a few declarations beside it: a measurement of its own unit; a value block of four (a
- * button, its shape the dimensions); a block initialised with text, shown and not offered, the values page
- * having no cell to draw of text; a parameter naming a scalar type, whose unit - hertz - is the type's, not its own; a
+ * demo with a few declarations beside it: a measurement of its own unit; a measurement of four (a
+ * button, its shape the dimensions); a measurement of sixteen initialised with text, shown and not
+ * offered, the values page having no cell to draw of text; a parameter naming a scalar type, whose unit - hertz - is the type's, not its own; a
  * block of three dimensions, shown and not offered, a grid drawing at most two; a curve naming a
  * structure, whose grid is refused, plain text with an error beside it; a declaration naming a
  * structure, no shape at all; and one whose name the file does not state. */
@@ -131,10 +131,10 @@ export const Selected = () => <Table on={POINTER(3)} />;
 /** The page stopped: its buttons disabled, every cell still read. */
 export const Stopped = () => <Table stopped />;
 
-/** A file that does not load: the server's reason where the table would be. */
-export const FileDoesNotLoad = () => (
+/** A file the server did not read: its reason where the table would be. */
+export const TheFileWasNotRead = () => (
   <ComponentUnreadView
-    error="C:/work/demo/components/controller.ddd.json is not valid JSON: Expecting ',' delimiter: line 12 column 5"
+    error="C:/work/demo/components/controller.ddd.json is not json: Expecting ',' delimiter: line 12 column 5 (char 211)"
     readFailed={null}
   />
 );
@@ -142,7 +142,7 @@ export const FileDoesNotLoad = () => (
 /** A newer read that failed over an answer kept for the file: its banner above the reason. */
 export const ANewerReadFailed = () => (
   <ComponentUnreadView
-    error="C:/work/demo/components/controller.ddd.json is not valid JSON: Expecting ',' delimiter: line 12 column 5"
+    error="C:/work/demo/components/controller.ddd.json is not json: Expecting ',' delimiter: line 12 column 5 (char 211)"
     readFailed="ddd gui failed on this request; the terminal it runs in shows why"
   />
 );

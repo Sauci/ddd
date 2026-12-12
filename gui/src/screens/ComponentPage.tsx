@@ -115,7 +115,7 @@ export function ComponentPage({
   });
 
   // `null` while there is no answer to draw - the file pending, or failed with none kept for it -
-  // or the file did not load - the cases the early returns below show their own message for
+  // or the file was not read (`error` is set) - the cases the early returns below show their own message for
   // instead of this page's table - so that the two memos just below, like every hook, run the same
   // on every render, those cases included (Rules of Hooks: a hook after an early return would run
   // on some renders and not others).

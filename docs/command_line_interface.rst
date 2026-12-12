@@ -476,19 +476,26 @@ The commands
        physical for ``ParameterA`` of ``examples/demo``, a value typed into it is one
        ``set`` at the declaration's own ``init`` - added, and shown as a line of the
        preview, where the file states none - and nothing is drawn of one point, nor a
-       table pasted into it. A declaration a file initialises with text, whether a number
-       of no dimensions or a block of them, has no cell for a value to sit in, and nor has
-       a declaration of no shape initialised with a list; a variable produced in more than
-       one place is refused as ever. The Shape column offers no button for any of them,
-       for a reader of such a variable as for its producer, the table asking what the page
-       would draw of it. A declaration naming a type is offered the page as soon as the
-       table is read, the project's types not waited for: a scalar naming a scalar type
-       reads ``scalar`` and a value block naming it keeps its dimensions. No button is
-       offered either where the server refuses the grid: a declaration naming a structure
-       or an external type, whose values are its members' or the target's, a shape of more
-       than two dimensions, an ``init`` that does not fit its shape - a curve, a map or an
-       axis naming a structure among them - or where the table has no shape to read. Asked
-       for the values of a name the project does declare and holds no grid of - a
+       table pasted into it. The button is offered where the server's values route answers
+       the declaration with a grid that has a cell to draw, and the table asks it. A
+       declaration a file initialises with text, whether a number of no dimensions or a block
+       of them, has no cell for a value, and nor has a declaration of no shape initialised
+       with a list: the Shape column offers no button for either, for a reader of such a
+       variable as for its producer. It offers none for any row while the project does not
+       resolve, whether a file does not parse or a datatype is one the schema refuses, nor
+       for a declaration with an ``init`` its shape cannot hold, nor for one the analysis
+       dropped - a dimension naming a constant nothing declares, or a curve over an axis it
+       dropped - nor for a reader of any of them. A variable produced in more than one place
+       keeps its button at each producer and at a reader, and opens its page; an edit of it
+       alone is refused. A grid holding a whole number the page cannot show exactly, at
+       or past 2^53, still opens its page, which says why it draws none. A declaration naming
+       a type is offered the page as soon as the table is read, the project's types not waited
+       for: a scalar naming a scalar type reads ``scalar`` and a value block naming it keeps
+       its dimensions. No button is offered either where the server refuses the grid: a
+       declaration naming a structure or an external type, whose values are its members' or
+       the target's, a shape of more than two dimensions, or a curve, a map or an axis naming
+       a structure. A row whose shape the table cannot read has no button either, the shape being its label.
+       Asked for the values of a name the project does declare and holds no grid of - a
        structured variable, whose values are its members', or an object the analysis
        dropped, or a curve over an axis it dropped - ``GET /api/values`` is refused
        ``invalid`` and says why, naming the finding that dropped it, and never that

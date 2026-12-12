@@ -1269,8 +1269,167 @@ a test refuses the two halves separately.
 The browser interface
 ---------------------
 
+``ddd gui`` is a web server and a page shipped as one. The server is the package ``ddd.gui``, in
+``src/ddd/gui/``: it holds the open project and answers a json api. The page is the TypeScript and
+React project under ``gui/``, compiled into the pages that server sends. The parts that follow name
+the pieces of both, follow one request from the browser to the disk and back, say what adding a
+route, a plan or a screen takes, and give the rules the page keeps; the parts after them say how
+the pages are built and checked, how the licences of what they bundle are walked, and how the
+projects ``ddd gui`` is measured on are generated.
+
+The pieces
+~~~~~~~~~~
+
+``ddd.gui`` has a module for each part of the server's work:
+
+* ``server.py``: the web server - the addresses it listens on, the compiled pages, the sign-in at
+  ``/open`` and the checks a request meets before the api sees it - and ``run``, which ``ddd gui``
+  calls to serve until it is interrupted;
+* ``api.py``: ``Api``, which answers each request of the api from the session as a ``Reply``, and
+  ``ROUTES``, the table of every route it answers;
+* ``routes.py``: what a route is (``Route``), what it does besides answering (``Policy``), and how
+  a request's query string is split into one value per key, a key given twice refused
+  (``one_value_each``);
+* ``contract.py``: every body a request to the api carries and every answer the api gives, as
+  pydantic models, and ``api_schema``, the one json schema of them the page's types are generated
+  from;
+* ``queries.py``: the model each route reads its query as, a model for each action of a plan route
+  that takes several;
+* ``session.py``: ``Session``, which holds the open project, its analyses, its edits and the stack
+  of their undos, and runs the two threads ``ddd gui`` starts it with, one analysing the project
+  and one watching its files;
+* ``derived.py``: what the api works out from one revision, once for that revision rather than once
+  for each request;
+* ``depth.py``: how deep json may nest in a request and in an answer, and ``written``, which every
+  answer is written through;
+* ``compare.py``: the Compare tab's answer, made by ``ddd.deliveries.compare_deliveries``, the
+  function ``ddd compare`` calls too.
+
+The page is the folders of ``gui/src``, in the order of the layers ``gui/src/layers.test.ts``
+holds, a file of each importing only from its own folder and the folders before it:
+
+* ``generated``: ``api.ts``, the TypeScript types of every request and answer, which
+  ``npm run schemas`` writes from ``api_schema`` and git ignores;
+* ``api``: what the page sends the server - ``client.ts``, a function for each route the page asks,
+  over ``request``, which sends the token with every request; ``revisions.ts``, which follows the
+  open project's state, and ``asking.ts``, how soon that follow and the root's ask for the session
+  are tried again after a failure, and what the page says meanwhile; the sign-in, ``signIn.ts`` and
+  ``token.ts``; and ``types.ts``, the generated types under the names the page imports;
+* ``lib``: what the page decides, each decision a function the unit tests call, among them what a
+  tab draws of an answer, the edit a preview comes to (``plans.ts``) and the address of each screen
+  (``route.ts``);
+* ``state``: what the page remembers between answers - its own edits (``edits.ts``), the one way it
+  writes an edit or an undo (``writing.ts``), and where a reader dragged each module of the Graph
+  tab's canvas (``positions.ts``);
+* ``ui``: the controls the screens are built from, React Aria's widgets wrapped once among them;
+* ``hooks``: what joins the folders before it to React and to the document, among them the open
+  project's state as it is followed (``useProjectState``), a tab's last good answer (``useKept``)
+  and the wait before what a reader types is asked of the server (``useDebounced``);
+* ``components``: the views, each ``*View`` a picture of its props, the smaller pieces they are
+  drawn from, and the stories beside them;
+* ``screens``: the screens and panels, which ask the server for what they show - all but
+  ``ProjectPage``, which draws the state the root hands it - and draw it with the views and the
+  controls;
+* ``app``: the root, ``App``, which draws the screen the address names inside the page's only error
+  boundary (``ErrorBoundary``), and ``sheets.ts``, which asks again, before the page is drawn, for
+  any stylesheet that failed to load;
+* ``main.tsx``: what makes the query client, signs the page in and draws the root.
+
+Beside the layers, ``gui/src/stories`` holds the fixtures the stories draw from and
+``gui/src/styles`` the stylesheets. Beside ``gui/src``, ``gui/e2e`` holds the journeys and the
+fixtures that serve them a project, ``gui/screenshots`` the spec that photographs every story and
+the reference images it compares them with, ``gui/scripts`` the two scripts ``npm run schemas`` and
+``npm run build`` run (``schemas.mjs``, ``licenses.mjs``), and ``gui/bench`` the page half of the
+benchmark.
+
 A request's life
 ~~~~~~~~~~~~~~~~
+
+A request meets ``ddd.gui.server`` first, whose edge is a few rules. ``ddd gui`` listens on
+``127.0.0.1``, or on every interface where ``--host 0.0.0.0`` asks it to answer a container's host
+(``SERVED_ON``). On loopback it also holds ``[::1]`` at the same port, so that a browser opening
+``localhost`` reaches it whichever address it tries first: where the system has no IPv6 loopback it
+serves without that hold, and where the hold cannot otherwise be made it does not start
+(``_held_beside``). It answers a request that names its own host and port, and no other. A request
+a browser marks as sent from a page other than this server's own is refused before it reaches the
+pages or the api, ``GET /open`` aside; a browser arriving at one of the pages from elsewhere is
+shown, in its place, a page telling the reader to open the address ``ddd gui`` printed. Outside
+``/api/``, a ``GET`` is sent a file of the compiled pages, or the page itself, whose router draws
+the screen the path names, and a request of any other method is refused, the sign-in's
+``POST /open`` aside. The page signs itself in: opened at the address ``ddd gui`` printed, or at
+the one-time address it hands the browser it starts, it posts the token or the code that address
+carries to ``POST /open``, keeps the token it is answered, and sends it as
+``Authorization: Bearer`` with every request to the api, which refuses a request without that
+token; a page refused so shows itself signed out. A ``POST`` must come from this server's own page,
+as json, with a body no longer than its route takes: ``EDIT_BODY`` for ``POST /api/edit``,
+``OPEN_BODY`` for ``POST /open`` and ``MAX_BODY`` for any other. The security page,
+:doc:`gui_security`, gives each rule its reason, says what ``ddd gui`` trusts and what it leaves
+open, and holds the :ref:`table of every route <gui-security-routes>`.
+
+Past the edge, every path under ``/api/`` is handed to ``ddd.gui.api.Api.handle`` with its query
+and a ``POST``'s body. Nothing in ``ddd.gui.api`` reads a socket: ``tests/test_gui_api.py`` asks it
+directly, with no server. ``handle`` looks the path and the method up in ``ROUTES``, each row a
+``Route`` of ``ddd.gui.routes`` naming the model its query is read as, the model its body is read
+as, the ``Api`` method that answers it, and its ``Policy``. It refuses the first fault it finds - a
+path the api does not have, ``404``; a method the path does not take, ``405``; a key given twice,
+or a query or a body its model refuses, ``400`` - and only then calls the method, with the query
+and the body as their models read them. The method answers a ``Reply``, a status and a json body:
+an answer written through ``ddd.gui.depth.written``, or a refusal,
+``{"error": ..., "message": ...}``, whose code is one of ``ddd.gui.contract.RefusalCode`` for the
+page to tell apart and whose sentence is the one it shows.
+
+The api answers from the session, ``ddd.gui.session.Session``, which holds the open project. A
+``Revision`` is one analysis of it, numbered and never changed once made, holding among the rest
+the files the analysis read, each with a fingerprint of its bytes, its findings, what it resolved
+the project to, and the navigation index of the project's names. The analysis is the language
+server's own, run one at a time on a thread of the session's, and the edits that land while one
+runs are analysed together by the next; another thread looks at the size and the time of last
+change of each file every second, and asks for an analysis when either has changed
+(``Session.poll``). A route that answers from the project takes its newest revision
+(``Session.current``), and is refused ``no-project`` while none is open and ``analysing`` until its
+first analysis has landed. What a route would otherwise work out again from that revision at every
+request, such as each file's description and the findings grouped by file and sorted in the
+Findings tab's order, ``ddd.gui.derived`` works out once for it.
+
+Everything the session says at one moment - the project open, its newest revision, whether an
+analysis is wanted or under way, why the last one failed if it did, and the edit on top of its undo
+stack - is one ``Snapshot``, numbered by a version that changes whenever any of it does. The page
+follows it a request at a time: ``GET /api/state`` with ``?after=`` the version it last saw is held
+until the version moves past it, ``WAIT_SECONDS`` run out or the page goes away, and asked again
+the moment it is answered (``followStates``, in ``gui/src/api/revisions.ts``, which
+``useProjectState`` runs). Every query of the open project's answers is keyed on the revision the
+state names, so the screen on view asks afresh for each new revision, and a tab or a panel passing
+``placeholderData`` goes on drawing the answer it had while the next one is read.
+
+A change starts as a plan. A screen asks the plan route of its family - ``GET /api/unit-plan``,
+``/api/type-plan``, ``/api/declaration-plan`` and the others - with what the reader chose, and the
+route's method asks the module that plans that family, against the newest revision, for a
+``ddd.plans.Plan``: the operations each file takes, on json pointers. ``Api._answered`` answers it:
+the plan's refusal, as its module made it, save that a ``stale`` one is answered ``analysing``
+where a file the plan read was written by an edit made since the revision's analysis began; a
+refusal where the plan would write under the build tree the project's description is generated in
+(``generated``), or into a file such an edit wrote (``analysing``); and otherwise a ``PlanReply``,
+each file's operations with the fingerprint the analysis read it at and the lines they would
+change, worked out by the edit engine without writing anything (``ddd.project_units.previewed``).
+Every plan route answers so but two, the Files tab's (``GET /api/files-plan``) and a variable's
+settlement (``GET /api/settle``), which answer more beside it. The screen says which files the
+change touches and shows their lines under "Show changes" before the reader applies it.
+
+Apply posts the preview's changes as they are. ``planEdit``, in ``gui/src/lib/plans.ts``, turns the
+preview of a plan, of a settlement or of a fix into the ``Changes`` ``POST /api/edit`` takes - each
+file's operations with the fingerprint the preview carried - under a label for an undo to offer,
+and ``writeEdit``, in ``gui/src/state/writing.ts``, posts them, the page's only path for an edit.
+The session refuses, before a file is touched, a change ``ddd gui`` does not make - a write to a
+file that is not one of the open project's descriptions, a change of which plugins the descriptions
+name, a write under a generated build tree, a file created where the next paragraph does not allow
+one, under a name some system cannot create or of a kind ``ddd gui`` does not create - and
+``ddd.editing.apply_changes`` writes the rest, refusing the edit as ``stale`` where a file no
+longer holds the bytes its fingerprint names. An edit is answered with its number as soon as it is
+written, before its analysis, and goes on top of the undo stack. ``writeEdit`` notes that number
+(``ownEdits``, in ``gui/src/state/edits.ts``), and the page says its findings are updating while an
+analysis is wanted or under way and until the state's revision includes the page's own last edit
+(``updatingOf``, in ``gui/src/lib/updating.ts``). How the engine writes the files, and puts them
+back, is the rest of this part.
 
 The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
 creates its file, one ``set`` of the whole document at the root pointer, and is refused as
@@ -1364,8 +1523,53 @@ its own number, ``?at=`` and ``at``, and both refuse one that is no longer the t
 the stack for the other. The stack lives in the running server and nothing of it is written into
 the project.
 
+Adding a route
+~~~~~~~~~~~~~~
+
+A route of the api is a row of ``ROUTES``, and a route the page asks has a function of the page's
+client besides. Adding one takes:
+
+#. its models in ``ddd.gui.contract``: what it answers, and the body of a ``POST`` that takes one,
+   listed in ``_ENDPOINTS``, which ``api_schema`` publishes - ``tests/test_gui_contract.py`` fails
+   on a model of the module the published schema does not reach;
+#. its query, a model of ``ddd.gui.queries`` - ``NoQuery`` where it takes none, and one model over
+   a model for each action where a plan route takes several - listed in ``_ENDPOINTS`` as well, so
+   that the page builds the query with a type of its own
+   (``test_every_query_model_is_published_to_the_page``);
+#. its method on ``Api``, taking the query and the body as their models read them and answering a
+   ``Reply``: its answer written through ``written``, a refusal through ``_error``, and a plan's
+   through ``_answered``;
+#. its row in ``ROUTES``, its ``Policy`` setting ``writes``, ``opens``, ``runs_plugins`` and
+   ``waits`` as the route needs - ``TestTheRouteTable``, in ``tests/test_gui_api.py``, lists every
+   route in its order with its policy, and the routes that take a body;
+#. its row in the security page's :ref:`table of every route <gui-security-routes>`, which
+   ``tests/test_gui_docs.py`` reads against ``ROUTES``, its policy included;
+#. where the page asks it, its function in ``gui/src/api/client.ts``, through ``request`` and typed
+   by what ``npm run schemas`` writes into ``gui/src/generated/api.ts`` from ``api_schema``: once
+   they are written again, ``npm run typecheck`` fails wherever the page and the contract disagree.
+
+The server needs nothing more: ``ddd.gui.server`` hands every path under ``/api/`` to
+``Api.handle`` once the request has passed the edge, its body read up to ``EDIT_BODY`` for an edit
+and up to ``MAX_BODY`` for any other.
+
 Adding a plan
 ~~~~~~~~~~~~~
+
+A new plan, and a read model a tab draws from, goes into the edit layer, which speaks no protocol
+and answers no request: a front end asks it, and turns what it answers into a reply of its own. A
+unit's change and a variable's settlement are planned in the language server's shared half instead
+(``ddd.lsp.units``, ``ddd.lsp.edits``), the language server and ``ddd gui`` both asking them. The
+module's row in ``tests/test_layers.py`` puts it among the edit layer's modules, and the ``edit``
+row of the table under *Layers* names it, as another test there requires. A plan is a
+``ddd.plans.Plan``, a ``PlannedEdit`` for each file in the order of their paths, each the edit
+engine's operations on json pointers, a file the plan creates being written whole by a single
+``set`` at the root; or it is refused with a ``PlanRefusalError``, its code one of
+``ddd.plans.PlanRefusalCode`` and its sentence the one the page shows. It is planned against the
+revision's navigation index and the documents of one read cache, which its preview is then made
+from, so that the lines shown are those of the text the plan read. Its route answers it through
+``Api._answered`` as a ``PlanReply``, and a test file of its own, ``tests/test_<module>.py``, holds
+what it plans and what it refuses with no server running. The paragraphs below take the plans and
+the read models there are, family by family.
 
 A change to the project's units - a rename, an addition, a description, a removal, an
 adoption - is planned once, in ``ddd.lsp.units``: the operations ``ddd.editing`` takes, on
@@ -1520,6 +1724,23 @@ route's words.
 Adding a screen
 ~~~~~~~~~~~~~~~
 
+A screen is a file of ``gui/src/screens``. Where it asks the server for its answers, it does so
+with TanStack Query's ``useQuery``, through the functions of ``gui/src/api/client.ts``, every query
+of the open project keyed on the revision the state names: with ``placeholderData`` a tab keeps the
+answer it had on screen while the next is read, and with ``useKept`` its last good one where the
+read of a new revision fails. Where it writes an edit or an undo, it does so through ``writeEdit``
+and ``writeUndo``, so that the heading hears of every write. What it decides - what an answer means
+for what is drawn, which control is offered, what typed text asks of the server - belongs in a
+function of ``gui/src/lib``, what it remembers between answers in ``gui/src/state``, and a new call
+to the server in ``gui/src/api``: the three folders the unit tests' coverage gate holds. What it
+draws belongs in a view of ``gui/src/components``. A ``*View`` is a picture of its props, handed
+everything it shows and asking nothing of the server, so that a story, in a ``*.stories.tsx``
+beside the view, can draw each state of one with no server running. A new address is a ``Route`` of
+``gui/src/lib/route.ts``, read off the location by ``parseRoute`` and written by ``hrefOf``, and
+``App``, in ``gui/src/app/App.tsx``, draws the screen it names. The screen's journeys go in
+``gui/e2e/`` and drive it in a browser against a real ``ddd gui``: *Checking the pages*, below,
+says how they are run and what the fixtures that serve them provide.
+
 React Aria Components is the widget library the screens are built from, wrapped once in
 ``gui/src/ui/`` - Button, ComboBox and Table over its own primitives, Chip, Banner and
 LinkTabs beside them, and Panel around a Button - under the tokens of
@@ -1536,6 +1757,57 @@ Playwright's Linux image, since Windows and Linux draw text differently, through
 compose run --rm gui-screenshots`` on a developer's machine or ci's own job of that name.
 ``UPDATE=1 docker compose run --rm gui-screenshots`` writes the references afresh, and they
 are made nowhere else.
+
+The page's rules
+~~~~~~~~~~~~~~~~
+
+No decision of the page's domain is to be made in a ``.tsx`` file of the page or in a hook of
+``gui/src/hooks``, nor anything kept there that a test would want to call. Each such choice is made
+in ``gui/src/lib``, ``gui/src/state`` or ``gui/src/api``, where Vitest runs it in node, with no
+DOM, and the coverage gate holds every line and branch of it; a screen, a view or a hook does no
+more than put what was decided in front of the reader. No unit test runs a ``.tsx`` file. The
+journeys run the compiled pages, every screen's code with them, yet they hold only what they
+assert: a branch they pass through without asserting its outcome is held by nothing, and logic kept
+in a ``.tsx`` file is held only as far as some journey asserts its result. ``gui/vite.config.ts``
+states the rule where it sets the gate, and ``useDebounced`` and ``useLayout`` state it among the
+hooks.
+
+The folders of the page are layered as the Python package is, and ``gui/src/layers.test.ts`` holds
+the layers as data. ``LAYERS`` lists them in the order the pieces above give; a file imports only
+from its own folder and the folders before it, and a file of ``ui`` from no other folder whatever,
+since a control is meant to serve any screen as it is. A file in a folder the list does not hold
+fails the walk, so a new folder takes its place in the list as a new module of ``ddd`` takes its
+row; a test, a story and the stories' fixtures are left out of the walk, and no file of the page
+may import one. The imports that go the wrong way are listed in ``WRONG_WAY`` - today each of them
+a control of ``ui`` reaching into ``lib`` - and the list only shrinks: a pair missing from it fails
+the walk, as does a pair listed that is gone, so an entry leaves the list in the commit that ends
+its import. Import cycles between files are listed in ``LOOPS`` the same way.
+
+Every request a screen sends, the state's long poll aside, goes through TanStack Query and the one
+query client ``gui/src/main.tsx`` sets up: a read as a query, a write as a mutation. The library
+asks a failed query no second time, and neither a query nor a mutation waits for the browser to say
+it is online, the server being on loopback. A query of the open project is keyed on what it asks
+and on the revision it is about, so that each new revision is asked afresh. What the Graph, Units,
+Types, Shared files and Files tabs draw once such a read fails is ``useKept``'s to say, over
+``kept`` and ``shown`` in ``gui/src/lib/kept.ts``: the last good answer to the same question where
+the read of a new revision failed, and none where the server refused the question. The Findings
+tab, which reads its listing a page at a time, keeps the listing it last drew whole by rules of its
+own (``drawnWindow`` and ``keptAfter``, in ``gui/src/lib/findingsWindow.ts``), and the Compare tab
+draws no earlier answer once the read of a new revision fails.
+
+A journey waits for what the reader sees: an assertion on the page, which Playwright asks again
+until it holds or its time runs out, and not the answer the page waits for, whose arrival says
+nothing yet of what the page drew from it. Where what it asserts is a request or an answer itself -
+that the page asked, or what the server answered - it waits for that request or response; where it
+asserts what is left once the page's own waits are over, it waits past the longest of them
+(``PAST_THE_WAITS``, in ``gui/e2e/demo.ts``). ``gui/playwright.config.ts`` sets no retries, so a
+journey that passes only when run again fails.
+
+Every journey that sets a cell of a grid types into it key by key, as a reader types, with
+``pressSequentially`` (``typed``, in ``gui/e2e/values.spec.ts``): a cell handles keys itself, and
+``fill`` puts the whole text in at once, past whatever the field does with a key. A ComboBox, such
+as "Go to a variable", handles keys too, and the journeys type into one key by key in some places
+and fill it in others.
 
 Building the pages
 ~~~~~~~~~~~~~~~~~~

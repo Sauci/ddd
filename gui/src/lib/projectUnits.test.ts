@@ -14,6 +14,7 @@ import {
   descriptionOf,
   findingCheck,
   hasUnitsFile,
+  isUnused,
   offers,
   placeRole,
   placeRoute,
@@ -188,6 +189,15 @@ group("the table", () => {
     [DEGC, "unused"],
   ])("%o is stated by %s", (unit, sentence) => {
     expect(statedBy(unit)).toBe(sentence);
+  });
+
+  test("a unit nothing states is unused, and one anything at all states is not", () => {
+    expect(isUnused(DEGC)).toBe(true);
+    expect(isUnused(RPM)).toBe(false);
+    expect(isUnused(NM)).toBe(false);
+    expect(isUnused(row("N", { members: 1 }))).toBe(false);
+    expect(isUnused(row("N·m", { types: 1, members: 1 }))).toBe(false);
+    expect(isUnused(row("m/s", { variables: 1, types: 2, members: 3 }))).toBe(false);
   });
 
   test("the description is the vocabulary's, and says so of a unit outside it", () => {

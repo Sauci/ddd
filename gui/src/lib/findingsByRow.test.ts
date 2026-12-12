@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ListedFinding } from "../api/types";
-import { findingsByRow } from "./findingsByRow";
+import { findingsByRow, inError } from "./findingsByRow";
 import { pointerOf, within } from "./pointer";
 
 /** A finding at `pointer`, distinguishable from another by `tag` alone - every other field is
@@ -184,5 +184,21 @@ describe("a file's findings, grouped by the row each is within", () => {
         }
       }
     });
+  });
+});
+
+describe("whether a row of a component's table is marked in error", () => {
+  const error = { ...finding("component.interface[0]", "e"), severity: "error" as const };
+  const warning = finding("component.interface[0]", "w");
+
+  test("an error among its findings marks it, whatever it holds beside", () => {
+    expect(inError([warning, error])).toBe(true);
+    expect(inError([error, warning])).toBe(true);
+    expect(inError([error])).toBe(true);
+  });
+
+  test("warnings alone mark nothing, and nor does a row with none", () => {
+    expect(inError([warning, warning])).toBe(false);
+    expect(inError([])).toBe(false);
   });
 });

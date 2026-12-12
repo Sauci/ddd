@@ -1,7 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
-  ApiError,
   getComponent,
   getDeclarationPlan,
   getDescriptionPlan,
@@ -25,6 +24,7 @@ import {
 import { planEdit } from "../lib/projectUnits";
 import {
   heldOf,
+  isGone,
   offerShown,
   panelReads,
   panelShows,
@@ -126,7 +126,7 @@ export function VariablePanel({
   // the page it was beside rather than in a panel of its own, which is about to go. While a file
   // does not load the server cannot say that, and answers `unreadable` instead: the panel then
   // stays, naming the file, and shows the variable again once the file loads.
-  const undeclared = variable.error instanceof ApiError && variable.error.code === "not-found";
+  const undeclared = isGone(variable.error);
   useEffect(() => {
     if (undeclared) onUndeclared();
   }, [undeclared, onUndeclared]);

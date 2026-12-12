@@ -1,5 +1,6 @@
 import type { ListedFinding } from "../api/types";
 import { declarationKey } from "../lib/filter";
+import { inError } from "../lib/findingsByRow";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { Cell, Column, LongTable, Row, TableBody, TableHeader } from "../ui/Table";
@@ -116,9 +117,7 @@ export function ComponentTableView({
           <Row
             id={declarationKey(row)}
             className={({ defaultClassName }) =>
-              row.own.some((finding) => finding.severity === "error")
-                ? `${defaultClassName} has-error`
-                : (defaultClassName ?? "")
+              inError(row.own) ? `${defaultClassName} has-error` : (defaultClassName ?? "")
             }
           >
             <Cell>{row.scope}</Cell>

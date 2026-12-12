@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, getUnit, getUnitPlan, getUnits, type UnitPlanRequest } from "../api/client";
+import { getUnit, getUnitPlan, getUnits, type UnitPlanRequest } from "../api/client";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
 import { type UnitAction, UnitPanelView } from "../components/UnitPanelView";
 import { offers } from "../lib/projectUnits";
-import { panelReads, panelShows } from "../lib/refusals";
+import { isGone, panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { unsettled } from "../lib/typing";
 import { unitLabel } from "../lib/undo";
@@ -64,7 +64,7 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // lists, such as an old bookmark - is gone, and its panel closes, the tab saying why. While a
   // file does not load the server cannot say that, and answers `unreadable` instead: the panel
   // then stays, naming the file, and shows the unit again once the file loads.
-  const gone = reply.error instanceof ApiError && reply.error.code === "not-found";
+  const gone = isGone(reply.error);
   useEffect(() => {
     if (gone && !moving.current) onGone();
   }, [gone, onGone]);

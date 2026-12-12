@@ -13,6 +13,7 @@ import {
   shownLastAfter,
   tabHref,
   takesWindow,
+  variableInPlace,
 } from "./route";
 
 test.each([
@@ -543,4 +544,16 @@ test("a use by a structure's member leads to the type holding the member, on the
     view: "types",
     type: "Sample_t",
   });
+});
+
+test("a finding's link opens a variable's panel in place, and any other leaves the page", () => {
+  const file = "C:/work/demo/components/pump.ddd.json";
+  expect(variableInPlace({ page: "component", file, variable: "Speed" })).toBe("Speed");
+  expect(
+    variableInPlace({ page: "component", file, variable: "Speed", view: "values" }),
+  ).toBeNull();
+  expect(variableInPlace({ page: "component", file })).toBeNull();
+  expect(variableInPlace({ page: "project", view: "units", unit: "rpm" })).toBeNull();
+  expect(variableInPlace({ page: "project", view: "graph", variable: "Speed" })).toBeNull();
+  expect(variableInPlace(null)).toBeNull();
 });

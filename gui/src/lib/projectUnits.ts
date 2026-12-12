@@ -35,6 +35,12 @@ export function statedBy(unit: ProjectUnit): string {
   return parts.length === 0 ? "unused" : parts.join(", ");
 }
 
+/** Whether nothing states a unit: no variable, no type and no member. Its Stated by cell, which
+ * then reads "unused" (`statedBy`), is drawn quiet. */
+export function isUnused(unit: ProjectUnit): boolean {
+  return stated(unit) === 0;
+}
+
 /** The table's Description column: the vocabulary's description, "not in the vocabulary"
  * outside it, and nothing at all for a project with no units file, where every unit is free. */
 export function descriptionOf(unit: ProjectUnit, hasVocabulary: boolean): string {

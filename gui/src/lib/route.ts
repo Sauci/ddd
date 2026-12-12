@@ -305,3 +305,16 @@ export function routeOfUse(use: {
   const dot = use.name.indexOf(".");
   return { page: "project", view: "types", type: dot === -1 ? use.name : use.name.slice(0, dot) };
 }
+
+/** The variable a finding's link opens in its panel on the component's page the reader is on,
+ * without the page being left: the one a component route names, where it names one and not its
+ * values grid. `null` for every other route - a unit's, a values grid's, a component's bare page -
+ * whose link is an address the browser follows. */
+export function variableInPlace(route: Route | null): string | null {
+  return route !== null &&
+    route.page === "component" &&
+    route.variable !== undefined &&
+    !("view" in route)
+    ? route.variable
+    : null;
+}

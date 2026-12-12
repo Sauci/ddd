@@ -19,7 +19,7 @@ import {
 } from "../lib/filter";
 import { leadsElsewhere, routeHref, routeOf } from "../lib/findings";
 import { findingsByRow } from "../lib/findingsByRow";
-import type { Route } from "../lib/route";
+import { type Route, variableInPlace } from "../lib/route";
 import { type Lead, unloadedNames } from "../lib/unloaded";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
@@ -275,18 +275,12 @@ export function ComponentPage({
               const href = leadsElsewhere(finding, file) ? routeHref(finding) : null;
               const route = href === null ? null : routeOf(finding);
               // A variable named by this very file's own route opens in place via
-              // `followVariable`; a unit's route leaves the component page, which nothing here
-              // can do in place, so it stays a plain address the browser follows. A values route
-              // also leaves this page, for the grid rather than the panel `onVariable` alone can
-              // open - `followVariable` cannot say `view=values`, so it stays a plain address
-              // too, the same as a unit's.
-              const inThisFile =
-                route !== null &&
-                route.page === "component" &&
-                route.variable !== undefined &&
-                !("view" in route)
-                  ? route.variable
-                  : null;
+              // `followVariable` (`variableInPlace`); a unit's route leaves the component page,
+              // which nothing here can do in place, so it stays a plain address the browser
+              // follows. A values route also leaves this page, for the grid rather than the panel
+              // `onVariable` alone can open - `followVariable` cannot say `view=values`, so it
+              // stays a plain address too, the same as a unit's.
+              const inThisFile = variableInPlace(route);
               const onClick = inThisFile === null ? undefined : followVariable(inThisFile);
               return (
                 <li key={finding.key} className={finding.severity}>

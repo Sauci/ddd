@@ -1,5 +1,5 @@
 import type { UnitsReply } from "../api/types";
-import { descriptionOf, findingCheck, statedBy, unitRows } from "../lib/projectUnits";
+import { descriptionOf, findingCheck, isUnused, statedBy, unitRows } from "../lib/projectUnits";
 import { Chip } from "../ui/Chip";
 import { also, Cell, Column, LongTable, Row, TableBody, TableHeader } from "../ui/Table";
 
@@ -55,7 +55,7 @@ export function UnitsTableView({ units, selected, onSelect }: UnitsTableViewProp
       <TableBody items={rows}>
         {(row) => {
           const check = findingCheck(row);
-          const unused = row.variables + row.types + row.members === 0;
+          const unused = isUnused(row);
           return (
             <Row id={row.unit} className={also(check === null ? "" : "has-error")}>
               <Cell className={also("unit")}>{row.unit}</Cell>

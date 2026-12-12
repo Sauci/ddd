@@ -39,6 +39,12 @@ export function findingsByRow(
   return byRow;
 }
 
+/** Whether a row of a component's table is marked in error: one of its own findings is an error,
+ * whatever it holds beside it - a warning on the same declaration marks nothing away. */
+export function inError(own: readonly ListedFinding[]): boolean {
+  return own.some((finding) => finding.severity === "error");
+}
+
 /**
  * Every boundary of `pointer` that `within(pointer, entry)` (`lib/pointer.ts`) would accept as
  * `entry`, in the order they are read off it: each prefix ending right before a `.` or a `[` - the

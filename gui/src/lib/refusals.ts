@@ -30,6 +30,16 @@ export function isStale(error: Error): boolean {
   return error instanceof ApiError && error.code === "stale";
 }
 
+/** Whether the answer about a panel's own entity was refused because nothing declares it any more:
+ * renamed or removed from outside, or named by an address nothing declares, such as an old
+ * bookmark. Its panel then closes, and the tab says why. A file that does not load is not this
+ * refusal: the server cannot tell then whether the entity is gone, and answers `unreadable`, and
+ * the panel stays, naming the file. Read off the code the api answers with, `not-found`, never off
+ * its sentence. */
+export function isGone(error: Error | null): boolean {
+  return error instanceof ApiError && error.code === "not-found";
+}
+
 /** What a panel says of an Apply refused: `stale`, its own sentence for a file changed on disk -
  * that nothing was written, and what the panel now shows - else the server's own reason. One
  * choice, which the panels writing a value made each for itself. */

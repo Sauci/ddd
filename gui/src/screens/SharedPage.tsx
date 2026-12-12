@@ -335,7 +335,8 @@ function SharedAdd({
     // vocabulary's entries and plans change too, and are asked for again before anything else can
     // be applied. The keys are written from the kind itself rather than named per vocabulary:
     // they are `["constant" | "section" | "raster", ...]` and `["constant-plan" | "section-plan" |
-    // "raster-plan", ...]`, the very keys the three panels' hooks above are cached under.
+    // "raster-plan", ...]`, which the three plan hooks above are cached under and the panels' own
+    // plans share.
     onSuccess: async (_reply, declared) => {
       await Promise.all([
         queries.invalidateQueries({ queryKey: ["shared"] }),

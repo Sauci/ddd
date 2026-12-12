@@ -161,8 +161,9 @@ export function FilesPage({ state, path, arrived, onPath, stopped, onOpen }: Pro
  * refusal would come back as the plan of a request the reader has typed past once the debounced
  * request moved on - React Query hands a placeholder the last plan that came, not the last one
  * asked. `SharedAdd`'s own three plans are debounced the very same way and keep none either -
- * `useConstantPlan`, `useSectionPlan` and `useRasterPlan` (called from there as much as from the
- * three panels that otherwise own them) have no `keep` option to ask for one with (fix round 2).
+ * `useConstantPlan`, `useSectionPlan` and `useRasterPlan`, which only that add form calls, have no
+ * `keep` option to ask for one with (fix round 2); nor has `useOffers`, through which each panel
+ * asks its plans.
  */
 function useFilesPlan(request: FilesPlanRequest | null, revision: number | undefined) {
   return useQuery({

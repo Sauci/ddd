@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { ApiError, ServerUnreachable } from "../api/client";
-import type { State } from "../api/types";
+import { ApiError, ServerUnreachable } from "./client";
 import { followStates, wait } from "./revisions";
+import type { State } from "./types";
 
 const state = (version: number, revision = 1): State => ({
   revision,

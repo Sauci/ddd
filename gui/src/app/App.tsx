@@ -7,13 +7,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { askingAgain, failureSaid } from "../api/asking";
 import { getSession } from "../api/client";
 import { signedOut } from "../api/token";
 import { LoadBannerView } from "../components/LoadBannerView";
 import { SignedOutView } from "../components/SignedOutView";
 import { UndrawnView } from "../components/UndrawnView";
 import { PROJECT_VIEWS, pageTitle, VIEW_NAMES, wayBack } from "../lib/announcing";
-import { askingAgain, failureSaid } from "../lib/asking";
 import type { CompareHeld } from "../lib/compare";
 import type { FindingsPlace } from "../lib/findingsWindow";
 import { headingAsked, pageOf, type Shown } from "../lib/focus";

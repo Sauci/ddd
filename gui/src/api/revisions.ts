@@ -1,6 +1,6 @@
-import { askedAgain, ServerUnreachable } from "../api/client";
-import type { State } from "../api/types";
-import { askAgainIn, missedSaid, RETRY_MS } from "../lib/asking";
+import { askAgainIn, missedSaid, RETRY_MS } from "./asking";
+import { askedAgain, ServerUnreachable } from "./client";
+import type { State } from "./types";
 
 export interface Follow {
   getState: (after: number | null, signal: AbortSignal) => Promise<State>;
@@ -25,7 +25,7 @@ export interface Follow {
  *
  * An ask that fails so that it is asked again (`askedAgain`, api/client.ts: no answer at all, a
  * 5xx, or an answer that does not parse) is asked again after `PROMPT_RETRY_MS`, saying nothing
- * (lib/asking.ts, decision 15.4); only when that one fails too is it said, once, and from then on
+ * (api/asking.ts, decision 15.4); only when that one fails too is it said, once, and from then on
  * the server is asked every `retryMs`. What is said is the last ask's: that the server has stopped,
  * where it went unanswered (`onStopped`), else why it failed, in its own words (`onFailed`) -
  * which says ddd gui runs, so that the one gives way to the other. An answer lifts either, and

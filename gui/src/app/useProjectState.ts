@@ -1,9 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getState } from "../api/client";
+import { followStates } from "../api/revisions";
 import type { RefusedBuild, State } from "../api/types";
 import { analysed, updatingOf } from "../lib/updating";
 import { ownEdits } from "../state/edits";
-import { followStates } from "../state/revisions";
 
 /** No build record refused: one array for every state that refuses none, and before the first. */
 const NONE: readonly RefusedBuild[] = [];

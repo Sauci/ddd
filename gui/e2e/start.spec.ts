@@ -434,7 +434,7 @@ test("an http failure of the long poll raises its own banner, asks again, and th
   // once with a new version (`stamped`/`poll`, session.py, compare `(st_mtime_ns, st_size)`
   // alone, so no byte need change): the ask the page sends *after* that is the one this fails.
   restamp(gui.directory, CONTROLLER);
-  // Said once a second ask in a row has failed too (`followStates`, state/revisions.ts).
+  // Said once a second ask in a row has failed too (`followStates`, api/revisions.ts).
   const banner = page.getByRole("alert");
   await expect(banner).toHaveText(SERVER_FAILED);
   // The page stays drawn: the canvas is still the one up, not replaced by anything else.
@@ -803,7 +803,7 @@ test("the session failing is asked again, the server's own error said meanwhile 
   const failed = await failing(page, "/api/session", "http");
   await page.reload();
   // Said once a second ask in a row has failed too, as the long poll says it
-  // (`failureSaid`, lib/asking.ts), and the page is still connecting under it.
+  // (`failureSaid`, api/asking.ts), and the page is still connecting under it.
   const banner = page.getByRole("alert");
   await expect(banner).toHaveText(SERVER_FAILED);
   await expect(page.getByText("Connecting…", { exact: true })).toBeVisible();
@@ -1385,7 +1385,7 @@ test("a server that answers again after it stopped lifts the banner, and the pag
 
   // Every ask of the long poll dropped on the network, as a stopped server drops it. Each is
   // sent twice (`sentAgain`, client.ts), and the page says it has stopped only once a second ask
-  // has gone unanswered too (`followStates`, state/revisions.ts).
+  // has gone unanswered too (`followStates`, api/revisions.ts).
   const failed = await failing(page, "/api/state", "network");
   // The ask already in flight was sent before the route existed, and would wait out the server's
   // own long poll (`WAIT_SECONDS`, 25 s, api.py) before it ended. A stamp moved, no byte changed,

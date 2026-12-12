@@ -1,9 +1,9 @@
-import { askedAgain } from "../api/client";
+import { askedAgain } from "./client";
 
 /**
  * How the page asks again what failed so that it is asked again (`askedAgain`, api/client.ts:
  * no answer at all, a 5xx, or an answer that does not parse), decision 15.4: its long poll
- * (`followStates`, state/revisions.ts) and its ask of the session (`["session"]`, App.tsx), one
+ * (`followStates`, api/revisions.ts) and its ask of the session (`["session"]`, App.tsx), one
  * pace and one rule of what is said for both. Ended at the first such failure, the long poll
  * followed nothing more and the session drew no page, under words that said to ask again.
  */

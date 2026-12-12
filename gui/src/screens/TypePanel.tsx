@@ -184,10 +184,11 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
       if (applied && kind === "describe") setDescription(undefined);
     },
   });
-  // The panel shows one preview at a time, so at most one of the three is ever dirty at once:
-  // `onSelect`, `onRenameTo` and `onDescription` below each clear the other two the moment they
-  // dirty their own (a deselection or a field typed back to the type's own is the opposite of
-  // dirtying, and clears nothing else). `activeWrite` picks whichever one that is.
+  // The panel shows one preview at a time, of the write `activeWrite` picks. Two can be under way
+  // at once: `onRenameTo` and `onDescription` below each clear the other two as they dirty their
+  // own, but `onSelect` clears neither, so a name or a description typed before a row is opened
+  // is kept behind the row, and previewed again once it is closed. A row closed, or a field typed
+  // back to the type's own, clears nothing else.
   const active = activeWrite(selected, renameTo, draft !== null);
   // The active path's plan to draw, why its own fetch was refused if it was, and whether it may
   // still change - `planShown`'s own, `lib/typing.ts` (review fix round 1, Important 1): all
@@ -248,8 +249,8 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
         setChangesShown(false);
         forget();
         // The panel shows one preview at a time: selecting a row dirties this path, so whichever
-        // of the other two was previewed stops being - a deselection (key undefined) is the
-        // opposite, ending this path, and must touch neither.
+        // of the other two was previewed stops being previewed, though it is kept - a deselection
+        // (key undefined) is the opposite, ending this path, and must touch neither.
       }}
       typed={typed ?? shownLabel}
       unsettled={unsettledText}

@@ -109,10 +109,10 @@ export type TypeWrite = "key" | "describe" | "rename";
 /**
  * Which of a type's panel's three writes is previewed and applied, `null` while none is: a key's
  * row open comes first, then a new name typed, then the description edited away from the type's
- * own (`described`). The panel lets one be under way at a time, each setting the other two back
- * as it starts, so the order decides only between writes not yet set back; and each can be taken
- * back to nothing - the row let go, the field typed back - so none is ever kept out of reach
- * behind another.
+ * own (`described`). Typing a name clears the description and the row, and editing the description
+ * clears the name and the row, so those two never stand together. Opening a row clears neither:
+ * a name or a description typed before it waits behind the open row, still in its field, and is
+ * previewed again once the row is closed. That is the one case the order decides.
  */
 export function activeWrite(
   selected: string | undefined,

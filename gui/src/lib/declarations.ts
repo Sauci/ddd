@@ -8,7 +8,9 @@ import { shortValue } from "./variableKeys";
 /** Which of the two verbs the name field has landed on. */
 export type Mode = "unchosen" | "read" | "declare";
 
-/** How the page words each scope, as ROLES words it on every other screen: one table for the form's
+/** The declare form's word for each scope. For an output and an input, the word the server gives
+ * the role in every answer that names one, "produces" and "reads"; for a local scope, "keeps to
+ * itself", where the server, and every other screen with it, says "local". One table for the form's
  * Scope field, the list under it and the sentence above the preview. */
 const SCOPE_WORDS: Record<string, string> = {
   output: "produces",
@@ -16,8 +18,8 @@ const SCOPE_WORDS: Record<string, string> = {
   local: "keeps to itself",
 };
 
-/** The word the page shows for a scope (`SCOPE_WORDS`); a scope the roles do not name is spelled
- * as given. */
+/** The word the declare form shows for a scope (`SCOPE_WORDS`); a scope the roles do not name is
+ * spelled as given. */
 export function scopeWord(scope: string): string {
   return SCOPE_WORDS[scope] ?? scope;
 }

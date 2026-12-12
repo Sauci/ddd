@@ -299,7 +299,7 @@ class Revision:
     What they guard is ``GET /api/file``'s reads, and the files an edit writes and a plan
     previews, each named by its path (:func:`source_path`, :func:`served_path`): a description
     file of the project outside them is refused, ``404``, saying where ``ddd gui`` would have to
-    be started to reach it (12:M2). They are no boundary around what the project's analysis reads.
+    be started to reach it. They are no boundary around what the project's analysis reads.
     What a project includes is the project's own business - a directory up is where a shared
     vocabulary lives - and an edit may add any file to its ``includes``: the analysis then reads
     that file wherever it lies, as ``ddd check`` does, and every route answering from the

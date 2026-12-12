@@ -170,10 +170,10 @@ refusal."""
 HTTP_PORT: Final = 80
 """HTTP's own port, which a browser leaves out of an address it opens there, and so out of the
 ``Host`` and the ``Origin`` it sends: ``ddd gui --port 80`` prints its address without it, and
-takes the host without it for its own (12:M4)."""
+takes the host without it for its own."""
 
 SERVED_ON: Final = ("127.0.0.1", "0.0.0.0")
-"""The addresses ``ddd gui`` listens on, a ``--host`` resolving to one of them (12:M5, 9:M8):
+"""The addresses ``ddd gui`` listens on, a ``--host`` resolving to one of them:
 loopback's ``127.0.0.1`` alone, the default, or every interface, the wildcard ``0.0.0.0``, for a
 container, its port published on the host's loopback. Any other is refused before anything
 binds, exit 2, saying what to give instead."""
@@ -310,7 +310,7 @@ def _head(kind: str, length: int, headers: dict[str, str] | None = None) -> dict
     answer's own, then the type and length of what it carries. Read by every answer
     :meth:`_Handler._send` writes, by the refusal :func:`_refuse` writes by hand, and by the
     answers ``http.server`` gives a request it cannot read or does not handle - 400, 414, 431,
-    501, 505 - which :meth:`_Handler.send_error` writes (12:M7), so that none can drift apart."""
+    501, 505 - which :meth:`_Handler.send_error` writes, so that none can drift apart."""
     return {
         **SECURITY_HEADERS,
         **(headers or {}),
@@ -372,10 +372,10 @@ class IPv6HeldError(OSError):
 
 def _held_beside(host: str, port: int) -> socket.socket | None:
     """The IPv6 hold: ``[::1]``, bound on ``port`` beside a loopback ``host`` and listened on,
-    on every system, for :meth:`GuiServer.serve_forever` to answer as it answers the IPv4 socket
-    (12:I1, ruling B7-2). A browser opening ``localhost`` may try ``[::1]`` first, and so
-    reaches this server itself, and no other program can listen on ``[::1]`` at that port. Never
-    the wildcard ``[::]``, which would answer on every IPv6 interface of the computer.
+    on every system, for :meth:`GuiServer.serve_forever` to answer as it answers the IPv4 socket.
+    A browser opening ``localhost`` may try ``[::1]`` first, and so reaches this server itself,
+    and no other program can listen on ``[::1]`` at that port. Never the wildcard ``[::]``,
+    which would answer on every IPv6 interface of the computer.
 
     ``None`` where nothing need or can be held: a host beyond loopback, or where the system says
     there is no IPv6 loopback - ``EAFNOSUPPORT`` making the socket, ``EADDRNOTAVAIL`` binding
@@ -549,8 +549,8 @@ class GuiServer(ThreadingHTTPServer):
     @property
     def origin(self) -> str:
         """This server's own origin, as a browser spells it: ``http://127.0.0.1`` and this
-        server's port - left out on :data:`HTTP_PORT`, as a browser leaves it out (12:M4). What
-        every address it prints or opens a browser on begins with."""
+        server's port - left out on :data:`HTTP_PORT`, as a browser leaves it out. What every
+        address it prints or opens a browser on begins with."""
         if self.port == HTTP_PORT:
             return "http://127.0.0.1"
         return f"http://127.0.0.1:{self.port}"
@@ -657,7 +657,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     default_request_version = "HTTP/1.1"
     """The version a request is answered in until its own is read: this server's own, so that
-    every answer is a status line and headers (12:M7) - a request line the standard library
+    every answer is a status line and headers - a request line the standard library
     refuses before it has read its version (:meth:`send_error`), and one naming none, as
     HTTP/0.9's did, among them. HTTP/0.9, the standard library's default, answers with neither,
     and so with none of the headers every answer here carries."""
@@ -751,7 +751,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _route(self, method: str) -> None:
         if self.headers.get("Host") not in self._own_hosts():
-            # Never stored, as no refusal here is (12:M7).
+            # Never stored, as no refusal here is.
             never_stored = {"Cache-Control": "no-store"}
             self._send(421, b"misdirected request", CONTENT_TYPES[".txt"], never_stored)
             return
@@ -828,11 +828,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _gone(self) -> bool:
         """Whether this connection's client has gone - closed its end, or reset it - while its
-        request waits: what a long poll asks between the slices it waits in (12:M3,
-        :meth:`ddd.gui.api.Api._snapshot_after`). A peek, which neither waits nor takes anything
-        off the connection: a client that sent more is still there, and what it sent is read as
-        its next request. The connection's deadline is put back as it was however the peek
-        ends."""
+        request waits: what a long poll asks between the slices it waits in
+        (:meth:`ddd.gui.api.Api._snapshot_after`). A peek, which neither waits nor takes
+        anything off the connection: a client that sent more is still there, and what it sent
+        is read as its next request. The connection's deadline is put back as it was however
+        the peek ends."""
         connection = self.connection
         connection.settimeout(0)
         try:
@@ -879,7 +879,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _own_hosts(self) -> tuple[str, ...]:
         """This server's own host, spelled each way a request may name it: by 127.0.0.1 and by
         localhost, each at this server's port - and on :data:`HTTP_PORT` each without it too, as
-        a browser names it there (12:M4). What the ``Host`` check of :meth:`_route` reads, and
+        a browser names it there. What the ``Host`` check of :meth:`_route` reads, and
         :meth:`_own_origins` is spelled from."""
         port = self._gui.port
         hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
@@ -1013,15 +1013,15 @@ class _Handler(BaseHTTPRequestHandler):
         ``400``, ``414``, ``431``, ``501`` or ``505`` - written as it writes one: its reason in
         the status line, the page explaining it, escaped, and the connection closed behind it.
         But with the headers every answer of this server carries (:func:`_head`): the policy of
-        the page served, ``nosniff``, no referrer, and ``no-store`` as every refusal here has it
-        (12:M7). Nothing is logged, as nothing is by this server (:meth:`log_message`). Never by
-        way of :meth:`_send`: the request may be one whose headers were never read, and
-        :meth:`_send` reads them for a ``POST``'s body.
+        the page served, ``nosniff``, no referrer, and ``no-store`` as every refusal here has it.
+        Nothing is logged, as nothing is by this server (:meth:`log_message`). Never by way of
+        :meth:`_send`: the request may be one whose headers were never read, and :meth:`_send`
+        reads them for a ``POST``'s body.
 
         What follows the line it is refused at - the rest of a line too long, the headers after
         it, a body - is left unread, and drained before the close (:meth:`finish`), as a refusal
         of this server's own is: closed with it unread, the close is a reset, which can lose the
-        answer before the browser reads it (12:M7, the plan's *Left open* entry)."""
+        answer before the browser reads it."""
         self._linger = True
         short, long = self.responses.get(code, ("???", "???"))
         reason = short if message is None else message
@@ -1167,7 +1167,7 @@ def run(
     #
     # The empty host names no address: refused before anything resolves it, whatever a system
     # would answer for it, as any host is refused that resolves to neither address ddd gui
-    # listens on (12:M5, 9:M8) - before anything binds, and before the session starts.
+    # listens on - before anything binds, and before the session starts.
     if not host:
         print(f"ddd: --host is empty, which names no address; {_HOSTS_TAKEN}", file=sys.stderr)
         return EXIT_USAGE

@@ -427,7 +427,7 @@ def _resolved_baseline(
     it read further than the open project's own analysis can be made to read: an edit may point
     the open project's ``includes`` at a file anywhere, and that analysis then reads it, as
     ``ddd check`` does - what the directories ``ddd gui`` serves guard, and what they do not,
-    :attr:`~ddd.gui.session.Revision.served` says (12:M2).
+    :attr:`~ddd.gui.session.Revision.served` says.
 
     An entry already held is used only while every file it was read out of still carries the
     stamp it was read at - :func:`~ddd.gui.session.stamped`, the session's own reading of "has
@@ -495,9 +495,9 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
     doubled, and differs between systems for one and the same file.
     ``open`` raises ``ValueError`` rather than ``OSError`` for a path holding a NUL, which
     resolving hands back as it is on Windows from python 3.13 on, where elsewhere it raises
-    (:func:`_resolved_baseline`): refused here as unreadable all the same, the route's ``400``
-    (12:M1). Reading the bytes here as well, which is what the fingerprint key used to need,
-    meant the 45 MB dump of a thousand object project went through twice on every read. A first
+    (:func:`_resolved_baseline`): refused here as unreadable all the same, the route's ``400``.
+    Reading the bytes here as well, which is what the fingerprint key used to need, meant the
+    45 MB dump of a thousand object project went through twice on every read. A first
     read still parses it twice, once to learn what it names (:func:`~ddd.gui.session.named_by`)
     and once in ``read_baseline``, a cost paid once per baseline the cache does not hold.
     """

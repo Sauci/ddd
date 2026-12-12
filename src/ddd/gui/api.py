@@ -244,7 +244,7 @@ SLICE_SECONDS: Final = 1.0
 """How long a request for a newer state waits at a time, before it looks whether its client has
 gone: a page that reloads or closes leaves its long poll behind, and the poll then answers at
 once, which gives its connection's slot back within this rather than at the end of
-:data:`WAIT_SECONDS` (12:M3). So a tab reloading never fills ``ddd gui``'s cap on connections."""
+:data:`WAIT_SECONDS`. So a tab reloading never fills ``ddd gui``'s cap on connections."""
 
 
 def _staying() -> bool:
@@ -524,7 +524,7 @@ class Api:
     def _snapshot_after(self, after: int | None) -> Snapshot:
         """What the session says: at once where no ``after`` is given, and otherwise as soon as
         its version is past ``after``, once :attr:`wait_seconds` have passed, or once the
-        request's client has gone (12:M3) - waited for :attr:`slice_seconds` at a time, the
+        request's client has gone - waited for :attr:`slice_seconds` at a time, the
         client asked after each slice but the last, and only while the version has not moved. A
         client gone is answered at once, as a wait that ran out is, and its connection's slot is
         given back as the answer is let go: a page that reloaded or closed holds none for the rest

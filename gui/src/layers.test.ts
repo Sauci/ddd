@@ -203,8 +203,6 @@ const WRONG_WAY: readonly string[] = [
   "screens/VariablePanel.tsx -> app/updating.ts",
   "screens/VariablePanel.tsx -> app/useDebounced.ts",
   "ui/ComboBox.tsx -> lib/typing.ts",
-  "ui/PageHeading.tsx -> app/focus.ts",
-  "ui/Panel.tsx -> app/focus.ts",
   "ui/Sentence.tsx -> lib/route.ts",
   "ui/Table.tsx -> lib/findingsWindow.ts",
   "ui/Table.tsx -> lib/pressing.ts",

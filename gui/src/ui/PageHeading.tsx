@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { takePageHeading } from "../app/focus";
+import { usePanelFocus } from "./panelFocus";
 
 /**
  * A page's heading: what names the page, and where the keyboard's focus goes after a change of
@@ -9,8 +9,9 @@ import { takePageHeading } from "../app/focus";
  */
 export function PageHeading({ children }: { children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const focus = usePanelFocus();
   useEffect(() => {
-    if (heading.current !== null) takePageHeading(heading.current);
+    if (heading.current !== null) focus.takePageHeading(heading.current);
   });
   return (
     <h1 ref={heading} tabIndex={-1} data-heading="page">

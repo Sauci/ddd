@@ -49,9 +49,10 @@ import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { LinkTabs } from "../ui/LinkTabs";
 import { PageHeading } from "../ui/PageHeading";
+import { PanelFocusContext } from "../ui/panelFocus";
 import { UpdatingStatus } from "../ui/UpdatingNote";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { analysisLanded, askHeading, watchFocus } from "./focus";
+import { analysisLanded, askHeading, panelFocus, watchFocus } from "./focus";
 import { UpdatingContext } from "./updating";
 import { useProjectState } from "./useProjectState";
 import { useRoute } from "./useRoute";
@@ -487,18 +488,20 @@ export function App() {
           where its findings are (spec 6). A page that throws while it is drawn is caught by the
           one boundary under the masthead and the banners (15:I5), which stay drawn. */}
       <UpdatingContext value={updating}>
-        <ErrorBoundary
-          route={route}
-          fallback={(thrown) => (
-            <UndrawnView
-              failure={undrawnSentence(thrown)}
-              stopped={stopped}
-              onReload={() => window.location.reload()}
-            />
-          )}
-        >
-          <main>{page}</main>
-        </ErrorBoundary>
+        <PanelFocusContext value={panelFocus}>
+          <ErrorBoundary
+            route={route}
+            fallback={(thrown) => (
+              <UndrawnView
+                failure={undrawnSentence(thrown)}
+                stopped={stopped}
+                onReload={() => window.location.reload()}
+              />
+            )}
+          >
+            <main>{page}</main>
+          </ErrorBoundary>
+        </PanelFocusContext>
       </UpdatingContext>
     </div>
   );

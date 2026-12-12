@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { openerNow, panelDrawn, panelGone, returnFromPanel } from "../app/focus";
 import { Button } from "./Button";
+import { usePanelFocus } from "./panelFocus";
 
 interface Props {
   title: string;
@@ -10,15 +10,16 @@ interface Props {
 }
 
 /** A panel beside the page's main view, named by its title so a reader can find it again. Close
- * gives the focus back to where it was opened from (`returnFromPanel`, 16:I13): the control holding
+ * gives the focus back to where it was opened from (`returnFromPanel`): the control holding
  * the focus as it was first drawn, which its slot keeps while panels follow one another there. */
 export function Panel({ title, meta, onClose, children }: Props) {
   const aside = useRef<HTMLElement>(null);
-  const [opener] = useState(openerNow);
+  const focus = usePanelFocus();
+  const [opener] = useState(focus.openerNow);
   useLayoutEffect(() => {
-    const slot = aside.current === null ? null : panelDrawn(aside.current, title, opener);
-    return () => panelGone(slot);
-  }, [title, opener]);
+    const slot = aside.current === null ? null : focus.panelDrawn(aside.current, title, opener);
+    return () => focus.panelGone(slot);
+  }, [focus, title, opener]);
   return (
     <aside ref={aside} className="panel" aria-label={title}>
       <header className="panel-header">
@@ -29,7 +30,7 @@ export function Panel({ title, meta, onClose, children }: Props) {
           variant="link"
           aria-label={`Close ${title}`}
           onPress={() => {
-            if (aside.current !== null) returnFromPanel(aside.current);
+            if (aside.current !== null) focus.returnFromPanel(aside.current);
             onClose();
           }}
         >

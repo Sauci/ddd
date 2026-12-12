@@ -11,6 +11,7 @@ import {
   showsAgain,
   stillWaits,
 } from "../lib/focus";
+import type { PanelFocus } from "../ui/panelFocus";
 import { selectedRowFocus } from "../ui/Table";
 
 /**
@@ -500,3 +501,13 @@ function landFrom(
     giveBackWhenEnabled(from);
   }
 }
+
+/** What a panel and a page's heading ask of the focus, as `ui` asks it (`PanelFocus`): the functions
+ * above, which the root provides around the page and the stories' provider around each story. */
+export const panelFocus: PanelFocus = {
+  openerNow,
+  panelDrawn,
+  panelGone,
+  returnFromPanel,
+  takePageHeading,
+};

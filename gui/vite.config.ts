@@ -2,8 +2,15 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // The compiled pages go where the Python package serves them from; git ignores that directory
-// and the wheel carries it. The coverage gate covers the modules that hold logic: the screens
-// are covered end to end by Playwright (e2e/).
+// and the wheel carries it.
+//
+// The unit tests run in node, without a DOM, and the coverage gate holds `src/api`, `src/lib` and
+// `src/state` at every line and branch. So no `.tsx` file holds a decision of the page's domain,
+// nor anything else a test ought to reach: each is made in those three folders, and a screen, a
+// view or a hook of `src/app` only wires it to what the reader sees. The journeys (e2e/) drive the
+// compiled pages in a browser. They run the screens' code but check only what they assert, not
+// every branch they pass through: a choice left in a `.tsx` file is checked by whichever journey
+// happens to assert what it decides, or by none.
 export default defineConfig({
   plugins: [react()],
   build: {

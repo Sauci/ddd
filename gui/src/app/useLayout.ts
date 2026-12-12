@@ -17,14 +17,14 @@ import { shapeOf } from "../lib/shape";
  * again only when `shapeOf` changes - never for a revision that only changes a module's findings
  * counts or `loaded`, or a flow's objects, severity or disagreements.
  *
- * Glue only (Global Constraints: "no decision may live in a .tsx file... a src/app hook is glue
- * only"): `shapeOf`, `withAnswer` and `createdAgain` are `gui/src/lib`'s own, under the Vitest
- * gate. This hook decides nothing - it only tracks which shape it currently wants (`wanted`,
- * written by the posting effect and read by the worker's handlers to tell a stale answer from
- * the one they are waiting for) and which `modules`/`flows` go with it (`latest`, read by that
- * same effect so it does not also have to depend on `modules`/`flows` themselves - depending on
- * them would repost on every revision whose *shape* did not change, exactly the layout this hook
- * exists to avoid making again).
+ * Glue only, as every hook of `src/app` is: neither one nor a `.tsx` file holds a decision of the
+ * page's domain, or anything else a test ought to reach. `shapeOf`, `withAnswer` and
+ * `createdAgain` are `src/lib`'s own, under the unit tests' coverage gate. This hook decides
+ * nothing - it only tracks which shape it currently wants (`wanted`, written by the posting effect
+ * and read by the worker's handlers to tell a stale answer from the one they are waiting for) and
+ * which `modules`/`flows` go with it (`latest`, read by that same effect so it does not also have
+ * to depend on `modules`/`flows` themselves - depending on them would repost on every revision
+ * whose *shape* did not change, exactly the layout this hook exists to avoid making again).
  */
 export function useLayout(
   modules: readonly GraphModule[],

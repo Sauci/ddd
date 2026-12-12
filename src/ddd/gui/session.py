@@ -126,8 +126,8 @@ PLUGINS: Final = "plugins"
 they name now (:func:`refuse_plugins`): a change of a description's ``plugins`` list, a created
 file whose document names plugins, or a change of ``includes`` that brings in or drops a
 description naming plugins. Answered 409. ``ddd gui`` runs what a project names, as ``make`` runs
-what a Makefile names, so the token names no code the descriptions do not name already (decision
-M7); each shape says what the reader changes in a text editor instead."""
+what a Makefile names, so the token names no code the descriptions do not name already; each
+shape says what the reader changes in a text editor instead."""
 
 _PLUGINS_SAID: Final = "ddd gui does not change which plugins the project's descriptions name; "
 """What every :data:`PLUGINS` refusal opens with: ``ddd gui`` names no plugin the project's

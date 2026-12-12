@@ -1,3 +1,4 @@
+import type { DeclarationPlanRequest } from "../api/client";
 import type { DeclarableName, DeclarableReply, VariableKeyOffer } from "../api/types";
 import { countText, decimalText, readNumber } from "./numbers";
 import { unsettled } from "./typing";
@@ -7,12 +8,28 @@ import { shortValue } from "./variableKeys";
 /** Which of the two verbs the name field has landed on. */
 export type Mode = "unchosen" | "read" | "declare";
 
-/** How the page words each scope, as ROLES words it on every other screen. */
-const ROLE: Record<string, string> = {
+/** How the page words each scope, as ROLES words it on every other screen: one table for the form's
+ * Scope field, the list under it and the sentence above the preview. */
+const SCOPE_WORDS: Record<string, string> = {
   output: "produces",
   input: "reads",
   local: "keeps to itself",
 };
+
+/** The word the page shows for a scope (`SCOPE_WORDS`); a scope the roles do not name is spelled
+ * as given. */
+export function scopeWord(scope: string): string {
+  return SCOPE_WORDS[scope] ?? scope;
+}
+
+/** The scope the Scope field settles on from the text it holds. The field shows each scope by its
+ * word, and the form reads the scope itself, so the text is read back: the scope whose word it
+ * spells exactly - which is where Enter on a field left as it was, or a word typed out in full,
+ * lands, as a pick of that scope would - else the text as it stands, for a scope the roles do not
+ * name. */
+export function scopeOf(scopes: readonly string[], text: string): string {
+  return scopes.find((scope) => scopeWord(scope) === text) ?? text;
+}
 
 export function chosenName(typed: string, names: DeclarableName[]): DeclarableName | null {
   return names.find((entry) => entry.name === typed) ?? null;
@@ -137,8 +154,7 @@ export function declareSentence(
     return `Reads ${typed} as ${whose} declares it.`;
   }
   if (kind === "") return `Choose a kind for ${typed}.`;
-  const role = ROLE[scope] ?? scope;
-  return `Declares ${typed}, a ${kind} this component ${role}.`;
+  return `Declares ${typed}, a ${kind} this component ${scopeWord(scope)}.`;
 }
 
 /** What removing one declaration leaves behind, from what the panel already holds: the other
@@ -223,6 +239,27 @@ export function statedValues(
 ): Record<string, string> {
   const raw = dimensionsRaw(dimensions);
   return raw === null ? values : { ...values, dimensions: raw };
+}
+
+/** The plan the declare form asks for, from what it says: `null` while the file's answer has not
+ * come, while no name is chosen, or while a new name's definition cannot be written yet
+ * (`definitionOf` - a required key unstated, a value that is not json). A name the project already
+ * declares is read in the scope chosen; a new one is declared there, its value block's rows folded
+ * in among the values stated (`statedValues`). */
+export function declarationRequest(
+  file: string,
+  mode: Mode,
+  typed: string,
+  kind: string,
+  scope: string,
+  values: Record<string, string>,
+  dimensions: string[],
+  reply: DeclarableReply | undefined,
+): DeclarationPlanRequest | null {
+  if (reply === undefined || mode === "unchosen") return null;
+  if (mode === "read") return { action: "read", file, name: typed, scope };
+  const definition = definitionOf(typed, kind, statedValues(values, dimensions), reply);
+  return definition === null ? null : { action: "declare", file, scope, definition };
 }
 
 /** The one line saying what a new declaration still needs before the form can add it, `null`

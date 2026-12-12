@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DeclarableName, DeclarableReply } from "../api/types";
 import {
   chosenName,
+  declarationRequest,
   declareSentence,
   definitionOf,
   dimensionNote,
@@ -15,7 +16,9 @@ import {
   NAMES_SHOWN,
   nameList,
   removalSentence,
+  scopeOf,
   scopesOf,
+  scopeWord,
   statedValues,
   stillNeeded,
 } from "./declarations";
@@ -181,6 +184,36 @@ describe("which scope the form keeps as the name changes", () => {
   });
 });
 
+describe("the word the page shows for a scope", () => {
+  test("each scope a declaration takes is worded by what the component does with it", () => {
+    expect(["output", "input", "local"].map(scopeWord)).toEqual([
+      "produces",
+      "reads",
+      "keeps to itself",
+    ]);
+  });
+
+  test("a scope the roles do not name is spelled as given", () => {
+    expect(scopeWord("mystery")).toBe("mystery");
+  });
+});
+
+describe("the scope the Scope field settles on from its text", () => {
+  const scopes = scopesOf("Pressure", REPLY);
+
+  test("a scope's word, left as shown or typed out in full, is that scope", () => {
+    expect(scopeOf(scopes, "produces")).toBe("output");
+    expect(scopeOf(scopes, "reads")).toBe("input");
+    expect(scopeOf(scopes, "keeps to itself")).toBe("local");
+  });
+
+  test("text that is the word of no scope the name takes stays as it is", () => {
+    expect(scopeOf(scopesOf("ValueC", REPLY), "produces")).toBe("produces");
+    expect(scopeOf(scopes, "read")).toBe("read");
+    expect(scopeOf(scopes, "")).toBe("");
+  });
+});
+
 describe("what a kind asks for", () => {
   test("required keys come first, in the server's order within each group", () => {
     expect(keysOf("value_block", REPLY).map((key) => key.key)).toEqual(["dimensions", "volatile"]);
@@ -255,6 +288,80 @@ describe("the definition the form has made", () => {
   test("a name or a kind left empty makes none", () => {
     expect(definitionOf("", "measurement", { volatile: "false" }, REPLY)).toBeNull();
     expect(definitionOf("Pressure", "", { volatile: "false" }, REPLY)).toBeNull();
+  });
+});
+
+describe("the plan the declare form asks for", () => {
+  const FILE = "/p/components/controller.ddd.json";
+  /** The plan asked for a form saying `typed` and the rest, the verb read off the name as the
+   * panel reads it. */
+  const asked = (
+    typed: string,
+    kind: string,
+    values: Record<string, string>,
+    dimensions: string[] = [],
+  ) =>
+    declarationRequest(
+      FILE,
+      modeOf(typed, REPLY.names),
+      typed,
+      kind,
+      "local",
+      values,
+      dimensions,
+      REPLY,
+    );
+
+  test("a name the project declares is read, in the scope chosen", () => {
+    expect(asked("ValueC", "", {})).toEqual({
+      action: "read",
+      file: FILE,
+      name: "ValueC",
+      scope: "local",
+    });
+  });
+
+  test("a new name is declared once its definition can be written", () => {
+    expect(asked("Pressure", "measurement", { volatile: "false" })).toEqual({
+      action: "declare",
+      file: FILE,
+      scope: "local",
+      definition: '{"name":"Pressure","kind":"measurement","volatile":false}',
+    });
+  });
+
+  test("a value block's rows are written into its definition", () => {
+    expect(asked("Block", "value_block", { volatile: "true" }, ["3", "TREND_SAMPLES"])).toEqual({
+      action: "declare",
+      file: FILE,
+      scope: "local",
+      definition:
+        '{"name":"Block","kind":"value_block","dimensions":[3,"TREND_SAMPLES"],"volatile":true}',
+    });
+  });
+
+  test("nothing is asked while no name is chosen, or a new one's definition cannot be written", () => {
+    expect(asked("", "", {})).toBeNull();
+    expect(asked("Pressure", "", { volatile: "false" })).toBeNull();
+    expect(asked("Pressure", "measurement", {})).toBeNull();
+    expect(asked("Block", "value_block", { volatile: "true" }, ["3", ""])).toBeNull();
+  });
+
+  test("nothing is asked before the file's answer has come", () => {
+    const values = { volatile: "false" };
+    expect(declarationRequest(FILE, "read", "ValueC", "", "local", {}, [], undefined)).toBeNull();
+    expect(
+      declarationRequest(
+        FILE,
+        "declare",
+        "Pressure",
+        "measurement",
+        "local",
+        values,
+        [],
+        undefined,
+      ),
+    ).toBeNull();
   });
 });
 

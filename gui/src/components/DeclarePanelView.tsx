@@ -8,7 +8,9 @@ import {
   modeOf,
   nameList,
   requires,
+  scopeOf,
   scopesOf,
+  scopeWord,
   statedValues,
   stillNeeded,
 } from "../lib/declarations";
@@ -46,24 +48,6 @@ export interface DeclarePanelViewProps {
   onChangesShown: (shown: boolean) => void;
   onApply: () => void;
   onClose: () => void;
-}
-
-/** How the page words each scope, as `lib/declarations.ts`'s own `ROLE` words it for the
- * consequence sentence - kept here too, the way `TypePanelView`'s `KIND_WORDS` keeps
- * `projectTypes.ts`'s three words rather than importing them for one field. */
-const SCOPE_WORDS: Record<string, string> = {
-  output: "produces",
-  input: "reads",
-  local: "keeps to itself",
-};
-
-/** What the scope field settles on from its text: the scope whose word spells it exactly - so
- * confirming an untouched field with Enter, or typing a word out by hand, lands on the same raw
- * scope picking it would - else the text itself, a scope the roles do not name spelled as given
- * (`declareSentence`'s own fallback). Without this, `onEnter`/`onInputChange` would feed the
- * field's worded text back as the raw value the rest of the form reads `props.scope` as. */
-function scopeOf(scopes: string[], text: string): string {
-  return scopes.find((scope) => (SCOPE_WORDS[scope] ?? scope) === text) ?? text;
 }
 
 /** `KeyChooser`'s `unit` and `limits` editors never appear in this form - `keysOf` excludes both
@@ -115,7 +99,7 @@ export function DeclarePanelView(props: DeclarePanelViewProps) {
         />
         <ComboBox
           label="Scope"
-          inputValue={SCOPE_WORDS[props.scope] ?? props.scope}
+          inputValue={scopeWord(props.scope)}
           onInputChange={(text) => props.onScope(scopeOf(scopeChoices, text))}
           sections={[
             {
@@ -123,7 +107,7 @@ export function DeclarePanelView(props: DeclarePanelViewProps) {
               title: "Scope",
               choices: scopeChoices.map((scope) => ({
                 id: scope,
-                label: SCOPE_WORDS[scope] ?? scope,
+                label: scopeWord(scope),
                 detail: "",
               })),
             },

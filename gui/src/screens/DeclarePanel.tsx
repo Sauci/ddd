@@ -1,22 +1,9 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import {
-  type DeclarationPlanRequest,
-  getDeclarable,
-  getDeclarationPlan,
-  postEdit,
-} from "../api/client";
-import type { DeclarableReply } from "../api/types";
+import { getDeclarable, getDeclarationPlan, postEdit } from "../api/client";
 import { useDebounced } from "../app/useDebounced";
 import { DeclarePanelView } from "../components/DeclarePanelView";
-import {
-  definitionOf,
-  followedScope,
-  type Mode,
-  modeOf,
-  scopesOf,
-  statedValues,
-} from "../lib/declarations";
+import { declarationRequest, followedScope, modeOf, scopesOf } from "../lib/declarations";
 import { planEdit } from "../lib/projectUnits";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planShown } from "../lib/typing";
@@ -34,27 +21,6 @@ interface Props {
   onClose: () => void;
   /** Applied: the component page selects the new declaration's variable. */
   onDeclared: (name: string) => void;
-}
-
-/** The plan to ask for from what the form currently says, `null` while there is nothing complete
- * enough to ask one for: no name chosen yet, or - declaring - a required key still unstated. */
-function requestOf(
-  file: string,
-  mode: Mode,
-  typed: string,
-  kind: string,
-  scope: string,
-  values: Record<string, string>,
-  dimensions: string[],
-  reply: DeclarableReply | undefined,
-): DeclarationPlanRequest | null {
-  if (reply === undefined || mode === "unchosen") return null;
-  if (mode === "read") return { action: "read", file, name: typed, scope };
-  // The value block's rows have no chooser of their own (`DeclarePanelView`'s own `dimensions`);
-  // folded in here under the one key `definitionOf` reads them through, for whichever kind - if
-  // any - actually carries a `dimensions` key.
-  const definition = definitionOf(typed, kind, statedValues(values, dimensions), reply);
-  return definition === null ? null : { action: "declare", file, scope, definition };
 }
 
 /**
@@ -112,12 +78,21 @@ export function DeclarePanel({ file, component, revision, stopped, onClose, onDe
   }, [declarable.data]);
 
   const mode = declarable.data === undefined ? "unchosen" : modeOf(typed, declarable.data.names);
-  const request = requestOf(file, mode, typed, kind, scope, values, dimensions, declarable.data);
+  const request = declarationRequest(
+    file,
+    mode,
+    typed,
+    kind,
+    scope,
+    values,
+    dimensions,
+    declarable.data,
+  );
   // The one plan this panel ever asks for, debounced as a whole (spec §6): the name, kind and
   // scope fields each commit on every keystroke (`DeclarePanelView`'s own `ComboBox`es wire
-  // `onInputChange` straight to the state `requestOf` reads), so the request above changes on
-  // every one of them, not only when a key's own chooser commits a value - `typedEdit` tells
-  // `useDebounced` which this latest change was.
+  // `onInputChange` straight to the state `declarationRequest` reads), so the request above
+  // changes on every one of them, not only when a key's own chooser commits a value - `typedEdit`
+  // tells `useDebounced` which this latest change was.
   const asked = useDebounced(request, typedEdit);
   const plan = useQuery({
     queryKey: ["declaration-plan", asked, revision],

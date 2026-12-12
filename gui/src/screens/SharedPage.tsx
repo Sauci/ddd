@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { getShared, postEdit } from "../api/client";
+import { getShared } from "../api/client";
 import type { State } from "../api/types";
 import { useDebounced } from "../app/useDebounced";
 import { useKept } from "../app/useKept";
@@ -24,6 +24,7 @@ import {
 } from "../lib/shared";
 import { planShown } from "../lib/typing";
 import { constantLabel, rasterLabel, sectionLabel } from "../lib/undo";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { ConstantPanel, useConstantPlan } from "./ConstantPanel";
 import { RasterPanel, useRasterPlan } from "./RasterPanel";
@@ -327,7 +328,7 @@ function SharedAdd({
               ? planEdit(constantPlan.data, constantLabel(constantRequest))
               : null;
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setRefusal(null),
     // Declared, the tab moves straight onto the new entry's own panel; the tab's rows and that

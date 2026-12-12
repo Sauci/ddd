@@ -8,11 +8,11 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { postEdit } from "../api/client";
 import type { PlanReply } from "../api/types";
 import { planEdit } from "../lib/plans";
 import { heldOf, type Offered, offerShown, type Refused, refusalOf } from "../lib/refusals";
 import { planShown } from "../lib/typing";
+import { writeEdit } from "../state/writing";
 
 /**
  * How one vocabulary's plans are asked for: the first word of their query key, so that
@@ -115,7 +115,7 @@ export function useOffers<Action extends string, Request>(options: OffersOptions
       const edit =
         plan === undefined || request === null ? null : planEdit(plan, options.label(request));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setFailed(null),
     onSuccess: (_reply, action) => options.onApplied(action),

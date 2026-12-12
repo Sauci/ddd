@@ -7,7 +7,6 @@ import {
   getSettle,
   getUnits,
   getVariable,
-  postEdit,
 } from "../api/client";
 import type { PlanReply } from "../api/types";
 import { useUpdating } from "../app/updating";
@@ -50,6 +49,7 @@ import {
   staleHold,
   variableDatatype,
 } from "../lib/variableKeys";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
@@ -297,7 +297,7 @@ export function VariablePanel({
       const edit =
         preview.data === undefined ? null : planEdit(preview.data, settleLabel(name, key));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     // The two write paths must not answer for each other (part 6's task 9 lesson): settling a
     // key is about to change the very file a removal offer beside it reads, so starting one
@@ -346,7 +346,7 @@ export function VariablePanel({
           ? null
           : planEdit(shownDescription.plan, settleLabel(name, "description"));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     // The write paths must not answer for each other, as above: writing a description changes the
     // file the other two read, and moves the line the key chooser's open diff was planned against.
@@ -382,7 +382,7 @@ export function VariablePanel({
           ? null
           : planEdit(removal.data, removeLabel(name, from));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     // Removing takes the whole declaration, so whatever the key chooser was showing is moot:
     // `select` is the very function letting a row go already calls, and closes the chooser the

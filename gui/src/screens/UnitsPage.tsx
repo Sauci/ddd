@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { getUnits, postEdit } from "../api/client";
+import { getUnits } from "../api/client";
 import type { State } from "../api/types";
 import { useKept } from "../app/useKept";
 import { AdoptBannerView, AdoptPanelView } from "../components/AdoptBannerView";
@@ -10,6 +10,7 @@ import { adoptionAsked, adoptionOffered, hasUnitsFile, tabTitle } from "../lib/p
 import { offerShown, refusalOf, refusalOfOffer } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { unitLabel } from "../lib/undo";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { UnitPanel, usePlan } from "./UnitPanel";
 
@@ -61,7 +62,7 @@ export function UnitsPage({ state, unit, stopped, onUnit, onOpen }: Props) {
           ? null
           : planEdit(adoption.data, unitLabel({ action: "adopt" }));
       if (edit === null) throw new Error("there is nothing to adopt");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setRefused(null),
     onSuccess: () => setPreviewing(false),

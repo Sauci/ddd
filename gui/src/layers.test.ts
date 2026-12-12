@@ -165,8 +165,6 @@ const SRC = dirname(fileURLToPath(import.meta.url));
  * off in the commit that makes it.
  */
 const WRONG_WAY: readonly string[] = [
-  "api/client.ts -> lib/announcing.ts",
-  "api/client.ts -> state/edits.ts",
   "components/UnitPanelView.tsx -> app/useDrawnRows.ts",
   "components/ValuesGridView.tsx -> app/focus.ts",
   "screens/ComponentPage.tsx -> app/updating.ts",

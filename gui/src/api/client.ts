@@ -1,5 +1,3 @@
-import type { Write } from "../lib/announcing";
-import { type OwnEdits, ownEdits } from "../state/edits";
 import { type Keeper, type SignedOut, signedOut, token } from "./token";
 import type {
   CellsPlanQuery,
@@ -473,46 +471,21 @@ export type DescriptionPlanRequest = DescriptionPlanQuery;
 export const getDescriptionPlan = (plan: DescriptionPlanRequest, fetchImpl: Fetch = fetch) =>
   request<PlanReply>(`/api/description-plan${queryOf<DescriptionPlanQuery>(plan)}`, {}, fetchImpl);
 
-/** An edit, answered once written: its number is noted into `edits`, the page's own by default, as
- * soon as the answer arrives, with its label and the files it wrote, for the heading to say - a
- * refused edit notes nothing. One whose body is larger than ddd gui reads is refused unsent, by
- * its label (`request`). */
-export const postEdit = async (
-  changes: Changes,
-  fetchImpl: Fetch = fetch,
-  edits: OwnEdits = ownEdits,
-): Promise<EditReply> => {
-  const reply = await request<EditReply>(
-    "/api/edit",
-    { ...post(changes), named: changes.label },
-    fetchImpl,
-  );
-  edits.wrote(reply.edit, {
-    kind: "wrote",
-    label: changes.label,
-    files: reply.files.map((file) => file.path),
-  });
-  return reply;
-};
+/** An edit, answered once written. One whose body is larger than ddd gui reads is refused unsent,
+ * by its label (`request`). The page notes the number it is answered with into the store of its own
+ * writes (`writeEdit`, state/writing.ts): this only posts. */
+export const postEdit = (changes: Changes, fetchImpl: Fetch = fetch): Promise<EditReply> =>
+  request<EditReply>("/api/edit", { ...post(changes), named: changes.label }, fetchImpl);
 
 /** The preview of an undo of the edit numbered `at`, the one the state names on top: refused
  * `stale` where another window has moved the stack past it, and nothing taken off then. */
 export const getUndo = (at: number, fetchImpl: Fetch = fetch) =>
   request<UndoPreview>(`/api/undo${queryOf<UndoQuery>({ at })}`, {}, fetchImpl);
 
-/** An undo of the edit numbered `at`, answered once the files are back: its number is noted into
- * `edits` as an edit's is, with the edit it put back and, where told, what that was
- * (`putBack`: the preview's label and files), for the heading to say. */
-export const postUndo = async (
-  at: number,
-  fetchImpl: Fetch = fetch,
-  edits: OwnEdits = ownEdits,
-  putBack?: Write,
-): Promise<UndoReply> => {
-  const reply = await request<UndoReply>("/api/undo", post({ at }), fetchImpl);
-  edits.undid(at, reply.edit, putBack);
-  return reply;
-};
+/** An undo of the edit numbered `at`, answered once the files are back. The page notes its number
+ * and the edit it put back (`writeUndo`, state/writing.ts): this only posts. */
+export const postUndo = (at: number, fetchImpl: Fetch = fetch): Promise<UndoReply> =>
+  request<UndoReply>("/api/undo", post({ at }), fetchImpl);
 
 export const getValues = (name: string, fetchImpl: Fetch = fetch) =>
   request<ValuesReply>(`/api/values${queryOf<ValuesQuery>({ name })}`, {}, fetchImpl);

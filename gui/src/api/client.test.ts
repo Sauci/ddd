@@ -1,5 +1,4 @@
 import { describe, expect, test, vi } from "vitest";
-import { OwnEdits, ownEdits } from "../state/edits";
 import {
   ApiError,
   askedAgain,
@@ -272,17 +271,15 @@ describe("requests to the server", () => {
       { file: "/tmp/c.ddd.json", name: "ParameterA", description: "" },
       fetchImpl,
     );
-    // Noted into an instance of their own: this fetch's answer carries no number.
     await postEdit(
       {
         changes: [{ file: "a", fingerprint: "x", operations: [{ op: "remove", pointer: "a" }] }],
         label: "the unit of ValueA",
       },
       fetchImpl,
-      new OwnEdits(),
     );
     await getUndo(2, fetchImpl);
-    await postUndo(3, fetchImpl, new OwnEdits());
+    await postUndo(3, fetchImpl);
     await getValues("CurveA", fetchImpl);
     await getValuePlan({ name: "CurveA", at: "[2]", raw: 750 }, fetchImpl);
     await getValuePlan({ name: "ParameterA", at: "", raw: 4000 }, fetchImpl);
@@ -662,7 +659,7 @@ describe("an edit's body", () => {
     const fetch = written();
     const edit = editOf(LIMIT + 1);
     expect(sent(edit)).toBe(8_388_609);
-    const refused = postEdit(edit, fetch, new OwnEdits());
+    const refused = postEdit(edit, fetch);
     await expect(refused).rejects.toBeInstanceOf(ApiError);
     await expect(refused).rejects.toMatchObject({
       status: 413,
@@ -678,7 +675,7 @@ describe("an edit's body", () => {
     const fetch = written();
     const edit = editOf(LIMIT);
     expect(sent(edit)).toBe(LIMIT);
-    await postEdit(edit, fetch, new OwnEdits());
+    await postEdit(edit, fetch);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[1]).toEqual({
       credentials: "omit",
@@ -694,7 +691,7 @@ describe("an edit's body", () => {
     const edit = editOf(LIMIT + 1, "·");
     expect(sent(edit)).toBe(8_388_609);
     expect(JSON.stringify(edit).length).toBeLessThan(LIMIT);
-    await expect(postEdit(edit, fetch, new OwnEdits())).rejects.toMatchObject({
+    await expect(postEdit(edit, fetch)).rejects.toMatchObject({
       status: 413,
       message:
         "the rename of 'Nm' to 'N·m' cannot be sent in one request: its body needs 8388609 " +
@@ -916,73 +913,5 @@ describe("the token, as a header", () => {
     ).rejects.toMatchObject({ status: 409 });
     expect(kept.get()).toBe("t");
     expect(out.current()).toBe(false);
-  });
-});
-
-/** An edit as the page posts one: what it changes matters to none of the tests below. */
-const CHANGES: Changes = {
-  changes: [{ file: "a", fingerprint: "x", operations: [{ op: "remove", pointer: "a" }] }],
-  label: "the unit of ValueA",
-};
-
-const REFUSED = '{"error": "stale", "message": "a.ddd.json changed on disk"}';
-
-describe("the page's own edits", () => {
-  test("an edit answered notes the number the server gave it", async () => {
-    const edits = new OwnEdits();
-    await postEdit(CHANGES, answering(200, '{"edit": 4, "files": []}'), edits);
-    expect(edits.newest()).toBe(4);
-  });
-
-  test("an edit answered notes its label and the files it wrote, for the heading to say", async () => {
-    const edits = new OwnEdits();
-    const reply =
-      '{"edit": 4, "files": [{"path": "/p/a.ddd.json", "fingerprint": "f"}, ' +
-      '{"path": "/p/b.ddd.json", "fingerprint": "g"}]}';
-    await postEdit(CHANGES, answering(200, reply), edits);
-    expect(edits.last()).toEqual({
-      edit: 4,
-      write: {
-        kind: "wrote",
-        label: "the unit of ValueA",
-        files: ["/p/a.ddd.json", "/p/b.ddd.json"],
-      },
-    });
-  });
-
-  test("an undo answered notes the number the server gave it, and the edit it put back", async () => {
-    const edits = new OwnEdits();
-    await postUndo(3, answering(200, '{"edit": 5}'), edits);
-    expect(edits.newest()).toBe(5);
-    expect(edits.undone()).toEqual(new Map([[3, 5]]));
-    expect(edits.last()).toBeNull();
-  });
-
-  test("an undo answered notes what it put back, where told", async () => {
-    const edits = new OwnEdits();
-    const putBack = {
-      kind: "put back",
-      label: "the unit of ValueA",
-      files: ["/p/a.ddd.json"],
-    } as const;
-    await postUndo(3, answering(200, '{"edit": 5}'), edits, putBack);
-    expect(edits.last()).toEqual({ edit: 5, write: putBack });
-  });
-
-  test("an edit or an undo refused notes nothing", async () => {
-    const edits = new OwnEdits();
-    await expect(postEdit(CHANGES, answering(409, REFUSED), edits)).rejects.toBeInstanceOf(
-      ApiError,
-    );
-    await expect(postUndo(3, answering(409, REFUSED), edits)).rejects.toBeInstanceOf(ApiError);
-    expect(edits.newest()).toBe(0);
-    expect(edits.undone()).toEqual(new Map());
-  });
-
-  test("by default each is noted into the page's own", async () => {
-    await postEdit(CHANGES, answering(200, '{"edit": 2, "files": []}'));
-    expect(ownEdits.newest()).toBe(2);
-    await postUndo(2, answering(200, '{"edit": 3}'));
-    expect(ownEdits.newest()).toBe(3);
   });
 });

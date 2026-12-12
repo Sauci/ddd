@@ -1,6 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { getCellsPlan, getValuePlan, getValues, getValuesPlan, postEdit } from "../api/client";
+import { getCellsPlan, getValuePlan, getValues, getValuesPlan } from "../api/client";
 import type { State, ValuesReply } from "../api/types";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
@@ -24,6 +24,7 @@ import {
   writtenBy,
 } from "../lib/valuesHold";
 import { ownEdits } from "../state/edits";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { PageHeading } from "../ui/PageHeading";
@@ -240,7 +241,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
     mutationFn: (_applied: { before: ValuesReply; written: Written }) => {
       const edit = shownPlan === null || label === null ? null : planEdit(shownPlan, label);
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setFailed(null),
     // Applying clears the cells typed into or the table being pasted and, with them, the plan

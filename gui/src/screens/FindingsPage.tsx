@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { getFindings, getFix, postEdit } from "../api/client";
+import { getFindings, getFix } from "../api/client";
 import type { ListedFinding, State } from "../api/types";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
@@ -47,6 +47,7 @@ import { fileNames } from "../lib/paths";
 import { offerShown, refusalSentence } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { fixLabel } from "../lib/undo";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { FilterField } from "../ui/FilterField";
 
@@ -260,7 +261,7 @@ export function FindingsPage({ state, text, onText, place, onPlace, stopped, onO
           ? null
           : fixEdit(fixes.data, chosen, fixLabel(finding, chosen));
       if (edit === null) throw new Error("there is nothing to apply");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setRefused(null),
     // The reader's own apply closes the panel quietly, exactly as it left it open: the finding

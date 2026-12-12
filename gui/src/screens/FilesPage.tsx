@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { type FilesPlanRequest, getFiles, getFilesPlan, postEdit } from "../api/client";
+import { type FilesPlanRequest, getFiles, getFilesPlan } from "../api/client";
 import type { FilesPlanReply, State } from "../api/types";
 import { useDebounced } from "../app/useDebounced";
 import { useKept } from "../app/useKept";
@@ -32,6 +32,7 @@ import type { Route } from "../lib/route";
 import { planShown } from "../lib/typing";
 import { filesLabel } from "../lib/undo";
 import { ownEdits } from "../state/edits";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 
 interface Props {
@@ -220,7 +221,7 @@ function useFilesApply(
       if (edit === null || request === null || applied === undefined) {
         throw new Error("there is nothing to change");
       }
-      return { reply: await postEdit(edit), applied };
+      return { reply: await writeEdit(edit), applied };
     },
     onMutate: () => setRefused(null),
     onSuccess: ({ reply, applied }) => {

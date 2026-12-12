@@ -1,6 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { getUndo, postUndo } from "../api/client";
+import { getUndo } from "../api/client";
 import type { State, UndoPreview } from "../api/types";
 import { UndoStripView } from "../components/UndoStripView";
 import { putBackOf, type Write } from "../lib/announcing";
@@ -19,6 +19,7 @@ import {
   undoShown,
 } from "../lib/undo";
 import { ownEdits } from "../state/edits";
+import { writeUndo } from "../state/writing";
 
 interface Props {
   state: State | null;
@@ -130,7 +131,7 @@ export function UndoStrip({ state, stopped }: Props) {
     // The entry the reader pressed for, which the refusal, if any, is of, and what its preview says
     // it puts back, for the heading to say once it has (16:I13).
     mutationFn: ({ at, putBack }: { at: number; label: string; putBack: Write | undefined }) =>
-      postUndo(at, fetch, ownEdits, putBack),
+      writeUndo(at, fetch, ownEdits, putBack),
     onMutate: letGo,
     onSuccess: () => {
       setOpen(false);

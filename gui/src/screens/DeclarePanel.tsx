@@ -1,6 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { getDeclarable, getDeclarationPlan, postEdit } from "../api/client";
+import { getDeclarable, getDeclarationPlan } from "../api/client";
 import { useDebounced } from "../app/useDebounced";
 import { DeclarePanelView } from "../components/DeclarePanelView";
 import { declarationRequest, followedScope, modeOf, scopesOf } from "../lib/declarations";
@@ -8,6 +8,7 @@ import { planEdit } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planShown } from "../lib/typing";
 import { declareLabel } from "../lib/undo";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 
@@ -116,7 +117,7 @@ export function DeclarePanel({ file, component, revision, stopped, onClose, onDe
           ? null
           : planEdit(plan.data, declareLabel(mode, typed, component));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setRefusal(null),
     // An Apply changes the component's own file, this panel's own queries - whose fingerprints it

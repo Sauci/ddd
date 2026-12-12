@@ -208,18 +208,20 @@ def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
 
 
 def grids_opening(dictionary: DataDictionary, names: Iterable[str]) -> frozenset[str]:
-    """Which of ``names`` :func:`grid_of` draws a grid of, rather than refusing: each asked what
-    it asks before it draws one (:func:`_drawable`), and nothing drawn. One mapping of the
-    dictionary's objects by name serves every name, since a component's table asks this of each
-    declaration it has a row for (:mod:`ddd.component_table`)."""
+    """Which of ``names`` :func:`grid_of` draws a grid of, rather than refusing or answering values
+    with no cell to draw: each asked what it asks before it draws one (:func:`_drawable`) and
+    whether what its producer states has a cell (:func:`_states`), and nothing laid out. One
+    mapping of the dictionary's objects by name serves every name, since a component's table asks
+    this of each declaration it has a row for (:mod:`ddd.component_table`)."""
     objects = dictionary.by_name
     opening: set[str] = set()
     for name in names:
         try:
-            _drawable(objects, name)
+            resolved = _drawable(objects, name)
         except PlanRefusalError:
             continue
-        opening.add(name)
+        if _states(resolved.init, tuple(resolved.shape))[1]:
+            opening.add(name)
     return frozenset(opening)
 
 
@@ -437,6 +439,29 @@ def _breakpoints(init: InitValue | None) -> tuple[float, ...]:
     return tuple(cast(Iterable[float], init)) if isinstance(init, list | tuple) else ()
 
 
+def _states(
+    init: InitValue | None, shape: tuple[int, ...]
+) -> tuple[Literal["array", "scalar", "text", "none"], bool]:
+    """What the producer states of an object of ``shape``, and whether the grid has a cell for it.
+
+    Text is no grid of numbers, and a list written for an object of no shape, which
+    ``init-invalid`` reports, has no value to show: neither has a cell to draw. Everything else has
+    one, an object of no shape being one cell. :func:`_laid_out` lays the values out by this, and
+    :func:`grids_opening` asks the same of what a grid would draw, so that the two cannot differ.
+    """
+    if isinstance(init, str):
+        return "text", False
+    if not shape:
+        if init is None:
+            return "none", True
+        return "scalar", not isinstance(init, tuple)
+    if init is None:
+        return "none", True
+    if isinstance(init, list | tuple):
+        return "array", True
+    return "scalar", True
+
+
 def _laid_out(
     init: InitValue | None, shape: tuple[int, ...]
 ) -> tuple[Literal["array", "scalar", "text", "none"], tuple[tuple[float, ...], ...]]:
@@ -445,27 +470,26 @@ def _laid_out(
     A shapeless object - a plain measurement or parameter, most of a project - is one cell: its
     value, or the zero the startup code makes of none, as one row of one, which never reaches
     :func:`_filled`, which assumes at least one dimension to index. A boolean's ``true`` is the
-    count 1 it is stored as. A list written for an object of no shape, which ``init-invalid``
-    reports, has no value to show, and no row is drawn for it.
+    count 1 it is stored as. Text, and a list written for an object of no shape, have no cell
+    (:func:`_states`), and no row is drawn for them.
     """
-    if isinstance(init, str):
-        return "text", ()
+    stated, cells = _states(init, shape)
+    if not cells:
+        return stated, ()
     if not shape:
         if init is None:
-            return "none", ((0,),)
-        if isinstance(init, tuple):
-            return "scalar", ()
-        return "scalar", ((int(init) if isinstance(init, bool) else init,),)
-    if init is None:
-        return "none", _filled(0, shape)
-    if isinstance(init, list | tuple):
+            return stated, ((0,),)
+        return stated, ((int(init) if isinstance(init, bool) else cast(float, init),),)
+    if stated == "none":
+        return stated, _filled(0, shape)
+    if stated == "array":
         # A grid is never more than one row of one more level - what Grid.rows itself
         # assumes; InitElement's deeper nesting is for a shape `grid_of` has already refused
         # before anything reaches here.
         if len(shape) == 1:
-            return "array", (tuple(cast(Iterable[float], init)),)
-        return "array", tuple(tuple(cast(Iterable[float], row)) for row in init)
-    return "scalar", _filled(cast(float, init), shape)
+            return stated, (tuple(cast(Iterable[float], init)),)
+        return stated, tuple(tuple(row) for row in cast(Iterable[Iterable[float]], init))
+    return stated, _filled(cast(float, init), shape)
 
 
 def _filled(scalar: float, shape: tuple[int, ...]) -> tuple[tuple[float, ...], ...]:

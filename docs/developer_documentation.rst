@@ -1527,8 +1527,11 @@ already answers it. Each declaration is read as a variable's panel reads one
 the one the type it names fixes. Its dimensions are spelled as the Types tab spells a member's
 (``ddd.project_types.dimension_texts``). Whether the type it names holds a number is read from
 the kind the Types tab gives that type (``ddd.project_types.listed_kind``). Whether its grid
-opens is asked of ``ddd.object_values.grids_opening``, which refuses a name exactly where
-``grid_of`` does, so that no row offers a grid ``GET /api/values`` then refuses. The route
+opens is asked of ``ddd.object_values.grids_opening``, which says no where ``grid_of`` refuses
+a name and where what it would answer has no cell to draw - a text init, or a list for a
+declaration of no shape, which ``grid_of`` lays out by the same rule (``_states``) - and a row
+with no shape text opens none, a button needing its label. So no row offers a grid
+``GET /api/values`` then refuses or the values page cannot draw. The route
 reads the file once, as ``GET /api/file`` reads it, and draws the rows from the text that read
 judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not read, in that
 route's words.

@@ -10,10 +10,12 @@ here from the page's table, and this module is its one home. Every other field i
 code that already answers it: the unit a declaration means, of that same reading
 (:meth:`ddd.variables.Declared.says`); how its dimensions are spelled, and whether the type it
 names is a scalar one, of the Types tab's (:func:`ddd.project_types.dimension_texts`,
-:func:`ddd.project_types.listed_kind`); and whether its values page draws a grid, of the refusals
-the code drawing one makes (:func:`ddd.object_values.grids_opening`, as
-:func:`~ddd.object_values.grid_of` makes them for ``GET /api/values``) - so that no row offers a
-grid that is then refused, a curve over a structure among them.
+:func:`ddd.project_types.listed_kind`); and whether its values page draws a grid, of what the code
+drawing one makes of it (:func:`ddd.object_values.grids_opening`, as
+:func:`~ddd.object_values.grid_of` answers ``GET /api/values``): a grid it refuses is none, and
+so is values with no cell to draw, a text init's or a list for a declaration of no shape. No row
+offers a grid that is then refused or empty, a curve over a structure among them, and none offers
+one without the shape text that is the button's label.
 """
 
 from __future__ import annotations
@@ -76,8 +78,9 @@ class DeclarationRow:
     all."""
 
     grid: bool
-    """Whether its values page draws a grid of it rather than refusing one
-    (:func:`~ddd.object_values.grids_opening`); never where the project did not resolve."""
+    """Whether its values page draws a grid of it, rather than refusing one or answering values
+    with no cell to draw (:func:`~ddd.object_values.grids_opening`); never where the project did
+    not resolve, nor where :attr:`shape` is ``None``, a button having no label then."""
 
     description: str
     """What the declaration says it is; ``""`` where it says nothing."""
@@ -133,6 +136,7 @@ def _row(
     numeric = stated("datatype") is not None or (
         declared.type_name is not None and listed_kind(built, declared.type_name, cache) == "scalar"
     )
+    shape = _shape(document.value_at(f"{definition}.dimensions"), kind, numeric=numeric)
     return DeclarationRow(
         pointer=pointer,
         scope=_text(document.value_at(f"{pointer}.scope")),
@@ -140,8 +144,9 @@ def _row(
         kind=kind,
         type=next((text for key in STORAGE_NAMES if (text := stated(key)) is not None), None),
         unit=_unit(declared),
-        shape=_shape(document.value_at(f"{definition}.dimensions"), kind, numeric=numeric),
-        grid=name in opening,
+        shape=shape,
+        # A button needs its label: a row with no shape text opens nothing.
+        grid=shape is not None and name in opening,
         description=stated("description") or "",
     )
 

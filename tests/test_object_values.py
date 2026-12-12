@@ -368,12 +368,13 @@ class TestWhatTheGridShows:
 
 
 class TestWhichGridsOpen:
-    """What a component's table asks of every declaration it has a row for: whether its grid is
-    drawn, asked once for all of them."""
+    """What a component's table asks of every declaration it has a row for: whether the values page
+    has a grid to draw of it, asked once for all of them."""
 
     def test_a_name_is_among_them_exactly_where_its_grid_is_drawn(self, tmp_path) -> None:
-        """Each of the grid's refusals met, a name the project does not declare among them, and
-        grids drawn beside them: a text init's, which the values page draws as text, too."""
+        """Each of the grid's refusals met, a name the project does not declare among them, and the
+        values it answers without a cell - a text init's, which the values page draws as text, and
+        a list for a declaration of no shape - and a grid drawn beside them."""
         write_tree(
             tmp_path,
             {
@@ -382,6 +383,7 @@ class TestWhichGridsOpen:
                     "A",
                     declare("output", "Speed", unit="rpm"),
                     declare("output", "Label", init="OFF"),
+                    declare("output", "Listed", init=[1, 2]),
                     declare("output", "Cube", kind="value_block", dimensions=[2, 3, 4]),
                     declare("output", "Deep", dimensions=[2], init=[[1], [2]]),
                     declare("output", "Ax", kind="axis", size=2, init=[[1], 2]),
@@ -391,15 +393,16 @@ class TestWhichGridsOpen:
         )
         revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
         assert revision.dictionary is not None and revision.index is not None
-        names = ("Speed", "Label", "Cube", "Deep", "Ax", "OverAx", "Nope")
+        names = ("Speed", "Label", "Listed", "Cube", "Deep", "Ax", "OverAx", "Nope")
         drawn: set[str] = set()
         for name in names:
             try:
-                grid_of(revision.dictionary, revision.index, name)
+                grid = grid_of(revision.dictionary, revision.index, name)
             except PlanRefusalError:
                 continue
-            drawn.add(name)
-        assert grids_opening(revision.dictionary, names) == drawn == {"Speed", "Label"}
+            if grid.stated != "text" and (grid.shape or grid.rows):
+                drawn.add(name)
+        assert grids_opening(revision.dictionary, names) == drawn == {"Speed"}
         assert grids_opening(revision.dictionary, ()) == frozenset()
 
 

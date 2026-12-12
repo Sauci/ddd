@@ -2795,9 +2795,10 @@ class TestAComponentsTable:
         self, tmp_path: Path
     ) -> None:
         """Each row's flag, paired with what ``GET /api/values`` answers of that declaration: a
-        grid, or a refusal. Both are met, so a flag saying a grid opens where the grid is
-        refused fails this, and so does one saying none opens where it is drawn - text among
-        them, which the values page draws as text."""
+        grid to draw - not text, with a shape or a row to lay cells in - or else a refusal, or
+        values with no cell. Both are met, so a flag saying a grid opens where the page has none
+        to draw fails this, and so does one saying none opens where it is drawn. Text, which the
+        values page says is text, is no grid."""
         api = opened(tmp_path, TABLED)
         paired: dict[tuple[str, str], bool] = {}
         for file in ("a.ddd.json", "b.ddd.json"):
@@ -2805,7 +2806,12 @@ class TestAComponentsTable:
             assert reply.status == 200, reply.body
             for row in reply.body["declarations"]:
                 values = get(api, "/api/values", name=row["name"])
-                assert row["grid"] is (values.status == 200), (file, row["name"], values.body)
+                drawn = (
+                    values.status == 200
+                    and values.body["stated"] != "text"
+                    and bool(values.body["shape"] or values.body["rows"])
+                )
+                assert row["grid"] is drawn, (file, row["name"], values.body)
                 paired[(file, row["name"])] = row["grid"]
         assert paired == {
             ("a.ddd.json", "Block"): True,
@@ -2816,7 +2822,7 @@ class TestAComponentsTable:
             ("a.ddd.json", "Cube"): False,
             ("a.ddd.json", "Own"): True,
             ("a.ddd.json", "Driven"): False,
-            ("a.ddd.json", "Label"): True,
+            ("a.ddd.json", "Label"): False,
             ("b.ddd.json", "Own"): True,
             ("b.ddd.json", "Block"): True,
         }

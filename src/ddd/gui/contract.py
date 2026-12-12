@@ -550,7 +550,9 @@ class ComponentRow(_Frozen):
     external type, or no storage at all."""
 
     grid: bool
-    """Whether ``GET /api/values`` answers this declaration's grid, rather than refusing one."""
+    """Whether ``GET /api/values`` answers a grid the page draws of this declaration: not a
+    refusal, not text, and with a shape or a row to lay cells in. ``False`` too where ``shape`` is
+    ``None``."""
 
     description: str
     """What the declaration says it is; ``""`` where it says nothing."""

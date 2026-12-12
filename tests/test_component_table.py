@@ -8,10 +8,18 @@ from typing import Any, Final
 
 import pytest
 
-from conftest import NAMED_BY_NO_TEXT, TABLED, first_revision, write_tree
+from conftest import (
+    NAMED_BY_NO_TEXT,
+    TABLED,
+    component,
+    declare,
+    first_revision,
+    project,
+    write_tree,
+)
 from ddd.component_table import ComponentTable, DeclarationRow, component_table
 from ddd.gui.session import Revision
-from ddd.object_values import grid_of
+from ddd.object_values import grid_of, grids_opening
 from ddd.plans import PlanRefusalError
 
 TIMES: Final = " \N{MULTIPLICATION SIGN} "
@@ -29,6 +37,17 @@ def _table(revision: Revision, root: Path, name: str) -> ComponentTable:
 
 def _rows(table: ComponentTable) -> dict[str | None, DeclarationRow]:
     return {row.name: row for row in table.rows}
+
+
+def _draws(revision: Revision, name: str) -> bool:
+    """Whether the values page has a grid to draw of ``name``: :func:`grid_of` answers without
+    refusing, its answer not text and with a shape or a row for cells."""
+    assert revision.index is not None and revision.dictionary is not None
+    try:
+        grid = grid_of(revision.dictionary, revision.index, name)
+    except PlanRefusalError:
+        return False
+    return grid.stated != "text" and bool(grid.shape or grid.rows)
 
 
 @pytest.fixture
@@ -81,19 +100,15 @@ class TestTheRowsOfAComponent:
 
     def test_a_grid_opens_where_the_code_that_draws_it_draws_it(self, tabled) -> None:
         """Every row's flag is what :func:`~ddd.object_values.grid_of` does with its name: draw
-        a grid, or refuse one. Both answers are met."""
+        a grid - not text, and with a shape or a row to lay cells in - or refuse one, or answer
+        values with no cell to draw. Each answer is met."""
         revision, root = tabled
         assert revision.index is not None and revision.dictionary is not None
         flags: dict[str | None, bool] = {}
         for name in ("a.ddd.json", "b.ddd.json"):
             for row in _table(revision, root, name).rows:
                 assert row.name is not None
-                try:
-                    grid_of(revision.dictionary, revision.index, row.name)
-                except PlanRefusalError:
-                    drawn = False
-                else:
-                    drawn = True
+                drawn = _draws(revision, row.name)
                 assert row.grid is drawn, row.name
                 flags[row.name] = drawn
         assert flags == {
@@ -105,7 +120,7 @@ class TestTheRowsOfAComponent:
             "Cube": False,
             "Own": True,
             "Driven": False,
-            "Label": True,
+            "Label": False,
         }
 
     def test_the_shape_is_the_page_s_words_for_it(self, tabled) -> None:
@@ -266,3 +281,71 @@ class TestAFileThatDoesNotLoad:
     ) -> None:
         revision = _revision(tmp_path, {**TABLED, "b.ddd.json": json.dumps(content)})
         assert _table(revision, tmp_path, "b.ddd.json") == ComponentTable(name=name, rows=())
+
+
+TEXT_AND_LISTS: Final = {
+    "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+    "a.ddd.json": component(
+        "A",
+        declare("output", "Word", dimensions=[16], init="OFF"),
+        declare("output", "Tag", init="X"),
+        declare("output", "Listed", init=[1, 2]),
+        declare("output", "Number", init=3),
+        declare("output", "Plain"),
+    ),
+    "b.ddd.json": component(
+        "B",
+        declare("input", "Word", dimensions=[16]),
+        declare("input", "Tag"),
+        declare("input", "Number"),
+    ),
+}
+"""Declarations whose values the page cannot draw as cells: a text init, of a block or of a number
+of no dimensions, and a list written for a declaration of no shape, which has no cell for it;
+beside them a number and a declaration stating none. ``B`` reads the first two, stating no init of
+its own, and a number."""
+
+
+class TestAGridNeedsACellToDraw:
+    def test_a_text_or_a_list_init_opens_no_grid_whichever_declaration_reads_it(
+        self, tmp_path: Path
+    ) -> None:
+        """The producer's init decides, for a reader's row as for its own: the values page draws
+        text as text and a list for no shape as nothing, so none of these rows offers a grid."""
+        revision = _revision(tmp_path, TEXT_AND_LISTS)
+        own = _rows(_table(revision, tmp_path, "a.ddd.json"))
+        reads = _rows(_table(revision, tmp_path, "b.ddd.json"))
+        assert {name: row.grid for name, row in own.items()} == {
+            "Word": False,
+            "Tag": False,
+            "Listed": False,
+            "Number": True,
+            "Plain": True,
+        }
+        assert {name: row.grid for name, row in reads.items()} == {
+            "Word": False,
+            "Tag": False,
+            "Number": True,
+        }
+        for name in ("Word", "Tag", "Listed", "Number", "Plain"):
+            assert (own[name].grid, reads.get(name, own[name]).grid) == (
+                _draws(revision, name),
+                _draws(revision, name),
+            ), name
+
+    def test_a_row_with_no_shape_text_opens_no_grid_though_its_name_still_would(
+        self, tmp_path: Path
+    ) -> None:
+        """A component saved since the analysis, its ``Meas`` no longer naming a type: the
+        project's dictionary still holds the object and draws its grid, but the row has no shape
+        to be the button's label, so it offers none."""
+        revision = _revision(tmp_path, TABLED)
+        saved = json.loads((tmp_path / "a.ddd.json").read_text(encoding="utf-8"))
+        for entry in saved["component"]["interface"]:
+            if entry["definition"]["name"] == "Meas":
+                del entry["definition"]["typename"]
+        (tmp_path / "a.ddd.json").write_text(json.dumps(saved), encoding="utf-8")
+        assert revision.dictionary is not None
+        assert "Meas" in grids_opening(revision.dictionary, ["Meas"])
+        meas = _rows(_table(revision, tmp_path, "a.ddd.json"))["Meas"]
+        assert (meas.shape, meas.grid) == (None, False)

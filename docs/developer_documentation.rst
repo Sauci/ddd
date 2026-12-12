@@ -1269,248 +1269,103 @@ a test refuses the two halves separately.
 The browser interface
 ---------------------
 
-``ddd gui`` serves pages compiled from ``gui/``, a Vite project in TypeScript and React, into
-``src/ddd/gui/static/``. git ignores the compiled pages, and Node.js is needed where they are
-compiled, never where ddd is installed. The release build compiles them before it builds the
-wheel, which then carries them. The ``gui`` job of ci does the same and uploads the wheel as
-``ddd-tool-<commit>``, stamped as a development build of that commit, so every branch ci runs on
-installs without Node.js as well, and
-``dev-build`` does it again for the :ref:`development build <development-builds>` of the last
-commit of a push to ``master`` or to a pull request, which TestPyPI serves to anybody. The image
-behind ``docker compose`` compiles them in a build stage of its own, thrown away with its
-Node.js: the image carries the pages and no Node.js. A source checkout needs Node.js 24 to build
-them, with the package installed so that its types can be generated:
+A request's life
+~~~~~~~~~~~~~~~~
 
-.. code-block:: text
+The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
+creates its file, one ``set`` of the whole document at the root pointer, and is refused as
+``stale`` if the file exists by the time the edit is made. It is staged and renamed into
+place like any other write, and taken away again if a later file of the same edit fails. The
+session of ``ddd gui`` accepts such a change only beside the open project's description, and
+only when the same edit's change to that description leaves the new file among its
+``includes``; any other is refused as ``invalid`` before anything is written. Where a build
+generates that description - the ``ddd-build.json`` beside it naming it, as ``ddd_generate()``
+leaves one without ``PROJECT`` - it accepts none, nor any change of the description or of
+another file under the build tree it is generated in, each refused as ``generated``: the build
+writes the description again at every configure, and which files belong to the project is
+``ddd_add_component()``'s to say. That tree is the nearest directory at or above the record
+holding a ``CMakeCache.txt``, unless the source tree that cache names lies under it, as an
+in-source build's does, and the description's own directory otherwise. What
+says a description is not generated is its record's ``origin`` key, ``given`` where
+the description was handed to ``ddd_generate()`` as ``PROJECT``, so that a description given
+with an ``OUTPUT_DIRECTORY`` of its own directory, the record written beside it and naming it,
+is not taken for one the build generates. Any other record is the build's, a record without the
+key included, which is every record of a collected description and every one a module wrote
+before the key: a project given with such a record beside it stays refused until the build is
+configured again. The file it creates takes the mode, and where the process may set them the
+owner and group, of the project description beside it, so ``ddd gui`` running in a container
+leaves the developer a file of their own rather than root's.
 
-   cd gui
-   npm ci
-   npm run schemas     # TypeScript types of the api, from ddd.gui.contract
-   npm run build       # the pages, and third-party-licenses.txt beside them
-   npm run watch       # rebuilds on every change; reload the page ddd gui serves
+Every write of the engine, an edit's and an undo's alike, looks at its file once more after
+the stage is written and right before the rename - or the removal, for a file an edit
+created. A file that no longer holds the bytes the write was made from, or that exists
+where the write creates it, was changed by somebody else since the edit read it, and is
+refused as ``stale`` rather than overwritten, taken away or brought back; the files
+already written are put back, each one that still holds what the write left. A save landing
+in the instant between that last look and the rename is still written over, no lock the file
+systems offer closing that moment; and a file another writer creates there in that instant is
+replaced, the rename taking whatever holds the name, where a write that refuses a name already
+taken would close it. ``stale`` says that every one went back - the page tells a person that
+nothing was written - and where one could not, the refusal is ``unwritable`` and its sentence
+names the files it could not put back.
 
-React Aria Components is the widget library the screens are built from, wrapped once in
-``gui/src/ui/`` - Button, ComboBox and Table over its own primitives, Chip, Banner and
-LinkTabs beside them, and Panel around a Button - under the tokens of
-``gui/src/styles/tokens.css`` and the rules of ``gui/src/styles/ui.css``, and a screen takes
-none of its widgets from anywhere else. React Aria's press handling injects a ``<style>``
-element that the page's Content-Security-Policy forbids, so ``gui/public/pressable.css``,
-linked from ``gui/index.html`` under the id ``react-aria-pressable-style``, stands in for it;
-a React Aria upgrade must check the rule still matches the one React Aria would inject.
-``npm run ladle`` serves every story with hot reloading, on mock data and without ``ddd
-gui``; a story imports nothing from Ladle itself, because it ships raw ``.tsx`` sources that
-fail this project's type check, and ``skipLibCheck`` does not skip a ``.tsx``. Every story is
-then photographed and compared with its reference image by ``npm run screenshots``: only in
-Playwright's Linux image, since Windows and Linux draw text differently, through ``docker
-compose run --rm gui-screenshots`` on a developer's machine or ci's own job of that name.
-``UPDATE=1 docker compose run --rm gui-screenshots`` writes the references afresh, and they
-are made nowhere else.
+A file this process may not write is refused ``unwritable`` before the first file of an edit,
+or of an undo, is staged, on every system: one with no permission to write it at all - a
+mode of ``0444``, which is what Windows' read-only flag reads as - for root as for anyone, or
+one the system says this process may not write, as it does for a file of another user's or on
+a read-only mount. On Windows that question reads the read-only flag and nothing else,
+``os.access`` leaving a file's permissions unasked: a file they forbid this process, or one on a
+share that keeps no such flag, passes it, and the edit is refused when that file's stage cannot
+replace it, once its retries are spent, with every file renamed before it put back. Windows
+refused the rename of a stage that had taken a read-only file's access, after its second of
+retries, and left that stage beside the file; Linux, where a rename asks the permission of the
+folder and not of the file, wrote the file through and kept it read-only. A stage that is to
+take a file's access is created ``0600``, for its owner alone, and a stage a write refused is
+made writable before it is taken away, Windows not deleting a read-only file.
 
-``npm run lint`` and ``npm run typecheck`` are the frontend's ruff and mypy, and ``npm test``
-runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``src/lib`` and
-``src/state``. The screens are covered by ``npm run e2e``: Playwright drives the real
-``ddd gui`` over a copy of ``examples/demo``, over copies of ``examples/vocabulary`` and
-``examples/structures`` that eight of the spec files serve instead, and over two projects it
-generates and serves the same way - ``gui/e2e/fixtures.ts``'s own ``vocabularyGui``,
-``structuresGui``, ``generatedGui`` and ``chainedGui`` - each started with the interpreter
-``DDD_PYTHON`` names, and ``PLAYWRIGHT_CHANNEL=msedge`` drives the installed Edge on a machine
-without Playwright's own Chromium. ``mapped.spec.ts`` is left out of that run unless
-``DDD_MAPPED_DRIVE`` is set, rather than skipped: its own fixture, ``mappedGui``, copies the demo
-onto a fresh directory of the drive that variable names and serves it there, so a project on a
-mapped drive - named by its network path, as Windows names one - is exercised too. ci's windows
-chromium leg maps one before the journeys run: its own "Map a drive for the mapped-drive journey"
-step shares a local directory as ``New-SmbShare -Name ddd-mapped`` and maps it with
-``net use M: \\localhost\ddd-mapped``. ``mapped.spec.ts`` itself requires every path to begin
-``//localhost/ddd-mapped/``, so only a drive mapped to that very share passes it. Run the journey by
-hand the same way, on a Windows machine with such a share and drive already mapped:
+An edit stages every one of its files before it renames any. The stages are written and
+closed, then synced together - on up to ``SYNC_WORKERS`` threads, a sync waiting for the disk
+and a disk taking many at once, where one after the other cost milliseconds a file - and only
+then renamed, one file after the other, each given its file's access and its file looked at
+once more right before. A sync the file system has none to offer, ``EINVAL`` or ``ENOTSUP``,
+is let by, and any other error refuses the write; one that fails refuses the edit before any
+file is renamed. An undo is written the same way, the file an edit created taken away in its
+turn; only the put-back of a write that is refused - the files already renamed, or the ones an
+undo had put back - writes one file at a time, each stage synced as it is made, as it is rare.
+What an edit is made all at once against is a refusal and not a stop: a server killed while it
+writes - a closed terminal, a ``kill`` - can leave some of the files it had renamed as the edit
+made them, the others as they were, the stages it was writing beside them, and nothing to undo
+once it is started again, and ``Changes`` in ``ddd.gui.contract`` says so. On a journaling
+file system that has a sync to offer, a power cut leaves each file as it was or as the edit
+made it, and not empty.
 
-in cmd:
+Undo is the same engine read backwards. ``ddd.editing.apply_changes`` answers a
+:class:`~ddd.editing.Written` per file - the bytes it held before, ``None`` for a file the
+edit created, and the fingerprint of the bytes it left - and ``ddd.editing.restore`` writes
+those back through the same staging and sync, taking away again a file the edit created and,
+when one file of several cannot be written, writing the ones already put back forward to what
+the edit had left them. ``ddd.editing.unchanged`` is what says an edit may still be put back: a
+file whose bytes are no longer the ones it left is somebody else's now, and the whole undo
+is refused as ``stale`` rather than half of it applied, as it is for a file that cannot be read.
+Where a file the edit wrote is gone, or holds other bytes, the disk has moved past that edit, so
+``Session.undo`` takes it off the stack with the refusal - as ``Session.preview_refused`` does
+where the preview meets it first - and the edits under it come within reach. One whose files
+only could not be read, or written - a permission, a handle held without sharing, a full disk -
+stays, for the file to be mended and the undo asked again. The session keeps one stack of
+``Undoable`` entries per open project, numbered as it pushes and capped at ``MAX_UNDO`` - fifty -
+entries, each labelled by the screen that applied it; ``POST /api/edit`` takes that label,
+because only the screen knows that the edit was "the rename of 'rpm' to 'RPM'".
+``GET /api/state`` carries ``Session.undoable``, the top of the stack, so the control
+appears without a request of its own, ``GET /api/undo`` previews it - the lines each file
+would get back, and no operations, since an undo is bytes the server is holding rather than
+an edit the page composes - and ``POST /api/undo`` calls ``Session.undo``. Both name the entry by
+its own number, ``?at=`` and ``at``, and both refuse one that is no longer the top
+(``Session.to_undo``), so that two windows cannot put back each other's changes, nor take one off
+the stack for the other. The stack lives in the running server and nothing of it is written into
+the project.
 
-.. code-block:: text
-
-   set DDD_MAPPED_DRIVE=M:
-   npm run e2e -- mapped.spec.ts
-
-in PowerShell:
-
-.. code-block:: text
-
-   $env:DDD_MAPPED_DRIVE = "M:"
-   npm run e2e -- mapped.spec.ts
-
-in Git Bash or a similar shell:
-
-.. code-block:: text
-
-   DDD_MAPPED_DRIVE=M: npm run e2e -- mapped.spec.ts
-
-``copiedGui``, beside those fixtures in ``gui/e2e/fixtures.ts``, serves a copy of
-``examples/demo``, ``examples/vocabulary``, ``examples/structures`` or ``examples/layout``
-that the journey changes before ``ddd gui`` starts on it, for a state no example has as it
-stands - no project at all, a project with no dictionary, or a build record not used - naming
-its project unless the journey asks for the start page; a journey may serve several. A copy of
-``examples/layout`` is made with a copy of ``examples/plugins`` beside it, because its project
-loads ``../plugins/ddd_layout.py``: it is the one example in which a plugin's own rules file
-findings, a comparison rule's among them. ``failing``, in ``gui/e2e/demo.ts``, makes the
-page's requests to one path, or to every path a pattern matches, fail - the first so many of
-them, or every one - and lets the rest through to the server: each is answered as the server
-answers a request it failed on, a ``500``, or not answered at all, as a dropped connection.
-The page sends a GET once more when its fetch got no answer at all, and asks once more for a
-stylesheet or for its layout worker's script that failed, so a journey that wants the failure
-state fails every request, ``failing(page, path, "network")`` with no ``times``:
-``failing(page, path, "network", 1)`` on one of those loads shows no banner, where a ``POST``,
-never sent again, shows its banner at the first failure. ``failing`` is Playwright's own route
-on that one page, so the server's code is never touched. The ``500``'s message,
-``SERVER_FAILED``, is the server's own sentence for such a request, ``_INTERNAL`` in
-``src/ddd/gui/server.py``, so a banner it raises reads as the one a real failure raises.
-``held``, beside it, holds the page's next request to one path, to a path a pattern matches, or
-to an address a function accepts, its query included, until the journey lets it go, and lets
-every later one straight through: the journey sees what the page shows while it waits, and lets
-the request go in a ``finally``, so that a failed assertion never leaves the page waiting. With
-``every``, each such request is held until then, for a claim about every answer rather than the
-next one; with ``onAnswer``, the server's answer is fetched and handed to the journey before the
-page gets it, for a claim about an answer the page has not drawn yet. The two together leave a
-route that fetches every later request it matches until the page closes, the teardown's own
-included, which on Windows can meet a server already going away: they go together only for a
-path the page never asks on its own. A path given to ``failing`` or ``held`` as a string is a
-pathname, from its leading ``/``, and never a glob: any other string is refused, rather than
-left to match nothing. ``restamp`` moves a file's modification time to now and changes none of
-its bytes. The session's watcher compares a file's modification time and size alone
-(``stamped``, in ``src/ddd/gui/session.py``), so its next poll reads a new revision, and the long
-poll the page has open, which would otherwise wait out its ``WAIT_SECONDS``, answers at once: a
-journey needs it to make the page's next read of the state the one ``failing`` fails, or to read
-a revision whose answers ``failing`` fails. A file new to a pattern needs none: the watcher stamps
-the directory the pattern expands in as well, whose time the file moves.
-
-``openedGui``, a fixture beside ``copiedGui``, serves a copy of the demo as a reader's own ``ddd
-gui`` serves it: started without ``--no-browser``, so that it opens a browser, with the
-``BROWSER`` variable naming a program of the fixture's own. Python's ``webbrowser`` runs that
-program in place of a browser, handed the address to open as its one argument, and the program,
-a shell script or on Windows a batch file, only writes that address to a file. The fixture's
-``opened`` waits for the file and answers the address: ``/open?code=...`` on the server's own
-port, the one-time sign-in address ``ddd gui`` hands its browser instead of the token the
-printed address carries. A journey presents it to a page as the reader's browser would, and
-shows what the page does with it. ``webbrowser`` splits ``BROWSER`` at the system's path
-separator, ``os.pathsep`` - ``:``, or ``;`` on Windows - and runs an entry with no ``%s`` in it
-whole, as one program handed the address, so the fixture refuses a path that holds that
-separator. A path that holds a space is run whole too, though no CI run has had one, so a batch
-file reached through such a path is untested.
-
-``chainedGui``, beside ``generatedGui`` in ``gui/e2e/fixtures.ts``, serves a project that
-``tools/generate_project.py`` writes in its ``chain`` shape: 2,000 components, each reading the
-next one's output. The page lays its canvas out with dagre, in a worker of its own, and dagre
-overflows that worker's stack on a chain so deep, so the canvas is laid out in ranks only: a
-state no example and no other generated project reaches. In Chrome on Linux the shortest chain
-laid out in ranks only is 908 components long, and the fixture's is more than twice that.
-
-The build writes the licence of every package the pages bundle into
-``third-party-licenses.txt``, beside them, and refuses a bundled package whose licence is not
-MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause or 0BSD. It lists every production package of
-``gui/package-lock.json`` that is installed: it walks npm's own tree of them, reads each one's
-directory off the lock file rather than off a path npm prints, and refuses, naming each, a
-production package of the lock file the walk did not list - which would ship without its notice,
-and past the licence check - and a package it listed that the lock file does not hold. The
-project screen's canvas is drawn with ``@xyflow/react`` and laid out with ``@dagrejs/dagre``, both
-MIT.
-
-``.venv/bin/python tools/generate_project.py DIRECTORY --declarations N`` writes a project of
-``N`` declarations, rounded down to even components and refused under 120, to measure ``ddd
-gui`` on - large enough to matter in a way nothing under ``examples/`` is, the same bytes for
-the same arguments on every machine. ``--shape`` chooses ``many`` small components (the
-default), ``large`` thirty components sharing every declaration, ``mixed`` half of each, or
-``chain``: components of one output and one input each, every one reading the next one's output
-and the last reading the first's. That is one cycle as long as the project, which the canvas's
-layout breaks into one chain as deep as the project is long. The other shapes keep every reader
-about thirty components from its source, so only a chain gets deep enough for the canvas to be
-laid out in ranks only, which takes about nine hundred components in the layout worker.
-Every output takes an id and a unit its vocabulary lists, and every input reads one stating what
-its producer states, so a project generated with no further option carries no finding at all.
-``--missing-ids`` gives that fraction of outputs no id instead, a ``missing-id`` each; ``--unread``
-turns that fraction of the *inputs* into outputs of their own instead, each leaving two outputs
-unread - itself, and the one it would have read - an ``unused-output`` each: the findings a
-project half-way through a migration carries, at the density asked for.
-``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means wherever
-``docs/superpowers/plans/2026-09-30-gui-large-projects.md`` or the pull request say it, as
-opposed to the clean project the defaults make.
-``--types N`` writes ``N`` structures of ``--members`` members each (ten by default) to a
-``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a ``constants.ddd.json``, both
-included by the project, none by default and so the same bytes as before: the vocabulary of a
-project that mixes a legacy header's constants with many structures, whose names no declaration,
-member or constant shares, so that it adds no finding. The check that compares the constants with
-the members cost the product of the two, which a project of declarations alone cannot show:
-``--declarations 1200 --types 4000 --constants 4000`` is the project the benchmark's ``analysis``
-measure is read on to see it.
-
-The benchmark measuring ``ddd gui`` on what it makes is in two halves, run by hand and never in
-continuous integration - both are slow, and the machine's own, so a shared or variably loaded runner
-could not answer either honestly. ``.venv/bin/python tools/bench_gui.py PROJECT...`` times the
-server half in process, one :class:`~ddd.gui.session.Session` and one :class:`~ddd.gui.api.Api` over
-each project named in turn, in this order: opening it through ``POST /api/open`` - the project named
-on the command line, in the body the start page posts, which the server answers before any walk for
-the projects under its start directory; the open of a project the start page lists, which may walk,
-is not timed - until the answer and until its first analysis has landed; six of its plain ``GET``
-endpoints - ``/api/state``, ``/graph``, ``/units``, ``/types``, ``/shared`` and ``/files``; the
-Findings tab's first page and one component's own findings; a variable's panel; a unit's panel; the
-plan of a variable declared in the component file holding the most declarations
-(``GET /api/settle``); judging a removal on the Files tab; one analysis; an edit answered and then
-analysed; and, once that analysis has landed, planning the rename of the unit stated in the most
-files and applying that plan as the page's Apply posts it, undone once its own analysis has landed.
-Then, over a second session polling once a second, as ``ddd gui``'s own does, three requests each
-asked halfway through an analysis - by the run's own measure of one - to be answered while it runs:
-``/api/state``, the plan of that edit's own change (``GET /api/settle``, what a variable's panel
-asks while a reader picks a unit), and the edit itself. One answered once its analysis had ended is
-no figure of that, and its row says so in the figure's place, the run going on to the next measure.
-Each row says how many bytes the reply is, and, for a measure posting a body, how many bytes that
-body is, posted as the page posts one. A measure §3 of
-``docs/superpowers/specs/2026-09-30-gui-large-projects-design.md`` holds to a figure is printed with
-it and with whether it met it (``BUDGETS``): the second a tab or a panel has, which every plan is
-held to as what a panel draws before it offers its Apply; the half second an Apply's own change has;
-and the second the page has to answer once a project is opened. A figure over its budget says the
-page cannot meet it, the page's own work coming on top of the server's.
-
-Run on the Linux development PC over generated projects held in ``/tmp``, a file system kept in
-memory where no write waits for a disk - at 35,000 declarations the ``mixed`` shape, clean and
-findings-heavy, and ``many``, clean; at 100,000 the ``mixed``, ``large`` and ``many`` shapes, clean
-and findings-heavy - the plan in the largest file took 34 to 72 ms at 35,000 declarations and 97 to
-213 ms at 100,000 where that file is a large component, of 1,168 and of 3,334 declarations, and 1 to
-3 ms where it is a small one, every one within its second; the open of the project named on the
-command line answered in 9 to 17 ms and in 1 to 51 ms, within its second. The rename's plan took
-1,211 to 1,311 ms and 3,459 to 4,073 ms, and its Apply 2,242 to 2,388 ms and 6,635 to 7,261 ms, each
-missing its budget. An edit asked halfway through an analysis is held to the half second an Apply's
-own change has, as the rename's Apply is, and missed it at 100,000 declarations in four of the
-seven runs, which took 540, 580, 775 and 940 ms where the other three took 121 to 170 ms, and at
-35,000 in one run, of 547 ms. The applied rename's body was 505,526 to 647,308 bytes at 35,000
-declarations and 1,029,010 to 1,948,716 bytes at 100,000, the most from the ``mixed`` shape,
-findings-heavy.
-The ``chain`` shape's, which these runs leave out, is 4,213,186 bytes at 100,000 declarations clean
-and 4,706,936 findings-heavy, its rename changing 12,502 files, replayed with the benchmark's own
-steps up to the body. The most the generator makes at any density of findings is the chain shape's
-at ``--unread 0.625`` or ``0.875``, 4,725,352 bytes, where the unit renamed is ``Nm`` rather than
-``A``; the ``many`` shape's most is 2,352,764 bytes, at ``--unread 0.375``. Each is held, as the
-runs' bodies are, by the 8,388,608 bytes ``POST /api/edit`` takes (``ddd.gui.server.EDIT_BODY``).
-
-The page half needs the pages built first, and a channel
-naming an installed browser: ``cd gui && npm run build && PLAYWRIGHT_CHANNEL=chrome npm run
-bench`` (``playwright test -c playwright.bench.config.ts``) times it the same way a reader would
-meet it, against a running ``ddd gui`` - ``DDD_BENCH_PROJECT`` naming the ``project.ddd.json``
-to start it over and ``DDD_PYTHON`` the interpreter to start it with - timing the page answering
-after opening, the first analysed screen and, apart, the layout worker's own laying out of its
-graph, each tab's own first drawing but the Compare tab's, typing in a panel, scrolling a long
-table, and an Apply until its own change shows and until the findings are current: the heading
-no longer saying they are updating, and the edit's own finding drawn in its component's list.
-Each of those last two starts timing only once that heading already says the page is up to
-date, not while it may still be catching up on an earlier measure's own analysis, and each is
-followed by an Undo that puts the edit back and waits for the same heading before it returns,
-so the project it leaves behind is analysed, not merely restored, for whichever measure runs
-next. Every measure's own row is printed and, where ``DDD_BENCH_OUT`` names a file, appended to it
-too. The server half is checked by a smoke test on a small generated project
-(``tests/test_bench_gui.py``); nothing checks the page half beyond ``gui``'s own type checking
-and linting - nothing runs ``gui/bench/page.bench.ts`` outside ``npm run bench`` itself. The
-generator both halves start from is checked on its own (``tests/test_generate_project.py``). The
-figures either half takes on the sizes and shapes it makes are not kept here, those of the plan
-in the largest file, the rename and the open above aside, but in
-``docs/superpowers/plans/2026-09-30-gui-large-projects.md``'s own *Figures* section, and the
-pull request that carried them.
+Adding a plan
+~~~~~~~~~~~~~
 
 A change to the project's units - a rename, an addition, a description, a removal, an
 adoption - is planned once, in ``ddd.lsp.units``: the operations ``ddd.editing`` takes, on
@@ -1662,94 +1517,260 @@ reads the file once, as ``GET /api/file`` reads it, and draws the rows from the 
 judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not read, in that
 route's words.
 
-The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
-creates its file, one ``set`` of the whole document at the root pointer, and is refused as
-``stale`` if the file exists by the time the edit is made. It is staged and renamed into
-place like any other write, and taken away again if a later file of the same edit fails. The
-session of ``ddd gui`` accepts such a change only beside the open project's description, and
-only when the same edit's change to that description leaves the new file among its
-``includes``; any other is refused as ``invalid`` before anything is written. Where a build
-generates that description - the ``ddd-build.json`` beside it naming it, as ``ddd_generate()``
-leaves one without ``PROJECT`` - it accepts none, nor any change of the description or of
-another file under the build tree it is generated in, each refused as ``generated``: the build
-writes the description again at every configure, and which files belong to the project is
-``ddd_add_component()``'s to say. That tree is the nearest directory at or above the record
-holding a ``CMakeCache.txt``, unless the source tree that cache names lies under it, as an
-in-source build's does, and the description's own directory otherwise. What
-says a description is not generated is its record's ``origin`` key, ``given`` where
-the description was handed to ``ddd_generate()`` as ``PROJECT``, so that a description given
-with an ``OUTPUT_DIRECTORY`` of its own directory, the record written beside it and naming it,
-is not taken for one the build generates. Any other record is the build's, a record without the
-key included, which is every record of a collected description and every one a module wrote
-before the key: a project given with such a record beside it stays refused until the build is
-configured again. The file it creates takes the mode, and where the process may set them the
-owner and group, of the project description beside it, so ``ddd gui`` running in a container
-leaves the developer a file of their own rather than root's.
+Adding a screen
+~~~~~~~~~~~~~~~
 
-Every write of the engine, an edit's and an undo's alike, looks at its file once more after
-the stage is written and right before the rename - or the removal, for a file an edit
-created. A file that no longer holds the bytes the write was made from, or that exists
-where the write creates it, was changed by somebody else since the edit read it, and is
-refused as ``stale`` rather than overwritten, taken away or brought back; the files
-already written are put back, each one that still holds what the write left. A save landing
-in the instant between that last look and the rename is still written over, no lock the file
-systems offer closing that moment; and a file another writer creates there in that instant is
-replaced, the rename taking whatever holds the name, where a write that refuses a name already
-taken would close it. ``stale`` says that every one went back - the page tells a person that
-nothing was written - and where one could not, the refusal is ``unwritable`` and its sentence
-names the files it could not put back.
+React Aria Components is the widget library the screens are built from, wrapped once in
+``gui/src/ui/`` - Button, ComboBox and Table over its own primitives, Chip, Banner and
+LinkTabs beside them, and Panel around a Button - under the tokens of
+``gui/src/styles/tokens.css`` and the rules of ``gui/src/styles/ui.css``, and a screen takes
+none of its widgets from anywhere else. React Aria's press handling injects a ``<style>``
+element that the page's Content-Security-Policy forbids, so ``gui/public/pressable.css``,
+linked from ``gui/index.html`` under the id ``react-aria-pressable-style``, stands in for it;
+a React Aria upgrade must check the rule still matches the one React Aria would inject.
+``npm run ladle`` serves every story with hot reloading, on mock data and without ``ddd
+gui``; a story imports nothing from Ladle itself, because it ships raw ``.tsx`` sources that
+fail this project's type check, and ``skipLibCheck`` does not skip a ``.tsx``. Every story is
+then photographed and compared with its reference image by ``npm run screenshots``: only in
+Playwright's Linux image, since Windows and Linux draw text differently, through ``docker
+compose run --rm gui-screenshots`` on a developer's machine or ci's own job of that name.
+``UPDATE=1 docker compose run --rm gui-screenshots`` writes the references afresh, and they
+are made nowhere else.
 
-A file this process may not write is refused ``unwritable`` before the first file of an edit,
-or of an undo, is staged, on every system: one with no permission to write it at all - a
-mode of ``0444``, which is what Windows' read-only flag reads as - for root as for anyone, or
-one the system says this process may not write, as it does for a file of another user's or on
-a read-only mount. On Windows that question reads the read-only flag and nothing else,
-``os.access`` leaving a file's permissions unasked: a file they forbid this process, or one on a
-share that keeps no such flag, passes it, and the edit is refused when that file's stage cannot
-replace it, once its retries are spent, with every file renamed before it put back. Windows
-refused the rename of a stage that had taken a read-only file's access, after its second of
-retries, and left that stage beside the file; Linux, where a rename asks the permission of the
-folder and not of the file, wrote the file through and kept it read-only. A stage that is to
-take a file's access is created ``0600``, for its owner alone, and a stage a write refused is
-made writable before it is taken away, Windows not deleting a read-only file.
+Building the pages
+~~~~~~~~~~~~~~~~~~
 
-An edit stages every one of its files before it renames any. The stages are written and
-closed, then synced together - on up to ``SYNC_WORKERS`` threads, a sync waiting for the disk
-and a disk taking many at once, where one after the other cost milliseconds a file - and only
-then renamed, one file after the other, each given its file's access and its file looked at
-once more right before. A sync the file system has none to offer, ``EINVAL`` or ``ENOTSUP``,
-is let by, and any other error refuses the write; one that fails refuses the edit before any
-file is renamed. An undo is written the same way, the file an edit created taken away in its
-turn; only the put-back of a write that is refused - the files already renamed, or the ones an
-undo had put back - writes one file at a time, each stage synced as it is made, as it is rare.
-What an edit is made all at once against is a refusal and not a stop: a server killed while it
-writes - a closed terminal, a ``kill`` - can leave some of the files it had renamed as the edit
-made them, the others as they were, the stages it was writing beside them, and nothing to undo
-once it is started again, and ``Changes`` in ``ddd.gui.contract`` says so. On a journaling
-file system that has a sync to offer, a power cut leaves each file as it was or as the edit
-made it, and not empty.
+``ddd gui`` serves pages compiled from ``gui/``, a Vite project in TypeScript and React, into
+``src/ddd/gui/static/``. git ignores the compiled pages, and Node.js is needed where they are
+compiled, never where ddd is installed. The release build compiles them before it builds the
+wheel, which then carries them. The ``gui`` job of ci does the same and uploads the wheel as
+``ddd-tool-<commit>``, stamped as a development build of that commit, so every branch ci runs on
+installs without Node.js as well, and
+``dev-build`` does it again for the :ref:`development build <development-builds>` of the last
+commit of a push to ``master`` or to a pull request, which TestPyPI serves to anybody. The image
+behind ``docker compose`` compiles them in a build stage of its own, thrown away with its
+Node.js: the image carries the pages and no Node.js. A source checkout needs Node.js 24 to build
+them, with the package installed so that its types can be generated:
 
-Undo is the same engine read backwards. ``ddd.editing.apply_changes`` answers a
-:class:`~ddd.editing.Written` per file - the bytes it held before, ``None`` for a file the
-edit created, and the fingerprint of the bytes it left - and ``ddd.editing.restore`` writes
-those back through the same staging and sync, taking away again a file the edit created and,
-when one file of several cannot be written, writing the ones already put back forward to what
-the edit had left them. ``ddd.editing.unchanged`` is what says an edit may still be put back: a
-file whose bytes are no longer the ones it left is somebody else's now, and the whole undo
-is refused as ``stale`` rather than half of it applied, as it is for a file that cannot be read.
-Where a file the edit wrote is gone, or holds other bytes, the disk has moved past that edit, so
-``Session.undo`` takes it off the stack with the refusal - as ``Session.preview_refused`` does
-where the preview meets it first - and the edits under it come within reach. One whose files
-only could not be read, or written - a permission, a handle held without sharing, a full disk -
-stays, for the file to be mended and the undo asked again. The session keeps one stack of
-``Undoable`` entries per open project, numbered as it pushes and capped at ``MAX_UNDO`` - fifty -
-entries, each labelled by the screen that applied it; ``POST /api/edit`` takes that label,
-because only the screen knows that the edit was "the rename of 'rpm' to 'RPM'".
-``GET /api/state`` carries ``Session.undoable``, the top of the stack, so the control
-appears without a request of its own, ``GET /api/undo`` previews it - the lines each file
-would get back, and no operations, since an undo is bytes the server is holding rather than
-an edit the page composes - and ``POST /api/undo`` calls ``Session.undo``. Both name the entry by
-its own number, ``?at=`` and ``at``, and both refuse one that is no longer the top
-(``Session.to_undo``), so that two windows cannot put back each other's changes, nor take one off
-the stack for the other. The stack lives in the running server and nothing of it is written into
-the project.
+.. code-block:: text
+
+   cd gui
+   npm ci
+   npm run schemas     # TypeScript types of the api, from ddd.gui.contract
+   npm run build       # the pages, and third-party-licenses.txt beside them
+   npm run watch       # rebuilds on every change; reload the page ddd gui serves
+
+Checking the pages
+~~~~~~~~~~~~~~~~~~
+
+``npm run lint`` and ``npm run typecheck`` are the frontend's ruff and mypy, and ``npm test``
+runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``src/lib`` and
+``src/state``. The screens are covered by ``npm run e2e``: Playwright drives the real
+``ddd gui`` over a copy of ``examples/demo``, over copies of ``examples/vocabulary`` and
+``examples/structures`` that eight of the spec files serve instead, and over two projects it
+generates and serves the same way - ``gui/e2e/fixtures.ts``'s own ``vocabularyGui``,
+``structuresGui``, ``generatedGui`` and ``chainedGui`` - each started with the interpreter
+``DDD_PYTHON`` names, and ``PLAYWRIGHT_CHANNEL=msedge`` drives the installed Edge on a machine
+without Playwright's own Chromium. ``mapped.spec.ts`` is left out of that run unless
+``DDD_MAPPED_DRIVE`` is set, rather than skipped: its own fixture, ``mappedGui``, copies the demo
+onto a fresh directory of the drive that variable names and serves it there, so a project on a
+mapped drive - named by its network path, as Windows names one - is exercised too. ci's windows
+chromium leg maps one before the journeys run: its own "Map a drive for the mapped-drive journey"
+step shares a local directory as ``New-SmbShare -Name ddd-mapped`` and maps it with
+``net use M: \\localhost\ddd-mapped``. ``mapped.spec.ts`` itself requires every path to begin
+``//localhost/ddd-mapped/``, so only a drive mapped to that very share passes it. Run the journey by
+hand the same way, on a Windows machine with such a share and drive already mapped:
+
+in cmd:
+
+.. code-block:: text
+
+   set DDD_MAPPED_DRIVE=M:
+   npm run e2e -- mapped.spec.ts
+
+in PowerShell:
+
+.. code-block:: text
+
+   $env:DDD_MAPPED_DRIVE = "M:"
+   npm run e2e -- mapped.spec.ts
+
+in Git Bash or a similar shell:
+
+.. code-block:: text
+
+   DDD_MAPPED_DRIVE=M: npm run e2e -- mapped.spec.ts
+
+``copiedGui``, beside those fixtures in ``gui/e2e/fixtures.ts``, serves a copy of
+``examples/demo``, ``examples/vocabulary``, ``examples/structures`` or ``examples/layout``
+that the journey changes before ``ddd gui`` starts on it, for a state no example has as it
+stands - no project at all, a project with no dictionary, or a build record not used - naming
+its project unless the journey asks for the start page; a journey may serve several. A copy of
+``examples/layout`` is made with a copy of ``examples/plugins`` beside it, because its project
+loads ``../plugins/ddd_layout.py``: it is the one example in which a plugin's own rules file
+findings, a comparison rule's among them. ``failing``, in ``gui/e2e/demo.ts``, makes the
+page's requests to one path, or to every path a pattern matches, fail - the first so many of
+them, or every one - and lets the rest through to the server: each is answered as the server
+answers a request it failed on, a ``500``, or not answered at all, as a dropped connection.
+The page sends a GET once more when its fetch got no answer at all, and asks once more for a
+stylesheet or for its layout worker's script that failed, so a journey that wants the failure
+state fails every request, ``failing(page, path, "network")`` with no ``times``:
+``failing(page, path, "network", 1)`` on one of those loads shows no banner, where a ``POST``,
+never sent again, shows its banner at the first failure. ``failing`` is Playwright's own route
+on that one page, so the server's code is never touched. The ``500``'s message,
+``SERVER_FAILED``, is the server's own sentence for such a request, ``_INTERNAL`` in
+``src/ddd/gui/server.py``, so a banner it raises reads as the one a real failure raises.
+``held``, beside it, holds the page's next request to one path, to a path a pattern matches, or
+to an address a function accepts, its query included, until the journey lets it go, and lets
+every later one straight through: the journey sees what the page shows while it waits, and lets
+the request go in a ``finally``, so that a failed assertion never leaves the page waiting. With
+``every``, each such request is held until then, for a claim about every answer rather than the
+next one; with ``onAnswer``, the server's answer is fetched and handed to the journey before the
+page gets it, for a claim about an answer the page has not drawn yet. The two together leave a
+route that fetches every later request it matches until the page closes, the teardown's own
+included, which on Windows can meet a server already going away: they go together only for a
+path the page never asks on its own. A path given to ``failing`` or ``held`` as a string is a
+pathname, from its leading ``/``, and never a glob: any other string is refused, rather than
+left to match nothing. ``restamp`` moves a file's modification time to now and changes none of
+its bytes. The session's watcher compares a file's modification time and size alone
+(``stamped``, in ``src/ddd/gui/session.py``), so its next poll reads a new revision, and the long
+poll the page has open, which would otherwise wait out its ``WAIT_SECONDS``, answers at once: a
+journey needs it to make the page's next read of the state the one ``failing`` fails, or to read
+a revision whose answers ``failing`` fails. A file new to a pattern needs none: the watcher stamps
+the directory the pattern expands in as well, whose time the file moves.
+
+``openedGui``, a fixture beside ``copiedGui``, serves a copy of the demo as a reader's own ``ddd
+gui`` serves it: started without ``--no-browser``, so that it opens a browser, with the
+``BROWSER`` variable naming a program of the fixture's own. Python's ``webbrowser`` runs that
+program in place of a browser, handed the address to open as its one argument, and the program,
+a shell script or on Windows a batch file, only writes that address to a file. The fixture's
+``opened`` waits for the file and answers the address: ``/open?code=...`` on the server's own
+port, the one-time sign-in address ``ddd gui`` hands its browser instead of the token the
+printed address carries. A journey presents it to a page as the reader's browser would, and
+shows what the page does with it. ``webbrowser`` splits ``BROWSER`` at the system's path
+separator, ``os.pathsep`` - ``:``, or ``;`` on Windows - and runs an entry with no ``%s`` in it
+whole, as one program handed the address, so the fixture refuses a path that holds that
+separator. A path that holds a space is run whole too, though no CI run has had one, so a batch
+file reached through such a path is untested.
+
+``chainedGui``, beside ``generatedGui`` in ``gui/e2e/fixtures.ts``, serves a project that
+``tools/generate_project.py`` writes in its ``chain`` shape: 2,000 components, each reading the
+next one's output. The page lays its canvas out with dagre, in a worker of its own, and dagre
+overflows that worker's stack on a chain so deep, so the canvas is laid out in ranks only: a
+state no example and no other generated project reaches. In Chrome on Linux the shortest chain
+laid out in ranks only is 908 components long, and the fixture's is more than twice that.
+
+The licence walk
+~~~~~~~~~~~~~~~~
+
+The build writes the licence of every package the pages bundle into
+``third-party-licenses.txt``, beside them, and refuses a bundled package whose licence is not
+MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause or 0BSD. It lists every production package of
+``gui/package-lock.json`` that is installed: it walks npm's own tree of them, reads each one's
+directory off the lock file rather than off a path npm prints, and refuses, naming each, a
+production package of the lock file the walk did not list - which would ship without its notice,
+and past the licence check - and a package it listed that the lock file does not hold. The
+project screen's canvas is drawn with ``@xyflow/react`` and laid out with ``@dagrejs/dagre``, both
+MIT.
+
+Generated projects and the benchmark
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``.venv/bin/python tools/generate_project.py DIRECTORY --declarations N`` writes a project of
+``N`` declarations, rounded down to even components and refused under 120, to measure ``ddd
+gui`` on - large enough to matter in a way nothing under ``examples/`` is, the same bytes for
+the same arguments on every machine. ``--shape`` chooses ``many`` small components (the
+default), ``large`` thirty components sharing every declaration, ``mixed`` half of each, or
+``chain``: components of one output and one input each, every one reading the next one's output
+and the last reading the first's. That is one cycle as long as the project, which the canvas's
+layout breaks into one chain as deep as the project is long. The other shapes keep every reader
+about thirty components from its source, so only a chain gets deep enough for the canvas to be
+laid out in ranks only, which takes about nine hundred components in the layout worker.
+Every output takes an id and a unit its vocabulary lists, and every input reads one stating what
+its producer states, so a project generated with no further option carries no finding at all.
+``--missing-ids`` gives that fraction of outputs no id instead, a ``missing-id`` each; ``--unread``
+turns that fraction of the *inputs* into outputs of their own instead, each leaving two outputs
+unread - itself, and the one it would have read - an ``unused-output`` each: the findings a
+project half-way through a migration carries, at the density asked for.
+``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means wherever
+``docs/superpowers/plans/2026-09-30-gui-large-projects.md`` or the pull request say it, as
+opposed to the clean project the defaults make.
+``--types N`` writes ``N`` structures of ``--members`` members each (ten by default) to a
+``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a ``constants.ddd.json``, both
+included by the project, none by default and so the same bytes as before: the vocabulary of a
+project that mixes a legacy header's constants with many structures, whose names no declaration,
+member or constant shares, so that it adds no finding. The check that compares the constants with
+the members cost the product of the two, which a project of declarations alone cannot show:
+``--declarations 1200 --types 4000 --constants 4000`` is the project the benchmark's ``analysis``
+measure is read on to see it.
+
+The benchmark measuring ``ddd gui`` on what it makes is in two halves, run by hand and never in
+continuous integration - both are slow, and the machine's own, so a shared or variably loaded runner
+could not answer either honestly. ``.venv/bin/python tools/bench_gui.py PROJECT...`` times the
+server half in process, one :class:`~ddd.gui.session.Session` and one :class:`~ddd.gui.api.Api` over
+each project named in turn, in this order: opening it through ``POST /api/open`` - the project named
+on the command line, in the body the start page posts, which the server answers before any walk for
+the projects under its start directory; the open of a project the start page lists, which may walk,
+is not timed - until the answer and until its first analysis has landed; six of its plain ``GET``
+endpoints - ``/api/state``, ``/graph``, ``/units``, ``/types``, ``/shared`` and ``/files``; the
+Findings tab's first page and one component's own findings; a variable's panel; a unit's panel; the
+plan of a variable declared in the component file holding the most declarations
+(``GET /api/settle``); judging a removal on the Files tab; one analysis; an edit answered and then
+analysed; and, once that analysis has landed, planning the rename of the unit stated in the most
+files and applying that plan as the page's Apply posts it, undone once its own analysis has landed.
+Then, over a second session polling once a second, as ``ddd gui``'s own does, three requests each
+asked halfway through an analysis - by the run's own measure of one - to be answered while it runs:
+``/api/state``, the plan of that edit's own change (``GET /api/settle``, what a variable's panel
+asks while a reader picks a unit), and the edit itself. One answered once its analysis had ended is
+no figure of that, and its row says so in the figure's place, the run going on to the next measure.
+Each row says how many bytes the reply is, and, for a measure posting a body, how many bytes that
+body is, posted as the page posts one. A measure §3 of
+``docs/superpowers/specs/2026-09-30-gui-large-projects-design.md`` holds to a figure is printed with
+it and with whether it met it (``BUDGETS``): the second a tab or a panel has, which every plan is
+held to as what a panel draws before it offers its Apply; the half second an Apply's own change has;
+and the second the page has to answer once a project is opened. A figure over its budget says the
+page cannot meet it, the page's own work coming on top of the server's.
+
+Run on the Linux development PC over generated projects held in ``/tmp``, a file system kept in
+memory where no write waits for a disk - at 35,000 declarations the ``mixed`` shape, clean and
+findings-heavy, and ``many``, clean; at 100,000 the ``mixed``, ``large`` and ``many`` shapes, clean
+and findings-heavy - the plan in the largest file took 34 to 72 ms at 35,000 declarations and 97 to
+213 ms at 100,000 where that file is a large component, of 1,168 and of 3,334 declarations, and 1 to
+3 ms where it is a small one, every one within its second; the open of the project named on the
+command line answered in 9 to 17 ms and in 1 to 51 ms, within its second. The rename's plan took
+1,211 to 1,311 ms and 3,459 to 4,073 ms, and its Apply 2,242 to 2,388 ms and 6,635 to 7,261 ms, each
+missing its budget. An edit asked halfway through an analysis is held to the half second an Apply's
+own change has, as the rename's Apply is, and missed it at 100,000 declarations in four of the
+seven runs, which took 540, 580, 775 and 940 ms where the other three took 121 to 170 ms, and at
+35,000 in one run, of 547 ms. The applied rename's body was 505,526 to 647,308 bytes at 35,000
+declarations and 1,029,010 to 1,948,716 bytes at 100,000, the most from the ``mixed`` shape,
+findings-heavy.
+The ``chain`` shape's, which these runs leave out, is 4,213,186 bytes at 100,000 declarations clean
+and 4,706,936 findings-heavy, its rename changing 12,502 files, replayed with the benchmark's own
+steps up to the body. The most the generator makes at any density of findings is the chain shape's
+at ``--unread 0.625`` or ``0.875``, 4,725,352 bytes, where the unit renamed is ``Nm`` rather than
+``A``; the ``many`` shape's most is 2,352,764 bytes, at ``--unread 0.375``. Each is held, as the
+runs' bodies are, by the 8,388,608 bytes ``POST /api/edit`` takes (``ddd.gui.server.EDIT_BODY``).
+
+The page half needs the pages built first, and a channel
+naming an installed browser: ``cd gui && npm run build && PLAYWRIGHT_CHANNEL=chrome npm run
+bench`` (``playwright test -c playwright.bench.config.ts``) times it the same way a reader would
+meet it, against a running ``ddd gui`` - ``DDD_BENCH_PROJECT`` naming the ``project.ddd.json``
+to start it over and ``DDD_PYTHON`` the interpreter to start it with - timing the page answering
+after opening, the first analysed screen and, apart, the layout worker's own laying out of its
+graph, each tab's own first drawing but the Compare tab's, typing in a panel, scrolling a long
+table, and an Apply until its own change shows and until the findings are current: the heading
+no longer saying they are updating, and the edit's own finding drawn in its component's list.
+Each of those last two starts timing only once that heading already says the page is up to
+date, not while it may still be catching up on an earlier measure's own analysis, and each is
+followed by an Undo that puts the edit back and waits for the same heading before it returns,
+so the project it leaves behind is analysed, not merely restored, for whichever measure runs
+next. Every measure's own row is printed and, where ``DDD_BENCH_OUT`` names a file, appended to it
+too. The server half is checked by a smoke test on a small generated project
+(``tests/test_bench_gui.py``); nothing checks the page half beyond ``gui``'s own type checking
+and linting - nothing runs ``gui/bench/page.bench.ts`` outside ``npm run bench`` itself. The
+generator both halves start from is checked on its own (``tests/test_generate_project.py``). The
+figures either half takes on the sizes and shapes it makes are not kept here, those of the plan
+in the largest file, the rename and the open above aside, but in
+``docs/superpowers/plans/2026-09-30-gui-large-projects.md``'s own *Figures* section, and the
+pull request that carried them.

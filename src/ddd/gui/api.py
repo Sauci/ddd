@@ -956,8 +956,8 @@ class Api:
         component may read: nothing is read from disk, and nothing said that ``GET /api/variable``
         and ``GET /api/declarable`` do not say already - a name, its kind, a component declaring
         it. Refused ``unreadable`` where there is no index, naming the files that did not load, or
-        the description where every file read loaded, as every refusal for want of an index names
-        them (:func:`_unloaded_named`)."""
+        the description where every file read loaded, as :func:`_nothing_loaded` names them when it
+        refuses a change (:func:`_unloaded_named`)."""
         revision = self._opened()
         built = revision.index
         if built is None:
@@ -2306,11 +2306,11 @@ def _nothing_loaded(revision: Revision, noun: str) -> Reply:
 
 
 def _unloaded_named(revision: Revision) -> list[str]:
-    """What a refusal for want of an index names: each file of ``revision`` that did not load -
-    the project description, where its own read stopped the analysis - or the description itself
-    where every file read loaded, there being no other file to name. One rule for
-    :func:`_nothing_loaded` and ``GET /api/names``, which refuse for that want in two sentences
-    and must not name two different files."""
+    """The files :func:`_nothing_loaded` and ``GET /api/names`` both name in refusing for want of
+    an index: each file of ``revision`` that did not load - the project description, where its own
+    read stopped the analysis - or the description itself where every file read loaded, there being
+    no other file to name. The two refuse in two sentences and must not name two different
+    files."""
     return _unread(revision) or [revision.project.name]
 
 

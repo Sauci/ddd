@@ -332,10 +332,10 @@ function Leads({ leads, onFollow }: { leads: readonly Lead[]; onFollow: (to: Rou
  * what `previewOf` (`lib/files.ts`) says it draws beside the plan - the errors the server counts an
  * added file bringing, the server's sentence where the change could not be judged, the pattern
  * keeping a removed file in - then what the change writes, its lines once Show changes opens them,
- * and the button applying it, where `previewOf` says there is one. The shape of
- * `ConstantPanelView`'s own `Outcome`, with the three lines only a files plan carries. What is
- * drawn, and in what words, is `previewOf`'s to decide; only whether the changes are open is this
- * view's, being the reader's own toggle.
+ * and the button applying it, where `previewOf` says there is one. The shape of the panels' shared
+ * `Outcome` (`Outcome.tsx`), with the three lines only a files plan carries. What is drawn, and in
+ * what words, is `previewOf`'s to decide; only whether the changes are open is this view's, being
+ * the reader's own toggle.
  */
 function Preview({
   offer,

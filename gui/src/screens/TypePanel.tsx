@@ -1,27 +1,12 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  getType,
-  getTypePlan,
-  getUnits,
-  postEdit,
-  type TypePlanRequest,
-} from "../api/client";
+import { ApiError, getType, getTypePlan, getUnits, type TypePlanRequest } from "../api/client";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
 import { TypePanelView } from "../components/TypePanelView";
-import { planEdit } from "../lib/projectUnits";
-import {
-  heldOf,
-  offerShown,
-  panelReads,
-  panelShows,
-  type Refused,
-  refusalOf,
-} from "../lib/refusals";
+import { panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { planShown, unsettled } from "../lib/typing";
+import { unsettled } from "../lib/typing";
 import { typeLabel } from "../lib/undo";
 import { planning, textOf, unitLabel } from "../lib/units";
 import {
@@ -36,6 +21,7 @@ import {
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
+import { type PlanRoute, useOffers, usePlanQuery } from "./useOffers";
 
 interface Props {
   name: string;
@@ -50,23 +36,13 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/**
- * One plan, asked for again at every revision - an Apply spends the fingerprints it carries - and
- * not asked for at all while `request` is `null`. Never retried: a refusal the server gave this
- * exact request would only be given again until a later revision changes what it is checked
- * against.
- *
- * Keeps no placeholder while the next is asked for: a description is debounced before `request`
- * ever reaches this hook (`useDebounced`, spec §6), and `planShown` (`lib/typing.ts`) never
- * trusts a placeholder's own answer, so one kept here would never be drawn - a `keep` option once
- * did exactly that (fix round 2's own finding), which is why there is none now.
- */
+/** How this panel's plans are asked for (`useOffers`). */
+const TYPE_PLANS: PlanRoute<TypePlanRequest> = { key: "type-plan", ask: getTypePlan, retry: false };
+
+/** One of this panel's plans, asked for as `useOffers` asks its own: the tabs that ask a plan
+ * outside the panel call this, so that the panel's Apply leaves it out of date as well. */
 export function usePlan(request: TypePlanRequest | null, revision: number | undefined) {
-  return useQuery({
-    queryKey: ["type-plan", request, revision],
-    queryFn: request === null ? skipToken : () => getTypePlan(request),
-    retry: false,
-  });
+  return usePlanQuery(TYPE_PLANS, request, revision);
 }
 
 /** Which of the panel's three write paths a plan, a refusal or an apply belongs to. */
@@ -84,7 +60,6 @@ function fieldLabel(editor: string | undefined, key: string, raw: string | null)
 /** One type's panel: what it fixes, where it is used, its members, and a spelling to rename it
  * to (spec 5.2). */
 export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, onOpen }: Props) {
-  const queries = useQueryClient();
   const updating = useUpdating();
   const reply = useQuery({
     queryKey: ["type", name, revision],
@@ -130,11 +105,6 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // The spelling chosen to rename the type to, `null` until one is typed.
   const [renameTo, setRenameTo] = useState<string | null>(null);
   const [changesShown, setChangesShown] = useState(false);
-  // The one write refused, if any, and which of the panel's three write paths it belongs to: held
-  // until the reader chooses again, whatever its code, a file changed on disk included, exactly as
-  // the unit and variable panels hold theirs, and never let go by a revision landing (`Refused`,
-  // lib/refusals.ts).
-  const [refused, setRefused] = useState<Refused<Kind> | null>(null);
 
   // What the panel shows of that answer (`panelShows`): a type just renamed to this spelling is
   // refused until the rename is analysed, and the panel says the findings are updating meanwhile.
@@ -194,11 +164,35 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
     describe: useDebounced(requests.describe),
     rename: useDebounced(requests.rename),
   };
-  const plans = {
-    key: usePlan(asked.key, revision),
-    describe: usePlan(asked.describe, revision),
-    rename: usePlan(asked.rename, revision),
-  };
+  const {
+    offer: offerOf,
+    apply,
+    forget,
+  } = useOffers({
+    route: TYPE_PLANS,
+    requests,
+    asked,
+    revision,
+    label: typeLabel,
+    // An Apply changes the type's own entry, every place naming it, the tab's rows and every plan,
+    // whose fingerprints the edit spent.
+    invalidate: ["type", "types", "type-plan"],
+    // Renamed, the type is the new spelling now, and the tab opens its panel - not the type
+    // disappearing that spec 5.4 has the tab announce.
+    onApplied: (kind) => {
+      setChangesShown(false);
+      if (kind === "rename" && renameTo !== null) {
+        moving.current = true;
+        onMoved(renameTo);
+      }
+    },
+    // The description saved is let go only once the invalidations have answered, so that the field
+    // goes from what was typed straight to the type's new description, and never back through the
+    // old one.
+    onSettled: (kind, applied) => {
+      if (applied && kind === "describe") setDescription(undefined);
+    },
+  });
   // The panel shows one preview at a time, so at most one of the three is ever dirty at once:
   // `onSelect`, `onRenameTo` and `onDescription` below each clear the other two the moment they
   // dirty their own (a deselection or a field typed back to the type's own is the opposite of
@@ -227,13 +221,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // `PLANNING` in their place while the plan is on its way (`planning`, lib/units.ts). What it
   // offers beside a refusal is the one rule every panel follows (`offerShown`): a refusal of the
   // path's Apply said over the plan asked again, and nothing to apply beside its plan's own.
-  const shown =
-    active === null
-      ? { plan: null, refusal: null, pending: false }
-      : offerShown(
-          heldOf(refused, active),
-          planShown(asked[active], requests[active], plans[active]),
-        );
+  const shown = active === null ? { plan: null, refusal: null, pending: false } : offerOf(active);
   // What the chooser's field reads while nothing is being typed (`settledLabel`, the rule a
   // variable's panel reads its own by), and whether what is typed is not that: text typed and left
   // is no choice yet (decision 15.3), so while it stands no plan is drawn for the value before it
@@ -246,41 +234,6 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
     (key, raw) => fieldLabel(offer?.editor, key, raw),
   );
   const unsettledText = unsettled(typed, shownLabel);
-
-  const apply = useMutation({
-    mutationFn: (kind: Kind) => {
-      const plan = plans[kind].data;
-      const request = requests[kind];
-      const edit =
-        plan === undefined || request === null ? null : planEdit(plan, typeLabel(request));
-      if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
-    },
-    onMutate: () => setRefused(null),
-    // Renamed, the type is the new spelling now, and the tab opens its panel - not the type
-    // disappearing that spec 5.4 has the tab announce.
-    onSuccess: (_reply, kind) => {
-      setChangesShown(false);
-      if (kind === "rename" && renameTo !== null) {
-        moving.current = true;
-        onMoved(renameTo);
-      }
-    },
-    onError: (error, kind) => setRefused({ about: kind, text: refusalOf(error) }),
-    // An Apply changes the type's own entry, every place naming it, the tab's rows and every
-    // plan, whose fingerprints the edit spent: they are asked for again, and nothing can be
-    // applied until they answer. The description saved is let go only then, so that the field
-    // goes from what was typed straight to the type's new description, and never back through
-    // the old one.
-    onSettled: async (_reply, error, kind) => {
-      await Promise.all([
-        queries.invalidateQueries({ queryKey: ["type"] }),
-        queries.invalidateQueries({ queryKey: ["types"] }),
-        queries.invalidateQueries({ queryKey: ["type-plan"] }),
-      ]);
-      if (error === null && kind === "describe") setDescription(undefined);
-    },
-  });
 
   if (gone) return null;
   if (answer.shown === "refusal") {
@@ -317,7 +270,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
         setEdited(undefined);
         setTypedLimits(false);
         setChangesShown(false);
-        setRefused(null);
+        forget();
         // The panel shows one preview at a time: selecting a row dirties this path, so whichever
         // of the other two was previewed stops being - a deselection (key undefined) is the
         // opposite, ending this path, and must touch neither.
@@ -332,7 +285,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
       onChosen={(raw) => {
         setChosen(raw);
         setTyped(undefined);
-        setRefused(null);
+        forget();
         // A range chosen from the list - in play, or "state nothing", which empties the two
         // fields - is settled on by writing it into them, since they are what is applied. It is
         // the reader's own choice, so it counts as an edit of the fields - a picked one, not a
@@ -349,13 +302,13 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
         setEdited(next);
         setTypedLimits(true);
         setTyped(undefined);
-        setRefused(null);
+        forget();
       }}
       note={broken ?? undefined}
       description={description ?? type.description}
       onDescription={(text) => {
         setDescription(text);
-        setRefused(null);
+        forget();
         // Only on the keystroke that actually starts dirtying this path - checking what was
         // pending *before* this key, the same as the plans read `selected`/`renameTo` from the
         // render this handler closes over - so continuing to type does not repeatedly clear a
@@ -373,7 +326,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
       renameTo={renameTo}
       onRenameTo={(to) => {
         setRenameTo(to);
-        setRefused(null);
+        forget();
         // Same as above, the other way around: typing a rename away from the type's own name
         // dirties this path, once, the first time it does.
         if (to !== null && (selected !== undefined || draft !== null)) {

@@ -1,27 +1,17 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  type ConstantPlanRequest,
-  getConstant,
-  getConstantPlan,
-  postEdit,
-} from "../api/client";
+import { ApiError, type ConstantPlanRequest, getConstant, getConstantPlan } from "../api/client";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
-import {
-  type ConstantAction,
-  ConstantPanelView,
-  type Offer,
-} from "../components/ConstantPanelView";
-import { heldOf, offerShown, panelShows, type Refused, refusalOf } from "../lib/refusals";
+import { type ConstantAction, ConstantPanelView } from "../components/ConstantPanelView";
+import { panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { constantDescription, constantValue, planEdit } from "../lib/shared";
-import { planShown } from "../lib/typing";
+import { constantDescription, constantValue } from "../lib/shared";
 import { constantLabel } from "../lib/undo";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
+import { type PlanRoute, useOffers, usePlanQuery } from "./useOffers";
 
 interface Props {
   name: string;
@@ -37,26 +27,16 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/**
- * One plan, asked for again at every revision - an Apply spends the fingerprints it carries - and
- * not asked for at all while `request` is `null`.
- *
- * Its own hook, keyed `["constant-plan", ...]` rather than widening `UnitPanel`'s `usePlan`
- * (keyed `["unit-plan", ...]`) to take either request: the keys have to differ so that
- * invalidating one tab's plans on an edit does not throw away the other's, and a generic wide
- * enough for both requests would be a bigger change than one more tab's own hook.
- *
- * Keeps no placeholder while the next is asked for: a value and a description are both debounced
- * before `request` ever reaches this hook (`useDebounced`, spec §6), and `planShown`
- * (`lib/typing.ts`) never trusts a placeholder's own answer, so one kept here would never be
- * drawn - a `keep` option once did exactly that (fix round 2's own finding), which is why there
- * is none now.
- */
+/** How this panel's plans are asked for (`useOffers`). */
+const CONSTANT_PLANS: PlanRoute<ConstantPlanRequest> = {
+  key: "constant-plan",
+  ask: getConstantPlan,
+};
+
+/** One of this panel's plans, asked for as `useOffers` asks its own: the tabs that ask a plan
+ * outside the panel call this, so that the panel's Apply leaves it out of date as well. */
 export function useConstantPlan(request: ConstantPlanRequest | null, revision: number | undefined) {
-  return useQuery({
-    queryKey: ["constant-plan", request, revision],
-    queryFn: request === null ? skipToken : () => getConstantPlan(request),
-  });
+  return usePlanQuery(CONSTANT_PLANS, request, revision);
 }
 
 /** One constant's panel: its value and description, where it is declared, every shape naming it,
@@ -70,7 +50,6 @@ export function ConstantPanel({
   onMoved,
   onOpen,
 }: Props) {
-  const queries = useQueryClient();
   const updating = useUpdating();
   const reply = useQuery({
     queryKey: ["constant", name, revision],
@@ -96,9 +75,6 @@ export function ConstantPanel({
   // The spelling chosen to rename the constant to, `null` until one is typed.
   const [to, setTo] = useState<string | null>(null);
   const [shown, setShown] = useState<ConstantAction | null>(null);
-  // The one action refused, if any: held until the reader chooses again, whatever its code, and
-  // never let go by a revision landing, exactly as `UnitPanel`'s own (`Refused`, lib/refusals.ts).
-  const [failed, setFailed] = useState<Refused<ConstantAction> | null>(null);
 
   // What the panel shows of that answer (`panelShows`): a constant just added or renamed is refused
   // until its file is analysed again, and the panel says the findings are updating meanwhile.
@@ -155,26 +131,19 @@ export function ConstantPanel({
     rename: useDebounced(requests.rename),
     remove: requests.remove,
   };
-  const plans = {
-    value: useConstantPlan(asked.value, revision),
-    describe: useConstantPlan(asked.describe, revision),
-    rename: useConstantPlan(asked.rename, revision),
-    remove: useConstantPlan(asked.remove, revision),
-  };
-  const apply = useMutation({
-    mutationFn: (action: ConstantAction) => {
-      const plan = plans[action].data;
-      const request = requests[action];
-      const edit =
-        plan === undefined || request === null ? null : planEdit(plan, constantLabel(request));
-      if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
-    },
-    onMutate: () => setFailed(null),
+  const { offer, apply, forget } = useOffers({
+    route: CONSTANT_PLANS,
+    requests,
+    asked,
+    revision,
+    label: constantLabel,
+    // An Apply changes the constant's own entry or every place naming it, the tab's rows and every
+    // plan, whose fingerprints it spent.
+    invalidate: ["shared", "constant", "constant-plan"],
     // Renamed, the constant is the new spelling now, and the tab opens its panel; removed, it is
     // gone as the reader asked. Neither is the constant disappearing that spec 5.4 has the tab
     // announce.
-    onSuccess: (_reply, action) => {
+    onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {
         moving.current = true;
@@ -184,30 +153,13 @@ export function ConstantPanel({
         onMoved(undefined);
       }
     },
-    onError: (error, action) => setFailed({ about: action, text: refusalOf(error) }),
-    // An Apply changes the constant's own entry or every place naming it, the tab's rows and
-    // every plan, whose fingerprints it spent: they are asked for again, and nothing can be
-    // applied until they answer. A field saved is let go only then, so it goes from what was
+    // A field saved is let go only once the invalidations have answered, so it goes from what was
     // typed straight to the entry's new text, and never back through the old one.
-    onSettled: async (_reply, error, action) => {
-      await Promise.all([
-        queries.invalidateQueries({ queryKey: ["shared"] }),
-        queries.invalidateQueries({ queryKey: ["constant"] }),
-        queries.invalidateQueries({ queryKey: ["constant-plan"] }),
-      ]);
-      if (error === null && action === "value") setValue(undefined);
-      if (error === null && action === "describe") setDescription(undefined);
+    onSettled: (action, applied) => {
+      if (applied && action === "value") setValue(undefined);
+      if (applied && action === "describe") setDescription(undefined);
     },
   });
-  /** Where a change stands: its plan, and why it was refused - on Apply, else when asked for.
-   * `plan`/`refusal`/`pending` are `planShown`'s own, `lib/typing.ts` (review fix round 1):
-   * `null`/`null`/pending while the debounced request has not caught up with what the fields now
-   * say, or while the answer is an earlier request's kept as a placeholder - never a plan, nor
-   * its own fetch refusal, for text the reader has since typed past. What it offers beside a
-   * refusal is the one rule every panel follows (`offerShown`): a refusal of its Apply said over
-   * the plan asked again, and nothing to apply beside its plan's own refusal. */
-  const offer = (action: ConstantAction): Offer =>
-    offerShown(heldOf(failed, action), planShown(asked[action], requests[action], plans[action]));
 
   if (gone) return null;
   if (answer.shown === "refusal") {
@@ -238,17 +190,17 @@ export function ConstantPanel({
       value={value ?? entry.value}
       onValue={(text) => {
         setValue(text);
-        setFailed(null);
+        forget();
       }}
       description={description ?? entry.description}
       onDescription={(text) => {
         setDescription(text);
-        setFailed(null);
+        forget();
       }}
       renameTo={to}
       onRenameTo={(next) => {
         setTo(next);
-        setFailed(null);
+        forget();
       }}
       valueOffer={
         valueRead === null

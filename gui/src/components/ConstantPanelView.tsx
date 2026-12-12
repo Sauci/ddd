@@ -2,13 +2,13 @@ import type { ConstantReply, ConstantUse, PlanReply } from "../api/types";
 import { constantRemoveBlocked, placesNaming } from "../lib/constantUses";
 import { distinctFindings, keyedFindings } from "../lib/findings";
 import type { Route } from "../lib/route";
-import { baseName, consequence, PLANNING, planning, shownChanges } from "../lib/units";
+import { baseName } from "../lib/units";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { PanelTable } from "../ui/PanelTable";
 import { UpdatingNote } from "../ui/UpdatingNote";
-import { Changes } from "./Changes";
 import { FindingChip } from "./FindingChip";
+import { Outcome } from "./Outcome";
 
 /** A change this panel applies: its own value, its description, a rename, or its removal. */
 export type ConstantAction = "value" | "describe" | "rename" | "remove";
@@ -207,57 +207,6 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
         )}
       </section>
     </Panel>
-  );
-}
-
-/**
- * One change's part of the panel: why it cannot be applied, if it cannot; then, once its plan has
- * come, what it changes, the lines it changes once Show changes opens them, and the button that
- * applies it. Mirrors `UnitPanelView`'s own private `Outcome` component for the same four offers
- * shape; kept local for the reason `Offer` above is.
- */
-function Outcome({
-  offer,
-  label,
-  variant,
-  shown,
-  onShown,
-  onApply,
-  busy,
-}: {
-  offer: Offer | null;
-  label: (plan: PlanReply) => string;
-  variant: "primary" | "secondary";
-  shown: boolean;
-  onShown: (shown: boolean) => void;
-  onApply: () => void;
-  busy: boolean;
-}) {
-  if (offer === null) return null;
-  const { plan, refusal } = offer;
-  return (
-    <>
-      {refusal !== null && (
-        <p className="panel-refusal" role="status">
-          {refusal}
-        </p>
-      )}
-      {plan !== null && <p className="consequence">{consequence(plan.changes)}</p>}
-      {planning(offer) && <p className="consequence">{PLANNING}</p>}
-      {plan !== null && plan.changes.length > 0 && (
-        <>
-          {shown && <Changes changes={shownChanges(plan.changes)} />}
-          <div className="panel-actions">
-            <Button variant="link" onPress={() => onShown(!shown)}>
-              {shown ? "Hide changes" : "Show changes"}
-            </Button>
-            <Button variant={variant} isDisabled={busy || offer.pending} onPress={onApply}>
-              {label(plan)}
-            </Button>
-          </div>
-        </>
-      )}
-    </>
   );
 }
 

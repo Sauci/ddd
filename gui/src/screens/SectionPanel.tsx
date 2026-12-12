@@ -1,23 +1,17 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  getSection,
-  getSectionPlan,
-  postEdit,
-  type SectionPlanRequest,
-} from "../api/client";
+import { ApiError, getSection, getSectionPlan, type SectionPlanRequest } from "../api/client";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
-import { type Offer, type SectionAction, SectionPanelView } from "../components/SectionPanelView";
-import { heldOf, offerShown, panelShows, type Refused, refusalOf } from "../lib/refusals";
+import { type SectionAction, SectionPanelView } from "../components/SectionPanelView";
+import { panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { planEdit, requestOf, sectionSet } from "../lib/shared";
-import { planShown } from "../lib/typing";
+import { requestOf, sectionSet } from "../lib/shared";
 import { sectionLabel } from "../lib/undo";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
+import { type PlanRoute, useOffers, usePlanQuery } from "./useOffers";
 
 interface Props {
   name: string;
@@ -32,32 +26,18 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/**
- * One plan, asked for again at every revision - an Apply spends the fingerprints it carries - and
- * not asked for at all while `request` is `null`.
- *
- * Its own hook, keyed `["section-plan", ...]` rather than a widening of `ConstantPanel`'s
- * `useConstantPlan` (keyed `["constant-plan", ...]`): the keys have to differ so that invalidating
- * one vocabulary's plans on an edit does not throw away the other's, and a generic wide enough for
- * both requests would be a bigger change than one more hook.
- *
- * Keeps no placeholder while the next is asked for: each of the section's three keys - the
- * access among them, its chooser taking typed text as well as a pick - is debounced before
- * `request` ever reaches this hook (`useDebounced`, spec §6), and `planShown` (`lib/typing.ts`)
- * never trusts a placeholder's own answer, so one kept here would never be drawn - a `keep`
- * option once did exactly that (fix round 2's own finding), which is why there is none now.
- */
+/** How this panel's plans are asked for (`useOffers`). */
+const SECTION_PLANS: PlanRoute<SectionPlanRequest> = { key: "section-plan", ask: getSectionPlan };
+
+/** One of this panel's plans, asked for as `useOffers` asks its own: the tabs that ask a plan
+ * outside the panel call this, so that the panel's Apply leaves it out of date as well. */
 export function useSectionPlan(request: SectionPlanRequest | null, revision: number | undefined) {
-  return useQuery({
-    queryKey: ["section-plan", request, revision],
-    queryFn: request === null ? skipToken : () => getSectionPlan(request),
-  });
+  return usePlanQuery(SECTION_PLANS, request, revision);
 }
 
 /** One section's panel: its access, alignment and description, the file declaring it, every
  * definition placing data in it, its findings, and a spelling to rename it to (spec 5.2). */
 export function SectionPanel({ name, revision, stopped, onClose, onGone, onMoved, onOpen }: Props) {
-  const queries = useQueryClient();
   const updating = useUpdating();
   const reply = useQuery({
     queryKey: ["section", name, revision],
@@ -87,10 +67,6 @@ export function SectionPanel({ name, revision, stopped, onClose, onGone, onMoved
   // The spelling chosen to rename the section to, `null` until one is typed.
   const [to, setTo] = useState<string | null>(null);
   const [shown, setShown] = useState<SectionAction | null>(null);
-  // The one action refused, if any: held until the reader chooses again, whatever its code, and
-  // never let go by a revision landing, exactly as `ConstantPanel`'s own (`Refused`,
-  // lib/refusals.ts).
-  const [failed, setFailed] = useState<Refused<SectionAction> | null>(null);
 
   // What the panel shows of that answer (`panelShows`): a section just added or renamed is refused
   // until its file is analysed again, and the panel says the findings are updating meanwhile.
@@ -152,27 +128,19 @@ export function SectionPanel({ name, revision, stopped, onClose, onGone, onMoved
     rename: useDebounced(requests.rename),
     remove: requests.remove,
   };
-  const plans = {
-    access: useSectionPlan(asked.access, revision),
-    alignment: useSectionPlan(asked.alignment, revision),
-    describe: useSectionPlan(asked.describe, revision),
-    rename: useSectionPlan(asked.rename, revision),
-    remove: useSectionPlan(asked.remove, revision),
-  };
-  const apply = useMutation({
-    mutationFn: (action: SectionAction) => {
-      const plan = plans[action].data;
-      const request = requests[action];
-      const edit =
-        plan === undefined || request === null ? null : planEdit(plan, sectionLabel(request));
-      if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
-    },
-    onMutate: () => setFailed(null),
+  const { offer, apply, forget } = useOffers({
+    route: SECTION_PLANS,
+    requests,
+    asked,
+    revision,
+    label: sectionLabel,
+    // An Apply changes the section's own entry or every definition naming it, the tab's rows and
+    // every section plan, whose fingerprints it spent.
+    invalidate: ["shared", "section", "section-plan"],
     // Renamed, the section is the new spelling now, and the tab opens its panel; removed, it is
     // gone as the reader asked. Neither is the section disappearing that spec 5.4 has the tab
     // announce.
-    onSuccess: (_reply, action) => {
+    onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {
         moving.current = true;
@@ -182,31 +150,14 @@ export function SectionPanel({ name, revision, stopped, onClose, onGone, onMoved
         onMoved(undefined);
       }
     },
-    onError: (error, action) => setFailed({ about: action, text: refusalOf(error) }),
-    // An Apply changes the section's own entry or every definition naming it, the tab's rows and
-    // every section plan, whose fingerprints it spent: they are asked for again, and nothing can
-    // be applied until they answer. A field saved is let go only then, so it goes from what was
+    // A field saved is let go only once the invalidations have answered, so it goes from what was
     // typed straight to the entry's new text, and never back through the old one.
-    onSettled: async (_reply, error, action) => {
-      await Promise.all([
-        queries.invalidateQueries({ queryKey: ["shared"] }),
-        queries.invalidateQueries({ queryKey: ["section"] }),
-        queries.invalidateQueries({ queryKey: ["section-plan"] }),
-      ]);
-      if (error === null && action === "access") setAccess(undefined);
-      if (error === null && action === "alignment") setAlignment(undefined);
-      if (error === null && action === "describe") setDescription(undefined);
+    onSettled: (action, applied) => {
+      if (applied && action === "access") setAccess(undefined);
+      if (applied && action === "alignment") setAlignment(undefined);
+      if (applied && action === "describe") setDescription(undefined);
     },
   });
-  /** Where a change stands: its plan, and why it was refused - on Apply, else when asked for.
-   * `plan`/`refusal`/`pending` are `planShown`'s own, `lib/typing.ts` (review fix round 1):
-   * `null`/`null`/pending while the debounced request has not caught up with what the fields now
-   * say, or while the answer is an earlier request's kept as a placeholder - never a plan, nor
-   * its own fetch refusal, for text the reader has since typed past. What it offers beside a
-   * refusal is the one rule every panel follows (`offerShown`): a refusal of its Apply said over
-   * the plan asked again, and nothing to apply beside its plan's own refusal. */
-  const offer = (action: SectionAction): Offer =>
-    offerShown(heldOf(failed, action), planShown(asked[action], requests[action], plans[action]));
 
   if (gone) return null;
   if (answer.shown === "refusal") {
@@ -238,27 +189,27 @@ export function SectionPanel({ name, revision, stopped, onClose, onGone, onMoved
       onAccess={(text) => {
         setAccess(text);
         setTypedAccess(true);
-        setFailed(null);
+        forget();
       }}
       onAccessPicked={(text) => {
         setAccess(text);
         setTypedAccess(false);
-        setFailed(null);
+        forget();
       }}
       alignment={alignment ?? entry.alignment}
       onAlignment={(text) => {
         setAlignment(text);
-        setFailed(null);
+        forget();
       }}
       description={description ?? entry.description}
       onDescription={(text) => {
         setDescription(text);
-        setFailed(null);
+        forget();
       }}
       renameTo={to}
       onRenameTo={(next) => {
         setTo(next);
-        setFailed(null);
+        forget();
       }}
       accessOffer={draftAccess === null ? null : offer("access")}
       alignmentOffer={

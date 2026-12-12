@@ -12,15 +12,14 @@ import {
   unitMeta,
 } from "../lib/projectUnits";
 import type { Route } from "../lib/route";
-import { baseName, consequence, PLANNING, planning, shownChanges } from "../lib/units";
-import { Button } from "../ui/Button";
+import { baseName, consequence } from "../lib/units";
 import { FilterField } from "../ui/FilterField";
 import { Panel } from "../ui/Panel";
 import { Sentence } from "../ui/Sentence";
 import { also, Cell, Column, LongTable, Row, TableBody, TableHeader } from "../ui/Table";
 import { UpdatingNote } from "../ui/UpdatingNote";
-import { Changes } from "./Changes";
 import { FindingChip } from "./FindingChip";
+import { Outcome } from "./Outcome";
 import { UnitPicker } from "./UnitPicker";
 
 /** A change a unit's panel applies. */
@@ -249,58 +248,5 @@ export function UnitPanelView(props: UnitPanelViewProps) {
           )}
       </section>
     </Panel>
-  );
-}
-
-/**
- * One change's part of the panel: why it cannot be applied, if it cannot; then, once its plan has
- * come, what it changes, the lines it changes once Show changes opens them, and the button that
- * applies it. A change refused on Apply - a file changed on disk - says so above the plan asked
- * for again, which the reader then applies or not.
- */
-function Outcome({
-  offer,
-  sentence,
-  label,
-  variant,
-  shown,
-  onShown,
-  onApply,
-  busy,
-}: {
-  offer: Offer | null;
-  sentence: (plan: PlanReply) => string;
-  label: (plan: PlanReply) => string;
-  variant: "primary" | "secondary";
-  shown: boolean;
-  onShown: (shown: boolean) => void;
-  onApply: () => void;
-  busy: boolean;
-}) {
-  if (offer === null) return null;
-  const { plan, refusal } = offer;
-  return (
-    <>
-      {refusal !== null && (
-        <p className="panel-refusal" role="status">
-          {refusal}
-        </p>
-      )}
-      {plan !== null && <p className="consequence">{sentence(plan)}</p>}
-      {planning(offer) && <p className="consequence">{PLANNING}</p>}
-      {plan !== null && plan.changes.length > 0 && (
-        <>
-          {shown && <Changes changes={shownChanges(plan.changes)} />}
-          <div className="panel-actions">
-            <Button variant="link" onPress={() => onShown(!shown)}>
-              {shown ? "Hide changes" : "Show changes"}
-            </Button>
-            <Button variant={variant} isDisabled={busy || offer.pending} onPress={onApply}>
-              {label(plan)}
-            </Button>
-          </div>
-        </>
-      )}
-    </>
   );
 }

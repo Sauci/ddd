@@ -1,23 +1,17 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  getRaster,
-  getRasterPlan,
-  postEdit,
-  type RasterPlanRequest,
-} from "../api/client";
+import { ApiError, getRaster, getRasterPlan, type RasterPlanRequest } from "../api/client";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
-import { type Offer, type RasterAction, RasterPanelView } from "../components/RasterPanelView";
-import { heldOf, offerShown, panelShows, type Refused, refusalOf } from "../lib/refusals";
+import { type RasterAction, RasterPanelView } from "../components/RasterPanelView";
+import { panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { planEdit, rasterRemovable, rasterSet, requestOf } from "../lib/shared";
-import { planShown } from "../lib/typing";
+import { rasterRemovable, rasterSet, requestOf } from "../lib/shared";
 import { rasterLabel } from "../lib/undo";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
+import { type PlanRoute, useOffers, usePlanQuery } from "./useOffers";
 
 interface Props {
   name: string;
@@ -33,35 +27,19 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/**
- * One plan, asked for again at every revision - an Apply spends the fingerprints it carries - and
- * not asked for at all while `request` is `null`.
- *
- * Its own hook, keyed `["raster-plan", ...]` rather than a widening of `SectionPanel`'s
- * `useSectionPlan` (keyed `["section-plan", ...]`), for the reason that one is not a widening of
- * `useConstantPlan`: the keys have to differ so that invalidating one vocabulary's plans on an
- * edit does not throw away another's, and a generic wide enough for three requests would be a
- * bigger change than one more hook. `SharedPage`'s own add form relies on that spelling too - it
- * invalidates `` [`${declared}-plan`] `` from the kind itself, which is this key exactly.
- *
- * Keeps no placeholder while the next is asked for: each of the raster's three keys is debounced
- * before `request` ever reaches this hook (`useDebounced`, spec §6), and `planShown`
- * (`lib/typing.ts`) never trusts a placeholder's own answer, so one kept here would never be
- * drawn - a `keep` option once did exactly that (fix round 2's own finding), which is why there
- * is none now.
- */
+/** How this panel's plans are asked for (`useOffers`). */
+const RASTER_PLANS: PlanRoute<RasterPlanRequest> = { key: "raster-plan", ask: getRasterPlan };
+
+/** One of this panel's plans, asked for as `useOffers` asks its own: the tabs that ask a plan
+ * outside the panel call this, so that the panel's Apply leaves it out of date as well. */
 export function useRasterPlan(request: RasterPlanRequest | null, revision: number | undefined) {
-  return useQuery({
-    queryKey: ["raster-plan", request, revision],
-    queryFn: request === null ? skipToken : () => getRasterPlan(request),
-  });
+  return usePlanQuery(RASTER_PLANS, request, revision);
 }
 
 /** One raster's panel: its event, cycle and description, the file declaring it, every shape
  * naming it - a definition measured in it or a component measuring everything it produces in it -
  * its findings, and a spelling to rename it to (spec 5.2). */
 export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved, onOpen }: Props) {
-  const queries = useQueryClient();
   const updating = useUpdating();
   const reply = useQuery({
     queryKey: ["raster", name, revision],
@@ -88,10 +66,6 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
   // The spelling chosen to rename the raster to, `null` until one is typed.
   const [to, setTo] = useState<string | null>(null);
   const [shown, setShown] = useState<RasterAction | null>(null);
-  // The one action refused, if any: held until the reader types again, whatever its code, and
-  // never let go by a revision landing, exactly as `SectionPanel`'s own (`Refused`,
-  // lib/refusals.ts).
-  const [failed, setFailed] = useState<Refused<RasterAction> | null>(null);
 
   // What the panel shows of that answer (`panelShows`): a raster just added or renamed is refused
   // until its file is analysed again, and the panel says the findings are updating meanwhile.
@@ -148,27 +122,19 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
     rename: useDebounced(requests.rename),
     remove: requests.remove,
   };
-  const plans = {
-    event: useRasterPlan(asked.event, revision),
-    cycle: useRasterPlan(asked.cycle, revision),
-    describe: useRasterPlan(asked.describe, revision),
-    rename: useRasterPlan(asked.rename, revision),
-    remove: useRasterPlan(asked.remove, revision),
-  };
-  const apply = useMutation({
-    mutationFn: (action: RasterAction) => {
-      const plan = plans[action].data;
-      const request = requests[action];
-      const edit =
-        plan === undefined || request === null ? null : planEdit(plan, rasterLabel(request));
-      if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
-    },
-    onMutate: () => setFailed(null),
+  const { offer, apply, forget } = useOffers({
+    route: RASTER_PLANS,
+    requests,
+    asked,
+    revision,
+    label: rasterLabel,
+    // An Apply changes the raster's own entry or every shape naming it, the tab's rows and every
+    // raster plan, whose fingerprints it spent.
+    invalidate: ["shared", "raster", "raster-plan"],
     // Renamed, the raster is the new spelling now, and the tab opens its panel; removed, it is
     // gone as the reader asked. Neither is the raster disappearing that spec 5.4 has the tab
     // announce.
-    onSuccess: (_reply, action) => {
+    onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {
         moving.current = true;
@@ -178,31 +144,14 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
         onMoved(undefined);
       }
     },
-    onError: (error, action) => setFailed({ about: action, text: refusalOf(error) }),
-    // An Apply changes the raster's own entry or every shape naming it, the tab's rows and every
-    // raster plan, whose fingerprints it spent: they are asked for again, and nothing can be
-    // applied until they answer. A field saved is let go only then, so it goes from what was typed
-    // straight to the entry's new text, and never back through the old one.
-    onSettled: async (_reply, error, action) => {
-      await Promise.all([
-        queries.invalidateQueries({ queryKey: ["shared"] }),
-        queries.invalidateQueries({ queryKey: ["raster"] }),
-        queries.invalidateQueries({ queryKey: ["raster-plan"] }),
-      ]);
-      if (error === null && action === "event") setEvent(undefined);
-      if (error === null && action === "cycle") setCycle(undefined);
-      if (error === null && action === "describe") setDescription(undefined);
+    // A field saved is let go only once the invalidations have answered, so it goes from what was
+    // typed straight to the entry's new text, and never back through the old one.
+    onSettled: (action, applied) => {
+      if (applied && action === "event") setEvent(undefined);
+      if (applied && action === "cycle") setCycle(undefined);
+      if (applied && action === "describe") setDescription(undefined);
     },
   });
-  /** Where a change stands: its plan, and why it was refused - on Apply, else when asked for.
-   * `plan`/`refusal`/`pending` are `planShown`'s own, `lib/typing.ts` (review fix round 1):
-   * `null`/`null`/pending while the debounced request has not caught up with what the fields now
-   * say, or while the answer is an earlier request's kept as a placeholder - never a plan, nor
-   * its own fetch refusal, for text the reader has since typed past. What it offers beside a
-   * refusal is the one rule every panel follows (`offerShown`): a refusal of its Apply said over
-   * the plan asked again, and nothing to apply beside its plan's own refusal. */
-  const offer = (action: RasterAction): Offer =>
-    offerShown(heldOf(failed, action), planShown(asked[action], requests[action], plans[action]));
 
   if (gone) return null;
   if (answer.shown === "refusal") {
@@ -233,22 +182,22 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
       event={event ?? entry.event}
       onEvent={(text) => {
         setEvent(text);
-        setFailed(null);
+        forget();
       }}
       cycle={cycle ?? entry.cycle}
       onCycle={(text) => {
         setCycle(text);
-        setFailed(null);
+        forget();
       }}
       description={description ?? entry.description}
       onDescription={(text) => {
         setDescription(text);
-        setFailed(null);
+        forget();
       }}
       renameTo={to}
       onRenameTo={(next) => {
         setTo(next);
-        setFailed(null);
+        forget();
       }}
       eventOffer={
         eventSet === null

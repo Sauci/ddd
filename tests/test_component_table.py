@@ -8,7 +8,7 @@ from typing import Any, Final
 
 import pytest
 
-from conftest import TABLED, first_revision, write_tree
+from conftest import NAMED_BY_NO_TEXT, TABLED, first_revision, write_tree
 from ddd.component_table import ComponentTable, DeclarationRow, component_table
 from ddd.gui.session import Revision
 from ddd.object_values import grid_of
@@ -232,6 +232,19 @@ class TestAFileThatDoesNotLoad:
                 ),
             ),
         )
+
+    def test_a_name_that_is_no_text_is_asked_of_no_grid(self, tmp_path: Path) -> None:
+        """Saved since the analysis, while the project's dictionary still resolves and is asked
+        which grids open: a name that is a list or an object reads as no name, which no grid is
+        asked of, and a kind that is a list as no kind."""
+        revision = _revision(tmp_path, TABLED)
+        assert revision.dictionary is not None
+        write_tree(tmp_path, {"b.ddd.json": NAMED_BY_NO_TEXT})
+        rows = _table(revision, tmp_path, "b.ddd.json").rows
+        assert [(row.scope, row.name, row.kind, row.grid) for row in rows] == [
+            ("input", None, None, False),
+            ("input", None, "measurement", False),
+        ]
 
     @pytest.mark.parametrize(
         ("content", "name"),

@@ -32,6 +32,7 @@ from conftest import (
     LONG_WHOLE,
     MARK,
     MARK_SAID,
+    NAMED_BY_NO_TEXT,
     STRING_TYPE_BESIDE_GRID,
     STRING_TYPE_BESIDE_SCALAR,
     TABLED,
@@ -1151,8 +1152,9 @@ class TestAPathThatWillNotResolve:
         [
             ("/api/declarable", {}),
             ("/api/declaration-plan", {"action": "read", "name": "Speed", "scope": "local"}),
+            ("/api/component", {}),
         ],
-        ids=["declarable", "declaration-plan"],
+        ids=["declarable", "declaration-plan", "component"],
     )
     def test_a_component_is_not_one_of_the_project(
         self, api: Api, unresolvable: Path, route: str, query: dict[str, str]
@@ -1248,6 +1250,7 @@ class TestAPathNamingADevice:
         ("route", "key", "query", "said"),
         [
             ("/api/file", "path", {}, "file takes ?path= as a file's path"),
+            ("/api/component", "file", {}, "component takes ?file= as a file's path"),
             ("/api/findings", "file", {}, "findings takes ?file= as a file's path"),
             (
                 "/api/fix",
@@ -1268,6 +1271,7 @@ class TestAPathNamingADevice:
         ],
         ids=[
             "file",
+            "component",
             "findings",
             "fix",
             "declarable",
@@ -2908,7 +2912,7 @@ class TestAComponentsTable:
         assert (modules[path]["name"], modules[path]["loaded"]) == ("control", False)
         file = get(api, "/api/file", path=path)
         assert (file.status, file.body["data"]) == (200, None)
-        assert file.body["error"].startswith(f"{path} is not json: ")
+        assert file.body["error"].startswith(f"{Path(path)} is not json: ")
         assert get(api, "/api/component", file=path) == Reply(
             200,
             {
@@ -2945,13 +2949,28 @@ class TestAComponentsTable:
             ("Torque", "Nm", False)
         ]
 
+    def test_a_name_that_is_no_text_is_answered_with_no_name_and_no_grid(
+        self, tmp_path: Path
+    ) -> None:
+        """A file saved since the analysis, while the project's dictionary still resolves: each
+        declaration named by a list or an object is answered ``200`` with no name and no grid,
+        and a kind that is a list with no kind."""
+        api = opened(tmp_path, TABLED)
+        write_tree(tmp_path, {"b.ddd.json": NAMED_BY_NO_TEXT})
+        reply = get(api, "/api/component", file=posix(tmp_path, "b.ddd.json"))
+        assert reply.status == 200, reply.body
+        assert [(row["name"], row["kind"], row["grid"]) for row in reply.body["declarations"]] == [
+            (None, None, False),
+            (None, "measurement", False),
+        ]
+
     def test_a_file_gone_since_the_analysis_is_answered_with_the_file_route_s_reason(
         self, api: Api, root: Path
     ) -> None:
         (root / "b.ddd.json").unlink()
         path = (root / "b.ddd.json").as_posix()
         file = get(api, "/api/file", path=path)
-        assert file.body["error"].startswith(f"{path} cannot be read: ")
+        assert file.body["error"].startswith(f"{Path(path)} cannot be read: ")
         component = get(api, "/api/component", file=path)
         assert (component.status, component.body["declarations"]) == (200, [])
         assert component.body["error"] == file.body["error"]
@@ -5321,6 +5340,7 @@ class TestBeforeTheFirstAnalysis:
         ("method", "path", "query"),
         [
             ("GET", "/api/file", {"path": "a.ddd.json"}),
+            ("GET", "/api/component", {"file": "a.ddd.json"}),
             ("GET", "/api/dictionary", {}),
             ("GET", "/api/findings", {}),
             ("GET", "/api/findings", {"offset": "0", "limit": "100", "severity": "error"}),

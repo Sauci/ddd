@@ -319,6 +319,19 @@ description; a local naming an external type; and a measurement whose init is te
 values page draws as text. ``B`` reads ``Own`` naming the scalar type, whose unit is not the
 producer's, and ``Block`` as it is written."""
 
+NAMED_BY_NO_TEXT: Final = {
+    "component": {
+        "name": "B",
+        "interface": [
+            {"scope": "input", "definition": {"name": ["Own"], "kind": ["measurement"]}},
+            {"scope": "input", "definition": {"name": {"Own": 1}, "kind": "measurement"}},
+        ],
+    }
+}
+"""A component whose two declarations are named by no text - a list, its kind a list too, and an
+object - which the tests save over :data:`TABLED`'s ``b.ddd.json`` once the project is analysed,
+so that its dictionary still resolves."""
+
 
 def write_tree(base: Path, files: Mapping[str, Any]) -> Path:
     """Write a mapping of relative path -> json document (or raw string).

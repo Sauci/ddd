@@ -17,13 +17,17 @@ named at the end. From the bottom up, in the order ``tests/test_layers.py`` hold
 * :mod:`ddd.backends` - renders the dictionary: ``backends.c`` and ``backends.a2l``
 * :mod:`ddd.toolbox`  - turns what a project already has into descriptions
 * :mod:`ddd.editing`  - changes a description file as a person would, and the plans, read
-  models and finders built on it
-* :mod:`ddd.lsp` and :mod:`ddd.gui` - the language server and the browser interface, which
-  never import each other
+  models and finders of findings built on it
+* :mod:`ddd.lsp` and :mod:`ddd.gui` - the language server and the browser interface; the
+  language server imports nothing of the browser interface, and the browser interface imports
+  only the language server's shared half (``navigation``, ``edits``, ``units``,
+  ``diagnostics`` and ``discovery``)
 * :mod:`ddd.cli`      - the command line, where the pieces are put together
+* ``ddd.__main__``    - ``python -m ddd``, which runs it
 
-The exceptions are listed in that test and only ever shrink: some plans and read models still
-import the language server's finders and edits. The developer documentation has the whole table.
+The exceptions are listed in that test and only ever shrink: some plans and read models of the
+edit layer, and some modules of the browser interface, still import the language server's shared
+half. The developer documentation has the whole table.
 """
 
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Severity

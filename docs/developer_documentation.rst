@@ -17,9 +17,10 @@ Layers
 ------
 
 ``tests/test_layers.py`` holds the layers below as data, and each row of this table is one of
-its rows, in its order: the layers with nothing below them first, the command line last. A
-module may import its own layer and the layers its row names, nothing else. ``ddd.lsp.*``
-stands for every module under ``ddd.lsp``.
+its rows, in its order: the layers with nothing below them first, ``python -m ddd`` last. A
+module may import the layers its row names, and a module of the same layer only where the row
+names that layer too: a leaf imports no ``ddd`` module at all. ``ddd.lsp.*`` stands for every
+module under ``ddd.lsp``.
 
 .. list-table::
    :header-rows: 1
@@ -121,7 +122,7 @@ stands for every module under ``ddd.lsp``.
      - changing a description file as a person would, in its own layout, and what is built on
        that: the plans, the read models of a project's tabs and graph, the finders of findings
      - how an editor or a browser asks for a change; any output format. Today it still imports
-       the language server's finders and edits: the ratchet below holds those pairs
+       the language server's shared half: the ratchet below holds those pairs
    * - ``lsp``
      - ``ddd.lsp``, ``ddd.lsp.*``
      - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
@@ -135,7 +136,8 @@ stands for every module under ``ddd.lsp``.
        ``analysis``, ``edit``, ``facade``, ``gui``
      - what ``ddd gui`` serves: the project a session has open, the requests the page may make
        and their answers, and the web server that sends the compiled pages
-     - any output format, the language server
+     - any output format. Today it still imports the language server's shared half: the ratchet
+       below holds those pairs
    * - ``cli``
      - ``ddd.cli``
      - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
@@ -155,9 +157,9 @@ the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``
 32 bit target, and says so in the findings it reports. What it does not know is how a
 ``MATRIX_DIM`` or an ``int`` is written, which is what the row is about.
 
-The rows of the two backends are deliberately not symmetric. The a2l backend carries its own templates,
-because ASAP2 is a format ASAM defines and a project has nothing to decide about it; the c
-backend carries none, because what generated c looks like is a house style. It is constructed
+The rows of the two backends are deliberately not symmetric. The a2l backend carries its own
+templates, because ASAP2 is a format ASAM defines and a project has nothing to decide about it;
+the c backend carries none, because what generated c looks like is a house style. It is constructed
 with the template directory ``--template-dir`` names, works out what to render from the file
 names it finds there, and therefore does not know before a run which files that run produces.
 Those naming rules are part of the interface a project depends on: :doc:`templates` documents
@@ -181,7 +183,9 @@ that possible: the handful of spellings argparse reads while it is still decidin
 asked for, in a module that imports nothing, each of them the one definition of its name. The
 exit codes are among them, and they are not the command line's alone: the web server of ``ddd
 gui`` returns ``EXIT_USAGE`` itself, and says why on the standard error stream, when the host,
-the port or the project it was given cannot be served.
+the port or the project it was given cannot be served, and when the installation has no compiled
+pages to send: a source checkout that has not built them gets a message saying how, and no
+server.
 
 The edit layer sits between the core and the two front ends. ``editing.py`` is its engine: it
 changes a description file the way a person would, one value at a time and in the file's own
@@ -197,18 +201,22 @@ is read by the edit engine, ``identity.py`` and the plans as well, which reuse i
 growing a second scanner; ``paths.py`` is how a path is resolved, and ``deliveries.py`` reads a
 dumped dictionary, which the language server's diagnostics take from it.
 
-``ddd.lsp`` is two halves in one package, and only one of them is a front end.
+``ddd.lsp`` is two halves in one package, and only one of them speaks to an editor.
 ``ddd.lsp.server``, ``ddd.lsp.protocol`` and ``ddd.lsp.hover`` speak the language server
-protocol over a pipe, and nothing below the language server imports them. ``ddd.lsp.navigation``,
-``ddd.lsp.edits``, ``ddd.lsp.units``, ``ddd.lsp.diagnostics`` and ``ddd.lsp.discovery`` find
-the projects a file belongs to, the places a project states the same name, and the edits that
-follow from a change of one of them; the plans and read models of the edit layer and the
-modules of the browser interface import those. Moving that second half below the edit layer
-would give the table the direction it describes and end every pair the ratchet holds. It is
-not done today, since no second client of those finders is planned. What stays is the ratchet in
-``tests/test_layers.py``, which holds 28 pairs: 20 from the edit layer and 8 from the browser
-interface, every one into ``ddd.lsp``. The list only shrinks. :doc:`editor_integration`
-describes what the language server offers a client.
+protocol over a pipe, and nothing below the language server imports them. The other five
+modules are its shared half, which the plans and read models of the edit layer and the modules
+of the browser interface import as well. ``ddd.lsp.navigation`` jumps between the places a
+project states the same name; ``ddd.lsp.edits`` applies one declaration's value to the others
+that describe the same object; ``ddd.lsp.units`` changes a unit everywhere a project states it,
+and the vocabulary that lists it; ``ddd.lsp.diagnostics`` arranges a run of the checks as an
+editor draws it; ``ddd.lsp.discovery`` finds the projects a build configured, from what it left
+in the build tree. Moving the shared half below the edit layer would give the table the
+direction it describes and end every pair the ratchet holds. It waits because those modules
+already serve more than one client, and what would justify the move is a further interface that
+makes edits beside the language server and the browser interface; none is planned. What stays is
+the ratchet in ``tests/test_layers.py``, which holds 28 pairs: 20 from the edit layer and 8
+from the browser interface, every one into ``ddd.lsp``. The list only shrinks.
+:doc:`editor_integration` describes what the language server offers a client.
 
 The two contract pages describe the data that travels between the layers: the input file
 formats under :doc:`data contracts <data_contracts>`, and the resolved form under
@@ -224,15 +232,16 @@ it may import. A test reads every import of every module with ``ast`` - at the t
 deferred into a function, written absolute or relative, ``from ddd import backends`` where
 ``backends`` is a module - and fails on one the table does not allow. Only what sits under
 ``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
-test, so whoever adds a module must pick its layer. Another test reads the table on this page
-and fails if a layer is missing, added or out of order, if a row names modules other than the
-ones the data places in that layer, or if it names other layers than the ones that layer may
-import; the words in the last two columns are the page's own. A module loaded by a name computed at run time
-(``importlib.import_module``, ``__import__``) fails it as well, outside ``plugins.py``.
+test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
+time (``importlib.import_module``, ``__import__``) fails that walk as well, outside
+``plugins.py``. Another test reads the table on this page and fails if a layer is missing,
+added or out of order, if a row names modules other than the ones the data places in that
+layer, or if it names other layers than the ones that layer may import; the words in the last
+two columns are the page's own.
 
 Some modules import against that table today: the plans and read models that reach into
-``ddd.lsp`` for the language server's own finders and edits, and the modules of the browser
-interface that do the same. They are listed in the test, pair by
+``ddd.lsp`` for the language server's shared half, and the modules of the browser interface
+that do the same. They are listed in the test, pair by
 pair, as its ratchet, and the list only shrinks. A new pair fails the test, and so does a listed
 pair that the code no longer holds, so the change that mends one deletes its line in the same
 commit. A second list holds the groups of modules that import one another in a circle, deferred

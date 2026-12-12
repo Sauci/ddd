@@ -1156,9 +1156,9 @@ page shows.
 | [toolbox/](https://github.com/Sauci/ddd/tree/master/src/ddd/toolbox) | turning what a project already has into descriptions, once | any output format |
 | [elf.py](https://github.com/Sauci/ddd/blob/master/src/ddd/elf.py) | ELF images and their DWARF | every other `ddd` module |
 | [addresses.py](https://github.com/Sauci/ddd/blob/master/src/ddd/addresses.py) | a build's addresses, and where an image places each symbol | any output format |
-| the edit layer: [editing.py](https://github.com/Sauci/ddd/blob/master/src/ddd/editing.py), the plans, the read models | changing a description file as a person would, in its own layout | how an editor or a browser asks for a change, bar the language server's finders it still imports |
+| the edit layer: [editing.py](https://github.com/Sauci/ddd/blob/master/src/ddd/editing.py), the plans, the read models | changing a description file as a person would, in its own layout | how an editor or a browser asks for a change, bar the language server's shared half, which it still imports |
 | [lsp/](https://github.com/Sauci/ddd/tree/master/src/ddd/lsp) | the language server protocol, and what an editor underlines and offers | any output format, the browser interface |
-| [gui/](https://github.com/Sauci/ddd/tree/master/src/ddd/gui) | `ddd gui`: the session, the requests the page makes, the web server | any output format, the language server |
+| [gui/](https://github.com/Sauci/ddd/tree/master/src/ddd/gui) | `ddd gui`: the session, the requests the page makes, the web server | any output format; it still imports the language server's shared half |
 
 The [developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html#layers)
 holds the whole table, with each layer's modules and the layers it may import.

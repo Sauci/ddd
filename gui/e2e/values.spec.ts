@@ -2100,25 +2100,25 @@ test("a scalar stating no init gains one, which the preview shows", async ({ pag
   await expect.poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueC").init).toBe(21.5);
 });
 
-test("an object initialised with text says so on its values page, which only a reader offers", async ({
+test("an object initialised with text says so on its values page, from its producer's row and from a reader's", async ({
   page,
   gui,
 }) => {
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
-  // Controller produces StateName and states its text itself (`"init": "OFF"`), so its own row
-  // offers no grid: the Shape cell reads 16 as plain text.
+  // Controller produces StateName and states its text itself (`"init": "OFF"`): the server draws
+  // a page of it, so its own row's Shape cell, 16, is the button to it.
   await expect(page.getByRole("rowheader", { name: "StateName", exact: true })).toBeVisible();
+  const own = page.getByRole("button", { name: "Show the values of StateName" });
+  await expect(own).toHaveText("16");
+  await own.click();
   await expect(
-    page.getByRole("row", { name: "StateName", exact: true }).getByRole("gridcell", {
-      name: "16",
-      exact: true,
-    }),
+    page.getByText("'StateName' is initialised with text, not with a grid", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show the values of StateName" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Back to Controller" })).toBeVisible();
 
-  // UserInterface reads it and states no init - a reader cannot see its producer's - so its row
-  // offers the grid, and the grid it opens says what the producer wrote.
+  // UserInterface reads it and states no init - a reader cannot see its producer's - and its row
+  // offers the same page, which says what the producer wrote.
   await openValues(page, gui.address, "StateName", "UserInterface");
   await expect(
     page.getByRole("heading", { name: "StateName", level: 1, exact: true }),
@@ -2540,7 +2540,7 @@ test("the description field shows what an Apply wrote while the file is still be
   const apply = describing.getByRole("button", { name: "Apply to 1 file" });
   await expect(apply).toBeVisible();
 
-  const release = await held(page, "/api/file", { every: true });
+  const release = await held(page, "/api/component", { every: true });
   try {
     await apply.click();
     await expect

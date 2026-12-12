@@ -309,7 +309,7 @@ test("a variable's address loaded anew, the focus moved meanwhile by no key and 
   await page.goto(gui.address);
   await expect(page.getByRole("region", { name: "Modules" })).toBeVisible();
   const goTo = page.getByRole("combobox", { name: "Go to a variable" });
-  const release = await held(page, "/api/file");
+  const release = await held(page, "/api/component");
   try {
     await page.goto(parameter);
     await expect(page.getByText("Reading the file…")).toBeVisible();
@@ -368,7 +368,7 @@ test("a wheel turned as the go-to's change of page reads its file, in a window 8
   await expect(goTo).toBeEnabled();
   await goTo.pressSequentially("ParameterA");
   await expect(page.getByRole("option", { name: "ParameterA" })).toBeVisible();
-  const release = await held(page, "/api/file");
+  const release = await held(page, "/api/component");
   try {
     await goTo.press("Enter");
     await expect(page.getByText("Reading the file…")).toBeVisible();
@@ -406,7 +406,7 @@ test("a wheel turning as the go-to's change of page draws its panel, in a window
   await goTo.pressSequentially("ParameterA");
   await expect(page.getByRole("option", { name: "ParameterA" })).toBeVisible();
   const turned = await wheelFromFocus(page, "ParameterA", 30);
-  const release = await held(page, "/api/file");
+  const release = await held(page, "/api/component");
   try {
     await goTo.press("Enter");
     await expect(page.getByText("Reading the file…")).toBeVisible();

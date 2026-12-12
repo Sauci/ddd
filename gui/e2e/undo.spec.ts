@@ -621,10 +621,12 @@ function analysedEdits(page: Page): () => number {
 }
 
 /** Saves the project's description from outside, and waits until the page has drawn the revision
- * that reads it: the component's page asks for that revision's types in the drawing the strip would
- * ask its own preview in, and this waits on that request's answer. */
+ * that reads it: the component's page asks for that revision's table in the drawing the strip
+ * would ask its own preview in, and this waits on that request's answer. */
 async function revisionLanded(page: Page, gui: Gui): Promise<void> {
-  const asked = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/types");
+  const asked = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/component",
+  );
   const description = join(gui.directory, "demo.ddd.json");
   writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
   await (await asked).response();

@@ -489,6 +489,67 @@ export function namingAScalarType(directory: string): void {
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
 
+/** Controller made to hold what its table's rows read of the server: `namingAScalarType`'s
+ * declarations, and beside them a structure, `Pair_t`; `PairCurve`, a curve naming it, whose grid
+ * the server refuses; `TextScalar`, a number of no dimensions whose own file initialises it with
+ * text; and `ListScalar`, one of no dimensions initialised with a list. */
+export function tabledByTheServer(directory: string): void {
+  namingAScalarType(directory);
+  const path = join(directory, CONTROLLER);
+  const data = JSON.parse(readFileSync(path, "utf8"));
+  data.component.types.push({
+    type: "struct",
+    name: "Pair_t",
+    description: "Two readings kept together",
+    members: [
+      {
+        name: "first",
+        member: "value",
+        datatype: "uint16",
+        conversion: { kind: "identity" },
+      },
+    ],
+  });
+  data.component.interface.push(
+    {
+      scope: "local",
+      definition: {
+        kind: "curve",
+        name: "PairCurve",
+        id: "t63bhe000001",
+        typename: "Pair_t",
+        axis: "AxisA",
+        volatile: false,
+      },
+    },
+    {
+      scope: "local",
+      definition: {
+        kind: "measurement",
+        name: "TextScalar",
+        id: "t63bhe000002",
+        datatype: "uint8",
+        conversion: { kind: "identity" },
+        init: "ON",
+        volatile: false,
+      },
+    },
+    {
+      scope: "local",
+      definition: {
+        kind: "measurement",
+        name: "ListScalar",
+        id: "t63bhe000003",
+        datatype: "uint8",
+        conversion: { kind: "identity" },
+        init: [1, 2],
+        volatile: false,
+      },
+    },
+  );
+  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+}
+
 /** A producing declaration's id taken away from outside, the way a description written before
  * `ddd id` adopted ids states it - which is what `missing-id` reports; answers the file as it
  * was before. */

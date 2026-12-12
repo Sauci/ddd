@@ -288,7 +288,9 @@ test("Back after a revision landed finds the Findings tab's box where it was lef
   await expect(page).toHaveURL(/\/component\?file=.*&variable=/);
   await expect(page.getByRole("grid", { name: /^Declarations of / })).toBeVisible();
   // The component's page reads its file again for the revision the save lands.
-  const landed = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/file");
+  const landed = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/component",
+  );
   restamp(generatedGui.directory, "units.ddd.json");
   await landed;
   const firstPage = await held(

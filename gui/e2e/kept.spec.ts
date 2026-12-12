@@ -113,7 +113,7 @@ test("a component's file failing on a new revision keeps the page and its open p
   await chooseUnit(page, "rpm");
   const unit = panel.getByRole("combobox", { name: "Unit of ValueA" });
   await expect(unit).toHaveValue("rpm");
-  const failed = await failing(page, "/api/file", "http");
+  const failed = await failing(page, "/api/component", "http");
   restamp(gui.directory, CONTROLLER);
   await expect(alertAbove(page, '[aria-label="Declarations of Controller"]')).toHaveText(
     SERVER_FAILED,
@@ -141,7 +141,7 @@ test("a component's file failing on a new revision keeps the parse error it last
   await expect(page.getByRole("alert")).toHaveText(parsed);
   // Every read of the file fails from here, and the restamp makes a new revision at once: the
   // parse error is kept, under the failure - never alone, as if it were the new revision's.
-  const failed = await failing(page, "/api/file", "http");
+  const failed = await failing(page, "/api/component", "http");
   restamp(gui.directory, CONTROLLER);
   await expect(page.getByRole("alert")).toHaveText([SERVER_FAILED, parsed]);
   expect(failed()).toBeGreaterThanOrEqual(1);

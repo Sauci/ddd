@@ -948,7 +948,7 @@ class Api:
 
     def _names(self, query: NamesQuery, body: None) -> Reply:
         """The variables of the newest revision whose names hold ``?text=``, whatever its case, as
-        the masthead's go-to asks for them (16:I14): the one the text spells exactly first, then
+        the masthead's go-to asks for them: the one the text spells exactly first, then
         the others by name, at most :data:`NAMES_ANSWERED` of them, each with its kind and the
         component the page opens its panel on (:func:`_named`), and how many hold the text in all.
 
@@ -1871,7 +1871,8 @@ class Api:
 
         The one answer of every plan route but two: the Files tab's, which judges a plan between
         its refusals and its preview, and the variable panel's settlement, which answers more
-        beside it. Written into each route, it was eight copies of one tail (2:I10)."""
+        beside it. Written here once rather than in each route, so that no two of them answer a
+        plan differently."""
         try:
             made = plan()
         except PlanRefusalError as refused:
@@ -1911,7 +1912,7 @@ class Api:
         Computed all the same, it would carry the fingerprint the analysis read that file at, and
         the edit engine would refuse its Apply as stale; and where it points into the file comes
         from an index of bytes no longer on disk. A plan changing only files nobody wrote since is
-        made against ``revision`` at once, never waiting for the analysis (spec §5)."""
+        made against ``revision`` at once, never waiting for the analysis."""
         waiting = self.session.unanalysed(revision)
         derived = self._derive(revision)
         named: list[str] = []
@@ -2129,7 +2130,7 @@ def _edit_refusal(refused: EditError) -> Reply:
     """A refusal of the edit engine's as every route answers it: ``409`` for one the page can act
     on (:data:`REFUSALS`), ``500`` for any other. Decided here alone, so that one refusal is
     answered alike whichever route met it - an edit, an undo, or a plan the engine made in
-    memory (2:I10)."""
+    memory."""
     if refused.code in REFUSALS:
         return _error(409, refused.code, str(refused))
     return _error(500, refused.code, str(refused))
@@ -2205,7 +2206,7 @@ def _file_names(revision: Revision) -> dict[Path, str]:
 
 
 def _holds(filed: Filed, wanted: str, named: Mapping[Path, str], *, exact: bool) -> bool:
-    """Whether a text filter of ``GET /api/findings`` leaves ``filed`` (16:I14): its check, its
+    """Whether a text filter of ``GET /api/findings`` leaves ``filed``: its check, its
     words or its file's name - as the Findings tab's File column draws it, which tells two files of
     one name apart by their paths (``named``, :func:`_file_names`), and names one the revision does
     not list by its own name - holds ``wanted``, the text the reader typed, in lower case as they
@@ -2252,7 +2253,7 @@ def _undeclared(revision: Revision, name: str) -> Reply:
     That nothing declares it only while every file loaded, and reads now as it did at that
     analysis: a file saved half-edited, as an editor saves one being typed into, keeps the names
     only it declares out of every index until it parses again, and a page told they are not
-    declared would close their panels for good (spec 5.5) rather than wait for the next save.
+    declared would close their panels for good rather than wait for the next save.
 
     A file the analysis never loaded and a file it loaded that has since changed on disk - or
     gone missing, which reads the same as changed - are two different statements: this answers
@@ -2486,7 +2487,7 @@ def _constant_plan_of(
     """The plan ``asked`` names, over the parts its model read.
 
     ``project`` is called by ``add`` alone: it may have to create a constants file, the one verb
-    that needs to know where the project's constants files are (2:I9).
+    that needs to know where the project's constants files are.
     """
     if isinstance(asked, SetConstantKey):
         return set_entry(CONSTANTS, built, asked.name, asked.key, asked.raw, cache)
@@ -2656,8 +2657,8 @@ def _grid_findings(derived: Derived, built: Index, grid: Grid) -> list[Pair]:
     ``definition.init``: asked only of the findings on those declarations' files. Every
     producer's, not the grid's file's alone: a finding at a producing declaration's ``init`` leads
     to this grid (:func:`ddd.finding_routes.route_of`), and one that several declarations
-    produce, which has no file of its own and can be read and not changed, listed none of them
-    (14:M8)."""
+    produce, which has no file of its own and can be read and not changed, listed none of
+    them."""
     sites = built.producers.get(grid.name, ())
     places = {(derived.resolve(site.path), f"{site.pointer}.init") for site in sites}
     return [
@@ -2921,7 +2922,7 @@ def _declaration_plan_of(
     a query (:func:`~ddd.gui.queries.json_value`): its depth counted before anything parses it,
     by the loader's rule, its numbers finite. Text that is not such json, or not one json object,
     is refused ``invalid``, 409, in the one sentence it always was - the declare panel shows it
-    as its offer's refusal (ruling 5 of the security review's plan)."""
+    as its offer's refusal."""
     if isinstance(asked, ReadDeclaration):
         return read_object(built, file, asked.name, asked.scope, cache)
     if isinstance(asked, RemoveDeclaration):
@@ -2938,7 +2939,7 @@ def _declaration_plan_of(
 def _changing(planned: Sequence[Planned]) -> tuple[Planned, ...]:
     """The files of a plan its edit changes: one the edit leaves as it was, every byte the same, is
     no change, and a plan changing none is answered as one with nothing to change - as a settled
-    key every declaration already states is - for which the page offers nothing (15:M4). An Apply
+    key every declaration already states is - for which the page offers nothing. An Apply
     of it wrote the file as it was, analysed it again and left an undo putting back nothing anybody
     changed. A file's bytes change where its lines do: the edit engine writes every line break as
     the file spells it, so an edit changing no line changes no byte."""
@@ -2993,7 +2994,7 @@ def _planned_changes(
 def _by_name(refused: EditError, files: Sequence[Written]) -> EditError:
     """``refused`` naming each of ``files`` by its own name where it names that file by its path,
     as the engine refuses with: the page shows an undo's refusal as it stands, and every other
-    sentence it shows names a file by its own name (16:M15). A ``stale`` refusal alone - a file
+    sentence it shows names a file by its own name. A ``stale`` refusal alone - a file
     gone, changed on disk, or that can no longer be read - which an undo's preview and its put back
     both answer, so that the one refusal reads alike from either; any other is the engine's own
     sentence, as it stands."""

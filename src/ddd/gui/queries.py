@@ -4,8 +4,7 @@ A query arrives as text, one value a key (:func:`ddd.gui.routes.one_value_each`)
 model says which keys it takes, and reads each value as the type it is: the model answers for
 form - a number's digits, a path's shape, json's depth - and the route's handler for meaning, as
 before. Every refusal a model makes is one sentence: the route's own, word for word, where it
-already said one about that key (Appendix A of ``docs/superpowers/plans/2026-10-05-gui-
-security.md``).
+already said one about that key.
 
 A plan route that takes one of several actions reads its query as one model per action, the
 ``action`` given choosing which (:class:`_Actions`): each action's model says what that action
@@ -327,7 +326,7 @@ def json_value(text: str) -> object:
 
     What ``GET /api/declaration-plan`` reads a definition with, in its handler rather than its
     query: it refuses one in a sentence of its own, ``409``, which the declare panel shows as an
-    offer's refusal (ruling 5 of the security review's plan)."""
+    offer's refusal."""
     return parse_raw(_json(text))
 
 
@@ -606,7 +605,7 @@ shell quotes in single ones."""
 def _unquoted(value: str) -> str:
     """``value`` without the pair of like quotes around it, where it has one (:data:`_QUOTES`), and
     otherwise as it is: one quote alone, or two unlike, are a path's own characters, as a file's
-    name may hold one (16:M3). Kept, the pair made a path relative to the root, its first quote
+    name may hold one. Kept, the pair made a path relative to the root, its first quote
     the path's first character, and a refusal named the root and the path one after the other."""
     if len(value) > 1 and value[0] == value[-1] and value[0] in _QUOTES:
         return value[1:-1]

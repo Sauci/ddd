@@ -23,7 +23,7 @@ Three things follow from that:
   without a page type fails the suite rather than the frontend build.
 
 The api is internal - the page and the server ship in one wheel - so this is not published by
-``ddd schema``: see spec section 6.5.
+``ddd schema``.
 """
 
 from __future__ import annotations
@@ -649,7 +649,7 @@ class GraphFlow(_Frozen):
     """Absolute, posix-separated path of the module that owns the objects that flow.
 
     Named ``source`` here - ``from`` is a python keyword - and carried under its alias, so
-    that the json this answers with spells the key the way spec section 4.5 does.
+    that the json this answers with spells the key ``from``.
     """
 
     to: str
@@ -1171,8 +1171,8 @@ class TypeReply(_Frozen):
 
     keys: tuple[VariableKeyOffer, ...]
     """What a scalar fixes - ``datatype``, ``unit``, ``conversion``, ``limits`` - in that order,
-    each offering what part 3's chooser draws. Empty for a structure and an external, which fix
-    nothing a chooser edits."""
+    each offered as a variable's key is, with the chooser its row opens (:class:`VariableKeyOffer`).
+    Empty for a structure and an external, which fix nothing a chooser edits."""
 
     uses: tuple[TypeUse, ...]
     members: tuple[TypeMember, ...]
@@ -2084,7 +2084,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (queries.ValuesPlanQuery, "validation"),
     (queries.CompareQuery, "validation"),
 )
-"""Every request and response of spec section 6.5, with the schema pydantic builds for each:
+"""Every request and response of the api, with the schema pydantic builds for each:
 ``"validation"`` for a request, read for the shape a caller must send; ``"serialization"`` for
 a response, read for the shape ``model_dump(mode="json")`` produces - the two differ wherever a
 field has a default. A route's query is a request too: the model it reads its query as
@@ -2096,7 +2096,7 @@ union too.
 Nothing else needs listing: every other model above is reachable from one of these and is
 published under ``$defs`` regardless, :class:`Operation` and :class:`Severity` included, and
 each action's model under its plan route's union. :class:`SectionAccesses` is the exception: a
-model that exists to give the schema its enum's name (3:I4), reachable from no route, so it is
+model that exists to give the schema its enum's name, reachable from no route, so it is
 listed here.
 """
 

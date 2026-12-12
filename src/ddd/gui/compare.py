@@ -10,9 +10,9 @@ purposes, and comparing it a second time would mean two copies of "how a candida
 dictionary" agreeing by coincidence rather than by construction.
 
 Reading the baseline is not this module's to reinvent either: :func:`ddd.deliveries.read_baseline`
-is Task 1's shared policy - a bag of its own, the project's relaxations reaching it and no
-promotion of any ``-W``, only its errors carried over - and using anything else here would drift
-from ``ddd compare`` the first time either side changed.
+is the policy ``ddd compare`` reads one by - a bag of its own, the project's relaxations reaching
+it and no promotion of any ``-W``, only its errors carried over - and using anything else here
+would drift from ``ddd compare`` the first time either side changed.
 
 **A comparison is :func:`ddd.deliveries.compare_deliveries`**, the one function ``ddd compare`` and
 ``ddd check --baseline`` call as well: :func:`ddd.compare.compare`, then
@@ -148,11 +148,11 @@ read of it holding the entry.
 
 **What is cached is the whole delivery, not the file that names it.** Keyed on the named file
 and a fingerprint of it, an edit to a file that file *includes* left the key untouched and a
-stale verdict was served; and comparing a project against itself - "the very first thing anyone
-compares against" (spec §3) - answered *cannot replace* or *can*, depending on nothing but
-whether the entry happened to be warm. A cache "in the strict sense: discarding it changes speed
-and nothing else" (spec §4) may not decide an answer, so an entry is used only while every file
-it was read out of still carries the stamp it was read at.
+stale verdict was served; and comparing a project against itself - the very first thing anyone
+compares against - answered *cannot replace* or *can*, depending on nothing but whether the
+entry happened to be warm. A cache in the strict sense, whose discarding changes speed and
+nothing else, may not decide an answer, so an entry is used only while every file it was read
+out of still carries the stamp it was read at.
 
 Nothing is kept for a baseline that did not resolve: a refusal is not a delivery, and one held
 here would go stale the moment the reader fixed the file it is about.
@@ -202,7 +202,7 @@ class Compared:
 
     statements: tuple[int, int, int]
     """How many errors, warnings and informational findings :attr:`findings` and
-    :attr:`baseline_findings` make: each once, as ``ddd compare`` counts them (decision 14.3),
+    :attr:`baseline_findings` make: each once, as ``ddd compare`` counts them,
     however many files it is filed on - a disagreement the baseline forwards, on each of the
     files it concerns (the module's docstring)."""
 
@@ -448,10 +448,10 @@ def _resolved_baseline(
         # already, named for the reader). None is one of the three below, and unanswered here
         # each left a traceback in the terminal and a 500 telling the reader to go and read it.
         # Named as typed, because there is no resolved spelling of a path that would not resolve,
-        # and no more said of it than that, as `_read` says no more (16:M3).
+        # and no more said of it than that, as `_read` says no more.
         raise BaselineRefusedError(f"the baseline '{path.as_posix()}' is unreadable") from error
     if not resolved.is_relative_to(root):
-        # In the words the tab says its reach in, naming that directory (16:M3).
+        # In the words the tab says its reach in, naming that directory.
         raise BaselineRefusedError(
             f"the baseline '{resolved.as_posix()}' is outside the directory ddd gui was started "
             f"in, '{root.as_posix()}'"
@@ -490,7 +490,7 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
     The open is a probe and reads nothing: it answers *unreadable* - a file that is not there,
     a directory, one whose permissions refuse, a path no file can bear - before
     ``read_baseline`` is asked for a reading that would report it as something else entirely.
-    It says *unreadable* and no more (16:M3): what the system answers the open is its own, an
+    It says *unreadable* and no more: what the system answers the open is its own, an
     error's number and the path again as python quotes a string, every backslash of a Windows path
     doubled, and differs between systems for one and the same file.
     ``open`` raises ``ValueError`` rather than ``OSError`` for a path holding a NUL, which
@@ -518,8 +518,7 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
         # validates each `extensions` block against its plugin's model, and `analyze` runs the
         # check hooks - and a defect in one raises instead of reporting. Only a description can
         # reach this: a dump runs no hook of anybody's. Refused as the description it is, with
-        # what the plugin did as the detail, where spec §6 promises a reason and a traceback in
-        # the terminal was what a reader got.
+        # what the plugin did as the detail, so that the reader is told why.
         raise BaselineRefusedError(_refused(path, Refusal.DESCRIPTION, str(error))) from error
     forwarded = tuple(own.sorted)
     if found is None:

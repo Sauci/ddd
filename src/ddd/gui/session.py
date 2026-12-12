@@ -257,7 +257,7 @@ class Revision:
     findings: tuple[Filed, ...]
     statements: tuple[int, int, int]
     """How many errors, warnings and informational findings the analysis made, as ``ddd check``
-    counts them (decision 14.3): once however many files :attr:`findings` files one on - a
+    counts them: once however many files :attr:`findings` files one on - a
     disagreement on each of the files it concerns - and as often as the run filing it most often
     does, however many runs made it (:func:`_statements`)."""
 
@@ -788,7 +788,7 @@ class Session:
         whose document names plugins, or bring in or drop a description naming plugins through a
         change of ``includes`` is refused before a file is touched, so the reader makes such a
         change in a text editor, never through the page. ``ddd gui`` runs what a project names,
-        as ``make`` runs what a Makefile names (decision M7), and a description that does not
+        as ``make`` runs what a Makefile names, and a description that does not
         load runs none of the plugins it names, whichever way an edit leaves it. Each change is
         judged whole before the next, read once as it would leave its file: a file it creates for
         what it is, then for the plugins it names.
@@ -1525,7 +1525,7 @@ def _refuse_generated(revision: Revision, changes: Sequence[FileChange]) -> None
 
 def refuse_plugins(revision: Revision, changes: Sequence[FileChange]) -> None:
     """Refuse an edit after which the open project would name plugins other than it names now,
-    before any file is touched (decision M7): a change of a description's ``plugins`` list, the
+    before any file is touched: a change of a description's ``plugins`` list, the
     project's or a sub-project's; a created file whose document names plugins; or a change of
     ``includes`` that brings in or drops a description naming plugins. So the token names no code
     the descriptions do not name already - ``ddd gui`` runs what a project names, as ``make`` runs
@@ -2199,9 +2199,9 @@ def stamped(paths: Iterable[Path]) -> dict[Path, tuple[int, int] | None]:
     How this session decides a file has changed, without a file watcher the standard library
     does not have: taken again and compared with what was taken before. Shared with
     :mod:`ddd.gui.compare`, which asks the same question of a baseline's own files, rather than
-    read a second way there - a baseline may perfectly well *be* the open project's description
-    (spec 2026-09-26-gui-compare-design.md §3), and two readings of "has this file changed"
-    disagreeing about one file is exactly the answer nobody could explain.
+    read a second way there - a baseline may perfectly well *be* the open project's description,
+    and two readings of "has this file changed" disagreeing about one file is exactly the
+    answer nobody could explain.
     """
     signature: dict[Path, tuple[int, int] | None] = {}
     for path in paths:

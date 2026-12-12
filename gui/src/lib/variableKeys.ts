@@ -330,7 +330,30 @@ export function offerOf(variable: VariableReply, key: string): VariableKeyOffer 
  * producer's where a declaration produces the variable and the first in the project's own
  * order where none does. */
 export function startingRaw(variable: VariableReply, key: string): string | null {
-  return offerOf(variable, key)?.values[0]?.raw ?? null;
+  return startOf(variable.keys, key);
+}
+
+/** `startingRaw` read off the keys an answer offers: a type's answer offers its keys as a
+ * variable's does, and its chooser starts by the same rule. */
+function startOf(keys: readonly VariableKeyOffer[], key: string): string | null {
+  return keys.find((offer) => offer.key === key)?.values[0]?.raw ?? null;
+}
+
+/** The key a variable's panel shows, `undefined` for none: the reader's own pick, while the table
+ * lists it to settle; none once they let a row go (`picked` is then `null`); and until they pick,
+ * the first row that disagrees - the first the table lists, and what a red arrow on the canvas
+ * opens the panel for, so that a reader settles it from there in one press. A pick the table does
+ * not list to settle - `kind`, which no chooser settles, or a key held over from another
+ * variable - shows none. */
+export function shownKey(
+  variable: VariableReply | undefined,
+  picked: string | null | undefined,
+): string | undefined {
+  if (variable === undefined || picked === null) return undefined;
+  const rows = keyRows(variable, null).filter((row) => row.settleable);
+  return picked === undefined
+    ? rows.find((row) => row.disagrees)?.key
+    : rows.find((row) => row.key === picked)?.key;
 }
 
 /** The json text a key's chooser has settled on: the reader's pick once they have made one, and
@@ -655,6 +678,54 @@ export function settleNote(
   if (key === "limits") return limitsNote(range.min, range.max, datatype);
   if (key === "unit") return unitRefusal(textOf(raw ?? undefined));
   return null;
+}
+
+/** What a key's chooser comes to (`keySettling`). */
+export interface KeySettling {
+  /** The two fields of a range: as the reader left them, else the range the key starts on, and
+   * two empty fields while no key is shown. */
+  range: { min: string; max: string };
+  /** The json text the chooser has settled on (`settledRaw`), `null` while no key is shown. */
+  chosen: string | null;
+  /** What is wrong with it (`settleNote`), said under the field in place of a plan. */
+  broken: string | null;
+  /** What Apply would write: the range the two fields make for `limits`, and what the chooser
+   * settled on for any other key. `null` while no key is shown or `broken` stands - and for
+   * "state nothing" too, a value in its own right, so whether anything is asked is read off the
+   * key and `broken`, never off this. */
+  target: string | null;
+}
+
+/**
+ * What a key's chooser comes to, by one rule for a variable's panel and a type's, from the keys
+ * the answer offers, the key shown, the value the reader picked (a tri-state, as `settledRaw`
+ * reads it) and what they put in the two fields of a range (`edited`), and the datatype a range
+ * is read by.
+ *
+ * A range is written from its two fields, so what Apply writes is read back out of them, never
+ * kept beside them, and the two cannot drift apart. Until the reader touches them they hold the
+ * range the key starts on (`startingRaw`), however the row was opened: two empty fields are a
+ * removal, which a reader asks for, never what a row opens on.
+ */
+export function keySettling(
+  keys: readonly VariableKeyOffer[],
+  selected: string | undefined,
+  chosen: string | null | undefined,
+  edited: { min: string; max: string } | undefined,
+  datatype: string,
+): KeySettling {
+  const starting = selected === undefined ? null : startOf(keys, selected);
+  const range = edited ?? limitsOf(starting);
+  if (selected === undefined) return { range, chosen: null, broken: null, target: null };
+  const settled = settledRaw(chosen, starting);
+  const broken = settleNote(selected, range, datatype, settled);
+  const target =
+    broken !== null
+      ? null
+      : selected === "limits"
+        ? limitsRaw(range.min, range.max, datatype)
+        : settled;
+  return { range, chosen: settled, broken, target };
 }
 
 /** The json text a range typed into the two fields travels as; `null` while it is not one.

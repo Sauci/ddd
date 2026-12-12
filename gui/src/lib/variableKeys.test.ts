@@ -10,6 +10,7 @@ import {
   holdOn,
   keyColumns,
   keyRows,
+  keySettling,
   labelOfRaw,
   limitsNote,
   limitsOf,
@@ -21,6 +22,7 @@ import {
   settledRaw,
   settleNote,
   shortValue,
+  shownKey,
   staleHold,
   startingRaw,
   typeDatatype,
@@ -1064,5 +1066,138 @@ describe("settleNote", () => {
   test("nothing for any other key, nor for none", () => {
     expect(settleNote("datatype", EMPTY, "", '" uint8"')).toBeNull();
     expect(settleNote(undefined, EMPTY, "", null)).toBeNull();
+  });
+});
+
+describe("the key a variable's panel shows", () => {
+  // Its two declarations are of two kinds, so the `kind` row disagrees too: the first row of all.
+  const UNSETTLED = variable(
+    [
+      offer("datatype", { values: [value('"uint8"', ["SensorHub", "Controller"], true)] }),
+      offer("unit", { disagrees: true, values: [value('"%"', ["SensorHub"], true)] }),
+      offer("limits", { disagrees: true }),
+    ],
+    [{ datatype: '"uint8"' }, { datatype: '"uint8"', kind: '"parameter"' }],
+  );
+
+  test("until the reader picks, the first row that disagrees that a chooser settles", () => {
+    expect(keyRows(UNSETTLED, null)[0]).toMatchObject({ key: "kind", disagrees: true });
+    expect(shownKey(UNSETTLED, undefined)).toBe("unit");
+  });
+
+  test("the reader's pick, while the table lists it to settle", () => {
+    expect(shownKey(UNSETTLED, "datatype")).toBe("datatype");
+    expect(shownKey(UNSETTLED, "limits")).toBe("limits");
+  });
+
+  test("none for a pick the table does not list to settle", () => {
+    expect(shownKey(UNSETTLED, "kind")).toBeUndefined();
+    expect(shownKey(UNSETTLED, "x_axis")).toBeUndefined();
+  });
+
+  test("none once the reader lets a row go, whatever disagrees", () => {
+    expect(shownKey(UNSETTLED, null)).toBeUndefined();
+  });
+
+  test("none where nothing disagrees and nothing was picked", () => {
+    const agreeing = variable(
+      [offer("datatype", { values: [value('"uint8"', ["SensorHub", "Controller"], true)] })],
+      [{ datatype: '"uint8"' }, { datatype: '"uint8"' }],
+    );
+    expect(shownKey(agreeing, undefined)).toBeUndefined();
+  });
+
+  test("none before the variable's answer has come", () => {
+    expect(shownKey(undefined, undefined)).toBeUndefined();
+    expect(shownKey(undefined, "unit")).toBeUndefined();
+  });
+});
+
+describe("what a key's chooser comes to", () => {
+  const STATED = '{ "min": 0, "max": 100 }';
+  const KEYS = [
+    offer("unit", {
+      values: [value('"%"', ["SensorHub"], true), value('"V"', ["Controller"], false)],
+    }),
+    offer("limits", { values: [value(STATED, ["SensorHub", "Controller"], true)] }),
+  ];
+
+  test("nothing while no key is shown", () => {
+    expect(keySettling(KEYS, undefined, undefined, undefined, "uint8")).toEqual({
+      range: { min: "", max: "" },
+      chosen: null,
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("the key's first value, until the reader picks another", () => {
+    expect(keySettling(KEYS, "unit", undefined, undefined, "")).toMatchObject({
+      chosen: '"%"',
+      broken: null,
+      target: '"%"',
+    });
+    expect(keySettling(KEYS, "unit", '"V"', undefined, "")).toMatchObject({
+      chosen: '"V"',
+      broken: null,
+      target: '"V"',
+    });
+  });
+
+  test("a pick of nothing is nothing to write, and nothing wrong", () => {
+    expect(keySettling(KEYS, "unit", null, undefined, "")).toMatchObject({
+      chosen: null,
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("a unit with spaces around it is said under the field, and nothing is written", () => {
+    expect(keySettling(KEYS, "unit", '"V "', undefined, "")).toMatchObject({
+      chosen: '"V "',
+      broken: "'V ' has spaces around it",
+      target: null,
+    });
+  });
+
+  test("a range's two fields start on the range the key states", () => {
+    expect(keySettling(KEYS, "limits", undefined, undefined, "uint8")).toEqual({
+      range: { min: "0", max: "100" },
+      chosen: STATED,
+      broken: null,
+      target: STATED,
+    });
+  });
+
+  test("a range is written as the two fields read, once the reader has touched them", () => {
+    const edited = { min: "5", max: "50" };
+    const settling = keySettling(KEYS, "limits", undefined, edited, "uint8");
+    expect(settling.range).toBe(edited);
+    expect(settling.target).toBe('{ "min": 5, "max": 50 }');
+    const floats = keySettling(KEYS, "limits", undefined, { min: "0", max: "1" }, "float32");
+    expect(floats.target).toBe('{ "min": 0.0, "max": 1.0 }');
+  });
+
+  test("fields that make no range say why, and nothing is written", () => {
+    expect(keySettling(KEYS, "limits", undefined, { min: "0", max: "" }, "uint8")).toMatchObject({
+      broken: "Max is empty",
+      target: null,
+    });
+  });
+
+  test("two empty fields take the key away: nothing to write, and nothing wrong", () => {
+    expect(keySettling(KEYS, "limits", undefined, { min: "", max: "" }, "uint8")).toMatchObject({
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("a key the answer states no value of starts on nothing", () => {
+    expect(keySettling([offer("limits")], "limits", undefined, undefined, "")).toEqual({
+      range: { min: "", max: "" },
+      chosen: null,
+      broken: null,
+      target: null,
+    });
   });
 });

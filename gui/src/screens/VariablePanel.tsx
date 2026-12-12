@@ -40,15 +40,12 @@ import {
   type Held,
   heldFor,
   holdOn,
-  keyRows,
+  keySettling,
   labelOfRaw,
   limitsOf,
-  limitsRaw,
   settledLabel,
-  settledRaw,
-  settleNote,
+  shownKey,
   staleHold,
-  startingRaw,
   variableDatatype,
 } from "../lib/variableKeys";
 import { Banner } from "../ui/Banner";
@@ -214,52 +211,30 @@ export function VariablePanel({
     queryFn: describeAsked === null ? skipToken : () => getDescriptionPlan(describeAsked),
   });
   const shownDescription = planShown(describeAsked, describeRequested, describing);
-  // What the table actually offers to settle (`kind` aside): what a key remembered from a
-  // previous variable, or forced by `focusPicker`, has to be checked against before it is shown.
-  const rows = reply === undefined ? [] : keyRows(reply, null).filter((row) => row.settleable);
-  // The key actually shown: the reader's own choice, once made and still one the table lists;
-  // else the first row that disagrees - spec 5.1's own order, and what a red arrow on the canvas
-  // is about, since it opens this panel because something disagrees and a reader could settle it
-  // from there in one press; else none.
-  const selected =
-    picked === null
-      ? undefined
-      : picked !== undefined
-        ? rows.find((row) => row.key === picked)?.key
-        : rows.find((row) => row.disagrees)?.key;
-  // `limits` is the one key with fields of its own, and they are what the panel would write:
-  // the target is read back from them rather than kept beside them, so that what the two
-  // fields say and what Apply writes cannot drift apart. Two empty fields are "state nothing",
-  // which the list offers too; anything else that is not a range is not a value at all, and
-  // the chooser says so instead of previewing something the reader did not ask for.
+  // The key actually shown (`shownKey`): the reader's own choice, once made and still one the
+  // table lists to settle - what a key held over from a previous variable, or forced by
+  // `focusPicker`, is checked against - else the first row that disagrees, else none.
+  const selected = shownKey(reply, picked);
+  // `limits` is the one key with fields of its own, and they are what the panel would write
+  // (`keySettling`). Two empty fields are "state nothing", which the list offers too; anything
+  // else that is not a range is not a value at all, and the chooser says so instead of
+  // previewing something the reader did not ask for.
   if (staleHold(held, selected)) setHeld(undefined);
   const { chosen, typed, range: edited, changesShown } = heldFor(held, selected);
   const hold = (patch: Partial<Choice>) => setHeld((before) => holdOn(before, selected, patch));
   const typedLimits = edited?.typed ?? false;
-  const range =
-    edited ??
-    (selected === undefined || reply === undefined
-      ? { min: "", max: "" }
-      : limitsOf(startingRaw(reply, selected)));
   // The range is read by the datatype its declarations state (`variableDatatype`): a float's bound
   // as the double it is, any other's refused where the page would send another number.
   const datatype = reply === undefined ? "" : variableDatatype(reply);
-  // What the chooser would settle on, read before anything is asked for it (`settleNote`): a
-  // range the two fields do not make, or a unit with spaces around it (15:M10).
-  const chosenRaw =
-    selected === undefined || reply === undefined
-      ? null
-      : settledRaw(chosen, startingRaw(reply, selected));
-  const broken =
-    selected === undefined || reply === undefined
-      ? null
-      : settleNote(selected, range, datatype, chosenRaw);
-  const target =
-    selected === undefined || reply === undefined || broken !== null
-      ? null
-      : selected === "limits"
-        ? limitsRaw(range.min, range.max, datatype)
-        : chosenRaw;
+  // What the two fields hold, what the chooser would settle on, what is wrong with that - read
+  // before anything is asked for it: a range the two fields do not make, or a unit with spaces
+  // around it - and what Apply would write.
+  const {
+    range,
+    chosen: chosenRaw,
+    broken,
+    target,
+  } = keySettling(reply?.keys ?? [], selected, chosen, edited, datatype);
   // `target` is typed into directly while `selected` is `limits` (the two range fields commit on
   // every keystroke, like every other plain field on this screen) and otherwise set discretely by
   // a chooser's pick or Enter. `typedLimits` says which this one is (fix round 2: `selected` and

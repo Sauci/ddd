@@ -15,6 +15,9 @@ from conftest import (
     declare,
     first_revision,
     project,
+    scalar_type,
+    struct_type,
+    types,
     write_tree,
 )
 from ddd.component_table import ComponentTable, DeclarationRow, component_table
@@ -163,6 +166,24 @@ class TestAProjectThatDidNotResolve:
         assert [row.grid for row in table.rows] == [False] * 9
         assert _rows(table)["Meas"].unit == "rpm"
 
+    def test_a_datatype_the_schema_refuses_leaves_the_project_unresolved_too(
+        self, tmp_path: Path
+    ) -> None:
+        """Not only a file that does not parse: any file keeping the project from resolving,
+        here a declaration of a datatype the schema has none of, leaves no row a grid."""
+        revision = _revision(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("output", "X", "uint7"), declare("output", "Y")
+                ),
+            },
+        )
+        assert revision.dictionary is None
+        rows = _table(revision, tmp_path, "a.ddd.json").rows
+        assert [(row.name, row.grid) for row in rows] == [("X", False), ("Y", False)]
+
 
 class TestAFileThatDoesNotLoad:
     """A component whose file parses and does not load is still read row by row, as its text
@@ -297,13 +318,14 @@ TEXT_AND_LISTS: Final = {
         "B",
         declare("input", "Word", dimensions=[16]),
         declare("input", "Tag"),
+        declare("input", "Listed"),
         declare("input", "Number"),
     ),
 }
 """Declarations whose values the page cannot draw as cells: a text init, of a block or of a number
 of no dimensions, and a list written for a declaration of no shape, which has no cell for it;
-beside them a number and a declaration stating none. ``B`` reads the first two, stating no init of
-its own, and a number."""
+beside them a number and a declaration stating none. ``B`` reads the first three, stating no init
+of its own, and a number."""
 
 
 class TestAGridNeedsACellToDraw:
@@ -325,13 +347,12 @@ class TestAGridNeedsACellToDraw:
         assert {name: row.grid for name, row in reads.items()} == {
             "Word": False,
             "Tag": False,
+            "Listed": False,
             "Number": True,
         }
-        for name in ("Word", "Tag", "Listed", "Number", "Plain"):
-            assert (own[name].grid, reads.get(name, own[name]).grid) == (
-                _draws(revision, name),
-                _draws(revision, name),
-            ), name
+        for rows in (own, reads):
+            for name, row in rows.items():
+                assert _draws(revision, name) is row.grid, (name, row.scope)
 
     def test_a_row_with_no_shape_text_opens_no_grid_though_its_name_still_would(
         self, tmp_path: Path
@@ -349,3 +370,106 @@ class TestAGridNeedsACellToDraw:
         assert "Meas" in grids_opening(revision.dictionary, ["Meas"])
         meas = _rows(_table(revision, tmp_path, "a.ddd.json"))["Meas"]
         assert (meas.shape, meas.grid) == (None, False)
+
+
+MISFIT_DROPPED_AND_BIG: Final = {
+    "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+    "a.ddd.json": component(
+        "A",
+        declare("output", "Misfit", dimensions=[2], init=[[1], [2]]),
+        declare("output", "Gone", kind="value_block", dimensions=["NOPE"]),
+        declare("output", "Big", "uint64", init=2**60 + 1),
+    ),
+    "b.ddd.json": component(
+        "B",
+        declare("input", "Misfit", dimensions=[2]),
+        declare("input", "Gone", kind="value_block", dimensions=["NOPE"]),
+        declare("input", "Big", "uint64"),
+    ),
+}
+"""A block whose init does not fit its shape, a block whose dimension names a constant nothing
+declares (so the analysis dropped it), and a whole number the page cannot show exactly, each
+beside a reader of it."""
+
+
+class TestWhereTheValuesPageRefusesOrDrawsNothing:
+    @pytest.mark.parametrize("name", ["Misfit", "Gone"])
+    def test_a_declaration_the_values_route_refuses_has_no_button_for_it_or_a_reader(
+        self, tmp_path: Path, name: str
+    ) -> None:
+        """An init that does not fit its shape and a declaration the analysis dropped are
+        refused by ``GET /api/values``, so neither the producer's row nor a reader's opens a
+        grid, though each states a shape."""
+        revision = _revision(tmp_path, MISFIT_DROPPED_AND_BIG)
+        for file in ("a.ddd.json", "b.ddd.json"):
+            row = _rows(_table(revision, tmp_path, file))[name]
+            assert row.shape is not None, (file, name)
+            assert row.grid is False, (file, name)
+            assert _draws(revision, name) is False, (file, name)
+
+    def test_a_whole_number_the_page_cannot_show_exactly_still_opens_its_page(
+        self, tmp_path: Path
+    ) -> None:
+        """Past 2^53 the grid says why it draws none: the values page is still asked, so the
+        row still offers it, for the producer and for a reader."""
+        revision = _revision(tmp_path, MISFIT_DROPPED_AND_BIG)
+        assert revision.index is not None and revision.dictionary is not None
+        for file in ("a.ddd.json", "b.ddd.json"):
+            assert _rows(_table(revision, tmp_path, file))["Big"].grid is True
+        assert _draws(revision, "Big") is True
+        assert grid_of(revision.dictionary, revision.index, "Big").unshown == "Big"
+
+
+MULTIPLY_PRODUCED: Final = {
+    "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json", "c.ddd.json"),
+    "a.ddd.json": component("A", declare("output", "Twin")),
+    "b.ddd.json": component("B", declare("output", "Twin")),
+    "c.ddd.json": component("C", declare("input", "Twin")),
+}
+
+
+class TestAVariableProducedInMoreThanOnePlace:
+    def test_each_producer_and_a_reader_keeps_its_button(self, tmp_path: Path) -> None:
+        """Only an edit of it is refused (``test_gui_api`` pins the refusal): the values page
+        still draws its grid, so both producers and the reader offer it."""
+        revision = _revision(tmp_path, MULTIPLY_PRODUCED)
+        for file in ("a.ddd.json", "b.ddd.json", "c.ddd.json"):
+            row = _rows(_table(revision, tmp_path, file))["Twin"]
+            assert (row.shape, row.grid) == ("scalar", True), file
+        assert _draws(revision, "Twin") is True
+
+
+TYPED_DIMENSIONS: Final = {
+    "p.ddd.json": project("P", "t.ddd.json", "a.ddd.json"),
+    "t.ddd.json": types(
+        scalar_type("Speed_t", unit="rpm"),
+        struct_type("Sample_t"),
+        {"type": "external", "name": "Driver_t", "header": "driver.h"},
+    ),
+    "a.ddd.json": component(
+        "A",
+        declare("output", "Ax", kind="axis", size=3, init=[1, 2, 3]),
+        declare("output", "OfStruct", kind="value_block", typename="Sample_t", dimensions=[4]),
+        declare("output", "OfExternal", kind="value_block", typename="Driver_t", dimensions=[4]),
+        declare("output", "Cv", kind="curve", typename="Speed_t", axis="Ax"),
+    ),
+}
+
+
+class TestDimensionsBesideAStorageThatIsNoNumber:
+    def test_a_block_of_a_structure_or_an_external_type_states_its_dimension_with_no_grid(
+        self, tmp_path: Path
+    ) -> None:
+        revision = _revision(tmp_path, TYPED_DIMENSIONS)
+        rows = _rows(_table(revision, tmp_path, "a.ddd.json"))
+        for name in ("OfStruct", "OfExternal"):
+            assert (rows[name].shape, rows[name].grid) == ("4", False), name
+            assert _draws(revision, name) is False, name
+
+    def test_a_curve_naming_a_scalar_type_states_curve_and_opens_its_grid(
+        self, tmp_path: Path
+    ) -> None:
+        revision = _revision(tmp_path, TYPED_DIMENSIONS)
+        cv = _rows(_table(revision, tmp_path, "a.ddd.json"))["Cv"]
+        assert (cv.shape, cv.grid) == ("curve", True)
+        assert _draws(revision, "Cv") is True

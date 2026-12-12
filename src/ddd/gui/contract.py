@@ -550,9 +550,10 @@ class ComponentRow(_Frozen):
     external type, or no storage at all."""
 
     grid: bool
-    """Whether ``GET /api/values`` answers a grid the page draws of this declaration: not a
-    refusal, not text, and with a shape or a row to lay cells in. ``False`` too where ``shape`` is
-    ``None``."""
+    """Whether ``GET /api/values`` answers with a grid that has a cell to draw of this
+    declaration: not a refusal, not text, and with a shape or a row to lay cells in. ``False`` too
+    where ``shape`` is ``None``. A grid holding a whole number the page cannot show exactly (at or
+    past 2^53) is still one: it opens, and says why it draws none."""
 
     description: str
     """What the declaration says it is; ``""`` where it says nothing."""
@@ -2068,7 +2069,9 @@ union too.
 
 Nothing else needs listing: every other model above is reachable from one of these and is
 published under ``$defs`` regardless, :class:`Operation` and :class:`Severity` included, and
-each action's model under its plan route's union.
+each action's model under its plan route's union. :class:`SectionAccesses` is the exception: a
+model that exists to give the schema its enum's name (3:I4), reachable from no route, so it is
+listed here.
 """
 
 

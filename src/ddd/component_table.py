@@ -12,10 +12,15 @@ code that already answers it: the unit a declaration means, of that same reading
 names is a scalar one, of the Types tab's (:func:`ddd.project_types.dimension_texts`,
 :func:`ddd.project_types.listed_kind`); and whether its values page draws a grid, of what the code
 drawing one makes of it (:func:`ddd.object_values.grids_opening`, as
-:func:`~ddd.object_values.grid_of` answers ``GET /api/values``): a grid it refuses is none, and
-so is values with no cell to draw, a text init's or a list for a declaration of no shape. No row
-offers a grid that is then refused or empty, a curve over a structure among them, and none offers
-one without the shape text that is the button's label.
+:func:`~ddd.object_values.grid_of` answers ``GET /api/values``).
+
+That flag says ``GET /api/values`` answers with a grid that has a cell to draw: not a refusal,
+not text, and with a shape or a row to lay cells in. So a row has none while the project has no
+dictionary, where an init does not fit its shape or the analysis dropped the declaration, for a
+text init or a list for a declaration of no shape, and for a curve over a structure; and it has
+none without the shape text that is the button's label. A grid holding a whole number the page
+cannot show exactly (at or past 2^53) is still a grid with cells, so it opens and says why it
+draws none (``Grid.unshown``).
 """
 
 from __future__ import annotations
@@ -78,9 +83,11 @@ class DeclarationRow:
     all."""
 
     grid: bool
-    """Whether its values page draws a grid of it, rather than refusing one or answering values
-    with no cell to draw (:func:`~ddd.object_values.grids_opening`); never where the project did
-    not resolve, nor where :attr:`shape` is ``None``, a button having no label then."""
+    """Whether ``GET /api/values`` answers with a grid that has a cell to draw of it (not a
+    refusal, not text, with a shape or a row: :func:`~ddd.object_values.grids_opening`); never
+    where the project did not resolve, nor where :attr:`shape` is ``None``, a button having no
+    label then. A whole number the page cannot show exactly does not take it away: the grid
+    still opens and says why it draws none."""
 
     description: str
     """What the declaration says it is; ``""`` where it says nothing."""

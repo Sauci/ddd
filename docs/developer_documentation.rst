@@ -1527,11 +1527,15 @@ already answers it. Each declaration is read as a variable's panel reads one
 the one the type it names fixes. Its dimensions are spelled as the Types tab spells a member's
 (``ddd.project_types.dimension_texts``). Whether the type it names holds a number is read from
 the kind the Types tab gives that type (``ddd.project_types.listed_kind``). Whether its grid
-opens is asked of ``ddd.object_values.grids_opening``, which says no where ``grid_of`` refuses
-a name and where what it would answer has no cell to draw - a text init, or a list for a
-declaration of no shape, which ``grid_of`` lays out by the same rule (``_states``) - and a row
-with no shape text opens none, a button needing its label. So no row offers a grid
-``GET /api/values`` then refuses or the values page cannot draw. The route
+opens is asked of ``ddd.object_values.grids_opening``. The flag says that ``GET /api/values``
+answers with a grid that has a cell to draw: not a refusal, not text, and with a shape or a row. So it
+says no while the project has no dictionary, where ``grid_of`` refuses a name (an init that
+does not fit its shape, a declaration the analysis dropped) and where what it would answer has
+no cell to draw - a text init, or a list for a declaration of no shape, which ``grid_of`` lays
+out by the same rule (``_states``) - and a row with no shape text opens none, a button
+needing its label. A grid holding a whole number at or past 2^53, which the page cannot show
+exactly, still opens, and says why it draws none. A variable produced in more than one place
+keeps its button; only an edit of it is refused. The route
 reads the file once, as ``GET /api/file`` reads it, and draws the rows from the text that read
 judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not read, in that
 route's words.

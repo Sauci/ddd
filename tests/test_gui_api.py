@@ -2827,6 +2827,25 @@ class TestAComponentsTable:
             ("b.ddd.json", "Block"): True,
         }
 
+    def test_a_whole_number_past_2_53_opens_its_page_which_says_why_it_draws_no_grid(
+        self, tmp_path: Path
+    ) -> None:
+        """The flag is that the values route answers with a grid that has a cell to draw, not that
+        the page can show every number in it: ``Big`` holds 2^60 + 1, which a double does not, so
+        its page still opens, and the route answers it with the reason (``unshown``) the grid
+        gives."""
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "Big", "uint64", init=2**60 + 1)),
+            },
+        )
+        assert self.row(api, tmp_path, "a.ddd.json", "Big")["grid"] is True
+        values = get(api, "/api/values", name="Big")
+        assert values.status == 200
+        assert values.body["unshown"] == "Big"
+
     def test_a_value_block_naming_a_scalar_type_with_dimensions_opens_its_grid(
         self, tmp_path: Path
     ) -> None:

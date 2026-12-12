@@ -1068,7 +1068,9 @@ class FixReply(_Frozen):
 class PlanReply(_Frozen):
     """What each plan route answers - ``GET /api/unit-plan``, ``type-plan``, ``constant-plan``,
     ``section-plan``, ``raster-plan``, ``declaration-plan``, ``description-plan``, ``value-plan``,
-    ``cells-plan`` and ``values-plan`` - the preview of one change of what the route plans."""
+    ``cells-plan`` and ``values-plan`` - the preview of one change of what the route plans. The
+    Files tab's ``files-plan`` answers one too, as :class:`FilesPlanReply`, with what its change
+    would bring."""
 
     revision: int
     """The revision this preview was computed from."""
@@ -1179,6 +1181,9 @@ class TypeReply(_Frozen):
     """A structure's members in the file's order; empty for the other two kinds."""
 
     findings: tuple[Finding, ...]
+    """Every finding that is the type's own (:func:`ddd.project_types.located_in_type`): filed
+    inside its entry, and the loader's refusal of a later entry in another file repeating its
+    name, filed at that entry with a note naming this one."""
 
 
 # --- GET /api/shared, GET /api/constant, GET /api/section, GET /api/raster -------------------

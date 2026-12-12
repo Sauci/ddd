@@ -179,7 +179,8 @@ class Route:
     would be added."""
 
     name: str | None
-    """The variable's name, the unit's spelling or the type's name; for a file, the absolute,
+    """What the kind opens, by name: the variable, the unit's spelling, the type, the object of a
+    values grid, the constant, the section or the raster; for a file, the absolute,
     posix-separated path of the entry or the file the finding is about (:data:`FILE_CHECKS`);
     ``None`` for a component, which the finding's own file already names."""
 

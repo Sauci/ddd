@@ -2377,8 +2377,11 @@ def _refusal(revision: Revision, code: str, message: str, name: str | None) -> R
 
     A name only such a file declares is in no index, and a plan saying that no file declares it
     contradicts the panel the reader took the name from. Where every file loaded and none changed,
-    the plan's own sentence stands. ``name`` is ``None`` where the refusal is not about a name the
-    index lacks: a file that declares no interface, or no longer declares a name the index holds."""
+    the plan's own sentence stands. ``name`` is ``None`` where nothing is asked first, a
+    ``not-found`` answered in the plan's own words: a refusal about a file that declares no
+    interface, or no longer declares a name the index holds; a new declaration, a unit's add, an
+    adoption of units; the Files tab's plan; and the values grid (``GET /api/values``) and the
+    three plans that write it, ``value-plan``, ``cells-plan`` and ``values-plan``."""
     if code == "not-found":
         if name is not None:
             said = _undeclared(revision, name)

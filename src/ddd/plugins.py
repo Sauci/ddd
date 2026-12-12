@@ -405,7 +405,13 @@ itself, rather than waiting for an import that can only end once it has returned
 that, and one for every file rather than one each: two threads each running a body that loads
 the other's file would each hold one of two locks and wait for the other's for ever, where with
 one the second waits for the first to finish. A load is short and rare, and loads of two files
-wait on each other only while one of them runs a body."""
+wait on each other only while one of them runs a body.
+
+Python's own import holds a lock of each module while it imports it, and breaks a cycle among
+those locks; this one it does not see. So a body run under it that imports a module another
+thread is importing, the import of which loads a plugin file, leaves each thread waiting for
+ever for the lock the other holds. Only a module that loads a plugin file as it is imported can
+close such a cycle - a plugin named by its module whose body loads a plugin file, say."""
 
 
 def _load_from_path(spelling: str, base: Path) -> tuple[Any, str]:

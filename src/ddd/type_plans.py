@@ -21,7 +21,10 @@ What a key is set to is asked of the models as the entry would be left
 (:func:`ddd.models.type_problem`), the question a variable's settlement asks of a definition
 (:func:`ddd.lsp.edits.loading_problem`), and of the entry as it stands: a value bringing the entry
 a refusal it did not carry is refused before it is planned, in the models' words, rather than
-written into a types file that would then take every type it declares with it.
+written. Such a refusal is one of two, each a ``schema`` error no severity turns down: the
+models' own, which stops the types file loading and takes every type it declares with it, and
+the analysis's of a scalar type whose derived range runs past the largest float, which leaves
+the file loading.
 
 Each change answers a :class:`~ddd.plans.Plan`, one edit per file, sorted by path, or raises a
 :class:`~ddd.plans.PlanRefusalError`: ``invalid`` where the change cannot be made - a key this

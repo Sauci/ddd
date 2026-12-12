@@ -4561,6 +4561,9 @@ class _Analysis:
         Asked of a plain object alone, by :meth:`_build_variable`: of a structured object the a2l
         describes the members, and the presentation a declaration of the object states is used
         by none of them, the producer's included, so this reason would not be the reason.
+
+        Nothing is said of an object no component produces: :meth:`_select_producer` files
+        ``missing-producer`` at each of its readers instead.
         """
         if producer is None or ref.scope is not Scope.INPUT:
             return

@@ -1588,10 +1588,13 @@ def _listed(data: Any, key: str) -> tuple[str, ...]:
     lists none, or the document is no project: a list the loader refuses with a ``schema`` error,
     one that is no list, names nothing, and neither does an entry that is no string.
 
-    The one reading of those lists the session makes, so that its walks cannot come to two
-    answers about one description: the plugins guard (:func:`_refuse_plugin_change`,
-    :func:`_subtree_names_plugins`), what a revision watches (:func:`_watched`,
-    :func:`_expanded_by`), and the files a project's own includes name (:func:`named_by`).
+    The one reading of those lists the session makes of a parsed document, so that its walks
+    cannot come to two answers about one description: the plugins guard
+    (:func:`_refuse_plugin_change`, :func:`_subtree_names_plugins`), what a revision watches
+    (:func:`_watched`, :func:`_expanded_by`), and the files a project's own includes name
+    (:func:`named_by`). :func:`_included` reads the project description's ``includes`` apart,
+    off the text an edit would leave it holding, to tell whether a file the edit creates is
+    named there.
 
     Ordered, so that a reorder of ``plugins`` - which reorders the hooks that run - is a change.
     Order is held within one list alone: a reorder of ``includes`` is allowed, bringing in and

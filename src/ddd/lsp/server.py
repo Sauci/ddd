@@ -1800,7 +1800,8 @@ class Server:
         a file a fix writes there, until none is new (:func:`~ddd.lsp.edits.actions_across`):
         the closure a rename reaches by (:meth:`_holding`), and a unit's rename planned as Rename
         Symbol plans it (:meth:`_unit_rename`). Nothing is offered while a file of a project the
-        fixes reach did not load (:meth:`_withheld`).
+        fixes reach did not load, or loaded with an error that stops its project being analysed
+        (:meth:`_withheld`).
         """
         path = self._document(message)
         cache = self._cache(path)
@@ -1845,11 +1846,12 @@ class Server:
         only now included, each indexed once; or ``None`` where one reached now may not be
         edited, which withholds every fix.
 
-        A project reached now may not be edited where a file of it did not load, as a project
-        holding the document may not (:meth:`_withheld`), or where the closure met a description
-        it could not read, which may hold one of the files, as a rename is refused for it
-        (:meth:`_unread_refusal`) - one the search for the document's own projects met is the
-        search's, and stops none of its fixes, as ever.
+        A project reached now may not be edited where a file of it did not load, or loaded with an
+        error that stops the project being analysed, as a project holding the document may not
+        (:meth:`_withheld`); nor where the closure met a description it could not read, which may
+        hold one of the files, as a rename is refused for it (:meth:`_unread_refusal`) - one the
+        search for the document's own projects met is the search's, and stops none of its fixes,
+        as ever.
         """
         before = len(reach.projects)
         reach.touch(files)
@@ -1874,7 +1876,8 @@ class Server:
 
     def _withheld(self, projects: Sequence[Loaded]) -> bool:
         """Whether the quick fixes are withheld because a file of one of these projects did not
-        load, saying why in the log where that has not been said.
+        load, or loaded with an error that stops its project being analysed (:meth:`_unreadable`),
+        saying why in the log where that has not been said.
 
         Withheld rather than refused with an error: a client asks for them at every move of the
         caret, and shows an error answer as a failed request each time, naming no file, where the

@@ -45,12 +45,15 @@ export interface FilesRemoved extends Held {
  * row the plan appends (`FilesPlanReply.appended`), keyed as `GET /api/files` will key it - the
  * server makes it by the rule that lists the entries, so an entry through a link, or in other
  * capitals than its file's where the file system ignores them, is keyed as the list keys it, and
- * the row's join to `State.files` reads the file at once; for Remove, the key the plan takes
- * out (`FilesPlanReply.removed`). Both are taken as the plan sends them: nothing here reads the
- * operations, joins a path or folds a `..`. `null` where the plan names neither - a plan that
- * changes no description of the project's, or appends no entry to it.
+ * the row's join to `State.files` reads the file as soon as the revision that read it reaches the
+ * page; for Remove, the key the plan takes out (`FilesPlanReply.removed`). Both are taken as the
+ * plan sends them: nothing here reads the operations, joins a path or folds a `..`. `null` where
+ * no change of the plan is to `project`, the description the tab shows (`FilesReply.project`) -
+ * a plan made for another project holds nothing here - or where the plan appends no entry and
+ * takes out no key.
  */
-export function filesHoldOf(edit: number, plan: FilesPlanReply): FilesHold | null {
+export function filesHoldOf(edit: number, plan: FilesPlanReply, project: string): FilesHold | null {
+  if (!plan.changes.some((change) => change.file === project)) return null;
   if (plan.appended !== null) return { edit, entry: plan.appended, landed: null };
   if (plan.removed !== null) return { edit, removed: plan.removed, landed: null };
   return null;

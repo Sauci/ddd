@@ -16699,16 +16699,17 @@ class TestAFilesPlanCarriesWhatItChanges:
     @pytest.mark.parametrize(
         "spelled",
         [
-            pytest.param("sub/x1.ddd.json", id="as listed"),
-            pytest.param("sub/./x1.ddd.json", id="with a dot"),
-            pytest.param("link/x1.ddd.json", id="through a directory link"),
+            pytest.param("{root}/sub/x1.ddd.json", id="as listed"),
+            pytest.param("{root}/sub/../sub/x1.ddd.json", id="through a dot dot"),
+            pytest.param("{root}/link/x1.ddd.json", id="through a directory link"),
         ],
     )
     def test_a_remove_carries_the_key_the_list_gives_its_entries(
         self, tmp_path: Path, spelled: str
     ) -> None:
-        """Asked by any spelling of the key, the plan answers the key the list has for the
-        entries it takes out - and the list, once the edit is made, has none of it."""
+        """Asked by the listed key, by a path through ``..`` and by a path through a directory
+        link - none of them resolved before it is sent - the plan answers the key the list has
+        for the entries it takes out, and the list, once the edit is made, has none of it."""
         api = opened(
             tmp_path,
             {
@@ -16721,7 +16722,7 @@ class TestAFilesPlanCarriesWhatItChanges:
         listed = listed_entries(api)
         key = listed[1]["key"]
         assert listed[2]["key"] == key
-        reply = files_plan(api, "remove", path=posix(tmp_path, spelled))
+        reply = files_plan(api, "remove", path=spelled.format(root=tmp_path.as_posix()))
         assert reply.status == 200
         assert reply.body["appended"] is None
         assert reply.body["removed"] == key

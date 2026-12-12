@@ -2447,8 +2447,8 @@ class TestTheRowAPlanAppends:
         assert included_entries(root, {})[-1] == row
 
     def test_an_entry_through_a_link_is_keyed_where_the_link_leads(self, tmp_path: Path) -> None:
-        """The case the page's own join could not make: the key is the target's, which is not
-        the entry's words joined to the directory."""
+        """The key names the link's target; the entry's own words joined to the directory name the
+        link itself."""
         write_tree(
             tmp_path,
             {"p.ddd.json": project("P"), "real/x1.ddd.json": component("X1")},
@@ -2513,8 +2513,8 @@ class TestTheRowAPlanAppends:
     def test_the_key_a_removal_takes_out_is_the_one_the_list_keys_its_entries_by(
         self, tmp_path: Path
     ) -> None:
-        """Asked by any spelling of the key - the file's own capitals, a doubled separator, a
-        path through a link - the plan names the key every entry taken out has, the list's."""
+        """Asked by the listed key, by a path through ``..`` and by a path through a directory
+        link, the plan names the key every entry taken out has, the list's."""
         write_tree(
             tmp_path,
             {
@@ -2527,7 +2527,7 @@ class TestTheRowAPlanAppends:
         listed = included_entries(root, {})
         for asked in (
             tmp_path / "sub" / "x1.ddd.json",
-            tmp_path / "sub" / "." / "x1.ddd.json",
+            tmp_path / "sub" / ".." / "sub" / "x1.ddd.json",
             tmp_path / "link" / "x1.ddd.json",
         ):
             plan = remove_plan(root, asked, {})

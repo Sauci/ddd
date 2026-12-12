@@ -9,7 +9,7 @@ const PROJECT = "/work/p/project.ddd.json";
 function plan(appended: IncludedEntryReply | null, removed: string | null): FilesPlanReply {
   return {
     revision: 4,
-    changes: [],
+    changes: [{ file: PROJECT, fingerprint: "f1", operations: [], hunks: [] }],
     unjudged: null,
     brings: [],
     kept_by: null,
@@ -39,28 +39,36 @@ function served(revision: number, entries: IncludedEntryReply[]): FilesReply {
 describe("what the Files tab holds of its own Apply", () => {
   test("New file's or Add's: the row the plan appends, as the plan sends it", () => {
     const row = entry(2, "bench.ddd.json", "/real/p/bench.ddd.json");
-    expect(filesHoldOf(7, plan(row, null))).toEqual({ edit: 7, entry: row, landed: null });
+    expect(filesHoldOf(7, plan(row, null), PROJECT)).toEqual({ edit: 7, entry: row, landed: null });
   });
 
   test("the row's key is the plan's own, whatever the entry's words say", () => {
     // An entry through a link, or in other capitals than its file's: the server keys the row by
     // where it leads, and the hold takes that key and no other.
     const row = entry(2, "link/X1.DDD.JSON", "/real/p/x1.ddd.json");
-    expect(filesHoldOf(8, plan(row, null))).toMatchObject({
+    expect(filesHoldOf(8, plan(row, null), PROJECT)).toMatchObject({
       entry: { entry: "link/X1.DDD.JSON", key: "/real/p/x1.ddd.json" },
     });
   });
 
   test("Remove's: the key the plan takes out, as the plan sends it", () => {
-    expect(filesHoldOf(9, plan(null, "/work/p/units.ddd.json"))).toEqual({
+    expect(filesHoldOf(9, plan(null, "/work/p/units.ddd.json"), PROJECT)).toEqual({
       edit: 9,
       removed: "/work/p/units.ddd.json",
       landed: null,
     });
   });
 
+  test("a plan with no change to the description the tab shows holds nothing", () => {
+    const row = entry(2, "x.ddd.json", "/work/p/x.ddd.json");
+    expect(filesHoldOf(8, plan(row, null), "/other/project.ddd.json")).toBeNull();
+    expect(
+      filesHoldOf(9, plan(null, "/work/p/units.ddd.json"), "/other/project.ddd.json"),
+    ).toBeNull();
+  });
+
   test("a plan that appends no row and takes out no key holds nothing", () => {
-    expect(filesHoldOf(8, plan(null, null))).toBeNull();
+    expect(filesHoldOf(8, plan(null, null), PROJECT)).toBeNull();
   });
 });
 

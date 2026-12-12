@@ -1739,8 +1739,8 @@ class ValuesReply(_Frozen):
     why."""
 
     owner: str | None
-    """Component owning the object; ``None`` only when nothing produces it at all, which is
-    what tells that read-only grid from the one more than one producer leaves."""
+    """Component owning the object; ``None`` only when nothing produces it at all. Where more than
+    one producer leaves a grid read-only an owner is named; :attr:`read_only` says which it is."""
 
     file: str | None
     """Absolute, posix-separated path of the producing declaration; ``None`` where there is not

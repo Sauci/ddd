@@ -130,8 +130,8 @@ class Grid:
 
     owner: str | None
     """The component the analysis reads the values from, and ``None`` where nothing produces
-    this object at all - which is what tells a read-only grid nothing produces from one that
-    more than one declaration does, where an owner is named and :attr:`file` is still ``None``."""
+    this object at all: where more than one declaration does, an owner is named and :attr:`file`
+    is still ``None``. :attr:`read_only` says which of the two a read-only grid is."""
 
     file: str | None
     """The producing declaration's path, resolved and posix-separated; ``None`` where there is

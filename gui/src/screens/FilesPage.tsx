@@ -224,7 +224,7 @@ function useFilesApply(
     },
     onMutate: () => setRefused(null),
     onSuccess: ({ reply, applied }) => {
-      onHeld(filesHoldOf(reply.edit, applied));
+      onHeld(filesHoldOf(reply.edit, applied, project));
       onApplied();
     },
     onError: (error) => setRefused(refusalOf(error)),

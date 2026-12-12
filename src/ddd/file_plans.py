@@ -321,8 +321,7 @@ def included_entries(project: Path, cache: dict[Path, Document]) -> tuple[Includ
 
     An ``includes`` that is not a list has no entries here, and an entry that is not a string is
     no row, the loader refusing both with a ``schema`` error; the entries that are strings keep
-    the index they have in the list. The filter on ``files`` is a statement in a loop rather
-    than a comprehension's, which coverage.py counts no branch in.
+    the index they have in the list.
     """
     described = resolve_path(project)
     listed = read(described, cache).value_at("project.includes")

@@ -18,6 +18,7 @@ import {
   offerOf,
   rangeChars,
   rangeDatatype,
+  settleAsk,
   settledLabel,
   settledRaw,
   settleNote,
@@ -1199,5 +1200,40 @@ describe("what a key's chooser comes to", () => {
       broken: null,
       target: null,
     });
+  });
+
+  test("asks a plan of nothing while no key is shown", () => {
+    expect(settleAsk(undefined, keySettling(KEYS, undefined, undefined, undefined, ""))).toBeNull();
+  });
+
+  test("asks a plan of the key shown and what Apply would write to it", () => {
+    expect(settleAsk("unit", keySettling(KEYS, "unit", '"V"', undefined, ""))).toEqual({
+      selected: "unit",
+      target: '"V"',
+    });
+    const edited = { min: "5", max: "50" };
+    expect(settleAsk("limits", keySettling(KEYS, "limits", undefined, edited, "uint8"))).toEqual({
+      selected: "limits",
+      target: '{ "min": 5, "max": 50 }',
+    });
+  });
+
+  test("settled on nothing, with nothing wrong, asks all the same", () => {
+    expect(settleAsk("unit", keySettling(KEYS, "unit", null, undefined, ""))).toEqual({
+      selected: "unit",
+      target: null,
+    });
+    const emptied = { min: "", max: "" };
+    expect(settleAsk("limits", keySettling(KEYS, "limits", undefined, emptied, "uint8"))).toEqual({
+      selected: "limits",
+      target: null,
+    });
+  });
+
+  test("asks a plan of nothing while what the chooser came to is wrong", () => {
+    const halved = { min: "0", max: "" };
+    const range = keySettling(KEYS, "limits", undefined, halved, "uint8");
+    expect(settleAsk("limits", range)).toBeNull();
+    expect(settleAsk("unit", keySettling(KEYS, "unit", '"V "', undefined, ""))).toBeNull();
   });
 });

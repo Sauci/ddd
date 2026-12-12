@@ -10,7 +10,14 @@ import type { Route } from "../lib/route";
 import { unsettled } from "../lib/typing";
 import { typeLabel } from "../lib/undo";
 import { planning, textOf, unitLabel } from "../lib/units";
-import { keySettling, limitsOf, settledLabel, shortValue, typeDatatype } from "../lib/variableKeys";
+import {
+  keySettling,
+  limitsOf,
+  settleAsk,
+  settledLabel,
+  shortValue,
+  typeDatatype,
+} from "../lib/variableKeys";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
@@ -110,8 +117,8 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // What the two fields hold, what the chooser would settle on, what is wrong with that and what
   // Apply would write, by the rule a variable's panel reads its own by (`keySettling`). Two empty
   // fields are "state nothing", which removes the key; anything else that is not a range is
-  // nothing to plan for, and no request is asked for while it is broken - the same gate
-  // `VariablePanel` gives its own settle query, and the same sentence under the chooser. Judged
+  // nothing to plan for: while it is broken nothing is asked (`settleAsk`, which gates
+  // `VariablePanel`'s settle query too), and the same sentence stands under the chooser. Judged
   // on what the fields show, the type's own range among it: one whose bound the page cannot hold
   // is no range to send either, rather than a removal of the key.
   const {
@@ -120,6 +127,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
     broken,
     target,
   } = keySettling(type?.keys ?? [], selected, chosen, edited, datatype);
+  const asks = settleAsk(selected, { broken, target });
   // What the reader has changed the description away from, `null` while it reads the type's own -
   // the third write path, with no marker of its own the way `selected`/`renameTo` are.
   const draft = description !== undefined && description !== type?.description ? description : null;
@@ -128,10 +136,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // asked for, and the label an undo offers reads that same request too (part 5's Task 4, as
   // `UnitPanel` keeps it).
   const requests: Record<TypeWrite, TypePlanRequest | null> = {
-    key:
-      selected === undefined || broken !== null
-        ? null
-        : { action: "set", name, key: selected, raw: target },
+    key: asks === null ? null : { action: "set", name, key: asks.selected, raw: asks.target },
     describe:
       draft === null
         ? null

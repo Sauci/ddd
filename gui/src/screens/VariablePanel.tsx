@@ -43,6 +43,7 @@ import {
   keySettling,
   labelOfRaw,
   limitsOf,
+  settleAsk,
   settledLabel,
   shownKey,
   staleHold,
@@ -51,14 +52,6 @@ import {
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
-
-/** What a settle's preview is asked for: the key, and the json text to settle it on - a unit's
- * spelling, for one (`variableKeys.ts`'s own `startingRaw`) - `null` for "go from every
- * declaration", a value in its own right rather than "nothing to ask" (spec 5.1). */
-interface SettleRequest {
-  selected: string;
-  target: string | null;
-}
 
 interface Props {
   name: string;
@@ -243,8 +236,7 @@ export function VariablePanel({
   // while there is nothing to ask for yet (`settleRequest`'s own doc); once there is, `target` on
   // its own can still legitimately be `null` - "go from every declaration" - so the gate is
   // `settleRequest` itself, never `target`.
-  const settleRequest: SettleRequest | null =
-    reply === undefined || selected === undefined || broken !== null ? null : { selected, target };
+  const settleRequest = settleAsk(selected, { broken, target });
   const askedSettle = useDebounced(settleRequest, typedLimits);
   // What the field reads while nothing is being typed (`settledLabel`), and whether what is typed
   // is not that: text typed and left is no choice yet (decision 15.3), so while it stands nothing

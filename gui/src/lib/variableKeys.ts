@@ -692,7 +692,7 @@ export interface KeySettling {
   /** What Apply would write: the range the two fields make for `limits`, and what the chooser
    * settled on for any other key. `null` while no key is shown or `broken` stands - and for
    * "state nothing" too, a value in its own right, so whether anything is asked is read off the
-   * key and `broken`, never off this. */
+   * key and `broken` (`settleAsk`), never off this. */
   target: string | null;
 }
 
@@ -726,6 +726,28 @@ export function keySettling(
         ? limitsRaw(range.min, range.max, datatype)
         : settled;
   return { range, chosen: settled, broken, target };
+}
+
+/** What a key's chooser asks a plan of: the key shown, and what Apply would write to it. Where
+ * there is nothing to ask yet, `settleAsk` answers `null` in its place; once there is, a `target`
+ * of `null` is still a value in its own right, "state nothing". */
+export interface SettleRequest {
+  selected: string;
+  target: string | null;
+}
+
+/**
+ * Whether a key's chooser asks a plan of what it settled on, and of what, by one rule for a
+ * variable's panel and a type's: the key shown and its `target`, else `null` - while no key is
+ * shown, and while `broken` stands, so that a value that is none is never planned, not even as the
+ * removal its `null` target would otherwise ask for. Settling on nothing, with nothing broken, asks
+ * all the same.
+ */
+export function settleAsk(
+  selected: string | undefined,
+  { broken, target }: Pick<KeySettling, "broken" | "target">,
+): SettleRequest | null {
+  return selected === undefined || broken !== null ? null : { selected, target };
 }
 
 /** The json text a range typed into the two fields travels as; `null` while it is not one.

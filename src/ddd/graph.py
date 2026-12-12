@@ -87,8 +87,11 @@ def graph_of(
         return Graph(sorted_modules, ())
 
     # Assumes distinct names among loaded modules; two sharing one would collapse here, the
-    # later one in path order silently winning.
-    paths_by_component = {module.name: module.path for module in sorted_modules if module.loaded}
+    # later one in path order silently winning. Keyed by `str | None` so that an object's
+    # owner is looked up as it stands: `None`, no module's name, finds none.
+    paths_by_component: dict[str | None, PurePosixPath] = {
+        module.name: module.path for module in sorted_modules if module.loaded
+    }
     objects_by_pair = _objects_by_pair(
         (*dictionary.objects, *dictionary.instances), paths_by_component
     )
@@ -113,7 +116,7 @@ def graph_of(
 
 def _objects_by_pair(
     objects: tuple[ResolvedObject | ResolvedInstance, ...],
-    paths_by_component: dict[str, PurePosixPath],
+    paths_by_component: dict[str | None, PurePosixPath],
 ) -> dict[_ModulePair, set[str]]:
     """Every producing-consuming pair one of ``objects`` puts a flow between, and their names.
 
@@ -125,13 +128,12 @@ def _objects_by_pair(
     it, and that finding does not drop the declaration - it stays in ``consumers`` beside
     ``local=True``, so this is checked on its own rather than assumed from ``consumers`` being
     empty. An object with no owner, an owner or a consumer no module has, or a consumer that
-    is its own owner, likewise contributes nothing to that pair.
+    is its own owner, likewise contributes nothing to that pair: an owner of ``None`` is looked
+    up as any other is, and no module has that name.
     """
     pairs: dict[_ModulePair, set[str]] = {}
     for data_object in objects:
         if data_object.local:
-            continue
-        if data_object.owner is None:
             continue
         source = paths_by_component.get(data_object.owner)
         if source is None:

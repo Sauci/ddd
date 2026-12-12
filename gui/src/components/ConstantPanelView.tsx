@@ -1,7 +1,8 @@
-import type { ConstantReply, ConstantUse, PlanReply } from "../api/types";
-import { constantRemoveBlocked, placesNaming } from "../lib/constantUses";
+import type { ConstantReply, PlanReply } from "../api/types";
+import { constantRemoveBlocked, constantUseWhat, placesNaming } from "../lib/constantUses";
 import { distinctFindings, keyedFindings } from "../lib/findings";
-import type { Route } from "../lib/route";
+import { type Route, routeOfUse } from "../lib/route";
+import { declaredInComponent } from "../lib/shared";
 import { baseName } from "../lib/units";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
@@ -75,10 +76,6 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
   const { reply, busy } = props;
   // One row for each declaration naming the constant, however many of its strings spell it.
   const places = placesNaming(reply.uses);
-  // The entry's own pointer is `constants[i]` in a constants file or `component.constants[i]`
-  // inline (`ConstantReply.pointer`'s own doc): the prefix is the only place that tells the two
-  // apart, since a constants file is not a component and so has no page of its own to link to.
-  const declaredInComponent = reply.pointer.startsWith("component.");
   const outcome = (
     action: ConstantAction,
     offer: Offer | null,
@@ -98,7 +95,7 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
     <Panel title={reply.name} onClose={props.onClose}>
       <p className="panel-meta">
         Declared in{" "}
-        {declaredInComponent ? (
+        {declaredInComponent(reply.pointer) ? (
           <Button
             variant="link"
             onPress={() => props.onOpen({ page: "component", file: reply.file })}
@@ -159,7 +156,7 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
                   </Button>
                 </td>
                 <td className="quiet">{baseName(use.path)}</td>
-                <td>{whatOf(use)}</td>
+                <td>{constantUseWhat(use)}</td>
               </tr>
             ))}
           </tbody>
@@ -208,26 +205,6 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
       </section>
     </Panel>
   );
-}
-
-/** What a use's row says under What: the component for a variable's declaration, the one word
- * for a structure member - `ConstantUse.name` already says which member ("Sample_t.history"), so
- * this is only ever a component's name or the noun, never a role the way a type's uses table
- * reads one (a constant's own dimension carries no role of its own to show). */
-function whatOf(use: ConstantUse): string {
-  return use.kind === "member" ? "member" : (use.component ?? "");
-}
-
-/** Where a use's row leads: a variable's own panel on its component's page, or - a member's
- * `name` always being `"<Type>.<member>"` (`ConstantUse.name`'s own doc) - the type holding it,
- * on the Types tab. Mirrors `TypePanelView`'s own private `routeOfUse` for the same two shapes;
- * kept local since that one is not exported and reads a `TypeUse`, not a `ConstantUse`. */
-function routeOfUse(use: ConstantUse): Route {
-  if (use.kind === "variable") {
-    return { page: "component", file: use.path, variable: use.name };
-  }
-  const dot = use.name.indexOf(".");
-  return { page: "project", view: "types", type: dot === -1 ? use.name : use.name.slice(0, dot) };
 }
 
 /* The form that declares a new constant lived here, beside the panel, while a constant was the

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectType, TypeReply, TypesReply, VariableKeyOffer } from "../api/types";
-import { keyRowsOfType, memberRows, typeRows, typesTitle } from "./projectTypes";
+import type { ProjectType, TypeReply, TypesReply, TypeUse, VariableKeyOffer } from "../api/types";
+import {
+  activeWrite,
+  keyRowsOfType,
+  kindWord,
+  memberRows,
+  typeRows,
+  typesTitle,
+  typeUseWhat,
+} from "./projectTypes";
 
 const ROWS: TypesReply = {
   revision: 4,
@@ -164,5 +172,67 @@ describe("a type's panel rows", () => {
         dimensions: "",
       },
     ]);
+  });
+});
+
+describe("the word for a type's kind", () => {
+  it("is a word a reader knows, the same on a type's panel as in the tab's table", () => {
+    expect(["scalar", "struct", "external"].map(kindWord)).toEqual([
+      "scalar",
+      "structure",
+      "external",
+    ]);
+  });
+
+  it("is 'unknown' for a kind the page has no word for", () => {
+    expect(kindWord("")).toBe("unknown");
+    expect(kindWord("enum")).toBe("unknown");
+  });
+});
+
+describe("what a row of a type's uses says under What", () => {
+  const use = (fields: Partial<TypeUse>): TypeUse => ({
+    path: "C:/work/demo/components/sensing.ddd.json",
+    pointer: "component.interface[0].definition.typename",
+    kind: "variable",
+    name: "InletCal",
+    component: "Sensing",
+    role: "local",
+    ...fields,
+  });
+
+  it("names a variable's component and what it does with the variable", () => {
+    expect(typeUseWhat(use({}))).toBe("Sensing · local");
+    expect(typeUseWhat(use({ role: "produces" }))).toBe("Sensing · produces");
+  });
+
+  it("says only 'member' of a structure's member", () => {
+    expect(
+      typeUseWhat(use({ kind: "member", name: "Sensor_t.latest", component: null, role: null })),
+    ).toBe("member");
+  });
+
+  it("leaves blank what the answer does not say of a variable's use", () => {
+    expect(typeUseWhat(use({ component: null }))).toBe(" · local");
+    expect(typeUseWhat(use({ role: null }))).toBe("Sensing · ");
+  });
+});
+
+describe("which of a type panel's three writes is previewed and applied", () => {
+  it("none, while nothing is under way", () => {
+    expect(activeWrite(undefined, null, false)).toBeNull();
+  });
+
+  it("each of the three, while it alone is under way", () => {
+    expect(activeWrite("unit", null, false)).toBe("key");
+    expect(activeWrite(undefined, "Heat_t", false)).toBe("rename");
+    expect(activeWrite(undefined, null, true)).toBe("describe");
+  });
+
+  it("a key's row open first, then a new name, then the description", () => {
+    expect(activeWrite("unit", "Heat_t", true)).toBe("key");
+    expect(activeWrite("unit", "Heat_t", false)).toBe("key");
+    expect(activeWrite("unit", null, true)).toBe("key");
+    expect(activeWrite(undefined, "Heat_t", true)).toBe("rename");
   });
 });

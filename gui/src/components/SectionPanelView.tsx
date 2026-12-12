@@ -1,6 +1,6 @@
-import type { PlanReply, SectionReply, SectionUse } from "../api/types";
+import type { PlanReply, SectionReply } from "../api/types";
 import { distinctFindings, keyedFindings } from "../lib/findings";
-import type { Route } from "../lib/route";
+import { type Route, routeOfUse } from "../lib/route";
 import { SECTION_ACCESSES, sectionRemoveBlocked } from "../lib/shared";
 import { baseName } from "../lib/units";
 import { Button } from "../ui/Button";
@@ -233,12 +233,4 @@ export function SectionPanelView(props: SectionPanelViewProps) {
       </section>
     </Panel>
   );
-}
-
-/** Where a use's row leads: the variable whose definition places its data here, on its component's
- * page. One shape only, where a constant's own `routeOfUse` has two - a section is named by a
- * definition and nowhere else (`SectionUse.kind`, always `"variable"`), so there is no structure
- * member to lead to a type instead. */
-function routeOfUse(use: SectionUse): Route {
-  return { page: "component", file: use.path, variable: use.name };
 }

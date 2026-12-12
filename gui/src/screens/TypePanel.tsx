@@ -4,6 +4,7 @@ import { ApiError, getType, getTypePlan, getUnits, type TypePlanRequest } from "
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
 import { TypePanelView } from "../components/TypePanelView";
+import { activeWrite, type TypeWrite } from "../lib/projectTypes";
 import { panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { unsettled } from "../lib/typing";
@@ -44,9 +45,6 @@ const TYPE_PLANS: PlanRoute<TypePlanRequest> = { key: "type-plan", ask: getTypeP
 export function usePlan(request: TypePlanRequest | null, revision: number | undefined) {
   return usePlanQuery(TYPE_PLANS, request, revision);
 }
-
-/** Which of the panel's three write paths a plan, a refusal or an apply belongs to. */
-type Kind = "key" | "describe" | "rename";
 
 /** What the chooser's field reads for a key's value while nothing is being typed: the unit
  * picker's own label for `unit`, else `variableKeys.shortValue`'s - mirroring
@@ -141,7 +139,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // Named once, so that whichever of the three is applied posts the very request its preview was
   // asked for, and the label an undo offers reads that same request too (part 5's Task 4, as
   // `UnitPanel` keeps it).
-  const requests: Record<Kind, TypePlanRequest | null> = {
+  const requests: Record<TypeWrite, TypePlanRequest | null> = {
     key:
       selected === undefined || broken !== null
         ? null
@@ -159,7 +157,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // (fix round 2: `selected` and `chosen`/`edited` alone cannot - a pick, including the first
   // moment a `limits` row opens and reads its starting range, takes effect at once; only typing
   // into Min or Max waits).
-  const asked: Record<Kind, TypePlanRequest | null> = {
+  const asked: Record<TypeWrite, TypePlanRequest | null> = {
     key: useDebounced(requests.key, typedLimits),
     describe: useDebounced(requests.describe),
     rename: useDebounced(requests.rename),
@@ -196,19 +194,8 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // The panel shows one preview at a time, so at most one of the three is ever dirty at once:
   // `onSelect`, `onRenameTo` and `onDescription` below each clear the other two the moment they
   // dirty their own (a deselection or a field typed back to the type's own is the opposite of
-  // dirtying, and clears nothing else). This picks whichever one that is - a key row open
-  // outranks a rename typed, which outranks the description edited, the order `TypePanelView`'s
-  // own comment lists its three write paths in, though at most one is ever actually pending at
-  // render time. Choosing again elsewhere, or typing a field back to its own starting value,
-  // always has a way back to `null`, so a path is never stuck unreachable behind another.
-  const active: Kind | null =
-    selected !== undefined
-      ? "key"
-      : renameTo !== null
-        ? "rename"
-        : draft !== null
-          ? "describe"
-          : null;
+  // dirtying, and clears nothing else). `activeWrite` picks whichever one that is.
+  const active = activeWrite(selected, renameTo, draft !== null);
   // The active path's plan to draw, why its own fetch was refused if it was, and whether it may
   // still change - `planShown`'s own, `lib/typing.ts` (review fix round 1, Important 1): all
   // three held back while the debounced request has not caught up with what the fields now say,

@@ -1,4 +1,4 @@
-import type { TypeMember, TypeReply, TypesReply, VariableKeyOffer } from "../api/types";
+import type { TypeMember, TypeReply, TypesReply, TypeUse, VariableKeyOffer } from "../api/types";
 import { shortValue } from "./variableKeys";
 
 /** What a kind is called on the page: the file says `struct`, a reader reads "structure". */
@@ -7,6 +7,12 @@ const KIND_WORDS: Record<string, string> = {
   struct: "structure",
   external: "external",
 };
+
+/** The word for a type's kind, in the tab's table and on a type's panel alike (`KIND_WORDS`), and
+ * "unknown" for a kind the page has no word for. */
+export function kindWord(kind: string): string {
+  return KIND_WORDS[kind] ?? "unknown";
+}
 
 export interface TypeRowShown {
   name: string;
@@ -19,7 +25,7 @@ export interface TypeRowShown {
 
 /** Every type as the table draws it, in the order the server sorted them. */
 export function typeRows(reply: TypesReply): TypeRowShown[] {
-  return reply.types.map((entry) => ({ ...entry, kindWord: KIND_WORDS[entry.kind] ?? "unknown" }));
+  return reply.types.map((entry) => ({ ...entry, kindWord: kindWord(entry.kind) }));
 }
 
 /** What the tab's meta line says: how many types, and how many of each kind there are any of. */
@@ -87,6 +93,35 @@ export function memberRows(reply: TypeReply): TypeMemberRow[] {
     bits: member.bits === null ? "" : String(member.bits),
     dimensions: member.dimensions.join(" × "),
   }));
+}
+
+/** What a row of a type's "Where it is used" says under What: the component declaring the
+ * variable and what it does with it, or the one word "member" for a structure's member - never
+ * which kind of member, a value or bits, which the structure's own Members table says. A
+ * constant's uses say no role (`constantUseWhat`, lib/constantUses.ts). */
+export function typeUseWhat(use: TypeUse): string {
+  return use.kind === "member" ? "member" : `${use.component ?? ""} · ${use.role ?? ""}`;
+}
+
+/** One of the three writes a type's panel offers: a key it fixes, its description, or its name. */
+export type TypeWrite = "key" | "describe" | "rename";
+
+/**
+ * Which of a type's panel's three writes is previewed and applied, `null` while none is: a key's
+ * row open comes first, then a new name typed, then the description edited away from the type's
+ * own (`described`). The panel lets one be under way at a time, each setting the other two back
+ * as it starts, so the order decides only between writes not yet set back; and each can be taken
+ * back to nothing - the row let go, the field typed back - so none is ever kept out of reach
+ * behind another.
+ */
+export function activeWrite(
+  selected: string | undefined,
+  renameTo: string | null,
+  described: boolean,
+): TypeWrite | null {
+  if (selected !== undefined) return "key";
+  if (renameTo !== null) return "rename";
+  return described ? "describe" : null;
 }
 
 /** A noun in the count it is asked for: `plural("type", 1)` is `"type"`, `plural("type", 2)` is

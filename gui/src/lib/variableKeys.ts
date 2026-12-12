@@ -610,6 +610,13 @@ export function typeDatatype(keys: readonly VariableKeyOffer[]): string {
   return rangeDatatype([textOf(keys.find((key) => key.key === "datatype")?.values[0]?.raw)]);
 }
 
+/** The one unit a type states, `null` where it states none: what a type's key chooser lists as in
+ * play, so that the unit picker's first section reads as it does for a variable, whose
+ * declarations state theirs. */
+export function typeUnit(keys: readonly VariableKeyOffer[]): string | null {
+  return textOf(keys.find((key) => key.key === "unit")?.values[0]?.raw);
+}
+
 /** A bound as a range's json writes it: in the digits typed, as `jsonNumber` spells a number
  * field's (3:I1) - where it was the shortest spelling of the double the page weighed it as - and a
  * float's as a float (task 1's n2), given a point where it was typed whole: a float64's bound typed

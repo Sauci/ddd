@@ -24,6 +24,7 @@ import {
   staleHold,
   startingRaw,
   typeDatatype,
+  typeUnit,
   variableDatatype,
   willChangeKey,
 } from "./variableKeys";
@@ -924,6 +925,22 @@ describe("the datatype a range is read by", () => {
       typeDatatype([offer("unit"), offer("datatype", { values: [value('"float64"', [], false)] })]),
     ).toBe("float64");
     expect(typeDatatype([offer("unit")])).toBe("");
+  });
+});
+
+describe("the unit a type states, which its key chooser lists as in play", () => {
+  test("the one its unit key states, whatever else it fixes", () => {
+    const keys = [
+      offer("datatype", { values: [value('"float32"', [], false)] }),
+      offer("unit", { values: [value('"degC"', [], false)] }),
+    ];
+    expect(typeUnit(keys)).toBe("degC");
+  });
+
+  test("none where it states no unit", () => {
+    expect(typeUnit([offer("unit")])).toBeNull();
+    expect(typeUnit([offer("datatype", { values: [value('"float32"', [], false)] })])).toBeNull();
+    expect(typeUnit([])).toBeNull();
   });
 });
 

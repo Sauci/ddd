@@ -289,3 +289,19 @@ export function takesWindow(route: Route): boolean {
   if (route.page === "project") return route.view === "graph";
   return route.page === "component" && "view" in route;
 }
+
+/** Where a row of a panel's table of uses leads: to a variable's own panel, on its component's
+ * page, or - for a structure's member, whose `name` is always `"<Type>.<member>"` - to the panel of
+ * the type holding it, on the Types tab. One rule for a type's uses, a constant's and a section's;
+ * a section is named by variables alone, so its uses all lead the first way. A raster's uses lead
+ * by a rule of their own, a component naming one for everything it produces (`rasterUseRoute`,
+ * lib/shared.ts). */
+export function routeOfUse(use: {
+  kind: "variable" | "member";
+  path: string;
+  name: string;
+}): Route {
+  if (use.kind === "variable") return { page: "component", file: use.path, variable: use.name };
+  const dot = use.name.indexOf(".");
+  return { page: "project", view: "types", type: dot === -1 ? use.name : use.name.slice(0, dot) };
+}

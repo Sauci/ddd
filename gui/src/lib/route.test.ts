@@ -9,6 +9,7 @@ import {
   parseRoute,
   type Route,
   replacing,
+  routeOfUse,
   shownLastAfter,
   tabHref,
   takesWindow,
@@ -518,4 +519,28 @@ test("the Findings tab leads back to its address last shown, of the project show
   expect(findingsLeadsTo(null, DEMO)).toEqual(findings());
   expect(findingsLeadsTo(noted, "C:/work/demo/second/second.ddd.json")).toEqual(findings());
   expect(findingsLeadsTo(noted, null)).toEqual(findings());
+});
+
+test("a use by a variable leads to the variable's panel on its component's page", () => {
+  const path = "C:/work/demo/components/sensing.ddd.json";
+  expect(routeOfUse({ kind: "variable", path, name: "InletCal" })).toEqual({
+    page: "component",
+    file: path,
+    variable: "InletCal",
+  });
+});
+
+test("a use by a structure's member leads to the type holding the member, on the Types tab", () => {
+  const path = "C:/work/demo/types.ddd.json";
+  expect(routeOfUse({ kind: "member", path, name: "Sample_t.history" })).toEqual({
+    page: "project",
+    view: "types",
+    type: "Sample_t",
+  });
+  // A member's name always holds its type's; one without a dot leads to the name as it stands.
+  expect(routeOfUse({ kind: "member", path, name: "Sample_t" })).toEqual({
+    page: "project",
+    view: "types",
+    type: "Sample_t",
+  });
 });

@@ -7,6 +7,7 @@ import {
   constantAdd,
   constantDescription,
   constantValue,
+  declaredInComponent,
   isDeclared,
   kindNamed,
   opensPanel,
@@ -509,6 +510,18 @@ describe("a constant's value", () => {
     { text: "", says: "'' is not a number" },
   ])("'$text' is refused: $says", ({ text, says }) => {
     expect(constantValue(text)).toEqual({ refusal: says });
+  });
+});
+
+describe("where a constant is declared", () => {
+  test("inside a component, where its entry is among the component's own constants", () => {
+    expect(declaredInComponent("component.constants[0]")).toBe(true);
+    expect(declaredInComponent("component.constants[12]")).toBe(true);
+  });
+
+  test("in a constants file, where its entry is among the file's constants", () => {
+    expect(declaredInComponent("constants[0]")).toBe(false);
+    expect(declaredInComponent("constants[3]")).toBe(false);
   });
 });
 

@@ -27,3 +27,12 @@ export function constantRemoveBlocked(name: string, places: number): string {
   const named = places === 1 ? "1 place names" : `${places} places name`;
   return `${named} ${name}, so it cannot be removed.`;
 }
+
+/** What a row of a constant's "Used by" table says under What: the component declaring the
+ * variable, or "member" for a structure's member - whose own name, in the row's first cell, says
+ * which member it is ("Sample_t.history"). No role is said, where a type's uses say one
+ * (`typeUseWhat`, lib/projectTypes.ts): a dimension naming a constant carries no role of its
+ * own. */
+export function constantUseWhat(use: ConstantUse): string {
+  return use.kind === "member" ? "member" : (use.component ?? "");
+}

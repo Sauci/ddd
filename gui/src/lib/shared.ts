@@ -310,6 +310,15 @@ export function rasterSet<K extends string>(
   return "refusal" in raw ? raw : { action: "set", name, key, raw: raw.raw };
 }
 
+/** Whether a constant is declared inside a component rather than in a constants file, from where
+ * its entry is (`ConstantReply.pointer`): `component.constants[i]` in a component, `constants[i]`
+ * in a constants file. The prefix is all that tells the two apart, and it decides whether the
+ * panel's "Declared in" leads anywhere: a component has a page of its own, a constants file has
+ * none. */
+export function declaredInComponent(pointer: string): boolean {
+  return pointer.startsWith("component.");
+}
+
 /** A constant's value as its field holds it, in the json text it travels as, or the sentence it
  * is refused with: read as every number of the Shared tab is (`numberRaw`). */
 export function constantValue(text: string): { raw: string } | { refusal: string } {
@@ -489,10 +498,10 @@ export function rasterUseWhat(use: RasterUse): string {
 /** Where a use's row leads: the variable measured in the raster, on its component's page, or that
  * component's own page where the component names the raster for everything it produces.
  *
- * Two shapes where a section's own `routeOfUse` has one, for the reason `RasterUse.kind` has two
- * words: a component's default sits inside no definition, so there is no variable to open. A
- * route carrying `RasterUse.name` as its `variable` would ask the component's page for a variable
- * of the component's own name, which no file declares. */
+ * Two shapes where a section's use leads one way alone (`routeOfUse`, lib/route.ts), for the
+ * reason `RasterUse.kind` has two words: a component's default sits inside no definition, so
+ * there is no variable to open. A route carrying `RasterUse.name` as its `variable` would ask the
+ * component's page for a variable of the component's own name, which no file declares. */
 export function rasterUseRoute(use: RasterUse): Route {
   return use.kind === "component"
     ? { page: "component", file: use.path }

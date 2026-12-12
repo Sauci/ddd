@@ -1,9 +1,9 @@
 import type { ConstantReply, PlanReply } from "../api/types";
 import { constantRemoveBlocked, constantUseWhat, placesNaming } from "../lib/constantUses";
 import { distinctFindings, keyedFindings } from "../lib/findings";
+import { baseName } from "../lib/paths";
 import { type Route, routeOfUse } from "../lib/route";
 import { declaredInComponent } from "../lib/shared";
-import { baseName } from "../lib/units";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { PanelTable } from "../ui/PanelTable";
@@ -32,7 +32,7 @@ export interface Offer {
    * server has not yet answered the one that has (`planShown`, `lib/typing.ts` - never an
    * earlier request's answer, kept on screen in its place). `plan` is drawn, and Apply offered,
    * only once this is `false`; until then, with no refusal to say, the panel says `PLANNING` in
-   * its place (`planning`, lib/units.ts). */
+   * its place (`planning`, lib/plans.ts). */
   pending: boolean;
 }
 

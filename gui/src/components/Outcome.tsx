@@ -1,11 +1,11 @@
 import type { PlanReply } from "../api/types";
+import { consequence, PLANNING, planning, shownChanges } from "../lib/plans";
 import type { Offered } from "../lib/refusals";
-import { consequence, PLANNING, planning, shownChanges } from "../lib/units";
 import { Button } from "../ui/Button";
 import { Changes } from "./Changes";
 
 /** What a panel's change says of its plan when the view gives no sentence of its own: what the
- * plan changes, as the Files tab says it (`consequence`, `lib/units.ts`). */
+ * plan changes, as the Files tab says it (`consequence`, `lib/plans.ts`). */
 const PLAN_CONSEQUENCE = (plan: PlanReply) => consequence(plan.changes);
 
 /**

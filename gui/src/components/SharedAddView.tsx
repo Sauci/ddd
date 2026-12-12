@@ -1,4 +1,5 @@
 import type { PlanReply } from "../api/types";
+import { consequence, PLANNING, shownChanges } from "../lib/plans";
 import {
   addTitle,
   kindNamed,
@@ -6,7 +7,6 @@ import {
   SHARED_VOCABULARIES,
   vocabularyOf,
 } from "../lib/shared";
-import { consequence, PLANNING, shownChanges } from "../lib/units";
 import { Button } from "../ui/Button";
 import { ComboBox } from "../ui/ComboBox";
 import { Panel } from "../ui/Panel";
@@ -39,7 +39,7 @@ export interface SharedAddViewProps {
   onEvent: (text: string) => void;
   plan: PlanReply | null;
   /** Whether the plan is asked for and has not come: the form then says `PLANNING` where its
-   * consequence stands, while it says no refusal (`planning`, lib/units.ts). */
+   * consequence stands, while it says no refusal (`planning`, lib/plans.ts). */
   planning?: boolean;
   refusal: string | null;
   changesShown: boolean;

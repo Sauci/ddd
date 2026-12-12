@@ -1,28 +1,30 @@
 import { expect, describe as group, test } from "vitest";
 import type { PlannedChange, SettleReply, UnitsReply, VariableDeclaration } from "../api/types";
+import { baseName } from "./paths";
 import {
-  baseName,
   changedNames,
   consequence,
-  declaredUnits,
-  editOf,
-  enteredUnit,
   FILES_NAMED,
   hunkLines,
   hunkWhere,
-  outsideVocabulary,
   PLANNING,
-  pickerSections,
+  planEdit,
   planning,
-  rawOf,
   sentenceKeys,
   settleConsequence,
   shownChanges,
+  unloadableOf,
+} from "./plans";
+import {
+  declaredUnits,
+  enteredUnit,
+  outsideVocabulary,
+  pickerSections,
+  rawOf,
   textOf,
   unitLabel,
   unitOfDeclaration,
   unitRefusal,
-  unloadableOf,
 } from "./units";
 
 const HUB = "C:/w/components/sensor_hub.ddd.json";
@@ -410,7 +412,7 @@ group("what a preview says and sends", () => {
   });
 
   test("the edit a preview comes to is what POST /api/edit takes, hunks left behind", () => {
-    expect(editOf(ONE_FILE, "the unit of ValueA")).toEqual({
+    expect(planEdit(ONE_FILE, "the unit of ValueA")).toEqual({
       changes: [
         {
           file: CONTROLLER,
@@ -420,9 +422,9 @@ group("what a preview says and sends", () => {
       ],
       label: "the unit of ValueA",
     });
-    expect(editOf({ revision: 1, changes: [] }, "the unit of ValueA")).toBeNull();
+    expect(planEdit({ revision: 1, changes: [] }, "the unit of ValueA")).toBeNull();
     expect(
-      editOf(
+      planEdit(
         { revision: 1, changes: [{ ...ONE_FILE_CHANGE, operations: [] }] },
         "the unit of ValueA",
       ),

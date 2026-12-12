@@ -1,5 +1,7 @@
 import type { PlanReply, TypeReply, UnitsReply } from "../api/types";
 import { distinctFindings, keyedFindings, routeOf } from "../lib/findings";
+import { baseName } from "../lib/paths";
+import { consequence, PLANNING, shownChanges } from "../lib/plans";
 import {
   activeWrite,
   descriptionDraft,
@@ -9,7 +11,6 @@ import {
   typeUseWhat,
 } from "../lib/projectTypes";
 import { type Route, routeOfUse } from "../lib/route";
-import { baseName, consequence, PLANNING, shownChanges } from "../lib/units";
 import { typeUnit } from "../lib/variableKeys";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
@@ -49,7 +50,7 @@ export interface TypePanelViewProps {
   /** The preview of whichever change is pending, or `null` while there is none. */
   preview: PlanReply | null;
   /** Whether that preview is asked for and has not come, with no refusal to say: the panel then
-   * says `PLANNING` where its consequence stands (`planning`, lib/units.ts). */
+   * says `PLANNING` where its consequence stands (`planning`, lib/plans.ts). */
   planning?: boolean;
   changesShown: boolean;
   onChangesShown: (shown: boolean) => void;

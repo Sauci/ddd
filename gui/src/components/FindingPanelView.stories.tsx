@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Finding, FixReply, State } from "../api/types";
 import { noRouteReason, placeOf, routeHref, routeLabel } from "../lib/findings";
-import { baseName } from "../lib/units";
+import { baseName } from "../lib/paths";
 import {
   DEFINITION_MISMATCH,
   DEFINITION_MISMATCH_FIX,

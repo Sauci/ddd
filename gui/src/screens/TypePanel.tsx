@@ -4,12 +4,13 @@ import { getType, getTypePlan, getUnits, type TypePlanRequest } from "../api/cli
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
 import { TypePanelView } from "../components/TypePanelView";
+import { planning } from "../lib/plans";
 import { activeWrite, descriptionDraft, type TypeWrite } from "../lib/projectTypes";
 import { isGone, panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { unsettled } from "../lib/typing";
 import { typeLabel } from "../lib/undo";
-import { planning, textOf, unitLabel } from "../lib/units";
+import { textOf, unitLabel } from "../lib/units";
 import {
   keySettling,
   limitsOf,
@@ -199,7 +200,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // `UnitPanel`'s `Offer`):
   // `TypePanelView`'s own gate (`pending && preview !== null`) draws neither a consequence nor an
   // Apply once `preview` below is `null` - its plan pending, or none asked for - and says
-  // `PLANNING` in their place while the plan is on its way (`planning`, lib/units.ts). What it
+  // `PLANNING` in their place while the plan is on its way (`planning`, lib/plans.ts). What it
   // offers beside a refusal is the one rule every panel follows (`offerShown`): a refusal of the
   // path's Apply said over the plan asked again, and nothing to apply beside its plan's own.
   const shown = active === null ? { plan: null, refusal: null, pending: false } : offerOf(active);

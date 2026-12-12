@@ -7,6 +7,7 @@ import type {
   UnitReply,
   UnitsReply,
 } from "../api/types";
+import { planEdit } from "./plans";
 import {
   adoptionAsked,
   adoptionOffered,
@@ -18,7 +19,6 @@ import {
   offers,
   placeRole,
   placeRoute,
-  planEdit,
   renameConsequence,
   renameSections,
   statedBy,

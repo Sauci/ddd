@@ -1,14 +1,6 @@
 import type { ConstantPlanRequest, RasterPlanRequest, SectionPlanRequest } from "../api/client";
-import type {
-  Changes,
-  PlanReply,
-  RasterUse,
-  SectionAccess,
-  SharedEntry,
-  SharedReply,
-} from "../api/types";
+import type { RasterUse, SectionAccess, SharedEntry, SharedReply } from "../api/types";
 import { jsonNumber } from "./numbers";
-import { planEdit as editOfPlan } from "./projectUnits";
 import type { Route } from "./route";
 
 /** The file kinds the Shared files tab's table draws its rows from: a constant's file, a
@@ -506,12 +498,4 @@ export function rasterUseRoute(use: RasterUse): Route {
   return use.kind === "component"
     ? { page: "component", file: use.path }
     : { page: "component", file: use.path, variable: use.name };
-}
-
-/** A preview's changes as `POST /api/edit` takes them, under the label an undo of it offers.
- *
- * The units tab's own converter, not a second one: a plan is a plan whichever route previewed it,
- * and two of these would drift. */
-export function planEdit(plan: PlanReply, label: string): Changes | null {
-  return editOfPlan(plan, label);
 }

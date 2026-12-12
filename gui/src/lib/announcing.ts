@@ -1,7 +1,7 @@
 import type { SourceFile, UndoPreview } from "../api/types";
-import { toldApartAll } from "./paths";
+import { baseName, toldApartAll } from "./paths";
+import { FILES_NAMED } from "./plans";
 import type { ProjectView, Route, ShownLast } from "./route";
-import { baseName, FILES_NAMED } from "./units";
 import type { Lead } from "./unloaded";
 
 /**

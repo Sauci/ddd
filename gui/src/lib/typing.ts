@@ -68,7 +68,7 @@ export function gated<T>(debounced: T | null, typed: T | null, open: boolean): T
  * current request (`query.data` not arrived yet), and for a refusal of it too, which is why
  * `refusal` is read straight from `query.error`, never gated on `pending`: a settled refusal of
  * the *current* request must still be shown, and would otherwise be swallowed by "still loading"
- * meaning the same `pending`. A panel says `PLANNING` (`planning`, lib/units.ts) where `pending`
+ * meaning the same `pending`. A panel says `PLANNING` (`planning`, lib/plans.ts) where `pending`
  * holds with neither a plan nor a refusal to draw - so nothing is pending while the fields ask for
  * no plan at all (`typed` is `null`): a query that is never sent never settles. A plan the fields
  * ask for and not asked yet - a pause in typing still waited out, a gate closed while a revision

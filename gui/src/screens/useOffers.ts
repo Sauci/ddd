@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import { postEdit } from "../api/client";
 import type { PlanReply } from "../api/types";
-import { planEdit } from "../lib/projectUnits";
+import { planEdit } from "../lib/plans";
 import { heldOf, type Offered, offerShown, type Refused, refusalOf } from "../lib/refusals";
 import { planShown } from "../lib/typing";
 

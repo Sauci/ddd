@@ -1,7 +1,6 @@
 import type { SourceFile, UnitPlace } from "../api/types";
 import { countText } from "./numbers";
-import { shownPath } from "./paths";
-import { baseName } from "./units";
+import { baseName, shownPath } from "./paths";
 
 /**
  * The filters of the long tables (16:I14): the Table tab's components, a component's

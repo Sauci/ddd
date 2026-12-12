@@ -7,9 +7,9 @@ import type {
   ListedFinding,
   State,
 } from "../api/types";
-import { namedAmong } from "./paths";
+import { baseName, namedAmong } from "./paths";
+import { planEdit } from "./plans";
 import { hrefOf, type Route } from "./route";
-import { baseName } from "./units";
 
 /**
  * Each finding of a list, paired with a React key stable across re-renders of that list.
@@ -382,19 +382,5 @@ export function placeOf(finding: Finding, fileName: (path: string) => string): s
  * label an undo of it would offer. */
 export function fixEdit(reply: FixReply, title: string, label: string): Changes | null {
   const chosen = reply.fixes.find((fix) => fix.title === title);
-  if (chosen === undefined) return null;
-  const changes = nonEmpty(
-    chosen.changes.flatMap(({ file, fingerprint, operations }) => {
-      const made = nonEmpty(operations);
-      return made === null ? [] : [{ file, fingerprint, operations: made }];
-    }),
-  );
-  return changes === null ? null : { changes, label };
-}
-
-/** As `editOf` in `./units` narrows a preview's operations: `Changes`' own are a non-empty
- * tuple, which a fix's plain array cannot be assigned to without this proof. */
-function nonEmpty<T>(items: readonly T[]): [T, ...T[]] | null {
-  const [first, ...rest] = items;
-  return first === undefined ? null : [first, ...rest];
+  return chosen === undefined ? null : planEdit(chosen, label);
 }

@@ -1,8 +1,8 @@
 import type { PlanReply, SectionReply } from "../api/types";
 import { distinctFindings, keyedFindings } from "../lib/findings";
+import { baseName } from "../lib/paths";
 import { type Route, routeOfUse } from "../lib/route";
 import { SECTION_ACCESSES, sectionRemoveBlocked } from "../lib/shared";
-import { baseName } from "../lib/units";
 import { Button } from "../ui/Button";
 import { ComboBox } from "../ui/ComboBox";
 import { Panel } from "../ui/Panel";
@@ -35,7 +35,7 @@ export interface Offer {
    * yet answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's
    * answer, kept on screen in its place). `plan` is drawn, and Apply offered, only once this is
    * `false`; until then, with no refusal to say, the panel says `PLANNING` in its place
-   * (`planning`, lib/units.ts). */
+   * (`planning`, lib/plans.ts). */
   pending: boolean;
 }
 

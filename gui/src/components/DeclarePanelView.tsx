@@ -14,7 +14,7 @@ import {
   statedValues,
   stillNeeded,
 } from "../lib/declarations";
-import { shownChanges } from "../lib/units";
+import { shownChanges } from "../lib/plans";
 import { Button } from "../ui/Button";
 import { ComboBox } from "../ui/ComboBox";
 import { Panel } from "../ui/Panel";

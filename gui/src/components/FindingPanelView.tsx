@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import type { Finding, FixReply } from "../api/types";
 import { toneOf } from "../lib/findings";
-import { consequence, shownChanges } from "../lib/units";
+import { consequence, shownChanges } from "../lib/plans";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Panel } from "../ui/Panel";

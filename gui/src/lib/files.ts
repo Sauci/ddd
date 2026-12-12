@@ -1,8 +1,8 @@
 import type { FilesPlanRequest } from "../api/client";
 import type { FilesPlanReply, FilesReply, IncludedEntryReply, SourceFile } from "../api/types";
 import { relativeToProject } from "./findings";
-import { fileNames } from "./paths";
-import { baseName, consequence } from "./units";
+import { baseName, fileNames } from "./paths";
+import { consequence } from "./plans";
 import { fileFindings, type Lead, type Part } from "./unloaded";
 
 /**
@@ -331,7 +331,7 @@ export interface FilePreview {
   /** For a removal a pattern left keeps the file in all the same, the sentence saying so
    * (`keptBy`); `null` otherwise. */
   kept: string | null;
-  /** What the change writes (`consequence`, `lib/units.ts`), as every panel's preview says it. */
+  /** What the change writes (`consequence`, `lib/plans.ts`), as every panel's preview says it. */
   consequence: string;
   /** What the button applying it says: for a removal, what the entry is taken out of - the
    * includes, as the constants panel's own says "Remove from the constants": not the project, which

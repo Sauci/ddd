@@ -1,8 +1,8 @@
 import type { RefusedBuild, SourceFile } from "../api/types";
 import { countText } from "./numbers";
-import { fileNames, namedAmong, shownPath, toldApartAll } from "./paths";
+import { baseName, fileNames, namedAmong, shownPath, toldApartAll } from "./paths";
+import { FILES_NAMED } from "./plans";
 import type { Route } from "./route";
-import { baseName, FILES_NAMED } from "./units";
 
 /**
  * What the page says of an open project it cannot show whole (16:I9, Review focus 3): the files
@@ -43,7 +43,7 @@ export function descriptionAlone(
 
 /** The parts naming `items`, as every sentence of this interface lists names - "A", "A and B",
  * "A, B and C" - and past one more than `FILES_NAMED`, the first `FILES_NAMED` and how many more
- * there are, as a plan's consequence counts its files (lib/units.ts): named one by one, every file
+ * there are, as a plan's consequence counts its files (lib/plans.ts): named one by one, every file
  * of a project failing at once - its description format moved on - would run to a wall of names on
  * every page. */
 function listedParts<T>(

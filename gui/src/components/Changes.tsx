@@ -1,4 +1,4 @@
-import { changedNames, hunkLines, hunkWhere, type ShownChange } from "../lib/units";
+import { changedNames, hunkLines, hunkWhere, type ShownChange } from "../lib/plans";
 
 /**
  * The lines each file will get, as Show changes prints them: a variable's panel, a unit's, the

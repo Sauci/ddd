@@ -5,13 +5,8 @@ import type { State } from "../api/types";
 import { useKept } from "../app/useKept";
 import { AdoptBannerView, AdoptPanelView } from "../components/AdoptBannerView";
 import { UnitsTableView } from "../components/UnitsTableView";
-import {
-  adoptionAsked,
-  adoptionOffered,
-  hasUnitsFile,
-  planEdit,
-  tabTitle,
-} from "../lib/projectUnits";
+import { planEdit } from "../lib/plans";
+import { adoptionAsked, adoptionOffered, hasUnitsFile, tabTitle } from "../lib/projectUnits";
 import { offerShown, refusalOf, refusalOfOffer } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { unitLabel } from "../lib/undo";

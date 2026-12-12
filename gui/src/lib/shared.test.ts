@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PlanReply, RasterUse, SharedEntry, SharedReply } from "../api/types";
+import { planEdit } from "./plans";
 import {
   addedValueRefusal,
   addFormRefusal,
@@ -11,7 +12,6 @@ import {
   isDeclared,
   kindNamed,
   opensPanel,
-  planEdit,
   rasterAdd,
   rasterRaw,
   rasterRemovable,

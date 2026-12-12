@@ -1,17 +1,18 @@
-import type { SettleReply, UnitsReply, VariableReply } from "../api/types";
+import type { PlanReply, SettleReply, UnitsReply, VariableReply } from "../api/types";
 import { removalSentence } from "../lib/declarations";
 import { describeSentence, EDITED_ELSEWHERE } from "../lib/description";
 import { distinctFindings, keyedFindings, namesThisVariable, routeHref } from "../lib/findings";
 import {
   consequence,
-  declaredUnits,
   PLANNING,
   planning,
   sentenceKeys,
   settleConsequence,
   shownChanges,
   unloadableOf,
-} from "../lib/units";
+} from "../lib/plans";
+import type { Offered } from "../lib/refusals";
+import { declaredUnits } from "../lib/units";
 import { describeVariable, offerOf } from "../lib/variableKeys";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
@@ -19,7 +20,6 @@ import { UpdatingNote } from "../ui/UpdatingNote";
 import { Changes } from "./Changes";
 import { FindingChip } from "./FindingChip";
 import { KeyChooser, type KeyChooserProps } from "./KeyChooser";
-import type { Offer } from "./UnitPanelView";
 import { VariableKeysTable } from "./VariableKeysTable";
 
 export interface VariablePanelViewProps
@@ -36,7 +36,7 @@ export interface VariablePanelViewProps
   onOpenConstant: (name: string) => void;
   preview: SettleReply | null;
   /** Whether the plan of the value chosen is asked for and has not come, with no refusal to say:
-   * the panel then says `PLANNING` where its consequence stands (`planning`, lib/units.ts). */
+   * the panel then says `PLANNING` where its consequence stands (`planning`, lib/plans.ts). */
   planning?: boolean;
   /** Why the chosen value cannot be applied, or why applying it was refused. */
   refusal: string | null;
@@ -48,7 +48,7 @@ export interface VariablePanelViewProps
    * in view. */
   removal?:
     | {
-        offer: Offer;
+        offer: Offered<PlanReply>;
         /** Which component the removal would take it from, for the sentence and the label. */
         from: string;
         /** The files of the project that did not load, as the banner under the masthead names
@@ -70,7 +70,7 @@ export interface VariablePanelViewProps
         /** What the field shows: what was typed, or the declaration's own. */
         value: string;
         onChange: (text: string) => void;
-        offer: Offer;
+        offer: Offered<PlanReply>;
         shown: boolean;
         onShown: (shown: boolean) => void;
         onApply: () => void;

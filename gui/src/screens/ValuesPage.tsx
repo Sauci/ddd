@@ -9,12 +9,11 @@ import { useWritten } from "../app/useWritten";
 import { ValuesGridView } from "../components/ValuesGridView";
 import { backToName } from "../lib/announcing";
 import { drawable, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
-import { planEdit } from "../lib/projectUnits";
+import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planOffered, typedOffer, typedPlan, withComma, withTyped } from "../lib/typedCells";
 import { gated, planShown } from "../lib/typing";
 import { pasteLabel, valuesLabel } from "../lib/undo";
-import { planning } from "../lib/units";
 import {
   appliesOver,
   holdAfter,
@@ -198,7 +197,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // was never a cell to begin with - driving it through a real browser (`values.spec.ts`'s own
   // "a block of the wrong shape is refused and nothing is written") is what actually found this.
   const pasting = pastedRows !== null || pasteRefusal !== null;
-  // Whether a pasted table's plan is on its way (`planning`, lib/units.ts): asked at once, as
+  // Whether a pasted table's plan is on its way (`planning`, lib/plans.ts): asked at once, as
   // `table` is keyed; a typed cell's is on its way once its debounce and its gate let it.
   const shownTable = planShown(
     pastedRows === null || !current ? null : pastedRows,

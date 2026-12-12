@@ -4,7 +4,7 @@ import { getDeclarable, getDeclarationPlan, postEdit } from "../api/client";
 import { useDebounced } from "../app/useDebounced";
 import { DeclarePanelView } from "../components/DeclarePanelView";
 import { declarationRequest, followedScope, modeOf, scopesOf } from "../lib/declarations";
-import { planEdit } from "../lib/projectUnits";
+import { planEdit } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planShown } from "../lib/typing";
 import { declareLabel } from "../lib/undo";

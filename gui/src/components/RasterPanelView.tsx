@@ -1,8 +1,8 @@
 import type { PlanReply, RasterReply } from "../api/types";
 import { distinctFindings, keyedFindings } from "../lib/findings";
+import { baseName } from "../lib/paths";
 import type { Route } from "../lib/route";
 import { rasterRemovable, rasterRemoveBlocked, rasterUseRoute, rasterUseWhat } from "../lib/shared";
-import { baseName } from "../lib/units";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { PanelTable } from "../ui/PanelTable";
@@ -28,17 +28,9 @@ export type RasterAction = "event" | "cycle" | "describe" | "rename" | "remove";
  * twice (`sectionSet`'s own doc measures it) and a route kind not pinned to the contract's: those
  * were values, which can disagree and did.
  *
- * What sharing costs is readable in `components/VariablePanelView.tsx`, which took the other road:
- * its `removal.offer` is typed by an import from `UnitPanelView`, so a reader asking what a
- * variable's removal offers is sent to a unit's panel to find out. That trip is the cost, and it
- * is the whole of it - the import itself is load-bearing and cannot simply be deleted.
- *
- * Both halves measured, one ablation each, `tsc --noEmit` after every one. Dropping
- * `components/VariablePanelView.tsx`'s own import fails: exit 1, `TS2304: Cannot find name 'Offer'`
- * at the `removal.offer` prop it types. Dropping `screens/VariablePanel.tsx`'s import together with
- * its `removalOffer` annotation passes: exit 0, no diagnostics, the literal being checked against
- * that prop either way. So one panel's props really are typed from another panel's file, and the
- * screen beneath it names the type for nothing.
+ * `components/VariablePanelView.tsx` took the other road and types its `removal.offer` as
+ * `Offered<PlanReply>` (`lib/refusals.ts`), the shape every panel's offer has, so that a reader
+ * asking what a variable's removal offers is not sent to another panel's file to find out.
  *
  * A view's props are its own contract, and this one is three lines.
  */
@@ -52,7 +44,7 @@ export interface Offer {
    * yet answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's
    * answer, kept on screen in its place). `plan` is drawn, and Apply offered, only once this is
    * `false`; until then, with no refusal to say, the panel says `PLANNING` in its place
-   * (`planning`, lib/units.ts). */
+   * (`planning`, lib/plans.ts). */
   pending: boolean;
 }
 

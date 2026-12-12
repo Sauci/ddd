@@ -1,6 +1,6 @@
 import type { CompareReply, Finding, State } from "../api/types";
 import { counted, type FindingRow, findingCounts, keyedFindings, noRouteReason } from "./findings";
-import { baseName } from "./units";
+import { baseName } from "./paths";
 
 /**
  * Why a comparison's finding leads nowhere, said only where it does - a row that names a place

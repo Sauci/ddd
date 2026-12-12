@@ -8,7 +8,7 @@ import { type CommaMeaning, decimalText, readNumber, spelledNumber, typedComma }
 import { boundRead, wholePast } from "./objectValues";
 import { hrefOf } from "./route";
 import { unsettledNote } from "./typing";
-import { textOf, unitRefusal } from "./units";
+import { ownerOf, textOf, unitRefusal } from "./units";
 
 /** One entry of a `dimensions` value: the text it reads as, and - for a name - the constant it
  * opens. `href` is `null` wherever `constant` is, as `KeyCell`'s own is wherever `from` is - a
@@ -291,7 +291,7 @@ function boundOf(value: unknown, text: string | undefined): string {
 
 /** The panel's line under the variable's name. */
 export function describeVariable(variable: VariableReply): string {
-  const first = owner(variable.declarations);
+  const first = ownerOf(variable.declarations);
   if (first === undefined) return "";
   const kind = textOf(first.stated.kind) ?? "declaration";
   const datatype = first.type ?? textOf(first.stated.datatype) ?? "no datatype";
@@ -314,11 +314,6 @@ export function describeVariable(variable: VariableReply): string {
       ? "all agreed"
       : `${disagreeing} key${disagreeing === 1 ? "" : "s"} disagree${disagreeing === 1 ? "s" : ""}`;
   return `${kind} · ${datatype} · ${who} · ${declarations} · ${state}`;
-}
-
-/** Who the variable belongs to: its producer, else the first declaration listed. */
-function owner(declarations: readonly VariableDeclaration[]): VariableDeclaration | undefined {
-  return declarations.find((entry) => entry.role === "produces") ?? declarations[0];
 }
 
 /** What the answer says about one key, or `undefined` for a key it does not carry. */

@@ -11,8 +11,8 @@ import type { Mode } from "./declarations";
 import { relativeToProject } from "./findings";
 import { refusedRead } from "./kept";
 import { elementLabel } from "./objectValues";
+import { changedNames, type ShownChange } from "./plans";
 import { isStale } from "./refusals";
-import { changedNames, type ShownChange } from "./units";
 
 /** The longest label `POST /api/edit` takes; see `Changes.label` in src/ddd/gui/contract.py. */
 const LIMIT = 120;

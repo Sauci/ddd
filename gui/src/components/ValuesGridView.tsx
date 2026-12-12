@@ -39,8 +39,9 @@ import {
   type TypedCell,
   wanted,
 } from "../lib/objectValues";
+import { consequence, PLANNING, shownChanges } from "../lib/plans";
 import { commaAsked, offerName, offerSentence, typedOffer } from "../lib/typedCells";
-import { consequence, NO_UNIT, PLANNING, shownChanges } from "../lib/units";
+import { NO_UNIT } from "../lib/units";
 import { shortValue } from "../lib/variableKeys";
 import { Button } from "../ui/Button";
 import { PageHeading } from "../ui/PageHeading";
@@ -75,7 +76,7 @@ export interface ValuesGridViewProps {
   typed: readonly TypedCell[];
   plan: PlanReply | null;
   /** Whether the offer's plan is asked for and has not come: the offer then says `PLANNING`
-   * where its consequence stands, while it says no refusal (`planning`, lib/units.ts). */
+   * where its consequence stands, while it says no refusal (`planning`, lib/plans.ts). */
   planning?: boolean;
   refusal: string | null;
   /** The value of a pasted block whose comma could be a decimal point or a thousands separator,

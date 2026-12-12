@@ -1,8 +1,8 @@
 import { type MouseEvent, useRef } from "react";
 import type { FilesPlanReply } from "../api/types";
 import { asksComponentName, type FileRemoval, previewOf } from "../lib/files";
+import { PLANNING, shownChanges } from "../lib/plans";
 import { hrefOf, type Route } from "../lib/route";
-import { PLANNING, shownChanges } from "../lib/units";
 import type { Lead } from "../lib/unloaded";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
@@ -49,7 +49,7 @@ export interface FileOffer {
    * was; `null` when neither was (`offerShown`, `lib/refusals.ts`, chose which). */
   refusal: string | null;
   /** Whether the plan is asked for and has not come: the preview then says `PLANNING` where its
-   * consequence stands, while it says no refusal (`planning`, lib/units.ts). */
+   * consequence stands, while it says no refusal (`planning`, lib/plans.ts). */
   planning?: boolean;
 }
 

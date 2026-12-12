@@ -1,6 +1,6 @@
 import type { FindingCounts, FindingsQuery, FindingsReply, ListedFinding } from "../api/types";
 import { FINDINGS, filterLine } from "./filter";
-import { baseName } from "./units";
+import { baseName } from "./paths";
 
 /** Every row of the Findings table is this tall, in pixels - `ui.css` draws it so - which is what
  * turns a scroll position into a row. Every virtualised table takes its rows' height from here. */

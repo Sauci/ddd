@@ -136,3 +136,8 @@ function counted(counts: ReadonlyMap<string, number>, key: string): number {
 function endsAlike(theirs: readonly string[], parts: readonly string[], depth: number): boolean {
   return theirs.slice(-depth).join("/") === parts.slice(-depth).join("/");
 }
+
+/** A file's own name, from the absolute posix path the api speaks. */
+export function baseName(file: string): string {
+  return file.slice(file.lastIndexOf("/") + 1);
+}

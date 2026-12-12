@@ -1,5 +1,5 @@
 import type { TypeMember, TypeReply, TypesReply, TypeUse, VariableKeyOffer } from "../api/types";
-import { baseName } from "./units";
+import { baseName } from "./paths";
 import { shortValue } from "./variableKeys";
 
 /** What a kind is called on the page: the file says `struct`, a reader reads "structure". */
@@ -146,7 +146,7 @@ export function activeWrite(
 }
 
 /** A noun in the count it is asked for: `plural("type", 1)` is `"type"`, `plural("type", 2)` is
- * `"types"`. `lib/units.ts` and `lib/undo.ts` each already spell their own single noun's plural
+ * `"types"`. `lib/plans.ts`, `lib/units.ts` and `lib/undo.ts` each already spell their own single noun's plural
  * inline; this tab counts four - `type` and each of the three kinds - which is worth one shared
  * helper instead of four. */
 function plural(noun: string, count: number): string {

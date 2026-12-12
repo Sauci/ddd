@@ -7,6 +7,7 @@ import { useKept } from "../app/useKept";
 import { SharedAddView } from "../components/SharedAddView";
 import { SharedTableView } from "../components/SharedTableView";
 import { unreadable } from "../lib/findings";
+import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import {
@@ -14,7 +15,6 @@ import {
   constantAdd,
   kindNamed,
   opensPanel,
-  planEdit,
   rasterAdd,
   rowKey,
   SHARED_KINDS,
@@ -24,7 +24,6 @@ import {
 } from "../lib/shared";
 import { planShown } from "../lib/typing";
 import { constantLabel, rasterLabel, sectionLabel } from "../lib/undo";
-import { planning } from "../lib/units";
 import { Banner } from "../ui/Banner";
 import { ConstantPanel, useConstantPlan } from "./ConstantPanel";
 import { RasterPanel, useRasterPlan } from "./RasterPanel";

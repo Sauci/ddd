@@ -1,13 +1,8 @@
-import type {
-  Changes,
-  PlanReply,
-  ProjectUnit,
-  UnitPlace,
-  UnitReply,
-  UnitsReply,
-} from "../api/types";
+import type { PlanReply, ProjectUnit, UnitPlace, UnitReply, UnitsReply } from "../api/types";
+import { baseName } from "./paths";
+import { consequence } from "./plans";
 import type { Route } from "./route";
-import { baseName, consequence, editOf, outsideVocabulary, type UnitSection } from "./units";
+import { outsideVocabulary, type UnitSection } from "./units";
 
 const OUTSIDE = "not in the vocabulary";
 
@@ -230,13 +225,6 @@ export function adoptionSentence(adoptable: number, hasUnitsFile: boolean, adopt
     `${opening} Adopting writes ${adopts} with the ${plural(adoptable, "unit")} in use and ` +
     "includes it in the project: nothing is reported that is not reported today."
   );
-}
-
-/** The edit a plan comes to, exactly as `POST /api/edit` takes it - the `null` fingerprint of a
- * file it creates included - or `null` when there is nothing to change. A plan has the shape of
- * part 1's preview, and comes to its edit the same way. */
-export function planEdit(plan: PlanReply, label: string): Changes | null {
-  return editOf(plan, label);
 }
 
 /** How many variables, types and structure members state a unit. */

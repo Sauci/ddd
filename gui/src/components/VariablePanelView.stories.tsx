@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { PlanReply, SettleReply, UnitsReply, VariableReply } from "../api/types";
+import type { Offered } from "../lib/refusals";
 import { unsettled } from "../lib/typing";
 import { outsideVocabulary, textOf } from "../lib/units";
 import {
@@ -29,7 +30,6 @@ import {
   VOCABULARY,
   WIDE_LIMITS,
 } from "../stories/fixtures";
-import type { Offer } from "./UnitPanelView";
 import { VariablePanelView } from "./VariablePanelView";
 
 export default { title: "Components / VariablePanelView" };
@@ -106,11 +106,11 @@ interface Props {
   /** What removing the variable from a component would take, and which component that is; left
    * out for a story that shows no removal offer at all - the way a screen with no component in
    * view never offers one either. */
-  removal?: { from: string; offer: Offer; unread?: readonly string[] };
+  removal?: { from: string; offer: Offered<PlanReply>; unread?: readonly string[] };
   /** The description of the declaration in a component, which the field holds until the reader
    * types: what it states, and what writing a typed one would take; left out for a story that
    * shows none - the way the project screen's panel, with no component in view, never does. */
-  description?: { from: string; stored: string; typing?: string; offer?: Offer };
+  description?: { from: string; stored: string; typing?: string; offer?: Offered<PlanReply> };
   /** The findings may be about to change: an edit waits for its analysis, or one runs. */
   updating?: boolean;
 }

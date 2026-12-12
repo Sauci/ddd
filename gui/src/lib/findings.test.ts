@@ -26,8 +26,8 @@ import {
   unreadable,
 } from "./findings";
 import * as paths from "./paths";
+import { baseName } from "./paths";
 import { SHARED_KINDS } from "./shared";
-import { baseName } from "./units";
 
 const SENSOR_HUB = "C:/work/demo/components/sensor_hub.ddd.json";
 const TYPES = "C:/work/demo/types.ddd.json";
@@ -983,7 +983,7 @@ describe("the edit a chosen fix comes to", () => {
 
   test("nothing when the one file it would touch ends up with nothing to write", () => {
     // A PlannedChange's own operations can be empty (a file listed but computed to no edit);
-    // fixEdit narrows Changes' non-empty tuple by dropping such a change, same as editOf does.
+    // fixEdit narrows Changes' non-empty tuple by dropping such a change, same as planEdit does.
     expect(
       fixEdit(
         {

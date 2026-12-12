@@ -26,12 +26,11 @@ import {
   rowsOf,
 } from "../lib/files";
 import { type FilesHold, filesHoldAfter, filesHoldOf, filesShown } from "../lib/filesHold";
+import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { planEdit } from "../lib/shared";
 import { planShown } from "../lib/typing";
 import { filesLabel } from "../lib/undo";
-import { planning } from "../lib/units";
 import { ownEdits } from "../state/edits";
 import { Banner } from "../ui/Banner";
 
@@ -244,7 +243,7 @@ function useFilesApply(
     apply,
     plan: offer.plan,
     refusal: offer.refusal,
-    /** Whether the plan is on its way (`planning`, lib/units.ts). A removal waiting for the
+    /** Whether the plan is on its way (`planning`, lib/plans.ts). A removal waiting for the
      * reader's press draws the press in place of its preview, and says nothing of it. */
     planning: planning(offer),
     /** The reader chose again: what an earlier Apply was refused for says nothing of this plan. */

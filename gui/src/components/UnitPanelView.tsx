@@ -3,6 +3,8 @@ import type { PlanReply, ProjectUnit, UnitReply, UnitsReply } from "../api/types
 import { useDrawnRows } from "../app/useDrawnRows";
 import { filterLine, PLACES, placeKey, placesShown, tableDrawn } from "../lib/filter";
 import { distinctFindings, keyedFindings } from "../lib/findings";
+import { baseName } from "../lib/paths";
+import { consequence } from "../lib/plans";
 import {
   offers,
   placeRole,
@@ -12,7 +14,6 @@ import {
   unitMeta,
 } from "../lib/projectUnits";
 import type { Route } from "../lib/route";
-import { baseName, consequence } from "../lib/units";
 import { FilterField } from "../ui/FilterField";
 import { Panel } from "../ui/Panel";
 import { Sentence } from "../ui/Sentence";
@@ -36,7 +37,7 @@ export interface Offer {
    * yet answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's
    * answer, kept on screen in its place). `plan` is drawn, and Apply offered, only once this is
    * `false`; until then, with no refusal to say, the panel says `PLANNING` in its place
-   * (`planning`, lib/units.ts). */
+   * (`planning`, lib/plans.ts). */
   pending: boolean;
 }
 

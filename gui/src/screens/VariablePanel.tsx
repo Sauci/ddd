@@ -9,9 +9,9 @@ import {
   getVariable,
   postEdit,
 } from "../api/client";
+import type { PlanReply } from "../api/types";
 import { useUpdating } from "../app/updating";
 import { useDebounced } from "../app/useDebounced";
-import type { Offer } from "../components/UnitPanelView";
 import { VariablePanelView } from "../components/VariablePanelView";
 import {
   type Applied,
@@ -21,10 +21,11 @@ import {
   descriptionIn,
   descriptionShown,
 } from "../lib/description";
-import { planEdit } from "../lib/projectUnits";
+import { planEdit, planning } from "../lib/plans";
 import {
   heldOf,
   isGone,
+  type Offered,
   offerShown,
   panelReads,
   panelShows,
@@ -34,7 +35,7 @@ import {
 } from "../lib/refusals";
 import { planShown, unsettled } from "../lib/typing";
 import { removeLabel, settleLabel } from "../lib/undo";
-import { editOf, outsideVocabulary, planning, textOf } from "../lib/units";
+import { outsideVocabulary, textOf } from "../lib/units";
 import {
   type Choice,
   type Held,
@@ -293,7 +294,8 @@ export function VariablePanel({
   // Pressed for the key on screen, which the refusal, if any, is of (`pickedOnRefusal`).
   const apply = useMutation({
     mutationFn: (key: string) => {
-      const edit = preview.data === undefined ? null : editOf(preview.data, settleLabel(name, key));
+      const edit =
+        preview.data === undefined ? null : planEdit(preview.data, settleLabel(name, key));
       if (edit === null) throw new Error("there is nothing to change");
       return postEdit(edit);
     },
@@ -420,7 +422,7 @@ export function VariablePanel({
   // after the panel's own Apply or Remove, the old one stays drawn while the panel is busy -
   // until every query that edit asks again has answered - and the answer replaces it: refused,
   // where the edit wrote this file, until that edit's analysis has landed.
-  const removalOffer: Offer = {
+  const removalOffer: Offered<PlanReply> = {
     plan: removal.data ?? null,
     refusal: removalRefused ?? removal.error?.message ?? null,
     pending: false,

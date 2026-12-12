@@ -1,6 +1,6 @@
 import type { PlanReply } from "../api/types";
+import { consequence, shownChanges } from "../lib/plans";
 import { adoptionSentence } from "../lib/projectUnits";
-import { consequence, shownChanges } from "../lib/units";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";

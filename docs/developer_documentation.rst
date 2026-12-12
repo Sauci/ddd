@@ -1597,7 +1597,15 @@ sentence is one. What needs more of the project - the leaves of a structure, a m
 constant a dimension names, a plugin's ``extensions`` - is not asked, and stays a finding of the
 next analysis. A declaration whose answer is a problem is ``Unsettled`` with the reason ``load``. A
 text ``json.loads`` takes and the loader refuses - a key written twice, which an editor's buffer
-may hold - is such an answer as well, in the loader's words, and never an exception. Every button
+may hold - is such an answer as well, in the loader's words, and never an exception. The rule
+also says who states a key a declaration may leave to another - one that ``definition-mismatch``
+leaves out of its comparison wherever one side is silent: ``limits``, the one key
+``ddd.lsp.edits.DEFERRED_KEYS`` holds. Given a value where no declaration states it, the key is
+written on the declarations that produce the variable alone, and no reader is touched, each
+still leaving the key to its producers; where none produces the variable, it is no
+declaration's place to state the key, and ``settle`` answers every declaration ``Unsettled``
+with the reason ``unproduced``, which ``ddd gui`` refuses as ``invalid``
+(``ddd.variables.SETTLE_CODES``), saying that no declaration produces it. Every button
 - a quick fix, and the page's fix of a ``definition-mismatch`` - is built from
 ``reconciliations``, so none of them leaves a file unable to load by what is asked: the editor
 leaves such a declaration out of an action that reaches several, as it leaves out one a type
@@ -1632,11 +1640,17 @@ an entry declares, or the component the finding is filed on - and nothing for a 
 with nowhere to go, a file that did not load or one of a kind the page has no screen for
 among them. ``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit`` and ``GET
 /api/type`` all carry that answer on every finding they list. ``ddd.finding_fixes`` plans
-the one fix a finding has nowhere else to offer: a ``missing-id`` finding's identity, from
-the same walk ``ddd.identity.unstamped`` gives ``ddd id`` and the language server's own
-quick fix, written as the operations ``POST /api/edit`` takes rather than as a text edit - the
-operation ``ddd id`` hands the engine too (``ddd.identity.stamp``);
-``GET /api/fix`` previews it, as ``GET /api/settle`` previews a settlement.
+the fixes a finding carries (``fixes_for``), and two checks have any. A ``missing-id``
+finding's identity is the one fix a finding has nowhere else to offer, from the same walk
+``ddd.identity.unstamped`` gives ``ddd id`` and the language server's own quick fix, written as
+the operations ``POST /api/edit`` takes rather than as a text edit - the operation ``ddd id``
+hands the engine too (``ddd.identity.stamp``). A ``definition-mismatch`` finding carries a
+reconciliation for a key its declaration disagrees on, in the one direction that sides with its
+producer - a reader brought to agree with its producer, or a producer's value given to its
+readers - and none where that direction does not exist, as where the variable has no single
+producer (``reconciliations``, with ``owned=True``), nor one that cannot reach every declaration
+or would change none: the variable's panel settles the key the other way, or to any value.
+``GET /api/fix`` previews every fix of a finding, as ``GET /api/settle`` previews a settlement.
 ``ddd.lsp.edits.settle`` itself now compares what a value means rather than its own text,
 the same ``ddd.value_identity.same_value`` the panel's values in play already read - which
 is why ``ddd gui`` no longer narrows a settlement of its own: ``ddd.variables.narrowed`` is

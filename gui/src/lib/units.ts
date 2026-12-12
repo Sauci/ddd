@@ -281,6 +281,12 @@ export function shownChanges(changes: readonly PlannedChange[]): ShownChange[] {
   }));
 }
 
+/** Where a hunk stands, as `Changes` says it after its file's name: the word its file is named by
+ * where it has no line of its own (`ShownChange.note`), else its line - "new", "line 14". */
+export function hunkWhere(change: ShownChange, hunk: Hunk): string {
+  return change.note ?? `line ${hunk.line}`;
+}
+
 /** A file's own name, from the absolute posix path the api speaks. */
 export function baseName(file: string): string {
   return file.slice(file.lastIndexOf("/") + 1);

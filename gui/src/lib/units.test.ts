@@ -9,6 +9,7 @@ import {
   enteredUnit,
   FILES_NAMED,
   hunkLines,
+  hunkWhere,
   outsideVocabulary,
   PLANNING,
   pickerSections,
@@ -392,6 +393,12 @@ group("what a preview says and sends", () => {
       { file: ONE_FILE_CHANGE.file, hunks: ONE_FILE_CHANGE.hunks, note: null },
       { file: CREATED_FILE_CHANGE.file, hunks: CREATED_FILE_CHANGE.hunks, note: "new" },
     ]);
+  });
+
+  test("a hunk stands at its line, or under the word its file is named by", () => {
+    const hunk = { line: 14, before: ["a"], after: ["b"] };
+    expect(hunkWhere({ file: CONTROLLER, hunks: [hunk], note: null }, hunk)).toBe("line 14");
+    expect(hunkWhere({ file: CONTROLLER, hunks: [hunk], note: "new" }, hunk)).toBe("new");
   });
 
   test("a hunk reads as its lines taken out, then its lines put in", () => {

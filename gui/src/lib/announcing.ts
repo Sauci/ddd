@@ -129,6 +129,21 @@ export function wayBack(last: ShownLast | null, project: string | null): Lead | 
   return { text: `Back to ${VIEW_NAMES[last.tab.view]}`, to: last.tab };
 }
 
+/** The name the values grid's way back gives the component it leads back to: the component of the
+ * file its address carries, as `State.files` names it, else the word "component" - "Back to
+ * Controller", "Back to component". */
+export function backToName(files: readonly SourceFile[], file: string): string {
+  return files.find((entry) => entry.path === file)?.name ?? "component";
+}
+
+/** What a component's page calls its component in its heading, in its table's name and in the
+ * label an undo of a declaration added to it offers: the name the component states, else
+ * "Unnamed component". Where it states none, the title names it by its file instead
+ * (`pageTitle`). */
+export function componentName(name: string | null | undefined): string {
+  return name ?? "Unnamed component";
+}
+
 /** The tool, which every title ends with. */
 const TOOL = "ddd gui";
 

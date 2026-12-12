@@ -157,6 +157,13 @@ export function declareSentence(
   return `Declares ${typed}, a ${kind} this component ${scopeWord(scope)}.`;
 }
 
+/** The name a component's page gives a declaration in its table: the one it states, else its
+ * number among the file's declarations, the first being 1 - "declaration 3". The row's header,
+ * what the filter matches, and what the row's selection and its press go by. */
+export function declarationName(name: string | null, index: number): string {
+  return name ?? `declaration ${index + 1}`;
+}
+
 /** What removing one declaration leaves behind, from what the panel already holds: the other
  * components declaring the variable, and what they do with it.
  *

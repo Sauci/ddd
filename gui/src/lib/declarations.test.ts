@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DeclarableName, DeclarableReply } from "../api/types";
 import {
   chosenName,
+  declarationName,
   declarationRequest,
   declareSentence,
   definitionOf,
@@ -444,6 +445,18 @@ describe("the sentence that tells reading from declaring", () => {
     expect(declareSentence("Pressure", "measurement", "mystery", REPLY)).toBe(
       "Declares Pressure, a measurement this component mystery.",
     );
+  });
+});
+
+describe("the name a declaration goes by in its component's table", () => {
+  test("the name it states", () => {
+    expect(declarationName("ValueA", 0)).toBe("ValueA");
+    expect(declarationName("ValueA", 4)).toBe("ValueA");
+  });
+
+  test("its number among the file's declarations, the first being 1, where it states none", () => {
+    expect(declarationName(null, 0)).toBe("declaration 1");
+    expect(declarationName(null, 2)).toBe("declaration 3");
   });
 });
 

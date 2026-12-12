@@ -1,4 +1,4 @@
-import { changedNames, hunkLines, type ShownChange } from "../lib/units";
+import { changedNames, hunkLines, hunkWhere, type ShownChange } from "../lib/units";
 
 /**
  * The lines each file will get, as Show changes prints them: a variable's panel, a unit's, the
@@ -14,7 +14,7 @@ export function Changes({ changes }: { changes: readonly ShownChange[] }) {
         change.hunks.map((hunk) => (
           <pre key={`${change.file} ${hunk.line}`} className="hunk">
             <span className="where">
-              {names[at]}, {change.note ?? `line ${hunk.line}`}
+              {names[at]}, {hunkWhere(change, hunk)}
             </span>
             {hunkLines(hunk).map((line) => (
               <span key={line.key} className={line.sign === "-" ? "removed" : "added"}>

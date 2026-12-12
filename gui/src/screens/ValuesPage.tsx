@@ -7,6 +7,7 @@ import { useDebounced } from "../app/useDebounced";
 import { useKept } from "../app/useKept";
 import { useWritten } from "../app/useWritten";
 import { ValuesGridView } from "../components/ValuesGridView";
+import { backToName } from "../lib/announcing";
 import { drawable, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
 import { planEdit } from "../lib/projectUnits";
 import { offerShown, refusalOf } from "../lib/refusals";
@@ -83,7 +84,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // same place, which the object's own owner cannot always promise (spec 5.4). Resolved once,
   // for every branch below to share, from `State.files`' own `name` - the answer to `GET
   // /api/state` already carries it, so this asks the server for nothing new.
-  const backTo = state.files.find((entry) => entry.path === file)?.name ?? "component";
+  const backTo = backToName(state.files, file);
   const values = useQuery({
     queryKey: ["values", name, revision],
     queryFn: () => getValues(name),

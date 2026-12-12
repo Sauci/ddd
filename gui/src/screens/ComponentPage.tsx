@@ -8,6 +8,8 @@ import { useDrawnRows } from "../app/useDrawnRows";
 import { useKept } from "../app/useKept";
 import { useWritten } from "../app/useWritten";
 import { ComponentTableView, ComponentUnreadView } from "../components/ComponentTableView";
+import { componentName } from "../lib/announcing";
+import { declarationName } from "../lib/declarations";
 import {
   DECLARATIONS,
   declarationKey,
@@ -144,7 +146,7 @@ export function ComponentPage({
         ? []
         : data.declarations.map((declaration, index) => ({
             id: declaration.pointer,
-            name: declaration.name ?? `declaration ${index + 1}`,
+            name: declarationName(declaration.name, index),
             scope: declaration.scope,
             kind: declaration.kind,
             type: declaration.type,
@@ -195,7 +197,7 @@ export function ComponentPage({
     };
 
   // The name the component states, which the reply leaves `null` where it states none.
-  const name = data?.name ?? "Unnamed component";
+  const name = componentName(data?.name);
   const selected = new Set(rows.filter((row) => row.name === variable).map((row) => row.id));
 
   return (

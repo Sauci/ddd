@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { SourceFile } from "../api/types";
 import {
+  backToName,
+  componentName,
   PROJECT_VIEWS,
   pageTitle,
   putBackOf,
@@ -258,5 +260,27 @@ describe("a component's page's way back to the tab it was reached from (16:M16)"
     expect(wayBack(null, DEMO)).toBeNull();
     expect(wayBack(noted, "/work/second/second.ddd.json")).toBeNull();
     expect(wayBack(noted, null)).toBeNull();
+  });
+});
+
+describe("the name the values grid's way back gives its component", () => {
+  test("the component of the file its address carries, as the state names it", () => {
+    expect(backToName(FILES, CONTROLLER.path)).toBe("Controller");
+  });
+
+  test("the word component, where the file states no name or the state has no such file", () => {
+    expect(backToName(FILES, BROKEN.path)).toBe("component");
+    expect(backToName(FILES, "/work/demo/components/gone.ddd.json")).toBe("component");
+  });
+});
+
+describe("what a component's page calls its component", () => {
+  test("the name the component states", () => {
+    expect(componentName("Controller")).toBe("Controller");
+  });
+
+  test("an unnamed component, where the answer states no name", () => {
+    expect(componentName(null)).toBe("Unnamed component");
+    expect(componentName(undefined)).toBe("Unnamed component");
   });
 });

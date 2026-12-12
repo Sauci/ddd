@@ -32,6 +32,12 @@ export function isOpen(listed: string, open: string | null): boolean {
   return listed === open;
 }
 
+/** What the start page's list names a project by: the name its description gives it, else
+ * "Unnamed project", its path said beside it all the same. */
+export function listedName(name: string | null): string {
+  return name ?? "Unnamed project";
+}
+
 /** What the start page says of the project open, beside its name: the reader is on that project
  * already, and pressing it goes back to it. */
 export const ALREADY_OPEN = "Already open";

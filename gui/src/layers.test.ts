@@ -206,7 +206,6 @@ const WRONG_WAY: readonly string[] = [
   "ui/PageHeading.tsx -> app/focus.ts",
   "ui/Panel.tsx -> app/focus.ts",
   "ui/Sentence.tsx -> lib/route.ts",
-  "ui/Sentence.tsx -> lib/unloaded.ts",
   "ui/Table.tsx -> lib/findingsWindow.ts",
   "ui/Table.tsx -> lib/pressing.ts",
   "ui/UpdatingNote.tsx -> lib/announcing.ts",

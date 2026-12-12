@@ -1,8 +1,7 @@
 import type { SourceFile, UndoPreview } from "../api/types";
 import { baseName, toldApartAll } from "./paths";
 import { FILES_NAMED } from "./plans";
-import type { ProjectView, Route, ShownLast } from "./route";
-import type { Lead } from "./unloaded";
+import type { Lead, ProjectView, Route, ShownLast } from "./route";
 
 /**
  * What the page says of itself (16:I13): the title the browser names each page by - its tab, its

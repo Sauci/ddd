@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { RefusedBuild, SourceFile } from "../api/types";
+import type { Part } from "./route";
 import {
   descriptionAlone,
   fileFindings,
   loadBanner,
   namedFiles,
-  type Part,
   RECORD_IGNORED,
   unloadedNames,
 } from "./unloaded";

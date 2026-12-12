@@ -2,7 +2,7 @@ import type { RefusedBuild, SourceFile } from "../api/types";
 import { countText } from "./numbers";
 import { baseName, fileNames, namedAmong, shownPath, toldApartAll } from "./paths";
 import { FILES_NAMED } from "./plans";
-import type { Route } from "./route";
+import type { Lead, Part, Route } from "./route";
 
 /**
  * What the page says of an open project it cannot show whole (16:I9, Review focus 3): the files
@@ -12,15 +12,6 @@ import type { Route } from "./route";
  * that did: the Graph without arrows, the Table without its component, a unit counted over fewer
  * places. Said nowhere but on the Findings tab, a reader saw an empty grid under "no dictionary".
  */
-
-/** Words leading to a page: a part of a sentence drawn as a link. */
-export interface Lead {
-  text: string;
-  to: Route;
-}
-
-/** A part of a sentence the page draws: words, or words leading to a page. */
-export type Part = string | Lead;
 
 /** Each file of `files` that did not load, as every sentence of the page names it - the banner,
  * the Graph's, a removal's and the go-to's: by its own name, and two of one name in different

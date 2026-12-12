@@ -1,8 +1,7 @@
 import type { MouseEvent } from "react";
-import { hrefOf, type Route } from "../lib/route";
-import type { Part } from "../lib/unloaded";
+import { hrefOf, type Part, type Route } from "../lib/route";
 
-/** A sentence whose parts are words, or words leading to a page (`Part`, lib/unloaded.ts): each of
+/** A sentence whose parts are words, or words leading to a page (`Part`, lib/route.ts): each of
  * those an address, followed without a reload as the tabs are (`LinkTabs`), and plain words where
  * no address can carry the name it leads to (`hrefOf`). */
 export function Sentence({

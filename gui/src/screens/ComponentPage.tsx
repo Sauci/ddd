@@ -21,8 +21,8 @@ import {
 } from "../lib/filter";
 import { leadsElsewhere, routeHref, routeOf } from "../lib/findings";
 import { findingsByRow } from "../lib/findingsByRow";
-import { type Route, variableInPlace } from "../lib/route";
-import { type Lead, unloadedNames } from "../lib/unloaded";
+import { type Lead, type Route, variableInPlace } from "../lib/route";
+import { unloadedNames } from "../lib/unloaded";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { FilterField } from "../ui/FilterField";

@@ -31,6 +31,15 @@ export type Route =
   | { page: "component"; file: string; variable?: string }
   | { page: "component"; file: string; variable: string; view: "values" };
 
+/** Words leading to a page: a part of a sentence drawn as a link. */
+export interface Lead {
+  text: string;
+  to: Route;
+}
+
+/** A part of a sentence the page draws: words, or words leading to a page. */
+export type Part = string | Lead;
+
 /** The page an address shows; anything unknown is the start page. */
 export function parseRoute(pathname: string, search: string): Route {
   const query = new URLSearchParams(search);

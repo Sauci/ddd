@@ -3,7 +3,8 @@ import type { FilesPlanReply, FilesReply, IncludedEntryReply, SourceFile } from 
 import { relativeToProject } from "./findings";
 import { baseName, fileNames } from "./paths";
 import { consequence } from "./plans";
-import { fileFindings, type Lead, type Part } from "./unloaded";
+import type { Lead, Part } from "./route";
+import { fileFindings } from "./unloaded";
 
 /**
  * The line the Graph and the Table say over a project that includes no component (16:M13),

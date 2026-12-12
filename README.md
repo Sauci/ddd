@@ -1146,13 +1146,22 @@ page shows.
 
 | layer | knows about | does not know about |
 | --- | --- | --- |
-| [models/](https://github.com/Sauci/ddd/tree/master/src/ddd/models) | the json file formats, storage sizes, value ranges | c, a2l |
+| [models/](https://github.com/Sauci/ddd/tree/master/src/ddd/models) | the json file formats, storage sizes, value ranges | c, a2l, the loader |
 | [loading.py](https://github.com/Sauci/ddd/blob/master/src/ddd/loading.py) | files, includes, globs | what the data means |
 | [analysis.py](https://github.com/Sauci/ddd/blob/master/src/ddd/analysis.py) | ownership, agreement, references | any output format |
 | [ir.py](https://github.com/Sauci/ddd/blob/master/src/ddd/ir.py) | **the contract**: the resolved dictionary | how it is rendered |
 | [plugins.py](https://github.com/Sauci/ddd/blob/master/src/ddd/plugins.py) | the plugin api: the blocks, the hooks | the loader, the analysis, any backend |
 | [backends/c/](https://github.com/Sauci/ddd/tree/master/src/ddd/backends/c) | `uint16_t`, literals, include guards, templates | a2l, the loader |
 | [backends/a2l/](https://github.com/Sauci/ddd/tree/master/src/ddd/backends/a2l) | `UWORD`, compu methods, record layouts, templates | c, the loader |
+| [toolbox/](https://github.com/Sauci/ddd/tree/master/src/ddd/toolbox) | turning what a project already has into descriptions, once | any output format |
+| [elf.py](https://github.com/Sauci/ddd/blob/master/src/ddd/elf.py) | ELF images and their DWARF | every other `ddd` module |
+| [addresses.py](https://github.com/Sauci/ddd/blob/master/src/ddd/addresses.py) | a build's addresses, and where an image places each symbol | any output format |
+| the edit layer: [editing.py](https://github.com/Sauci/ddd/blob/master/src/ddd/editing.py), the plans, the read models | changing a description file as a person would, in its own layout | how an editor or a browser asks for a change, bar the language server's finders it still imports |
+| [lsp/](https://github.com/Sauci/ddd/tree/master/src/ddd/lsp) | the language server protocol, and what an editor underlines and offers | any output format, the browser interface |
+| [gui/](https://github.com/Sauci/ddd/tree/master/src/ddd/gui) | `ddd gui`: the session, the requests the page makes, the web server | any output format, the language server |
+
+The [developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html#layers)
+holds the whole table, with each layer's modules and the layers it may import.
 
 A backend is anything with a `name` and a `generate(dictionary, output_dir)` method
 ([backends/base.py](https://github.com/Sauci/ddd/blob/master/src/ddd/backends/base.py)); an output format DDD does not ship is a

@@ -22,6 +22,7 @@ from __future__ import annotations
 import ast
 import functools
 import os
+import re
 import subprocess
 import sys
 import types
@@ -60,9 +61,11 @@ LAYERS: Final[Mapping[str, frozenset[str]]] = {
     # else.
     "scanner": _layer("leaf"),
     "models": _layer("leaf", "models"),
-    # diagnostics, ir, plugins and loading each import the ones before them in this order;
-    # the loader does not import the ir.
+    # ir, plugins and loading each import the ones before them in this order, diagnostics
+    # included; the loader does not import the ir.
     "diagnostics": _layer("leaf", "models"),
+    # The package's own module, a facade over the diagnostics.
+    "facade": _layer("diagnostics"),
     "ir": _layer("leaf", "models", "diagnostics"),
     "plugins": _layer("leaf", "models", "diagnostics", "ir"),
     "loading": _layer("leaf", "models", "diagnostics", "plugins"),
@@ -91,8 +94,6 @@ LAYERS: Final[Mapping[str, frozenset[str]]] = {
     # the command line or a backend.
     "lsp": _layer(*_CORE, "edit", "facade", "lsp"),
     "gui": _layer(*_CORE, "edit", "facade", "gui"),
-    # The package's own module, a facade over the diagnostics.
-    "facade": _layer("diagnostics"),
     # The command line may import anything: it is where the pieces are put together.
     "cli": _layer(
         *_CORE,
@@ -821,3 +822,90 @@ class TestTheEditLayerLoadsNoServer:
             if isinstance(node, ast.ImportFrom) and node.module == "ddd.ranges"
         ]
         assert top == ["ddd.ranges"]
+
+
+# The developer page's table.
+
+PAGE: Final = Path(__file__).resolve().parents[1] / "docs" / "developer_documentation.rst"
+PAGE_COLUMNS: Final = ("layer", "modules", "may import", "knows about", "does not know about")
+"""The header of the page's table of layers, which this file holds equal to :data:`LAYERS`."""
+
+
+def page_rows(text: str) -> list[list[str]]:
+    """The cells of the list-table under the page's "Layers" heading, header row first, each cell
+    one line: a cell wrapped over several lines is joined with single spaces."""
+    rows: list[list[str]] = []
+    for line in text.split("\nLayers\n------\n", 1)[1].splitlines():
+        if line.startswith("   * - "):
+            rows.append([line[7:].strip()])
+        elif rows and line.startswith("     - "):
+            rows[-1].append(line[7:].strip())
+        elif rows and line.startswith("       "):
+            rows[-1][-1] += " " + line.strip()
+        elif rows and line and not line.startswith(" "):
+            break
+    return rows
+
+
+def literals(cell: str) -> list[str]:
+    """What a cell writes in double backquotes, in the order it writes it."""
+    return re.findall(r"``([^`]+)``", cell)
+
+
+def modules_named(cell: str) -> list[str]:
+    """The modules a cell names; ``ddd.lsp.*`` stands for every module of the table under
+    ``ddd.lsp.``."""
+    named: list[str] = []
+    for literal in literals(cell):
+        if literal.endswith(".*"):
+            named += sorted(module for module in MODULES if module.startswith(literal[:-1]))
+        else:
+            named.append(literal)
+    return named
+
+
+class TestThePageHoldsTheTable:
+    """The developer page's table is this file's, so a layer or a module cannot move in one and
+    stay put in the other. What the cells say in words is the page's own."""
+
+    def test_the_header_is_the_one_this_file_reads(self) -> None:
+        header = page_rows(PAGE.read_text(encoding="utf-8"))[0]
+        assert tuple(header) == PAGE_COLUMNS
+
+    def test_the_page_has_one_row_for_each_layer_in_the_order_of_the_table(self) -> None:
+        rows = page_rows(PAGE.read_text(encoding="utf-8"))[1:]
+        assert [literals(row[0]) for row in rows] == [[layer] for layer in LAYERS]
+
+    def test_every_row_names_the_modules_the_table_places_in_that_layer(self) -> None:
+        wrong: dict[str, tuple[list[str], list[str]]] = {}
+        for row in page_rows(PAGE.read_text(encoding="utf-8"))[1:]:
+            layer = literals(row[0])[0]
+            placed = sorted(module for module, home in MODULES.items() if home == layer)
+            named = sorted(modules_named(row[1]))
+            if named != placed:
+                wrong[layer] = (named, placed)
+        assert wrong == {}, "layer: (the page's modules, the table's)"
+
+    def test_every_row_names_the_layers_the_table_lets_that_layer_import(self) -> None:
+        wrong: dict[str, tuple[list[str], list[str]]] = {}
+        for row in page_rows(PAGE.read_text(encoding="utf-8"))[1:]:
+            layer = literals(row[0])[0]
+            named = sorted(literals(row[2]))
+            allowed = sorted(LAYERS.get(layer, ()))
+            if named != allowed:
+                wrong[layer] = (named, allowed)
+        assert wrong == {}, "layer: (the page's layers, the table's)"
+
+    def test_the_page_counts_the_ratchet_as_it_is(self) -> None:
+        prose = " ".join(PAGE.read_text(encoding="utf-8").split())
+        said = re.search(
+            r"holds (\d+) pairs: (\d+) from the edit layer and (\d+) from the browser "
+            r"interface, every one into ``ddd\.lsp``",
+            prose,
+        )
+        assert said, "the page does not count the ratchet's pairs"
+        edit = sum(MODULES[importer] == "edit" for importer, _ in RATCHET)
+        gui = sum(MODULES[importer] == "gui" for importer, _ in RATCHET)
+        assert tuple(map(int, said.groups())) == (len(RATCHET), edit, gui)
+        assert edit + gui == len(RATCHET)
+        assert all(MODULES[imported] == "lsp" for _, imported in RATCHET)

@@ -16,47 +16,138 @@ ownership ends up being re-implemented, slightly differently, in a jinja templat
 Layers
 ------
 
+``tests/test_layers.py`` holds the layers below as data, and each row of this table is one of
+its rows, in its order: the layers with nothing below them first, the command line last. A
+module may import its own layer and the layers its row names, nothing else. ``ddd.lsp.*``
+stands for every module under ``ddd.lsp``.
+
 .. list-table::
    :header-rows: 1
-   :widths: 22 39 39
+   :widths: 9 22 21 24 24
 
    * - layer
+     - modules
+     - may import
      - knows about
      - does not know about
-   * - ``src/ddd/models/``
+   * - ``leaf``
+     - ``ddd.build_info``, ``ddd.difflib_lock``, ``ddd.elf``, ``ddd.file_names``, ``ddd.names``,
+       ``ddd.paths``, ``ddd.pointers``
+     - nothing: not even another leaf
+     - ELF images and DWARF 2 to 5 (``elf``), how a pointer and a path are spelt, the names
+       Windows keeps for itself, the lock on ``difflib``, the spellings the command line is built
+       from, and what a build tells an editor
+     - DDD: no leaf imports a ``ddd`` module
+   * - ``scanner``
+     - ``ddd.ranges``
+     - ``leaf``
+     - where a json pointer points in the text of a document
+     - anything of DDD but how a pointer is spelt
+   * - ``models``
+     - ``ddd.models``, ``ddd.models.*``
+     - ``leaf``, ``models``
      - the json file formats, storage sizes, value ranges
-     - c, a2l
-   * - ``src/ddd/loading.py``
-     - files, includes, globs, encodings
-     - what the data means
-   * - ``src/ddd/analysis.py``
-     - ownership, agreement between components, references
-     - how anything is rendered
-   * - ``src/ddd/ir.py``
+     - c, a2l, the loader
+   * - ``diagnostics``
+     - ``ddd.diagnostics``
+     - ``leaf``, ``models``
+     - the severity policy and the registry of every check
+     - the loader, the analysis, any backend
+   * - ``facade``
+     - ``ddd``
+     - ``diagnostics``
+     - what the package offers by its name: ``Diagnostic``, ``DiagnosticBag``, ``Severity`` and
+       the version
+     - everything else
+   * - ``ir``
+     - ``ddd.ir``
+     - ``leaf``, ``models``, ``diagnostics``
      - **the contract**: the resolved data dictionary
      - how it is rendered
-   * - ``src/ddd/plugins.py``
+   * - ``plugins``
+     - ``ddd.plugins``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``
      - the plugin contract: the blocks, the hooks
      - the loader, the analysis, any backend
-   * - ``src/ddd/backends/c/``
+   * - ``loading``
+     - ``ddd.loading``
+     - ``leaf``, ``models``, ``diagnostics``, ``plugins``
+     - files, includes, globs, encodings
+     - what the data means
+   * - ``analysis``
+     - ``ddd.addresses``, ``ddd.agreement``, ``ddd.analysis``, ``ddd.compare``,
+       ``ddd.deliveries``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``
+     - ownership, agreement between components, references; whether one dictionary may replace
+       another; a build's addresses and the image that places each symbol; a delivery as it was
+       handed over
+     - how anything is rendered
+   * - ``backend_base``
+     - ``ddd.backends.base``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``
+     - what every backend is and gets: the ``Backend`` protocol
+     - any output format, the loader, the checks
+   * - ``backend_c``
+     - ``ddd.backends.c``, ``ddd.backends.c.*``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_c``
      - ``uint16_t``, literals, include guards, rendering the project's templates
      - a2l, the loader, the checks, what the generated files are called
-   * - ``src/ddd/backends/a2l/``
+   * - ``backend_a2l``
+     - ``ddd.backends.a2l``, ``ddd.backends.a2l.*``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_a2l``
      - ``UWORD``, compu methods, record layouts, its own templates
      - c, the loader, the checks
-   * - ``src/ddd/lsp/``
+   * - ``backends``
+     - ``ddd.backends``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_c``,
+       ``backend_a2l``, ``backends``
+     - the two backends, offered under one name
+     - the loader, the analysis
+   * - ``toolbox``
+     - ``ddd.toolbox``, ``ddd.toolbox.*``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``toolbox``
+     - turning what a project already has into DDD descriptions, once
+     - where its output goes, any output format, the edit layer
+   * - ``edit``
+     - ``ddd.editing``, ``ddd.component_table``, ``ddd.declaration_plans``, ``ddd.file_plans``,
+       ``ddd.finding_fixes``, ``ddd.finding_routes``, ``ddd.findings_by_file``, ``ddd.graph``,
+       ``ddd.identity``, ``ddd.object_values``, ``ddd.plans``, ``ddd.project_shared``,
+       ``ddd.project_types``, ``ddd.project_units``, ``ddd.shared_plans``, ``ddd.type_plans``,
+       ``ddd.value_identity``, ``ddd.variable_keys``, ``ddd.variables``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``edit``
+     - changing a description file as a person would, in its own layout, and what is built on
+       that: the plans, the read models of a project's tabs and graph, the finders of findings
+     - how an editor or a browser asks for a change; any output format. Today it still imports
+       the language server's finders and edits: the ratchet below holds those pairs
+   * - ``lsp``
+     - ``ddd.lsp``, ``ddd.lsp.*``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``edit``, ``facade``, ``lsp``
      - the language server protocol, finding the projects a file belongs to, and what an editor
        underlines and offers
-     - any output format
-   * - ``src/ddd/elf.py``
-     - ELF images, DWARF 2 to 5, C types, the variables of static storage
-     - DDD: it imports no ``ddd`` module
-   * - ``src/ddd/addresses.py``
-     - a build's addresses: the map a build writes, and where an image places each symbol
-     - any output format: what an ``ECU_ADDRESS`` holds is the a2l backend's to weigh
-   * - ``src/ddd/toolbox/``
-     - turning what a project already has into DDD descriptions, once
-     - where its output goes, any output format
+     - any output format, the browser interface
+   * - ``gui``
+     - ``ddd.gui``, ``ddd.gui.*``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``edit``, ``facade``, ``gui``
+     - what ``ddd gui`` serves: the project a session has open, the requests the page may make
+       and their answers, and the web server that sends the compiled pages
+     - any output format, the language server
+   * - ``cli``
+     - ``ddd.cli``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``backend_base``, ``backend_c``, ``backend_a2l``, ``backends``,
+       ``toolbox``, ``edit``, ``lsp``, ``gui``, ``facade``, ``cli``
+     - the arguments, and which pieces a command assembles
+     - what any of those pieces does inside
+   * - ``entry``
+     - ``ddd.__main__``
+     - ``cli``
+     - ``python -m ddd``
+     - everything but the command line
 
 The analysis row says "how anything is rendered" rather than "any output format" for a
 reason: two of the checks are about what an output format can carry, so the module states
@@ -64,7 +155,7 @@ the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``
 32 bit target, and says so in the findings it reports. What it does not know is how a
 ``MATRIX_DIM`` or an ``int`` is written, which is what the row is about.
 
-The last two backend rows are deliberately not symmetric. The a2l backend carries its own templates,
+The rows of the two backends are deliberately not symmetric. The a2l backend carries its own templates,
 because ASAP2 is a format ASAM defines and a project has nothing to decide about it; the c
 backend carries none, because what generated c looks like is a house style. It is constructed
 with the template directory ``--template-dir`` names, works out what to render from the file
@@ -73,32 +164,51 @@ Those naming rules are part of the interface a project depends on: :doc:`templat
 them, and the module docstring of ``src/ddd/backends/c/backend.py`` states them again next to
 the code that implements them.
 
-Six smaller modules sit beside them. ``diagnostics.py`` holds the severity policy and the
-registry of every check, and is what both the loader and the analysis report through.
-``compare.py`` answers the directional question of whether one dictionary may replace
-another, and is the second consumer of the contract next to the backends. ``cli.py`` is the
-only module that knows about argument parsing, exit codes and where output goes; it is also
-where the backends a ``ddd generate`` run uses are assembled, and it reaches every layer
-above through an import inside the handler that needs it rather than at the top of the file,
-so that ``ddd --version`` and ``ddd --help`` - which a cmake configure step asks for once per
-project and a pre-commit hook once per file - are answered without building a single
-contract. ``names.py`` is what makes that possible: the handful of spellings argparse reads
-while it is still deciding what was asked for, in a module that imports nothing, each of them
-the one definition of its name. ``identity.py`` makes an object
-identity and hands the edit engine the operation that writes one into a description file
-textually, so that ``ddd id --assign`` produces a diff of one line per object rather than a
-reformatted document, and writes a file as ``ddd gui`` does. ``build_info.py``
-is the hand-off from a build to an editor: which project description was configured, and
-under which severity policy, neither of which any ``*.ddd.json`` file records.
+Several rows are a single module that the others report through or are built from.
+``diagnostics.py`` holds the severity policy and the registry of every check, and is what both
+the loader and the analysis report through. ``compare.py`` answers the directional question of
+whether one dictionary may replace another, and is the second consumer of the contract next to
+the backends. ``build_info.py`` is the hand-off from a build to an editor: which project
+description was configured, and under which severity policy, neither of which any
+``*.ddd.json`` file records.
 
-``src/ddd/lsp/`` is a layer of its own rather than a smaller module: eight modules that speak
-the language server protocol over a pipe, find the projects a file belongs to and turn the
-findings into what an editor underlines. It is a second front end over the same loader and
-analysis, and knows about no output format. :doc:`editor_integration` describes what it offers a
-client. What it shares with the rest is below it: ``ranges.py`` locates a json pointer in the
-bytes of a document, and is read by the edit engine, ``identity.py`` and the plans as well, which
-reuse it rather than growing a second scanner; ``paths.py`` is how a path is resolved, and
-``deliveries.py`` reads a dumped dictionary, which the server's diagnostics take from it.
+``cli.py`` is the only module that parses arguments. It is also where the backends a ``ddd
+generate`` run uses are assembled, and it reaches the layers it assembles through an import
+inside the handler that needs it rather than at the top of the file, so that ``ddd --version``
+and ``ddd --help`` - which a cmake configure step asks for once per project and a pre-commit
+hook once per file - are answered without building a single contract. ``names.py`` is what makes
+that possible: the handful of spellings argparse reads while it is still deciding what was
+asked for, in a module that imports nothing, each of them the one definition of its name. The
+exit codes are among them, and they are not the command line's alone: the web server of ``ddd
+gui`` returns ``EXIT_USAGE`` itself, and says why on the standard error stream, when the host,
+the port or the project it was given cannot be served.
+
+The edit layer sits between the core and the two front ends. ``editing.py`` is its engine: it
+changes a description file the way a person would, one value at a time and in the file's own
+layout. What is built on it answers what a front end asks, not how it asks: the plans, which
+say what a change takes and refuse one that cannot be made; the read models of the tabs and the
+graph a project is shown by; the finders of findings and the fixes they carry. ``identity.py``
+makes an object identity and hands the engine the operation that writes one into a description
+file textually, so that ``ddd id --assign`` produces a diff of one line per object rather than
+a reformatted document, and writes a file as ``ddd gui`` does. Nothing in the layer speaks a
+protocol or answers a request; that is what ``lsp`` and ``gui`` add above it. What it shares
+with the rest is below it: ``ranges.py`` locates a json pointer in the bytes of a document, and
+is read by the edit engine, ``identity.py`` and the plans as well, which reuse it rather than
+growing a second scanner; ``paths.py`` is how a path is resolved, and ``deliveries.py`` reads a
+dumped dictionary, which the language server's diagnostics take from it.
+
+``ddd.lsp`` is two halves in one package, and only one of them is a front end.
+``ddd.lsp.server``, ``ddd.lsp.protocol`` and ``ddd.lsp.hover`` speak the language server
+protocol over a pipe, and nothing below the language server imports them. ``ddd.lsp.navigation``,
+``ddd.lsp.edits``, ``ddd.lsp.units``, ``ddd.lsp.diagnostics`` and ``ddd.lsp.discovery`` find
+the projects a file belongs to, the places a project states the same name, and the edits that
+follow from a change of one of them; the plans and read models of the edit layer and the
+modules of the browser interface import those. Moving that second half below the edit layer
+would give the table the direction it describes and end every pair the ratchet holds. It is
+not done today, since no second client of those finders is planned. What stays is the ratchet in
+``tests/test_layers.py``, which holds 28 pairs: 20 from the edit layer and 8 from the browser
+interface, every one into ``ddd.lsp``. The list only shrinks. :doc:`editor_integration`
+describes what the language server offers a client.
 
 The two contract pages describe the data that travels between the layers: the input file
 formats under :doc:`data contracts <data_contracts>`, and the resolved form under
@@ -114,12 +224,15 @@ it may import. A test reads every import of every module with ``ast`` - at the t
 deferred into a function, written absolute or relative, ``from ddd import backends`` where
 ``backends`` is a module - and fails on one the table does not allow. Only what sits under
 ``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
-test, so whoever adds a module must pick its layer. A module loaded by a name computed at run time
+test, so whoever adds a module must pick its layer. Another test reads the table on this page
+and fails if a layer is missing, added or out of order, if a row names modules other than the
+ones the data places in that layer, or if it names other layers than the ones that layer may
+import; the words in the last two columns are the page's own. A module loaded by a name computed at run time
 (``importlib.import_module``, ``__import__``) fails it as well, outside ``plugins.py``.
 
 Some modules import against that table today: the plans and read models that reach into
-``ddd.lsp`` for the language server's own finders and edits, the front end of the browser
-reaching into the language server, and a few more. They are listed in the test, pair by
+``ddd.lsp`` for the language server's own finders and edits, and the modules of the browser
+interface that do the same. They are listed in the test, pair by
 pair, as its ratchet, and the list only shrinks. A new pair fails the test, and so does a listed
 pair that the code no longer holds, so the change that mends one deletes its line in the same
 commit. A second list holds the groups of modules that import one another in a circle, deferred

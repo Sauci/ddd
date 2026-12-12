@@ -3,11 +3,11 @@ import type { MouseEvent } from "react";
 import { useMemo, useState } from "react";
 import { getComponent, getFindings } from "../api/client";
 import type { ListedFinding, State } from "../api/types";
-import { useUpdating } from "../app/updating";
-import { useDrawnRows } from "../app/useDrawnRows";
-import { useKept } from "../app/useKept";
-import { useWritten } from "../app/useWritten";
 import { ComponentTableView, ComponentUnreadView } from "../components/ComponentTableView";
+import { useUpdating } from "../hooks/updating";
+import { useDrawnRows } from "../hooks/useDrawnRows";
+import { useKept } from "../hooks/useKept";
+import { useWritten } from "../hooks/useWritten";
 import { componentName } from "../lib/announcing";
 import { declarationName } from "../lib/declarations";
 import {

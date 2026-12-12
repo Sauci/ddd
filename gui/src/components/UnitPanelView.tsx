@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { PlanReply, ProjectUnit, UnitReply, UnitsReply } from "../api/types";
-import { useDrawnRows } from "../app/useDrawnRows";
+import { useDrawnRows } from "../hooks/useDrawnRows";
 import { filterLine, PLACES, placeKey, placesShown, tableDrawn } from "../lib/filter";
 import { distinctFindings, keyedFindings } from "../lib/findings";
 import { baseName } from "../lib/paths";

@@ -2,7 +2,7 @@
  * The graph's layout, made off the main thread (design doc §6, Ruling 2): dagre's own cost -
  * measured while planning at 173 to 266 ms for 1,200 components and 475 to 1,164 ms for 3,333 -
  * is well over the 100 ms a stall may last, so it never runs on the thread that draws the page or
- * answers typing. `useLayout` (`gui/src/app/useLayout.ts`) is this worker's only reader: one
+ * answers typing. `useLayout` (`gui/src/hooks/useLayout.ts`) is this worker's only reader: one
  * message in, `{ modules, flows }`, one answer out, always naming the shape it laid out
  * (`LayoutAnswer`, `gui/src/lib/layoutAnswers.ts`) beside `placed`, `placed` with `ranksOnly`, or
  * `error`.

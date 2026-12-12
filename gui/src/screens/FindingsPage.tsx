@@ -8,10 +8,10 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { getFindings, getFix } from "../api/client";
 import type { ListedFinding, State } from "../api/types";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
 import { FindingPanelView } from "../components/FindingPanelView";
 import { FindingsTableView } from "../components/FindingsTableView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
 import { filterText } from "../lib/filter";
 import {
   findingCounts,

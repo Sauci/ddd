@@ -1,8 +1,8 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { getDeclarable, getDeclarationPlan } from "../api/client";
-import { useDebounced } from "../app/useDebounced";
 import { DeclarePanelView } from "../components/DeclarePanelView";
+import { useDebounced } from "../hooks/useDebounced";
 import { declarationRequest, followedScope, modeOf, scopesOf } from "../lib/declarations";
 import { planEdit } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";

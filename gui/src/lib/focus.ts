@@ -2,7 +2,7 @@ import type { Route } from "./route";
 
 /**
  * Where the keyboard's focus goes as the page changes under it (16:I13, decision 16.3): what the
- * page finds there is gathered by `app/focus.ts`, out of the document, and judged here.
+ * page finds there is gathered by `hooks/focus.ts`, out of the document, and judged here.
  */
 
 /** The page a route shows, as a change of page reads it: the start page, a tab of the project
@@ -69,7 +69,7 @@ export interface Shown {
 }
 
 /** What the page asks as what it shows moves on (`headingAsked`): the heading to give the focus
- * to, if any - a panel's heading taking it with its panel shown (app/focus.ts's `giveHeading`) -
+ * to, if any - a panel's heading taking it with its panel shown (hooks/focus.ts's `giveHeading`) -
  * and whether the panel its address opens is scrolled into view once drawn with no heading taking
  * the focus (`showWhenSettled`). Both are what the change leaves waiting, bounded alike (ruling
  * B11-47): a panel drawn past the short time the page's heading holds the focus for it takes

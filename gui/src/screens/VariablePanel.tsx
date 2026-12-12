@@ -9,9 +9,9 @@ import {
   getVariable,
 } from "../api/client";
 import type { PlanReply } from "../api/types";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
 import { VariablePanelView } from "../components/VariablePanelView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
 import {
   type Applied,
   appliedHeld,

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { getNames } from "../api/client";
-import { useDebounced } from "../app/useDebounced";
 import { GoToView } from "../components/GoToView";
+import { useDebounced } from "../hooks/useDebounced";
 import { filterText } from "../lib/filter";
 import { type Entered, entered, ownAnswer } from "../lib/goTo";
 import type { Route } from "../lib/route";

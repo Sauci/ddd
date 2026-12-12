@@ -9,10 +9,11 @@ import { afterAll, describe, expect, test } from "vitest";
  *
  * A folder imports the folders before it in this list, and no folder after it: what is generated
  * from the contract; the calls to the server; the logic, pure; the stores that hold what the page
- * remembers; the controls that know no screen's business; the views a screen draws with; the
- * screens; the hooks and the root that join them; and `main.tsx`, which mounts the root. `ui`
- * imports no folder of the page at all: a control is the part of a screen that could be lifted out
- * of it.
+ * remembers; the controls that know no screen's business; the hooks, which join the logic and the
+ * stores to React and to the document for any view or screen that asks (`hooks/focus.ts` reads the
+ * controls' own table, and nothing in them); the views a screen draws with; the screens; the root
+ * that joins the screens into the page; and `main.tsx`, which mounts the root. `ui` imports no
+ * folder of the page at all: a control is the part of a screen that could be lifted out of it.
  *
  * Every source file has a place. A folder that is not in the list fails the walk until it is put
  * there, so a new folder chooses its layer the way a new module of `ddd` does (`test_layers.py`).
@@ -31,6 +32,7 @@ const LAYERS = [
   "lib",
   "state",
   "ui",
+  "hooks",
   "components",
   "screens",
   "app",
@@ -165,43 +167,6 @@ const SRC = dirname(fileURLToPath(import.meta.url));
  * off in the commit that makes it.
  */
 const WRONG_WAY: readonly string[] = [
-  "components/UnitPanelView.tsx -> app/useDrawnRows.ts",
-  "components/ValuesGridView.tsx -> app/focus.ts",
-  "screens/ComponentPage.tsx -> app/updating.ts",
-  "screens/ComponentPage.tsx -> app/useDrawnRows.ts",
-  "screens/ComponentPage.tsx -> app/useKept.ts",
-  "screens/ComponentPage.tsx -> app/useWritten.ts",
-  "screens/ConstantPanel.tsx -> app/updating.ts",
-  "screens/ConstantPanel.tsx -> app/useDebounced.ts",
-  "screens/DeclarePanel.tsx -> app/useDebounced.ts",
-  "screens/FilesPage.tsx -> app/useDebounced.ts",
-  "screens/FilesPage.tsx -> app/useKept.ts",
-  "screens/FindingsPage.tsx -> app/updating.ts",
-  "screens/FindingsPage.tsx -> app/useDebounced.ts",
-  "screens/GoTo.tsx -> app/useDebounced.ts",
-  "screens/GraphPage.tsx -> app/useKept.ts",
-  "screens/GraphPage.tsx -> app/useLayout.ts",
-  "screens/GraphPage.tsx -> app/useReducedMotion.ts",
-  "screens/ProjectPage.tsx -> app/updating.ts",
-  "screens/ProjectPage.tsx -> app/useDrawnRows.ts",
-  "screens/RasterPanel.tsx -> app/updating.ts",
-  "screens/RasterPanel.tsx -> app/useDebounced.ts",
-  "screens/SectionPanel.tsx -> app/updating.ts",
-  "screens/SectionPanel.tsx -> app/useDebounced.ts",
-  "screens/SharedPage.tsx -> app/useDebounced.ts",
-  "screens/SharedPage.tsx -> app/useKept.ts",
-  "screens/TypePanel.tsx -> app/updating.ts",
-  "screens/TypePanel.tsx -> app/useDebounced.ts",
-  "screens/TypesPage.tsx -> app/useKept.ts",
-  "screens/UnitPanel.tsx -> app/updating.ts",
-  "screens/UnitPanel.tsx -> app/useDebounced.ts",
-  "screens/UnitsPage.tsx -> app/useKept.ts",
-  "screens/ValuesPage.tsx -> app/updating.ts",
-  "screens/ValuesPage.tsx -> app/useDebounced.ts",
-  "screens/ValuesPage.tsx -> app/useKept.ts",
-  "screens/ValuesPage.tsx -> app/useWritten.ts",
-  "screens/VariablePanel.tsx -> app/updating.ts",
-  "screens/VariablePanel.tsx -> app/useDebounced.ts",
   "ui/ComboBox.tsx -> lib/typing.ts",
   "ui/Sentence.tsx -> lib/route.ts",
   "ui/Table.tsx -> lib/findingsWindow.ts",
@@ -308,10 +273,10 @@ describe("the walk itself", () => {
 
   test("a folder the layers do not name has no place", () => {
     const root = tree({
-      "hooks/a.ts": "export const a = 1;\n",
+      "extras/a.ts": "export const a = 1;\n",
       "stray.ts": "export const s = 1;\n",
     });
-    expect(faults(root).placeless).toEqual(["hooks/a.ts", "stray.ts"]);
+    expect(faults(root).placeless).toEqual(["extras/a.ts", "stray.ts"]);
   });
 
   test("a test, a story and the fixtures are left out of the direction", () => {

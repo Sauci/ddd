@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { State } from "../api/types";
-import { useUpdating } from "../app/updating";
-import { useDrawnRows } from "../app/useDrawnRows";
+import { useUpdating } from "../hooks/updating";
+import { useDrawnRows } from "../hooks/useDrawnRows";
 import { emptyProjectLine } from "../lib/files";
 import { COMPONENTS, componentKey, componentsShown, filterLine, tableDrawn } from "../lib/filter";
 import { tableLine } from "../lib/findings";

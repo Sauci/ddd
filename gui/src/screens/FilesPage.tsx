@@ -8,8 +8,6 @@ import {
 import { useState, useSyncExternalStore } from "react";
 import { type FilesPlanRequest, getFiles, getFilesPlan } from "../api/client";
 import type { FilesPlanReply, State } from "../api/types";
-import { useDebounced } from "../app/useDebounced";
-import { useKept } from "../app/useKept";
 import {
   AddFileView,
   FileActionsView,
@@ -17,6 +15,8 @@ import {
   RemoveFileView,
 } from "../components/FileActionsView";
 import { FilesTableView } from "../components/FilesTableView";
+import { useDebounced } from "../hooks/useDebounced";
+import { useKept } from "../hooks/useKept";
 import {
   type FileRemoval,
   fileAdd,

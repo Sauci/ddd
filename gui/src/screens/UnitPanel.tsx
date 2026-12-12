@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getUnit, getUnitPlan, getUnits, type UnitPlanRequest } from "../api/client";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
 import { type UnitAction, UnitPanelView } from "../components/UnitPanelView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
 import { offers } from "../lib/projectUnits";
 import { isGone, panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";

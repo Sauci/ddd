@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getSection, getSectionPlan, type SectionPlanRequest } from "../api/client";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
 import { type SectionAction, SectionPanelView } from "../components/SectionPanelView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
 import { isGone, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import { requestOf, sectionSet } from "../lib/shared";

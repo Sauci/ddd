@@ -2,11 +2,11 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { useState, useSyncExternalStore } from "react";
 import { getCellsPlan, getValuePlan, getValues, getValuesPlan } from "../api/client";
 import type { State, ValuesReply } from "../api/types";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
-import { useKept } from "../app/useKept";
-import { useWritten } from "../app/useWritten";
 import { ValuesGridView } from "../components/ValuesGridView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
+import { useKept } from "../hooks/useKept";
+import { useWritten } from "../hooks/useWritten";
 import { backToName } from "../lib/announcing";
 import { drawable, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
 import { planEdit, planning } from "../lib/plans";

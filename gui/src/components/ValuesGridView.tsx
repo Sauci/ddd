@@ -12,7 +12,7 @@ import {
 } from "react";
 import { TableStateContext } from "react-aria-components";
 import type { PlanReply, ValuesReply } from "../api/types";
-import { focusCameByTab } from "../app/focus";
+import { focusCameByTab } from "../hooks/focus";
 import type { WrittenLine } from "../lib/announcing";
 import { keptByCell } from "../lib/cellKeys";
 import { distinctFindings, keyedFindings } from "../lib/findings";

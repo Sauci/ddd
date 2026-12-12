@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { getType, getTypePlan, getUnits, type TypePlanRequest } from "../api/client";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
 import { TypePanelView } from "../components/TypePanelView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
 import { planning } from "../lib/plans";
 import { activeWrite, descriptionDraft, type TypeWrite } from "../lib/projectTypes";
 import { isGone, panelReads, panelShows } from "../lib/refusals";

@@ -1,5 +1,5 @@
 import type { GlobalProvider } from "@ladle/react";
-import { panelFocus } from "../src/app/focus";
+import { panelFocus } from "../src/hooks/focus";
 import { PanelFocusContext } from "../src/ui/panelFocus";
 import "../src/styles/tokens.css";
 import "../src/styles/app.css";

@@ -21,8 +21,8 @@ import { atOnce, planDelay, sameRequest } from "../lib/typing";
  * just made, told it a `limits` pick was typing and waited `PLAN_DELAY_MS` for a preview that
  * should have shown at once.
  *
- * Glue only, by the page's rule: no `.tsx` file of the page is to hold a decision of its domain,
- * or anything else a test ought to reach, and no hook of `src/app` either; each such choice belongs
+ * Glue only, by the page's rule: no `.tsx` file of the page is to hold a decision of its domain, or
+ * anything else a test ought to reach, and no hook of `src/hooks` either; each such choice belongs
  * in `src/lib`, `src/state` or `src/api`, where the unit tests' coverage gate holds it. `atOnce`,
  * `planDelay` and `sameRequest` are `src/lib`'s own. This hook decides nothing - it only runs the
  * timer `planDelay` tells it to, or skips it when `atOnce` says to move at once, and `asked`

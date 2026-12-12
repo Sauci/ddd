@@ -15,7 +15,7 @@ import type { GraphFlow, GraphModule } from "../api/types";
  * regardless of the order either was given in, and a different string the moment a module or an
  * arrow comes or goes - a revision that only changes a module's findings counts or `loaded`, or
  * an arrow's objects, severity or disagreements, carries the same modules and the same arrows,
- * so its shape is unchanged. This is what `useLayout` (`gui/src/app`) compares to decide whether
+ * so its shape is unchanged. This is what `useLayout` (`gui/src/hooks`) compares to decide whether
  * the layout - the one part of drawing the graph dagre's own cost makes too slow for the main
  * thread (Ruling 2) - has to be made again, rather than kept as it was for a revision that moved
  * nothing.

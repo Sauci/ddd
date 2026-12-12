@@ -13,6 +13,11 @@ import { signedOut } from "../api/token";
 import { LoadBannerView } from "../components/LoadBannerView";
 import { SignedOutView } from "../components/SignedOutView";
 import { UndrawnView } from "../components/UndrawnView";
+import { analysisLanded, askHeading, panelFocus, watchFocus } from "../hooks/focus";
+import { UpdatingContext } from "../hooks/updating";
+import { useProjectState } from "../hooks/useProjectState";
+import { useRoute } from "../hooks/useRoute";
+import { useWritten } from "../hooks/useWritten";
 import { PROJECT_VIEWS, pageTitle, VIEW_NAMES, wayBack } from "../lib/announcing";
 import type { CompareHeld } from "../lib/compare";
 import type { FindingsPlace } from "../lib/findingsWindow";
@@ -52,11 +57,6 @@ import { PageHeading } from "../ui/PageHeading";
 import { PanelFocusContext } from "../ui/panelFocus";
 import { UpdatingStatus } from "../ui/UpdatingNote";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { analysisLanded, askHeading, panelFocus, watchFocus } from "./focus";
-import { UpdatingContext } from "./updating";
-import { useProjectState } from "./useProjectState";
-import { useRoute } from "./useRoute";
-import { useWritten } from "./useWritten";
 
 /** Each tab's own route, written out one view at a time rather than built from it: `PROJECT_
  * VIEWS.map()` below reads `view` widened to the union of all eight tab literals, and passing

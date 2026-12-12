@@ -1,7 +1,7 @@
 /**
  * What the worker answers, what `useLayout` keeps from it, whether it creates a worker that
  * failed once more, and what `GraphPage` draws because of it - every one of those decisions, so
- * that `gui/src/app/useLayout.ts` is glue only (review fix round 1, Important 1 and Minor 6).
+ * that `gui/src/hooks/useLayout.ts` is glue only.
  */
 import type { Placed } from "./layout";
 

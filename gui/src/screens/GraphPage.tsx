@@ -22,11 +22,11 @@ import {
 } from "react";
 import { getGraph } from "../api/client";
 import type { GraphReply, State } from "../api/types";
-import { useKept } from "../app/useKept";
-import { useLayout } from "../app/useLayout";
-import { useReducedMotion } from "../app/useReducedMotion";
 import { FlowEdge } from "../components/FlowEdge";
 import { ModuleNode } from "../components/ModuleNode";
+import { useKept } from "../hooks/useKept";
+import { useLayout } from "../hooks/useLayout";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import {
   brightOf,
   edgesOf,

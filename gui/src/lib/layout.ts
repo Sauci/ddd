@@ -255,7 +255,7 @@ function sourceOrderedComponents(
 }
 
 /**
- * The one judgement `gui/src/app/layoutWorker.ts` needs from `gui/src/lib`: dagre laying the
+ * The one judgement `gui/src/hooks/layoutWorker.ts` needs from `gui/src/lib`: dagre laying the
  * graph out, or - a `RangeError`, which is what dagre's own recursion throws once a chain is too
  * long for its stack - `ranked` laying it out by hand instead, marked `ranksOnly`. Any other
  * error is not this function's to answer; it is thrown onward, the worker's own concern once it
@@ -276,7 +276,7 @@ export function layoutOf(
 
 /**
  * `layoutOf`, measured on the timeline of the thread that makes it - the layout worker's own
- * (`gui/src/app/layoutWorker.ts`) - as one `performance.measure` named `LAYOUT_MEASURE`, from just
+ * (`gui/src/hooks/layoutWorker.ts`) - as one `performance.measure` named `LAYOUT_MEASURE`, from just
  * before `layoutOf` to just after it: the worker's layout alone, not the messages that carry its
  * request and its answer, nor the drawing after. A worker's entries stay on its own timeline,
  * which the page's never sees; `gui/bench/page.bench.ts` reads them from the worker itself. A

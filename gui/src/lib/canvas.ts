@@ -103,7 +103,7 @@ export const STROKE: Record<ReturnType<typeof stateOf>, string> = {
  * A layout's positions with the reader's saved ones laid over them: a saved position wins for
  * its module, and every other one is left exactly where it was placed - the same substitution
  * `laidOut` makes when it is given the saved positions directly (spec 5.1), done here instead
- * because the worker that makes the layout (`gui/src/app/layoutWorker.ts`) always asks `laidOut`
+ * because the worker that makes the layout (`gui/src/hooks/layoutWorker.ts`) always asks `laidOut`
  * with none, so that its answer does not depend on which browser asks and can be reused for it
  * unchanged. A saved position for a module the placement does not carry changes nothing, the
  * same way `laidOut` itself ignores one for a module that no longer exists.

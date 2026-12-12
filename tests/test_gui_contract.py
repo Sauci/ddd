@@ -722,3 +722,28 @@ class TestARefusalCodeIsOneTheServerWrites:
         assert sorted(schema["properties"]["error"]["enum"]) == sorted(
             get_args(contract.RefusalCode)
         )
+
+
+class TestASectionAccessIsTheModelsOwn:
+    """3:I4: the page's type of a section's access is generated from the contract, which names the
+    model's own enum rather than spelling its two words again."""
+
+    def test_the_contract_names_the_enum_the_model_states(self) -> None:
+        from ddd.models import sections
+
+        assert contract.SectionAccess is sections.SectionAccess
+        assert {"SectionAccess", "SectionAccesses"} <= set(contract.__all__)
+
+    def test_the_page_s_types_publish_it_with_both_words_in_the_model_s_order(self) -> None:
+        from ddd.models.sections import SectionAccess
+
+        schema = contract.api_schema()["$defs"]
+        assert schema["SectionAccess"]["enum"] == [access.value for access in SectionAccess]
+        assert schema["SectionAccess"]["enum"] == ["read-write", "read-only"]
+
+    def test_a_section_s_own_access_stays_the_text_its_file_states(self) -> None:
+        """Narrowed to the enum, a reply for a file stating another word would fail to build."""
+        reply = contract.SectionReply.model_fields["access"]
+        assert reply.annotation is str
+        listed = contract.SectionAccesses(accesses=tuple(contract.SectionAccess))
+        assert [str(access) for access in listed.accesses] == ["read-write", "read-only"]

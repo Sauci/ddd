@@ -1163,7 +1163,7 @@ them, with the package installed so that its types can be generated:
 
    cd gui
    npm ci
-   npm run schemas     # TypeScript types, from ddd schema all
+   npm run schemas     # TypeScript types of the api, from ddd.gui.contract
    npm run build       # the pages, and third-party-licenses.txt beside them
    npm run watch       # rebuilds on every change; reload the page ddd gui serves
 

@@ -19,9 +19,8 @@ Three things follow from that:
   below describes.
 * :func:`api_schema` is the one json schema of the whole api, the way ``ddd schema`` is the one
   json schema of a description file; ``gui/scripts/schemas.mjs`` turns it into
-  ``gui/src/generated/api.ts`` the same way it turns ``ddd schema all`` into the types of the
-  description files, so a model added here without a page type fails the suite rather than the
-  frontend build.
+  ``gui/src/generated/api.ts``, the page's one set of generated types, so a model added here
+  without a page type fails the suite rather than the frontend build.
 
 The api is internal - the page and the server ship in one wheel - so this is not published by
 ``ddd schema``: see spec section 6.5.
@@ -36,6 +35,7 @@ from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 
 from ddd.diagnostics import Severity
 from ddd.gui import queries
+from ddd.models.sections import SectionAccess
 from ddd.plans import PlanRefusalCode
 
 __all__ = [
@@ -90,6 +90,8 @@ __all__ = [
     "RefusalCode",
     "RefusedBuild",
     "Renamed",
+    "SectionAccess",
+    "SectionAccesses",
     "SessionInfo",
     "SettleReply",
     "SharedEntry",
@@ -1306,6 +1308,19 @@ class SectionUse(_Frozen):
     :class:`ConstantUse.component` reports, rather than a home a section can be named from."""
 
 
+class SectionAccesses(_Frozen):
+    """The accesses a section's entry may state, which the section panel's chooser offers.
+
+    A model only so that the api's schema names the enum: :data:`SectionAccess` is the model's own
+    (:class:`ddd.models.sections.SectionAccess`), spelt there once, and the page's type of it is
+    generated from this name. :attr:`SectionReply.access` stays text, for it carries what a file
+    states, whatever that is.
+    """
+
+    accesses: tuple[SectionAccess, ...]
+    """Each access, in the order the chooser lists them."""
+
+
 class SectionReply(_Frozen):
     """What ``GET /api/section`` answers: one memory section's panel.
 
@@ -2002,6 +2017,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (SharedReply, "serialization"),
     (ConstantReply, "serialization"),
     (SectionReply, "serialization"),
+    (SectionAccesses, "serialization"),
     (RasterReply, "serialization"),
     (FilesReply, "serialization"),
     (FilesPlanReply, "serialization"),
@@ -2057,9 +2073,8 @@ each action's model under its plan route's union.
 def api_schema() -> dict[str, Any]:
     """The json schema of the whole ``ddd gui`` api, every model of it under ``$defs``.
 
-    What ``gui/scripts/schemas.mjs`` reads to write ``gui/src/generated/api.ts``, the way it
-    reads ``ddd schema all`` to write the types of the description files. Not one schema per
-    endpoint: a page building one request out of several answers, an edit out of a finding's
+    What ``gui/scripts/schemas.mjs`` reads to write ``gui/src/generated/api.ts``. Not one schema
+    per endpoint: a page building one request out of several answers, an edit out of a finding's
     pointer, needs the whole vocabulary in one file with one name per shape, which is what a
     single document under ``$defs`` gives it and eight separate ones would not.
     """

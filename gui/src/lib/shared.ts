@@ -1,6 +1,12 @@
 import type { ConstantPlanRequest, RasterPlanRequest, SectionPlanRequest } from "../api/client";
-import type { Changes, PlanReply, RasterUse, SharedEntry, SharedReply } from "../api/types";
-import type { SectionAccess } from "../generated/sections";
+import type {
+  Changes,
+  PlanReply,
+  RasterUse,
+  SectionAccess,
+  SharedEntry,
+  SharedReply,
+} from "../api/types";
 import { jsonNumber } from "./numbers";
 import { planEdit as editOfPlan } from "./projectUnits";
 import type { Route } from "./route";
@@ -54,8 +60,8 @@ export const SHARED_VOCABULARIES = valuesOf<SharedKind>({
 });
 
 /** The values a section's `access` may take, in the order the panel's chooser offers them - the
- * model's own two (`ddd.models.sections.SectionAccess`), by way of the type generated from its
- * schema. The api judges what arrives against the same enum, so a word typed over the chooser is
+ * model's own two (`ddd.models.sections.SectionAccess`), by way of the type the contract publishes
+ * for it. The api judges what arrives against the same enum, so a word typed over the chooser is
  * refused there rather than written; this list is what spares a reader having to guess one. */
 export const SECTION_ACCESSES = valuesOf<SectionAccess>({
   "read-write": null,

@@ -17,9 +17,9 @@ import { shapeOf } from "../lib/shape";
  * again only when `shapeOf` changes - never for a revision that only changes a module's findings
  * counts or `loaded`, or a flow's objects, severity or disagreements.
  *
- * Glue only, as every hook of `src/app` is: neither one nor a `.tsx` file holds a decision of the
- * page's domain, or anything else a test ought to reach. `shapeOf`, `withAnswer` and
- * `createdAgain` are `src/lib`'s own, under the unit tests' coverage gate. This hook decides
+ * Glue only, by the page's rule for every hook of `src/app` and every `.tsx` file: none is to hold
+ * a decision of the page's domain, or anything else a test ought to reach. `shapeOf`, `withAnswer`
+ * and `createdAgain` are `src/lib`'s own, under the unit tests' coverage gate. This hook decides
  * nothing - it only tracks which shape it currently wants (`wanted`, written by the posting effect
  * and read by the worker's handlers to tell a stale answer from the one they are waiting for) and
  * which `modules`/`flows` go with it (`latest`, read by that same effect so it does not also have

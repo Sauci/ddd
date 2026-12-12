@@ -492,7 +492,8 @@ export function namingAScalarType(directory: string): void {
 /** Controller made to hold what its table's rows read of the server: `namingAScalarType`'s
  * declarations, and beside them a structure, `Pair_t`; `PairCurve`, a curve naming it, whose grid
  * the server refuses; `TextScalar`, a number of no dimensions whose own file initialises it with
- * text; and `ListScalar`, one of no dimensions initialised with a list. */
+ * text; and `ListScalar`, one of no dimensions initialised with a list: the values page has no
+ * cell to draw of either. */
 export function tabledByTheServer(directory: string): void {
   namingAScalarType(directory);
   const path = join(directory, CONTROLLER);

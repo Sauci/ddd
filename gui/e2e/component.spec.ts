@@ -35,33 +35,45 @@ test("a curve naming a structure shows its shape as plain text, with no button t
   await expect(page.getByRole("button", { name: "Show the values of PairCurve" })).toHaveCount(0);
 });
 
-test("a number of no dimensions initialised with text opens its values page, which shows the text", async ({
+test("a number of no dimensions initialised with text has no button, its shape plain text", async ({
   page,
   copiedGui,
 }) => {
   const gui = await copiedGui("demo", tabledByTheServer);
   await filtered(page, gui.address, "TextScalar");
-  const open = page.getByRole("button", { name: "Show the values of TextScalar" });
-  await expect(open).toHaveText("scalar");
-  await open.click();
-  await expect(
-    page.getByRole("heading", { name: "TextScalar", level: 1, exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("'TextScalar' is initialised with text, not with a grid", { exact: true }),
-  ).toBeVisible();
+  const shape = page
+    .getByRole("row", { name: /TextScalar/ })
+    .getByRole("gridcell")
+    .nth(3);
+  await expect(shape).toHaveText("scalar");
+  await expect(page.getByRole("button", { name: "Show the values of TextScalar" })).toHaveCount(0);
 });
 
-test("a declaration of no shape initialised with a list opens a page that says it has no cell", async ({
+test("a declaration of no shape initialised with a list has no button, its shape plain text", async ({
   page,
   copiedGui,
 }) => {
   const gui = await copiedGui("demo", tabledByTheServer);
   await filtered(page, gui.address, "ListScalar");
-  const open = page.getByRole("button", { name: "Show the values of ListScalar" });
-  await expect(open).toHaveText("scalar");
-  await open.click();
-  await expect(page.getByText("'ListScalar' has no cell for a value to sit in")).toBeVisible();
+  const shape = page
+    .getByRole("row", { name: /ListScalar/ })
+    .getByRole("gridcell")
+    .nth(3);
+  await expect(shape).toHaveText("scalar");
+  await expect(page.getByRole("button", { name: "Show the values of ListScalar" })).toHaveCount(0);
+});
+
+test("a declaration reading a variable its producer initialises with text has no button", async ({
+  page,
+  gui,
+}) => {
+  // Controller produces StateName and states its text itself; UserInterface reads it and states no
+  // init, but the server sees the producer's, which the values page draws as text and not cells.
+  await page.goto(gui.address);
+  await page.getByRole("button", { name: "UserInterface", exact: true }).click();
+  const shape = page.getByRole("row", { name: "StateName", exact: true }).getByRole("gridcell");
+  await expect(shape.nth(3)).toHaveText("16");
+  await expect(page.getByRole("button", { name: "Show the values of StateName" })).toHaveCount(0);
 });
 
 test("a declaration naming a type shows its button without the project's types being read", async ({

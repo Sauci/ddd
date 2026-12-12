@@ -2100,26 +2100,40 @@ test("a scalar stating no init gains one, which the preview shows", async ({ pag
   await expect.poll(() => definitionOf(gui.directory, SENSOR_HUB, "ValueC").init).toBe(21.5);
 });
 
-test("an object initialised with text says so on its values page, from its producer's row and from a reader's", async ({
+test("an object initialised with text says so on its values page, which only a reader offers", async ({
   page,
   gui,
 }) => {
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
-  // Controller produces StateName and states its text itself (`"init": "OFF"`): the server draws
-  // a page of it, so its own row's Shape cell, 16, is the button to it.
+  // Controller produces StateName and states its text itself (`"init": "OFF"`), so its own row
+  // offers no grid: the Shape cell reads 16 as plain text.
   await expect(page.getByRole("rowheader", { name: "StateName", exact: true })).toBeVisible();
-  const own = page.getByRole("button", { name: "Show the values of StateName" });
-  await expect(own).toHaveText("16");
-  await own.click();
   await expect(
-    page.getByText("'StateName' is initialised with text, not with a grid", { exact: true }),
+    page.getByRole("row", { name: "StateName", exact: true }).getByRole("gridcell", {
+      name: "16",
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to Controller" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show the values of StateName" })).toHaveCount(0);
 
-  // UserInterface reads it and states no init - a reader cannot see its producer's - and its row
-  // offers the same page, which says what the producer wrote.
-  await openValues(page, gui.address, "StateName", "UserInterface");
+  // UserInterface reads it and states no init, and its row offers no grid either: the producer's
+  // text is what the server sees, so the Shape cell reads 16 as plain text. The page that says
+  // what the producer wrote is still reached by its address.
+  await page.goto(gui.address);
+  await page.getByRole("button", { name: "UserInterface", exact: true }).click();
+  await expect(page.getByRole("rowheader", { name: "StateName", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: "StateName", exact: true }).getByRole("gridcell", {
+      name: "16",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show the values of StateName" })).toHaveCount(0);
+  const address = new URL(page.url());
+  address.searchParams.set("variable", "StateName");
+  address.searchParams.set("view", "values");
+  await page.goto(address.toString());
   await expect(
     page.getByRole("heading", { name: "StateName", level: 1, exact: true }),
   ).toBeVisible();

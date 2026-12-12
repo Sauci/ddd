@@ -1,15 +1,17 @@
 """Where a finding leads.
 
-``ddd gui`` lists what the analysis reported and, until now, left the reader to work out where
-to go: a sentence about a variable's declarations says nothing about which screen settles them.
-This answers what the page can open for one finding - the variable whose declaration it is
-about, the unit it names, the type its entry declares, the section it places data in, the entry
-of the project's includes or the whole file it is about, or the component it is filed on - and
-answers nothing where the page has nothing to open, so that a row can say why instead of leading
-somewhere useless.
+``ddd gui`` lists what the analysis reported, and a sentence about a variable's declarations
+says nothing about which screen settles them. This answers what the page can open for one
+finding - the variable whose declaration it is about; the unit, constant, section or raster
+named where it is filed, or whose entry it is in; the type whose entry it is in; the values
+grid of the object whose producer's ``init`` it is in; the entry of the project's includes or
+the whole file it is about; or the component it is filed on - and answers nothing where the
+page has nothing to open, so that a row can say why instead of leading somewhere useless.
 
-Pure: no GUI and no HTTP. :mod:`ddd.gui.api` turns a route into the shape ``GET /api/state``
-answers, and nothing else reads them.
+Pure: no GUI and no HTTP. :mod:`ddd.gui.api` turns a route into the shape every finding it
+answers with carries (:func:`ddd.gui.api._finding`), and two read models ask its sets which
+findings are an entry's own: :mod:`ddd.project_units` asks :data:`UNIT_CHECKS`, and
+:mod:`ddd.project_shared` asks :data:`ABOUT_THE_DECLARATION`.
 """
 
 from __future__ import annotations

@@ -66,8 +66,8 @@ CONSTANTS_FILE: Final = CONSTANTS.filename
 Named as :data:`ddd.lsp.units.ADOPTED` names the units file adoption writes, and for the same
 reason: whoever opens the checkout afterwards should be able to tell what the file is from its
 name. :data:`~ddd.project_shared.CONSTANTS`'s own
-:attr:`~ddd.project_shared.Vocabulary.filename`, kept under its old name for the tests that still
-import it by it.
+:attr:`~ddd.project_shared.Vocabulary.filename`, which is what ``add_entry`` reads: no module of
+the package reads this name, kept for the tests that import it by it.
 """
 
 

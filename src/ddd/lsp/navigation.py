@@ -86,7 +86,9 @@ _OWN_NAMESPACE: Final = (
 the reason."""
 
 _BASE_DATATYPES: Final = frozenset(member.value for member in Datatype)
-"""The keys whose string value names a constant: one dimension entry, or an axis size."""
+"""The base datatypes' names (:class:`~ddd.models.common.Datatype`), which no declared type may
+take, whatever its case: the loader refuses such a type, and :func:`rename_problem` refuses the
+rename that would make one."""
 
 LOAD_CHECKS: Final = frozenset({"file-not-found", "json-syntax", "file-kind", "schema"})
 """The checks whose error on a file means that file did not load.

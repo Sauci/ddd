@@ -4,7 +4,10 @@ The panel settles one key of a variable at a time, on every declaration of it at
 may offer for a key is the loader's own knowledge - which kinds carry which key, which of them
 have to state it, what is already in play, and what a name may be - so it is worked out here,
 once, and the page draws what it is given. No GUI and no HTTP: :mod:`ddd.gui.api` turns these
-into the shape ``GET /api/variable`` answers, and nothing else reads them.
+into the shape ``GET /api/variable`` answers, and offers a scalar type's keys the same way in
+``GET /api/type``; :mod:`ddd.declaration_plans` asks the same offer of every key a new
+declaration's form shows (:func:`ddd.declaration_plans.form_for`), which
+``GET /api/declarable`` answers.
 
 The values are raw json text throughout, as everywhere else in this interface: what the file
 says, spelled the way it says it, which is what :func:`ddd.lsp.edits.settle` compares and what

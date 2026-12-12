@@ -147,9 +147,9 @@ type BaselineCache = dict[Path, Cached]
 read of it holding the entry.
 
 **What is cached is the whole delivery, not the file that names it.** Keyed on the named file
-and a fingerprint of it, an edit to a file that file *includes* left the key untouched and a
-stale verdict was served; and comparing a project against itself - the very first thing anyone
-compares against - answered *cannot replace* or *can*, depending on nothing but whether the
+and a fingerprint of it, an edit to a file that file *includes* would leave the key untouched
+and serve a stale verdict; and comparing a project against itself - the very first thing anyone
+compares against - would answer *cannot replace* or *can*, depending on nothing but whether the
 entry happened to be warm. A cache in the strict sense, whose discarding changes speed and
 nothing else, may not decide an answer, so an entry is used only while every file it was read
 out of still carries the stamp it was read at.
@@ -496,10 +496,10 @@ def _read(path: Path, relaxed: dict[str, Severity], known: tuple[Path, ...]) -> 
     ``open`` raises ``ValueError`` rather than ``OSError`` for a path holding a NUL, which
     resolving hands back as it is on Windows from python 3.13 on, where elsewhere it raises
     (:func:`_resolved_baseline`): refused here as unreadable all the same, the route's ``400``.
-    Reading the bytes here as well, which is what the fingerprint key used to need, meant the
-    45 MB dump of a thousand object project went through twice on every read. A first
-    read still parses it twice, once to learn what it names (:func:`~ddd.gui.session.named_by`)
-    and once in ``read_baseline``, a cost paid once per baseline the cache does not hold.
+    Reading the bytes here as well would put a dumped dictionary through once more on every
+    read, and a dump grows with its project. A first read parses the baseline twice already,
+    once to learn what it names (:func:`~ddd.gui.session.named_by`) and once in
+    ``read_baseline``, a cost paid once per baseline the cache does not hold.
     """
     try:
         with path.open("rb"):

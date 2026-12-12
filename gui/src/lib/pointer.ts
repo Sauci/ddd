@@ -15,28 +15,6 @@ export function pointerOf(parts: readonly (string | number)[]): string {
   }, "");
 }
 
-/** What is written at a pointer of a parsed document, or `undefined` where nothing is. */
-export function valueAt(data: unknown, pointer: string): unknown {
-  let value: unknown = data;
-  for (const part of segments(pointer)) {
-    if (typeof part === "number") {
-      if (!Array.isArray(value)) return undefined;
-      value = value[part];
-    } else {
-      if (
-        typeof value !== "object" ||
-        value === null ||
-        Array.isArray(value) ||
-        !Object.hasOwn(value, part)
-      ) {
-        return undefined;
-      }
-      value = (value as Record<string, unknown>)[part];
-    }
-  }
-  return value;
-}
-
 /** Whether a finding at `pointer` is about the entry at `entry` or about something inside it. */
 export function within(pointer: string, entry: string): boolean {
   return pointer === entry || pointer.startsWith(`${entry}.`) || pointer.startsWith(`${entry}[`);

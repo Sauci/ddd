@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { MouseEvent } from "react";
 import { useMemo, useState } from "react";
-import { getFile, getFindings, getTypes } from "../api/client";
+import { getComponent, getFindings } from "../api/client";
 import type { ListedFinding, State } from "../api/types";
 import { useUpdating } from "../app/updating";
 import { useDrawnRows } from "../app/useDrawnRows";
 import { useKept } from "../app/useKept";
 import { useWritten } from "../app/useWritten";
-import { FindingChip } from "../components/FindingChip";
+import { ComponentTableView, ComponentUnreadView } from "../components/ComponentTableView";
 import {
   DECLARATIONS,
   declarationKey,
@@ -19,17 +19,12 @@ import {
 } from "../lib/filter";
 import { leadsElsewhere, routeHref, routeOf } from "../lib/findings";
 import { findingsByRow } from "../lib/findingsByRow";
-import type { ComponentFile } from "../lib/formats";
-import { pointerOf, valueAt } from "../lib/pointer";
 import type { Route } from "../lib/route";
-import { shapeColumn, typeKinds } from "../lib/shapeColumn";
 import { type Lead, unloadedNames } from "../lib/unloaded";
-import { asList, asText } from "../lib/values";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { FilterField } from "../ui/FilterField";
 import { PageHeading } from "../ui/PageHeading";
-import { Cell, Column, LongTable, Row, TableBody, TableHeader } from "../ui/Table";
 import { UpdatingNote, UpdatingStatus } from "../ui/UpdatingNote";
 import { DeclarePanel } from "./DeclarePanel";
 import { UndoStrip } from "./UndoStrip";
@@ -99,8 +94,8 @@ export function ComponentPage({
   const [filtering, setFiltering] = useState({ file, text: "" });
   const filter = filterOn(filtering, file);
   const content = useQuery({
-    queryKey: ["file", file, state.revision],
-    queryFn: () => getFile(file),
+    queryKey: ["component", file, state.revision],
+    queryFn: () => getComponent(file),
     // The table stays up while this file is read again for a newer revision: swapped for
     // "Reading the file…", it lost the open panel's own draft and the scroll position on every
     // edit. Only this file's answer is kept - another component's page starts from nothing, not
@@ -109,7 +104,7 @@ export function ComponentPage({
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === file ? previous : undefined,
   });
-  const answer = useKept(content, JSON.stringify(["file", file]));
+  const answer = useKept(content, JSON.stringify(["component", file]));
   // Every finding of this file, worst first - each declaration's chips and the list below - asked
   // again for every revision, the last revision's kept up meanwhile as the file's own is.
   const listed = useQuery({
@@ -119,76 +114,47 @@ export function ComponentPage({
       previousQuery?.queryKey[3] === file ? previous : undefined,
   });
 
-  // What each type of the project is, asked once for the page: a declaration naming a type is a
-  // grid of numbers only where the type is a scalar one (`shapeColumn`). Kept up over a revision's
-  // own refetch, and nothing is offered for such a row until it has come.
-  const projectTypes = useQuery({
-    queryKey: ["types", state.revision],
-    queryFn: () => getTypes(),
-    placeholderData: (previous) => previous,
-  });
-  const kinds = useMemo(
-    () => (projectTypes.data === undefined ? undefined : typeKinds(projectTypes.data.types)),
-    [projectTypes.data],
-  );
-
   // `null` while there is no answer to draw - the file pending, or failed with none kept for it -
-  // or the answer failed its schema check - the cases the early returns below show their own
-  // message for instead of this page's table - so that the two memos just below, like every
-  // hook, run the same on every render, those cases included (Rules of Hooks: a hook after an
-  // early return would run on some renders and not others).
+  // or the file did not load - the cases the early returns below show their own message for
+  // instead of this page's table - so that the two memos just below, like every hook, run the same
+  // on every render, those cases included (Rules of Hooks: a hook after an early return would run
+  // on some renders and not others).
   const loaded = answer !== undefined && answer.error === null;
-  const data = loaded ? answer.data : null;
+  const data = loaded ? answer : null;
   const findings = listed.data?.findings ?? NONE;
   // Grouped once per findings answer, not refiltered per row on every render (part 17's task
   // 11f): on a file of 3,334 declarations and 4,167 findings, a row's own `findings.filter(...)`
   // cost 13.9 million `within` calls a render, three renders an Apply. `data` and `findings` are
   // the very object the queries' own `placeholderData` above keeps up across a revision's own
   // refetch, so those three renders share this one computation rather than repeating it.
-  const byRow = useMemo(() => {
-    const pointers =
+  const byRow = useMemo(
+    () =>
+      findingsByRow(
+        data === null ? [] : data.declarations.map((declaration) => declaration.pointer),
+        findings,
+      ),
+    [data, findings],
+  );
+  // The rows themselves, once per answer and the map just grouped - never over the findings again.
+  // Each is the server's row as it comes: the Shape column's text, whether it is a button, and the
+  // unit are not worked out here.
+  const rows = useMemo(
+    () =>
       data === null
         ? []
-        : asList(valueAt(data, "component.interface")).map((_, index) =>
-            pointerOf(["component", "interface", index]),
-          );
-    return findingsByRow(pointers, findings);
-  }, [data, findings]);
-  // The rows themselves, once per file content and the map just grouped - never over the
-  // findings again.
-  const rows = useMemo(() => {
-    if (data === null) return [];
-    return asList(valueAt(data, "component.interface")).map((_, index) => {
-      const at = pointerOf(["component", "interface", index]);
-      const text = (pointer: string) => asText(valueAt(data, `${at}.${pointer}`));
-      const kind = text("definition.kind");
-      const datatype = text("definition.datatype");
-      const dimensions = asList(valueAt(data, `${at}.definition.dimensions`));
-      const shape = shapeColumn(
-        kind,
-        dimensions,
-        datatype,
-        valueAt(data, `${at}.definition.init`),
-        {
-          name: text("definition.typename"),
-          kinds,
-        },
-      );
-      return {
-        id: at,
-        name: text("definition.name") ?? `declaration ${index + 1}`,
-        scope: text("scope"),
-        kind,
-        type: datatype ?? text("definition.typename"),
-        unit: text("definition.unit") ?? "",
-        // The Shape column, a button to the values page where it can draw what it opens
-        // (`shapeColumn`): a scalar, which states its own datatype, is a grid of one cell.
-        shape: shape.text,
-        offered: shape.offered,
-        own: byRow.get(at) ?? [],
-      };
-    });
-  }, [data, byRow, kinds]);
+        : data.declarations.map((declaration, index) => ({
+            id: declaration.pointer,
+            name: declaration.name ?? `declaration ${index + 1}`,
+            scope: declaration.scope,
+            kind: declaration.kind,
+            type: declaration.type,
+            unit: declaration.unit,
+            shape: declaration.shape,
+            grid: declaration.grid,
+            own: byRow.get(declaration.pointer) ?? [],
+          })),
+    [data, byRow],
+  );
   const shown = useMemo(() => declarationsShown(rows, filter), [rows, filter]);
   // The rows the table draws: those the filter leaves, put back a thousand at a time where it is
   // widened past the rows drawn (`useDrawnRows`).
@@ -205,10 +171,10 @@ export function ComponentPage({
     // A kept answer is drawn under the failed read's banner, its own content error too (spec
     // 2026-10-21 §5): alone, the parser's words of an older revision read as the new one's.
     return (
-      <>
-        {content.isError && <Banner tone="error">{content.error.message}</Banner>}
-        <Banner tone="error">{answer.error}</Banner>
-      </>
+      <ComponentUnreadView
+        error={answer.error}
+        readFailed={content.isError ? content.error.message : null}
+      />
     );
   }
 
@@ -228,10 +194,8 @@ export function ComponentPage({
       onVariable(name);
     };
 
-  // The file parsed but is only checked against the schema here: it need not match
-  // ComponentFile (spec 6.10), so `component` may be absent on disk though the type requires it.
-  // `data` is the very answer read above, past the three returns that leave it `null`.
-  const name = (data as ComponentFile | null)?.component?.name ?? "Unnamed component";
+  // The name the component states, which the reply leaves `null` where it states none.
+  const name = data?.name ?? "Unnamed component";
   const selected = new Set(rows.filter((row) => row.name === variable).map((row) => row.id));
 
   return (
@@ -278,123 +242,26 @@ export function ComponentPage({
           line={filterLine(filter, shown.length, rows.length, DECLARATIONS)}
         />
         {tableDrawn(filter, shown.length) && (
-          <LongTable
-            aria-label={`Declarations of ${name}`}
+          <ComponentTableView
+            name={name}
+            rows={drawn}
             rowsToCome={rowsToCome(shown, drawn)}
-            selectionMode="single"
-            selectedKeys={selected}
-            onSelectionChange={(keys) => {
-              const key = keys === "all" ? undefined : [...keys][0];
+            selected={selected}
+            stopped={stopped}
+            onSelect={(key) => {
               setFocusPicker(null);
               setUndeclared(null);
               setAdding(false);
               onVariable(rows.find((row) => row.id === key)?.name);
             }}
-          >
-            <TableHeader>
-              {/* Widths measured in Chrome (fix round 3) on scratch copies of examples/demo, of a
-                generated project of 10,000 declarations and of examples/vocabulary. Scope and Kind
-                are fixed, their words the schema's own: "output" takes 63px of Scope's 70px
-                (`minWidth` repeats it, as React Aria floors a column with none of its own at 75px),
-                "measurement" 109px of Kind's 115px. The other five share the rest - Name and Type
-                3fr each, Shape 2fr, Unit 1fr, Findings 4fr - in a 1280px window 204px each for Name
-                and Type, 135px for Shape and 272px for Findings, which hold the widest name
-                (examples/vocabulary's ManifoldPressure, 132px), the widest type (the demo's
-                SensorDiagnosis_t, 137px), the widest shape (a dimension naming a constant,
-                examples/vocabulary's PRESSURE_CELLS, 120px) and a row's two chips (the generated
-                project's unused-output and missing-id, 200px). A panel beside the table leaves it a
-                box of about 552px, 537px once a browser draws the box's own vertical scrollbar; a
-                column never goes below its `minWidth`, so Name keeps 140px there, every name of the
-                three projects whole - a longer one is cut with an ellipsis, never wrapped - and
-                Unit 55px, which holds "degC" and "none", while Type, Shape and Findings share what
-                is left - 49px, 40px and 66px in a 535px box - each cut where it runs longer. The
-                floors sum to 515px: beside a panel they fit a window down to about 1029px wide -
-                1072px where a browser draws the box's own vertical scrollbar and the page's, 15px
-                each - and narrower, until the panel moves under the table at 900px, the box scrolls
-                sideways; with no panel the table fits a window down to about 547px (577px). */}
-              <Column width={70} minWidth={70}>
-                Scope
-              </Column>
-              <Column isRowHeader width="3fr" minWidth={140}>
-                Name
-              </Column>
-              <Column width={115}>Kind</Column>
-              <Column width="3fr" minWidth={45}>
-                Type
-              </Column>
-              <Column width="2fr" minWidth={40}>
-                Shape
-              </Column>
-              <Column width="1fr" minWidth={55}>
-                Unit
-              </Column>
-              <Column width="4fr" minWidth={50}>
-                Findings
-              </Column>
-            </TableHeader>
-            <TableBody
-              items={drawn}
-              // The cells' buttons are disabled with `stopped`, which `rows` does not hold: React
-              // Aria keeps each row it has rendered for its item, and draws it again only when the
-              // item changes or a value named here does.
-              dependencies={[stopped]}
-            >
-              {(row) => (
-                <Row
-                  id={declarationKey(row)}
-                  className={({ defaultClassName }) =>
-                    row.own.some((finding) => finding.severity === "error")
-                      ? `${defaultClassName} has-error`
-                      : (defaultClassName ?? "")
-                  }
-                >
-                  <Cell>{row.scope}</Cell>
-                  <Cell>{row.name}</Cell>
-                  <Cell>{row.kind}</Cell>
-                  <Cell>{row.type}</Cell>
-                  <Cell>
-                    {row.shape !== null &&
-                      (row.offered ? (
-                        <Button
-                          variant="link"
-                          aria-label={`Show the values of ${row.name}`}
-                          isDisabled={stopped}
-                          onPress={() => onValues(row.name)}
-                        >
-                          {row.shape}
-                        </Button>
-                      ) : (
-                        row.shape
-                      ))}
-                  </Cell>
-                  <Cell>
-                    <Button
-                      variant="link"
-                      aria-label={`Set the unit of ${row.name}`}
-                      isDisabled={stopped}
-                      onPress={() => {
-                        setFocusPicker((request) => (request ?? 0) + 1);
-                        setUndeclared(null);
-                        setAdding(false);
-                        onVariable(row.name);
-                      }}
-                    >
-                      {row.unit === "" ? <span className="quiet">none</span> : row.unit}
-                    </Button>
-                  </Cell>
-                  <Cell>
-                    {row.own.map((finding) => (
-                      <FindingChip
-                        key={finding.key}
-                        severity={finding.severity}
-                        check={finding.check}
-                      />
-                    ))}
-                  </Cell>
-                </Row>
-              )}
-            </TableBody>
-          </LongTable>
+            onValues={onValues}
+            onUnit={(unitOf) => {
+              setFocusPicker((request) => (request ?? 0) + 1);
+              setUndeclared(null);
+              setAdding(false);
+              onVariable(unitOf);
+            }}
+          />
         )}
         <h2>Findings in this component</h2>
         {/* Said also while there are none: an edit may be about to bring the first. */}

@@ -6,12 +6,12 @@ import {
   EDIT_BODY,
   getCellsPlan,
   getCompare,
+  getComponent,
   getConstant,
   getConstantPlan,
   getDeclarable,
   getDeclarationPlan,
   getDescriptionPlan,
-  getFile,
   getFiles,
   getFilesPlan,
   getFindings,
@@ -181,7 +181,7 @@ describe("requests to the server", () => {
     await openProject("C:/p/p.ddd.json", fetchImpl);
     await getState(null, undefined, fetchImpl);
     await getState(3, signal, fetchImpl);
-    await getFile("C:/p/a b.ddd.json", fetchImpl);
+    await getComponent("C:/p/a b.ddd.json", fetchImpl);
     await getGraph(fetchImpl);
     await getVariable("Value A", fetchImpl);
     await getUnits(fetchImpl);
@@ -300,7 +300,7 @@ describe("requests to the server", () => {
       ],
       ["/api/state", { credentials: "omit" }],
       ["/api/state?after=3", { credentials: "omit", signal }],
-      ["/api/file?path=C%3A%2Fp%2Fa%20b.ddd.json", { credentials: "omit" }],
+      ["/api/component?file=C%3A%2Fp%2Fa%20b.ddd.json", { credentials: "omit" }],
       ["/api/graph", { credentials: "omit" }],
       ["/api/variable?name=Value%20A", { credentials: "omit" }],
       ["/api/units", { credentials: "omit" }],

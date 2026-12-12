@@ -9,42 +9,30 @@ import {
   EDITED_ELSEWHERE,
 } from "./description";
 
-/** A component file as `GET /api/file` parses it: ParameterA states its description, ValueC states
- * none, and Odd states one that is no text. */
-const COMPONENT = {
-  component: {
-    name: "Controller",
-    interface: [
-      {
-        scope: "local",
-        definition: { name: "ParameterA", description: "Single calibratable constant" },
-      },
-      { scope: "output", definition: { name: "ValueC" } },
-      { scope: "output", definition: { name: "Odd", description: 3 } },
-    ],
-  },
-};
+/** The rows of a component's table as `GET /api/component` answers them: ParameterA states its
+ * description, ValueC states none (the server answers the empty text for it, as it does for one
+ * that is no text), and one declaration has no name. */
+const ROWS = [
+  { name: "ParameterA", description: "Single calibratable constant" },
+  { name: "ValueC", description: "" },
+  { name: null, description: "" },
+];
 
 describe("descriptionIn", () => {
   test("is what the declaration states", () => {
-    expect(descriptionIn(COMPONENT, "ParameterA")).toBe("Single calibratable constant");
+    expect(descriptionIn(ROWS, "ParameterA")).toBe("Single calibratable constant");
   });
 
   test("is the empty text where the declaration states none", () => {
-    expect(descriptionIn(COMPONENT, "ValueC")).toBe("");
-  });
-
-  test("is the empty text where what it states is no text", () => {
-    expect(descriptionIn(COMPONENT, "Odd")).toBe("");
+    expect(descriptionIn(ROWS, "ValueC")).toBe("");
   });
 
   test("is nothing where the file declares no such variable", () => {
-    expect(descriptionIn(COMPONENT, "Nope")).toBeNull();
+    expect(descriptionIn(ROWS, "Nope")).toBeNull();
   });
 
-  test("is nothing for a file with no interface, or none that parsed", () => {
-    expect(descriptionIn({ project: { name: "P" } }, "ParameterA")).toBeNull();
-    expect(descriptionIn(null, "ParameterA")).toBeNull();
+  test("is nothing for a file with no declarations, or none that loaded", () => {
+    expect(descriptionIn([], "ParameterA")).toBeNull();
   });
 });
 

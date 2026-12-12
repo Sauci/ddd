@@ -455,32 +455,37 @@ The commands
        the key away, the default being the empty text. The panel of the project screen,
        where no component is in view, offers none. The panel says what it does not do:
        renaming the variable and changing its scope are done in its file, in the editor.
-       Its table's Shape column opens the page of a curve, a map, an
-       axis or any other declaration shaped in one or two dimensions: its values as a
-       grid, laid against its axes' breakpoints or plain indices and named with the axis
-       on each edge, in physical or in raw by a toggle. The grid has a column for each its
+       A component's table is the rows ``GET /api/component`` answers for its file, one for each
+       declaration of its interface, each worked out by the code that already answers it: its
+       Shape column spells the shape - the dimensions, each as the Types tab spells a member's,
+       the kind's own word for a curve, a map or an axis, ``scalar`` for a number of no
+       dimensions, which is a declaration stating its own datatype or naming a scalar type - and
+       its Unit column reads the unit the declaration means, its own or the one a type it names
+       fixes, as its panel does. The Shape text is a button to the declaration's page wherever
+       the server draws a grid of it, and plain text where it refuses one. The page shows its
+       values as a grid, laid against its axes' breakpoints or plain indices and named with the
+       axis on each edge, in physical or in raw by a toggle. The grid has a column for each its
        shape has, and a row for each: a breakpoint only labels its column, so the columns
        past an axis's last breakpoint are drawn unlabelled and a breakpoint past the shape
        labels none. A cell the file does not state - past the end of a short ``init``, or
        any cell of a declaration stating none - is drawn hollow, empty under a dashed
        border, its name saying it is not stated; typed into, it is planned as any cell is,
        the whole ``init`` written where the array lacks it, and the preview shows what is
-       written. A scalar, a declaration stating
-       its own datatype and no dimensions, reads ``scalar`` there and opens the same page
+       written. A scalar, a number of no dimensions, reads ``scalar`` there and opens the same page
        as a grid of one cell, its ``init``: the cell reads 3200 in raw and 800 in
        physical for ``ParameterA`` of ``examples/demo``, a value typed into it is one
        ``set`` at the declaration's own ``init`` - added, and shown as a line of the
        preview, where the file states none - and nothing is drawn of one point, nor a
-       table pasted into it. A scalar a file initialises with text, or one produced in more
-       than one place, is refused as ever. A declaration naming a type is offered the grid
-       where the project says the type is a scalar one - a scalar naming it reads ``scalar``, a
-       value block naming it keeps its dimensions - and none where the type is a structure, an
-       external type or unknown, or while the types are not yet read. A curve, a map and an
-       axis are offered whatever type they name; anything else needs numeric storage - a
-       datatype of its own or a scalar type - so a dimensioned declaration naming a structured
-       type is shown there and not offered, and so is a deeper shape, and a scalar a file
-       initialises with a list. Asked for the values of a name the project does declare and
-       holds no grid of - a structured variable, whose values are its members', or an object
+       table pasted into it. A scalar a file initialises with text opens a page that shows the
+       text, and a declaration of no shape initialised with a list one that says it has no cell
+       for a value to sit in; one produced in more than one place is refused as ever. A
+       declaration naming a type is offered the page as soon as the table is read, the
+       project's types not waited for: a scalar naming a scalar type reads ``scalar`` and a
+       value block naming it keeps its dimensions. No button is offered where the server refuses
+       the grid: a declaration naming a structure or an external type, whose values are its
+       members' or the target's, a shape of more than two dimensions, an ``init`` that does not
+       fit its shape - a curve, a map or an axis naming a structure among them. Asked for the
+       values of a name the project does declare and holds no grid of - a structured variable, whose values are its members', or an object
        the analysis dropped, or a curve over an axis it dropped - ``GET /api/values`` is
        refused ``invalid`` and says why, naming the finding that dropped it, and never that
        the project declares no such name, which it says only of a name nothing declares.

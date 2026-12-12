@@ -2,9 +2,9 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { useEffect, useState } from "react";
 import {
   ApiError,
+  getComponent,
   getDeclarationPlan,
   getDescriptionPlan,
-  getFile,
   getSettle,
   getUnits,
   getVariable,
@@ -141,13 +141,13 @@ export function VariablePanel({
     queryFn:
       file === undefined ? skipToken : () => getDeclarationPlan({ action: "remove", file, name }),
   });
-  // This component's own file, as its page reads it - the same query, so the same answer - for the
-  // description the declaration states: `GET /api/variable` carries only the keys the declarations
-  // share, and a description is no such key, two components describing one variable in their own
-  // words. Asked for only on a component's page, as the removal is.
+  // This component's own table, as its page reads it - the same query, so the same answer - for
+  // the description the declaration states: `GET /api/variable` carries only the keys the
+  // declarations share, and a description is no such key, two components describing one variable
+  // in their own words. Asked for only on a component's page, as the removal is.
   const content = useQuery({
-    queryKey: ["file", file, revision],
-    queryFn: file === undefined ? skipToken : () => getFile(file),
+    queryKey: ["component", file, revision],
+    queryFn: file === undefined ? skipToken : () => getComponent(file),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === file ? previous : undefined,
   });
@@ -201,7 +201,7 @@ export function VariablePanel({
     file,
     name,
     from,
-    content.data === undefined ? null : descriptionIn(content.data.data, name),
+    content.data === undefined ? null : descriptionIn(content.data.declarations, name),
   );
   // The hold ends for good once the file read states something else (`appliedHeld`).
   const heldApplied = field === null ? undefined : appliedHeld(appliedDescription, field.stored);
@@ -364,7 +364,7 @@ export function VariablePanel({
         queries.invalidateQueries({ queryKey: ["variable"] }),
         queries.invalidateQueries({ queryKey: ["units"] }),
         queries.invalidateQueries({ queryKey: ["settle", name] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["declarable"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
         queries.invalidateQueries({ queryKey: ["description-plan"] }),
@@ -401,7 +401,7 @@ export function VariablePanel({
       Promise.all([
         queries.invalidateQueries({ queryKey: ["variable"] }),
         queries.invalidateQueries({ queryKey: ["settle", name] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["description-plan"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
       ]),
@@ -438,7 +438,7 @@ export function VariablePanel({
     onSettled: () =>
       Promise.all([
         queries.invalidateQueries({ queryKey: ["variable"] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["declarable"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
         queries.invalidateQueries({ queryKey: ["settle", name] }),

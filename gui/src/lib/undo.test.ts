@@ -797,7 +797,7 @@ describe("what an undo asks again", () => {
   // asked for again at once; what an analysis made waits for the revision every key holds.
   it("asks again for whatever draws a file as it stands, a tab's rows, an entry's panel or a plan", () => {
     const drawn = [
-      ["file", "C:/work/demo/components/controller.ddd.json", 7],
+      ["component", "C:/work/demo/components/controller.ddd.json", 7],
       ["variable", "ValueA", 7],
       ["units", 7],
       ["unit", "rpm", 7],

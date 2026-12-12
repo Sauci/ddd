@@ -6,6 +6,8 @@ import type {
   Changes,
   CompareQuery,
   CompareReply,
+  ComponentQuery,
+  ComponentReply,
   ConstantPlanQuery,
   ConstantQuery,
   ConstantReply,
@@ -14,8 +16,6 @@ import type {
   DeclarationPlanQuery,
   DescriptionPlanQuery,
   EditReply,
-  FileContent,
-  FileQuery,
   FilesPlanQuery,
   FilesPlanReply,
   FilesReply,
@@ -328,8 +328,10 @@ function findingsQuery(query: FindingsQuery): string {
   return queryOf<FindingsQuery>(given);
 }
 
-export const getFile = (path: string, fetchImpl: Fetch = fetch) =>
-  request<FileContent>(`/api/file${queryOf<FileQuery>({ path })}`, {}, fetchImpl);
+/** The table of a component's file, as `ddd gui` reads it: its name and a row for each declaration
+ * of its interface, or why the file was not read (`ComponentReply`). */
+export const getComponent = (file: string, fetchImpl: Fetch = fetch) =>
+  request<ComponentReply>(`/api/component${queryOf<ComponentQuery>({ file })}`, {}, fetchImpl);
 
 export const getGraph = (fetchImpl: Fetch = fetch) =>
   request<GraphReply>("/api/graph", {}, fetchImpl);

@@ -146,10 +146,10 @@ export function DeclarePanel({ file, component, revision, stopped, onClose, onDe
     onMutate: () => setRefusal(null),
     // An Apply changes the component's own file, this panel's own queries - whose fingerprints it
     // spent - and what the project's variables are; the tab's table picks the new row up once
-    // `["file"]` answers again, and the page moves the reader straight onto it.
+    // `["component"]` answers again, and the page moves the reader straight onto it.
     onSuccess: async () => {
       await Promise.all([
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["declarable"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
       ]);

@@ -40,6 +40,8 @@ from ddd.lsp.units import (
     adopt_units,
     created_beside,
     describe_unit,
+    entry_appended,
+    entry_written,
     remove_unit,
     rename_unit,
     vocabulary_project,
@@ -1031,3 +1033,48 @@ class TestCreatedBeside:
         project.write_text(text)
         _, included = created_beside(project, "u.ddd.json", '{"units": []}', {})
         assert included.operations == (Operation("insert", "project.includes[0]", '"u.ddd.json"'),)
+
+
+class TestWhatAnEntryAppendedWrites:
+    """:func:`~ddd.lsp.units.entry_written` reads back what :func:`~ddd.lsp.units.entry_appended`
+    wrote, so that the row a plan appends is made of the operation's own words."""
+
+    @pytest.mark.parametrize(
+        ("includes", "at"),
+        [([], 0), (["a.ddd.json"], 1), (["a.ddd.json", 3, "b.ddd.json"], 3)],
+        ids=["an empty list", "one entry", "an entry that is no string among them"],
+    )
+    def test_an_insertion_is_read_at_its_place(
+        self, tmp_path: Path, includes: list[Any], at: int
+    ) -> None:
+        write_tree(tmp_path, {"p.ddd.json": {"project": {"name": "P", "includes": includes}}})
+        operation = entry_appended(tmp_path / "p.ddd.json", "new.ddd.json", {})
+        assert entry_written(operation) == (at, "new.ddd.json")
+
+    def test_the_list_set_whole_holds_its_one_entry_first(self, tmp_path: Path) -> None:
+        write_tree(tmp_path, {"p.ddd.json": {"project": {"name": "P"}}})
+        operation = entry_appended(tmp_path / "p.ddd.json", "new.ddd.json", {})
+        assert operation.op == "set"
+        assert entry_written(operation) == (0, "new.ddd.json")
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            Operation("remove", "project.includes[1]"),
+            Operation("set", "project.name", '"Q"'),
+            Operation("insert", "project.includes[1].x", '"x"'),
+            Operation("insert", "project.interface[1]", '"x"'),
+            Operation("insert", "project.includes[1]"),
+            Operation("insert", "project.includes.last", '"x"'),
+        ],
+        ids=[
+            "a removal",
+            "another key",
+            "inside an entry",
+            "another list",
+            "no text",
+            "a key for an index",
+        ],
+    )
+    def test_an_operation_that_appends_no_entry_writes_none(self, operation: Operation) -> None:
+        assert entry_written(operation) is None

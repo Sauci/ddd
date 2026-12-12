@@ -68,7 +68,7 @@ from ddd.cli import EXIT_FINDINGS, EXIT_OK, main
 from ddd.declaration_plans import PRODUCING_SCOPES
 from ddd.diagnostics import CHECKS, DiagnosticBag, Location, Severity
 from ddd.editing import UNREADABLE, UNVERIFIED, UNWRITABLE, EditError, fingerprint
-from ddd.file_plans import CREATABLE
+from ddd.file_plans import CREATABLE, spelled_with_slashes
 from ddd.findings_by_file import FindingsByFile
 from ddd.gui import contract
 from ddd.gui.api import (
@@ -88,6 +88,7 @@ from ddd.gui.routes import Policy
 from ddd.gui.session import Filed, Revision, Session
 from ddd.loading import included_files, load_workspace
 from ddd.lsp.navigation import Index, Site
+from ddd.lsp.units import ADOPTED
 from ddd.models.common import MAX_VALUE_DEPTH
 from ddd.paths import resolve_path
 from ddd.project_shared import CONSTANTS, RASTERS, SECTIONS, Vocabulary
@@ -14455,6 +14456,15 @@ class TestCreatingAFile:
                 "unjudged": None,
                 "brings": [],
                 "kept_by": None,
+                "appended": {
+                    "index": 5,
+                    "entry": "limits.ddd.json",
+                    "names": True,
+                    "key": posix(root, "limits.ddd.json"),
+                    "files": [posix(root, "limits.ddd.json")],
+                    "findings": 0,
+                },
+                "removed": None,
             },
         )
 
@@ -14761,6 +14771,15 @@ class TestAddingAFile:
                     }
                 ],
                 "kept_by": None,
+                "appended": {
+                    "index": 2,
+                    "entry": "b.ddd.json",
+                    "names": True,
+                    "key": posix(tmp_path, "b.ddd.json"),
+                    "files": [posix(tmp_path, "b.ddd.json")],
+                    "findings": 0,
+                },
+                "removed": None,
             },
         )
 
@@ -15061,6 +15080,8 @@ class TestRemovingAFile:
                 "unjudged": None,
                 "brings": [],
                 "kept_by": None,
+                "appended": None,
+                "removed": posix(root, "units.ddd.json"),
             },
         )
         assert applied(api, reply.body).status == 200
@@ -16576,3 +16597,194 @@ class TestWhilePluginChangedStands:
         removal = get(api, "/api/files-plan", action="remove", path=posix(tmp_path, "b.ddd.json"))
         assert removal.status == 200
         assert removal.body["unjudged"] is None
+
+
+def listed_entries(api: Api) -> list[dict[str, Any]]:
+    """The root's includes as ``GET /api/files`` lists them now."""
+    entries: list[dict[str, Any]] = get(api, "/api/files").body["entries"]
+    return entries
+
+
+class TestAFilesPlanCarriesWhatItChanges:
+    """``appended`` and ``removed``: the row New file or Add appends and the key Remove takes out,
+    as ``GET /api/files`` keys them - the page holds both as they come, and joins nothing."""
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            pytest.param("sub/x1.ddd.json", id="as the file is spelt"),
+            pytest.param("./sub//../sub/x1.ddd.json", id="with a dot, a dot dot and a doubled /"),
+            pytest.param("SUB/X1.DDD.JSON", id="in other capitals"),
+            pytest.param("sub\\x1.ddd.json", id="with a backslash"),
+            pytest.param("link/x1.ddd.json", id="through a directory link"),
+            pytest.param("{root}/sub/x1.ddd.json", id="rooted"),
+        ],
+    )
+    def test_an_add_carries_the_row_the_list_shows_once_the_edit_is_made(
+        self, tmp_path: Path, entry: str
+    ) -> None:
+        """Field for field, the row the plan sends is the entry the list has after the edit. The
+        file is written under its own spelling and under the capitals': one file where the file
+        system ignores case, two where it does not - so the key is where the entry leads on both,
+        which the entry's words joined to the directory is not on the first."""
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A"),
+                "sub/x1.ddd.json": component("X1"),
+                "SUB/X1.DDD.JSON": component("X1"),
+                "real/x1.ddd.json": component("X1"),
+            },
+        )
+        directory_link(tmp_path / "link", tmp_path / "real")
+        before = listed_entries(api)
+        typed = entry.format(root=tmp_path.as_posix())
+        reply = files_plan(api, "add", path=typed)
+        assert reply.status == 200
+        assert reply.body["removed"] is None
+        appended = reply.body["appended"]
+        assert appended["key"] == posix(tmp_path, spelled_with_slashes(typed))
+        assert appended["findings"] == 0
+        assert applied(api, reply.body).status == 200
+        after = listed_entries(api)
+        assert after[:-1] == before
+        assert after[-1] == appended
+
+    @pytest.mark.parametrize("kind", ["component", "units", "types"])
+    def test_a_create_carries_the_row_for_the_file_it_makes(
+        self, tmp_path: Path, kind: str
+    ) -> None:
+        """The file is not there when the plan is made, and its row says it names a file and
+        brings it, as the list will once the edit has written it."""
+        api = opened(
+            tmp_path,
+            {"p.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")},
+        )
+        asked = {"kind": kind, "name": "fresh"}
+        if kind == "component":
+            asked["component"] = "Fresh"
+        reply = files_plan(api, "create", **asked)
+        assert reply.status == 200
+        created = posix(tmp_path, "fresh.ddd.json")
+        assert reply.body["appended"] == {
+            "index": 1,
+            "entry": "fresh.ddd.json",
+            "names": True,
+            "key": created,
+            "files": [created],
+            "findings": 0,
+        }
+        assert reply.body["removed"] is None
+        assert applied(api, reply.body).status == 200
+        assert listed_entries(api)[-1] == reply.body["appended"]
+
+    def test_an_add_to_a_description_with_no_includes_carries_the_first_row(
+        self, tmp_path: Path
+    ) -> None:
+        api = opened(
+            tmp_path, {"p.ddd.json": {"project": {"name": "P"}}, "x1.ddd.json": component("X1")}
+        )
+        reply = files_plan(api, "add", path="x1.ddd.json")
+        assert reply.body["appended"]["index"] == 0
+        assert applied(api, reply.body).status == 200
+        assert listed_entries(api) == [reply.body["appended"]]
+
+    def test_an_add_the_analysis_did_not_judge_carries_its_row_too(self, tmp_path: Path) -> None:
+        api = opened(tmp_path, {**READER_OF_A_BROKEN_WRITER, "c.ddd.json": component("C")})
+        reply = files_plan(api, "add", path="c.ddd.json")
+        assert reply.body["unjudged"] == UNJUDGED_ADDING
+        assert reply.body["appended"]["entry"] == "c.ddd.json"
+
+    @pytest.mark.parametrize(
+        "spelled",
+        [
+            pytest.param("sub/x1.ddd.json", id="as listed"),
+            pytest.param("sub/./x1.ddd.json", id="with a dot"),
+            pytest.param("link/x1.ddd.json", id="through a directory link"),
+        ],
+    )
+    def test_a_remove_carries_the_key_the_list_gives_its_entries(
+        self, tmp_path: Path, spelled: str
+    ) -> None:
+        """Asked by any spelling of the key, the plan answers the key the list has for the
+        entries it takes out - and the list, once the edit is made, has none of it."""
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "sub/x1.ddd.json", "./sub/x1.ddd.json"),
+                "a.ddd.json": component("A"),
+                "sub/x1.ddd.json": component("X1"),
+            },
+        )
+        directory_link(tmp_path / "link", tmp_path / "sub")
+        listed = listed_entries(api)
+        key = listed[1]["key"]
+        assert listed[2]["key"] == key
+        reply = files_plan(api, "remove", path=posix(tmp_path, spelled))
+        assert reply.status == 200
+        assert reply.body["appended"] is None
+        assert reply.body["removed"] == key
+        assert applied(api, reply.body).status == 200
+        assert [entry["key"] for entry in listed_entries(api)] == [listed[0]["key"]]
+
+    def test_a_remove_the_analysis_did_not_judge_carries_its_key_too(self, tmp_path: Path) -> None:
+        api = opened(tmp_path, READER_OF_A_BROKEN_WRITER)
+        reply = files_plan(api, "remove", path=posix(tmp_path, "lib/b.ddd.json"))
+        assert reply.body["unjudged"] == UNJUDGED_REMOVING
+        assert reply.body["removed"] == posix(tmp_path, "lib/b.ddd.json")
+
+
+class TestAValuesReplySaysWhyAGridIsReadOnly:
+    """``read_only`` on ``GET /api/values``: the sentence the grid's cells and table are refused
+    with, spelt once on the server, and ``None`` where one declaration produces the grid."""
+
+    def test_each_cause_is_the_refusals_own_sentence(self, tmp_path: Path) -> None:
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("input", "Orphan", kind="value_block", dimensions=[2]),
+                    declare("output", "Twin", kind="value_block", dimensions=[2], init=[1, 2]),
+                    declare("output", "Solo", kind="value_block", dimensions=[2], init=[1, 2]),
+                ),
+                "b.ddd.json": component(
+                    "B", declare("output", "Twin", kind="value_block", dimensions=[2], init=[3, 4])
+                ),
+            },
+        )
+        solo = get(api, "/api/values", name="Solo").body
+        assert (solo["file"] is not None, solo["read_only"]) == (True, None)
+        for name, says in (
+            ("Orphan", "nothing produces 'Orphan', so it has no values to set"),
+            (
+                "Twin",
+                "'Twin' is produced in more than one place, so there is no one file to set it in",
+            ),
+        ):
+            grid = get(api, "/api/values", name=name).body
+            assert (grid["file"], grid["read_only"]) == (None, says)
+            cell = get(api, "/api/value-plan", name=name, at="[0]", raw="1")
+            table = get(api, "/api/values-plan", name=name, raw="1,2")
+            assert [(reply.status, reply.body["message"]) for reply in (cell, table)] == [
+                (409, says),
+                (409, says),
+            ]
+
+
+class TestAUnitsReplyNamesTheFileAdoptingWrites:
+    def test_the_name_is_the_one_adopting_writes(self, tmp_path: Path) -> None:
+        api = opened(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+            },
+        )
+        body = get(api, "/api/units").body
+        assert body["adopts"] == ADOPTED == "units.ddd.json"
+        plan = get(api, "/api/unit-plan", action="adopt")
+        written = [Path(change["file"]).name for change in plan.body["changes"]]
+        assert body["adopts"] in written

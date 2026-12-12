@@ -197,16 +197,6 @@ export function columnAxisLabel(reply: ValuesReply, physical: boolean): string {
   return columns === undefined ? "" : labelled(columns.name, columns.unit, physical);
 }
 
-/** Why this grid cannot be written, or `null` where it can be: the two sentences
- * `object_values.set_cell` refuses each cause with, since a grid with no file to write into
- * has one cause or the other and never both. `owner` tells them apart - it is `null` only
- * where nothing produces the object at all, which the Python side measures and pins. */
-export function readOnlyNote(reply: ValuesReply): string | null {
-  if (reply.file !== null) return null;
-  if (reply.owner === null) return `nothing produces '${reply.name}', so it has no values to set`;
-  return `'${reply.name}' is produced in more than one place, so there is no one file to set it in`;
-}
-
 /** 2^53, where a double - the number the page holds - stops holding every whole number. Past it
  * `Number` reads a whole number as a double beside it, saying nothing: `9007199254740993` as
  * `9007199254740992`. Planned from what it read, that was written as `9007199254740992`; and

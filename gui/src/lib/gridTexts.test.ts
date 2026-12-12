@@ -21,6 +21,7 @@ const BLOCK: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: "user_interface.ddd.json",
+  read_only: null,
   findings: [],
 };
 

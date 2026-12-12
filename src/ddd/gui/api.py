@@ -60,7 +60,9 @@ from ddd.editing import (
 )
 from ddd.file_plans import (
     CREATABLE,
+    IncludedEntry,
     add_plan,
+    appended_entry,
     create_plan,
     included_entries,
     new_errors,
@@ -168,6 +170,7 @@ from ddd.loading import description_stem, fingerprint
 from ddd.lsp.edits import settle, type_conversions
 from ddd.lsp.navigation import Index
 from ddd.lsp.units import (
+    ADOPTED,
     VocabularyProject,
     add_unit,
     adopt_units,
@@ -1028,6 +1031,7 @@ class Api:
                         for row in rows
                     ],
                     adoptable=adoptable(built, project),
+                    adopts=ADOPTED,
                 )
             ),
         )
@@ -1351,14 +1355,7 @@ class Api:
                     revision=revision.number,
                     project=revision.project.as_posix(),
                     entries=[
-                        {
-                            "index": entry.index,
-                            "entry": entry.entry,
-                            "names": entry.names,
-                            "key": entry.key.as_posix(),
-                            "files": [file.as_posix() for file in entry.files],
-                            "findings": at_entry.get(entry.index, 0),
-                        }
+                        _included(entry, at_entry.get(entry.index, 0))
                         for entry in included_entries(revision.project, cache)
                     ],
                     creatable=CREATABLE,
@@ -1437,6 +1434,8 @@ class Api:
                         for path, found in plan.brings
                     ],
                     kept_by=plan.kept_by,
+                    appended=None if plan.appended is None else _included(plan.appended, 0),
+                    removed=None if plan.removed is None else plan.removed.as_posix(),
                 )
             ),
         )
@@ -1743,6 +1742,7 @@ class Api:
                     unshown=grid.unshown,
                     owner=grid.owner,
                     file=grid.file,
+                    read_only=grid.read_only,
                     findings=_listed(derived, _grid_findings(derived, built, grid), cache),
                 )
             ),
@@ -2676,6 +2676,8 @@ class _FilesPlanned:
     unjudged: str | None = None
     brings: tuple[Pair, ...] = ()
     kept_by: str | None = None
+    appended: IncludedEntry | None = None
+    removed: Path | None = None
 
 
 def _files_plan_of(
@@ -2700,7 +2702,7 @@ def _files_plan_of(
     if isinstance(asked, CreateFile):
         edits = _creation(revision, asked.kind, asked.name, asked.component, cache)
         refuse(edits, ())
-        return _FilesPlanned(edits)
+        return _FilesPlanned(edits, appended=appended_entry(revision.project, edits))
     if isinstance(asked, AddFile):
         return _addition(revision, asked.path, cache, refuse)
     return _removal(revision, Path(asked.path), cache, refuse)
@@ -2801,13 +2803,15 @@ def _addition(
             f"{DESCRIPTION_KINDS[-1]}",
         )
     refuse(plan.edits, (added,))
+    appended = appended_entry(revision.project, plan.edits)
     if not revision.analysed:
         return _FilesPlanned(
             plan.edits,
             unjudged=f"not every analysis of this project ran to its end, so what adding {entry} "
             "brings cannot be judged",
+            appended=appended,
         )
-    return _FilesPlanned(plan.edits, brings=_judged(revision, plan.includes))
+    return _FilesPlanned(plan.edits, brings=_judged(revision, plan.includes), appended=appended)
 
 
 def _removal(
@@ -2847,6 +2851,7 @@ def _removal(
             unjudged=f"not every analysis of this project ran to its end, so what removing "
             f"{removing} leaves cannot be judged",
             kept_by=plan.kept_by,
+            removed=plan.removed_key,
         )
     errors = _judged(revision, plan.includes)
     if errors:
@@ -2862,7 +2867,7 @@ def _removal(
             f"removing {removing} would leave {len(errors)} errors more than the project has "
             f"now at their places, the first in {where.name}: {first.message}",
         )
-    return _FilesPlanned(plan.edits, kept_by=plan.kept_by)
+    return _FilesPlanned(plan.edits, kept_by=plan.kept_by, removed=plan.removed_key)
 
 
 def _judged(revision: Revision, includes: Sequence[str]) -> tuple[Pair, ...]:
@@ -2938,6 +2943,20 @@ def _changing(planned: Sequence[Planned]) -> tuple[Planned, ...]:
     changed. A file's bytes change where its lines do: the edit engine writes every line break as
     the file spells it, so an edit changing no line changes no byte."""
     return tuple(entry for entry in planned if entry.hunks)
+
+
+def _included(entry: IncludedEntry, findings: int) -> contract.IncludedEntryReply:
+    """``entry`` as ``GET /api/files`` lists it, ``findings`` being those filed at the entry itself:
+    one writer for the list and for the row a plan appends to it
+    (:attr:`~ddd.gui.contract.FilesPlanReply.appended`), which has none of its own."""
+    return contract.IncludedEntryReply(
+        index=entry.index,
+        entry=entry.entry,
+        names=entry.names,
+        key=entry.key.as_posix(),
+        files=[file.as_posix() for file in entry.files],
+        findings=findings,
+    )
 
 
 def _planned_changes(

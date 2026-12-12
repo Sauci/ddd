@@ -1,69 +1,20 @@
 import { describe, expect, test } from "vitest";
-import type { FilesPlanRequest } from "../api/client";
 import type { FilesPlanReply, FilesReply, IncludedEntryReply } from "../api/types";
 import { type FilesHold, filesHoldAfter, filesHoldOf, filesShown } from "./filesHold";
 
 const PROJECT = "/work/p/project.ddd.json";
 
-/** What New file and Add are applied with beside their plans: the plan alone says what their
- * entry is. */
-const CREATE: FilesPlanRequest = {
-  action: "create",
-  kind: "component",
-  name: "bench",
-  component: "Bench",
-};
-const ADD: FilesPlanRequest = { action: "add", path: "added/a1.ddd.json" };
-
-/** A plan as `GET /api/files-plan` answers New file's or Add's: the description's own change
- * appending `raw` at `pointer`, after a created file's change where `created` names one. */
-function plan(pointer: string, raw: string, created: string | null = null): FilesPlanReply {
-  const description = {
-    file: PROJECT,
-    fingerprint: "f1",
-    operations: [{ op: pointer.endsWith("]") ? "insert" : "set", pointer, raw }],
-    hunks: [],
-  } as FilesPlanReply["changes"][number];
-  const made =
-    created === null
-      ? []
-      : [
-          {
-            file: created,
-            fingerprint: null,
-            operations: [{ op: "set", pointer: "", raw: "{}" }],
-            hunks: [],
-          } as FilesPlanReply["changes"][number],
-        ];
+/** A plan as `GET /api/files-plan` answers it, with the row it appends and the key it takes out:
+ * the description's own change is not read by the hold, so the plan carries none. */
+function plan(appended: IncludedEntryReply | null, removed: string | null): FilesPlanReply {
   return {
     revision: 4,
-    changes: [...made, description],
+    changes: [],
     unjudged: null,
     brings: [],
     kept_by: null,
-  };
-}
-
-/** A plan as `GET /api/files-plan` answers Remove's: the description's own change taking out
- * the entries at `indices`, the last first, as `remove_plan` orders them. */
-function removal(...indices: number[]): FilesPlanReply {
-  return {
-    revision: 4,
-    changes: [
-      {
-        file: PROJECT,
-        fingerprint: "f1",
-        operations: indices.map((index) => ({
-          op: "remove",
-          pointer: `project.includes[${index}]`,
-          raw: null,
-        })),
-        hunks: [],
-      } as FilesPlanReply["changes"][number],
-    ],
-    unjudged: null,
-    brings: [],
-    kept_by: null,
+    appended,
+    removed,
   };
 }
 
@@ -86,83 +37,30 @@ function served(revision: number, entries: IncludedEntryReply[]): FilesReply {
 }
 
 describe("what the Files tab holds of its own Apply", () => {
-  test("New file's: the created file's own entry, appended where the plan inserts it", () => {
-    const applied = plan("project.includes[2]", '"bench.ddd.json"', "/work/p/bench.ddd.json");
-    expect(filesHoldOf(7, applied, PROJECT, CREATE)).toEqual({
-      edit: 7,
-      entry: entry(2, "bench.ddd.json", "/work/p/bench.ddd.json"),
-      landed: null,
+  test("New file's or Add's: the row the plan appends, as the plan sends it", () => {
+    const row = entry(2, "bench.ddd.json", "/real/p/bench.ddd.json");
+    expect(filesHoldOf(7, plan(row, null))).toEqual({ edit: 7, entry: row, landed: null });
+  });
+
+  test("the row's key is the plan's own, whatever the entry's words say", () => {
+    // An entry through a link, or in other capitals than its file's: the server keys the row by
+    // where it leads, and the hold takes that key and no other.
+    const row = entry(2, "link/X1.DDD.JSON", "/real/p/x1.ddd.json");
+    expect(filesHoldOf(8, plan(row, null))).toMatchObject({
+      entry: { entry: "link/X1.DDD.JSON", key: "/real/p/x1.ddd.json" },
     });
   });
 
-  test("New file's key is the created file's path as the server names it, not the page's join", () => {
-    // A description reached through a link: the server names the file it creates by the
-    // directory the link leads to, and so keys the entry; the page's own join could not.
-    const applied = plan("project.includes[2]", '"bench.ddd.json"', "/real/p/bench.ddd.json");
-    expect(filesHoldOf(7, applied, PROJECT, CREATE)).toMatchObject({
-      entry: { key: "/real/p/bench.ddd.json" },
-    });
-  });
-
-  test("Add's: the entry as typed, keyed by the description's directory joined with it", () => {
-    const applied = plan("project.includes[2]", '"added/a1.ddd.json"');
-    expect(filesHoldOf(8, applied, PROJECT, ADD)).toEqual({
-      edit: 8,
-      entry: entry(2, "added/a1.ddd.json", "/work/p/added/a1.ddd.json"),
-      landed: null,
-    });
-  });
-
-  test("Add's key folds the entry's ., .. and doubled / as the path is read", () => {
-    const applied = plan("project.includes[2]", '"./../shared/./x.ddd.json"');
-    expect(filesHoldOf(8, applied, PROJECT, ADD)).toMatchObject({
-      entry: { key: "/work/shared/x.ddd.json", entry: "./../shared/./x.ddd.json" },
-    });
-    const doubled = plan("project.includes[2]", '"sub//x.ddd.json"');
-    expect(filesHoldOf(8, doubled, PROJECT, ADD)).toMatchObject({
-      entry: { key: "/work/p/sub/x.ddd.json" },
-    });
-  });
-
-  test("Add's key is an absolute entry itself, a drive's as a root's", () => {
-    const rooted = plan("project.includes[2]", '"/elsewhere/x.ddd.json"');
-    expect(filesHoldOf(8, rooted, PROJECT, ADD)).toMatchObject({
-      entry: { key: "/elsewhere/x.ddd.json" },
-    });
-    const windows = "C:/work/p/project.ddd.json";
-    const drive = plan("project.includes[2]", '"D:/x.ddd.json"');
-    drive.changes[0] = {
-      ...(drive.changes[0] as FilesPlanReply["changes"][number]),
-      file: windows,
-    };
-    expect(filesHoldOf(8, drive, windows, ADD)).toMatchObject({ entry: { key: "D:/x.ddd.json" } });
-  });
-
-  test("a description with no includes is given the list whole: its one entry is the first", () => {
-    const applied = plan("project.includes", '["bench.ddd.json"]', "/work/p/bench.ddd.json");
-    expect(filesHoldOf(7, applied, PROJECT, CREATE)).toMatchObject({
-      entry: entry(0, "bench.ddd.json", "/work/p/bench.ddd.json"),
-    });
-  });
-
-  test("Remove's: the key it was asked with, every entry of which the plan takes out", () => {
-    const request: FilesPlanRequest = { action: "remove", path: "/work/p/units.ddd.json" };
-    expect(filesHoldOf(9, removal(3, 0), PROJECT, request)).toEqual({
+  test("Remove's: the key the plan takes out, as the plan sends it", () => {
+    expect(filesHoldOf(9, plan(null, "/work/p/units.ddd.json"))).toEqual({
       edit: 9,
       removed: "/work/p/units.ddd.json",
       landed: null,
     });
   });
 
-  test("a plan of New file or Add whose change of the description writes nothing holds nothing", () => {
-    expect(filesHoldOf(8, removal(1), PROJECT, ADD)).toBeNull();
-  });
-
-  test("a plan changing no description of this project's holds nothing", () => {
-    const elsewhere = plan("project.includes[2]", '"x.ddd.json"');
-    expect(filesHoldOf(8, elsewhere, "/other/project.ddd.json", ADD)).toBeNull();
-    const request: FilesPlanRequest = { action: "remove", path: "/work/p/units.ddd.json" };
-    expect(filesHoldOf(9, removal(0), "/other/project.ddd.json", request)).toBeNull();
+  test("a plan that appends no row and takes out no key holds nothing", () => {
+    expect(filesHoldOf(8, plan(null, null))).toBeNull();
   });
 });
 

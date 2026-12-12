@@ -13,6 +13,9 @@ export interface AdoptBannerViewProps {
    * - which opts it in all the same: the sentence then says no stated unit is in the vocabulary,
    * rather than that none is checked. */
   hasUnitsFile: boolean;
+  /** The file adopting writes, as `UnitsReply.adopts` names it, which the sentence says where the
+   * project has no units file. */
+  adopts: string;
   /** The adoption's plan once it has come; `null` while it is asked for, or when it was refused. */
   plan: PlanReply | null;
   /** Why the plan was refused, or why applying it was; `null` when neither was. */
@@ -29,6 +32,7 @@ export interface AdoptBannerViewProps {
 export function AdoptBannerView({
   adoptable,
   hasUnitsFile,
+  adopts,
   plan,
   refusal,
   onShowChanges,
@@ -38,7 +42,7 @@ export function AdoptBannerView({
   return (
     <Banner tone="warning">
       <div className="adopt-banner">
-        <p>{adoptionSentence(adoptable, hasUnitsFile)}</p>
+        <p>{adoptionSentence(adoptable, hasUnitsFile, adopts)}</p>
         {plan !== null && plan.changes.length > 0 && (
           <div className="adopt-actions">
             <Button variant="link" onPress={onShowChanges}>

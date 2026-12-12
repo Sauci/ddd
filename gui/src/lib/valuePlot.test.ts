@@ -28,6 +28,7 @@ const CURVE_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -49,6 +50,7 @@ const BLOCK_A: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: "user_interface.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -96,6 +98,7 @@ const MAP_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 

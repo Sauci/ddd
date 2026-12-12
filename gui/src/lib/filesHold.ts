@@ -1,4 +1,3 @@
-import type { FilesPlanRequest } from "../api/client";
 import type { FilesPlanReply, FilesReply, IncludedEntryReply, State } from "../api/types";
 
 /**
@@ -23,94 +22,38 @@ interface Held {
 
 /** What New file or Add appended. */
 export interface FilesAdded extends Held {
-  /** The entry the plan appended, as `GET /api/files` lists it from then until the edit's
-   * analysis lands: naming its file - the one New file creates, or the one Add names, which
-   * `add_plan` refuses where it is not there - bringing that file alone, and with no finding of
-   * the revision's own at it, the revision having never read it. The tab's row for it reads "not
-   * read by the last analysis", what is not known yet of it, as it will once the answer carries
-   * it. */
+  /** The entry the plan appended (`FilesPlanReply.appended`), as the plan sends it and
+   * `GET /api/files` will list it: naming its file - the one New file creates, or the one Add
+   * names - with no finding of the revision's own at it, the revision having never read it. The
+   * tab's row for it reads "not read by the last analysis" until the revision that read the file
+   * reaches the page, and what that revision says of the file after it. */
   entry: IncludedEntryReply;
 }
 
 /** What Remove took out. */
 export interface FilesRemoved extends Held {
-  /** The key Remove was asked with - a row's own (`FileRow.key`) - every entry of which
-   * `remove_plan` takes out of the includes, whatever its words or its place: an entry's key is
-   * its path as the server resolved it, the very key `GET /api/files` lists the entry by. A
-   * pattern left that matches the file is no entry of that key, and keeps its own row and its
-   * child row of the file, as the server keeps the file in the project (`FilesPlanReply.kept_by`).
-   */
+  /** The key the plan takes out (`FilesPlanReply.removed`), as the plan sends it - every entry of
+   * which it takes out of the includes, whatever its words or its place: an entry's key is its
+   * path as the server resolved it, the very key `GET /api/files` lists the entry by. A pattern
+   * left that matches the file is no entry of that key, and keeps its own row and its child row
+   * of the file, as the server keeps the file in the project (`FilesPlanReply.kept_by`). */
   removed: string;
 }
 
-/** Where an appended entry goes in the description: `project.includes[N]`, `entry_appended`'s
- * insertion (`ddd.lsp.units`) - or, where the description had no `includes`, the list set whole,
- * its one entry the first. */
-const INSERTED = /^project\.includes\[(\d+)\]$/;
-
-/** An entry naming a path from a root - `/` - or a drive - `C:` - rather than from the
- * description's own directory. */
-const ABSOLUTE = /^(?:\/|[A-Za-z]:)/;
-
 /**
- * What the tab holds of an edit answered as `edit`, applying `plan` to `project` (the description,
- * absolute and posix-separated as `FilesReply.project`), asked for with `request`: for Remove, the
- * key it was asked with; for New file and Add, the entry the plan's change of the description
- * appends, its place read off that change's operation, its text off what the operation writes.
- * `null` where the plan changes no description of this project's, or, for New file and Add,
- * writes no entry there.
- *
- * An appended entry's key is the created file's own path where the plan creates one (New
- * file's, the one change with no fingerprint), and otherwise - Add's - the entry joined to the
- * description's directory, `.`, `..` and a doubled `/` folded as the path is read: the key the
- * server answers short of reading links, which it resolves through and the page cannot. A row's
- * selection reads it, and so does its join to `State.files` (`rowsOf`), only while it is held:
- * where a link makes the two keys differ, the held row reads as one the last analysis did not
- * read, until the answer carries it.
+ * What the tab holds of an edit answered as `edit`, applying `plan`: for New file and Add, the
+ * row the plan appends (`FilesPlanReply.appended`), keyed as `GET /api/files` will key it - the
+ * server makes it by the rule that lists the entries, so an entry through a link, or in other
+ * capitals than its file's where the file system ignores them, is keyed as the list keys it, and
+ * the row's join to `State.files` reads the file at once; for Remove, the key the plan takes
+ * out (`FilesPlanReply.removed`). Both are taken as the plan sends them: nothing here reads the
+ * operations, joins a path or folds a `..`. `null` where the plan names neither - a plan that
+ * changes no description of the project's, or appends no entry to it.
  */
-export function filesHoldOf(
-  edit: number,
-  plan: FilesPlanReply,
-  project: string,
-  request: FilesPlanRequest,
-): FilesHold | null {
-  const operation = plan.changes.find((change) => change.file === project)?.operations[0];
-  if (operation === undefined) return null;
-  if (request.action === "remove") return { edit, removed: request.path, landed: null };
-  if (operation.raw === null) return null;
-  const at = INSERTED.exec(operation.pointer);
-  const written: unknown = JSON.parse(operation.raw);
-  const text = String(Array.isArray(written) ? written[0] : written);
-  const created = plan.changes.find((change) => change.fingerprint === null);
-  const key = created === undefined ? joined(project, text) : created.file;
-  return {
-    edit,
-    entry: {
-      index: at === null ? 0 : Number(at[1]),
-      entry: text,
-      names: true,
-      key,
-      files: [key],
-      findings: 0,
-    },
-    landed: null,
-  };
-}
-
-/** `entry` read from `project`'s directory: itself where it is `ABSOLUTE`, else that directory
- * with each of its parts taken in turn - `..` leaving the last, `.` and an empty part leaving it
- * as it is. */
-function joined(project: string, entry: string): string {
-  if (ABSOLUTE.test(entry)) return entry;
-  const parts = project.split("/").slice(0, -1);
-  for (const part of entry.split("/")) {
-    if (part === "..") {
-      parts.pop();
-    } else if (part !== "." && part !== "") {
-      parts.push(part);
-    }
-  }
-  return parts.join("/");
+export function filesHoldOf(edit: number, plan: FilesPlanReply): FilesHold | null {
+  if (plan.appended !== null) return { edit, entry: plan.appended, landed: null };
+  if (plan.removed !== null) return { edit, removed: plan.removed, landed: null };
+  return null;
 }
 
 /**

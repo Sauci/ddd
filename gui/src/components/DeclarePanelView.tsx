@@ -75,6 +75,7 @@ const NO_UNITS: UnitsReply = {
   used: [],
   units: [],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 const NO_RANGE = { min: "", max: "" };
 /** A declaration being drafted has nothing else stating it yet. */

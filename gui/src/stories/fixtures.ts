@@ -637,6 +637,7 @@ export const FREE_UNITS: UnitsReply = {
   ],
   units: [row("%", 3), row("Hz", 4), row("V", 3), row("degC", 1), row("rpm", 1)],
   adoptable: 5,
+  adopts: "units.ddd.json",
 };
 
 const UNITS_FILE = "C:/work/demo/units.ddd.json";
@@ -658,6 +659,7 @@ export const VOCABULARY: UnitsReply = {
     row("rpm", 1, "rotational speed, revolutions per minute", [UNITS_FILE]),
   ],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 
 /** The one-hunk preview of chosen-design.html's "Show changes": controller.ddd.json, line 14. */
@@ -726,6 +728,7 @@ export const PROJECT_UNITS: UnitsReply = {
     UNUSED_KPA,
   ],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 
 /** The same project before it had a units file: its eight units in use, none of them checked. */
@@ -737,6 +740,7 @@ export const UNADOPTED_UNITS: UnitsReply = {
     .filter((unit) => unit !== UNUSED_KPA)
     .map((unit) => ({ ...unit, description: null, files: [], findings: 0 })),
   adoptable: 8,
+  adopts: "units.ddd.json",
 };
 
 /** The same project with a units file that declares nothing - what taking the last unit nothing
@@ -2039,6 +2043,7 @@ export const VALUES_CURVE: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2067,6 +2072,7 @@ export const VALUES_MAP: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2090,6 +2096,7 @@ export const VALUES_BLOCK: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: USER_INTERFACE,
+  read_only: null,
   findings: [],
 };
 
@@ -2139,6 +2146,7 @@ export const VALUES_AXIS: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2162,6 +2170,7 @@ export const VALUES_CURVE_B: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: USER_INTERFACE,
+  read_only: null,
   findings: [],
 };
 
@@ -2187,6 +2196,7 @@ export const VALUES_VALUE_D: ValuesReply = {
   maximum_text: null,
   owner: "SensorHub",
   file: SENSOR_HUB,
+  read_only: null,
   findings: [],
 };
 
@@ -2210,6 +2220,7 @@ export const VALUES_SOFTWARE_LABEL: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2310,6 +2321,7 @@ export const VALUES_PARAMETER_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2333,6 +2345,7 @@ export const VALUES_VALUE_C: ValuesReply = {
   maximum_text: null,
   owner: "SensorHub",
   file: SENSOR_HUB,
+  read_only: null,
   findings: [],
 };
 
@@ -3476,61 +3489,88 @@ function createdFile(file: string, lines: readonly string[]): PlannedChange {
   };
 }
 
-/** A plan with nothing beside its changes - `unjudged`, `brings` and `kept_by` all empty - as
- * `GET /api/files-plan` answers every create. */
-function planned(changes: PlannedChange[]): FilesPlanReply {
-  return { revision: PROJECT_FILES.revision, changes, unjudged: null, brings: [], kept_by: null };
+/** A plan with nothing beside its changes and the row it appends - `unjudged`, `brings`,
+ * `kept_by` and `removed` all empty - as `GET /api/files-plan` answers every create: the sixth
+ * entry of examples/vocabulary's includes, naming `file` beside the description. */
+function planned(changes: PlannedChange[], file: string): FilesPlanReply {
+  return {
+    revision: PROJECT_FILES.revision,
+    changes,
+    unjudged: null,
+    brings: [],
+    kept_by: null,
+    appended: literalEntry(5, file, `C:/work/demo/${file}`),
+    removed: null,
+  };
 }
 
 // New file on each kind, over examples/vocabulary: the changes in the order the api sorts them,
 // by path - the new file first where its name sorts before project.ddd.json, second where after.
 
 /** A component, `valve.ddd.json` declaring `Valve`: a name and an empty interface. */
-export const CREATE_COMPONENT: FilesPlanReply = planned([
-  vocabularyAppended("valve.ddd.json"),
-  createdFile("C:/work/demo/valve.ddd.json", [
-    "{",
-    '  "component": {',
-    '    "name": "Valve",',
-    '    "interface": []',
-    "  }",
-    "}",
-  ]),
-]);
+export const CREATE_COMPONENT: FilesPlanReply = planned(
+  [
+    vocabularyAppended("valve.ddd.json"),
+    createdFile("C:/work/demo/valve.ddd.json", [
+      "{",
+      '  "component": {',
+      '    "name": "Valve",',
+      '    "interface": []',
+      "  }",
+      "}",
+    ]),
+  ],
+  "valve.ddd.json",
+);
 
 /** A types file, `sizes.ddd.json`, declaring nothing. */
-export const CREATE_TYPES: FilesPlanReply = planned([
-  vocabularyAppended("sizes.ddd.json"),
-  createdFile("C:/work/demo/sizes.ddd.json", ["{", '  "types": []', "}"]),
-]);
+export const CREATE_TYPES: FilesPlanReply = planned(
+  [
+    vocabularyAppended("sizes.ddd.json"),
+    createdFile("C:/work/demo/sizes.ddd.json", ["{", '  "types": []', "}"]),
+  ],
+  "sizes.ddd.json",
+);
 
 /** A units file, `more_units.ddd.json`, declaring nothing: examples/vocabulary has units.ddd.json
  * already, so the project is opted in and a second units file is created empty (design §3) -
  * `TestCreatingAFile.test_a_units_file_of_a_project_a_sub_project_opted_in_is_created_empty` pins
  * the same empty file where the units file is a sub-project's. */
-export const CREATE_UNITS: FilesPlanReply = planned([
-  createdFile("C:/work/demo/more_units.ddd.json", ["{", '  "units": []', "}"]),
-  vocabularyAppended("more_units.ddd.json"),
-]);
+export const CREATE_UNITS: FilesPlanReply = planned(
+  [
+    createdFile("C:/work/demo/more_units.ddd.json", ["{", '  "units": []', "}"]),
+    vocabularyAppended("more_units.ddd.json"),
+  ],
+  "more_units.ddd.json",
+);
 
 /** A constants file, `limits.ddd.json`, declaring nothing - the whole answer pinned by
  * `TestCreatingAFile.test_a_vocabulary_file_is_previewed_declaring_nothing`, its revision aside. */
-export const CREATE_CONSTANTS: FilesPlanReply = planned([
-  createdFile("C:/work/demo/limits.ddd.json", ["{", '  "constants": []', "}"]),
-  vocabularyAppended("limits.ddd.json"),
-]);
+export const CREATE_CONSTANTS: FilesPlanReply = planned(
+  [
+    createdFile("C:/work/demo/limits.ddd.json", ["{", '  "constants": []', "}"]),
+    vocabularyAppended("limits.ddd.json"),
+  ],
+  "limits.ddd.json",
+);
 
 /** A sections file, `memory.ddd.json`, declaring nothing. */
-export const CREATE_SECTIONS: FilesPlanReply = planned([
-  createdFile("C:/work/demo/memory.ddd.json", ["{", '  "sections": []', "}"]),
-  vocabularyAppended("memory.ddd.json"),
-]);
+export const CREATE_SECTIONS: FilesPlanReply = planned(
+  [
+    createdFile("C:/work/demo/memory.ddd.json", ["{", '  "sections": []', "}"]),
+    vocabularyAppended("memory.ddd.json"),
+  ],
+  "memory.ddd.json",
+);
 
 /** A rasters file, `tasks.ddd.json`, declaring nothing. */
-export const CREATE_RASTERS: FilesPlanReply = planned([
-  vocabularyAppended("tasks.ddd.json"),
-  createdFile("C:/work/demo/tasks.ddd.json", ["{", '  "rasters": []', "}"]),
-]);
+export const CREATE_RASTERS: FilesPlanReply = planned(
+  [
+    vocabularyAppended("tasks.ddd.json"),
+    createdFile("C:/work/demo/tasks.ddd.json", ["{", '  "rasters": []', "}"]),
+  ],
+  "tasks.ddd.json",
+);
 
 /** New file refused over examples/vocabulary, a component named as `pump.ddd.json`'s own:
  * `TestCreatingAFile.test_a_refused_creation_says_why[a component's name taken]` pins it whole,
@@ -3591,6 +3631,8 @@ export const CREATE_FIRST_UNITS: FilesPlanReply = {
   unjudged: null,
   brings: [],
   kept_by: null,
+  appended: literalEntry(1, "units.ddd.json", "C:/work/first/units.ddd.json"),
+  removed: null,
 };
 
 // Add (constructed: tests/test_gui_api.py's ADDABLE) - a root listing a.ddd.json and the pattern
@@ -3664,6 +3706,8 @@ export const ADD_BRINGING: FilesPlanReply = {
     },
   ],
   kept_by: null,
+  appended: literalEntry(2, "b.ddd.json", "C:/work/addable/b.ddd.json"),
+  removed: null,
 };
 
 /** lib/l.ddd.json refused, the pattern bringing it in already: pinned whole by
@@ -3784,6 +3828,8 @@ export const REMOVE_UNJUDGED: FilesPlanReply = {
     "cannot be judged",
   brings: [],
   kept_by: null,
+  appended: null,
+  removed: READER_BROKEN,
 };
 
 // Remove kept in by a pattern (constructed: the tree of `TestRemovingAFile.test_a_file_a_pattern_
@@ -3846,4 +3892,6 @@ export const REMOVE_KEPT: FilesPlanReply = {
   unjudged: null,
   brings: [],
   kept_by: "*.ddd.json",
+  appended: null,
+  removed: KEPT_A,
 };

@@ -614,6 +614,8 @@ function plan(fields: Partial<FilesPlanReply> = {}): FilesPlanReply {
     unjudged: null,
     brings: [],
     kept_by: null,
+    appended: null,
+    removed: null,
     ...fields,
   };
 }

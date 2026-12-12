@@ -116,6 +116,7 @@ export function UnitsPage({ state, unit, stopped, onUnit, onOpen }: Props) {
         <AdoptBannerView
           adoptable={answer.adoptable}
           hasUnitsFile={hasUnitsFile(answer)}
+          adopts={answer.adopts}
           plan={adopting.plan}
           refusal={adopting.refusal}
           onShowChanges={() => {

@@ -33,7 +33,6 @@ import {
   pasteHint,
   pastes,
   plotDrawn,
-  readOnlyNote,
   rowHeader,
   statedNote,
   statedValue,
@@ -331,7 +330,7 @@ export function ValuesGridView(props: ValuesGridViewProps) {
   // offer asks which it is, with one press (`commaChoices`).
   const asked = commaAsked(offered, props.pasteAmbiguous ?? null);
   const columnAxis = columnAxisLabel(reply, physical);
-  const readOnly = readOnlyNote(reply);
+  const readOnly = reply.read_only;
   const stated = statedNote(reply);
   const noGrid = noGridNote(reply);
   // A field under the offer held at the window's foot - the offer drawn over the field being typed

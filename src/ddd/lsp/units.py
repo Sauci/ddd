@@ -29,6 +29,7 @@ analysis read it.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +51,7 @@ from ddd.loading import included_files
 from ddd.lsp.navigation import Index, Site, changed_since, drift
 from ddd.paths import resolve_path
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError, json_text, names_of, plan_of
+from ddd.pointers import segments
 from ddd.ranges import Document, read
 
 ADOPTED: Final = "units.ddd.json"
@@ -131,6 +133,25 @@ def entry_appended(project: Path, entry: str, cache: dict[Path, Document]) -> Op
         return Operation("set", "project.includes", json_text([entry]))
     listed = document.value_at("project.includes")
     return Operation("insert", f"project.includes[{appended_at(listed)}]", json_text(entry))
+
+
+def entry_written(operation: Operation) -> tuple[int, str] | None:
+    """Where ``operation`` puts an entry in the root's ``includes``, and what it writes there - the
+    inverse of :func:`entry_appended`, kept beside it so that the two cannot part: the index the
+    entry takes in the list, and its text, or ``None`` for an operation that appends no entry. An
+    insertion into the list lands at its index, and the list set whole holds its one entry first.
+    """
+    if operation.raw is None:
+        return None
+    place = segments(operation.pointer)
+    if operation.op == "set" and place == ["project", "includes"]:
+        return 0, str(json.loads(operation.raw)[0])
+    if operation.op != "insert" or len(place) != 3 or place[:2] != ["project", "includes"]:
+        return None
+    index = place[2]
+    if not isinstance(index, int):
+        return None
+    return index, str(json.loads(operation.raw))
 
 
 def _lacks_includes(described: object) -> bool:

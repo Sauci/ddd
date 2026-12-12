@@ -144,6 +144,11 @@ class Grid:
     :mod:`ddd.gui.api` takes each producing declaration's place from the index, so that a
     grid several declarations produce lists the findings at every one's ``init``."""
 
+    read_only: str | None
+    """Why this grid can be read and not changed, in the sentence ``set_cell`` and ``set_values``
+    refuse a cell and a table with (:func:`read_only_note`), and ``None`` where one declaration
+    produces it, which is :attr:`file` being set."""
+
 
 def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
     """One object's grid, read from the resolved dictionary and the index.
@@ -204,6 +209,7 @@ def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
         owner=resolved.owner,
         file=file,
         pointer=pointer,
+        read_only=read_only_note(name, sites),
     )
 
 
@@ -533,17 +539,9 @@ def set_cell(
     if grid.stated == "text":
         raise PlanRefusalError("invalid", f"'{name}' is initialised with text, not with a grid")
     sites = built.producers.get(name) or []
-    if not sites:
-        raise PlanRefusalError("invalid", f"nothing produces '{name}', so it has no values to set")
-    if len(sites) > 1:
-        # The two causes of a read-only grid say different things, because only one of them is
-        # true at a time: here two declarations do produce it, and the refusal is that neither
-        # of them is *the* file - the analysis reads one of them for the values and the index
-        # need not name the same one first.
-        raise PlanRefusalError(
-            "invalid",
-            f"'{name}' is produced in more than one place, so there is no one file to set it in",
-        )
+    refusal = read_only_note(name, sites)
+    if refusal is not None:
+        raise PlanRefusalError("invalid", refusal)
     found = _element(at, grid.shape)
     datatype = Datatype(grid.datatype)
     _acceptable(raw, datatype, name)
@@ -608,8 +606,9 @@ def set_cells(
     if grid.stated == "text":
         raise PlanRefusalError("invalid", f"'{name}' is initialised with text, not with a grid")
     sites = built.producers.get(name) or []
-    if len(sites) != 1:
-        raise PlanRefusalError("invalid", _no_single_producer(name, sites))
+    refusal = read_only_note(name, sites)
+    if refusal is not None:
+        raise PlanRefusalError("invalid", refusal)
     found = [(_indices(at, grid.shape), at, raw) for at, raw in cells]
     datatype = Datatype(grid.datatype)
     offenders: list[tuple[str, str]] = []
@@ -689,8 +688,9 @@ def set_values(
     if grid.stated == "text":
         raise PlanRefusalError("invalid", f"'{name}' is initialised with text, not with a grid")
     sites = built.producers.get(name) or []
-    if len(sites) != 1:
-        raise PlanRefusalError("invalid", _no_single_producer(name, sites))
+    refusal = read_only_note(name, sites)
+    if refusal is not None:
+        raise PlanRefusalError("invalid", refusal)
     wanted = (1, grid.shape[0]) if len(grid.shape) == 1 else (grid.shape[0], grid.shape[1])
     given = (len(rows), len(rows[0]) if rows else 0)
     # Ragged first, and in a sentence of its own: measured against `wanted` alone, a block of
@@ -738,16 +738,17 @@ def _table(shape: tuple[int, int]) -> str:
     return f"{rows} row{'' if rows == 1 else 's'} of {columns}"
 
 
-def _no_single_producer(name: str, sites: Sequence[object]) -> str:
-    """Why a read-only grid cannot take a table, in the words part 8 refuses a cell with.
-
-    Both sentences are ``set_cell``'s own, word for word, and the page's ``readOnlyNote``
-    spells the same two: one condition said in three places wants one wording, and the
-    multi-producer one here was the only one of the three saying it differently.
-    """
+def read_only_note(name: str, sites: Sequence[object]) -> str | None:
+    """Why the grid of ``name``, produced at ``sites``, can be read and not changed, or ``None``
+    where exactly one declaration produces it: the one sentence a cell and a table are refused
+    with (:func:`set_cell`, :func:`set_values`) and :attr:`Grid.read_only` carries to the page,
+    which draws it as it comes. Nothing produces it, or more than one declaration does - the
+    two causes are never both true."""
     if not sites:
         return f"nothing produces '{name}', so it has no values to set"
-    return f"'{name}' is produced in more than one place, so there is no one file to set it in"
+    if len(sites) > 1:
+        return f"'{name}' is produced in more than one place, so there is no one file to set it in"
+    return None
 
 
 def _all_of_them(offenders: Sequence[tuple[str, str]], name: str) -> str:

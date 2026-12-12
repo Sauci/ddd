@@ -209,9 +209,8 @@ function useFilesApply(
   // `request` - never a plan, nor its own fetch refusal, for text the reader has since typed past.
   const shown = planShown(asked, request, { ...plan, data: onScreen });
   const apply = useMutation({
-    // Answers the plan it posted, and the request it was asked with, beside the edit's own
-    // answer: what the tab holds is read off the very plan applied, whatever the query holds by
-    // the time the answer comes.
+    // Answers the plan it posted beside the edit's own answer: what the tab holds is the very
+    // plan applied's own row and key, whatever the query holds by the time the answer comes.
     mutationFn: async () => {
       const applied = onScreen;
       const edit =
@@ -221,11 +220,11 @@ function useFilesApply(
       if (edit === null || request === null || applied === undefined) {
         throw new Error("there is nothing to change");
       }
-      return { reply: await postEdit(edit), applied, requested: request };
+      return { reply: await postEdit(edit), applied };
     },
     onMutate: () => setRefused(null),
-    onSuccess: ({ reply, applied, requested }) => {
-      onHeld(filesHoldOf(reply.edit, applied, project, requested));
+    onSuccess: ({ reply, applied }) => {
+      onHeld(filesHoldOf(reply.edit, applied));
       onApplied();
     },
     onError: (error) => setRefused(refusalOf(error)),

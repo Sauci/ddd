@@ -40,6 +40,7 @@ const CURVE_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "/repo/examples/demo/components/controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 

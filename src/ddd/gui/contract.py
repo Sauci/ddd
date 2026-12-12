@@ -910,6 +910,10 @@ class UnitsReply(_Frozen):
     adoption's own plan is made by, so the page offers adopting exactly where the plan comes to
     one."""
 
+    adopts: str
+    """The name of the file adopting a vocabulary writes, beside the project description:
+    :data:`ddd.lsp.units.ADOPTED`, sent so that the page never has to restate it."""
+
 
 # --- GET /api/unit --------------------------------------------------------------------------
 
@@ -1587,6 +1591,22 @@ class FilesPlanReply(PlanReply):
     :attr:`ddd.file_plans.FilePlan.kept_by`, passed on as the plan computed it; ``None`` for a
     remove nothing left brings the file back by, and always for an add and a create."""
 
+    appended: IncludedEntryReply | None
+    """For an add and a create, the row the plan appends to the root's ``includes``, as
+    ``GET /api/files`` will list it once the edit is made - its place in the list, its words, its
+    key, the files it brings and no finding of its own, the file the plan creates counting as
+    there - made by the rule that lists the entries (:func:`ddd.file_plans.entry_at`), so that
+    an entry through a link, or in other capitals than its file's where the file system ignores
+    them, is keyed exactly as the list keys it. ``None`` for a remove, and where the plan
+    appends no entry to the root's description. The page holds this row until the list shows it,
+    and decides nothing of what it says."""
+
+    removed: str | None
+    """For a remove, the key of every entry the plan takes out, as ``GET /api/files`` keys the
+    row the plan was asked by - the very key those entries have, whatever spelling the request
+    named it with (:attr:`ddd.file_plans.FilePlan.removed_key`). ``None`` for an add and a
+    create. The page leaves out the entries of this key until the list no longer has them."""
+
 
 # --- GET /api/declarable ---------------------------------------------------------------------
 
@@ -1725,6 +1745,12 @@ class ValuesReply(_Frozen):
     file: str | None
     """Absolute, posix-separated path of the producing declaration; ``None`` where there is not
     exactly one of them, which is a grid that can be read and not changed."""
+
+    read_only: str | None
+    """Why that grid can be read and not changed, in the sentence the plans of a cell and of a table
+    are refused with (:func:`ddd.object_values.read_only_note`) - nothing produces the
+    object, or more than one declaration does - which the page draws as it comes; ``None`` where
+    exactly one declaration produces it, which is :attr:`file` being set."""
 
     findings: tuple[Finding, ...]
     """Every finding filed at the ``init`` of a declaration producing the object - of each one,

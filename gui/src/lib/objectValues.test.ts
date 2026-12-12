@@ -29,7 +29,6 @@ import {
   physicalText,
   plotDrawn,
   rawOf,
-  readOnlyNote,
   rounded,
   rowHeader,
   statedNote,
@@ -70,6 +69,7 @@ const CURVE_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "/repo/examples/demo/components/controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -112,6 +112,7 @@ const MAP_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "/repo/examples/demo/components/controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -134,6 +135,7 @@ const BLOCK_A: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: "/repo/examples/demo/components/user_interface.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -161,6 +163,7 @@ const VALUE_K: ValuesReply = {
   maximum_text: null,
   owner: "EventLogger",
   file: "/repo/examples/demo/subsystems/logging/event_logger.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -184,6 +187,7 @@ const PARAMETER_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "/repo/examples/demo/components/controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -216,6 +220,7 @@ const VALUE_A: ValuesReply = {
   maximum_text: null,
   owner: "SensorHub",
   file: "/repo/examples/demo/components/sensor_hub.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -250,6 +255,7 @@ const CURVE_X: ValuesReply = {
   maximum_text: null,
   owner: "A",
   file: "/repo/a.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -294,6 +300,7 @@ const SOFTWARE_LABEL: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "/repo/examples/demo/components/controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -1121,28 +1128,6 @@ describe("noGridNote", () => {
   test("text is said first: it is no grid whatever it holds", () => {
     expect(noGridNote({ ...SOFTWARE_LABEL, unshown: "SoftwareLabel" })).toBe(
       "'SoftwareLabel' is initialised with text, not with a grid",
-    );
-  });
-});
-
-describe("readOnlyNote", () => {
-  test("a grid with a producing file has nothing to say", () => {
-    expect(readOnlyNote(CURVE_A)).toBeNull();
-  });
-
-  test("a name nothing produces has no declaration to write into", () => {
-    // `owner` is null only where nothing produces it at all, which
-    // `test_an_object_nothing_produces_has_no_file_or_pointer` pins on the Python side.
-    expect(readOnlyNote({ ...BLOCK_A, file: null, owner: null })).toBe(
-      "nothing produces 'BlockA', so it has no values to set",
-    );
-  });
-
-  test("a name more than one declaration produces has no single one", () => {
-    // The other cause of the same read-only grid, and `set_cell`'s own second sentence: the
-    // owner is named - these are its numbers - and there is still no file to write into.
-    expect(readOnlyNote({ ...BLOCK_A, file: null })).toBe(
-      "'BlockA' is produced in more than one place, so there is no one file to set it in",
     );
   });
 });

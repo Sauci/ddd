@@ -957,6 +957,46 @@ class TestAScalarIsSetAsOneCell:
             "'Twice' is produced in more than one place, so there is no one file to set it in"
         )
 
+    def test_a_read_only_grid_says_why_in_the_words_a_cell_and_a_table_are_refused_with(
+        self, tmp_path
+    ) -> None:
+        """One sentence, said once: the grid's own field is what ``set_cell`` and ``set_values``
+        refuse with, for each of the two causes, and is ``None`` where one declaration produces
+        the grid."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("input", "Orphan", kind="value_block", dimensions=[2]),
+                    declare("output", "Twin", kind="value_block", dimensions=[2], init=[1, 2]),
+                    declare("output", "Solo", kind="value_block", dimensions=[2], init=[1, 2]),
+                ),
+                "b.ddd.json": component(
+                    "B", declare("output", "Twin", kind="value_block", dimensions=[2], init=[3, 4])
+                ),
+            },
+        )
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert revision.dictionary is not None and revision.index is not None
+        dictionary, built = revision.dictionary, revision.index
+        assert grid_of(dictionary, built, "Solo").read_only is None
+        for name, says in (
+            ("Orphan", "nothing produces 'Orphan', so it has no values to set"),
+            (
+                "Twin",
+                "'Twin' is produced in more than one place, so there is no one file to set it in",
+            ),
+        ):
+            grid = grid_of(dictionary, built, name)
+            assert (grid.file, grid.read_only) == (None, says)
+            with pytest.raises(PlanRefusalError) as cell:
+                set_cell(dictionary, built, name, "[0]", 1, {})
+            with pytest.raises(PlanRefusalError) as table:
+                set_values(dictionary, built, name, [[1, 2]], {})
+            assert cell.value.message == table.value.message == grid.read_only
+
     def test_a_scalar_whose_declaration_moved_is_refused_stale(self, tmp_path) -> None:
         one = declare("output", "One", init=1)
         other = declare("output", "Other", init=7)
@@ -1094,7 +1134,7 @@ class TestSetValues:
         finally:
             session.stop()
         # Word for word what set_cell refuses the same grid with, which is what
-        # _no_single_producer's own docstring claims and what `readOnlyNote` shows on the page:
+        # `read_only_note` says and what the page draws of `ValuesReply.read_only`:
         # one condition, one sentence, wherever a reader meets it.
         assert refused.value.message == (
             "'Twice' is produced in more than one place, so there is no one file to set it in"

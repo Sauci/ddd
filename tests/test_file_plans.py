@@ -36,10 +36,12 @@ from ddd.file_plans import (
     Pair,
     _component_name,
     add_plan,
+    appended_entry,
     create_plan,
     included_entries,
     new_errors,
     remove_plan,
+    spelled_with_slashes,
 )
 from ddd.gui.session import Revision, Session, findings_with
 from ddd.loading import included_files, load_workspace
@@ -2134,6 +2136,7 @@ class TestRemove:
             ("a.ddd.json", "c.ddd.json"),
             kept_by=None,
             removed=("b.ddd.json",),
+            removed_key=key,
         )
 
     def test_a_pattern_entry_is_taken_out_whole(self, tmp_path: Path) -> None:
@@ -2151,6 +2154,7 @@ class TestRemove:
             (PlannedEdit(described(tmp_path), (Operation("remove", "project.includes[1]"),)),),
             ("a.ddd.json",),
             removed=("sensors/*.ddd.json",),
+            removed_key=key,
         )
 
     @pytest.mark.parametrize(
@@ -2167,6 +2171,7 @@ class TestRemove:
             (PlannedEdit(described(tmp_path), (Operation("remove", "project.includes[0]"),)),),
             ("a.ddd.json",),
             removed=(entry,),
+            removed_key=key,
         )
 
     def test_an_entry_listed_twice_is_taken_out_everywhere(self, tmp_path: Path) -> None:
@@ -2195,6 +2200,7 @@ class TestRemove:
             ),
             ("b.ddd.json",),
             removed=("a.ddd.json", "./a.ddd.json"),
+            removed_key=key,
         )
 
     def test_a_file_a_pattern_pulled_in_is_refused_naming_the_pattern(self, tmp_path: Path) -> None:
@@ -2270,6 +2276,7 @@ class TestRemove:
             (PlannedEdit(described(tmp_path), (Operation("remove", "project.includes[1]"),)),),
             ("a.ddd.json",),
             removed=("lib/b.ddd.json",),
+            removed_key=(tmp_path / "lib" / "b.ddd.json").resolve(),
         )
 
     def test_a_key_ending_in_a_link_is_refused_naming_the_link(self, tmp_path: Path) -> None:
@@ -2339,6 +2346,7 @@ class TestRemove:
             ("sensors/*.ddd.json",),
             kept_by="sensors/*.ddd.json",
             removed=("sensors/a.ddd.json",),
+            removed_key=key,
         )
 
     def test_a_pattern_left_matching_other_files_keeps_nothing(self, tmp_path: Path) -> None:
@@ -2357,6 +2365,7 @@ class TestRemove:
             ("sensors/*.ddd.json",),
             kept_by=None,
             removed=("a.ddd.json",),
+            removed_key=key,
         )
 
     def test_the_first_pattern_left_bringing_in_a_file_listed_twice_is_named(
@@ -2389,7 +2398,144 @@ class TestRemove:
             ("b.ddd.json", "*.ddd.json", "a*.ddd.json"),
             kept_by="*.ddd.json",
             removed=("a.ddd.json", "./a.ddd.json"),
+            removed_key=key,
         )
+
+
+class TestTheRowAPlanAppends:
+    """The row New file or Add appends is the entry ``GET /api/files`` lists once the edit is
+    made, field for field: both are made by :func:`~ddd.file_plans.entry_at`, so that an entry
+    through a link, in other capitals than its file's, or spelt with a backslash is keyed as the
+    list keys it. The page holds the row as the plan sends it."""
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            pytest.param("sub/x1.ddd.json", id="as the file is spelt"),
+            pytest.param("./sub//../sub/x1.ddd.json", id="with a dot, a dot dot and a doubled /"),
+            pytest.param("SUB/X1.DDD.JSON", id="in other capitals"),
+            pytest.param("sub\\x1.ddd.json", id="with a backslash"),
+            pytest.param("link/x1.ddd.json", id="through a directory link"),
+            pytest.param("{root}/sub/x1.ddd.json", id="rooted"),
+        ],
+    )
+    def test_an_added_entry_is_the_one_the_list_shows_once_the_edit_is_made(
+        self, tmp_path: Path, entry: str
+    ) -> None:
+        """The file is written under its own spelling and under the capitals' too: one file where
+        the file system ignores case, two where it does not, so that a spelling in capitals is
+        keyed as the file it names on both. The key is where the entry leads - what
+        ``resolve_path`` makes of it - and never the entry joined to the directory."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A"),
+                "sub/x1.ddd.json": component("X1"),
+                "SUB/X1.DDD.JSON": component("X1"),
+                "real/x1.ddd.json": component("X1"),
+            },
+        )
+        directory_link(tmp_path / "link", tmp_path / "real")
+        root = tmp_path / "p.ddd.json"
+        typed = entry.format(root=tmp_path.as_posix())
+        plan = add_plan(root, typed, {})
+        row = appended_entry(root, plan.edits)
+        assert row is not None
+        assert row.key == resolve_path(tmp_path / spelled_with_slashes(typed))
+        applied(root, plan.edits)
+        assert included_entries(root, {})[-1] == row
+
+    def test_an_entry_through_a_link_is_keyed_where_the_link_leads(self, tmp_path: Path) -> None:
+        """The case the page's own join could not make: the key is the target's, which is not
+        the entry's words joined to the directory."""
+        write_tree(
+            tmp_path,
+            {"p.ddd.json": project("P"), "real/x1.ddd.json": component("X1")},
+        )
+        directory_link(tmp_path / "link", tmp_path / "real")
+        root = tmp_path / "p.ddd.json"
+        plan = add_plan(root, "link/x1.ddd.json", {})
+        row = appended_entry(root, plan.edits)
+        assert row == IncludedEntry(
+            0,
+            "link/x1.ddd.json",
+            True,
+            (tmp_path / "real" / "x1.ddd.json").resolve(),
+            ((tmp_path / "real" / "x1.ddd.json").resolve(),),
+        )
+        assert row.key != (tmp_path / "link" / "x1.ddd.json")
+
+    def test_an_entry_added_to_a_description_without_includes_is_the_first(
+        self, tmp_path: Path
+    ) -> None:
+        write_tree(tmp_path, {"p.ddd.json": BARE, "x1.ddd.json": component("X1")})
+        root = tmp_path / "p.ddd.json"
+        plan = add_plan(root, "x1.ddd.json", {})
+        row = appended_entry(root, plan.edits)
+        assert row is not None and (row.index, row.entry) == (0, "x1.ddd.json")
+        applied(root, plan.edits)
+        assert included_entries(root, {}) == (row,)
+
+    @pytest.mark.parametrize("kind", ["component", "units", "types"])
+    def test_a_created_file_is_the_row_the_list_shows_once_it_is_made(
+        self, tmp_path: Path, kind: str
+    ) -> None:
+        """The file is not on the disk when the plan is made, and is counted as there: it names a
+        file and brings it, as the list says once the edit has written it."""
+        write_tree(
+            tmp_path, {"p.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")}
+        )
+        root = tmp_path / "p.ddd.json"
+        planned = creating(tmp_path, kind, "fresh", "Fresh" if kind == "component" else None)
+        row = appended_entry(root, planned)
+        created = (tmp_path / "fresh.ddd.json").resolve()
+        assert row == IncludedEntry(1, "fresh.ddd.json", True, created, (created,))
+        assert not created.exists()
+        applied(root, planned)
+        assert included_entries(root, {})[-1] == row
+
+    def test_a_removal_appends_no_row(self, tmp_path: Path) -> None:
+        write_tree(
+            tmp_path, {"p.ddd.json": project("P", "a.ddd.json"), "a.ddd.json": component("A")}
+        )
+        root = tmp_path / "p.ddd.json"
+        plan = remove_plan(root, tmp_path / "a.ddd.json", {})
+        assert appended_entry(root, plan.edits) is None
+
+    def test_edits_that_leave_the_description_alone_append_no_row(self, tmp_path: Path) -> None:
+        write_tree(tmp_path, {"p.ddd.json": project("P"), "x1.ddd.json": component("X1")})
+        root = tmp_path / "p.ddd.json"
+        assert appended_entry(root, ()) is None
+        assert appended_entry(root, (PlannedEdit(tmp_path / "x1.ddd.json", ()),)) is None
+        assert appended_entry(root, (PlannedEdit(root, ()),)) is None
+
+    def test_the_key_a_removal_takes_out_is_the_one_the_list_keys_its_entries_by(
+        self, tmp_path: Path
+    ) -> None:
+        """Asked by any spelling of the key - the file's own capitals, a doubled separator, a
+        path through a link - the plan names the key every entry taken out has, the list's."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "sub/x1.ddd.json", "./sub/x1.ddd.json"),
+                "sub/x1.ddd.json": component("X1"),
+            },
+        )
+        directory_link(tmp_path / "link", tmp_path / "sub")
+        root = tmp_path / "p.ddd.json"
+        listed = included_entries(root, {})
+        for asked in (
+            tmp_path / "sub" / "x1.ddd.json",
+            tmp_path / "sub" / "." / "x1.ddd.json",
+            tmp_path / "link" / "x1.ddd.json",
+        ):
+            plan = remove_plan(root, asked, {})
+            assert plan.removed_key == listed[0].key == listed[1].key
+
+    def test_an_addition_names_no_key_to_remove(self, tmp_path: Path) -> None:
+        write_tree(tmp_path, {"p.ddd.json": project("P"), "x1.ddd.json": component("X1")})
+        assert add_plan(tmp_path / "p.ddd.json", "x1.ddd.json", {}).removed_key is None
 
 
 def test_the_module_imports_nothing_of_the_gui() -> None:

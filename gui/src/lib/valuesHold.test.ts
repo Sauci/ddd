@@ -28,6 +28,7 @@ const BEFORE: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "C:/work/demo/components/controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 

@@ -9,9 +9,6 @@ import type {
 import type { Route } from "./route";
 import { baseName, consequence, editOf, outsideVocabulary, type UnitSection } from "./units";
 
-/** The file adoption writes beside the project description (`ddd.lsp.units.ADOPTED`). */
-const ADOPTED = "units.ddd.json";
-
 const OUTSIDE = "not in the vocabulary";
 
 /** The Units tab's rows in the order spec 5.1 gives: units with findings first, then the most
@@ -209,9 +206,10 @@ export function hasUnitsFile(units: UnitsReply): boolean {
  * with none at all, whose units are free, or - `hasUnitsFile` - one whose units files declare
  * nothing, which opts it in all the same, so that every unit it states is outside the
  * vocabulary. Where the units go then is the server's to decide - the first units file the
- * description includes, or a new one where only a sub-project includes one - so the sentence
- * names no file. */
-export function adoptionSentence(adoptable: number, hasUnitsFile: boolean): string {
+ * description includes, or a new one where only a sub-project includes one - so that sentence
+ * names no file; the one for a project with no units file names the file adopting writes, `adopts`
+ * as `UnitsReply.adopts` sends it. */
+export function adoptionSentence(adoptable: number, hasUnitsFile: boolean, adopts: string): string {
   if (hasUnitsFile) {
     if (adoptable === 0) return "This project states no unit, so there is nothing to adopt.";
     return (
@@ -223,7 +221,7 @@ export function adoptionSentence(adoptable: number, hasUnitsFile: boolean): stri
   const opening = "This project has no units file, so no unit is checked against a vocabulary.";
   if (adoptable === 0) return `${opening} It states no unit, so there is nothing to adopt.`;
   return (
-    `${opening} Adopting writes ${ADOPTED} with the ${plural(adoptable, "unit")} in use and ` +
+    `${opening} Adopting writes ${adopts} with the ${plural(adoptable, "unit")} in use and ` +
     "includes it in the project: nothing is reported that is not reported today."
   );
 }

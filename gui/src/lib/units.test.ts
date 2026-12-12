@@ -78,6 +78,7 @@ const FREE: UnitsReply = {
   ],
   units: [row("%", 3), row("Hz", 4), row("rpm", 1)],
   adoptable: 3,
+  adopts: "units.ddd.json",
 };
 const UNITS_FILE = "C:/w/units.ddd.json";
 const VOCABULARY: UnitsReply = {
@@ -89,6 +90,7 @@ const VOCABULARY: UnitsReply = {
   used: [{ unit: "rpm", variables: 1 }],
   units: [row("Nm", 0, null, [UNITS_FILE]), row("rpm", 1, "rotational speed", [UNITS_FILE])],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 const ONE_FILE: SettleReply = {
   revision: 1,

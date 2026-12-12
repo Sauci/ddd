@@ -959,11 +959,10 @@ def _event_taken(
 
     Which rasters there are is asked of the index, for the reason
     :func:`ddd.shared_plans.remove_entry` gives about what is in use: a question about meaning is
-    the index's to answer.
-    What each of them *claims* cannot be asked of it - :attr:`ddd.lsp.navigation.Index.rasters`
-    maps a name to a :class:`Site` and not to its event - so the event is read from the entry's
-    own text through :func:`text_of`, which is why :attr:`Vocabulary.taken` hands a judge the
-    cache.
+    the index's to answer. What each of them *claims* cannot be asked of it -
+    :attr:`ddd.lsp.navigation.Index.rasters` maps a name to a :class:`Site` and not to its event -
+    so the event is read from the entry's own text through :func:`text_of`, which is why
+    :attr:`Vocabulary.taken` hands a judge the cache.
 
     ``wanted`` is parsed with no guard of its own. ``ddd.shared_plans._untaken`` asks this only
     after ``_judged`` has taken the same text through :data:`_EVENT`, so it is already json the

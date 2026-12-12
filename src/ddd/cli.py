@@ -2445,9 +2445,8 @@ def _path(text: str) -> Path:
     """A path the command line names: the empty spelling names none.
 
     ``Path("")`` is the working directory, so ``-o "$UNSET"`` was taken for ``-o .``:
-    ``generate`` wrote its files there and exited 0, where ``dump`` refused the same mistake
-    Refused here, before :func:`_fixed_paths` would make it the directory the run
-    starts in.
+    ``generate`` wrote its files there and exited 0, where ``dump`` refused the same mistake.
+    Refused here, before :func:`_fixed_paths` would make it the directory the run starts in.
     """
     if not text:
         raise argparse.ArgumentTypeError("the empty string names no path; give it one")

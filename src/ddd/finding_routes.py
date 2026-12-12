@@ -254,8 +254,8 @@ def route_of(
         # here are about the placement - `unknown-section`, `section-access`, `section-alignment`
         # - and the section's panel is where each belongs: it holds the access and the
         # alignment two of them name, and lists every definition placing data there, so the
-        # variable a finding is also about is one click away. The section's route is thus the
-        # pointer a definition's `section` key matches, PLACEMENT_KEY.
+        # variable a finding is also about is one click away. Hence a finding whose pointer
+        # PLACEMENT_KEY matches - a definition's `section` key - is routed to the section.
         #
         # Ahead of WITHIN_DECLARATION, which matches this pointer too, being broader: caught
         # there first, every finding about where a variable's data sits would open the variable.

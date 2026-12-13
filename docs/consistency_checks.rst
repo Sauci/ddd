@@ -1003,7 +1003,8 @@ registry can be read in one place.
      - error
      - a name of the baseline now belongs to a different object: the object that carried it
        was renamed or removed, and a new one took the spelling. Nothing about the delivery
-       looks broken, and a dataset or a recording keyed by the name binds to the wrong storage.
+       looks broken, and a dataset or a recording keyed by the name binds to the wrong storage. A
+       project that reuses names deliberately can relax it with ``-W reused-name=warning``.
    * - ``removed-constant``
      - error
      - a constant of the baseline is gone, so a reader that uses its macro no longer builds. It

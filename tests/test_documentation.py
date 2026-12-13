@@ -149,7 +149,6 @@ PAGES["README.md"] = README
 
 PROJECT_WIDE_DOCUMENTS = {
     "SPEC.md": (SPEC, "`"),
-    "README.md": (README, "`"),
     "docs/consistency_checks.rst": (CONSISTENCY_CHECKS, "``"),
     "docs/editor_integration.rst": (EDITOR_INTEGRATION, "``"),
 }
@@ -276,10 +275,6 @@ def commands() -> list[str]:
 
 class TestChecks:
     @pytest.mark.parametrize("check", sorted(CHECKS))
-    def test_every_check_is_named_in_the_readme(self, check: str) -> None:
-        assert f"`{check}`" in README
-
-    @pytest.mark.parametrize("check", sorted(CHECKS))
     def test_every_check_is_named_in_the_spec(self, check: str) -> None:
         assert f"`{check}`" in SPEC
 
@@ -378,16 +373,6 @@ class TestEveryHomeGradesEachCheckAsTheRegistryDoes:
     """
 
     TABLED = sorted(name for name, info in CHECKS.items() if info.overridable)
-
-    @pytest.mark.parametrize("check", TABLED)
-    def test_the_readme_column_is_the_registrys(self, check: str) -> None:
-        rows = {
-            name: severity
-            for severity, name in re.findall(
-                r"^\| (error|warning|info) \| `([a-z0-9-]+)` \|", README, re.MULTILINE
-            )
-        }
-        assert rows[check] == CHECKS[check].default_severity.value
 
     @pytest.mark.parametrize("check", TABLED)
     def test_the_reference_pages_row_is_the_registrys(self, check: str) -> None:
@@ -569,7 +554,6 @@ class TestTheCheckReference:
         wording = "or the event or cycle of a raster"
         assert wording in CHECKS["changed-storage"].description
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -615,7 +599,6 @@ class TestTheCheckReference:
         description = CHECKS["changed-interface"].description
         assert description == self.CHANGED_INTERFACE
         tables = {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
         }
@@ -642,7 +625,6 @@ class TestTheCheckReference:
             "alone is changed-interface instead"
         )
         assert said in CHECKS["changed-storage"].description
-        assert said in flattened(README)
         assert said in page
 
     def test_every_page_grades_a_rename_by_whether_somebody_reads_the_object(self) -> None:
@@ -656,7 +638,6 @@ class TestTheCheckReference:
             "no component read it, and it is not an output of a component read alone"
         )
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -667,7 +648,6 @@ class TestTheCheckReference:
         assert "does not reach this error" in flattened(CONSISTENCY_CHECKS)
         assert "does not reach this error" in flattened(SPEC)
         assert "turned off it is this check whoever reads" in flattened(SPEC)
-        assert "A `-W renamed-object` relaxation does not reach it" in flattened(README)
         assert "A ``-W renamed-object`` relaxation does not reach it" in flattened(
             COMPARING_DELIVERIES
         )
@@ -691,7 +671,6 @@ class TestTheCheckReference:
         assert CHECKS["changed-condition"].default_severity is Severity.WARNING
         assert CHECKS["changed-condition"].description.endswith("narrowed-condition instead")
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -706,13 +685,11 @@ class TestTheCheckReference:
         assert "``-W changed-condition=ignore`` relaxes the warning only, and does not reach" in (
             flattened(COMPARING_DELIVERIES)
         )
-        assert "is narrowed-condition instead" in flattened(README)
         for text in (CONSISTENCY_CHECKS, COMPARING_DELIVERIES):
             assert (
                 "component reads, or on an output of a component read alone, is "
                 "``narrowed-condition`` instead"
             ) in flattened(text)
-        assert "A `-W changed-condition` relaxation does not reach it" in flattened(README)
         assert "A ``-W changed-condition`` relaxation does not reach it" in flattened(
             CONSISTENCY_CHECKS
         )
@@ -809,7 +786,6 @@ class TestTheCheckReference:
         assert "or the value of a constant" in CHECKS["changed-interface"].description
         assert "or the event or cycle of a raster" in CHECKS["changed-storage"].description
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -928,10 +904,6 @@ class TestTheCapsOnAShape:
 
 
 class TestCommands:
-    @pytest.mark.parametrize("command", commands())
-    def test_every_command_is_documented_in_the_readme(self, command: str) -> None:
-        assert f"ddd {command}" in README or f"`{command}`" in README
-
     @pytest.mark.parametrize("command", commands())
     def test_every_command_is_named_in_the_spec(self, command: str) -> None:
         """The developer page promises both documents, and only one was being read.
@@ -1253,13 +1225,8 @@ class TestTheCommandPage:
             "is pasted into keeps what was typed there, as any text field keeps its text."
         ) in text
 
-    def test_the_readme_lists_the_same_schema_kinds(self) -> None:
-        listed = re.search(r"\| `ddd schema ([a-z|\\]+)`", README)
-        assert listed is not None
-        assert set(listed.group(1).replace("\\", "").split("|")) == {*schema_models(), "all"}
-
     def test_the_commands_said_to_take_format_json_are_the_ones_that_do(self) -> None:
-        """Both pages enumerate them, and the command page counts them in words as well."""
+        """The command page enumerates them, and counts them in words as well."""
         expected = commands_with("--format")
         counted = re.search(
             r"(\w+) commands understand ``--format json``: ((?:``[a-z-]+``(?:, | and )?)+)",
@@ -1268,12 +1235,6 @@ class TestTheCommandPage:
         assert counted is not None, "the command page no longer says which commands take it"
         assert NUMBER_WORDS[counted.group(1).lower()] == len(expected)
         assert sorted(re.findall(r"``([a-z-]+)``", counted.group(2))) == expected
-        listed = re.search(
-            r"available on every command that produces findings - ((?:`[a-z-]+`(?:, | and )?)+)",
-            flattened(README),
-        )
-        assert listed is not None, "the readme no longer says which commands take it"
-        assert sorted(re.findall(r"`([a-z-]+)`", listed.group(1))) == expected
 
 
 def generate_options(artefact: str) -> set[str]:
@@ -1333,7 +1294,6 @@ class TestTheA2lOptions:
         ("document", "spelling"),
         [
             ("docs/command_line_interface.rst", "``{}``"),
-            ("README.md", "`{}"),
             ("SPEC.md", "`{}"),
         ],
     )
@@ -1408,10 +1368,6 @@ class TestTheKeyTables:
         rows = table_rows("docs/file_formats/variable_definition.rst", "The common attributes\n")
         assert key in rows, f"the common attributes table lists {sorted(rows)}"
 
-    @pytest.mark.parametrize("key", sorted(DataObject.model_fields))
-    def test_every_common_key_of_a_definition_is_in_the_readme(self, key: str) -> None:
-        assert f"\n| `{key}` |" in README
-
     @pytest.mark.parametrize("key", sorted(Component.model_fields))
     def test_every_key_of_a_component_has_a_row(self, key: str) -> None:
         rows = table_rows("docs/file_formats/component.rst", "Component description\n")
@@ -1431,12 +1387,10 @@ class TestTheKeyTables:
 class TestConcepts:
     @pytest.mark.parametrize("kind", sorted(ObjectKind))
     def test_every_object_kind_is_documented(self, kind: ObjectKind) -> None:
-        assert f"`{kind.value}`" in README
         assert f"`{kind.value}`" in SPEC
 
     @pytest.mark.parametrize("datatype", sorted(Datatype))
     def test_every_datatype_is_documented(self, datatype: Datatype) -> None:
-        assert f"`{datatype.value}`" in README
         assert f"`{datatype.value}`" in SPEC
 
     def test_the_readme_points_at_files_that_exist(self) -> None:
@@ -1687,7 +1641,6 @@ class TestPackaging:
         # install instruction pointed at a customer.
         item = f"items?itemName={manifest['publisher']}.{manifest['name']}"
         pages = [
-            ROOT / "README.md",
             ROOT / "editors" / "vscode" / "README.md",
             ROOT / "docs" / "editor_integration.rst",
             ROOT / "docs" / "developer_documentation.rst",
@@ -1957,15 +1910,6 @@ class TestWhichDescriptionAnswersForAFile:
                 "A file that is itself a project description is searched for above like any file",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "through the outermost project description that includes it",
-                "a sub-project nearer the file is dropped",
-                "A project description no description above includes is checked as the project "
-                "it is",
-            ),
-        ),
         "editors/vscode/README.md": (
             (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
             (
@@ -2071,21 +2015,6 @@ class TestWhatARenameReaches:
                 f"the other sends the reader looking in the wrong one; {UNSAVED}",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "It reaches every project holding a file it rewrites, and in turn every project "
-                "holding a file those projects' edits rewrite, so a component linked into two "
-                "images is renamed with the readers of both, whichever image the file you start "
-                f"from is in - {FINDS} A name c reserves, one that is not a usable identifier, or "
-                "one a project it reaches already declares is refused with the reason before a "
-                "single file is touched",
-                "Where an image the file you started from is not in already declares the name, "
-                "declares the type an external one, or holds a file that did not load, or loaded "
-                "with an error that stops the project being analysed, the refusal names that "
-                "image, or its project description where no build record names one.",
-            ),
-        ),
         "editors/vscode/README.md": (
             (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
             (
@@ -2158,10 +2087,6 @@ class TestWhatARenameIsRefusedFor:
                 "without a word. Fix or save the file and ask again.",
             ),
         ),
-        "README.md": (
-            README,
-            (f"A rename is refused too {OPEN}, naming it, and {EMPTY}.",),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(PHRASES))
@@ -2215,16 +2140,6 @@ class TestWhatARenameIsRefusedForWithNoProject:
                 "them - a ``local`` variable needs none.",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "It is refused, saying that no project is known, for anything but a local "
-                "variable while none is: a component no record claims, that no description "
-                "above it includes and that declares no project itself is read on its own.",
-                "And it is refused for anything but a local variable, naming the description and "
-                "why, where a description it needs could not be read: a plugin stops it.",
-            ),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(PHRASES))
@@ -2246,12 +2161,6 @@ class TestWhatARenameIsRefusedForWithNoProject:
             "since the files it holds would be rewritten for no image, where a local variable is "
             "spelled in its own file alone, whichever image holds it." in said
         )
-
-    def test_the_readme_paragraph_is_wrapped_to_its_width(self) -> None:
-        """Task 4 joined two of its sentences onto one line, 150 characters long."""
-        start = README.index("**Rename** (`F2`)")
-        paragraph = README[start : README.index("\n\n", start)]
-        assert max(len(line) for line in paragraph.splitlines()) <= 100
 
     def test_the_editor_page_wraps_the_sentence_after_the_drift_one_to_its_width(self) -> None:
         """The sentence on an open document that differs was wrapped short, ending a line after
@@ -2287,14 +2196,6 @@ class TestWhatTheQuickFixesAnswerWhileAFileDidNotLoad:
                 "project has its reason in the finding of the file that did not load, or "
                 "loaded with an error, and in the server's log, which says it once for as long as "
                 "it stands.",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "while a file of the project did not load, or loaded with an error that stops the "
-                "project being analysed, a rename is refused the same way and the quick fixes "
-                "offer nothing, the server's log saying why once:",
             ),
         ),
     }
@@ -2374,13 +2275,6 @@ class TestWhatADefectOfTheServerCosts:
                 "a record written by a newer DDD, that names a check this version of DDD has not "
                 "got, or that names its project by a relative path, which a build never writes, "
                 "is skipped and the reason announced with it",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "one written by a newer DDD, naming a check this one has not got, or naming its "
-                "project by a relative path -",
             ),
         ),
     }
@@ -2474,20 +2368,6 @@ class TestAQuickFixUnderAMovedBufferAndAcrossImages:
                 "It is refused, naming the file, while a file of a project it reaches does not "
                 "load at all, and for no lesser error of a file - a unit listed twice",
                 f"wherever it is. {TWO_WAYS}",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "A rename is refused outright, naming the file, while a document has unsaved "
-                "changes that moved a declaration it would touch, or a file changed on disk since "
-                "the project was read has moved one, and a quick fix that would touch one is not "
-                "offered; while a file of the project did not load, or loaded with an error that "
-                "stops the project being analysed, a rename is refused the same way and the quick "
-                "fixes offer nothing, the server's log saying why once:",
-                "A component linked into two images is offered each fix once, and a value sent "
-                "out from it reaches the declarations of every image holding a file the fix "
-                "writes.",
             ),
         ),
         "CHANGELOG.md": (
@@ -2612,12 +2492,6 @@ class TestWhatAQuickFixTitleSays:
     reconcile fixes, and not of the identity and vocabulary fixes the editor page goes on to."""
 
     PHRASES: ClassVar[dict[str, tuple[str, str, tuple[str, ...]]]] = {
-        "README.md": (
-            README,
-            "They change descriptions only: the code of the readers is not touched, and each fix "
-            "says so in its title, in the editor as in `ddd gui`.",
-            ("and the fix a finding of `ddd gui` carries says so in its title",),
-        ),
         "docs/editor_integration.rst": (
             EDITOR_INTEGRATION,
             "They change descriptions: the code of the components that read the variable is not "
@@ -2664,14 +2538,6 @@ class TestWhatAConstantsRenameRewrites:
             "check clean.",
             "a declared constant from its entry or from any dimension or axis ``size`` spelling "
             "it. For those three",
-        ),
-        "README.md": (
-            README,
-            "on a declared constant, in its declaration, in every dimension or axis `size` "
-            "spelling it and in every `condition` spelling it as a word - that word alone, and "
-            "never a longer identifier holding it.",
-            "on a declared constant, in its declaration and in every dimension or axis `size` "
-            "spelling it.",
         ),
         "editors/vscode/README.md": (
             (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
@@ -2736,14 +2602,6 @@ class TestAnExternalTypeIsNotRenamed:
                 "header defining the old name and stop the build at its first compile. It is "
                 "refused, naming the header, wherever a project the rename reaches declares the "
                 "type so.",
-            ),
-        ),
-        "README.md": (
-            README,
-            (
-                "an unusable name is otherwise noticed a build later. An external type is not "
-                "renamed at all: its name is the one the header defining it spells, which no "
-                "rename of a description reaches.",
             ),
         ),
         "editors/vscode/README.md": (
@@ -2839,12 +2697,12 @@ class TestWhatThePolicySaysOfAnAdvisory:
 
 
 class TestRunningFromTheSources:
-    """20:M2. The README and the getting started page let a reader run the tool out of a checkout
+    """20:M2. The getting started page lets a reader run the tool out of a checkout
     without installing it, and the page said that every command it shows works so. Without the
     runtime dependencies the version and the help still answer, and so does ``cmake-dir``, while
     ``check`` ended in a traceback, ``No module named 'pydantic'``, as ``list``, ``checks``,
-    ``templates-dir`` and ``schema`` do. Both pages now say what is installed first, and these
-    tests hold what they say of the tool without it to the tool."""
+    ``templates-dir`` and ``schema`` do. The page now says what is installed first, and these
+    tests hold what it says of the tool without it to the tool."""
 
     @staticmethod
     def from_the_sources(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -2900,17 +2758,11 @@ class TestRunningFromTheSources:
         assert lines, "requirements.txt lists nothing"
         assert not [line for line in lines if line.startswith(("-e", ".", "ddd"))], lines
 
-    def test_both_pages_say_what_is_installed_first(self) -> None:
+    def test_the_start_page_says_what_is_installed_first(self) -> None:
         """What runs from the sources once the dependencies are installed, what does not
         without them, and, on the getting started page, which they are."""
-        readme = flattened(README)
         started = flattened(PAGES["docs/getting_started.rst"])
         claims = {
-            "the README, once": "from there the tool also runs without being installed, once its "
-            "runtime dependencies are",
-            "the README, without them": "Without them, `--version` and `--help` still answer, "
-            "and `check` fails, naming the `pydantic` it cannot import.",
-            "the README, the install": "pip install -r requirements.txt",
             "the page, once": "once the runtime dependencies ``requirements.txt`` lists are "
             "installed - which installs nothing of DDD itself",
             "the page, the install": "$ pip install -r requirements.txt # pydantic, jinja2 and "
@@ -2925,13 +2777,8 @@ class TestRunningFromTheSources:
             "the page, all three": "All three are installed with it",
             "the page, offline": "the wheel carries everything DDD needs apart from those three",
         }
-        missing = [
-            what
-            for what, claim in claims.items()
-            if claim not in (readme if what.startswith("the README") else started)
-        ]
-        assert not missing, f"the pages no longer say {missing}"
-        assert "without being installed at all" not in readme
+        missing = [what for what, claim in claims.items() if claim not in started]
+        assert not missing, f"the page no longer says {missing}"
         assert "its only runtime dependencies" not in started
         installation = started.split("Installation ---", 1)[1].split(".. code-block::", 1)[0]
         for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
@@ -3826,14 +3673,6 @@ class TestWhatThePagesSayOfSymbolLink:
             "record of a member names a path no linker map can answer."
         ) in page
 
-    def test_the_readme_says_it(self) -> None:
-        readme = flattened(README)
-        assert (
-            "with `--image` a structure member's names the variable's linker symbol and the "
-            "member's offset from it, and before the link, or with a map, it names the member's "
-            "path at offset 0, which no linker map can answer."
-        ) in readme
-
     def test_the_types_and_artefacts_pages_say_it(self) -> None:
         types = flattened(PAGES["docs/file_formats/types.rst"])
         assert (
@@ -3903,7 +3742,7 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     images measure (``test_a_const_volatile_object_lies_...``), and of ``--gc-sections``, which
     the example template's ``DDD_RETAIN`` answers (``TestRetainingADefinition...``)."""
 
-    PLACEMENT = ("README.md", "SPEC.md", "docs/generated_artefacts.rst")
+    PLACEMENT = ("SPEC.md", "docs/generated_artefacts.rst")
     BRIEF = (
         "docs/concept.rst",
         "docs/getting_started.rst",
@@ -4275,10 +4114,6 @@ class TestTheBuildIntegrationPage:
             re.findall(r"^   \* - ``([A-Z0-9_]+)", PAGES["docs/build_integration.rst"], re.M)
         )
         assert self.parsed_options() <= rows, sorted(self.parsed_options() - rows)
-
-    def test_every_option_of_ddd_generate_is_named_in_the_readme(self) -> None:
-        named = set(re.findall(r"`([A-Z0-9_]+)`", README))
-        assert self.parsed_options() <= named, sorted(self.parsed_options() - named)
 
     def test_every_target_ddd_generate_creates_has_a_row_on_the_page(self) -> None:
         """The module's header lists what the call creates, and the page's table is where a
@@ -4662,20 +4497,24 @@ class TestPackagedResources:
 
 
 class TestTheCompileService:
-    """The container that compiles what the c backend generates, and the README's account of it.
+    """The container that compiles what the c backend generates, and the page's account of it.
 
     ci builds the image and runs one service in it; it does not run *this* one, which
     compiles and links what the generator wrote, so what holds the script and the page
-    together is what can be read here: the numbers the README shows under ``== symbols``,
-    which went two objects stale when the demo gained its two strings, and the path the
-    verification reads, which has to be the file the generation writes.
+    together is what can be read here: the numbers the generated artefacts page shows under
+    ``== symbols``, which went two objects stale when the demo gained its two strings, and the
+    path the verification reads, which has to be the file the generation writes.
     """
 
     def block(self) -> str:
-        """The ``== symbols`` transcript of the README, both variants."""
-        return README.split("== symbols   [base]", 1)[1].split("```", 1)[0]
+        """The ``== symbols`` transcript of the generated artefacts page, both variants."""
+        return (
+            PAGES["docs/generated_artefacts.rst"]
+            .split("== symbols   [base]", 1)[1]
+            .split("\n\n", 1)[0]
+        )
 
-    def test_the_readme_counts_the_variables_the_demo_declares(
+    def test_the_page_counts_the_variables_the_demo_declares(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Counted by the script the container runs, over a fresh dump of the shipped demo.
@@ -5271,7 +5110,7 @@ class TestTheSuiteRunsEverythingEverywhere:
             "count passes on every page without weighing anything"
         )
 
-    @pytest.mark.parametrize("document", ["README.md", "docs/developer_documentation.rst"])
+    @pytest.mark.parametrize("document", ["docs/developer_documentation.rst"])
     def test_the_guard_suites_are_counted_as_they_are_listed(self, document: str) -> None:
         """Both documents introduce the same list with a number, and both had to be edited
         when a fifth suite joined it. One of them was; the README went on saying four."""
@@ -8956,7 +8795,6 @@ class TestWhatIsDetectedAndWhatIsNot:
     FAQ = flattened(PAGES["docs/faq.rst"])
     TYPES = flattened(PAGES["docs/file_formats/types.rst"])
     TEMPLATES = flattened(PAGES["docs/templates.rst"])
-    README_TEXT = flattened(README)
     SPEC_TEXT = flattened(SPEC)
     EDITOR = flattened(EDITOR_INTEGRATION)
 
@@ -9002,11 +8840,7 @@ class TestWhatIsDetectedAndWhatIsNot:
     def test_the_types_page_says_the_check_is_given_up(self) -> None:
         assert "It is also a check given up" in self.TYPES
 
-    def test_the_readme_says_a_shared_type_cannot_be_seen_to_rescale(self) -> None:
-        assert "`ddd check` cannot see a rescale of the type" in self.README_TEXT
-
     def test_the_quick_fix_pages_say_the_readers_code_is_not_touched(self) -> None:
-        assert "the code of the readers is not touched" in self.README_TEXT
         assert "the code of the components that read the variable is not touched" in self.EDITOR
         assert "never the code of the components that read the variable" in self.SPEC_TEXT
 
@@ -9228,20 +9062,6 @@ EXCERPTS: tuple[Excerpt, ...] = (
     ),
     Excerpt(ARTEFACTS_PAGE, ("#if defined(FEATURE_X)",), "demo", "ddd_globals.c", "slice"),
     Excerpt(ARTEFACTS_PAGE, ("/*", " * ddd_globals.c"), "demo", "ddd_globals.c", "slice"),
-    Excerpt(
-        "README.md",
-        ("/* ddd_globals.c, as the example templates render it */",),
-        "demo",
-        None,
-        "slice",
-    ),
-    Excerpt(
-        "README.md",
-        ("/* UserInterface.h - only what UserInterface declared */",),
-        "demo",
-        None,
-        "slice",
-    ),
     Excerpt(
         "docs/concept.rst",
         ("/* Controller.h, shortened - the whole file has the same three sections */",),
@@ -9798,37 +9618,12 @@ class TestTheRuleOfADerivedEnd:
 
 
 class TestWhatTheReadmeAndTheConceptPageNoLongerOverstate:
-    """The README's store through a ``const`` object, its options of ``ddd_generate()``, the
-    retain macro beside two excerpts, and what the concept page says a preview says."""
+    """The retain macro beside two excerpts, and what the concept page says a preview says."""
 
-    README_TEXT = flattened(README)
     ARTEFACTS = flattened(PAGES["docs/generated_artefacts.rst"])
     CONCEPT = flattened(PAGES["docs/concept.rst"])
 
-    def test_the_readme_says_what_a_store_through_a_const_object_did(self) -> None:
-        assert (
-            "a hosted program built by gcc 15.2.0 that stores 7 into a `const` object of 3 "
-            "faults at `-O0`, `-O2` and `-Os`, and with the page made writable first the object "
-            "still reads 3 at all three, where a `const volatile` one reads the 7"
-        ) in self.README_TEXT
-        assert "prints it back out of memory" not in self.README_TEXT
-
-    def test_the_readme_names_every_option_of_ddd_generate(self) -> None:
-        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
-        call = module[module.index('_ddd_refuse_empty_keywords(\n        "ddd_generate"') :]
-        lists = re.findall(r'^\s+"([A-Z0-9_;]+)"', call[: call.index(")")], re.MULTILINE)
-        keywords = {word for spelled in lists for word in spelled.split(";")}
-        assert "A2L_MODULE_FRAGMENT" in keywords and "PROJECT" in keywords
-        options = self.README_TEXT[self.README_TEXT.index("Options: `PROJECT`") :]
-        options = options[: options.index("The last one matters")]
-        assert {word for word in keywords if f"`{word}`" not in options} == set()
-
     def test_the_retain_macro_is_said_beside_two_excerpts_that_show_it(self) -> None:
-        assert (
-            "The `DDD_RETAIN` before each definition is theirs too, a macro the file defines "
-            "empty unless the build defines it first, which a build linking with "
-            "`--gc-sections` on ELF does"
-        ) in self.README_TEXT
         assert (
             "So is the ``DDD_RETAIN`` before each definition, a macro the file defines empty "
             "unless the build defines it first, which a build linking with ``--gc-sections`` on "
@@ -11212,7 +11007,6 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
 
     def test_every_page_lists_the_dropped_input(self) -> None:
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -11223,7 +11017,6 @@ class TestAComponentFileReadAloneIsComparedByWhatOneFileCanKnow:
         self,
     ) -> None:
         for name, text in {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -11283,7 +11076,6 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
     grades says so, and the ids that stand for an object nobody reads say where the output went."""
 
     TABLES: ClassVar[dict[str, str]] = {
-        "README.md": README,
         "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
         "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
     }
@@ -11342,7 +11134,6 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
         nobody reads, so the grades that take an output as read say an output of such a
         component, which a local object is not, and never one that it produces."""
         homes = {
-            "README.md": README,
             "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
             "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
             "SPEC.md": SPEC,
@@ -11369,7 +11160,7 @@ class TestAnOutputOfAComponentReadAloneIsGradedAsRead:
                 "component read alone, is",
             ):
                 assert said in flat, (name, said)
-        for name in ("README.md", "docs/comparing_deliveries.rst"):
+        for name in ("docs/comparing_deliveries.rst",):
             flat = flattened(self.TABLES[name])
             assert (
                 "volatile turned on for an object a component reads or an output of a component "
@@ -11477,7 +11268,6 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
     ``narrowed-read-limits`` the information, and calibration data keeps its grades."""
 
     HOMES: ClassVar[dict[str, str]] = {
-        "README.md": README,
         "docs/consistency_checks.rst": CONSISTENCY_CHECKS,
         "docs/comparing_deliveries.rst": COMPARING_DELIVERIES,
         "SPEC.md": SPEC,
@@ -11532,9 +11322,7 @@ class TestLimitsAreGradedByTheDirectionDataFlows:
             "relaxes ``narrowed-read-limits`` and ``widened-limits`` instead"
         ) in flat
 
-    def test_the_readme_and_the_faq_say_the_direction_depends_on_the_flow(self) -> None:
-        assert "**A limit is graded by the direction the data flows.**" in flattened(README)
-        assert "widening it is a warning while narrowing it is an information" in flattened(README)
+    def test_the_faq_says_the_direction_depends_on_the_flow(self) -> None:
         faq = flattened(PAGES["docs/faq.rst"])
         assert "``widened-limits`` is a warning on a measurement a component reads" in faq
         assert "the other way round for a measurement a component reads" in faq
@@ -12039,16 +11827,6 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
             ),
             ("its producer and its consumers",),
         ),
-        "README.md": (
-            README,
-            (
-                "limits derived from a datatype and a conversion nobody wrote down, who writes it "
-                "and who reads it in every image holding the file, what an enum's numbers mean,",
-                "Where a plugin stops the analysis of one of those images, the hover names the "
-                "image, since who writes and reads the variable there is not counted.",
-            ),
-            ("who writes it and who reads it, what an enum's numbers mean",),
-        ),
         "editors/vscode/README.md": (
             (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
             (
@@ -12093,11 +11871,6 @@ class TestWhichSpellingAFilesFindingsGoOutUnder:
             "A file's findings are on screen under one spelling at a time: published under its "
             "resolved path before it was opened, they are withdrawn there once they go out under "
             "the spelling it was opened with.",
-        ),
-        "README.md": (
-            README,
-            "gets its squiggles on the document you actually have open, and none left behind "
-            "under the spelling a file went out under before you opened it.",
         ),
     }
 
@@ -12355,17 +12128,6 @@ class TestTheServerWatchesWhatItReads:
                 "or, while none is open, every file whose findings are on screen",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "it is a launcher and nothing more, which is why everything below works the same "
-                "either way, in any editor that watches the files the server asks it to.",
-                "The server reports on open, on save, and when a description file or a build "
-                "record changes on disk behind your back - a build writes them, a branch switch "
-                "rewrites them all - which it asks the editor to watch, and it publishes for",
-            ),
-            ("when the editor tells it a description file changed",),
-        ),
         "editors/vscode/README.md": (
             (EXTENSION / "README.md").read_text(encoding="utf-8"),
             (
@@ -12506,15 +12268,6 @@ class TestTheFoldersAreFollowed:
                 "names in each workspace folder.",
             ),
             ("conventional directory names next to the workspace",),
-        ),
-        "README.md": (
-            README,
-            (
-                "Point it at an out-of-tree build with `-b DIR`, a relative one read against each "
-                "workspace folder; without it the usual build directory names are searched in each "
-                "workspace folder.",
-            ),
-            ("directory names next to the workspace are searched",),
         ),
     }
 
@@ -12904,15 +12657,6 @@ class TestAPluginChangedUnderDddGui:
             ),
             (),
         ),
-        "README.md": (
-            README,
-            (
-                "| error | `plugin-changed` | filed by `ddd gui` alone: a plugin named by its path "
-                "changed since the server imported it, so the server runs the old code until it is "
-                "restarted |",
-            ),
-            (),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))
@@ -13294,16 +13038,6 @@ class TestEveryPageSaysWhatForceCannotWrite:
     errors without saying that a file that cannot be read or checked leaves nothing to write."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]]] = {
-        "README.md": (
-            README,
-            (
-                "`--force` (generate despite the errors of the analysis - the files are "
-                "written using the producing component's definition, but the command still "
-                "reports every finding and still exits `1`; a file that cannot be read or does "
-                "not fit its format leaves no dictionary, and nothing to write)",
-            ),
-            ("`--force` (generate despite errors - ",),
-        ),
         "docs/getting_started.rst": (
             PAGES["docs/getting_started.rst"],
             (
@@ -13501,13 +13235,6 @@ class TestARunThatRunsNoPlugin:
                 "validated; at every read the server makes",
             ),
         ),
-        "README.md": (
-            README,
-            (
-                "| warning | `plugin-skipped` | a project names a plugin that `--no-plugins` kept "
-                "from running, so its checks did not run and its blocks were not validated |",
-            ),
-        ),
     }
 
     STALE: ClassVar[dict[str, tuple[str, ...]]] = {
@@ -13586,11 +13313,6 @@ class TestWhereAReaderMeetsThatAProjectsPluginsRun:
         "start it as `ddd lsp --no-plugins`.",
     )
 
-    def test_the_readme_says_that_a_projects_plugins_run(self) -> None:
-        said = flattened(README)
-        for phrase in self.README_SAID:
-            assert phrase in said, f"the README no longer says: {phrase!r}"
-
     def test_the_readme_no_longer_leaves_the_editor_line_at_the_command_alone(self) -> None:
         assert "need only that command. VS Code" not in flattened(README)
 
@@ -13622,9 +13344,6 @@ class TestTheRulesOfAMissingPluginAfterTheSwitch:
 
     def test_the_registry_says_when_no_missing_plugin_is_filed(self) -> None:
         assert CHECKS["missing-plugin"].description == self.MISSING
-
-    def test_the_readme_table_says_it_as_the_registry_does(self) -> None:
-        assert f"| warning | `missing-plugin` | {self.MISSING} |" in README
 
     PAGES_SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "docs/consistency_checks.rst": (
@@ -14244,12 +13963,6 @@ class TestWhatTheRecordHoldsIsSaid:
             "or cannot be read, and the run leaves it in place, which the text report says in a "
             "note",
         ),
-        "README.md": (
-            "it records its own files in `.ddd-manifest.json` beside them, with a digest of what "
-            "it wrote",
-            "nothing the tool did not write is ever touched, nor a recorded file that no longer "
-            "holds the bytes recorded for it, or cannot be read, which a note names instead",
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))
@@ -14555,7 +14268,6 @@ def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs
     on every system, so the four pages say so, and give the spelling PowerShell reads
     differently."""
     pages = (
-        ("README.md", "`", "in this readme"),
         ("docs/getting_started.rst", "``", "on this page"),
         ("docs/comparing_deliveries.rst", "``", "on this page"),
         ("docs/command_line_interface.rst", "``", "on this page"),
@@ -14593,10 +14305,6 @@ def test_the_pages_say_what_ddd_id_expands_and_how_it_words_a_file_it_skipped() 
     assert ("or a pattern it was given matched no file, and had to be skipped") in flattened(
         COMMAND_LINE_INTERFACE
     )
-    assert (
-        "a pattern the shell leaves unexpanded is expanded by the command, as `cmd` and "
-        "PowerShell leave one"
-    ) in flattened(README)
 
 
 def _between(text: str, start: str, end: str) -> str:
@@ -14638,7 +14346,6 @@ def _name_collision_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], ...]]
             _between(SPEC, "### 5.1 ", "### 5.2 "),
             (_LIBRARY, _EXTERNAL_TYPES, _CASE, _DEVICE),
         ),
-        "README.md": (flattened(README), (_LIBRARY, _EXTERNAL_TYPES, _DEVICE)),
         "docs/consistency_checks.rst": (
             flattened(CONSISTENCY_CHECKS),
             (*everything, _DOT_SLASH, _LEAD),
@@ -14747,19 +14454,6 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _SIZE_T,
                 re.compile(r"sets are fixed by the standard"),
                 re.compile(r"as above; not to `display_identifier`"),
-            ),
-        ),
-        "README.md": (
-            flattened(README),
-            (
-                _ANY_USE,
-                _FILE_SCOPE_UNDERSCORE,
-                re.compile(r"at file scope - a variable, a structure, an enum"),
-                _C_LIBRARY,
-                _DECLARED_TWICE,
-                _DDDS_OWN,
-                _NOT_CS,
-                _EXTERNAL_KEYWORD,
             ),
         ),
         "docs/consistency_checks.rst": (
@@ -15269,11 +14963,6 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "the points an axis's initialiser states do not rise strictly" in said
         assert "a scalar filling two points or more among them" in said
 
-    def test_the_readme_row_lists_both_rules(self) -> None:
-        (row,) = [line for line in README.splitlines() if line.startswith("| error | `init-inv")]
-        assert "`true` on a number and `1.0` on a `boolean` among them" in row
-        assert "or the points of an axis do not rise" in row
-
     def test_the_registry_says_the_points_of_an_axis_rise(self) -> None:
         assert "the points of an axis do not rise" in CHECKS["init-invalid"].description
 
@@ -15605,13 +15294,11 @@ class TestEveryHomeOfInitOutsideLimitsSaysIt:
         assert "``init-invalid`` alone" in said
         assert "``-W init-outside-limits=ignore`` relaxes it" in said
 
-    def test_the_readme_row_and_the_registry_say_what_the_warning_weighs(self) -> None:
-        (row,) = [line for line in README.splitlines() if line.startswith("| warning | `init-o")]
+    def test_the_registry_says_what_the_warning_weighs(self) -> None:
         weighs = (
             "reads, through its conversion, outside the limits stated for its object, or, where "
             "none are, outside the span of its enumeration"
         )
-        assert weighs in row
         assert weighs in CHECKS["init-outside-limits"].description
 
     def test_the_variable_page_says_the_two_are_weighed(self) -> None:
@@ -15752,13 +15439,11 @@ class TestEveryHomeOfTheSharedSectionRuleSaysIt:
             check
         )
 
-    def test_the_readme_row_and_the_registry_say_it(self) -> None:
-        (row,) = [line for line in README.splitlines() if line.startswith("| error | `section-a")]
+    def test_the_registry_says_it(self) -> None:
         shares = (
             "or shares a read-write one with calibration data, which the example templates "
             "define const"
         )
-        assert shares in row
         assert shares in CHECKS["section-access"].description
 
     def test_the_sections_page_says_it(self) -> None:
@@ -17661,9 +17346,6 @@ class TestEveryHomeSaysWhichDeclarationOfADuplicateIsKept:
 def _name_collision_reason_homes() -> dict[str, str]:
     """Each home of the reason ``name-collision`` gives for a type's name beside a variable's or
     a constant's, flattened, a comment's markers taken out."""
-    (readme_row,) = [
-        line for line in README.splitlines() if line.startswith("| error | `name-collision` |")
-    ]
     return {
         "the check": flattened(_Analysis._check_type_name_collisions.__doc__ or ""),
         "the constants' check": flattened(_Analysis._check_constant_collisions.__doc__ or ""),
@@ -17674,7 +17356,6 @@ def _name_collision_reason_homes() -> dict[str, str]:
             CONSISTENCY_CHECKS.split("* - ``name-collision``")[1].split("\n   * - ")[0]
         ),
         "the registry": CHECKS["name-collision"].description,
-        "the README": readme_row,
         "the types page": flattened(PAGES["docs/file_formats/types.rst"]),
     }
 
@@ -17770,11 +17451,6 @@ class TestOneTrueReasonForATypesNameBesideAVariablesOrAConstants:
                 "file name, a scalar type is named like a variable or a constant, or a generated",
             ),
             (
-                "the README",
-                "or the same header, a scalar type is named like a variable or a constant, a "
-                "component's header",
-            ),
-            (
                 "the types page",
                 "a type name and a variable name are the same. The shipped types header makes a "
                 "structure's name a typedef name, and an external type's header declares its own, "
@@ -17828,12 +17504,10 @@ class TestTheSmallSentencesOfPass7:
         assert "A curve another component only reads, which names the axis of the" in row
         assert "component that produces it, is no conflict, or it could have no reader" in row
 
-    def test_the_registry_and_the_readme_say_the_plugin_is_not_among_the_candidates(self) -> None:
+    def test_the_registry_says_the_plugin_is_not_among_the_candidates(self) -> None:
         said = "a compared dictionary records a plugin that is not among the candidate's, so that"
         assert CHECKS["missing-plugin"].description.startswith(said)
-        assert f"| warning | `missing-plugin` | {said} " in README
         assert "this run has not loaded" not in CHECKS["missing-plugin"].description
-        assert "this run has not loaded" not in README
 
     def test_the_spec_says_missing_plugin_of_a_plugin_not_among_the_candidates(self) -> None:
         spec = self.said(SPEC)
@@ -18008,9 +17682,6 @@ class TestEveryHomeOfUnusedOutputSaysWhatItCounts:
             "input declaration."
         )
 
-    def test_the_readme_row_says_declared_as_input(self) -> None:
-        assert "| warning | `unused-output` | an output nobody declares as input |" in README
-
     def test_the_check_says_what_it_counts(self) -> None:
         assert flattened(_Analysis._check_unused.__doc__ or "").startswith(
             "An output no component declares as an input, which a reference to it is not: legal,"
@@ -18068,12 +17739,6 @@ class TestThePresentationIgnoredHomes:
             "an input declaration states an a2l format or display_identifier that its producer "
             "leaves unstated, which the a2l does not use"
         )
-
-    def test_the_readme_row(self) -> None:
-        assert (
-            "| info | `presentation-ignored` | an `input` declaration states an a2l `format` or "
-            "`display_identifier` that its producer leaves unstated, which the a2l does not use |"
-        ) in README
 
     def spec_entry(self) -> str:
         return self.plain(SPEC.split("- `presentation-ignored`:")[1].split("\n- `")[0])
@@ -18255,6 +17920,17 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
     takes no fact with it."""
 
     STATED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "docs/comparing_deliveries.rst": (
+            # what the renames file serves, and what it spares the tool that reads it
+            "This is what a calibration dataset, a recorded measurement, a test script or a "
+            "requirement document keyed by the old spelling is migrated with, so that a "
+            "migration tool does not have to parse the findings.",
+        ),
+        "docs/consistency_checks.rst": (
+            # how a project that reuses names deliberately relaxes the comparison's error
+            "A project that reuses names deliberately can relax it with "
+            "``-W reused-name=warning``.",
+        ),
         "docs/developer_documentation.rst": (
             # how the gui service is reached from Windows, and why it is started with up
             "With Docker's engine inside WSL, Windows reaches it through WSL's localhost "

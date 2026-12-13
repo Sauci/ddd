@@ -189,8 +189,9 @@ of the third element of an array of them, so that every entry has an id of its o
 
 sorted by the new name, and written whether or not the comparison found errors, since a
 delivery that cannot be accepted still needs its renames listed so that whoever fixes it knows
-what moved. This is what a calibration dataset, a recorded measurement or a test script keyed
-by the old spelling is migrated with.
+what moved. This is what a calibration dataset, a recorded measurement, a test script or a
+requirement document keyed by the old spelling is migrated with, so that a migration tool does
+not have to parse the findings.
 
 The comparison itself reports ``renamed-object`` for each pair it finds this way, or
 ``renamed-read-object``, an error, for a pair whose object a component reads, and the

@@ -9,10 +9,10 @@ export interface UndrawnViewProps {
   onReload: () => void;
 }
 
-/** What the page's main region holds in place of a page that threw while it was drawn (15:I5),
- * under the masthead and the banners, which stay drawn: what failed, and a reload while the server
- * answers. None while it has stopped, when a reload would lose the page, and the banner above says
- * to start it again. */
+/** What the page's main region holds in place of a page that threw while it was drawn, under the
+ * masthead and the banners, which stay drawn: what failed, and a reload while the server answers.
+ * None while it has stopped, when a reload would lose the page, and the banner above says to start
+ * it again. */
 export function UndrawnView({ failure, stopped, onReload }: UndrawnViewProps) {
   return (
     <main>

@@ -20,7 +20,7 @@ export interface UndoStripViewProps {
    * and has not come. */
   reading: boolean;
   /** Reads the files again, offered beside a refusal of the preview the server keeps the entry
-   * through (`undoShown`, R22); `null` where nothing is to be read again. */
+   * through (`undoShown`); `null` where nothing is to be read again. */
   onAskAgain: (() => void) | null;
   /** Whether the files are being read again. */
   asking: boolean;
@@ -32,8 +32,7 @@ export interface UndoStripViewProps {
 }
 
 /**
- * The Undo control in a page's heading and the strip it opens (spec 5.1 and 5.2): a picture of
- * its props.
+ * The Undo control in a page's heading and the strip it opens: a picture of its props.
  *
  * A fragment rather than a wrapper, so that the button sits in the heading's own row - after the
  * controls there, before the row's status - while the strip takes the line below it, which is what
@@ -50,7 +49,7 @@ export function UndoStripView(props: UndoStripViewProps) {
         onPress={() => props.onOpen(!open)}
       >
         {/* On one line, cut with an ellipsis past a measure: the 120 characters a label can have
-            would otherwise wrap the heading's row and push the table down (16:M22). */}
+            would otherwise wrap the heading's row and push the table down. */}
         <span className="undo-label" title={label}>
           {label}
         </span>

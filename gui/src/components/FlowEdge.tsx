@@ -81,12 +81,12 @@ export function FlowEdge({
 }
 
 /**
- * What the arrow carries, while the reader is on it, drawn outside the canvas (16:M11): a tooltip
- * inside React Flow's label layer is scaled with the canvas, twice its size at the greatest zoom,
- * and cut by the canvas's edge, the line listing its variables with it. It is
- * placed in the window instead (`tooltipSpot`), over the arrow's own middle as the viewport puts
- * it (`windowPointOf`), and kept in view; it is told where the arrow is again whenever the canvas
- * pans or zooms, the page scrolls or the window changes.
+ * What the arrow carries, while the reader is on it, drawn outside the canvas: a tooltip inside
+ * React Flow's label layer is scaled with the canvas, twice its size at the greatest zoom, and cut
+ * by the canvas's edge, the line listing its variables with it. It is placed in the window instead
+ * (`tooltipSpot`), over the arrow's own middle as the viewport puts it (`windowPointOf`), and kept
+ * in view; it is told where the arrow is again whenever the canvas pans or zooms, the page scrolls
+ * or the window changes.
  */
 function Tooltip({ data, state, anchor }: { data: FlowData; state: string; anchor: Point }) {
   const transform = useStore((store) => store.transform);

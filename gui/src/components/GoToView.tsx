@@ -27,8 +27,8 @@ export interface GoToViewProps {
   opened?: boolean;
 }
 
-/** The masthead's go-to (16:I14): a field taking a part of a variable's name, listing the names
- * the server finds holding it (`goToList`, lib/goTo.ts). A picture of its props. */
+/** The masthead's go-to: a field taking a part of a variable's name, listing the names the server
+ * finds holding it (`goToList`, lib/goTo.ts). A picture of its props. */
 export function GoToView(props: GoToViewProps) {
   const list = goToList(props.reply, props.typed, props.note !== undefined, props.unread);
   return (

@@ -9,9 +9,9 @@ import { UndoStripView } from "./UndoStripView";
 
 export default { title: "Components / UndoStripView" };
 
-// What the strip says of the api's own "stale" message (`undoRefusal`, lib/undo.ts), now that
-// the api names the file by its own name rather than its full path: the server took the edit off
-// the stack with it (16:M23).
+// What the strip says of the api's own "stale" message (`undoRefusal`, lib/undo.ts): the api names
+// the file by its own name rather than its full path, and the server took the edit off the stack
+// with it.
 const TAKEN_OFF =
   "demo.ddd.json changed on disk since it was written, so the vocabulary adopted can no longer " +
   "be undone. Nothing was put back; the page shows the files as they are.";
@@ -27,7 +27,7 @@ const READ_ONLY =
   "The undo was refused: C:/work/demo/demo.ddd.json is read-only, so nothing was put back";
 
 // What the strip says of a preview refused because a file cannot be read, the server keeping the
-// edit (R22).
+// edit.
 const UNREAD =
   "demo.ddd.json can no longer be read. Nothing was put back; the page shows the files as they are.";
 
@@ -114,16 +114,16 @@ export const ChangesShown = () => <Heading opened shown />;
 export const Failed = () => <Heading opened refusals={[FAILED]} />;
 
 /** The Put back refused because a file could not be written: the edit stays on the stack, and the
- * strip offers it again under the sentence, to be pressed once the file is writable (R22). */
+ * strip offers it again under the sentence, to be pressed once the file is writable. */
 export const OfferedAgain = () => <Heading opened refusals={[READ_ONLY]} offered />;
 
 /** The preview refused because a file cannot be read: the server keeps the edit, and the strip
- * offers to read the files again, to be pressed once the file is mended (R22). */
+ * offers to read the files again, to be pressed once the file is mended. */
 export const ReadAgain = () => <Heading opened refusals={[UNREAD]} askAgain />;
 
-/** The adoption on top refused because a file it would put back was saved from outside: the
- * server took it off the stack, and the strip, still open, says why beside the edit under it,
- * which it offers whole (16:M23). */
+/** The adoption on top refused because a file it would put back was saved from outside: the server
+ * took it off the stack, and the strip, still open, says why beside the edit under it, which it
+ * offers whole. */
 export const TakenOff = () => <Heading opened entry={UNDO_UNIT} refusals={[TAKEN_OFF]} offered />;
 
 /** The same with no edit under it: nothing is left to undo, which the control says for as long
@@ -153,7 +153,7 @@ export const Updating = () => <Heading updating />;
 export const OpenUpdating = () => <Heading opened updating />;
 
 /** The edit the control would undo, written, and its findings analysed: the heading says what it
- * wrote, beside the control, in what room its row has left (16:I13). */
+ * wrote, beside the control, in what room its row has left. */
 export const Written = () => (
   <Heading
     written={{

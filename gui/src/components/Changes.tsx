@@ -4,7 +4,7 @@ import { changedNames, hunkLines, hunkWhere, type ShownChange } from "../lib/pla
  * The lines each file will get, as Show changes prints them: a variable's panel, a unit's, the
  * adoption's preview and the undo strip alike. A file with no line of its own - one a change
  * creates, or one an undo takes away - is named by what happens to it instead. Two files of one
- * name are told apart by their paths (16:M15).
+ * name are told apart by their paths.
  */
 export function Changes({ changes }: { changes: readonly ShownChange[] }) {
   const names = changedNames(changes);

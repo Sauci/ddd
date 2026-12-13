@@ -461,8 +461,8 @@ export function App() {
         </nav>
         {/* Every page of the project, a component's among them, reaches a variable from here. Drawn
             from the session's answer, as the project's button is, and disabled until the project's
-            first analysis lands, whose index the names are asked of: drawn only then, it joined the
-            row under a press and would move the buttons before it by its width. */}
+            first analysis lands, whose index the names are asked of: drawn only then, it would
+            appear in the row beneath a press and push the buttons before it aside by its width. */}
         {opened !== null && (
           <GoTo
             revision={state?.revision ?? null}

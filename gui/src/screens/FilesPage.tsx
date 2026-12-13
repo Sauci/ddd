@@ -68,8 +68,8 @@ export function FilesPage({ state, path, arrived, onPath, stopped, onOpen }: Pro
     queryKey: ["files", revision],
     queryFn: () => getFiles(),
     // The table stays while the next revision's entries are read: swapped for a loading line on
-    // every edit, it lost the reader's place and made the tab flash - as every other tab's own
-    // table already keeps its place across a poll.
+    // every edit, the reader's place would go and the tab would flicker - as every other tab's own
+    // table keeps its place across a poll.
     placeholderData: (previous) => previous,
   });
   const answer = useKept(files, "files");
@@ -197,11 +197,10 @@ function useFilesApply(
   const queries = useQueryClient();
   const [refused, setRefused] = useState<string | null>(null);
   // The plan on screen: the query's own, or, while a revision's is asked, the one the revision
-  // before answered for the same request (`useKept`, the request its question). A revision
-  // reaching the page asks every plan again, and the tab drew no Apply until the plan came, so a
-  // press made in that moment was lost, with no request and no sentence: it is taken now, the plan
-  // on screen posted, applied where its files are as it read them and refused as stale where they
-  // are not. None of a request typed past, nor any once a plan was refused.
+  // before answered for the same request (`useKept`, the request its question). A revision reaching
+  // the page asks every plan again, and a press on Apply meanwhile still sends the plan on screen:
+  // it applies where the files are as that plan read them, and is refused as stale where they are
+  // not. None of a request typed past, nor any once a plan is refused.
   const onScreen = useKept(plan, JSON.stringify(asked));
   // The plan to offer, and why its own fetch was refused if it was - `planShown`'s own,
   // `lib/typing.ts`: `null`/`null` while `asked` has not caught up with `request` - never a plan,

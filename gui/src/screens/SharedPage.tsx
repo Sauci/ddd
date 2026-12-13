@@ -68,8 +68,8 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
     queryKey: ["shared", revision],
     queryFn: () => getShared(),
     // The table stays while the next revision's entries are read: swapped for a loading line on
-    // every edit, it lost the reader's place and made the tab flash - as UnitsPage and TypesPage
-    // already do.
+    // every edit, the reader's place would go and the tab would flicker - as UnitsPage and
+    // TypesPage keep theirs.
     placeholderData: (previous) => previous,
   });
   const answer = useKept(shared, "shared");

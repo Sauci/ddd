@@ -209,6 +209,9 @@ function numberRaw(text: string): { raw: string } | { refusal: string } {
   return "json" in read ? { raw: read.json } : { refusal: read.refusal };
 }
 
+/** Of a constant's keys, the one the file may leave out. */
+const CONSTANT_OPTIONAL: readonly string[] = ["description"];
+
 /** Of a section's keys, the one the file may leave out. */
 const SECTION_OPTIONAL: readonly string[] = ["description"];
 
@@ -321,7 +324,7 @@ export function constantDescription(
   name: string,
   text: string,
 ): Extract<ConstantPlanRequest, { action: "set" }> & { key: "description" } {
-  return text.trim() === ""
+  return emptied(CONSTANT_OPTIONAL, "description", text)
     ? { action: "set", name, key: "description" }
     : { action: "set", name, key: "description", raw: JSON.stringify(text) };
 }

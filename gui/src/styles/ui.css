@@ -918,7 +918,8 @@ tr.changing td {
     overflow-x: auto;
   }
 }
-/* A grid of one cell - a scalar's value - keeps the width of its own row and column, not the page's. */
+/* A grid of one cell - a scalar's value - keeps the width of its own row and column, not the
+   page's. */
 .values-one .react-aria-Table {
   width: fit-content;
 }

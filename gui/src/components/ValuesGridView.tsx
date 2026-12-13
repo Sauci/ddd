@@ -109,7 +109,8 @@ export interface ValuesGridViewProps {
  * which no row's cells are ever read at. React Aria's Table wants both the header and every
  * row built from the same `columns`, rather than each row laying out its own cells by a
  * `.map()` React Aria cannot see as one collection with the header's: a multi-row grid would
- * draw no columns at all (AMapWithBothHeaders shows it, the one story of more than one row). */
+ * draw no columns at all. AMapWithBothHeaders, the one story of more than one row, is that case
+ * drawn whole. */
 interface HeaderColumn {
   id: string;
   label: string;
@@ -217,8 +218,8 @@ const GridTable = memo(function GridTable(props: GridTableProps) {
   // Ids of their own, distinct from either's own label text and from each other's: a map's row
   // and column can both legitimately read "0" (AxisB's first breakpoint, AxisA's), and React
   // Aria's Table keeps rows and columns in one collection keyed by id - a row and a column
-  // sharing one would make the header lose its own columns entirely, as AMapWithBothHeaders, the
-  // one story of more than one row, shows.
+  // sharing one would make the header lose its own columns entirely. AMapWithBothHeaders, the one
+  // story of more than one row, is that case drawn whole.
   const headerColumns = useMemo<HeaderColumn[]>(
     () => [
       // The corner names an edge of the grid: the axis the rows are laid against for a map, the

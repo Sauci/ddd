@@ -65,8 +65,9 @@ export const ValuesPlotView = memo(function ValuesPlotView({
       {plot.readings.map((reading, index) => (
         // Beside the frame and right-aligned to it, level with the point it reads: a long figure
         // grows leftwards, away from the markers. Keyed by `index`, the reading's position in
-        // `plot.readings`, and never the figure it prints: two readings of a flat range print the
-        // same one, and a key is to be unique among its siblings.
+        // `plot.readings`, not by its text: the greatest and the least value print the same text
+        // where they differ only past the twelve digits `rounded` keeps, and a key is to be
+        // unique among its siblings.
         // biome-ignore lint/suspicious/noArrayIndexKey: a reading is its own position in `plot.readings`
         <text key={index} className="values-plot-side" x={plot.left - 6} y={reading.y} dy="3">
           {reading.text}

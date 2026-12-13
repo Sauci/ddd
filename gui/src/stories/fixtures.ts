@@ -1291,15 +1291,16 @@ export const DEFINITION_MISMATCH: Finding = {
  * declaration writes the keys: datatype, then unit (`reconciliations`' `wanted`).
  *
  * ValueE's real second reader is EventLogger (`examples/demo/subsystems/logging/
- * event_logger.ddd.json`), not SensorHub, which has no ValueE declaration at all - confirmed by
- * `grep -n ValueE examples/demo/components/*.ddd.json examples/demo/subsystems/logging/
- * *.ddd.json`. EventLogger's ValueE is its own first interface entry
- * (`component.interface[0].definition`, `event_logger.ddd.json:10`), stating the producer's own
- * datatype (`uint16`, real, line 13) but - fictionally, the disagreement this story exists to
- * show - the wrong unit. Taking the datatype therefore reaches UserInterface alone; taking the
- * unit reaches both files that still say `kHz`, in `operations_for`'s own path-sorted order
- * (`components/...` before `subsystems/...`) - a consumer's fix widened to every declaration of
- * the variable, not left at the one the finding is filed on (`_across`). */
+ * event_logger.ddd.json`), not SensorHub, which has no ValueE declaration at all (`grep -l ValueE
+ * examples/demo/components/*.ddd.json examples/demo/subsystems/logging/*.ddd.json` names the
+ * Controller's, the UserInterface's and EventLogger's files, not sensor_hub.ddd.json).
+ * EventLogger's ValueE is its own first interface entry (`component.interface[0].definition`,
+ * `event_logger.ddd.json:10`), stating the producer's own datatype (`uint16`, real, line 13) but
+ * - fictionally, the disagreement this story exists to show - the wrong unit. Taking the datatype
+ * therefore reaches UserInterface alone; taking the unit reaches both files that still say `kHz`,
+ * in `operations_for`'s own path-sorted order (`components/...` before `subsystems/...`) - a
+ * consumer's fix widened to every declaration of the variable, not left at the one the finding is
+ * filed on (`_across`). */
 export const DEFINITION_MISMATCH_FIX: FixReply = {
   revision: 7,
   fixes: [
@@ -1361,12 +1362,11 @@ export const DEFINITION_MISMATCH_FIX: FixReply = {
 /** UserInterface's ValueF disagreeing with Controller on `kind` alone - the one of the three
  * reasons a `definition-mismatch` carries no fix that a reader can actually see in the panel:
  * `kind` is absent from `PROPAGATED_KEYS` (`ddd.lsp.edits`), so `reconciliations` never
- * considers it as a candidate key and no chooser can settle it either. Confirmed by running the
- * real pipeline rather than predicting it: a two-component project stating `ValueF` as
- * `"measurement"` in one and `"parameter"` in the other files exactly one `definition-mismatch`,
- * message `"'ValueF' is declared differently by component 'UserInterface' than by 'Controller'
- * (kind: parameter != measurement)"`, and `ddd.finding_fixes.fixes_for("definition-mismatch",
- * ...)` on it answers `()`.
+ * considers it as a candidate key and no chooser can settle it either. A two-component project
+ * stating `ValueF` as `"measurement"` in one and `"parameter"` in the other files exactly one
+ * `definition-mismatch`, message `"'ValueF' is declared differently by component
+ * 'UserInterface' than by 'Controller' (kind: parameter != measurement)"`, and
+ * `ddd.finding_fixes.fixes_for("definition-mismatch", ...)` on it answers `()`.
  *
  * Grounded the same way as `DEFINITION_MISMATCH`: ValueF is Controller's fourth interface entry,
  * its second with `"scope": "output"` (`component.interface[3].definition`,
@@ -1439,8 +1439,8 @@ export const LONG_TOTAL = 2000;
  * per input slot, numbered the same way: an odd-numbered slot is written as an output `_X` that
  * nobody reads, and an even-numbered one reads an even-numbered output - so every odd-numbered
  * `_O` output is read by nobody either. In each component's file, its unread `_O` outputs, then its
- * `_X` ones; and the files in order. Checked against a run of the generator: the first hundred are
- * the hundred that run's first page answered. */
+ * `_X` ones; and the files in order. The first hundred are the hundred the generator's first page
+ * answers. */
 function longFindings(count: number): ListedFinding[] {
   const found: ListedFinding[] = [];
   let numbered = 0;
@@ -1869,8 +1869,7 @@ export const UNIT_TAKEN_OFF: PlanReply = {
   ],
 };
 
-// The declare panel: the real `GET /api/declarable` answer for examples/demo's Controller,
-// transcribed from the server's own reply rather than written by hand.
+// The declare panel: the real `GET /api/declarable` answer for examples/demo's Controller.
 
 /** One key a new declaration may state, as the endpoint offers it: nothing is in play yet, so
  * every key's `values` is empty and nothing disagrees. */
@@ -3011,9 +3010,9 @@ export const SECTION_CALIB: SectionReply = {
  * after the last, with the two keys `add` requires and the empty description the api supplies
  * itself (`_declared`), which the panel this form opens onto is where a reader fills in.
  *
- * Transcribed from a real plan, not imagined: `GET /api/section-plan?action=add` over a copy of
- * examples/vocabulary answers this insert, and an entry whose access lost its quotes or whose
- * alignment gained them would be a story showing a file the loader refuses. */
+ * A real plan: `GET /api/section-plan?action=add` over a copy of examples/vocabulary answers this
+ * insert, and an entry whose access lost its quotes or whose alignment gained them would be a
+ * story showing a file the loader refuses. */
 export const ADD_SECTION: PlanReply = {
   revision: 7,
   changes: [
@@ -3211,8 +3210,9 @@ export const ADD_RASTER: PlanReply = {
 // pump.ddd.json itself, every one a literal entry naming an existing file, no pattern and no
 // sub-project among them. `ddd check examples/vocabulary/project.ddd.json` answers "ok: 4
 // variables in 1 component are consistent", so every finding count below is 0 - the other stories
-// each construct something the shipped example has none of: a pattern, an entry naming nothing,
-// a sub-project, two rows of one key, and a route naming no row at all.
+// each construct something the shipped example has none of: a long table, a route naming no row at
+// all, a selected row whose key another row shares, a sub-project, a file the last analysis did
+// not read, an entry naming nothing, and a pattern.
 
 /** examples/vocabulary's own project.ddd.json - a fresh path rather than DEMO above, which is a
  * different project (examples/demo's own demo.ddd.json) sharing this file's one fake directory. */
@@ -3436,9 +3436,9 @@ export const FILES_LONG_SOURCES: readonly SourceFile[] = LONG_PATTERN_FILES.map(
 // spells: `GET /api/files-plan`'s plans and refusals and `GET /api/files`' entries whole - only the
 // revision of examples/vocabulary's plans set to match the table beside them - and, in the four
 // `*_SOURCES`, `GET /api/state`'s files less the project description's own, which no row of these
-// tables is about. Nothing is composed for a story. A sentence a test pins whole names that test, and
-// is the test's own text: where the page shows one of the server's refusals or its `unjudged`, the
-// story shows the server's sentence and no other.
+// tables is about. Nothing is composed for a story. A sentence a test pins whole names that test,
+// and is the test's own text: where the page shows one of the server's refusals or its
+// `unjudged`, the story shows the server's sentence and no other.
 
 /** examples/vocabulary's project.ddd.json as the api read it on a fresh copy of the example: what
  * `POST /api/edit` would check the plans below against. */
@@ -3563,7 +3563,7 @@ export const COMPONENT_NAME_TAKEN = "this project has a component called 'Pump' 
 // A first units file (constructed: the tree of `TestCreatingAFile.test_a_first_units_file_lists_
 // every_unit_the_project_states`) - a project whose one component states `rpm` and `%` and which
 // has no units file anywhere, so the file created lists both rather than making each an
-// `unknown-unit`. The test pins the file's text; the rest was read off the same run.
+// `unknown-unit`. The test pins the file's text; the rest is what the server answers for that tree.
 
 const FIRST_UNITS_PROJECT = "C:/work/first/p.ddd.json";
 const FIRST_UNITS_A = "C:/work/first/a.ddd.json";
@@ -3855,7 +3855,7 @@ export const KEPT_SOURCES: readonly SourceFile[] = [
 ];
 
 /** The literal entry removed, the pattern keeping the file in: `kept_by` and the operation pinned
- * by that test; the hunk read off the same run. */
+ * by that test; the hunk is what the server answers for it. */
 export const REMOVE_KEPT: FilesPlanReply = {
   revision: 1,
   changes: [

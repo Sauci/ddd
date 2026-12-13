@@ -15335,13 +15335,14 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         page = self.said(PAGES["docs/command_line_interface.rst"])
         assert (
             "An axis whose points rise, each above the one before it - a cell the file does not "
-            "state counting as the zero the startup code makes of it - keeps them rising: a cell "
-            "typed, the cells typed together or a table pasted that would leave them not rising "
-            "is refused, in the sentence ``init-invalid`` reports such points in."
+            "state counting as the zero the startup code makes of it - keeps them rising where its "
+            "storage holds every one of them: a cell typed, the cells typed together or a table "
+            "pasted that would leave them not rising is refused, in the sentence ``init-invalid`` "
+            "reports such points in."
         ) in page
         assert (
-            "An axis whose points do not rise is mended a cell at a time, whatever each cell "
-            "leaves."
+            "An axis whose points do not rise, or one holding a point its storage does not hold, "
+            "is mended a cell at a time, whatever each cell leaves."
         ) in page
         rule = self.said(common_module.first_fall.__doc__)
         assert "The rule the points of an axis are held to, weighed raw" in rule

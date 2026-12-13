@@ -3018,16 +3018,16 @@ A build of DDD from its sources, and a release of it:
   as it is for any file that does not load; nothing else to migrate.
 
 * **`ddd gui`'s values grid keeps the points of an axis rising.**  Where each point of an axis is
-  above the one before it, counting a cell the file does not state as the zero the startup code
-  makes of it, a cell typed, cells typed together or a table pasted that would leave them not
-  rising is refused as `invalid`, in the sentence `init-invalid` reports such points in, for
-  example `the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50`, and nothing
-  is written; the grid used to plan the change and let the check report it once it was in the file.
-  An axis whose points do not rise as the file stands is mended a cell at a time, whatever each
-  cell leaves, and a curve, a map or any other object is as free as it was.  Migrating costs a
-  reader who changes the points of an axis in the grid the order of the cells, each change leaving
-  them rising - the last point first to raise them, the first to lower them - or pastes the table
-  whole, or writes the `init` in the file.
+  above the one before it and a value its storage holds, counting a cell the file does not state as
+  the zero the startup code makes of it, a cell typed, cells typed together or a table pasted that
+  would leave them not rising is refused as `invalid`, in the sentence `init-invalid` reports such
+  points in, for example `the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50`,
+  and nothing is written; the grid used to plan the change and let the check report it once it was
+  in the file.  An axis whose points do not rise as the file stands, or that holds a point its
+  storage does not hold, is mended a cell at a time, whatever each cell leaves, and a curve, a map
+  or any other object is as free as it was.  Migrating costs a reader who changes the points of an
+  axis in the grid the order of the cells, each change leaving them rising - the last point first to
+  raise them, the first to lower them - or pastes the table whole, or writes the `init` in the file.
 
 * **A constant is not named like a structure's member, and a scalar type's name is refused for
   DDD's own rule.**  A constant is a preprocessor definition in the types header, so a member of the

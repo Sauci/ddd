@@ -11,7 +11,7 @@ interface Props {
 }
 
 /**
- * The field that filters the table under it (16:I14), and the line beside it saying how many rows
+ * The field that filters the table under it, and the line beside it saying how many rows
  * it leaves of how many. The line is the field's description, and a status: a screen reader hears
  * each count as it changes. The line is drawn whether or not anything is typed, empty while
  * nothing is: a status is announced as it changes only where it was in the document before.

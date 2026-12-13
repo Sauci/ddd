@@ -1,14 +1,13 @@
-/* The widgets of gui/src/ui/, styled from tokens.css alone (docs/superpowers/specs/2026-09-18-
-   gui-units-design.md, 5.1) after the chosen mockup (docs/superpowers/specs/2026-09-18-gui-units/
-   chosen-design.html). React Aria marks its elements with data attributes (data-hovered,
-   data-pressed, data-focus-visible, data-disabled, data-selected, data-focused) and, where a
-   widget does not give its own className, its default class names (react-aria-Table, react-aria-
-   Row, …): both are what this file selects on. */
+/* The widgets of gui/src/ui/, styled from tokens.css alone. React Aria marks its elements with data
+   attributes (data-hovered, data-pressed, data-focus-visible, data-disabled, data-selected,
+   data-focused) and, where a widget does not give its own className, its default class names
+   (react-aria-Table, react-aria-Row, …): both are what this file selects on. */
 
 /* Button: the one action of a view (primary), any other (secondary), or a link (link). Its own
    focus ring is the outline app.css sets on every button, kept (a box-shadow is not drawn in
-   forced colours, an outline is); its own text-decoration replaces the browser's default underline, which a plain <a> styled as one
-   of these - the Findings panel's Open, spec 5.2 - would otherwise carry. */
+   forced colours, an outline is); its own text-decoration replaces the browser's default
+   underline, which a plain <a> styled as one of these - the Findings panel's Open - would
+   otherwise carry. */
 .button {
   font: inherit;
   font-size: var(--text-small);
@@ -54,7 +53,7 @@
   text-decoration: underline;
 }
 
-/* A plain <a> styled as one of these - the Findings panel's Open (spec 5.2), a finding's link on
+/* A plain <a> styled as one of these - the Findings panel's Open, a finding's link on
    a component's page or in a variable's panel - carries none of React Aria's data attributes, so
    its hover feedback comes from the native pseudo-class instead; its focus ring is the one rule
    above, `:focus-visible` being native too. */
@@ -91,8 +90,8 @@ a.button.link:hover {
   font-size: var(--text-small);
 }
 /* A finding's chip and word on a table's one line (FindingChip.tsx's `FindingLine`): where the two
-   run past the column, the chip gives up the room and cuts the check's name short, never the word
-   (16:M14). The word keeps the space before it, which parts it from the chip on the screen and in
+   run past the column, the chip gives up the room and cuts the check's name short, never the word.
+   The word keeps the space before it, which parts it from the chip on the screen and in
    what is read out. */
 .finding-line {
   display: flex;
@@ -109,13 +108,12 @@ a.button.link:hover {
 }
 
 /* Panel: a framed aside beside the page's main view, and the grid that puts the two side by
-   side - one column once the viewport is too narrow for both. The grid's gap is spec 5.1's
-   14px ("spacing: … gaps | … 14 px and 8 px"), which names a bare pixel value rather than a
-   token, as the chosen mockup's own .split { gap: 14px } does. */
+   side - one column once the viewport is too narrow for both. The grid's gap is a bare 14px,
+   a pixel value rather than a token. */
 .panel {
   /* A name of the 128 characters the specification allows has no place to break: broken anywhere,
      it wraps inside the panel, in its title, its notes and its sentences, and Close stays beside
-     it in view (16:M18). */
+     it in view. */
   overflow-wrap: anywhere;
   background: var(--surface);
   border: 1px solid var(--rule);
@@ -134,8 +132,7 @@ a.button.link:hover {
   font-weight: 600;
 }
 /* Close keeps its width, as its title wraps where it must (`.panel`'s `overflow-wrap`): the
-   button inherits that, and shrunk under the title's pressure it would break inside its word
-   (16:M18). */
+   button inherits that, and shrunk under the title's pressure it would break inside its word. */
 .panel-header > button {
   flex: none;
 }
@@ -162,12 +159,12 @@ a.button.link:hover {
 }
 /* A component's page has its heading in the grid's first column and no heading above the grid: its
    panel is let down by the heading's own top margin, so that its border does not stand on the
-   masthead's rule (16:M22). */
+   masthead's rule. */
 .with-panel.from-the-masthead > .panel {
   margin-top: var(--space-6);
 }
 /* One column, no wider than the window: a plain `1fr` grows to its widest content - a long table's
-   inner width, which its own box scrolls - and with it the panel, past the window's edge (16:M9). */
+   inner width, which its own box scrolls - and with it the panel, past the window's edge. */
 @media (max-width: 899.98px) {
   .with-panel {
     grid-template-columns: minmax(0, 1fr);
@@ -194,7 +191,7 @@ a.button.link:hover {
   font-weight: 600;
 }
 /* In a window too narrow for a panel's table (`PanelTable`), it scrolls sideways in its own box, as
-   the values grid does, rather than the page (16:M9): a structure's six columns of members, or a
+   the values grid does, rather than the page: a structure's six columns of members, or a
    type's uses by their names, are wider than a phone's window. */
 @media (max-width: 899.98px) {
   .panel-table {
@@ -213,11 +210,10 @@ tr.changing td {
   padding: 0;
   list-style: none;
 }
-/* "Updating the findings…" (spec 6), said quietly where a panel or the values grid lists its
+/* "Updating the findings…", said quietly where a panel or the values grid lists its
    findings, and above a component's. Its line is always held - a space of no width before its
    words, as the heading's own below - and its words are cut short rather than wrapped onto a
-   second: their coming and going never move what is below them, an offer and its Apply among it
-   (Ruling T12b-1). */
+   second: their coming and going never move what is below them, an offer and its Apply among it. */
 .updating-note {
   margin: var(--space-2) 0 0;
   overflow: hidden;
@@ -336,7 +332,7 @@ tr.changing td {
   gap: var(--space-2);
 }
 
-/* FilterField: the field above a long table that filters it (16:I14), drawn as the Graph's search
+/* FilterField: the field above a long table that filters it, drawn as the Graph's search
    is, and the line saying how many rows it leaves beside it - under it, where the row is too narrow
    for both, as in a panel. */
 .filter {
@@ -393,7 +389,7 @@ tr.changing td {
 }
 /* The field's own ring is its box's, drawn around the text and the ▾ alike (below). The ▾ keeps
    the page's ring (app.css): React Aria leaves it out of the Tab order and a press leaves the
-   focus in the field, but a screen reader may put the focus on it (16:I12). */
+   focus in the field, but a screen reader may put the focus on it. */
 .combo-field .react-aria-Input {
   outline: none;
 }
@@ -406,8 +402,7 @@ tr.changing td {
   cursor: pointer;
 }
 /* The field focused, by a click or a key, as a text field shows it: the page's ring, which forced
-   colours draw too, where a shadow is drawn in none and the border's colour is the system's
-   (16:I12). */
+   colours draw too, where a shadow is drawn in none and the border's colour is the system's. */
 .combo[data-focused] .combo-field {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
@@ -452,7 +447,7 @@ tr.changing td {
   background: var(--accent-ground);
 }
 /* The list never takes the focus: the field keeps it and names the choice the keys are on, which
-   its tint alone marked - faint, and drawn in no forced colour (16:I12). It takes the page's ring
+   its tint alone marked - faint, and drawn in no forced colour. It takes the page's ring
    too, inside its own box, where the list's edge cannot cut it; the pointer's choice keeps the tint
    alone, as a hover does. */
 .combo-choice[data-focus-visible] {
@@ -509,15 +504,15 @@ tr.changing td {
   font-size: var(--text-small);
   font-weight: 600;
 }
-/* The words of a cell can be selected, a path or a message to copy, as a panel's can (16:M21):
-   React Aria turns selection off on a row for as long as a press on it lasts (`usePress`'s
+/* The words of a cell can be selected, a path or a message to copy, as a panel's can: React Aria
+   turns selection off on a row for as long as a press on it lasts (`usePress`'s
    `disableTextSelection` sets `user-select: none` on the row), which a cell's own value keeps from
    reaching its words. A press that selected some opens nothing (`selectsText`, lib/pressing.ts). */
 .react-aria-Cell {
   -webkit-user-select: text;
   user-select: text;
 }
-/* ValuesGridView's own grid (spec 5.2): every header and cell is a number (or blank), so the
+/* ValuesGridView's own grid: every header and cell is a number (or blank), so the
    whole table reads right aligned, like a spreadsheet's - placed ahead of the row-selection and
    error tints below so their own, more specific selectors keep winning over this one. */
 .values-table .react-aria-Column,
@@ -534,8 +529,8 @@ tr.changing td {
   outline-offset: -2px;
 }
 /* A long table's cells are each drawn in a box of their own, positioned over the row (the doc
-   further down): they covered that outline, so that a selected row showed its tint alone, and in
-   forced colours, which drop the tint, nothing at all (16:I12). The mark is drawn over the cells
+   further down): they would cover that outline, so that a selected row showed its tint alone, and
+   in forced colours, which drop the tint, nothing at all. The mark is drawn over the cells
    instead: a border forced colours keep, on a box laid over the row - over the box React Aria
    positions the row in, as it does each cell - which lets every press through to the cells. */
 .react-aria-Table.long .react-aria-Row[data-selected]::after {
@@ -546,26 +541,25 @@ tr.changing td {
   border: 2px solid var(--accent);
   pointer-events: none;
 }
-/* Milestone 1's red inset on a row's first cell, kept exactly (app.css's tr.has-error). */
+/* The red inset on an erroring row's first cell, as app.css's tr.has-error draws it. */
 .react-aria-Row.has-error .react-aria-Cell:first-child {
   box-shadow: inset 3px 0 var(--error);
 }
-/* The Files tab (design §2): a pattern's matched files, indented beneath its own row - the first
+/* The Files tab: a pattern's matched files, indented beneath its own row - the first
    cell's own left padding widened, so the column still lines up above the pattern's own entry. */
 .react-aria-Row.child .react-aria-Cell:first-child {
   padding-left: calc(10px + var(--space-4));
 }
 
-/* Every long table but the Findings one (part 17's task 9, design §6; fix rounds 1 and 2 corrected
-   the prose below): wrapped in React Aria's own Virtualizer and TableLayout, which positions each
-   row and cell itself at ROW_HEIGHT (lib/findingsWindow.ts) rather than leaving them to normal
-   document flow - so, unlike a plain table, this box has to say it scrolls, and a cell has to
-   clip what overflows its one line (the next rule but one's own doc says what actually clips it).
-   A short table stays no taller than its rows; `max-height` only bites once a long one's rows
-   exceed it. A row brought into view from above - the keyboard walking up past the box's own top -
-   used to stop exactly under the sticky header, hidden behind it rather than below it; the same
-   `scroll-padding-top` as `.findings-window`'s own (further down this file), one row tall, now
-   keeps it clear. */
+/* Every long table but the Findings one: wrapped in React Aria's own Virtualizer and TableLayout,
+   which positions each row and cell itself at ROW_HEIGHT (lib/findingsWindow.ts) rather than
+   leaving them to normal document flow - so, unlike a plain table, this box has to say it
+   scrolls, and a cell has to clip what overflows its one line (the next rule but one's own doc
+   says what actually clips it). A short table stays no taller than its rows; `max-height` only
+   bites once a long one's rows exceed it. A row brought into view from above - the keyboard
+   walking up past the box's own top - would stop exactly under the sticky header, hidden behind
+   it rather than below it; the same `scroll-padding-top` as `.findings-window`'s own (further
+   down this file), one row tall, keeps it clear. */
 .react-aria-Table.long {
   display: block;
   max-height: 60vh;
@@ -578,16 +572,14 @@ tr.changing td {
    does, with `vertical-align` on a real table cell, has nothing to act on. `height: 100%` of the
    wrapper's own, fixed by the layout, is what makes a cell as tall as its row rather than only as
    tall as the one line inside it - without it, a cell's own rule sits under its text rather than
-   at the row's own foot, and the selected tint stops short of the row's own edge (fix round 1,
-   Important 1 - filestableview--a-pattern-with-its-matched-files, typestableview--selected and
-   others each showed it). `display: block; align-content: center` centres that one line instead
-   of `display: flex` (fix round 2, Important 1): a flex container puts its text in an anonymous
-   flex item, which neither shrinks nor takes `text-overflow`, so a cell's own ellipsis became a
-   hard clip, `.stated`'s own `text-align: right` (below) stopped applying, and the space in a
-   `<span>` beside a link - "rpm, from Speed_t" - was dropped between flex items ("rpm,
-   fromSpeed_t"). `align-content` centres a block container's own content along the block axis in
-   Chromium 123+ (probed headless, kept the centring and all three of the above) - every browser
-   this page's own gates run under, Chromium or a channel of it (`gui/playwright.config.ts`). */
+   at the row's own foot, and the selected tint stops short of the row's own edge.
+   `display: block; align-content: center` centres that one line instead of `display: flex`: a
+   flex container puts its text in an anonymous flex item, which neither shrinks nor takes
+   `text-overflow`, so a cell's own ellipsis would become a hard clip, `.stated`'s own
+   `text-align: right` (below) would stop applying, and the space in a `<span>` beside a link -
+   "rpm, from Speed_t" - would be dropped between flex items ("rpm, fromSpeed_t"). `align-content`
+   centres a block container's own content along the block axis in the Chromium the gates run
+   under (`gui/playwright.config.ts`). */
 .react-aria-Table.long .react-aria-Column,
 .react-aria-Table.long .react-aria-Cell {
   height: 100%;
@@ -606,19 +598,16 @@ tr.changing td {
    through `ListLayout`'s own `buildChild` (react-stately's own private/layout/ListLayout.mjs),
    which sets `allowOverflow = true` on each one regardless, and `VirtualizerItem` reads that into
    `overflow: visible` on the wrapper. What clips a cell's own text to its one line is the cell's
-   own `overflow: hidden`, in the rule just above (fix round 2, Important 6b) - only the header
-   group's and the body rowgroup's own wrappers clip, built directly rather than through
-   `buildChild`, so `allowOverflow` is never set on them. A row given no height of its own still
-   draws at zero height itself, since an absolutely positioned child - every cell's own wrapper -
-   does not count toward it: invisible to anything that asks the row for its own box rather than a
-   cell's, which is what left this undiscovered until a journey tried to click one by its row
-   (`getByRole("row", ...).click()`, Playwright's own actionability check, measured failing
-   "element is not visible" against a row whose `getBoundingClientRect()` read `h: 0`) - a
-   screenshot alone never would have, since a screenshot shows the cells, each sized by its own
-   wrapper regardless of the row's own height, not the row's own box. `[role="row"]`, not
-   `.react-aria-Row`: the header's own row carries no class at all (`useTableHeaderRow.mjs` sets
-   `role: 'row'` and nothing else), so a selector naming only the body's class would leave it at
-   zero height too. */
+   own `overflow: hidden`, in the rule just above - only the header group's and the body
+   rowgroup's own wrappers clip, built directly rather than through `buildChild`, so
+   `allowOverflow` is never set on them. A row given no height of its own would still draw at zero
+   height itself, since an absolutely positioned child - every cell's own wrapper - does not count
+   toward it: invisible to anything that asks the row for its own box rather than a cell's, a
+   journey's click on a row by its role among them, while a screenshot, which shows the cells,
+   each sized by its own wrapper regardless of the row's own height, would not show it.
+   `[role="row"]`, not `.react-aria-Row`: the header's own row carries no class at all
+   (`useTableHeaderRow.mjs` sets `role: 'row'` and nothing else), so a selector naming only the
+   body's class would leave it at zero height too. */
 .react-aria-Table.long [role="row"] {
   height: 100%;
 }
@@ -627,12 +616,11 @@ tr.changing td {
    table, not the `'headerrow'` nodes under it) - pinned at the box's own top through a scroll,
    exactly the way `.findings-window`'s hand-built one is kept, but a sticky element occludes
    nothing behind it unless it is given a background of its own: without one, a row scrolled to the
-   top painted straight through the header's own words (measured, by hand, scrolling the Table
-   tab's 3,333 rows - a screenshot never would have, since no story here is ever scrolled). */
+   top would paint straight through the header's own words. */
 .react-aria-Table.long .react-aria-Column {
   background: var(--surface);
 }
-/* Fix round 1, Important 2: each cell is the only child of its own wrapper (the doc two rules up),
+/* Each cell is the only child of its own wrapper (the doc two rules up),
    so `:first-child` above - right for every other table here, whose cells are real siblings in one
    row - holds for all of a long table's cells, not only the first column's. Reset it here and
    match the first column again by `aria-colindex`, which React Aria sets on every cell regardless
@@ -647,31 +635,28 @@ tr.changing td {
 .react-aria-Table.long .react-aria-Row.child .react-aria-Cell[aria-colindex="1"] {
   padding-left: calc(10px + var(--space-4));
 }
-/* A name longer than its column is cut with an ellipsis, never wrapped (Ruling T9-6): a long
-   table's cells do that to their own text (the cell rule further up). A row header holding its name
-   as a button - the Table tab's Component, the one long table that does - needs the same said to
-   the button: a button is an inline-block, which a cell's ellipsis does not cut, so Chrome left an
-   overlong name clipped at the cell's edge with no ellipsis at all (measured, in a 110px cell).
-   Measured too: a name that fits stands exactly where it stood before this rule. */
+/* A name longer than its column is cut with an ellipsis, never wrapped: a long table's cells do
+   that to their own text (the cell rule further up). A row header holding its name as a button -
+   the Table tab's Component, for one - needs the same said to the button: a button is an
+   inline-block, which a cell's ellipsis does not cut, so an overlong name would be clipped at the
+   cell's edge with no ellipsis at all. A name that fits is left as it stands. */
 .react-aria-Table.long .react-aria-Cell[role="rowheader"] > button {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The unit panel's own places table draws through `LongTable` now (fix round 1, Minor 5),
-   `.panel-declarations` merged onto `.long` for this margin above and this look - but
-   `.react-aria-Column` is a div, never a `th`, so `.panel-declarations th`'s own rule above never
-   reaches its text; put back here, at the body's own size rather than `.react-aria-Column`'s
-   smaller default. Five other tables (SectionPanelView, ConstantPanelView, TypePanelView,
-   RasterPanelView, CompareView) still draw `.panel-declarations` on a plain, unvirtualised
-   `<table>` of their own, where `.panel-declarations th`'s own rule already reaches a real `<th>`
-   and still draws its header at this same size - this rule is only for a `.react-aria-Column`
+/* The unit panel's own places table draws through `LongTable`, `.panel-declarations` merged onto
+   `.long` for this margin above and this look - but `.react-aria-Column` is a div, never a `th`,
+   so `.panel-declarations th`'s own rule above never reaches its text; put back here, at the
+   body's own size rather than `.react-aria-Column`'s smaller default. The tables drawn through
+   `PanelTable` are plain `<table>`s, where `.panel-declarations th`'s own rule reaches a real
+   `<th>` and draws its header at this same size - this rule is only for a `.react-aria-Column`
    `.panel-declarations` was never written for. */
 .long.panel-declarations .react-aria-Column {
   font-size: var(--text-body);
 }
 
-/* The Units tab (docs/superpowers/specs/2026-09-19-gui-units-project-design.md, 5): the table's
+/* The Units tab: the table's
    spelling in bold and its count to the right; a unit's panel - its sub-heading, each change it
    offers set apart, the Description field and the line under the rename; and the adoption
    banner, its sentence beside its two buttons and a refusal under both. */
@@ -728,8 +713,8 @@ tr.changing td {
   font-size: var(--text-small);
 }
 /* The adoption banner's sentence and its two buttons beside it, which go under it in a window too
-   narrow for both on one line (16:M9): the sentence wraps beside the buttons while it keeps at least
-   15em, its own words wrapping as they did. */
+   narrow for both on one line: the sentence wraps beside the buttons while it keeps at least
+   15em, its own words wrapping as they do. */
 .adopt-banner {
   display: flex;
   flex-wrap: wrap;
@@ -760,7 +745,7 @@ tr.changing td {
 .react-aria-Table[aria-label="Findings"] .react-aria-Cell.quiet {
   white-space: nowrap;
 }
-/* The Findings tab's table (spec 5.1; part 17's ruling 1): a window of its rows in a box of its
+/* The Findings tab's table: a window of its rows in a box of its
    own, which the page's arithmetic places by ROW_HEIGHT and reckons at BOX_HEIGHT
    (lib/findingsWindow.ts, whose test reads these two numbers here) - so every row is one line of
    exactly that height, at a width set per column, its words cut short with an ellipsis where they
@@ -798,7 +783,7 @@ tr.changing td {
   background: var(--surface);
 }
 /* Check holds a check's chip and its severity's word side by side for all but the few longest of
-   ddd's checks, whose names are cut short in their chips instead (`.finding-line`, 16:M14); as wide
+   ddd's checks, whose names are cut short in their chips instead (`.finding-line`); as wide
    as Compare's (CompareTableView.tsx). */
 .findings-window .react-aria-Column.check {
   width: 12.5rem;
@@ -817,7 +802,7 @@ tr.changing td {
 
 /* The project screen's tabs, moved out of app.css. In a window too narrow for one line of them - a
    phone's 375px holds six of the eight, or fewer in a wider font - they wrap onto more, rather than
-   reach past its edge and scroll the page sideways (16:M9); each tab's own padding parts the
+   reach past its edge and scroll the page sideways; each tab's own padding parts the
    lines. */
 .tabs {
   display: flex;
@@ -839,7 +824,7 @@ tr.changing td {
   font-weight: 600;
 }
 
-/* VariableKeysTable / KeyChooser (spec 5.1, 5.2): the key column reads as a name; a row that
+/* VariableKeysTable / KeyChooser: the key column reads as a name; a row that
    disagrees already keeps the has-error tint above, since both tables share react-aria-Row and
    react-aria-Cell. The chooser stacks its field over the range a `limits` key takes, and the
    range's two fields sit side by side, each as wide as its own text. */
@@ -899,7 +884,7 @@ tr.changing td {
   margin-top: var(--space-3);
 }
 
-/* ValuesGridView (spec 5.2): the summary line under the heading, the raw/physical toggle, and
+/* ValuesGridView: the summary line under the heading, the raw/physical toggle, and
    the grid itself - React Aria's Table again, a text field per cell rather than plain text,
    right aligned and set in the page's own monospace like a spreadsheet's, with an absent init's
    zeros read in the same quiet ink a note beside them already uses. */
@@ -908,7 +893,7 @@ tr.changing td {
   color: var(--ink-quiet);
   font-size: var(--text-small);
 }
-/* The x axis's own name above a map's columns - spec 5.2's `AxisA (Hz) →`, where the corner
+/* The x axis's own name above a map's columns - `AxisA (Hz) →`, where the corner
    under it is taken by the y axis's. The two edges of a grid are two different objects with two
    different units, and these labels are the only thing that says which belongs to which. */
 .values-axis {
@@ -927,7 +912,7 @@ tr.changing td {
   margin-bottom: var(--space-2);
 }
 /* In a window too narrow for the grid, it scrolls sideways in its own box, as a long table does,
-   rather than the page (16:M9). */
+   rather than the page. */
 @media (max-width: 899.98px) {
   .values-table {
     overflow-x: auto;
@@ -964,7 +949,7 @@ tr.changing td {
 .values-table [role="gridcell"] {
   scroll-margin-bottom: var(--offer-clear, 0px);
 }
-/* A cell the file does not state (15:M7): hollow - empty, its border dashed - where it read 0 as
+/* A cell the file does not state: hollow - empty, its border dashed - rather than read as 0, as
    though the file held that zero. Its name says so to a reader who cannot see it (`cellName`). */
 .values-table input.hollow {
   border-style: dashed;
@@ -992,7 +977,7 @@ tr.changing td {
 .values-comma {
   justify-content: flex-start;
 }
-/* The paste hint (part 9): set small like the meta and axis lines above the grid, since it is
+/* The paste hint: set small like the meta and axis lines above the grid, since it is
    the same kind of annotation, and pulled in close under the table rather than left at the
    paragraph's own default margin. */
 .values-paste {
@@ -1000,7 +985,7 @@ tr.changing td {
   font-size: var(--text-small);
 }
 
-/* ValuesPlotView (part 10): a fixed `viewBox` scaled to the column's own width, so it stays
+/* ValuesPlotView: a fixed `viewBox` scaled to the column's own width, so it stays
    resolution-free and its screenshot is stable. It draws only - every number it places comes
    from `plotted()` - so nothing here computes a position, only how one already placed is
    painted. Colours are the page's own tokens, not new ones. */
@@ -1040,8 +1025,8 @@ tr.changing td {
 .values-plot-side {
   text-anchor: end;
 }
-/* The x axis's own name: drawn at the frame's right-hand end rather than its left (task 2's own
-   ruling), since the left is where the first tick already sits. Its own rule rather than folded
+/* The x axis's own name: drawn at the frame's right-hand end rather than its left,
+   since the left is where the first tick already sits. Its own rule rather than folded
    into `.values-plot-row`'s above - the two agree on `text-anchor: end` by coincidence of where
    each sits, not because a row label and the axis name are the same kind of thing. */
 .values-plot-name {
@@ -1056,9 +1041,8 @@ tr.changing td {
   gap: var(--space-3);
 }
 
-/* The Compare tab (spec 2026-09-26-gui-compare-design.md, 6): the baseline field stacks with its
-   own rhythm, its sentence and its button under it. The verdict leads in a banner of its own -
-   `.banner` has no pass tone, since nothing before this tab ever answered yes. The renames read
+/* The Compare tab: the baseline field stacks with its own rhythm, its sentence and its button
+   under it. The verdict leads in a banner of its own - `.banner` has no pass tone. The renames read
    as a table under a heading that says what they are for; `.panel-declarations` is reused as it
    stands, styled for a read-only table wherever one sits, panel or not. */
 .compare-field {
@@ -1069,8 +1053,8 @@ tr.changing td {
   margin-bottom: var(--space-3);
 }
 /* `.panel-field` was sized for a type name and a unit name, and sets no width at all, so
-   `align-items: start` above left this one at the browser's default input size - about eighteen
-   characters, clipping every path in every reference picture. It is the one field on the tab and
+   `align-items: start` above would leave this one at the browser's default input size, too short
+   for a path. It is the one field on the tab and
    its content is always a path. Stretched to the column and capped, rather than given a width of
    its own: capped alone it would still shrink-wrap, and stretched alone it would run the width of
    the window. */
@@ -1093,13 +1077,13 @@ tr.changing td {
   color: var(--error);
 }
 
-/* The Files tab's actions (design §3): New file and Add a file side by side above the table, as the
+/* The Files tab's actions: New file and Add a file side by side above the table, as the
    adoption banner's own buttons sit; under a form, the quiet line saying where its file goes or
    what its path is read against, set as a panel's other notes are (.rename-note); in a preview, the
    errors an added file brings, each its check and file over its message and set apart from the
    next; the sentence naming a pattern that keeps a removed file in, in the same quiet ink as the
    notes; and the server's own sentence where a change could not be judged - in the warning ink a
-   refusal has, since it is a reason to look twice at what Apply would do, though nothing was
+   refusal has, since it is a reason to look twice at what Apply would do, though nothing is
    refused. */
 .file-actions {
   display: flex;
@@ -1125,7 +1109,7 @@ tr.changing td {
   color: var(--warning);
   font-size: var(--text-small);
 }
-/* Where Plan its removal leaves the focus, ringed as app.css rings a button (ruling P19a-21). */
+/* Where Plan its removal leaves the focus, ringed as app.css rings a button. */
 .file-remove:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

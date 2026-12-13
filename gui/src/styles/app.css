@@ -12,7 +12,7 @@ body {
   margin: 0 auto;
   padding: var(--space-4);
 }
-/* The Graph and a component's values grid take the window (decision 16.4): every other page keeps
+/* The Graph and a component's values grid take the window: every other page keeps
    the measure above. Padding stays, so that nothing meets the window's edge. */
 .app.wide {
   max-width: none;
@@ -25,12 +25,11 @@ body {
   padding-block: var(--space-2);
   border-bottom: 1px solid var(--rule);
 }
-/* The go-to (16:I14), last in the masthead: its label beside its field rather than above it, so
+/* The go-to, last in the masthead: its label beside its field rather than above it, so
    that the masthead keeps its one line, and a refusal under the field. As wide as its content
    wherever it is drawn, and its field wide enough for its list - which is as wide - to hold a name
    and its kind and component on one line. In a window too narrow for it, the masthead wraps it onto
-   a line of its own, and its field narrows to the line rather than reach past the window's edge
-   (16:M9). */
+   a line of its own, and its field narrows to the line rather than reach past the window's edge. */
 .goto {
   min-width: 0;
 }
@@ -62,7 +61,7 @@ h1 {
   font-size: var(--text-title);
   margin: var(--space-6) 0 var(--space-2);
 }
-/* The project's name with the Undo control beside it (spec 5.1). The strip the control opens
+/* The project's name with the Undo control beside it. The strip the control opens
    takes the line below them, which is what `.undo-open`'s full basis asks this row for, and the
    baseline is what lines the button up with the name rather than with its margins. */
 .heading {
@@ -106,7 +105,7 @@ tr.has-error td:first-child {
 button {
   font: inherit;
 }
-/* A heading takes the focus where the page puts it there (16:I13): a page's, a panel's. */
+/* A heading takes the focus where the page puts it there: a page's, a panel's. */
 button:focus-visible,
 input:focus-visible,
 [data-heading]:focus-visible {
@@ -132,7 +131,7 @@ input:focus-visible,
 .projects .name {
   font-weight: 600;
 }
-/* The project open (15:M11): pressed, it is gone to rather than opened again, and its words say
+/* The project open: pressed, it is gone to rather than opened again, and its words say
    so beside the border a selected entry has. */
 .projects button[aria-current="true"] {
   border-color: var(--accent);
@@ -141,7 +140,7 @@ input:focus-visible,
   color: var(--accent);
   font-size: var(--text-small);
 }
-/* A project's path breaks where it must, in a window too narrow for it whole (16:M9). */
+/* A project's path breaks where it must, in a window too narrow for it whole. */
 .projects .path {
   overflow-wrap: anywhere;
 }
@@ -184,7 +183,7 @@ input:focus-visible,
   background: var(--warning-ground);
   color: var(--warning);
 }
-/* The banner under the masthead (16:I9): a line each for a failed analysis, the files that did not
+/* The banner under the masthead: a line each for a failed analysis, the files that did not
    load and each record not used, as close as the banner's own padding. */
 .banner-line {
   margin: 0;
@@ -203,7 +202,7 @@ input:focus-visible,
 /* The canvas's own controls, above it: find a module by name, lay the modules out again, and
    return to the view the canvas opened on (`openingViewport`) - the whole project where it fits
    at the least zoom, its first rank where it does not. In a window too narrow for one line of
-   them, they wrap (16:M9). */
+   them, they wrap. */
 .canvas-tools {
   display: flex;
   flex-wrap: wrap;
@@ -316,7 +315,7 @@ input:focus-visible,
   color: var(--warning);
 }
 /* What the arrow carries, while the reader is on it (FlowEdge.tsx): drawn in the window, outside the
-   canvas's zoomed layer and its edge (16:M11), above the arrow's own label where there is room,
+   canvas's zoomed layer and its edge, above the arrow's own label where there is room,
    and never under the pointer: a tooltip that took the pointer would leave the arrow and so close
    itself. Above the panel and the masthead, in the window's own stacking. */
 .flow-tooltip {
@@ -359,7 +358,7 @@ input:focus-visible,
 }
 
 /* A project's name of the 128 characters the specification allows, in the masthead's button, breaks
-   where it must (16:M18). */
+   where it must. */
 .masthead nav button {
   text-align: left;
   overflow-wrap: anywhere;

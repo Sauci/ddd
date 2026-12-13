@@ -18255,6 +18255,12 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
     takes no fact with it."""
 
     STATED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "docs/developer_documentation.rst": (
+            # how the gui service is reached from Windows, and why it is started with up
+            "With the engine inside WSL, Windows reaches it through WSL's localhost forwarding, "
+            "which is on by default.",
+            "``up`` rather than ``run --rm``, because ``run`` does not publish the port.",
+        ),
         "docs/editor_integration.rst": (
             # what a hover draws of the initial values
             "A map is drawn a row at a time against one shared scale, and an object whose values "
@@ -18299,6 +18305,10 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
             "fresh clone to have no validation until then.",
             "Every file under ``examples/`` is bound this way, against the ``schemas/`` of this "
             "repository, so cloning it is enough to see the effect.",
+        ),
+        "docs/getting_started.rst": (
+            # which systems an installation runs on
+            "It runs on Windows and Linux - both are exercised by the ci on every change.",
         ),
     }
     """Each home page, and what it says that the README alone said before."""

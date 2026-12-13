@@ -22,7 +22,8 @@ DDD is a python package and needs **python 3.12 or newer**; its runtime dependen
 pydantic, which parses and validates the description files, jinja2, which renders the
 generated artefacts, and pyelftools, which reads a linked ELF image for ``ddd tool from-elf``
 and for ``ddd generate`` given ``--image``. All three are installed with it, and nothing else is
-required - in particular no compiler, since DDD writes c code but never builds it.
+required - in particular no compiler, since DDD writes c code but never builds it. It runs on
+Windows and Linux - both are exercised by the ci on every change.
 
 .. code-block:: bash
 

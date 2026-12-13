@@ -617,7 +617,9 @@ and permissions although the service runs as root like every other. ``docker com
 builds the image first, since the code it serves is the image's, and starts it listening beyond
 the container's loopback and publishes the same port number on the
 host's loopback, ``-p 127.0.0.1:8123:8123`` - a different one would misdirect the Host header
-``ddd gui`` checks - so the address it prints opens in a browser there.
+``ddd gui`` checks - so the address it prints opens in a browser there. With the engine inside
+WSL, Windows reaches it through WSL's localhost forwarding, which is on by default. ``up``
+rather than ``run --rm``, because ``run`` does not publish the port.
 
 ``gui-screenshots`` runs beside it: ``docker compose run --rm gui-screenshots`` photographs
 every story of ``gui/`` and compares it with its reference image, and ``UPDATE=1 docker

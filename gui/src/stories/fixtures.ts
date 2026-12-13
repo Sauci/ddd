@@ -91,7 +91,7 @@ const DATATYPES = [
   "float64",
 ];
 
-/** ValueA as the mockups show it: SensorHub produces %, Controller reads rpm, one finding;
+/** ValueA as the stories show it: SensorHub produces %, Controller reads rpm, one finding;
  * Controller's conversion (×1) disagrees with the other two's (×0.5) as well, so a preview
  * carrying the producer's conversion onto it (PREVIEW_CONVERSION) is a real settlement, not a
  * no-op. Besides those two, a datatype, limits and volatile every declaration agrees about. */
@@ -661,7 +661,7 @@ export const VOCABULARY: UnitsReply = {
   adopts: "units.ddd.json",
 };
 
-/** The one-hunk preview of chosen-design.html's "Show changes": controller.ddd.json, line 14. */
+/** The one-hunk preview of "Show changes": controller.ddd.json, line 14. */
 export const ONE_FILE: SettleReply = {
   revision: 7,
   changes: [
@@ -1979,14 +1979,14 @@ export const DECLARABLE: DeclarableReply = {
     },
   ] satisfies KindForm[],
   scopes: ["output", "input", "local"],
-  // Measured: `examples/demo` declares no constants, so a dimension of BlockC is a number
+  // `examples/demo` declares no constants, so a dimension of BlockC is a number
   // typed and nothing else. `DimensionsField`'s own stories carry the other case.
   constants: [],
 };
 
-// ValuesGridView: GET /api/values answers, measured off the running server against examples/demo
-// rather than read off its files directly - a file's own conversion is not what it reads back as
-// once resolved (see objectValues.test.ts's own CurveA/MapA/BlockA answers, which these mirror
+// ValuesGridView: GET /api/values answers, as the running server gives them for examples/demo
+// rather than as its files read - a file's own conversion is not what it reads back as once
+// resolved (see objectValues.test.ts's own CurveA/MapA/BlockA answers, which these mirror
 // field for field under this file's own C:/work/demo paths).
 
 /** AxisA: Hz, ×0.25, the six points CurveA, CurveB and MapA's x_axis all read through - and, for
@@ -2826,10 +2826,10 @@ export const CONSTANT_REPLY: ConstantReply = {
 };
 
 /** `dimension-value`, filed at PressureTrend's own dimension rather than at the constant's entry
- * (measured on examples/vocabulary with TREND_SAMPLES's `value` changed to `2.5`: `ddd check`
- * then says "'PressureTrend' is dimensioned by 'TREND_SAMPLES', whose value is 2.5; a dimension
- * is a whole number of at least 1"). `ConstantReply.findings` carries both the entry's own and
- * its uses', which is how this one reaches a panel that never touches pump.ddd.json. */
+ * (with TREND_SAMPLES's `value` in examples/vocabulary set to `2.5`, `ddd check` says
+ * "'PressureTrend' is dimensioned by 'TREND_SAMPLES', whose value is 2.5; a dimension is a whole
+ * number of at least 1"). `ConstantReply.findings` carries both the entry's own and its uses',
+ * which is how this one reaches a panel that never touches pump.ddd.json. */
 const DIMENSION_VALUE: Finding = {
   file: PUMP,
   check: "dimension-value",
@@ -3210,9 +3210,9 @@ export const ADD_RASTER: PlanReply = {
 // them - units.ddd.json, sections.ddd.json, constants.ddd.json and rasters.ddd.json beside
 // pump.ddd.json itself, every one a literal entry naming an existing file, no pattern and no
 // sub-project among them. `ddd check examples/vocabulary/project.ddd.json` answers "ok: 4
-// variables in 1 component are consistent", so every finding count below is 0 - the other five
-// stories each construct the one thing the shipped example has none of: a pattern, an entry
-// naming nothing, a sub-project, two rows of one key, and a route naming no row at all.
+// variables in 1 component are consistent", so every finding count below is 0 - the other stories
+// each construct something the shipped example has none of: a pattern, an entry naming nothing,
+// a sub-project, two rows of one key, and a route naming no row at all.
 
 /** examples/vocabulary's own project.ddd.json - a fresh path rather than DEMO above, which is a
  * different project (examples/demo's own demo.ddd.json) sharing this file's one fake directory. */

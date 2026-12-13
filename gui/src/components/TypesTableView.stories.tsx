@@ -29,7 +29,7 @@ function Tab({
   );
 }
 
-/** The mockups' six types: one scalar, four structures, one external, none selected. */
+/** Six types: one scalar, four structures, one external, none selected. */
 export const AllThreeKinds = () => <Tab />;
 
 /** Temperature_t's row marked, as opening its panel would leave it. */

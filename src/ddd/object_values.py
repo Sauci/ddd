@@ -836,7 +836,7 @@ def _points_after(
 
 def _rising_kept(grid: Grid, datatype: Datatype, after: Sequence[float]) -> None:
     """Refuse a change that would leave the points of an axis not rising where they rose before
-    it, in the sentence ``init-invalid`` files of such points (1:M4).
+    it, in the sentence ``init-invalid`` files of such points.
 
     They rose before it where every point the axis has - a cell its init does not state being the
     zero the startup code makes of it (:func:`_filled_out`) - is one its storage holds

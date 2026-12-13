@@ -15396,7 +15396,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         kept = self.said(object_values_module._rising_kept.__doc__)
         assert (
             "Refuse a change that would leave the points of an axis not rising where they rose "
-            "before it, in the sentence ``init-invalid`` files of such points (1:M4)."
+            "before it, in the sentence ``init-invalid`` files of such points."
         ) in kept
         assert "They rose before it where every point the axis has" in kept
         assert (

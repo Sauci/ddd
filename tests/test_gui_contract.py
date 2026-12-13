@@ -438,8 +438,8 @@ class TestTheContractSaysWhatHolds:
             "error in every run the revision was made from - a plugin that raised, a file that "
             "did not parse or match its shape, a constant declared twice - and it is the only "
             "thing that tells that apart from a project whose modules genuinely share nothing: "
-            "both answer their modules and no flows, and spec section 5.6 asks the page to say "
-            "so only for the first."
+            "both answer their modules and no flows, and only for the first does the page say "
+            "that the project has no dictionary."
         )
 
     def test_a_finding_says_where_it_leads_and_where_it_leads_nowhere(self) -> None:

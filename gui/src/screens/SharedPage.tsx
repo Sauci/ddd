@@ -124,12 +124,12 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
         <div>
           <SharedTableView
             reply={answer}
-            // Both halves of the address go to the table and both come back: a row is keyed by
-            // its vocabulary and its name together, so the row a reader clicked is the row that
+            // Both halves of the address go to the table and both come back: a row is keyed by its
+            // vocabulary and its name together, so the row a reader clicked is the row that
             // answers, even where a project declares a constant and a section under one spelling.
-            // Every kind the tab lists is a kind an address can name, this part's raster included;
-            // a row of one outside `SHARED_VOCABULARIES` would come back `undefined` from
-            // `selectionAt`, which leaves the address bare rather than opening another's panel.
+            // Every kind the tab lists is a kind an address can name, the raster included; a row of
+            // one outside `SHARED_VOCABULARIES` would come back `undefined` from `selectionAt`,
+            // which leaves the address bare rather than opening another's panel.
             selected={name !== undefined && kind !== undefined ? { kind, name } : undefined}
             onSelect={(next) => select(next?.name, next?.kind)}
             unreadable={missing.own}

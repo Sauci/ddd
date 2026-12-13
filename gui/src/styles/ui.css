@@ -460,7 +460,7 @@ tr.changing td {
 }
 /* A list drawn to a cap, with its footnote (ComboBox.tsx): React Aria bounds the popover's height
    to the room it has, so the entries scroll in that box and the footnote stays at its foot. Kept to
-   a footed list, so that every other list is drawn as it was. */
+   a footed list, so that every other list is left untouched. */
 .combo-popover.footed {
   display: flex;
   flex-direction: column;
@@ -529,8 +529,8 @@ tr.changing td {
   outline-offset: -2px;
 }
 /* A long table's cells are each drawn in a box of their own, positioned over the row (the doc
-   further down): they would cover that outline, so that a selected row showed its tint alone, and
-   in forced colours, which drop the tint, nothing at all. The mark is drawn over the cells
+   further down): they would cover that outline, so that a selected row would show its tint alone,
+   and in forced colours, which drop the tint, nothing at all. The mark is drawn over the cells
    instead: a border forced colours keep, on a box laid over the row - over the box React Aria
    positions the row in, as it does each cell - which lets every press through to the cells. */
 .react-aria-Table.long .react-aria-Row[data-selected]::after {
@@ -922,11 +922,11 @@ tr.changing td {
 .values-one .react-aria-Table {
   width: fit-content;
 }
-/* A field is as wide as its column's longest text, which `--chars` counts (gridTexts.ts'
-   `chars`): one `ch` a character in this monospace, and the 22px of its padding and border
-   (`--cell`'s 10px a side, a 1px border) - and never narrower than the 5em every field once was,
-   so a grid of short numbers keeps its look, and a number of a few digits typed into a field
-   does not move the columns beside it with every key. */
+/* A field is as wide as its column's longest text, which `--chars` counts (gridTexts.ts' `chars`):
+   one `ch` a character in this monospace, and the 22px of its padding and border (`--cell`'s 10px a
+   side, a 1px border) - and never narrower than 5em, so a grid of short numbers keeps its look, and
+   a number of a few digits typed into a field does not move the columns beside it with every
+   key. */
 .values-table input {
   width: max(5em, calc(var(--chars, 0) * 1ch + 22px));
   padding: var(--cell);
@@ -955,11 +955,11 @@ tr.changing td {
   border-style: dashed;
 }
 /* The values page's offer - the sentence, Show changes and Apply - held at the window's foot while
-   it is drawn, however tall the grid: under a map it stood below the plot, past the window's
-   edge, with nothing to say it was there, and a typed cell looked done. Sticky, so that where the
-   page ends inside the window it stays in its place under the findings; the page's own ground
-   behind it, and a rule above it, keep the grid it passes over from showing through. The lines
-   it would change scroll within two fifths of the window: an offer held at the foot of a window
+   it is drawn, however tall the grid: under a map it would stand below the plot, past the window's
+   edge, with nothing to say it is there, and a typed cell would look done. Sticky, so that where
+   the page ends inside the window it stays in its place under the findings; the page's own ground
+   behind it, and a rule above it, keep the grid it passes over from showing through. The lines it
+   would change scroll within two fifths of the window: an offer held at the foot of a window
    shorter than itself has its first lines above the window's top, where no scroll reaches them. */
 .values-offer {
   position: sticky;

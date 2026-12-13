@@ -193,10 +193,9 @@ export function ComboBox({
           ▾
         </AriaButton>
       </Group>
-      {/* Always drawn, empty while there is no note (`.combo-note:empty` takes no room): React
-          Aria ties a field to its description only if the description's element is there when
-          the field first draws, so a note drawn later was on screen and not the field's
-          description. */}
+      {/* Always drawn, empty while there is no note (`.combo-note:empty` takes no room): React Aria
+          ties a field to its description only if the description's element is there when the field
+          first draws, so a note drawn later would be on screen and not the field's description. */}
       <Text slot="description" className="combo-note">
         {note}
       </Text>

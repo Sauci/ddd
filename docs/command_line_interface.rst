@@ -491,10 +491,10 @@ The commands
        or past 2^53, still opens its page, which says why it draws none. A declaration naming
        a type is offered the page as soon as the table is read, the project's types not waited
        for: a scalar naming a scalar type reads ``scalar`` and a value block naming it keeps
-       its dimensions. No button is offered either where the server refuses the grid: a
-       declaration naming a structure or an external type, whose values are its members' or
-       the target's, a shape of more than two dimensions, or a curve, a map or an axis naming
-       a structure. A row whose shape the table cannot read has no button either, the shape being its label.
+       its dimensions. No button is offered either where the server refuses the grid: a declaration
+       naming a structure or an external type, whose values are its members' or the target's, a
+       shape of more than two dimensions, or a curve, a map or an axis naming a structure. A row
+       whose shape the table cannot read has no button either, the shape being its label.
        Asked for the values of a name the project does declare and holds no grid of - a
        structured variable, whose values are its members', or an object the analysis
        dropped, or a curve over an axis it dropped - ``GET /api/values`` is refused

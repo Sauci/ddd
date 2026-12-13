@@ -130,7 +130,7 @@ export function UndoStrip({ state, stopped }: Props) {
   const undo = useMutation({
     // The entry the reader pressed for, which the refusal, if any, is of, and what its preview says
     // it puts back, for the heading to say once it has.
-    mutationFn: ({ at, putBack }: { at: number; label: string; putBack: Write | undefined }) =>
+    mutationFn: ({ at, putBack }: { at: number; label: string; putBack: Write }) =>
       writeUndo(at, fetch, ownEdits, putBack),
     onMutate: letGo,
     onSuccess: () => {

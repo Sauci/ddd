@@ -1849,7 +1849,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **A description's suffix and its case** (task 2): the record filter and the walk for
   descriptions compare `.ddd.json` case-sensitively, where the create rule and the loader's
   extension check do not, and `DESCRIPTION_SUFFIX` repeats `loading.DDD_SUFFIX`. Branch 14's
-  task 4 compares extensions without regard to case everywhere, the GUI included.
+  task 4 compares extensions without regard to case everywhere, the GUI included. *(Done by branch
+  14, part 4a: `loading.named_as_a_description` and `description_stem` are the one rule, asked by
+  the record filter, the walk, the stems, the variables' fallback, the language server, the CMake
+  module, the hook and the extension, and `DESCRIPTION_SUFFIX` is gone; R454.)*
 - **The signed-out view after a launch code presented again** (task 4, `12:I3`; R125): the page,
   signed out, tells the reader to open the address `ddd gui` printed, this run's, where the
   terminal's line then says to start `ddd gui` again and open the address it prints then.
@@ -1975,7 +1978,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   branch 11, task 9, in part: the Used by table lists each declaration or member naming the
   constant once, a condition's use and a shape's in one row, and the panel counts places, not
   shapes (`lib/constantUses.ts`); the comment of `gui/src/lib/shared.ts` stays branch 14's task
-  10's.)*
+  10's.)* *(Done by branch 14, part 10b: no comment of `lib/shared.ts` counted shapes alone, the
+  sentence being in `ConstantPanelView.tsx`, which branch 11's `2fda2135` rewrote, so that this
+  entry's pointer was loose and nothing was left to change.)*
 - **What the editor reads of a condition beyond a rename** (task 7, `10:I10`): the conditions a
   constant's rename rewrites are missing from the references found from that constant; a rename
   onto a name the build defines as a macro, which a condition spells, is not refused, as before the
@@ -2021,7 +2026,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   so is one closure passed to both of a code action's questions, which share one read of the
   descriptions safely by the order of the two calls alone. Its task 10 takes the docstrings the
   code has outgrown, `_withheld`'s and `_holding`'s among them, which name a file that did not load
-  where one that loaded with an error withholds the fixes too.
+  where one that loaded with an error withholds the fixes too. *(Done by branch 14, in part: task 3
+  moved `word_spans` with its helpers to `ddd.ranges` and `engine_edit` to `editing.py`, and part
+  10a mended the docstrings of `_withheld` and `_holding`. Moving the orchestration out of
+  `lsp/server.py` and the one closure stay the maintainer's, R473.)*
 - **The language server's tests** (`10:M12`; R224): `tests/test_lsp.py` runs past 14,000 lines and
   could be split by class into modules; and nothing checks that the tests use nothing newer than
   python 3.12, the oldest CI runs, mypy checking `src/ddd` and `tools` alone - a parameter python
@@ -2103,7 +2111,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   its own; sharing it takes a public reading in `ddd.loading`, and the two differ on python 3.12
   over a name too long for the file system, the loader asking `Path.is_file` where the watch asks
   `os.path.isfile`. Both are pinned by the watch's tests. Branch 13 lists `loading.py`, and
-  branch 14 moves code across `src/ddd/`.
+  branch 14 moves code across `src/ddd/`. *(Done by branch 14, part 4a: `_expanded_in` asks
+  `loading.read_include`, R456.)*
 - **The line offered for a description added to a generated project** (task 4): `_registered`
   names the `CMakeLists.txt` beside the description whether one is there or not. The maintainer's.
 - **A plugin path holding a NUL in a description that validates** (the final wave): the loader
@@ -2147,7 +2156,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **What is left of `2:I10`** (task 6): two copies each of `_plan`, `_raw` and `_protocol_edit`,
   and more than one shape for the edit of a single file, none of them in pass 2's move 4; and the
   units' and the shared `_names`, one function written twice since task 6. Branch 14 moves code
-  across `src/ddd/`.
+  across `src/ddd/`. *(Done by branch 14, in part, part 4c: `_plan`, `_raw` and `_names` are
+  `plan_of`, `json_text` and `names_of` in `plans.py`, R460. The two `_protocol_edit`s and the more
+  than one shape of a single file's edit stay the maintainer's.)*
 - **The Files tab's judge and the page's own waiting edit** (task 6; R296): a removal or an
   addition the tab judges against a file an edit of the page's own wrote, before that edit's
   analysis lands, is refused `stale`, saying the file changed since the analysis, where the other
@@ -2210,7 +2221,11 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   names neither the producer rule nor `unproduced`; `graph_of`'s check that an object has an
   owner is dead, mypy needing `owner` narrowed before it goes; and `_described`'s `unloaded`
   defaults to loaded. Branch 14 takes the code and, in its task 10, the docstrings the code has
-  outgrown; branch 15 the pages.
+  outgrown; branch 15 the pages. *(Done by branch 14, in part, parts 9b, 10a and 10b: `fieldBound`,
+  `type_plans`, `_listed`, `_refusal`, `Route.name`, `TypeReply.findings`, `PlanReply`, `graph_of`'s
+  dead check, `_described`, whose `unloaded` is a keyword that defaults to not loaded, and the
+  developer page's sentence on `settle`. `SourceFile.loaded` is pinned and the maintainer's, and the
+  reference page's sentence on the double is branch 15's.)*
 - **Two modules grown** (tasks 4 to 9): `gui/session.py` runs to about 2,000 lines and
   `gui/api.py` to about 2,900. Branch 14 moves code across `src/ddd/`.
 - **Tests branch 10 leaves** (tasks 1 to 9): no test settles a variable with one reader and no
@@ -2419,11 +2434,16 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   would; `putBack`, typed `Write | undefined`, always a `Write`; `LEFT_ALONE` (`lib/undo.ts`)
   without `names`, and a findings key `undo.test.ts` still lists; and the start page's
   `onMutate` context, which nothing reads. Branch 14 moves code across `src/ddd/` and `gui/src/`,
-  keeping behaviour, and its task 10 takes the docstrings the code has outgrown.
+  keeping behaviour, and its task 10 takes the docstrings the code has outgrown. *(Done by branch
+  14, in part, parts 8c, 10a, 10b, 10c and 10d. `LEFT_ALONE` in `lib/undo.ts` is left without
+  `names`, which is not behaviour-free, and `onMutate` is read by `listHeld`, so nothing was to
+  change there; both the maintainer's.)*
 - **The pages and a docstring** (tasks 6a and 10b): the reference page names neither the Name
   list's cap, the Graph's line nor `Planning…`; and the developer page and the server's docstring
   both name `missing-id` as the one fix `ddd.finding_fixes` plans that has nowhere else to go.
-  Branch 15 lists `docs/*.rst`, and branch 14's task 10 the docstring.
+  Branch 15 lists `docs/*.rst`, and branch 14's task 10 the docstring. *(Done by branch 14, in part:
+  the server's docstring in part 10a and the developer page's sentence in part 9b. The reference
+  page stays branch 15's.)*
 - **The gates' notices** (tasks 10a and 11b): Biome's, Vite's and Vitest's, from before the branch,
   beside branch 10's entry on them. The maintainer's.
 - **The progress log's rows** (D0; R372, R377): branch 10's row says that #96 is open into master,
@@ -2534,7 +2554,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   in one thread only, where a cycle across threads needs a plugin that loads another at import; and
   `_clear`'s docstring holds a phrase that does not parse, on names no system looks up. Branch 14
   moves code across `src/ddd/` and `gui/src/`, keeping behaviour, and its task 10 takes the
-  docstrings the code has outgrown.
+  docstrings the code has outgrown. *(Done by branch 14, part 10a: `_LOADING`'s and `_clear`'s
+  docstrings.)*
 - **The pages, as the branch leaves them** (tasks 1, 4, 5b and the last D): the plugin page's
   serializer example promises a little more than a model does; SPEC 4's sentence on the first stage
   understates what it reads, includes, plugins and duplicates among it; the README says that every
@@ -2576,7 +2597,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   the watch's reading stays, and branch 14, which moves code across `src/ddd/`, takes both. And
   `navigate`'s guard in `lib/route.ts`, which keeps the address bar for a route that has no address,
   may have no more work to do, the parser refusing a lone surrogate now: the maintainer's, with
-  branch 11's entry on the page.
+  branch 11's entry on the page. *(Done by branch 14, in part, part 4a: `_expanded_in` and its
+  comment, R456. `navigate`'s guard stays the maintainer's.)*
 - **The declaration-form `local-conflict`** (task 13, `18:M8`; R439): it is filed at whichever local
   is read second, so its place follows the include order, as it did before the branch, while the
   finding for a reference to a local is the same in both orders. The maintainer's: `analysis.py` is
@@ -2594,10 +2616,14 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   maintainer's. Two docstrings in `tests/test_structures.py` give the same reason for a scalar type
   beside a variable, which is branch 16's, listing `tests/*`; and the sentence of SPEC 4 on pairs
   not yet compared, an enum or an enumerator beside a declared type, treats a scalar type as sharing
-  the types header, which is branch 15's, listing `SPEC.md`.
+  the types header, which is branch 15's, listing `SPEC.md`. *(Done by branch 14, in part, part 4c:
+  `occupied`'s docstring and the scalar type's reason in every place the code gives one, R459. The
+  two test docstrings stay branch 16's and SPEC 4's sentence branch 15's.)*
 - **The grid's falling point** (task 5a, `1:M4`; R424): the page's grid judges one value at a time,
   so it can write a point that makes an axis fall, which the next analysis reports as `init-invalid`
   until the points rise. A rule across the values belongs with branch 14's one `init_problem()`.
+  *(Done by branch 14, part 4b: a set, a paste or a row's values that would make an axis fall are
+  refused where it rose before, R458.)*
 - **Library directions not refused** (task 4, `1:M3`, `7:M10`; R422): the prefixes the C11 library
   reserves for its future directions are not refused, `str`, `mem`, `is` and `to` before a lowercase
   letter, which would refuse `total` and `strength`. The maintainer's.
@@ -2650,13 +2676,119 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   their outputs; `_check_unused`'s wrap, an optional note of a docstring, and a test docstring's
   number are small; the FAQ's `sensor_hub.json` transcript is shown and not run; and the opening of
   the changelog says "4,300 digits" flat. Branch 15 lists the pages and `CHANGELOG.md`; branch 14
-  moves code across `src/ddd/`, and its task 10 takes the docstrings the code has outgrown.
+  moves code across `src/ddd/`, and its task 10 takes the docstrings the code has outgrown. *(Done
+  by branch 14, in part, part 10a: `_check_unused`'s docstring note; its wrap stays, being pinned.
+  The test docstring's number is branch 16's and the pages and the changelog branch 15's.)*
 - **The progress log's rows** (D0; R415, R444): branch 13's own row, its pull request and its merge,
-  is branch 14's first task, as row 12 was D0's of this branch; row 12 stands as D0 wrote it.
+  is branch 14's first task, as row 12 was D0's of this branch; row 12 stands as D0 wrote it. *(Done
+  by branch 14, D0 and these records: row 13 is written, with its pull request #101 and its merge on
+  2026-12-03 as `27778ca3`, R446.)*
 - **What the pull request names** (R442, R443): the middle commits that leave a gate red, as the
   ruling lists them, and the items above that are the maintainer's to weigh: the reason of a
   variable that shares a scalar type's name, the editor's refusals, the plugin's pydantic text, `ddd
   id`'s position and the library directions. The controller's, with the pull request.
+
+**Branch 14:**
+- **The flaky journey, a fifth failure** (R475): `gui/e2e/canvas.spec.ts:730`, the journey on the
+  tooltip of an arrow panned out of the canvas, failed on the ubuntu chromium leg at `eecd23d0` and
+  on the Windows Edge leg at `19a66674`, 567 of 568, branch 13's `:722` of R443 under another
+  number. It takes one reading of the label's box once the drag is done, where the journey before it
+  polls. Branch 14 did not change it, rerun once it passed, and the head's own run passed every leg.
+  Branch 16's (`gui/e2e/*`); R443 and branch 13's entry on the two flakes stand.
+- **Pushed messages that say more or less than their commits did** (R472): a few of the branch's
+  commit messages, pushed before a review or a controller's ruling changed what the commit holds,
+  say what an earlier reading held. No sha or wording is listed here, a pushed message cannot be
+  changed, and the pull request carries the notes. The controller's, with the pull request.
+- **Finding ids in the tests and the journeys** (R471, R476): 18 ids written before this branch, in
+  tests and in `gui/e2e/localhost.spec.ts`, name a hardening finding, and `1:M4` is held word for
+  word in tests and in `gui/e2e/values.spec.ts`; branch 14 added none. They are branch 16's, whose
+  Files list holds `tests/*` and `gui/e2e/*`: a docstring or a title a test pins stays until that
+  test is reworded.
+- **Docstrings a test pins** (R471, R476): `RELATIVE_TOLERANCE`'s docstring in
+  `models/conversion.py` still cites a decision and a ruling, pinned at
+  `tests/test_documentation.py`; a model's docstring is published in `schemas/` and read by the docs
+  build, so a rewording regenerates both. `SourceFile.loaded`'s loose opening and `_check_unused`'s
+  two-line summary are pinned word for word too. The maintainer's: a pin and its words change
+  together, in one commit, and none of the three is a finding of a later branch.
+- **Task 5's items** (R462): `routeOf` and `findingsQuery` are typed over the contract, so what is
+  left is the half of 3:I5 that is a design and what the measure of codes did not reach. The route
+  table's other half, a table the page and the server both read, is deferred with M5; `Conversion`
+  is still typed as a record of unknowns in `lib/objectValues.ts`, the generated type being an index
+  signature; no page code asks `GET /api/checks` or `GET /api/dictionary`, so a page that did would
+  add the reading; and `api/client.ts` reads a refusal's code with a cast,
+  `body.error as RefusalCode`, which a test of the server's spellings, not the compiler, holds. The
+  maintainer's.
+- **Decisions still in a view, and history in words** (R467): 8b moved the decisions the two
+  findings list, and what stays in a `.tsx` is markup and wiring; a few small readings of a state
+  that no finding lists remain in views, each held by a journey and by no unit test, and no name
+  here is made up for them. `LEFT_ALONE` in `lib/undo.ts` does not list `names`, a go-to's query
+  that is asked again after an undo, and adding it would stop that request: not behaviour-free, so
+  not a comment's fix. `StartPage`'s `onMutate` is read by `listHeld`. The maintainer's.
+- **The page's layer lists** (R462, R468): `gui/src/layers.test.ts` lists five pairs, all of `ui`
+  into `lib` (`ComboBox` and `typing.ts`, `Sentence` and `route.ts`, `Table` and `findingsWindow.ts`
+  for `ROW_HEIGHT`, `Table` and `pressing.ts`, `UpdatingNote` and `announcing.ts`), and one
+  type-only loop between `lib/layout.ts` and `lib/layoutAnswers.ts`. Each is a design: `ui` may
+  import no folder of the page, so a constant and a helper shared with `lib` need a leaf under both,
+  and the loop is a type each file needs of the other. The maintainer's, as pass 3's move 6 had
+  them.
+- **The ratchet's 28 pairs and what it does not see** (R452, R474): 20 pairs from the edit layer and
+  eight from `gui` into five modules of `lsp` (`diagnostics`, `discovery`, `edits`, `navigation`,
+  `units`) stay on `RATCHET`, which only shrinks; the split decision M5 defers is what would empty
+  it, and nothing else is listed against it. An import under `if TYPE_CHECKING:` is not read:
+  `component_table.py` imports `Index` from `ddd.lsp.navigation` there, a pair the table would list
+  if it were read. The maintainer's.
+- **The orchestration in `lsp/server.py` and the writer's copies** (R473): moving the orchestration
+  out of the 2,013 lines of `server.py`, passing one closure to a code action's two questions, and
+  unifying `backends/base.py`'s `_patiently`, `_keep_access`, `_discard` and `_clear` with
+  `editing.py`'s are not done. The first was pass 2's moves 5 to 8, which M5 defers; the second
+  wants a design where each copy's retry constants are passed at call time, the patches of three
+  test files reaching them. The maintainer's; no later branch moves code.
+- **The developer page's history and benchmark references** (R471):
+  `docs/developer_documentation.rst` and the benchmark generator `tools/generate_project.py` and its
+  measuring script `tools/bench_gui.py` cite a design document of the large-projects work by its
+  path and sections, which a reader resolves in `docs/superpowers/specs/` and which a reader of an
+  installed package has not; task 10 took their comments no further, and the developer page's
+  account of the work's history from the base is branch 15's. Branch 15's or 16's.
+- **The four replies that carry a route** (R476): the developer page names `/findings`, `/variable`,
+  `/unit` and `/type` as the four replies that carry a finding's route, where the constant, section,
+  raster, values and compare replies carry one too. The sentence stands as at the base, and the wave
+  added the page's list of places a finding leads without changing it. Branch 15's.
+- **Lines over 100 columns that the branch did not write**: `docs/developer_documentation.rst` (two
+  lines) and `docs/command_line_interface.rst` (a dozen, the table of the page's keys among them) go
+  past 100 columns as they did at the base, and this branch's own lines were rewrapped in the wave.
+  Branch 15 lists the pages.
+- **The tests' deferred minors** (R452, R453, R460): task 1's comment above `MUTANTS`, which counts
+  the forbidden imports and the eleven that `tests/test_backends.py` lets through; task 2's closure
+  test and the `PYTHONPATH` its subprocess is given in `tests/test_layers.py`; 4c's sentences with
+  no pin of their own; and the docstring of a test in `tests/test_shared_plans.py` that says what
+  `json_text`'s callers are. Each is a test's, so branch 16's, and none was reread at the head.
+- **Small repeats that have not drifted** (R460, R461): `file_plans._SUFFIX` repeats `DDD_SUFFIX`;
+  `session._WILDCARDS` equals `loading._GLOB_CHARACTERS`; `project_types.fixed_by` repeats
+  `variables._stated`; two `json_text` functions remain, `plans.json_text` and the grid's, and
+  `lsp/navigation.py` writes json by hand where the first would do; the stamp `read_object` writes
+  in one order twice. None has drifted from its twin, and each changes a module that the branch did
+  not otherwise change. The maintainer's.
+- **Behaviour the branch left as it is** (R454, R457, R450, R452): the float bounds keep two
+  spellings, which part in a whole float of a python caller (`300.0` in the grid's refusal, `300` in
+  the check's); the removal of `ddd.gui.session.DESCRIPTION_SUFFIX` has no changelog line, it being
+  an internal; a character that the build step's lowering and the loader's lowering treat
+  differently is no description's name in either, the case being the ascii letters' everywhere
+  (R454); and the 21 test files importing the exit codes from `ddd.cli` keep doing so. The
+  maintainer's.
+- **What is not measured** (R454, R463): the watched glob and the extension's selector were measured
+  on VS Code 1.150.0 alone, other clients being untried; and `GET /api/component` was not measured
+  over thousands of declarations in one component. Neither has a finding.
+- **A vocabulary file that does not parse, drawn as a module** (R455): the session cannot tell it
+  from a component, so the Graph draws it as a module that is not loaded. A ruled choice, and the
+  maintainer's to weigh against a narrower rule.
+- **The progress log's rows** (R446, R478): branch 14's own row, its pull request and its merge, is
+  branch 15's first task, as row 13 was D0's of this branch: row 13 stands with its merge cell
+  written by these records.
+- **What the pull request names** (R475, R476): the middle commits that leave a gate red, `404a1bf2`
+  and `d2638ac0` up to `361a3a6c`, and the items above that are the maintainer's to weigh: the
+  docstrings a test pins, task 5's items, the decisions still in a view, the layer lists, the
+  ratchet's pairs, the orchestration and the writer's copies, the vocabulary file's drawing and the
+  float bounds' two spellings. The controller's, with the pull request.
 
 ## Rulings taken
 
@@ -5009,6 +5141,479 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   re-review. Branch 13's own row of the progress log, its pull request and its merge, is branch 14's
   first task, as row 12 was D0's.
 
+**Branch 14:**
+- **R445.** Branch 14 runs D0, then tasks 1 to 10 in the plan's order, then its changelog as the
+  last D (R4), the whole-branch review, one final wave and these records (rulings B14-1 to B14-5).
+  Five tasks run in parts, each with its own brief, commits and review (R174): 4a what a file is
+  (2:M4, 5:M14, 14:M10, branch 7's suffix entry and the watch's reading), 4b a value (2:M5 and
+  branch 13's falling point), 4c what a plan writes (2:M6 with branch 13's scalar-type reason, and
+  2:M3 with branch 10's three twins) and 4d the pointer grammar (2:M8); 6a the route and 6b the
+  page; 8a one panel's machinery (3:I6), 8b the decisions the views made (3:I7, 23:I2) and 8c the
+  libraries and the folders (3:M1, pass 3's move 6 beyond the text); 9a the tables (2:I5) and 9b the
+  GUI's account (4:I5); 10a the Python side (2:M9, 2:M10) and the page's side (3:M10) in three parts
+  by folder where the pre-flight had one, the controller measuring 840 lines of citation in 165
+  files of `gui/`: 10b `gui/src/lib` with the seven sentences on what no unit test reaches, 10c the
+  components, `ui`, the styles and the stories, 10d the screens, the hooks, the app, the api, the
+  state, the root files and what `gui/` holds outside `src`. Every order a pair needs is the
+  numbering's already. CI's full run was dispatched at 4a's head (`2ae30031`, run 48783744249), at
+  6b's (`ed7d6880`, 48920108118), at task 7's (`05f76620`, 48963111250, and its fix round's
+  `e864b44b`, 48970368646) and at 8c's (`2e495666`, 49002921059), then at the head of each part and
+  fix round from 9a on, the last D's and the wave's, each having a half no run on Linux with python
+  3.14 shows: a file system that ignores case, the module under MinGW's make and Ninja, python
+  3.12's watch, three journey legs, Windows' key of the Files tab. #101 merged on 2026-12-03 as
+  `27778ca3`, a merge commit whose tree is branch 13's head's, after D0 and while task 1 ran, so the
+  branch, cut at `edc5b896`, an ancestor of master, targets master and no merge of
+  `fix/loader-and-checks` into it was needed (ruling B14-1, its stacking clause falling away).
+- **R446.** D0 writes row 13 of the progress log, with its pull request #101 open, and puts the
+  journey's third failure into R443 and branch 13's entry on the two flakes (ruling B14-6). The row
+  names branch 13's 45 ids as its task headers give them, grouped under the loader's words, the
+  checks' reach and the analysis's cost as row 12 groups its own, named by id alone (decision M4).
+  Its merge cell was left open, #101 not having merged; this dispatch writes it as row 12's reads,
+  the date and the merge commit (2026-12-03, `27778ca3`), and puts the mark on branch 13's entry on
+  the log's rows, which D0's "change nothing else" kept from it. Branch 14's own row, its pull
+  request and its merge, is branch 15's first task, as row 13 was D0's (the controller's ruling).
+- **R447.** "Every move keeps the code's behaviour: the full suite passes unchanged after each" is
+  read as every test passing with its assertions as they are (ruling B14-7). A move changes the
+  suite's import lines and the docstrings naming what it moved, in its own commit, and nothing else
+  of a test; no test patches a name a move takes, by a grep of every `monkeypatch.setattr`, and a
+  patch that could go vacuous is found by ablation. A move's red first is a test of the structure it
+  makes, never of behaviour: the walker's kills, the runtime closure, the ratchet's shrink. The
+  findings of task 4 but 2:M8, with 3:I3 and 3:M3, are not moves but changes a person meets, each
+  red first, keeping the pins of what it does not change, running the journeys and getting its line
+  in the changelog (R4): a description named in capitals listed, registered, stamped and discovered,
+  and an unparsed file drawn as a module (4a); the grid's refusal of an axis made to fall (4b); a
+  constant's rename refused onto a structure's member name and a reader's file written as its author
+  spelt it (4c); the component table's Unit column and Shape button (6); the Files tab's key held on
+  Windows (7). Where a part's own change made a pin untrue, the controller ruled the pin changed in
+  the change's own commit, the assertion kept where it could be: the docstring pin on a refusal's
+  body (task 5), the route table, the hostile cases and the refused queries, which grow with the
+  route set (6a), and the pin that held the edit engine's second copy of a digit bound equal to the
+  leaf's, which went with its subject (R461). The cost: a reviewer looks for no behaviour change in
+  a move, and finds none.
+- **R448.** Each change brings its rule to every home, by R100's rule as R416 applied it (ruling
+  B14-8): for 4a, SPEC 3 and SPEC 5's configure error, the build integration page's
+  `ddd_add_component` and pre-commit sentences, and the command line page's `ddd gui` entry where it
+  says what the start page lists and the Graph draws; for 4b, the same entry on the grid's refusals;
+  for 4c, the editor page's rename refusals; for 6a and 6b, the security page's route table, which
+  `test_gui_docs.py` holds against `ROUTES`, and the command line page's sentences on the Unit
+  column, the Shape button and the table; for every task, each module's test file and
+  `tests/test_documentation.py`'s pins. None of those pages is on branch 14's list, the pins fail
+  otherwise, and branch 15 rewrites the pages after.
+- **R449.** Code and tests beyond the Files list come with the rule they pin, each where its finding
+  is decided (ruling B14-9, as R417): task 2 `tests/test_plugins.py`'s import of
+  `analyse_standalone`; task 3 every test file spelling `ddd.lsp.ranges` or `loading.resolve_path`
+  or importing `loading.load_dictionary`, repointed, while the test files importing the exit codes
+  from `ddd.cli` stay, `cli.py` binding the names it uses from `names.py`, which is no shim; task 1
+  the three suites importing `Gated` from `conftest.py`, which a module `__getattr__` there builds
+  on first use (the pre-flight counted four); 4a `cmake/Ddd.cmake` with `tests/test_cmake.py` under
+  both generators, `.pre-commit-hooks.yaml` with its test, and the extension's `config.ts`,
+  `package.json` and test; 6b `gui/scripts/schemas.mjs` and the journeys that stood in for the raw
+  file, eleven sites and a twelfth, `undo.spec.ts`, which waited on a request only the table made,
+  repointed to `/api/component` in a commit of their own naming 3:I3, by the controller's ruling for
+  `gui/e2e/*` (R231, R418); task 8b `gui/vite.config.ts`'s coverage comment and 8c its other lines;
+  10d the benchmark's and the scripts' comments. A journey that a finding's change makes red first
+  is written in the commit of the finding's own part (4a's, 4b's, 6b's `component.spec.ts`, task 7's
+  `files.spec.ts`). A task whose gate would be red without the file takes it, and the other way
+  findings would close in part.
+- **R450.** A last D writes branch 14's `## Unreleased` entries, `CHANGELOG.md` being beyond the
+  list, as branches 2 to 13 wrote theirs (ruling B14-10; R4, decision 2.2): eight entries, one a
+  description's name told in any case and a file by its kind, the others the unparsed description
+  drawn as a module, the grid's rising axis, a constant's name and the scalar type's reason, a
+  reader's file and a type's answer written as their author spelt them, the component's table over
+  the server's rows, the Files tab's row, read-only reason and adopted file, and the moved names.
+  The moves keep no shim, so the last entry names, under a plugin author's items, each name that
+  fails at the place it left - the names `ddd.lsp` re-exported, `told_apart` at
+  `ddd.lsp.navigation`, `ddd.lsp.ranges` as a whole and `load_dictionary` as `ddd.loading`'s,
+  `WITHIN_DECLARATION` at `ddd.lsp.edits` and the private patterns of the modules that held one -
+  and those that still resolve there only because the module imports them for its own use, each said
+  as a probe of the name showed it; a project has nothing to migrate. What the last D says of
+  `ddd gui` is what it does now, and the rule that a description's case is the ascii letters' is
+  stated without the spellings the readers were probed with (ruling B14-34). Tasks 5, 8, 9 and 10
+  have no line, no person meeting what they changed, and `ddd.gui.session.DESCRIPTION_SUFFIX`, an
+  internal of the preview server, went with none.
+- **R451.** The gates are the plan's, by part (ruling B14-11): the Python gate for each task, the
+  Docker docs build with `-W` for each part that changes a page or a docstring the docs build reads,
+  the page's lint, typecheck, test, build and Ladle build for each part that changes `gui/src`;
+  tasks 5, 6a and 7 change `contract.py`, so `npm run schemas` runs, its output never committed, and
+  the typecheck. The journeys run after `npm run build`, never beside a screenshot run, at task 3's
+  head, at 4a to 4d, 5, 6b, 7 and 8a to 8c; 6a adds a route no page asks yet, its Python tests being
+  its proof; 10b to 10d, comments alone, show it by a compiled page byte for byte that of their base
+  and by the same code once comments are stripped, and run the journeys only where it differs. The
+  references: 6b adds the component table's five (`UPDATE=1` in Docker, each picture opened and
+  described) and changes none; 7 and 8a to 8c move none, which a compare run or CI's
+  `gui-screenshots` job shows. Each gate runs on the final tree of its commit, in a command of its
+  own with its exit status and never piped, one suite at a time. The scans, quotation and bidi,
+  cover the passes of the part's findings and the branch's own reviews (B14-11).
+- **R452.** Task 1's table is data in `tests/test_layers.py`: a row for every module of `src/ddd`
+  (91 at the task, 93 now) in one of 19 layers, each layer naming the layers it may import (ruling
+  B14-12), the directions pass 2 drew, over the modules as they stand, with `lsp` whole above the
+  edit layer (the plans, the read models, the finders and the engine), `gui` beside it and neither
+  importing the other, the `ddd` package a facade over `diagnostics` and `__main__` over `cli`;
+  `value_identity` sits in the edit layer and the backends may import `diagnostics`. A module with
+  no row fails, so a new one chooses a layer. The walker reads every import, at the top or deferred,
+  absolute or relative, `from ddd import x` resolved to a module, `TYPE_CHECKING` apart, and refuses
+  any load of a module by name, through an alias or an attribute, outside `plugins.py`; a loop of
+  any length in the table's own relation fails. The ratchet lists today's pairs, 46 measured (34
+  from the edit layer into `lsp`, ten from `gui`, `diagnostics -> loading` and `gui.server -> cli`)
+  with two cycles, and a listed pair or cycle that no longer exists fails, so a move deletes its
+  entry in its own commit: task 3 took 17 pairs and both cycles off, 4d one more, which leaves 28
+  (20 from the edit layer, eight from `gui`, all into five modules of `lsp`). The split decision M5
+  defers is not done, and ruff's `TID` rules are not used, `pyproject.toml` being branch 16's. The
+  thirteen forbidden imports the review's verification named are each killed by the new test, where
+  the old guards in `test_backends.py` let eleven of them through. `conftest.py` imports the editors
+  where they are used, and a subprocess test shows that importing it loads no `ddd.gui` and no
+  `ddd.lsp`. The developer page, `concept.rst` and the README name the test and say what it holds,
+  the ratchet included.
+- **R453.** Tasks 2 and 3 empty `lsp/__init__.py` of its imports and `__all__`, keeping a docstring
+  as `gui/__init__.py` keeps its own, so that `ddd.lsp` re-exports nothing and `editing.py` and
+  `identity.py` import at the top, a subprocess test showing that importing a module of the edit
+  layer or the scanner loads no `ddd.lsp.server`; and they move what no task's text places (ruling
+  B14-15 and B14-16, as pass 2's target has it less the split M5 defers): `lsp/ranges.py` whole to
+  `ddd/ranges.py`, the name kept so that each spelling changes by one segment, its protocol
+  positions with it, and with it `word_spans`, the json-text helpers it uses and the word pattern,
+  public as `WORD`; `engine_edit` to `editing.py` beside `replacement`; `resolve_path` to a new
+  leaf, `ddd/paths.py`; the `EXIT_*` codes to `names.py`; `load_dictionary`, with
+  `_dictionary_format_is_supported`, to `deliveries.py`. `load_dictionary` shares three helpers with
+  the workspace reader, `parse_json`, `read_text` and `report_validation_error`, which become public
+  names of `loading`, R245's rule that a private name reached across modules is made public,
+  `test_no_module_reaches_a_private_name_of_another` refusing the move as written; `loading` then
+  imports no `ir`. The scanner sits in a layer of its own, `scanner`, above the leaves and allowed
+  to import them, rather than in the leaves' row with an exception: every leaf stays free of `ddd`
+  imports, `elf.py` needs no exception, and the scanner still imports `pointers.py`, which is what
+  4d protects. The edits beyond imports in the tests are the renames this asks, and a comment and a
+  test title of `gui/src/lib/pointer.ts` that named a function where it is not were mended with the
+  repointing.
+- **R454.** 4a makes one kind and one case (ruling B14-17). `loading.file_kind(data)` is the
+  loader's rule, one kind or none, two kinds counting as none; the loader's `file-kind`, the
+  server's reading of a project and the comparison's test of a component ask it.
+  `deliveries.holds_a_description` keeps its sniff of keys: it routes a file to its reader, and
+  asking `file_kind` there would put the comparison's "neither" where the loader's refusal names
+  both kinds. A description's name is told by `loading.named_as_a_description` and
+  `description_stem`, beside `DDD_SUFFIX`, asked by the start page's walk, the record filter, the
+  stems of the Graph and the checks, the variables' fallback, the language server's search of a
+  project above a document, its titles and its offers, the CMake module (`ddd_add_component` lowers
+  before it matches, under make and Ninja alike), the pre-commit hook and the VS Code extension, and
+  `DESCRIPTION_SUFFIX` goes. The hook's `files` is `(?ai)\.ddd\.json$` where B14-17 spelt `(?i)`:
+  the ruling holds the hook to the Python rule, and `(?i)` alone admits a letter the loader's
+  lowering refuses, so that case is the ascii letters' in every reader, one table of names holding
+  the loader, the module and the hook. The language server's watched pattern and the extension's
+  selector, search and activation event are spelt for any case, a range of the two cases for each
+  letter (`**/*.[dD][dD][dD].[jJ][sS][oO][nN]`), which B14-17 allowed only if the client's glob
+  takes it: measured on VS Code 1.150.0, where the plain glob matched, searched and watched the
+  lower-case name alone and the ranged one every case. A file that is no description keeps the owner
+  its stem gave it, pinned.
+- **R455.** 4a draws the project's own description, where it fails to parse, as a module of the
+  Graph named by its stem and marked not loaded, as the module-graph spec's section 4.2 words it,
+  and not as the narrowing the maintainer may prefer (ruling B14-18, with 14:M10). A vocabulary file
+  that does not parse is drawn so too, the session having no way to tell it from a component, while
+  the project's own description, a file that parses and states no kind, a file of another kind that
+  fails its model, one that is not there and one that cannot be read are no module. The reading of
+  "does not parse" is the loader's, and a review of the part found it short once: a file of no utf-8
+  that an include pattern names among others read as loaded, where the entry that names it alone
+  marked it; the analysis's own record of what it read no document from tells which files such an
+  error is about, never the text of its message, and each gains the marks (not loaded, unparsed)
+  while the project's own row keeps the one it has, so that a rename, a removal or a declaration
+  that produces a name is refused until it is repaired, as for any file that does not load. The
+  change comes with a test, a journey's assertion and a changelog line.
+- **R456.** 4a's watch is a move (ruling B14-19, the entries of branches 10 and 13 giving it to this
+  branch): `_expanded_in` asks the loader's public reading of one entry, `loading.read_include`, a
+  file first and then a pattern from its anchor, and keeps its own stamps of the directories a
+  pattern walks, which is how the poll sees a new file; its comment says that the loader decides,
+  and no longer that pathlib refuses. The one difference, python 3.12's refusal of a name too long
+  for the file system, names a file no path can hold, so no poll notices it either way, and an entry
+  the loader refuses stamps nothing, a person meeting the same refusal as before. The watch's tests
+  pass as they are, and CI's 3.12 legs at 4a's head are the proof.
+- **R457.** 4b writes one `init_problem(value, datatype)` in `models/common.py`, beside
+  `within_64_bits`, answering which way a value is wrong for its storage - a truth value on a
+  number, a fraction on an integer, out of range, or rounding to zero - and asked by
+  `analysis._init_by_fault` and `object_values._acceptable` (ruling B14-20; 2:M5's trigger being
+  closed at the head, its change is the one rule). What stays each caller's is its words: the plans'
+  pins stand (`300 does not fit into uint8 (0 .. 255)`), the page's own refusal at 2^53 stays the
+  plan's (decision M3), and the float bounds keep two spellings, `format_number` in the check and an
+  f-string in the grid, which read alike for every datatype's bounds and every number the page
+  sends, and may part in a whole float of a python caller, `300.0` in the plan and `300` in the
+  check (*Left open*). Two corners the one rule decides for both are no change a person meets: a
+  count sent as `1.0` or `0.0` for a boolean, refused as the check refuses an init of `1.0`, and a
+  python truth value for a number, refused in the check's sentence; the page sends each count
+  through javascript's number-to-text and the route takes no `true` as a count, each pinned by a
+  test red at the head.
+- **R458.** 4b's falling point is a change, made here, because two records hand it to this branch
+  (ruling B14-21): a set, a paste or a row's values that would leave an axis's points not rising are
+  refused as `invalid`, in `init-invalid`'s sentence, by `first_fall`, where they rose before the
+  change and the axis's storage holds each of them. An axis the file writes falling, one short of
+  points or filled by a scalar, and one holding a point its storage does not hold are repaired cell
+  by cell as before, so that a grid never forbids the edit that repairs an axis; the plans' own
+  objection, a grid stricter than the check, is what the "rose before" condition answers. A test red
+  at the head, a journey's assertion and a changelog line come with it, and the final wave made the
+  command line page and the changelog say the last case (R476).
+- **R459.** 4c holds a constant's name against the members of structures, for a rename alone (ruling
+  B14-22): the index keeps the members apart from `occupied`, since a member shares no namespace
+  with the variables and only a constant, which the generated header defines as a macro, replaces
+  its name, and `rename_problem` asks them for the kind `constant`; a variable, a type or an enum
+  renamed onto a member's name stays allowed, as the check allows it, and the Shared files tab's add
+  of a constant, the Types tab, the declare panel and the editor's rename ask the same function, so
+  that they refuse alike, in the check's own reason. `occupied`'s docstring says what it holds, and
+  a scalar type's name is refused for DDD's own reason, R435's sentence, where it gave C's
+  namespace; the other kinds keep C's. The test docstrings that give C's reason for a scalar type
+  stay branch 16's, and SPEC 4's sentence on pairs not yet compared branch 15's.
+- **R460.** 4c writes a plan's values as json text (ruling B14-23). `read_object` copies each key of
+  the producer's definition as its author spelt it, through `Document.raw_at`, so that `°C`, `1e-1`
+  and `-4.0e1` arrive as written and the id still follows `name` (decision 2.5); `fixed_by` answers
+  each key's text from the file, so that `GET /api/type`'s answer carries it too. What the plans
+  build is written by one function in `plans.py`, `json_text` with `ensure_ascii=False`, which
+  `declare_object`, `describe_declaration` and the new file of `file_plans` ask, and the twins
+  `_plan` and `_names` that `shared_plans.py` and `lsp/units.py` each held became `plan_of` and
+  `names_of` there (branch 10's entry, in part). `told_apart` moves to the leaf `paths.py`,
+  `names_of` asking it and the edit layer not importing the language server. The grid keeps its
+  `json.dumps`, writing counts and truth values alone, whose text is ascii whatever the flag. A
+  changelog line says it for the reader's file and the type's answer, and only the declare panel's
+  declaration changed in what it keeps of a non-ascii description.
+- **R461.** 4d gathers every pattern over a description's pointer into the leaf `pointers.py`, each
+  named for what it matches, one `WITHIN_DECLARATION` and one digit bound (ruling B14-24; R427). Two
+  patterns are merged only where they match the same strings, shown by a table of about 70 pointers
+  and non-pointers run with `match`, `fullmatch` and `search` against every old spelling and an
+  ablation of each anchor: `WITHIN_DECLARATION` (which took the declaration index's pattern in),
+  `WITHIN_TYPE`, `PLACEMENT_KEY` from three spellings, and `BRACKETED_INDEX`. The raster and
+  dimension patterns, the include entry and its canonical spelling, the element indices and the
+  query's elements, and the type-name keys stay apart, named, composed from shared fragments where
+  they share a fragment; the `at` of a query and the include index (no leading zeros) keep their own
+  bounds, `QUERY_INDEX_DIGITS` named apart, and the toolbox's address paths are no description's
+  pointers. The patterns came from eleven modules with no shim (decision 2.2), a structure test
+  walking every module's strings by syntax tree and failing on a pattern outside the leaf, with two
+  exemptions, each a module and a name; `finding_routes -> lsp.edits` came off the ratchet in the
+  same commit. The pin that held the edit engine's copy of the bound equal to the leaf's went with
+  its subject, the second copy, an alias being a shim, and the page's own spelling of a pointer
+  cannot import the leaf.
+- **R462.** Task 5 is read as the pre-flight ruled it and its reviews sharpened it (ruling B14-25):
+  `routeOf` is a `switch` over `FindingRoute.kind` with a default of type `never`, `component`
+  leading to the component page, and a route that has no name keeping its fallback and an unknown
+  kind at run time still the component page, as a reply the journeys pin has no route;
+  `findingsQuery` goes through `queryOf`, its six keys held by a list the compiler checks both ways,
+  and the address is byte for byte what it was, over 5,035 queries; the refusal codes are a
+  `Literal` in the contract over the nineteen the server writes, `PlanRefusalCode` spelt once in
+  `ddd.plans` and taken by reference, the lower layer unable to import the contract, `ApiError.code`
+  typed by it beside the page's own four (`too-long`, `too-large`, `not-json`, `http-N`), and held
+  by a test over the spellings the server writes, which the review widened (option b) to every
+  literal a `gui` module passes to a parameter named `code`, every hand-written error body and every
+  `EditError(...)` construction in `src/ddd`, typing `EditError.code` across the edit engine and the
+  language server being beyond a page task. `export type *` replaces the list, and `FindingsPage`'s
+  invalidation of `["state"]` goes. The walk is `gui/src/layers.test.ts`, a Vitest test: the order
+  of the page's folders, `ui` importing no folder of the page, every source file placed, tests,
+  stories and `vite-env.d.ts` exempt as importers and a folder the order does not name failing, the
+  worker's `new URL(..., import.meta.url)` read as an import, and today's 47 pairs and the one loop
+  listed, a listed pair that no longer exists failing; 8c reshaped the order (R468). What no task's
+  text names stays *Left open*: 3:I5's route-table half and its typed `Conversion`, 3:M7's two
+  routes with no client in the page, and the cast the page reads a refusal's code with (R474).
+- **R463.** Task 6 runs as 6a, the route, and 6b, the page (ruling B14-26). `GET /api/component`
+  answers the component's name and a row for each declaration of its interface: its scope and name,
+  its kind and type, the unit it means, its shape as text and whether a grid opens, and its
+  description (decision M8), each asked of the code that answers it elsewhere in the new
+  `ddd.component_table`, so that no button leads to a grid that would refuse: the shape text is put
+  together there, its one home once 6b deletes the page's copy, the flag is
+  `object_values.grids_opening`, and the unit is the one `GET /api/variable` gives that declaration,
+  its own or the one its type fixes, a producer's unit being the dictionary's and no row's. A file
+  that does not load is answered with its reason as `GET /api/file` answers it, by the one reading
+  of "does not parse" that the loader makes in `Session.read_file`, shared by both routes and the
+  Graph, the rows being of the bytes that verdict judged, one read serving both, pinned by a test
+  failing on a second; a component that parses and fails its model keeps its rows, as the table drew
+  them from the raw file. `GET /api/file`'s policy governs the route (token, origin, the directories
+  served, no write) and a row of the security page; `GET /api/file` stays, `mapped.spec.ts` asking
+  it directly and removing a route being no part of the finding. In 6b both readers of the raw file
+  drop `getFile`, `lib/values.ts`, `lib/formats.ts` and `lib/shapeColumn.ts` of the page and
+  `pointer.ts`'s `valueAt` go, `schemas.mjs` writes the contract's types alone, `SectionAccess`
+  coming from the contract by reference to `ddd.models.sections`'s own with the plain-text `access`
+  reply field left, and a `ComponentTableView` with stories gives the table's states five
+  references. Three readings of the one rule differ from the page's old: the Types tab's spelling of
+  a dimension, exact past 2^53 where the page rounded; a component name the schema refuses; and a
+  description barred from stating a component, the one file the session serves while that
+  description does not load. The changelog's line on the table says what a person meets of them.
+- **R464.** The Shape button shows exactly where a row's `grid` is true, the page deciding nothing
+  (decision 3.5; R254 had left the button to 3:I3), and "a grid opens" is the values page drawing a
+  grid, one with a cell to draw, a shape or a row and not text, as the page's design has the button
+  and the command line page words it (`232f8c02`). The controller's first notes read it as wherever
+  `GET /api/values` answers at all, which would have given a scalar initialised with text a button
+  it never had; 6b sent them back before review and the rule was corrected. So a declaration
+  initialised with text, scalar or dimensioned, and a shapeless one initialised with a list keep no
+  button, as the table drew them; a curve, a map or an axis over a structure loses the button it
+  had; a consumer of a variable its producer initialises with text loses it too, the server seeing
+  the producer's init; a named type no longer waits for `GET /api/types`; a grid with a whole number
+  of 2^53 or more still opens, and the page it opens says why it draws none; and a row offers a grid
+  only where its shape text is not none, a button needing its label, decided in
+  `ddd.component_table`. Each kind is pinned, and named in the changelog and on the command line
+  page; the `NoDeclarations` story, a blank picture, was dropped with its reference.
+- **R465.** Task 7 moves what the page derived into the replies (ruling B14-27): `FilesPlanReply`
+  carries the row an Add makes and the key a removal takes away, keyed as `GET /api/files` keys
+  them, by one rule, `file_plans.entry_at`, which the list and the plan both ask;
+  `ValuesReply.read_only` says why a grid is read-only, from `object_values.read_only_note`;
+  `UnitsReply.adopts` names the adopted file; the page's `INSERTED`, `ABSOLUTE`, `joined`,
+  `readOnlyNote` and `ADOPTED` go, with the same sentences on the page and no reference moved, and
+  the server and the page land in one commit, the regenerated types needing both. 3:M6's "the rest
+  stay" is read as the tables held across the line, `KIND_WORDS` and the scope words going into
+  `lib` with 8b. The held key is a change a person meets, transient: a row the Files tab adds for a
+  path through a link, or on Windows in other capitals than the file's own, is keyed as the list
+  keys it, its kind showing once the analysis has read the file where it stood as an unread one
+  until the list had answered; a backslash no longer parted the keys, measured at the base, so the
+  changelog line claims the link and Windows' capitals alone. A journey of its own (`05f76620`) adds
+  a row through a link with the list held, and the review's fix kept the hold's check of the
+  project: `filesHoldOf` holds nothing unless a change of the plan is to the description the tab
+  shows, as at the base. CI's Windows legs at task 7's head and its fix round's are the proof.
+- **R466.** 8a is a move (ruling B14-28): one `useOffers` in `screens/` keeps each route's query key
+  and the type plan's `retry: false`, the invalidation each panel asks after an Apply passed in, and
+  one `Outcome` in `components/` draws the four views' 20 references as each did, the unit panel's
+  own sentence kept. The plans asked outside the panels, the Shared add form's three and the Units
+  tab's adoption, keep their keys, as do the Files tab's `useFilesPlan` and `useFilesApply`, whose
+  kept plan is R58's; the debouncing stays in the panels; `refusalOf` stays in `lib/refusals.ts`,
+  where branch 11 put it, one rule for a refusal holding since then. No red run, no changelog line,
+  the references unmoved by a compare run and every journey unchanged: what the panels do is kept,
+  as branch 11's entry on them says. One commit, not two, a tree with the views alone being
+  ungateable without a stash or a checkout.
+- **R467.** 8b moves into `lib`, under the Vitest gate, each decision of 3:I7 that is still in a
+  `.tsx` at the head and those of 23:I2's 21 behaviours that are decisions, each with a unit test
+  that kills the finding's mutation (ruling B14-29, decision 23.1 joining the two findings):
+  `requestOf`, the type panel's `active`, the variable panel's `selected`, `range` and `target`,
+  `scopeOf` with `SCOPE_WORDS`, `KIND_WORDS` and `unitOf`, `whatOf` and `routeOfUse` of the
+  constant, type and section views, the units table's `used` and the five panels' own copy of it, a
+  component's name and the way back, in `lib/announcing.ts` beside `pageTitle` and `wayBack`,
+  `settleAsk` as a function, and `isGone`, naming not-found with the code typed by the contract's
+  `Literal`. What stays in a `.tsx` is markup and wiring (a role, a flag bound to a button, a
+  history entry), which the journeys cover, new journeys being branch 16's. Decision 3.5's rule is
+  restated where the code says it, in `useDebounced.ts`'s comment and `vite.config.ts`'s, which also
+  says what the journeys do and do not check; the developer page's account is 9b's. Not named by
+  either finding's list and no made-up name, some decisions stay in a view (*Left open*). One part,
+  not split, the pre-flight's leave.
+- **R468.** 8c is the libraries and the folders (ruling B14-30): 3:M1 puts `lib/plans.ts` and
+  `baseName` in `lib/paths.ts`, the wrappers gone; 3:M2's moves, which no task's text names, are the
+  long poll to `api/revisions.ts`, `lib/asking.ts` going with it, since left in `lib` the follow's
+  import would be a pair of `api` into a later layer, which B14-25 forbids; the hooks out of `app/`
+  into a `hooks/` folder with a layer of its own below the components; `postEdit` and `postUndo`
+  posting without noting into a store, a caller doing it through `state/writing.ts`; `Part` and
+  `Lead` into `lib/route.ts`; and `ui/Panel.tsx` and `ui/PageHeading.tsx` taking the focus from a
+  context of `ui/panelFocus.ts`, which the app and Ladle's provider supply, branch 11's code items
+  that fit. Each move takes its entries off the ratchet in its own commit, 47 pairs to five and no
+  commit gaining one. `ROW_HEIGHT` stays where it is: `ui` may import no folder of the page, so no
+  leaf both it and `lib` may import exists, and the five pairs left from `ui` into `lib` are no
+  finding's. The walk's own test of a folder the order does not name used `hooks/`, now a layer, and
+  uses another folder with the same assertion.
+- **R469.** 9a writes the page's layer table from `tests/test_layers.py`'s own and pins it by a test
+  there that reads the page's list-table, as `test_gui_docs.py` reads the security page's (ruling
+  B14-31; 2:I5): 19 rows, each layer's modules and the layers it may import, naming the edit layer,
+  `lsp`'s two halves, the split M5 defers and what the ratchet still holds. The README's table is
+  made true and short, a home until branch 15 shortens the README (decision M6),
+  `src/ddd/__init__.py`'s docstring lists the modules in the table's order with the `__version__`
+  line kept as the release tools stamp it, and `concept.rst`'s guard paragraph, read claim by claim,
+  stands. The half of `ddd.lsp` the ratchet's pairs reach has one name wherever it is named, "the
+  shared half", true of its five modules. A table no test reads rots, which is 2:I5's point.
+- **R470.** 9b writes the account of how `ddd gui` is put together as 4:I5's outline has it (ruling
+  B14-32): the pieces; a request's life (the server, the session and its revisions, the api, the
+  plan, the preview, the apply); adding a route (`ROUTES` and its policy, the contract, the query,
+  the handler, the client, `npm run schemas`, the security page's row); adding a plan; adding a
+  screen (`lib`, the screens, a `*View`, stories, journeys); and the page's rules, decision 3.5's
+  among them. Every sentence `tests/test_documentation.py` pins moved whole, the journeys' helpers
+  are left to branch 16 (`23:M1`), the server's edge is said as rules and never as the weakness a
+  rule came from (B14-34), and the sentences branch 10 left on `settle` and branch 11 on the fixes
+  of `missing-id` are made true where the account carries them.
+- **R471.** Task 10 takes the citations a reader cannot resolve and the docstrings the code has
+  outgrown on both sides of the line (ruling B14-33; M4, B7-7). What goes is any reference to a
+  ruling, run, plan, task, part, step, appendix, design section, review or fix round, and every
+  finding id, none of which a reader resolves from the tree; what a reader needs stays, said as the
+  code holds it now. The 17 finding ids in `src/ddd/gui/*.py` became the rule the code keeps, never
+  the trigger, the spelling or the measurement of a weakness, and 2:M9's call for docstrings that
+  name a measurement to give it is read as the measurements of what DDD does. A model's or `ir`'s
+  docstring, which `schemas/` publishes and the docs build reads, is left alone unless the schemas
+  are regenerated with it. The sentences that said no gate runs a `.tsx` are seven where the
+  pre-flight counted four, and now say that no unit test reaches a `.tsx` and that the journeys run
+  the compiled pages. 10a changed 35 modules, `_described` taking its `unloaded` as a keyword that
+  defaults to not loaded, with a test of its own; 10b the page's `lib`, with `constantDescription`
+  deciding by `emptied()` and `undo.test.ts` asking the key the page asks with; 10c and 10d the
+  rest, comments alone but for 10d's one type (`putBack` is a `Write`), shown by the same code once
+  comments are stripped and a bundle byte for byte that of their base. The earlier branches' entries
+  on docstrings and comments went to the part that rewrites the function, each behaviour-free code
+  item with the test that pins it unchanged. A citation a test holds word for word, and the finding
+  ids in the tests' own docstrings, stay (R476; *Left open*).
+- **R472.** No finding id of the server-hardening pass and nothing of its detail is written by
+  branch 14, and what any page, comment, line or message says of `ddd gui` is what it does now and
+  what a person meets, never the trigger, the spelling or the measurement of a weakness (decision
+  M4, ruling B7-7, B14-34, which branch 13 slipped on twice, R442): each brief of 4a, 6a, 9b, 10a
+  and the last D named the rule, and each review read for it. No brief carries a probe and none in
+  the kit is for a branch 14 finding, so none is ported (decision 22.1, ruling B14-36); the second
+  actors are Windows for 4a's case, task 1's module names from paths and task 7's key, by CI's legs,
+  python 3.12 for 4a's watch, and Ninja and make for 4a's module. The commit messages already pushed
+  that say more or less than their commits did cannot be changed, and the pull request carries the
+  notes.
+- **R473.** The orchestration in `lsp/server.py` and the writer's copies of the edit engine's rules
+  stay out of branch 14 (ruling B14-35), the records handing them to the maintainer, no later branch
+  moving code. Branch 9's entry on the orchestration was taken in part, by task 3 (the scanner's
+  helpers and `engine_edit`) and 10a (the docstrings); moving the orchestration out of the 2,013
+  lines of `lsp/server.py` and passing one closure to both of a code action's questions are pass 2's
+  moves 5 to 8, which M5 defers and no task names. Branch 12's entry on the writer's copies,
+  `backends/base.py`'s `_patiently` with its two constants and `_keep_access`, `_discard` and
+  `_clear` beside `editing.py`'s, stays too: no task names it, the patches of `test_editing.py`,
+  `test_generation.py` and `test_cli.py` (`REPLACE_TRIES`, `REPLACE_PAUSE`, `_keep_access`,
+  `_new_stage`, `base.time`) reach the copies and their neighbours, and they hold Windows' rename
+  retries (focus 2), so that a move whose patches could go vacuous wants a design and a review of
+  its own, each copy's constants passed at call time. The copies stay pinned equal, as today.
+- **R474.** Each *Left open* entry that named branch 14, its tasks or a file of its list as the
+  thing to change went to the part that rewrites the function it names, as B13-36 placed branch 13's
+  (ruling B14-37); the marks below say which took each. The pre-flight's items for the records were
+  read at the head, and an entry is written only for what the branch left: the extension's selector
+  and the language server's watched pattern were spelt for any case by 4a (R454), so what is left is
+  that only VS Code was tried; a vocabulary file that does not parse is drawn as a module (R455),
+  which is the maintainer's to narrow; the ratchet's 28 pairs are the split M5 defers; the
+  orchestration and the writer's copies are R473's; and the float bounds' two spellings are R457's.
+  Decision M5's deferral binds the branch: 2:I1's pairs stay in `test_layers.py`'s ratchet after
+  task 3, and 3:I5's route-table half stays deferred.
+- **R475.** As R314, R376, R411 and R443 kept the earlier branches', branch 14's one middle commit
+  that leaves a gate red stays as it is, and the pull request names its range: the journeys of 6b's
+  `404a1bf2`, the page that reads `GET /api/component`, and of `d2638ac0` beside it were red on
+  every leg that runs them until `361a3a6c` pointed the journeys that stood in for the raw file at
+  the route. The repointed sites sit in a commit of their own naming 3:I3, by the controller's
+  ruling for `gui/e2e/*` (R231, B13-23), and the page's commit cannot carry them; the part ran the
+  journeys on its final tree alone, so no run reads the range, and `ed7d6880`, the head of 6b's fix
+  round, is the first CI run after it, green. Branch 14's flaky journey is branch 13's:
+  `gui/e2e/canvas.spec.ts:722` of R443, at `:730` now, its two hunks above it being branch 14's. It
+  failed twice on this branch's CI, once on the ubuntu chromium leg at `eecd23d0` (run 49036760726),
+  rerun once and green, and once on the Windows Edge leg at `19a66674` (run 49110930613), not rerun,
+  the head's run (49113413989 at `7ea27532`), dispatched at once, passing it on every leg; its
+  precondition is still read once after a drag, with no poll, and the branch did not change the
+  journey. R443 and branch 13's entry on the two flakes stand as they are, and branch 14's entry on
+  it is branch 16's too.
+- **R476.** The whole-branch review found no Critical or Important finding and eight Minor, and the
+  one fix wave took all eight and the one ruling it found wrong, in six commits (`1546c7a6`,
+  `99a90bb2`, `219b6de2`, `4e274f4a`, `c64963f3`, `472a3b50`), re-reviewed once and approved. The
+  ruling was 10a's, which had left to branch 16 the citations that tests hold verbatim, though no
+  file of `src/ddd` is on branch 16's list: it could drop a pin and never the citation. The wave
+  took the two the branch itself wrote or that name no file, with their pins: `_rising_kept`'s id,
+  with its pin in `tests/test_documentation.py`, and `GraphReply.dictionary`'s design section,
+  replaced by what the page does (the Graph says the project has no dictionary only for a read that
+  reported an error), with its pin in `tests/test_gui_contract.py`; the regenerated
+  `gui/src/generated/api.ts` carries the sentence and is committed nowhere, the folder being
+  git-ignored and built by `npm run schemas` in CI and in every gate. Conversion's citation stays,
+  B14-33 leaving a model's docstring to `schemas/` and the docs build, and the finding ids in the
+  tests' own docstrings stay branch 16's. Its other readings: the layer test's opening leaves out
+  what sits under `if TYPE_CHECKING:`; `_stamped` names its one caller and a comment at
+  `read_object`'s own stamp points back, no new helper, the stamp being written in one order twice
+  and 4c having deferred it; the command line page and the changelog say that an axis with a point
+  outside its storage's range is repaired cell by cell too (R458); the developer page names what
+  feeds the page's types, `npm run schemas`, which asks the contract's schema, all nine places a
+  finding leads, and `useOffers` in the `screens` bullet; and two paragraphs are rewrapped at 100
+  columns, no word changed. The page's sentence naming four replies that carry a finding's route
+  stands as at the base, branch 15's (*Left open*). The review of the wave approved with two Minors
+  that ask no change.
+- **R477.** The wave's review noted that no test pins the new sentences of the new sentences of
+  `_stamped`, of a comment at `read_object` and of the developer page, the changelog entry or the
+  layer test's opening; the controller ruled no change, the branch pinning what a person meets and
+  the structure its moves make (B14-7): the command line page's rising rule is pinned with
+  `_rising_kept`'s docstring, while the changelog's entries, the developer page's account (task 9)
+  and the docstrings and comments of task 10 carry no sentence pin, and the whole-branch review
+  asked none. It departs from the global constraint that every new sentence is ablated until a named
+  test fails, for words a person does not meet in the tool; a pin wanted later is branch 16's
+  (`tests/*`).
+- **R478.** This dispatch writes branch 14's rulings from R445, its *Left open* entries and a mark
+  on each entry of an earlier branch it closed, as R444 had branch 13's written, by one more
+  dispatch (the controller's ruling on the plan's records), after the final wave and its one
+  re-review, and writes row 13's merge cell (R446). Branch 14's own row of the progress log, its
+  pull request and its merge, is branch 15's first task, as row 13 was D0's.
+
 ## Progress log
 
 | Branch | Pull request | Merged | Notes |
@@ -5025,7 +5630,7 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 10, `fix/gui-plans-and-answers` | #96 | 2026-11-22, into master (`ea3840af`) | Pass 14's findings and what branch 10 covers: what `ddd gui`'s server notices, answers and refuses, what a plan costs and carries, and what the page is told (`3:I1`, `3:I2`, `3:M9`, `14:I2`, `14:I3`, `14:I4`, `14:I5`, `14:I6`, `14:M12`, `14:M14`, `2:I9`, `2:I10`, `2:M2`, `15:I4`, `3:I8`, `16:I8`, `14:M1`, `14:M2`, `14:M3`, `14:M5`, `14:M7`, `14:M8`, `14:M9`, `14:M11`, `14:M15`), named by id alone (decision M4); its re-review found every finding addressed and nothing new, so no residual passes to branch 11's D0 |
 | 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
 | 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
-| 13, `fix/loader-and-checks` | #101 | open into master, which holds branch 12 through #100's merge (`314cb366`) | What branch 13 covers: the loader's words, the checks' reach, and the analysis's cost: the loader's words, what a text, a model, an include and a published record say and refuse (`6:M1`, `6:M2`, `6:M3`, `6:M4`, `6:M7`, `17:M2`, `17:M7`, `17:M8`, `6:M5`, `6:M8`, `6:M9`, `6:M10`, `6:M12`, `6:M13`, `17:M5`, `17:M10`); the checks' reach, what each check weighs and refuses, and what its sentence claims (`8:I1`, `8:I2`, `17:M9`, `1:M3`, `7:M10`, `6:M11`, `1:M4`, `1:M8`, `5:M8`, `5:M16`, `18:M1`, `5:M17`, `6:M6`, `7:M13`, `7:M14`, `8:M8`, `18:M5`, `7:M3`, `7:M4`, `7:M5`, `7:M6`, `7:M8`, `7:M11`, `7:M15`, `18:M8`); the analysis's cost, the member index, the filter, the walks and the calls nothing makes (`18:I1`, `17:M1`, `18:M2`, `17:M6`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R443) |
+| 13, `fix/loader-and-checks` | #101 | 2026-12-03, into master (`27778ca3`) | What branch 13 covers: the loader's words, the checks' reach, and the analysis's cost: the loader's words, what a text, a model, an include and a published record say and refuse (`6:M1`, `6:M2`, `6:M3`, `6:M4`, `6:M7`, `17:M2`, `17:M7`, `17:M8`, `6:M5`, `6:M8`, `6:M9`, `6:M10`, `6:M12`, `6:M13`, `17:M5`, `17:M10`); the checks' reach, what each check weighs and refuses, and what its sentence claims (`8:I1`, `8:I2`, `17:M9`, `1:M3`, `7:M10`, `6:M11`, `1:M4`, `1:M8`, `5:M8`, `5:M16`, `18:M1`, `5:M17`, `6:M6`, `7:M13`, `7:M14`, `8:M8`, `18:M5`, `7:M3`, `7:M4`, `7:M5`, `7:M6`, `7:M8`, `7:M11`, `7:M15`, `18:M8`); the analysis's cost, the member index, the filter, the walks and the calls nothing makes (`18:I1`, `17:M1`, `18:M2`, `17:M6`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R443) |
 
 ## Self-review
 

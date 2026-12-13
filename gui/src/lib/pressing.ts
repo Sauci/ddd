@@ -1,5 +1,5 @@
 /**
- * What a press of a table's row is for (16:M21): opening what the row leads to - its component's
+ * What a press of a table's row is for: opening what the row leads to - its component's
  * page, its panel - or, where the reader dragged over the words of its cells, selecting them, a
  * path or a message to copy, which a panel's words always allowed. What the page finds of the
  * press and the document's selection is gathered by `ui/Table.tsx`, and judged here.

@@ -12,11 +12,11 @@ import type { Placed } from "./layout";
  * no longer be trusted to preserve on its own.
  *
  * `placed` is set whether dagre made the layout or `layoutOf`'s own no-recursion fallback did
- * (`ranksOnly` true, Critical 1); `error` is set instead when `layoutOf` (`gui/src/lib/
- * layout.ts`) threw - dagre failed with something other than a stack overflow, or, review fix
- * round 2, the fallback itself somehow did; the worker's own `try` now reaches around both. A
- * throw from naming the shape itself, before `layoutOf` is even called, is not answered this way
- * at all - `useLayout`'s `onerror` catches that instead (`WORKER_FAILED`, below).
+ * (`ranksOnly` true); `error` is set instead when `layoutOf` (`gui/src/lib/ layout.ts`) threw -
+ * dagre failed with something other than a stack overflow, or the fallback itself somehow did; the
+ * worker's own `try` reaches around both. A throw from naming the shape itself, before `layoutOf`
+ * is even called, is not answered this way at all - `useLayout`'s `onerror` catches that instead
+ * (`WORKER_FAILED`, below).
  */
 export interface LayoutAnswer {
   shape: string;
@@ -37,18 +37,17 @@ export const INITIAL_LAYOUT_STATE: LayoutState = { placed: null, ranksOnly: fals
 
 /**
  * Shown quietly above the canvas, never a `Banner`, when the worker could not lay the graph out
- * with dagre and fell back to ranking it by hand (Critical 1: dagre overflows its stack on a
- * long enough chain - about 908 modules deep in the worker). The words a reader sees for this,
- * decided here rather than in `GraphPage.tsx`.
+ * with dagre and fell back to ranking it by hand (dagre overflows its stack on a long enough
+ * chain). The words a reader sees for this, decided here rather than in `GraphPage.tsx`.
  */
 export const RANKS_ONLY_NOTE =
   "Laid out in ranks only: the project is too large for the full layout.";
 
 /**
- * Shown as the error banner when the worker itself fails, rather than a layout it tried and
- * could not make (Minor 3): it never started, it died, or a rebuild served while the page was
- * open left a stale worker URL answering something that is not JavaScript at all. Without this,
- * "Laying the project out…" stays up for good.
+ * Shown as the error banner when the worker itself fails, rather than a layout it tried and could
+ * not make: it never started, it died, or a rebuild served while the page was open left a stale
+ * worker URL answering something that is not JavaScript at all. Without this, "Laying the project
+ * out…" stays up for good.
  */
 export const WORKER_FAILED = "The layout worker stopped; reload the page to try again.";
 
@@ -62,14 +61,13 @@ export interface FailedWorker {
 
 /**
  * Whether `useLayout` creates its worker once more after one failed, rather than showing
- * `WORKER_FAILED` (spec 2026-10-08 §6, a load the network failed asked for once more; ruling
- * P19b-26 in the plan). The worker's script is one of the page's requests like any other, and on
- * Windows the browser was seen refused a socket for one (`net::ERR_NO_BUFFER_SPACE`): refused,
- * the worker never starts, and the canvas is never drawn. Once, and only for a worker that never
- * answered, as one whose script did not load never does: one that answered had started, and its
- * failure is its own code's, which a second worker would meet again. A layout the worker answers
- * it could not make (`withAnswer`'s `error`) is an answer, never a failure here. A second worker
- * that fails shows `WORKER_FAILED`, as the first did before.
+ * `WORKER_FAILED` (a load the network failed is asked for once more). The worker's script is one of
+ * the page's requests like any other, and on Windows the browser can be refused a socket for one
+ * (`net::ERR_NO_BUFFER_SPACE`): refused, the worker never starts, and the canvas is never drawn.
+ * Once, and only for a worker that never answered, as one whose script did not load never does: one
+ * that answered had started, and its failure is its own code's, which a second worker would meet
+ * again. A layout the worker answers it could not make (`withAnswer`'s `error`) is an answer, never
+ * a failure here. A second worker that fails shows `WORKER_FAILED`, as the first did before.
  */
 export function createdAgain(failed: FailedWorker): boolean {
   return !failed.again && !failed.answered;
@@ -77,9 +75,9 @@ export function createdAgain(failed: FailedWorker): boolean {
 
 /**
  * The name the worker's own layout is measured under on its timeline (`measuredLayoutOf`,
- * `./layout.ts`): spec §6's "has its layout measured by the benchmark". Here, beside the other
- * names the worker and the page share, rather than in `./layout.ts`: `gui/bench/page.bench.ts`
- * imports it to read the measure back, and this file pulls no dagre in with it.
+ * `./layout.ts`), which the benchmark reads back. Here, beside the other names the worker and the
+ * page share, rather than in `./layout.ts`: `gui/bench/page.bench.ts` imports it to read the
+ * measure back, and this file pulls no dagre in with it.
  */
 export const LAYOUT_MEASURE = "layout";
 
@@ -96,7 +94,7 @@ export const LAYOUT_MEASURE = "layout";
  * `error`: the one thing newly landing is allowed to say is "here is what to draw now", whether
  * dagre made it or the fallback did. A failed answer only sets `error`, leaving `placed` and
  * `ranksOnly` exactly as they were, so a layout that fails after one that succeeded never empties
- * the canvas (Step 2) - only `layoutScreen`'s choice of what else to show beside it changes.
+ * the canvas - only `layoutScreen`'s choice of what else to show beside it changes.
  */
 export function withAnswer(state: LayoutState, answer: LayoutAnswer, wanted: string): LayoutState {
   if (answer.shape !== wanted) return state;
@@ -108,18 +106,17 @@ export function withAnswer(state: LayoutState, answer: LayoutAnswer, wanted: str
 }
 
 /**
- * What `GraphPage` draws for one `LayoutState` - the choice Minor 6 found sitting in
- * `GraphPage.tsx` itself, untested: waiting for the first layout, that first one's own error
- * alone, or the canvas - which independently may carry the error banner for a *later* layout
- * that failed, the ranks-only note for one the fallback made, both, or neither. `GraphPage` reads
- * this tag and these two fields; it decides nothing about when either applies.
+ * What `GraphPage` draws for one `LayoutState` - the choice made here and not in `GraphPage.tsx`
+ * itself, where no unit test reaches it: waiting for the first layout, that first one's own error
+ * alone, or the canvas - which independently may carry the error banner for a *later* layout that
+ * failed, the ranks-only note for one the fallback made, both, or neither. `GraphPage` reads this
+ * tag and these two fields; it decides nothing about when either applies.
  *
  * `stopped` is whether ddd gui has stopped answering. A worker that failed then is the stop's own
- * doing - its script is one more request the server no longer answers - and the page's line
- * under the masthead already says what to do; the worker's own, to reload the page, would lose
- * the tab to the browser's refused connection (16:M12). Said by nothing here, then: the canvas
- * as it was, or no canvas where none had been drawn (`stopped`). A layout that failed for its own
- * reason is still said.
+ * doing - its script is one more request the server no longer answers - and the page's line under
+ * the masthead already says what to do; the worker's own, to reload the page, would lose the tab to
+ * the browser's refused connection. Said by nothing here, then: the canvas as it was, or no canvas
+ * where none had been drawn (`stopped`). A layout that failed for its own reason is still said.
  */
 export type LayoutScreen =
   | { readonly kind: "waiting" }

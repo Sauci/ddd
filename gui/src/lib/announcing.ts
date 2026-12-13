@@ -4,7 +4,7 @@ import { FILES_NAMED } from "./plans";
 import type { Lead, ProjectView, Route, ShownLast } from "./route";
 
 /**
- * What the page says of itself (16:I13): the title the browser names each page by - its tab, its
+ * What the page says of itself: the title the browser names each page by - its tab, its
  * history, a screen reader's list of pages - where every page was titled "ddd gui" alike; and the
  * line the heading says what the page last wrote on, where only "Updating the findings…" told of a
  * write, gone again before it is read wherever the analysis is quick.
@@ -116,7 +116,7 @@ export const VIEW_NAMES: Readonly<Record<ProjectView, string>> = {
   compare: "Compare",
 };
 
-/** A component's page's way back to the tab of the project it was reached from (16:M16): the
+/** A component's page's way back to the tab of the project it was reached from: the
  * page has no tabs of its own, and the masthead's project link goes to the Graph, so a finding
  * followed there left the Findings tab out of reach but by Back. Named as the values grid names its
  * way back to its component, "Back to Findings", and leading to the tab last shown in `project` as

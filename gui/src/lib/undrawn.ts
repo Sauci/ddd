@@ -1,4 +1,4 @@
-/** What the page says in the place of a page it could not draw (15:I5): a screen threw while it was
+/** What the page says in the place of a page it could not draw: a screen threw while it was
  * drawn - a reply it cannot draw, say - and the one error boundary under the masthead
  * (`app/ErrorBoundary.tsx`) draws this line where the screen was. It says what failed in the words
  * of what was thrown: an error's message, or its name where it has none, and anything else thrown

@@ -658,14 +658,16 @@ proves that the artefact a customer is handed can be produced at all.
 ``gui`` builds and tests the browser interface, on three legs: ubuntu with Playwright's own
 Chromium, windows with the same Chromium, and windows with the windows runner's own Edge, driven
 through ``PLAYWRIGHT_CHANNEL=msedge``, which needs no download. Each leg installs the package and
-node, generates the TypeScript types from ``ddd schema``, runs Biome, the type check and Vitest
-with its coverage gate, compiles the pages, and drives them against a real ``ddd gui`` with
-Playwright. On the ubuntu leg of the workflow's own runs it then stamps a development version
-into its checkout, as ``dev-build`` stamps its own, builds the wheel and the sdist with the pages
-it compiled, checks that the wheel carries them the way the release build checks its own, and
-uploads both as ``ddd-tool-<commit>``: what installs a branch without node, under a version that
-says it is a build of that commit and not a release. The release build still compiles the pages
-again, into the wheel it publishes - an artifact expires, and needs a GitHub account to reach.
+node, generates the TypeScript types in ``gui/src/generated`` from the json schema of the server's
+contract (``npm run schemas``, which asks the installed package's ``ddd.gui.contract.api_schema``
+for it), runs Biome, the type check and Vitest with its coverage gate, compiles the pages, and
+drives them against a real ``ddd gui`` with Playwright. On the ubuntu leg of the workflow's own
+runs it then stamps a development version into its checkout, as ``dev-build`` stamps its own,
+builds the wheel and the sdist with the pages it compiled, checks that the wheel carries them the
+way the release build checks its own, and uploads both as ``ddd-tool-<commit>``: what installs a
+branch without node, under a version that says it is a build of that commit and not a release. The
+release build still compiles the pages again, into the wheel it publishes - an artifact expires,
+and needs a GitHub account to reach.
 
 A manual run of the workflow (``workflow_dispatch``) takes a ``repeat`` input, one by default;
 above that it is a hunt, and only these three legs run, each journey repeated that many times
@@ -1329,7 +1331,8 @@ holds, a file of each importing only from its own folder and the folders before 
   drawn from, and the stories beside them;
 * ``screens``: the screens and panels, which ask the server for what they show - all but
   ``ProjectPage``, which draws the state the root hands it - and draw it with the views and the
-  controls;
+  controls, and ``useOffers``, the plan-and-Apply machinery of a panel of several writes, which
+  the unit's, the type's, the constant's, the section's and the raster's panels share;
 * ``app``: the root, ``App``, which draws the screen the address names inside the page's only error
   boundary (``ErrorBoundary``), and ``sheets.ts``, which asks again, before the page is drawn, for
   any stylesheet that failed to load;
@@ -1633,13 +1636,15 @@ everything else its canonical json text, anything the models refuse outright fal
 that text - so the panel's values in play, ``definition-mismatch`` and what
 ``GET /api/settle`` previews can never disagree about one.
 
-Where a finding leads is answered once, in ``ddd.finding_routes``, from the finding's own
-check, file and pointer, together with the file's own kind and whether it loaded: the
-variable a declaration is about, the unit a check such as ``unknown-unit`` names, the type
-an entry declares, or the component the finding is filed on - and nothing for a finding
-with nowhere to go, a file that did not load or one of a kind the page has no screen for
-among them. ``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit`` and ``GET
-/api/type`` all carry that answer on every finding they list. ``ddd.finding_fixes`` plans
+Where a finding leads is answered once, in ``ddd.finding_routes``, from the finding's own check,
+file and pointer, together with the file's own kind and whether it loaded: the variable a
+declaration is about, or the values grid of the object whose producer's ``init`` the finding is
+in; the unit, the constant, the section or the raster named where the finding is filed, or whose
+entry it is in; the type an entry declares; the entry of the project's includes or the whole file
+the finding is about; or the component the finding is filed on - and nothing for a finding with
+nowhere to go, a file that did not load or one of a kind the page has no screen for among them.
+``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit`` and ``GET /api/type`` all carry
+that answer on every finding they list. ``ddd.finding_fixes`` plans
 the fixes a finding carries (``fixes_for``), and two checks have any. A ``missing-id``
 finding's identity is the one fix a finding has nowhere else to offer, from the same walk
 ``ddd.identity.unstamped`` gives ``ddd id`` and the language server's own quick fix, written as

@@ -101,8 +101,8 @@ export function GraphPage({
     queryKey: ["graph", project, state?.revision],
     queryFn: () => getGraph(),
     // The canvas stays up while the next revision's graph is read: blanked back to "Drawing the
-    // project…" on every edit, it lost the viewport and made the screen flash. Only the first
-    // answer is waited for.
+    // project…" on every edit, it would lose the viewport and make the screen flash. Only the
+    // first answer is waited for.
     placeholderData: (previous) => previous,
   });
   const answer = useKept(graph, JSON.stringify(["graph", project]));
@@ -117,17 +117,17 @@ export function GraphPage({
   }
   return (
     <>
-      {/* Spec 5.6: a server that stopped answering leaves the canvas as it was, and says so
-          beside it - what is drawn is still the truth of the last revision that was read. */}
+      {/* A server that stopped answering leaves the canvas as it was, and says so beside it -
+          what is drawn is still the truth of the last revision that was read. */}
       {graph.isError && <Banner tone="error">{graph.error.message}</Banner>}
-      {/* Naming the files that did not load, where that is why (`noDictionary`, 16:I9). */}
+      {/* Naming the files that did not load, where that is why (`noDictionary`). */}
       {!answer.dictionary && (
         <Banner tone="warning">
           {noDictionary(unread, descriptionAlone(project, state?.files ?? []))}
         </Banner>
       )}
       {/* A project that includes no component draws no module: the line says how to write one
-          (`emptyProjectLine`, 16:M13). */}
+          (`emptyProjectLine`). */}
       {empty !== null && (
         <p className="quiet">
           <Sentence parts={empty} onFollow={onOpen} />
@@ -196,11 +196,10 @@ function Canvas({
   const [reached, setReached] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
-  /** The placement actually drawn: the layout's own, with the reader's saved positions laid over
-   * it (`withSavedPositions`) - what both the opening view and `Fit` decide against, so neither
-   * ever answers from a module's un-moved position once the reader has dragged it (review fix
-   * round 2, item 1: the re-review found the first attempt deciding from the bare layout
-   * instead). `null` only before the first layout for this shape has arrived. */
+  /** The placement actually drawn: the layout's own, with the reader's saved positions laid over it
+   * (`withSavedPositions`) - what both the opening view and `Fit` decide against, so neither ever
+   * answers from a module's un-moved position once the reader has dragged it. `null` only before
+   * the first layout for this shape has arrived. */
   const drawnPlacement = useCallback(
     () =>
       layout.placed === null ? null : withSavedPositions(layout.placed, savedPositions(project)),
@@ -218,12 +217,12 @@ function Canvas({
   const [nodes, setNodes] = useState<ModuleNodeType[]>(place);
   const [drawn, setDrawn] = useState({ graph, placed: layout.placed });
   if (drawn.graph !== graph || drawn.placed !== layout.placed) {
-    // A new revision, or a freshly made layout for one, draws the canvas again (spec 5.1),
-    // keeping every module the reader moved where they put it. Adjusted while rendering rather
-    // than in an effect, so the previous revision's nodes are never painted against this one.
-    // Plainly `place()`, with no carrying-over of a previous node's own measured size: every
-    // node `nodesOf` builds already carries its own (`measured`/`handles`, review fix round 2,
-    // Finding 7), the same known box regardless of which node it replaces.
+    // A new revision, or a freshly made layout for one, draws the canvas again, keeping every
+    // module the reader moved where they put it. Adjusted while rendering rather than in an effect,
+    // so the previous revision's nodes are never painted against this one. Plainly `place()`, with
+    // no carrying-over of a previous node's own measured size: every node `nodesOf` builds already
+    // carries its own (`measured`/`handles`), the same known box regardless of which node it
+    // replaces.
     setDrawn({ graph, placed: layout.placed });
     setNodes(place());
   }
@@ -232,20 +231,16 @@ function Canvas({
    * size React Flow's own wrapper takes (`width`/`height` 100 %) and measures itself by - read the
    * moment the element exists at all: a ref callback runs synchronously during React's commit,
    * before paint, the same timing class as `useLayoutEffect`, rather than in an effect that would
-   * run a tick later. Never the border box: 2 px wider and taller (1068 by 560 against 1066 by 558
-   * at 1280 by 800), it left every opening view 1 px off centre (the final review's fix wave,
-   * Ruling T10-5). `<ReactFlow>`
-   * itself mounts only once `containerSize` is known (below): this "two-pass mount" is what lets
-   * `openingViewport` (review fix round 2, item 1, replacing round 1's Ruling T10-2) be given to
-   * it as `defaultViewport`, applied once, synchronously, on that first mount - rather than
-   * raced against React Flow's own `fitView`, which does not finish synchronously within React's
-   * commit at all: it waits for every node to report its measured size
-   * (`@xyflow/system`'s `useOnInitHandler` only calls `onInit` once its own `viewportInitialized`
-   * turns true, itself behind a `setTimeout`). A correction applied through `onInit`, tried in
-   * round 1, is still only ever a race for which of the two runs last - confirmed by hand that
-   * round's own fix usually won it, and the re-review's own by-hand check that it just as often
-   * did not. `defaultViewport` has no such race to lose: nothing runs after it to overwrite it,
-   * because `fitView` is not asked for at all (`fitView={false}`, below).
+   * run a tick later. Never the border box: 2 px wider and taller, it would leave every opening
+   * view 1 px off centre. `<ReactFlow>` itself mounts only once `containerSize` is known (below):
+   * this "two-pass mount" is what lets `openingViewport` be given to it as `defaultViewport`,
+   * applied once, synchronously, on that first mount - rather than raced against React Flow's own
+   * `fitView`, which does not finish synchronously within React's commit at all: it waits for every
+   * node to report its measured size (`@xyflow/system`'s `useOnInitHandler` only calls `onInit`
+   * once its own `viewportInitialized` turns true, itself behind a `setTimeout`). A correction
+   * applied through `onInit` would still only be a race for which of the two runs last.
+   * `defaultViewport` has no such race to lose: nothing runs after it to overwrite it, because
+   * `fitView` is not asked for at all (`fitView={false}`, below).
    */
   const containerRef = useRef<HTMLElement | null>(null);
   const [containerSize, setContainerSize] = useState<{ width: number; height: number } | null>(
@@ -261,10 +256,10 @@ function Canvas({
   // and, once computed, kept rather than redone: `defaultViewport` is only ever read on
   // `<ReactFlow>`'s own first mount, so recomputing this on a later render this component makes
   // for its own reasons (a hover, a keystroke in the search box) would be an O(placed) pass -
-  // thousands of modules, at this task's own largest sizes - spent on a value nothing reads
-  // again. Deliberately not keyed on `drawnPlacement` either: only `containerSize` becoming
-  // known should ever (re)compute this one-time value, the same reason `defaultViewport` is
-  // never updated once mounted, below.
+  // thousands of modules on a large project - spent on a value nothing reads again. Deliberately
+  // not keyed on `drawnPlacement` either: only `containerSize` becoming known should ever
+  // (re)compute this one-time value, the same reason `defaultViewport` is never updated once
+  // mounted, below.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
   const opening = useMemo(
     () =>
@@ -296,8 +291,8 @@ function Canvas({
    * re-measures the box React Flow draws in fresh - the canvas element's content box, as
    * `canvasRef` reads it - rather than trusting `containerSize` (set once, at mount, and never
    * again), so a window resized since opening is still answered correctly - React Flow's own
-   * `fitView` always re-measured this way too, and this keeps that part of its behaviour even
-   * though it is no longer what calls it.
+   * `fitView` re-measures this way too, and `Fit` keeps that part of its behaviour though it is
+   * `openingViewport` that decides the view.
    */
   /** The view last fitted: Fit's own, or the opening one until Fit is used. */
   const fitted = useRef<Viewport | null>(null);
@@ -313,8 +308,8 @@ function Canvas({
     }
   }, [flow, drawnPlacement, reducedMotion]);
   // A panel opening beside the canvas narrows the box React Flow draws in under the view it had,
-  // and the far modules are cut until Fit (16:M22): the view is fitted again when the box resizes
-  // and leaves a module cut, and left as the reader put it when it does not.
+  // and the far modules are cut until Fit: the view is fitted again when the box resizes and leaves
+  // a module cut, and left as the reader put it when it does not.
   const sized = containerSize !== null;
   useEffect(() => {
     const node = containerRef.current;
@@ -358,8 +353,8 @@ function Canvas({
   // An arrow in disagreement about several variables asks which one; one about a single
   // variable opens it straight away, and an arrow whose ends agree opens nothing.
   const [chooser, setChooser] = useState<{ title: string; objects: string[] } | null>(null);
-  // The variable whose panel closed because no file declares it any longer (spec 5.5), named
-  // above the canvas until another variable is opened or the reader leaves the canvas.
+  // The variable whose panel closed because no file declares it any longer, named above the canvas
+  // until another variable is opened or the reader leaves the canvas.
   const [undeclared, setUndeclared] = useState<string | null>(null);
   const onOpen = useCallback(
     (id: string) => {
@@ -386,9 +381,8 @@ function Canvas({
   const foundId = useId();
   const shownArrows = useMemo(() => shownEdges(edges, bright, reached), [edges, bright, reached]);
 
-  // `layoutScreen` (`gui/src/lib/layoutAnswers.ts`) is the whole decision (review fix round 1,
-  // Minor 6): this reads its tag and draws accordingly, deciding nothing about when either
-  // applies itself.
+  // `layoutScreen` (`gui/src/lib/layoutAnswers.ts`) is the whole decision: this reads its tag and
+  // draws accordingly, deciding nothing about when either applies itself.
   if (screen.kind === "waiting") return <p className="quiet">Laying the project out…</p>;
   // Nothing, where ddd gui has stopped and the worker with it: the line under the masthead says
   // what to do (`layoutScreen`).
@@ -433,18 +427,16 @@ function Canvas({
               onNodeDragStop={onDragStop}
               onNodeMouseEnter={onEnter}
               onNodeMouseLeave={onLeave}
-              // Never asked for (review fix round 2, item 1): `defaultViewport`, below, is what
-              // opens the canvas on the right view now, applied once, synchronously, on this
-              // mount, with nothing running after it - fitView's own correction - to overwrite
-              // it.
+              // Never asked for: `defaultViewport`, below, is what opens the canvas on the right
+              // view, applied once, synchronously, on this mount, with nothing running after it -
+              // fitView's own correction - to overwrite it.
               fitView={false}
               // Only present when there is one: exactOptionalPropertyTypes makes
               // `defaultViewport: undefined` a type error of its own, the same reason `edgesOf`
               // (`gui/src/lib/canvas.ts`) spreads `ariaRole` in conditionally rather than falling
               // back past the key.
               {...(opening !== null ? { defaultViewport: opening } : {})}
-              // Given explicitly rather than left to React Flow's own default, so
-              // `openingViewport` (review fix round 2, item 1, replacing round 1's Ruling T10-2)
+              // Given explicitly rather than left to React Flow's own default, so `openingViewport`
               // always decides against the same minimum this canvas itself is bound by.
               minZoom={MIN_ZOOM}
               // A reader reads this graph; they do not draw one, and they do not take a module
@@ -455,10 +447,10 @@ function Canvas({
               // The node is a box around a button: React Flow's own tab stop in front of it
               // carries no name and would put two stops in the way of every module.
               nodesFocusable={false}
-              // Ruling 2: above VISIBLE_ONLY_ABOVE modules, drawing every one regardless of the
-              // viewport costs enough that it is left to React Flow's own culling; below it,
-              // drawing them all is free enough that a reader should never meet one appear late
-              // while panning.
+              // Above VISIBLE_ONLY_ABOVE modules, drawing every one regardless of the viewport
+              // costs enough that it is left to React Flow's own culling; below it, drawing
+              // them all is free enough that a reader should never meet one appear late while
+              // panning.
               onlyRenderVisibleElements={visibleOnly(graph.modules.length)}
             >
               <Background />
@@ -475,7 +467,7 @@ function Canvas({
           key={variable}
           name={variable}
           // No one component is in view on this screen, so there is no file to offer a removal
-          // from - Task 7's optional prop on `VariablePanelView` then draws no offer at all.
+          // from, and `VariablePanelView` draws no offer at all.
           file={undefined}
           revision={revision}
           unread={unread}

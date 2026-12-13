@@ -879,9 +879,9 @@ describe("the token, as a header", () => {
   });
 
   test("a 401 keeps a token stored since the ask went out, and still signs the page out", async () => {
-    // Between this ask's send and its 401, another tab signed in and stored a newer token. The
-    // 401 is about the token this ask carried, which is stale; the newer one must survive it, or
-    // the tab that just signed in is signed straight back out (M-1).
+    // Between this ask's send and its 401, another tab signed in and stored a newer token. The 401
+    // is about the token this ask carried, which is stale; the newer one must survive it, or the
+    // tab that just signed in is signed straight back out.
     const kept = remembering();
     kept.set("stale");
     const out = signedOutStore();

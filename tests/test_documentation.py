@@ -18247,3 +18247,74 @@ class TestWhatDddIdSaysOfAMissingFile:
             "and ``ddd id`` when one of the files it was given did not exist, was not readable "
             "as json, or could not be written back,"
         ) in page
+
+
+class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
+    """4:I10, decision M6: one home per fact. What the README alone said is said on the page
+    that is its home as well, and held there, so that cutting the README to its short version
+    takes no fact with it."""
+
+    STATED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "docs/editor_integration.rst": (
+            # what a hover draws of the initial values
+            "A map is drawn a row at a time against one shared scale, and an object whose values "
+            "are all the same is stated rather than drawn - a row of identical bars looks like a "
+            "reading of the data rather than the absence of one.",
+            # why a rename refuses before it writes, and what it leaves alone
+            "is refused with the reason before anything is written (a rename writes into several "
+            "files at once, and an unusable name is otherwise noticed a build later), because a "
+            "rename that silently merges two objects",
+            "A ``description`` that mentions the old name still mentions it, because rewriting "
+            "prose by substring is how a rename tool starts corrupting files.",
+            # why a quick fix offers a removal, and how it inserts a key
+            "or, when nobody else states the key, remove it - two declarations disagree just as "
+            "much when one says nothing, and which way to settle it is yours.",
+            "A declaration that never mentioned the key gets it inserted, on one line or its own "
+            "depending on how that file is written.",
+            # how a file is bound to its schema
+            "Binding a file to its schema ---------------------------- A key DDD does not know is "
+            "rejected (see :doc:`file_formats/index`), with one deliberate exception: a top level "
+            "``$schema`` key is allowed and ignored, because it is how an editor binds a file to "
+            "its schema.",
+            "The contract ``ddd schema`` publishes for each kind, written out, turns the editor "
+            "into the authoring aid:",
+            "ddd schema all -o schemas # writes one file per format, to commit",
+            "Then point each description at the schema of its own kind. The path is relative to "
+            "the file, and it has to be per file rather than an editor wide setting, because a "
+            "project, a component and a types file all end in ``*.ddd.json`` and only the "
+            "content says which is which:",
+            "With that binding in place the editor completes and validates the file while it is "
+            "typed, and shows on hover the documentation :doc:`the schema carries "
+            "<file_formats/index>`.",
+            "There are two ways to keep the schemas there, and the choice is about *when* they "
+            "have to exist:",
+            "* **Commit them.** An editor cannot bind to a file that is not there, so a colleague "
+            "who clones the project finds validation working before building anything. The cost "
+            "is that they describe whichever DDD wrote them, so ``ddd schema all -o schemas`` has "
+            "to be re-run after an upgrade.",
+            "* **Let the build write them**, with ``SCHEMA_DIRECTORY`` on ``ddd_generate`` (see "
+            ":doc:`build_integration`). They are rewritten every time the project is configured, "
+            "so they cannot describe a version that is no longer installed - but they only exist "
+            "after the first configure, so add that directory to ``.gitignore`` and expect a "
+            "fresh clone to have no validation until then.",
+            "Every file under ``examples/`` is bound this way, against the ``schemas/`` of this "
+            "repository, so cloning it is enough to see the effect.",
+        ),
+    }
+    """Each home page, and what it says that the README alone said before."""
+
+    @pytest.mark.parametrize("page", sorted(STATED))
+    def test_the_home_page_says_it(self, page: str) -> None:
+        said = flattened(PAGES[page])
+        missing = [phrase for phrase in self.STATED[page] if phrase not in said]
+        assert not missing, f"{page} no longer says: {missing}"
+
+    def test_the_editor_page_binds_a_file_to_the_schema_the_command_writes(self) -> None:
+        """The example's path names the file ``ddd schema all`` writes for a component, in the
+        directory the command above it writes into, two levels up as every example's is."""
+        from ddd.cli import SCHEMA_FILENAME
+
+        said = flattened(EDITOR_INTEGRATION)
+        name = SCHEMA_FILENAME.format(kind="component")
+        assert f'{{ "$schema": "../../schemas/{name}", "component": {{ ... }} }}' in said
+        assert (ROOT / "schemas" / name).is_file()

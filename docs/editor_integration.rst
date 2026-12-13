@@ -107,7 +107,10 @@ derived from a datatype and a conversion nobody wrote down, who writes it and wh
 every project holding the file, what an enum's numbers are called, the physical reading of a
 scalar ``init`` beside the raw value the file states, and the initial values as a sparkline.
 Those are the *initial* values - DDD describes an interface, and what an engineer calibrates
-lives in the calibration tool. A component linked into two images is in two projects, and a
+lives in the calibration tool. A map is drawn a row at a time against one shared scale, and an
+object whose values are all the same is stated rather than drawn - a row of identical bars
+looks like a reading of the data rather than the absence of one. A component linked into two
+images is in two projects, and a
 variable it writes is read by the readers of both: the hover names each component once, and
 both components where two write one variable. Where it says that no component produces the
 variable, or that none reads it, it names under that line every file of those projects that
@@ -141,7 +144,8 @@ nothing defines as 0, so a condition left spelling the old name would compile it
 with every check clean. For those three, a name c reserves, one that is not a usable
 identifier, or one a project it reaches already uses - for another object, an enum, an
 enumerator, a type or a declared constant - is refused with the reason before anything is
-written, because a rename that silently merges two objects compiles, links, and shares
+written (a rename writes into several files at once, and an unusable name is otherwise noticed
+a build later), because a rename that silently merges two objects compiles, links, and shares
 storage nobody intended to share; a type may not take the spelling of a base datatype
 either, which the loader would refuse. An external type is not renamed at all, from its entry or
 from any ``typename``: its name is the one the header defining it spells, which no edit of a
@@ -189,7 +193,8 @@ the file. Only
 the characters between the quotes are replaced - in a ``condition``, the constant's own word,
 never a longer identifier holding it - and the new name is written there as json spells it,
 escaping the quote or the backslash a raster's name may hold, so formatting survives and free
-text is left alone.
+text is left alone. A ``description`` that mentions the old name still mentions it, because
+rewriting prose by substring is how a rename tool starts corrupting files.
 
 A variable's, a type's, a constant's, a section's or a raster's rename is also refused - naming
 the file, and before anything is written - and a quick fix below is not offered, while the
@@ -253,8 +258,10 @@ not touched, and the title of each fix reconciling a ``definition-mismatch`` say
 a finding of ``ddd gui`` carries does. On a key the declarations of one object have to agree on -
 a ``unit``, a ``conversion``, a ``datatype`` - a ``definition-mismatch`` offers every way of
 reconciling it: take the producing component's value, spread this one to the others, or, when
-nobody else states the key, remove it. ``limits`` are the exception to the last: a declaration
-that leaves them out defers to the one that states them, which the checker counts as agreement,
+nobody else states the key, remove it - two declarations disagree just as much when one says
+nothing, and which way to settle it is yours. ``limits`` are the exception to the last: a
+declaration that leaves them out defers to the one that states them, which the checker counts
+as agreement,
 so only two stated ranges that differ are offered a fix. A declaration naming a declared type is
 an exception of its own: the type fixes its ``datatype``, ``unit``, ``conversion`` and
 ``limits``, which may not be stated beside the ``typename``, so none of them is offered to it,
@@ -265,7 +272,9 @@ it, since that declaration would go on stating it and the removal would settle n
 taking a value nor spreading one writes to a declaration that already means it, however
 differently spelled: a conversion written over four lines and the same conversion written on one
 are one value, as the checks have always counted them. The value is copied as source text rather
-than re-serialised, so the project's formatting survives the fix. The fixes are listed by which
+than re-serialised, so the project's formatting survives the fix. A declaration that never
+mentioned the key gets it inserted, on one line or its own depending on how that file is written.
+The fixes are listed by which
 component owns the variable: a component that reads it is offered the producer's value first,
 and the producer its own, sent out. The first is marked as the preferred fix, the one the
 editor's automatic fix applies, only where it goes the owner's way: where that way is not
@@ -399,6 +408,46 @@ to make the same decision. Started as ``ddd lsp --no-plugins``, the server runs 
 no plugin a description names is imported, at any read the server makes, and each entry
 naming one is drawn as ``plugin-skipped``, a warning, its checks not run and its blocks not
 validated.
+
+Binding a file to its schema
+----------------------------
+
+A key DDD does not know is rejected (see :doc:`file_formats/index`), with one deliberate
+exception: a top level ``$schema`` key is allowed and ignored, because it is how an editor
+binds a file to its schema. The contract ``ddd schema`` publishes for each kind, written out,
+turns the editor into the authoring aid:
+
+.. code-block:: bash
+
+   ddd schema all -o schemas          # writes one file per format, to commit
+
+Then point each description at the schema of its own kind. The path is relative to the file,
+and it has to be per file rather than an editor wide setting, because a project, a component
+and a types file all end in ``*.ddd.json`` and only the content says which is which:
+
+.. code-block:: text
+
+   {
+     "$schema": "../../schemas/ddd_component.schema.json",
+     "component": { ... }
+   }
+
+With that binding in place the editor completes and validates the file while it is typed, and
+shows on hover the documentation :doc:`the schema carries <file_formats/index>`. There are two
+ways to keep the schemas there, and the choice is about *when* they have to exist:
+
+* **Commit them.** An editor cannot bind to a file that is not there, so a colleague who clones
+  the project finds validation working before building anything. The cost is that they
+  describe whichever DDD wrote them, so ``ddd schema all -o schemas`` has to be re-run after an
+  upgrade.
+* **Let the build write them**, with ``SCHEMA_DIRECTORY`` on ``ddd_generate`` (see
+  :doc:`build_integration`). They are rewritten every time the project is configured, so they
+  cannot describe a version that is no longer installed - but they only exist after the first
+  configure, so add that directory to ``.gitignore`` and expect a fresh clone to have no
+  validation until then.
+
+Every file under ``examples/`` is bound this way, against the ``schemas/`` of this repository,
+so cloning it is enough to see the effect.
 
 VS Code
 -------

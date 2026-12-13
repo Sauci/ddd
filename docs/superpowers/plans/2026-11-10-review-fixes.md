@@ -2693,11 +2693,13 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   id`'s position and the library directions. The controller's, with the pull request.
 
 **Branch 14:**
-- **The flaky journey, a fifth failure** (R475): `gui/e2e/canvas.spec.ts:730`, the journey on the
-  tooltip of an arrow panned out of the canvas, failed on the ubuntu chromium leg at `eecd23d0` and
-  on the Windows Edge leg at `19a66674`, 567 of 568, branch 13's `:722` of R443 under another
-  number. It takes one reading of the label's box once the drag is done, where the journey before it
-  polls. Branch 14 did not change it, rerun once it passed, and the head's own run passed every leg.
+- **The flaky journey, a sixth failure** (R475): `gui/e2e/canvas.spec.ts:730`, the journey on the
+  tooltip of an arrow panned out of the canvas, failed on the ubuntu chromium leg at `eecd23d0`, on
+  the Windows Edge leg at `19a66674` and on the ubuntu chromium leg at `a649fa17`, 567 of 568 each
+  time, branch 13's `:722` of R443 under another number; it is the sixth failure on CI over
+  branches 13 and 14. It takes one reading of the label's box once the drag is done, where the
+  journey before it polls. Branch 14 did not change it, rerun once it passed, the run at `7ea27532`
+  passed every leg, and the run at `a649fa17` passed on its one rerun.
   Branch 16's (`gui/e2e/*`); R443 and branch 13's entry on the two flakes stand.
 - **Pushed messages that say more or less than their commits did** (R472): some two dozen of the
   branch's commit messages, pushed before a review or a controller's ruling changed what the commit
@@ -5592,9 +5594,11 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   journeys on its final tree alone, so no run reads the range, and `ed7d6880`, 6b's head before its
   review's fix round, is the first CI run after it, green. Branch 14's flaky journey is branch 13's:
   `gui/e2e/canvas.spec.ts:722` of R443, at `:730` now, its two hunks above it being branch 14's. It
-  failed twice on this branch's CI, once on the ubuntu chromium leg at `eecd23d0` (run 49036760726),
-  rerun once and green, and once on the Windows Edge leg at `19a66674` (run 49110930613), not rerun,
-  the head's run (49113413989 at `7ea27532`), dispatched at once, passing it on every leg; its
+  failed three times on this branch's CI, once on the ubuntu chromium leg at `eecd23d0` (run
+  49036760726), rerun once and green, once on the Windows Edge leg at `19a66674` (run 49110930613),
+  not rerun, the run at `7ea27532` (49113413989), dispatched at once, passing it on every leg, and
+  once on the ubuntu chromium leg at `a649fa17` (run 49133117511, the records' head), one journey
+  of 568, its job rerun once and green; its
   precondition is still read once after a drag, with no poll, and the branch did not change the
   journey. R443 and branch 13's entry on the two flakes stand as they are, and branch 14's entry on
   it is branch 16's too.
@@ -5651,6 +5655,7 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
 | 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
 | 13, `fix/loader-and-checks` | #101 | 2026-12-03, into master (`27778ca3`) | What branch 13 covers: the loader's words, the checks' reach, and the analysis's cost: the loader's words, what a text, a model, an include and a published record say and refuse (`6:M1`, `6:M2`, `6:M3`, `6:M4`, `6:M7`, `17:M2`, `17:M7`, `17:M8`, `6:M5`, `6:M8`, `6:M9`, `6:M10`, `6:M12`, `6:M13`, `17:M5`, `17:M10`); the checks' reach, what each check weighs and refuses, and what its sentence claims (`8:I1`, `8:I2`, `17:M9`, `1:M3`, `7:M10`, `6:M11`, `1:M4`, `1:M8`, `5:M8`, `5:M16`, `18:M1`, `5:M17`, `6:M6`, `7:M13`, `7:M14`, `8:M8`, `18:M5`, `7:M3`, `7:M4`, `7:M5`, `7:M6`, `7:M8`, `7:M11`, `7:M15`, `18:M8`); the analysis's cost, the member index, the filter, the walks and the calls nothing makes (`18:I1`, `17:M1`, `18:M2`, `17:M6`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R443) |
+| 14, `refactor/layers` | #102 | open into master, which holds branch 13 through #101's merge (`27778ca3`) | What branch 14 covers: the code in layers, each name taken from the module that holds it, and the page asking the server for what it shows: the layers, a table the imports are walked against, and the modules that sat above or below their layer (`2:I4`, `2:I2`, `2:M1`); each name taken from the module that holds it, what a file is, a value, what a plan writes and the pointer grammar (`2:M4`, `5:M14`, `14:M10`, `17:M5`, `2:M5`, `1:M4`, `2:M6`, `2:I10`, `2:M3`, `2:M8`); the page asking the server for what it shows, the component's table, the plans' machinery and the decisions the views made, now in `lib` under the unit tests (`3:M2`, `3:I5`, `3:M7`, `3:I3`, `3:I4`, `3:M3`, `3:M6`, `3:I6`, `3:I7`, `23:I2`, `3:M1`); the tables, the account of how the browser interface is put together, and the citations and the history that comments and docstrings no longer carry (`2:I5`, `4:I5`, `2:M9`, `2:M10`, `3:M10`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R475) |
 
 ## Self-review
 

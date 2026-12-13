@@ -60,9 +60,8 @@ export function changedNames(changes: readonly { file: string }[]): string[] {
 }
 
 /** What a panel says in place of a plan's consequence while the plan is asked for and has not come
- * (`planning`): a rename of the unit stated in the most files takes seconds to plan on a large
- * project - the reference page measures 1.2 to 4.1 s - and the panel looked meanwhile as it had
- * before it was asked. */
+ * (`planning`): a rename of the unit stated in the most files can take a while to plan on a
+ * large project, and the panel would look meanwhile as it did before it was asked. */
 export const PLANNING = "Planning…";
 
 /** Whether a panel says `PLANNING` where an offer's consequence stands: its plan is pending - asked

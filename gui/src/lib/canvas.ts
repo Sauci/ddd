@@ -4,7 +4,8 @@
  * These joins are pure functions over the endpoint's answer, so they live here under the unit
  * tests, whose coverage gate does not reach a screen: an unreachable fallback in a screen goes
  * unnoticed, and one of them could put an absolute path into an accessible name, which the page
- * never shows. The screen is left with the state and the wiring, which the journeys cover.
+ * never shows. The screen is left with the state and the wiring: the journeys run them with the
+ * compiled page, but hold only what they assert.
  */
 
 import {
@@ -453,7 +454,7 @@ export function searchLine(modules: readonly GraphModule[], search: string): str
  * What the canvas says over a revision that resolved no dictionary, whose modules it draws without
  * arrows: why. Where files did not load - `unloaded`, as `unloadedNames` names them
  * (lib/unloaded.ts) - that is why: such a file leaves every read of the project with an error, and
- * said as "no dictionary" alone, it named neither file nor cause. Otherwise only that there is
+ * said as "no dictionary" alone, it would name neither file nor cause. Otherwise only that there is
  * none: a plugin that raised and a constant declared twice leave none too, which the graph does not
  * tell apart. Where the project's own description is what did not load (`described`,
  * `descriptionAlone`), nothing past it was read and the canvas draws no module at all: it says

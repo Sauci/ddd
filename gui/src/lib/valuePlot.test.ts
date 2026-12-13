@@ -363,8 +363,8 @@ describe("plotted", () => {
   });
 
   test("and its ticks read the indices, as over an axis stating no breakpoints", () => {
-    // Uneven breakpoints show what reading them under index places did: 100 was drawn halfway
-    // between 0 and 5000, at the second of six evenly spaced places.
+    // Uneven breakpoints show what reading them under index places would do: 100 would be drawn
+    // halfway between 0 and 5000, at the second of six evenly spaced places.
     const uneven: ValuesReply = {
       ...CURVE_A,
       conversion: { kind: "identity" },

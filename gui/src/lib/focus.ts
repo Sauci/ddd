@@ -49,7 +49,7 @@ export function selectsPanel(route: Route): boolean {
  * that scroll left it (`left`, `now`), the reader having scrolled nowhere since, and the panel's
  * top (`top`, in the window) still stands below the window's own. A panel drawn first while it
  * reads its answer is short, at the page's foot, so that the window cannot scroll it to its top: it
- * then stood with its heading alone at the window's foot, once its keys were drawn.
+ * would then stand with its heading alone at the window's foot, once its keys were drawn.
  */
 export function showsAgain(left: number, now: number, top: number): boolean {
   return now === left && top > 0;

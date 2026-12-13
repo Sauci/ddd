@@ -25,8 +25,8 @@ export function listHeld(opening: Opening, before: string | null, open: string |
 /**
  * Whether the project the start page lists at `listed`, its path, is the one open - `open`, the
  * path the page holds open (`openPath`, lib/session.ts), or `null` while none is: pressed, it is
- * gone to as it stands, and asked of the server to open no more. Opened again, it was analysed anew
- * and its undo list emptied, every edit the pages made out of reach, nothing said.
+ * gone to as it stands, and asked of the server to open no more. Opened again, it would be analysed
+ * anew and its undo list emptied, every edit the pages made out of reach, nothing said.
  */
 export function isOpen(listed: string, open: string | null): boolean {
   return listed === open;

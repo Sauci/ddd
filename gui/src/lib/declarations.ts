@@ -172,9 +172,9 @@ export function declarationName(name: string | null, index: number): string {
  * The panel holds the declarations of the files that loaded alone. While a file did not load -
  * `unread`, as the banner under the masthead names them (`unloadedNames`, lib/unloaded.ts) - one
  * left alone says no other file that loaded declares it, and which did not load, as the server says
- * of a name no file that loaded declares: "no other component declares" it was false of a name the
- * file that did not load still read, which then failed the project once it loaded. The components
- * named as still holding it do, and are named as they are. */
+ * of a name no file that loaded declares: "no other component declares" would be false of a name
+ * the file that did not load still reads, which would then fail the project once it loaded. The
+ * components named as still holding it do, and are named as they are. */
 export function removalSentence(
   variable: { name: string; declarations: { component: string; role: string }[] },
   from: string,

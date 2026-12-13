@@ -811,13 +811,13 @@ describe("a boolean takes 0 and 1 alone", () => {
 describe("a number a double cannot hold", () => {
   // Past 2^53 a double, the number the page holds, no longer holds every whole number, and
   // `Number` reads the others as a double beside them, saying nothing. Planned from what it
-  // read, 9007199254740993 was written as 9007199254740992; the 64 bit mask
-  // 0x8000000000000001, read as 2^63, was written as 9223372036854776000, the shortest decimal
+  // read, 9007199254740993 would be written as 9007199254740992; the 64 bit mask
+  // 0x8000000000000001, read as 2^63, would be written as 9223372036854776000, the shortest decimal
   // of that double, which is 0x80000000000000C0 - its low bit cleared and two others set; and
-  // 18446744073709551615, the most a uint64 holds, read as 2^64, was refused as a number that
+  // 18446744073709551615, the most a uint64 holds, read as 2^64, would be refused as a number that
   // does not fit, though nobody typed it. Below 2^53 a double holds every whole number, but from
-  // 2^51 it no longer holds every fraction: 4503599627370496.5 read as 4503599627370496, and
-  // planned so for an integer.
+  // 2^51 it no longer holds every fraction: 4503599627370496.5 reads as 4503599627370496, and
+  // would be planned so for an integer.
   const INEXACT = "where the page cannot hold every whole number exactly";
   const FRACTION = "is not a whole number, and the page cannot hold its fraction";
   const UINT64 = BIG;
@@ -1608,8 +1608,8 @@ describe("pasted", () => {
 
   test("a comma before three digits could be either, so the block is refused until it is said", () => {
     // What an English spreadsheet puts on the clipboard for twelve hundred, and what a French
-    // one puts there for one and a fifth. Read as a decimal point - the rule as it once stood - a
-    // uint32 curve of 1,000 / 2,000 / 3,000 was written 1 / 2 / 3 and nothing said so.
+    // one puts there for one and a fifth. Read as a decimal point, a uint32 curve of
+    // 1,000 / 2,000 / 3,000 would be written 1 / 2 / 3 and nothing would say so.
     expect(pasted("1,200\t2\t3\t4\t5\t6", CURVE_A, false)).toEqual({
       rows: null,
       header: false,

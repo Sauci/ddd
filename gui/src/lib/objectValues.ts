@@ -198,10 +198,11 @@ export function columnAxisLabel(reply: ValuesReply, physical: boolean): string {
 
 /** 2^53, where a double - the number the page holds - stops holding every whole number. Past it
  * `Number` reads a whole number as a double beside it, saying nothing: `9007199254740993` as
- * `9007199254740992`. Planned from what it read, that was written as `9007199254740992`; and
- * `18446744073709551615`, the most a uint64 holds, read as 2^64, was refused as a number that does
- * not fit, which nobody typed. A 64 bit mask written in hexadecimal lost its low bits the same way,
- * before hexadecimal was refused as no decimal notation (`numbers.ts`). */
+ * `9007199254740992`. Planned from what it read, that number would be written as
+ * `9007199254740992`; and `18446744073709551615`, the most a uint64 holds, read as 2^64, would be
+ * refused as a number that does not fit, which nobody typed. A 64 bit mask written in hexadecimal
+ * would lose its low bits the same way, which is why `numbers.ts` refuses hexadecimal as no
+ * decimal notation. */
 const EXACT = 2n ** 53n;
 
 /** How many digits 2^53 is written in, `9007199254740992`: a whole part of fewer is inside it,
@@ -236,9 +237,8 @@ export function wholePast(text: string): string | null {
  * is its significant digits times ten to its exponent, so its whole part has `wholeDigits` digits -
  * none, or fewer, for a number under one - and is compared with 2^53 itself only where those are
  * sixteen, the one length that falls either side of it. Past 2^53 by a fraction,
- * `9007199254740992.5`, is past it. Measured on 4,096 fractional cells, reading their numbers this
- * way costs about a millisecond, four or five times what `Number` alone takes; asking `BigInt` of
- * every cell, which throws for a fraction, took over twenty. */
+ * `9007199254740992.5`, is past it. The digits are read rather than asking `BigInt` of every cell:
+ * `BigInt` throws for a fraction, and here only a number of sixteen whole digits reaches it. */
 function sideOf(decimal: Decimal): -1 | 0 | 1 {
   const { negative, digits, exponent } = decimal;
   const wholeDigits = digits.length + exponent;
@@ -544,9 +544,9 @@ export function nothingPasted(text: string): boolean {
  * more, a block, which replaces every value (`pasted`), and for a paste of no text at all
  * (`nothingPasted`), which the browser drops nothing of into the cell. One value pasted into a cell
  * sets that cell as if it were typed there, held with the cells typed before it: read as a table,
- * it was refused as one of the wrong shape, and the cells typed went with it. The text is the
- * cell's as it was pasted, which the cell reads as it reads one typed - a spreadsheet's empty cell
- * too, its line break alone, which is a cell nothing is typed into.
+ * it would be refused as one of the wrong shape, and the cells typed would go with it. The text is
+ * the cell's as it was pasted, which the cell reads as it reads one typed - a spreadsheet's empty
+ * cell too, its line break alone, which is a cell nothing is typed into.
  */
 export function pastedValue(text: string): string | null {
   if (nothingPasted(text)) return null;

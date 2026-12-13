@@ -233,8 +233,8 @@ export function routeOf(finding: Finding): Route | null {
       // The one route kind, whether or not the name is declared: `SharedPage` asks `isDeclared` of
       // its own table and opens the panel or the pre-filled add form accordingly, which is also
       // what `unknown-constant` and `unknown-section` need - the name either carries names nothing
-      // yet. One tab for all three vocabularies is what this rests on, so a raster joining it
-      // widened this arm, rather than adding a third one beside it.
+      // yet. One tab holds every shared vocabulary, which is what this rests on: one joining it
+      // takes this arm, with no further arm beside it.
       return name === null ? here : { page: "project", view: "shared", kind, name };
     case "file":
       // The Files tab's own row, keyed by `name` exactly as `rowsOf` (lib/files.ts) keys a row:
@@ -292,11 +292,11 @@ export function namesThisVariable(finding: Finding, name: string): boolean {
  * editor saving it half-written. The reader would see a table missing entries and nothing saying
  * why.
  *
- * `kinds` rather than one: the Shared files tab holds three vocabularies in one table, each with
- * its own file kind, and a failed sections or rasters file must be named beside a failed constants
- * file rather than silently dropped because it was not the one kind the tab used to ask about.
- * Which three is not spelled here - `SharedPage` passes `SHARED_KINDS`, and that list is the one
- * fact saying which vocabularies the tab holds.
+ * `kinds` rather than one: the Shared files tab holds its vocabularies in one table, each with its
+ * own file kind, and a failed sections or rasters file must be named beside a failed constants
+ * file rather than silently dropped because it is not of one kind alone. Which kinds is not spelled
+ * here - `SharedPage` passes `SHARED_KINDS`, and that list is the one fact saying which
+ * vocabularies the tab holds.
  *
  * Here rather than in each screen because a `.tsx` file is out of every unit test's reach (the
  * journeys run the compiled pages) - the filter that decides what a reader is told about a missing
@@ -306,8 +306,9 @@ export function unreadable(
   kinds: readonly string[],
 ): { own: string[]; untold: string[] } {
   const missing = (state?.files ?? []).filter((file) => !file.loaded);
-  // Named all at once (`toldApartAll`), never one against all the others: 3,334 files that did not
-  // load took about two seconds to name, on each render of the tabs that ask.
+  // Named all at once (`toldApartAll`), never one against all the others: `toldApart` splits every
+  // other path for each path it names, so naming them pair by pair grows with the square of their
+  // number, on each render of the tabs that ask.
   const named = namedAmong(missing, (file) => file.path);
   return {
     own: named.filter(({ item }) => kinds.includes(item.kind)).map(({ name }) => name),

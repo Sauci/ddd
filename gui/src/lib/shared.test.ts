@@ -86,12 +86,10 @@ describe("the tab's summary line", () => {
   });
 
   test("counts a third vocabulary exactly as the first two - it does not know their words", () => {
-    // A `for (const kind of ["constant", "section"])` fixed to the two vocabularies of the day
-    // would pass every other test in this file without ever consulting a third word. This case was
-    // written while `raster` was not yet one the tab held, and it passed then for the reason it
-    // passes now: `tabTitle` does not know any vocabulary's word, and counts whichever kinds
-    // `entries` actually carries - which is what made the third vocabulary a data change, and what
-    // would make a fourth one.
+    // A `for (const kind of ["constant", "section"])` fixed to two vocabularies would pass every
+    // other test in this file without ever consulting a third word. `tabTitle` does not know any
+    // vocabulary's word, and counts whichever kinds `entries` actually carries - which is what
+    // makes a further vocabulary a data change.
     expect(tabTitle(entries(["constant", "raster", "raster", "section"]))).toBe(
       "1 constant · 2 rasters · 1 section",
     );

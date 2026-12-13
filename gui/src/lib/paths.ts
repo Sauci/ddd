@@ -67,8 +67,8 @@ export function toldApart(path: string, among: readonly string[]): string {
  * those equal to it aside, as `toldApart` sets `path` itself aside. Two runs of a different number
  * of parts never read alike (a part holds no `/`), so a path shorter than a depth ends alike with
  * none there, as `endsAlike` finds. The banner under the masthead names every file of the project
- * that did not load (lib/unloaded.ts), on each render: compared pair by pair, the 3,334 files of a
- * project whose every component failed took seconds to name.
+ * that did not load (lib/unloaded.ts), on each render, so a project whose every component failed
+ * has many to name: compared pair by pair, that grows with the square of their number.
  */
 export function toldApartAll(paths: readonly string[]): string[] {
   return namedAmong(paths, (path) => path).map((each) => each.name);

@@ -40,7 +40,7 @@ export function isGone(error: Error | null): boolean {
 
 /** What a panel says of an Apply refused: `stale`, its own sentence for a file changed on disk -
  * that nothing was written, and what the panel now shows - else the server's own reason. One
- * choice, which the panels writing a value made each for itself. */
+ * choice, made here for the panels that write a value. */
 export function refusalSentence(error: Error, stale: string): string {
   return isStale(error) ? stale : `The change was refused: ${error.message}`;
 }
@@ -170,7 +170,7 @@ export function panelShows<T>(
  * variable panels, for what their choosers list (`GET /api/units`): what it shows of its entity
  * (`panelShows`) while that is not the entity's answer; once it is, that it is reading while the
  * units have not come, and their read's failure in its place once that read failed with nothing to
- * draw from, where the panel said it was reading, for good. A read that failed while the query
+ * draw from, where the panel would say it was reading, for good. A read that failed while the query
  * still holds the units of an earlier read draws from them, as the Units tab draws the table it
  * keeps beside the same failure.
  */

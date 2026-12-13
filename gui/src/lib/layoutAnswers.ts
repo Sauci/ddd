@@ -12,7 +12,7 @@ import type { Placed } from "./layout";
  * no longer be trusted to preserve on its own.
  *
  * `placed` is set whether dagre made the layout or `layoutOf`'s own no-recursion fallback did
- * (`ranksOnly` true); `error` is set instead when `layoutOf` (`gui/src/lib/ layout.ts`) threw -
+ * (`ranksOnly` true); `error` is set instead when `layoutOf` (`gui/src/lib/layout.ts`) threw -
  * dagre failed with something other than a stack overflow, or the fallback itself somehow did; the
  * worker's own `try` reaches around both. A throw from naming the shape itself, before `layoutOf`
  * is even called, is not answered this way at all - `useLayout`'s `onerror` catches that instead
@@ -67,7 +67,7 @@ export interface FailedWorker {
  * Once, and only for a worker that never answered, as one whose script did not load never does: one
  * that answered had started, and its failure is its own code's, which a second worker would meet
  * again. A layout the worker answers it could not make (`withAnswer`'s `error`) is an answer, never
- * a failure here. A second worker that fails shows `WORKER_FAILED`, as the first did before.
+ * a failure here. A second worker that fails shows `WORKER_FAILED`.
  */
 export function createdAgain(failed: FailedWorker): boolean {
   return !failed.again && !failed.answered;

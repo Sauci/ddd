@@ -661,8 +661,8 @@ describe("a refused undo, and the entries under it", () => {
   });
 
   it("keeps an answer whose stale refusal it holds as the edit's answer, decided at the ask", () => {
-    // A race left open one frame: the answer taking edit 2 off came after a revision was drawn and
-    // before that drawing's effects asked edit 2 again. The refusal held, its answer stays the
+    // A race can leave one frame open: the answer taking edit 2 off comes after a revision is drawn
+    // and before that drawing's effects ask edit 2 again. The refusal held, its answer stays the
     // edit's - an ask then gets that very refusal and sends nothing - until the reader's next
     // choice forgets it with what the strip holds.
     const refused = Promise.reject(new Error("demo.ddd.json changed on disk since it was written"));

@@ -651,7 +651,7 @@ describe("why a finding leads nowhere", () => {
   test("a finding about a whole vocabulary file says so, not that its place is gone", () => {
     // `empty-vocabulary` is drawn at the file's own list - `constants` here - which is still
     // there, empty: the finding leads nowhere because no panel shows a file whole, not because
-    // the file moved on. Reached through the last line, this read "there is nothing at that
+    // the file moved on. Said by the last line alone, it would read "there is nothing at that
     // place any more" about a place the file plainly has.
     const one = finding({
       file: CONSTANTS,
@@ -761,9 +761,9 @@ describe("why a finding leads nowhere", () => {
     });
 
     test("thousands of them are named in one pass, never compared pair by pair", () => {
-      // Every component of a large project failing at once: named pairwise, 3,334 files took about
-      // two seconds on each render of the Types and Shared files tabs. Held by what is asked of the
-      // naming, never by the clock: it is asked once for all of them.
+      // Every component of a large project failing at once: named pair by pair, the work grows with
+      // the square of their number, on each render of the Types and Shared files tabs. Held by what
+      // is asked of the naming, never by the clock: it is asked once for all of them.
       const one = finding({});
       const withFiles = state([one]);
       withFiles.files = Array.from({ length: 3334 }, (_, at) =>
@@ -806,12 +806,12 @@ describe("why a finding leads nowhere", () => {
   });
 
   describe("a tab whose table holds more than one vocabulary", () => {
-    // The Shared files tab asks for both its file kinds in one call, so a failed sections file must
-    // be named beside a failed constants file rather than dropped because it was not the one kind
-    // the tab used to ask about. These call `unreadable` with `SHARED_KINDS` itself - the very list
+    // The Shared files tab asks for every one of its file kinds in one call, so a failed sections
+    // file must be named beside a failed constants file rather than dropped because it is not of
+    // one kind alone. These call `unreadable` with `SHARED_KINDS` itself - the very list
     // `SharedPage` passes - rather than a copy of it: asserting `SHARED_KINDS` equals a literal
-    // would repeat the source and prove nothing, but dropping either word from it fails "one of
-    // each at once" below, which is the property that actually matters.
+    // would repeat the source and prove nothing, but dropping a word from it fails "one of each at
+    // once" below, which is the property that actually matters.
 
     test("a constants file alone", () => {
       const one = finding({});
@@ -834,7 +834,7 @@ describe("why a finding leads nowhere", () => {
     });
 
     test("a rasters file alone", () => {
-      // Pins SHARED_KINDS's own third word: drop "rasters" from it and this is the test that
+      // Pins SHARED_KINDS's own rasters word: drop "rasters" from it and this is the test that
       // dies, since `unreadable` would then filter this very file out of `own`.
       const one = finding({});
       const withFiles = state([one]);

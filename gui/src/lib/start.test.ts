@@ -70,7 +70,7 @@ test("a start page with no project says none could be read where the walk met so
 });
 
 test("the project the page has open is the one the list marks, and pressed, is gone to", () => {
-  // Opened again, it was analysed anew and its undo list emptied, nothing said.
+  // Opened again, it would be analysed anew and its undo list emptied, nothing said.
   expect(isOpen("/work/demo/demo.ddd.json", "/work/demo/demo.ddd.json")).toBe(true);
   expect(ALREADY_OPEN).toBe("Already open");
 });

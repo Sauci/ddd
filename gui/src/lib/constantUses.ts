@@ -3,9 +3,9 @@ import type { ConstantUse } from "../api/types";
 /**
  * The places that name a constant, one for each: a declaration whose dimension spells the constant
  * and whose condition spells it too is one place, where the server lists each spelling
- * (`ConstantUse`, one for each string naming it). Drawn as it lists them, the Used by table showed
- * the declaration twice, two rows of the same name leading to the same panel. The first spelling of
- * each stands, in the server's order.
+ * (`ConstantUse`, one for each string naming it). Drawn as it lists them, the Used by table would
+ * show the declaration twice, two rows of the same name leading to the same panel. The first
+ * spelling of each stands, in the server's order.
  */
 export function placesNaming(uses: readonly ConstantUse[]): ConstantUse[] {
   const seen = new Set<string>();

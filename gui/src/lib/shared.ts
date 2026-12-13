@@ -87,7 +87,7 @@ export function kindNamed(word: string): SharedKind | undefined {
  *
  * Every vocabulary the tab holds takes "a" - constant, section, raster - so the article is fixed
  * here rather than chosen per word, as `ddd.shared_plans._article` has to choose it server-side for
- * sentences that also name an `entry`. "Declare a constant" is the name `e2e/constants.spec. ts`
+ * sentences that also name an `entry`. "Declare a constant" is the name `e2e/constants.spec.ts`
  * finds this form by. */
 export function addTitle(kind: SharedKind | undefined): string {
   return kind === undefined ? "Declare an entry" : `Declare a ${kind}`;
@@ -425,7 +425,7 @@ export function rasterAdd(name: string, event: string): RasterPlanRequest | null
  * and whether there is a Used by table to draw.
  *
  * A function rather than a `uses.length === 0` written out at each place that needs it. Every one
- * of them now asks this: `RasterPanelView` twice, for the Used by section and for the Remove
+ * of them asks this: `RasterPanelView` twice, for the Used by section and for the Remove
  * control, `RasterPanel` for whether to ask the api for a removal plan at all, and the panel's own
  * stories, which stand in for the screen and so have to stand in for its judgement too. No unit
  * test reaches any of those four, and a section's equivalent is spelled out at each of its own

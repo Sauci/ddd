@@ -891,8 +891,8 @@ describe("a range read by its datatype, as a cell of it reads a number", () => {
   });
 
   test("a float's bound is written as a float, any other's as typed", () => {
-    // 1e19 was written 10000000000000000000, a whole number past 2^53; an exponent is a float's
-    // spelling already, and a bound typed whole is given its point.
+    // An exponent is a float's spelling already, so 1e19 is kept, not written out as
+    // 10000000000000000000, a whole number past 2^53; a bound typed whole is given its point.
     expect(limitsRaw("0", "1e19", "float64")).toBe('{ "min": 0.0, "max": 1e19 }');
     expect(limitsRaw("-50", "90", "float32")).toBe('{ "min": -50.0, "max": 90.0 }');
     expect(limitsRaw("0.5", "1E+21", "float64")).toBe('{ "min": 0.5, "max": 1e+21 }');

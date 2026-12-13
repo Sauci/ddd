@@ -201,8 +201,8 @@ export function columnAxisLabel(reply: ValuesReply, physical: boolean): string {
  * `9007199254740992`. Planned from what it read, that number would be written as
  * `9007199254740992`; and `18446744073709551615`, the most a uint64 holds, read as 2^64, would be
  * refused as a number that does not fit, which nobody typed. A 64 bit mask written in hexadecimal
- * would lose its low bits the same way, which is why `numbers.ts` refuses hexadecimal as no
- * decimal notation. */
+ * would lose its low bits the same way; `numbers.ts` refuses hexadecimal, its grammar being decimal
+ * notation, so it never reaches here. */
 const EXACT = 2n ** 53n;
 
 /** How many digits 2^53 is written in, `9007199254740992`: a whole part of fewer is inside it,

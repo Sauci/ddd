@@ -807,11 +807,11 @@ describe("why a finding leads nowhere", () => {
 
   describe("a tab whose table holds more than one vocabulary", () => {
     // The Shared files tab asks for every one of its file kinds in one call, so a failed sections
-    // file must be named beside a failed constants file rather than dropped because it is not of
-    // one kind alone. These call `unreadable` with `SHARED_KINDS` itself - the very list
-    // `SharedPage` passes - rather than a copy of it: asserting `SHARED_KINDS` equals a literal
-    // would repeat the source and prove nothing, but dropping a word from it fails "one of each at
-    // once" below, which is the property that actually matters.
+    // file must be named beside a failed constants file, where a filter on one kind would drop it.
+    // These call `unreadable` with `SHARED_KINDS` itself - the very list `SharedPage` passes -
+    // rather than a copy of it: asserting `SHARED_KINDS` equals a literal would repeat the source
+    // and prove nothing, but dropping a word from it fails "one of each at once" below, which is
+    // the property that actually matters.
 
     test("a constants file alone", () => {
       const one = finding({});

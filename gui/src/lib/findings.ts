@@ -294,9 +294,9 @@ export function namesThisVariable(finding: Finding, name: string): boolean {
  *
  * `kinds` rather than one: the Shared files tab holds its vocabularies in one table, each with its
  * own file kind, and a failed sections or rasters file must be named beside a failed constants
- * file rather than silently dropped because it is not of one kind alone. Which kinds is not spelled
- * here - `SharedPage` passes `SHARED_KINDS`, and that list is the one fact saying which
- * vocabularies the tab holds.
+ * file, where a filter on one kind would drop it silently. Which kinds is not spelled here -
+ * `SharedPage` passes `SHARED_KINDS`, and that list is the one fact saying which vocabularies the
+ * tab holds.
  *
  * Here rather than in each screen because a `.tsx` file is out of every unit test's reach (the
  * journeys run the compiled pages) - the filter that decides what a reader is told about a missing

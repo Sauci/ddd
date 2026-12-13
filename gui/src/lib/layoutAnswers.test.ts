@@ -11,8 +11,7 @@ import {
   withAnswer,
 } from "./layoutAnswers";
 
-// Review fix round 2, New Important 2: pinned by the literal text, not by comparing a constant
-// against itself.
+// Pinned by the literal text, not by comparing a constant against itself.
 test("RANKS_ONLY_NOTE is its own exact sentence", () => {
   expect(RANKS_ONLY_NOTE).toBe(
     "Laid out in ranks only: the project is too large for the full layout.",

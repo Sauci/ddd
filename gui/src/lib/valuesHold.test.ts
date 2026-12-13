@@ -128,7 +128,7 @@ describe("what an Apply in the grid holds", () => {
   );
 });
 
-describe("what an Apply into cells the file does not state holds (15:M7)", () => {
+describe("what an Apply into cells the file does not state holds", () => {
   const SHORT: ValuesReply = { ...BEFORE, rows: [[1200, 900]] };
 
   test("a cell past the row the file writes: the whole init, the rest of the shape zeros", () => {

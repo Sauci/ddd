@@ -229,7 +229,7 @@ describe("what the heading says the page last wrote", () => {
   });
 });
 
-describe("a component's page's way back to the tab it was reached from (16:M16)", () => {
+describe("a component's page's way back to the tab it was reached from", () => {
   const DEMO = "/work/demo/demo.ddd.json";
 
   test("back to the tab last shown, by its name, as its address had it", () => {

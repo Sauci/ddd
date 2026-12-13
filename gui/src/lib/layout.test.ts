@@ -186,8 +186,8 @@ test("ranked ignores a flow naming a module it was not given", () => {
   expect(placed).toEqual([{ module: a, x: 0, y: 0 }]);
 });
 
-// Review fix round 2, Minor 3: a further pass used to start from the smallest unranked module by
-// path, which can sit downstream of an unfed cycle rather than on it.
+// A further pass must not start from the smallest unranked module by path, which can sit downstream
+// of an unfed cycle rather than on it.
 test("ranked starts an unfed cycle's further pass on the cycle, not downstream of it", () => {
   const [a, b, c] = [
     graphModule("/a.ddd.json"),
@@ -212,8 +212,8 @@ test("ranked places a self-loop's own module once, not forever", () => {
   expect(placed).toEqual([{ module: a, x: 0, y: 0 }]);
 });
 
-// Review fix round 2, New Important 2: pins the multi-source search layout.ts's own doc
-// describes - searching from each root on its own, instead, also passed every test above.
+// Pins the multi-source search layout.ts's own doc describes - searching from each root on its own,
+// instead, would also pass every test above.
 test("ranked's root search is multi-source: a node two roots reach keeps the shorter distance", () => {
   const [m, r1, r2, x] = [
     graphModule("/m.ddd.json"),
@@ -231,8 +231,8 @@ test("ranked's root search is multi-source: a node two roots reach keeps the sho
   expect(positionOf(placed, r1.path).x).toBeLessThan(positionOf(placed, x.path).x);
 });
 
-// Review fix round 2, Minor 4: dagre's own default spacing (`ranksep`/`nodesep`, 50 each), since
-// `laidOut` sets neither of its own - pinned by the literal 50, not by importing the constant.
+// Dagre's own default spacing (`ranksep`/`nodesep`, 50 each), since `laidOut` sets neither of its
+// own - pinned by the literal 50, not by importing the constant.
 test("ranked spaces ranks 50px apart, beyond the node's own width", () => {
   const [a, b] = [graphModule("/a.ddd.json"), graphModule("/b.ddd.json")];
   const placed = ranked([a, b], [graphFlow(a.path, b.path)]);
@@ -249,8 +249,8 @@ test("ranked spaces modules sharing a rank 50px apart, beyond the node's own hei
   expect(positionOf(placed, b.path).y - positionOf(placed, a.path).y).toBe(NODE_HEIGHT + 50);
 });
 
-// Review fix round 2, New Important 1: the fallback's own trigger - a RangeError means ranks
-// only, any other error is not this function's to answer - as a lib function, tested.
+// The fallback's own trigger - a RangeError means ranks only, any other error is not this
+// function's to answer - as a lib function, tested.
 test("layoutOf falls back to ranked, marked ranksOnly, when dagre overflows its stack", () => {
   const modules = Array.from({ length: 3000 }, (_, i) => graphModule(`/m${i}.ddd.json`));
   const pairs: Array<[GraphModule, GraphModule]> = [];
@@ -278,10 +278,10 @@ afterEach(() => {
 });
 
 test("layoutOf lets an error that is not a RangeError through, rather than falling back", () => {
-  // dagre made to throw something other than its stack overflowing, over two modules `ranked`
-  // lays out without fault: a fallback taken on any error would answer them ranks only, so only
-  // an error thrown onward passes (the final review's fix wave, Ruling T10-5 - the modules this
-  // test once used made `ranked` throw the very same TypeError, and pinned nothing).
+  // dagre made to throw something other than its stack overflowing, over two modules `ranked` lays
+  // out without fault: a fallback taken on any error would answer them ranks only, so only an error
+  // thrown onward passes. The modules must be ones `ranked` lays out without fault: any that made
+  // it throw the very same TypeError would pin nothing.
   const [a, b] = [graphModule("/a.ddd.json"), graphModule("/b.ddd.json")];
   const flows = [graphFlow(a.path, b.path)];
   expect(ranked([a, b], flows)).toHaveLength(2);
@@ -291,8 +291,8 @@ test("layoutOf lets an error that is not a RangeError through, rather than falli
   expect(() => layoutOf([a, b], flows)).toThrow(new TypeError("not a stack overflowing"));
 });
 
-// Spec §6, "has its layout measured by the benchmark": the worker's own layout on the timeline of
-// the thread that makes it, read back by `gui/bench/page.bench.ts` as its `layout` measure.
+// The benchmark's `layout` measure: the worker's own layout on the timeline of the thread that
+// makes it, read back by `gui/bench/page.bench.ts` as its `layout` measure.
 test("measuredLayoutOf answers layoutOf's layout, measured from just before it to just after", () => {
   performance.clearMeasures(LAYOUT_MEASURE);
   const [a, b] = [graphModule("/a.ddd.json"), graphModule("/b.ddd.json")];

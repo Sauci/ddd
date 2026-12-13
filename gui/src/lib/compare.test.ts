@@ -145,9 +145,9 @@ test("an empty reply has no rows", () => {
 });
 
 test("the line counts the statements of the reply, a baseline's disagreement once over its two rows", () => {
-  // Decision 14.3: the baseline's `definition-mismatch` is filed on the reader that disagrees,
-  // its note naming the producer, and again on the producer - two rows of one statement, which
-  // `ddd compare` prints once.
+  // The baseline's `definition-mismatch` is filed on the reader that disagrees, its note naming the
+  // producer, and again on the producer - two rows of one statement, which `ddd compare` prints
+  // once.
   const onTheReader = finding({
     file: "C:/elsewhere/components/controller.ddd.json",
     check: "definition-mismatch",
@@ -219,7 +219,7 @@ test("no ask repeats an earlier one, even when its baseline comes back", () => {
 
 test("a baseline pasted in a pair of like quotes is asked for as the path between them", () => {
   // Windows' Copy as path writes double quotes round a path, a shell's quoting single ones; the
-  // server takes them off as well (16:M3), and the verdict names what was asked (16:M2).
+  // server takes them off as well, and the verdict names what was asked.
   expect(baselineOf('"C:\\work\\demo\\baseline.json"')).toBe("C:\\work\\demo\\baseline.json");
   expect(baselineOf("'baseline.json'")).toBe("baseline.json");
   expect(baselineOf('  "baseline.json"  ')).toBe("baseline.json");
@@ -288,7 +288,7 @@ test("a project with no error of its own is said nothing of under the verdict", 
 test("a project's own errors are said under the verdict, counted as the Findings tab counts them", () => {
   // One disagreement of the project's own, filed on each of the two files it concerns: two rows,
   // which `own_errors` counts, and one statement, which the Findings tab's line and `ddd compare`
-  // count (14:I1).
+  // count.
   const one = { ...STATE, statements: { error: 1, warning: 0, info: 0 } };
   expect(ownErrorsLine(reply({ revision: 7, own_errors: 2 }), one)).toBe(
     "This project has 1 error of its own, and the verdict counts it as ddd compare does: the " +

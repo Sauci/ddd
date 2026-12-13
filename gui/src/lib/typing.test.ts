@@ -22,7 +22,7 @@ describe("planDelay", () => {
   });
 
   // Pinned by the literal, not by the constant: comparing against `PLAN_DELAY_MS` itself is true
-  // whatever that constant is set to, and so catches nothing (review fix round 1, Important 4).
+  // whatever that constant is set to, and so catches nothing.
   test("every later plan waits exactly 250 ms - long enough to ask once typing pauses, short enough that the preview follows", () => {
     expect(PLAN_DELAY_MS).toBe(250);
     expect(planDelay(true)).toBe(250);
@@ -40,7 +40,7 @@ describe("sameRequest", () => {
   });
 
   test("numbers json cannot hold are each their own request, and none is a null", () => {
-    // 15:M13: `JSON.stringify` wrote all three as `null`, so a plan of `Infinity` was shown for
+    // `JSON.stringify` writes all three as `null`, so a plan of `Infinity` would be shown for
     // `-Infinity`, in its words.
     expect(sameRequest({ raw: Number.POSITIVE_INFINITY }, { raw: Number.NEGATIVE_INFINITY })).toBe(
       false,
@@ -140,9 +140,9 @@ describe("planShown", () => {
   });
 });
 
-// Ruling T12b-1: the gate after the debounce, never before it - the values grid's
-// `appliesOver` closing as a revision lands and opening once an answer of it has come must not
-// run the debounce again, with nothing typed: the cell typed before it is asked for at once.
+// The gate after the debounce, never before it - the values grid's `appliesOver` closing as a
+// revision lands and opening once an answer of it has come must not run the debounce again, with
+// nothing typed: the cell typed before it is asked for at once.
 describe("gated", () => {
   const typed = { at: [0, 1], raw: 1200 };
 

@@ -98,8 +98,8 @@ describe("the tab's summary line", () => {
   });
 
   test("says one of a kind in the singular", () => {
-    // Part 13 shipped a plural no assertion could tell from the wrong one, because "1 shape" is a
-    // substring of "1 shapes". `toBe` on the whole line is what catches a mutation that always
+    // "1 constant" is a substring of "1 constants", so a looser assertion could not tell a plural
+    // from the singular. `toBe` on the whole line is what catches a mutation that always
     // pluralises.
     expect(tabTitle(entries(["constant"]))).toBe("1 constant");
   });
@@ -247,10 +247,10 @@ describe("the json text a section's key travels as", () => {
     expect(sectionRaw("alignment", "8")).toEqual({ raw: "8" });
   });
 
-  test("alignment is read as every field reads a number (fix round 1, I1)", () => {
-    // It travelled as raw json, so `0x10` reached the server to be refused in the json parser's
-    // words. What the number must be beyond the grammar - whole, a power of two - is the
-    // server's to say, as it is a dimension's.
+  test("alignment is read as every field reads a number", () => {
+    // Sent as raw json, `0x10` would reach the server to be refused in the json parser's words.
+    // What the number must be beyond the grammar - whole, a power of two - is the server's to say,
+    // as it is a dimension's.
     expect(sectionRaw("alignment", "0x10")).toEqual({
       refusal: "'0x10' is not a number in decimal notation",
     });
@@ -278,9 +278,9 @@ describe("the json text a section's key travels as", () => {
 
   test("a set request quotes by the very key it carries", () => {
     // What the panel's own `satisfies` clause cannot say: that the key reaching the request is the
-    // key that decided the quoting. Spelled twice, the two could be spelled differently - measured
-    // in fix round 1, `sectionRaw("access", draftAlignment)` under the alignment request passed
-    // every gate this repo has and sent `?raw="8"` for an alignment.
+    // key that decided the quoting. Spelled twice, the two could be spelled differently -
+    // `sectionRaw("access", draftAlignment)` under the alignment request would pass biome, `tsc`
+    // and the build, and send `?raw="8"` for an alignment.
     expect(sectionSet(".calib", "alignment", "8")).toEqual({
       action: "set",
       name: ".calib",
@@ -314,7 +314,7 @@ describe("the json text a raster's key travels as", () => {
     expect(rasterRaw("event", "1")).toEqual({ raw: "1" });
   });
 
-  test("event is read as every field reads a number (fix round 1, I1)", () => {
+  test("event is read as every field reads a number", () => {
     expect(rasterRaw("event", "0b11")).toEqual({
       refusal: "'0b11' is not a number in decimal notation",
     });
@@ -369,7 +369,7 @@ describe("declaring a raster", () => {
     expect(rasterAdd("20ms", "3")).toEqual({ action: "add", name: "20ms", event: "3" });
   });
 
-  test("an event the page refuses asks for nothing (fix round 1, I1)", () => {
+  test("an event the page refuses asks for nothing", () => {
     expect(rasterAdd("20ms", "0x3")).toBeNull();
     expect(rasterAdd("20ms", "three")).toBeNull();
   });
@@ -463,8 +463,8 @@ describe("declaring a constant", () => {
   });
 
   test("a value in another notation asks for nothing, and the form says why", () => {
-    // 15:M13: the constant's Value was refused in the json parser's words, where every other
-    // field read hexadecimal as `Number` does.
+    // The constant's Value is refused as a number in another notation, in the words every other
+    // field uses, and not in the json parser's.
     expect(constantAdd("TREND_SLOTS", "0x10")).toBeNull();
     expect(addedValueRefusal("0x10")).toBe("'0x10' is not a number in decimal notation");
     expect(addedValueRefusal("12")).toBeNull();
@@ -483,7 +483,7 @@ describe("declaring a constant", () => {
 describe("a constant's value", () => {
   test.each([
     // Whole where it was written whole, fractional where it was written with a point or an
-    // exponent (design §2), in the digits typed, as json spells a number.
+    // exponent, in the digits typed, as json spells a number.
     { text: "2", raw: "2" },
     { text: "2.0", raw: "2.0" },
     { text: "2.", raw: "2.0" },
@@ -552,13 +552,13 @@ describe("declaring a section", () => {
     });
   });
 
-  test("an alignment the page refuses asks for nothing (fix round 1, I1)", () => {
+  test("an alignment the page refuses asks for nothing", () => {
     expect(sectionAdd(".eol_log", "read-write", "0x8")).toBeNull();
     expect(sectionAdd(".eol_log", "read-write", "1,000")).toBeNull();
   });
 });
 
-describe("what the add form says under its fields (fix round 1, M8)", () => {
+describe("what the add form says under its fields", () => {
   // The choice of which refusal stands there, made in the screen and outside the Vitest gate: an
   // Apply's own first, then the page's reading of the number the chosen vocabulary's field holds,
   // then the plan's.

@@ -235,8 +235,8 @@ describe("the banner under the masthead", () => {
 
   test("leads each to the name the Findings tab's File column draws it by, among every file", () => {
     // The one pump that did not load is named `pump.ddd.json` in the banner, among the files that
-    // did not load; the column names it among every file of the project, the one that loaded
-    // beside it included, and the filter matches that name (16:M15).
+    // did not load; the column names it among every file of the project, the one that loaded beside
+    // it included, and the filter matches that name.
     const banner = loadBanner(
       PROJECT,
       analysed(

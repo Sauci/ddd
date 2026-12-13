@@ -245,8 +245,8 @@ describe("typedOffer", () => {
 });
 
 describe("a comma typed into the cells", () => {
-  // 15:M9 and 3:M4: a typed cell refused the decimal comma a paste took, so one rule read `1,5`
-  // two ways; and a comma that could be either is asked about, with one press, for either.
+  // A typed cell takes the decimal comma a paste takes, so that one rule reads `1,5` one way; and a
+  // comma that could be either is asked about, with one press, for either.
   const EITHER = "the comma in '1,500' could be a decimal point or a thousands separator";
 
   test("one that groups no thousands is a decimal point", () => {
@@ -297,8 +297,8 @@ describe("a comma typed into the cells", () => {
     expect(typedOffer(withTyped(said, typed(0, 2, "2,500")), CURVE_A).ambiguous).toBe("2,500");
   });
 
-  test("beside a cell whose commas group thousands it groups them, and nothing is asked (M1)", () => {
-    // Fix round 1, M1: the one-press choice is asked only where no other cell decides.
+  test("beside a cell whose commas group thousands it groups them, and nothing is asked", () => {
+    // The one-press choice is asked only where no other cell decides.
     expect(typedOffer([typed(0, 1, "1,234,567"), typed(0, 2, "1,500")], WIDE)).toEqual({
       refusal: null,
       changes: [
@@ -338,7 +338,7 @@ describe("a comma typed into the cells", () => {
   });
 });
 
-describe("a cell typed back to the float32 its file states (fix round 1, M4)", () => {
+describe("a cell typed back to the float32 its file states", () => {
   // BlockS: a float32 the file spells at double precision, 0.10000000149011612 - 0.1f, as float32
   // data written out by a script spells it - counted at a factor of 0.5.
   const DOUBLE_SPELLED: ValuesReply = {
@@ -443,7 +443,7 @@ describe("offerSentence", () => {
     expect(offerSentence(CURVE_A, null, true, false)).toBe("Replaces every value of CurveA");
   });
 
-  test("which says where its first row and column were taken for a header (decision 15.1)", () => {
+  test("which says where its first row and column were taken for a header", () => {
     expect(offerSentence(CURVE_A, null, true, true)).toBe(
       "Replaces every value of CurveA; the first row and column pasted are taken for a header " +
         "and not written",
@@ -524,7 +524,7 @@ describe("typedPlan", () => {
 
 describe("planOffered", () => {
   test("a plan that changes nothing is no offer", () => {
-    // 15:M4: the server answers a plan whose edit leaves its file as it was with no change.
+    // The server answers a plan whose edit leaves its file as it was with no change.
     expect(planOffered({ revision: 1, changes: [] })).toBeNull();
     expect(planOffered(null)).toBeNull();
   });

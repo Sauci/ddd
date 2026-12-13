@@ -258,8 +258,8 @@ group("a unit's panel", () => {
   });
 
   test("a place leads to the page of what states the unit, as the other panels' rows lead", () => {
-    // A variable to its panel on its component's page, a scalar type and a structure member -
-    // named `Type.member` - to the type's own (16:M22).
+    // A variable to its panel on its component's page, a scalar type and a structure member - named
+    // `Type.member` - to the type's own.
     expect(placeRoute(place("variable", PUMP, { name: "EngineSpeed" }))).toEqual({
       page: "component",
       file: PUMP,
@@ -397,7 +397,7 @@ group("what a plan says and sends", () => {
     );
   });
 
-  test("renaming onto a spelling no vocabulary lists says so, as part 1's picker does", () => {
+  test("renaming onto a spelling no vocabulary lists says so", () => {
     expect(renameConsequence(ONE_FILE, MS, "s", VOCABULARY)).toBe(
       "Changes 1 file: controller.ddd.json. Not one of this project's units.",
     );

@@ -553,8 +553,8 @@ describe("what a key's chooser lists", () => {
   test("each naming editor says what it is naming", () => {
     const titles = (key: string, editor: VariableKeyOffer["editor"], choices: string[]) =>
       chooserSections(offer(key, { editor, choices }), "ValueA", key, "").map((s) => s.title);
-    // Nothing is in play in any of these, so "Declared for ValueA" has nothing to list and is
-    // left out (spec 5.2's "nothing else"): the naming section itself is the first to survive.
+    // Nothing is in play in any of these, so "Declared for ValueA" has nothing to list and is left
+    // out: the naming section itself is the first to survive.
     expect(titles("input", "name", ["ValueE"])[0]).toBe("This project's measurements");
     expect(titles("typename", "typename", ["Speed_t"])[0]).toBe("This project's types");
     expect(titles("datatype", "datatype", ["uint8"])[0]).toBe("Datatypes");
@@ -659,7 +659,7 @@ describe("chooserNote", () => {
   const SIZE = offer("size", { editor: "size", choices: ["CELLS"] });
 
   test("a size in another notation is refused in the sentence every field refuses it with", () => {
-    // 15:M13: `Number` read `0x10` as 16, and the panel offered it as the size typed.
+    // `Number` reads `0x10` as 16, which the panel must not offer as the size typed.
     const sections = chooserSections(SIZE, "ValueA", "size", "0x10");
     expect(sections.some((section) => section.id === "typed")).toBe(false);
     expect(chooserNote(true, "size", "0x10", sections)).toBe(
@@ -717,8 +717,8 @@ describe("the value a chooser starts on", () => {
   test("a key the answer does not carry offers nothing", () => {
     expect(offerOf(variable([offer("unit")]), "nonsense")).toBeUndefined();
     expect(startingRaw(variable([offer("unit")]), "nonsense")).toBeNull();
-    // chooserSections no longer looks a key up itself (Task 6): it now takes the offer
-    // directly, and a caller that finds none from offerOf - covered above - does not call it.
+    // chooserSections does not look a key up itself: it takes the offer directly, and a caller that
+    // finds none from offerOf - covered above - does not call it.
   });
 });
 
@@ -813,8 +813,8 @@ describe("a range typed into two fields", () => {
   });
 
   test.each([
-    // 15:M9: each sentence names the one field it is about, where one sentence spoke of both
-    // fields whichever of them was wrong, even of one holding a comma locale's decimal.
+    // Each sentence names the one field it is about, and does not speak of both fields whichever of
+    // them is wrong, even of one holding a comma locale's decimal.
     { min: "0", max: "", says: "Max is empty" },
     { min: "", max: "100", says: "Min is empty" },
     { min: " ", max: "100", says: "Min is empty" },
@@ -838,12 +838,12 @@ describe("a range typed into two fields", () => {
     // `0,5` says what the comma is, so `1,500` beside it is one and a half, in its own digits.
     expect(limitsRaw("0,5", "1,500")).toBe('{ "min": 0.5, "max": 1.500 }');
     expect(limitsRaw("1,234.5", "1.234.567,5")).toBe('{ "min": 1234.5, "max": 1234567.5 }');
-    // Fix round 1, M1: and `1,234,567` says its commas group thousands, so `1,500` is fifteen
-    // hundred, where the field was refused for a comma that could be either.
+    // And `1,234,567` says its commas group thousands, so `1,500` is fifteen hundred, and the field
+    // is not refused for a comma that could be either.
     expect(limitsRaw("1,500", "1,234,567")).toBe('{ "min": 1500, "max": 1234567 }');
   });
 
-  test("a range travels in the digits typed, as json spells a number (3:I1)", () => {
+  test("a range travels in the digits typed, as json spells a number", () => {
     // Composed from the doubles the two fields are read as, each bound reached the file spelled
     // as its double: `1e3` as 1000, `12.50` as 12.5, `5.` as 5, and a decimal longer than a
     // double's shortest spelling cut to that spelling. Each travels as the text typed, read as
@@ -857,7 +857,7 @@ describe("a range typed into two fields", () => {
   });
 });
 
-describe("a range read by its datatype, as a cell of it reads a number (task 1's n3)", () => {
+describe("a range read by its datatype, as a cell of it reads a number", () => {
   const INEXACT = "where the page cannot hold every whole number exactly";
 
   test("a whole datatype's bound past 2^53 is refused in any spelling, an exponent's too", () => {
@@ -881,7 +881,7 @@ describe("a range read by its datatype, as a cell of it reads a number (task 1's
     expect(limitsNote("0", "10000000000000000000", "float64")).toBeNull();
     expect(limitsNote("0", "1e400", "float64")).toBe("Max: '1e400' is past what a float64 holds");
     expect(limitsNote("1e-400", "1", "float32")).toBe("Min: '1e-400' rounds to zero in float32");
-    // Fix round 1, M2: an exponent past 1e21 in size made the double NaN, said to be past it.
+    // An exponent past 1e21 in size makes the double NaN, which must not be said to be past it.
     expect(limitsNote("1e-1000000000000000000000", "1", "float32")).toBe(
       "Min: '1e-1000000000000000000000' rounds to zero in float32",
     );
@@ -890,7 +890,7 @@ describe("a range read by its datatype, as a cell of it reads a number (task 1's
     );
   });
 
-  test("a float's bound is written as a float (task 1's n2), any other's as typed", () => {
+  test("a float's bound is written as a float, any other's as typed", () => {
     // 1e19 was written 10000000000000000000, a whole number past 2^53; an exponent is a float's
     // spelling already, and a bound typed whole is given its point.
     expect(limitsRaw("0", "1e19", "float64")).toBe('{ "min": 0.0, "max": 1e19 }');
@@ -996,8 +996,8 @@ describe("a limit a double cannot hold", () => {
   });
 
   test("the 64 bit mask in hexadecimal stays refused, as a number in another notation", () => {
-    // Ruling B3-1: refused past 2^53 once; refused now before it is weighed, as every field
-    // refuses a spelling `Number` read and decimal notation does not.
+    // Refused before it is weighed against 2^53, as every field refuses a spelling `Number` reads
+    // and decimal notation does not.
     expect(limitsNote("0", "0x8000000000000001")).toBe(
       "Max: '0x8000000000000001' is not a number in decimal notation",
     );
@@ -1023,7 +1023,7 @@ describe("a limit a double cannot hold", () => {
   });
 });
 
-describe("settledLabel (fix round 1, M8)", () => {
+describe("settledLabel", () => {
   // What a chooser's field reads while nothing is typed: one rule for the variable's panel and the
   // type's, where each spelled it out for itself, outside the Vitest gate.
   const label = (key: string, raw: string | null) => `${key}=${raw ?? "nothing"}`;
@@ -1058,7 +1058,7 @@ describe("settleNote", () => {
     expect(settleNote("limits", { min: "0", max: "1e19" }, "float64", null)).toBeNull();
   });
 
-  test("a unit with spaces around it, in the Units tab's words (15:M10)", () => {
+  test("a unit with spaces around it, in the Units tab's words", () => {
     expect(settleNote("unit", EMPTY, "", '"V "')).toBe("'V ' has spaces around it");
     expect(settleNote("unit", EMPTY, "", '"V"')).toBeNull();
     expect(settleNote("unit", EMPTY, "", null)).toBeNull();

@@ -328,7 +328,7 @@ describe("rawOf", () => {
   });
 
   test("an exact half to the even count, as round_physical rounds, either side of zero", () => {
-    // 3:M4: `Math.round` made 2.5 3 and -2.5 -2.
+    // `Math.round` would make 2.5 3 and -2.5 -2.
     expect(rawOf(0.025, { kind: "linear", factor: 0.01, offset: 0 }, "uint16")).toBe(2);
     expect(rawOf(2.5, { kind: "identity" }, "sint8")).toBe(2);
     expect(rawOf(-2.5, { kind: "identity" }, "sint8")).toBe(-2);
@@ -337,7 +337,7 @@ describe("rawOf", () => {
 
   test("a float datatype keeps the raw count, as the float nearest it spelled shortest", () => {
     expect(rawOf(12.004, { kind: "linear", factor: 0.01, offset: 0 }, "float32")).toBe(1200.4);
-    // 15:M5: 0.3 at 0.1 a count is 3, where the double arithmetic made it 2.9999999999999996.
+    // 0.3 at 0.1 a count is 3, where the double arithmetic makes it 2.9999999999999996.
     expect(rawOf(0.3, { kind: "linear", factor: 0.1, offset: 0 }, "float32")).toBe(3);
   });
 
@@ -353,7 +353,7 @@ describe("rawOf", () => {
 
 describe("rounded", () => {
   test("a computed value to twelve digits, an exact half to the even one as round_physical", () => {
-    // 3:M4: `toPrecision` read 1234567890.125 as 1234567890.13.
+    // `toPrecision` reads 1234567890.125 as 1234567890.13.
     expect(rounded(1234567890.125)).toBe(1234567890.12);
     expect(rounded(1.2349999999999999)).toBe(1.235);
   });
@@ -381,7 +381,7 @@ const LONG_FLOATS: ValuesReply = {
 };
 
 /** BlockS: a float32 block whose file spells 0.1f at double precision, as float32 data a script
- * writes out does, counted at a factor of 0.5 (fix round 1, M4). */
+ * writes out does, counted at a factor of 0.5. */
 const DOUBLE_SPELLED: ValuesReply = {
   ...BLOCK_F,
   name: "BlockS",
@@ -390,7 +390,7 @@ const DOUBLE_SPELLED: ValuesReply = {
   rows: [[0.10000000149011612, 3]],
 };
 
-describe("a float32 reads as the float32 its file's number rounds to (fix round 1, M4)", () => {
+describe("a float32 reads as the float32 its file's number rounds to", () => {
   test("in raw and in physical alike, as briefly as that float32 reads back", () => {
     // It read 0.10000000149011612 in raw and 0.05000000074505806 in physical.
     expect(cellText(DOUBLE_SPELLED, [], 0, 0, false)).toBe("0.1");
@@ -441,12 +441,12 @@ describe("physicalText", () => {
   });
 });
 
-describe("Physical shows the digits a value needs (15:M6)", () => {
+describe("Physical shows the digits a value needs", () => {
   test("never cut at twelve significant digits", () => {
     // Raw 1234567890123 read 1234567890120 and 1.23456789012345 read 1.23456789012.
     expect(cellText(LONG_FLOATS, [], 0, 0, true)).toBe("1234567890123");
     expect(cellText(LONG_FLOATS, [], 0, 1, true)).toBe("1.23456789012345");
-    // 3:M4: an exact half the page once rounded away from zero, and the server to the even digit.
+    // An exact half rounds to the even digit, as the server rounds it, and not away from zero.
     expect(cellText(LONG_FLOATS, [], 0, 2, true)).toBe("1234567890.125");
   });
 
@@ -457,7 +457,7 @@ describe("Physical shows the digits a value needs (15:M6)", () => {
   });
 });
 
-describe("a physical value typed into a float object (15:M5)", () => {
+describe("a physical value typed into a float object", () => {
   test("is planned as the shortest float that reads back as it", () => {
     expect(typedRaw("0.3", BLOCK_F, true)).toBe(3);
     expect(typedRaw("0.7", BLOCK_F, true)).toBe(7);
@@ -472,7 +472,7 @@ describe("a physical value typed into a float object (15:M5)", () => {
   });
 });
 
-describe("a whole count past 2^53, weighed as the count (task 1's n1)", () => {
+describe("a whole count past 2^53, weighed as the count", () => {
   const SINT64_THOUSANDS: ValuesReply = {
     ...BIG,
     datatype: "sint64",
@@ -542,7 +542,7 @@ describe("boundRead", () => {
   }
 
   test("a float's bound is the double it is, however it is spelled", () => {
-    // Task 1's n3: digits past 2^53 were refused a float, though it holds 1e19 as it is.
+    // Digits past 2^53 are no reason to refuse a float, which holds 1e19 as it is.
     expect(bound("10000000000000000000", "float64")).toEqual({ value: 1e19 });
     expect(bound("1e19", "float32")).toEqual({ value: 1e19 });
     expect(bound("0", "float32")).toEqual({ value: 0 });
@@ -551,8 +551,8 @@ describe("boundRead", () => {
   });
 
   test("any other's is refused past 2^53 in every spelling, and where the double would send another", () => {
-    // Task 1's n3: an exponent past 2^53 reached the server, and a fraction from 2^51 was sent
-    // rounded.
+    // An exponent past 2^53 is refused before it reaches the server, and so is a fraction the
+    // double would send rounded.
     expect(bound("1e19", "uint64")).toEqual({
       refusal: "'1e19' is past 2^53, where the page cannot hold every whole number exactly",
     });
@@ -609,7 +609,7 @@ describe("rowHeader", () => {
   });
 
   test("CurveA, one row and no y axis, is labelled with the object itself", () => {
-    // Spec 5.2's own sketch: `CurveA (ms)` beside its values, under `AxisA (Hz)` above them.
+    // `CurveA (ms)` beside its values, under `AxisA (Hz)` above them.
     expect(rowHeader(CURVE_A, true)).toEqual(["CurveA (ms)"]);
   });
 
@@ -652,8 +652,8 @@ describe("cornerLabel", () => {
   });
 
   test("a map names the axis its rows are laid against", () => {
-    // Spec 5.2's map sketch: AxisB (%) down the side, AxisA (Hz) across the top - the one
-    // reading that tells a reader which unit belongs to which edge.
+    // AxisB (%) down the side, AxisA (Hz) across the top - the one reading that tells a reader
+    // which unit belongs to which edge.
     expect(cornerLabel(MAP_A, true)).toBe("AxisB (%)");
   });
 
@@ -719,7 +719,7 @@ describe("typedRaw", () => {
   });
 
   test("a number in another notation writes nothing, in either reading", () => {
-    // 15:M13: `Number` read `0x10` as 16, and CurveA's cell planned 16 ms.
+    // `Number` reads `0x10` as 16, which must not plan 16 ms in CurveA's cell.
     expect(typedRaw("0x10", CURVE_A, false)).toBeNull();
     expect(typedRaw("0b101", CURVE_A, true)).toBeNull();
     expect(typedRaw("Infinity", CURVE_A, false)).toBeNull();
@@ -786,9 +786,9 @@ const FLAG_A: ValuesReply = {
 
 describe("a boolean takes 0 and 1 alone", () => {
   test.each([
-    // 3:M4: 0.6 typed in physical was rounded to 1, which the file stored, where in raw the same
-    // 0.6 is refused - it is not a valid bool. Both readings now send it as it is typed, for the
-    // server to refuse in the same words; 0 and 1 are what a boolean holds, in either.
+    // 0.6 typed in physical must not be rounded to 1 and stored, where in raw the same 0.6 is
+    // refused - it is not a valid bool. Both readings send it as it is typed, for the server to
+    // refuse in the same words; 0 and 1 are what a boolean holds, in either.
     { text: "0.6", physical: true, raw: 0.6 },
     { text: "0.6", physical: false, raw: 0.6 },
     { text: "1", physical: true, raw: 1 },
@@ -923,10 +923,10 @@ describe("a number a double cannot hold", () => {
   });
 
   test.each([
-    // Ruling B3-1: the 64 bit mask `0x8000000000000001`, which `Number` read as 2^63 and the page
-    // wrote as 9223372036854776000, stays refused - now as a number in another notation, before
-    // anything weighs it against 2^53; and so do the other spellings `Number` read, inside 2^53
-    // as past it, and `Infinity`, which it read as a double on no side of it.
+    // The 64 bit mask `0x8000000000000001`, which `Number` reads as 2^63 and would be written as
+    // 9223372036854776000, is refused as a number in another notation, before anything weighs it
+    // against 2^53; and so are the other spellings `Number` reads, inside 2^53 as past it, and
+    // `Infinity`, which it reads as a double on no side of it.
     "0x8000000000000001",
     "0x20000000000001",
     `0b1${"0".repeat(52)}1`,
@@ -971,8 +971,8 @@ describe("a number a double cannot hold", () => {
   });
 
   test.each([
-    // Fix round 1, M2: a number past what a double holds reaches no request, an exponent whose
-    // size made the double NaN among them - planned as a count of NaN in raw, and said to be past
+    // A number past what a double holds reaches no request, an exponent whose size makes the double
+    // NaN among them - which must not be planned as a count of NaN in raw, nor said to be past
     // 2^53, or past what a float holds, where it rounds to zero.
     {
       text: "1e-1000000000000000000000",
@@ -1179,8 +1179,8 @@ describe("cellSentence", () => {
   });
 
   test("a map's cell names its row and its column, one-based, in physical", () => {
-    // [1][3] one-based is "element 2, 4"; 99 is the raw Task 3's own endpoint test plans onto
-    // that cell (tests/test_gui_api.py:2697), and 49.5 % is what it reads through MapA's ×0.5
+    // [1][3] one-based is "element 2, 4"; 99 is the raw the server's own endpoint test plans onto
+    // that cell (`tests/test_gui_api.py`), and 49.5 % is what it reads through MapA's ×0.5
     // conversion - so the page's sentence and the server's test name the same cell change.
     expect(cellSentence(MAP_A, 1, 3, 99, true)).toBe("Sets element 2, 4 of MapA to 49.5 %");
   });
@@ -1260,7 +1260,7 @@ describe("cellText", () => {
   });
 
   test("a cell the file does not state is hollow, where it read the zero the startup code makes", () => {
-    // 15:M7: a short init of [1, 2] showed zeros past its end, as though the file held them.
+    // A short init of [1, 2] must not show zeros past its end, as though the file held them.
     expect(cellText({ ...CURVE_A, rows: [[1200, 900]] }, [], 0, 4, false)).toBe("");
     expect(cellText({ ...MAP_A, rows: MAP_A.rows.slice(0, 2) }, [], 3, 0, true)).toBe("");
     expect(cellText({ ...CURVE_A, stated: "none" }, [], 0, 1, true)).toBe("");
@@ -1286,13 +1286,13 @@ describe("commaOf", () => {
     expect(commaOf([said], said)).toBe("grouping");
   });
 
-  test("an answer given stands, whatever a cell typed later shows (fix round 1, M1)", () => {
+  test("an answer given stands, whatever a cell typed later shows", () => {
     // `1,250`, said to group thousands, read 1.25 once `0,5` was typed beside it.
     const said = { ...typedCell(0, 1, "1,250"), comma: "grouping" as const };
     expect(commaOf([typedCell(0, 0, "0,5"), said], said)).toBe("grouping");
   });
 
-  test("commas one typed cell shows to group thousands group them in every typed cell (M1)", () => {
+  test("commas one typed cell shows to group thousands group them in every typed cell", () => {
     const either = typedCell(0, 1, "1,250");
     expect(commaOf([typedCell(0, 0, "1,234,567"), either], either)).toBe("grouping");
     expect(commaOf([typedCell(0, 0, "1,234,567"), typedCell(0, 2, "0,5"), either], either)).toBe(
@@ -1301,15 +1301,15 @@ describe("commaOf", () => {
   });
 });
 
-/** CurveA of six over an axis stating three breakpoints, its file writing two values: the grid of
- * 15:M7, which drew three cells and left values 4 to 6 unreachable. */
+/** CurveA of six over an axis stating three breakpoints, its file writing two values: a grid that
+ * must reach all six values, not stop at the axis's three cells. */
 const SHORT_CURVE: ValuesReply = {
   ...CURVE_A,
   rows: [[1200, 900]],
   axes: CURVE_A.axes.map((axis) => ({ ...axis, breakpoints: [0, 3200, 6400] })),
 };
 
-describe("the grid's columns and rows come from the shape (15:M7)", () => {
+describe("the grid's columns and rows come from the shape", () => {
   test("a breakpoint labels its own column, and the columns past the axis's last are unlabelled", () => {
     expect(columnHeader(SHORT_CURVE, true)).toEqual(["0", "800", "1600", "", "", ""]);
     expect(columnHeader(SHORT_CURVE, false)).toEqual(["0", "3200", "6400", "", "", ""]);
@@ -1416,7 +1416,7 @@ describe("pasteSentence", () => {
     expect(pasteSentence(MAP_A, false)).toBe("Replaces every value of MapA");
   });
 
-  test("says that the first row and column pasted are taken for a header and not written (decision 15.1)", () => {
+  test("says that the first row and column pasted are taken for a header and not written", () => {
     expect(pasteSentence(CURVE_OF_THREE, true)).toBe(
       "Replaces every value of CurveA; the first row and column pasted are taken for a header " +
         "and not written",
@@ -1498,8 +1498,8 @@ describe("pasted", () => {
   });
 
   test("two rows of four pasted into a curve of three are taken for a header around its values, and say so", () => {
-    // Nothing but the block's size tells a header from values, so its first row and column are
-    // left out whatever they hold, and the answer says so (decision 15.1).
+    // Nothing but the block's size tells a header from values, so its first row and column are left
+    // out whatever they hold, and the answer says so.
     expect(pasted(TWO_ROWS_OF_FOUR, CURVE_OF_THREE, false)).toEqual({
       rows: [[60, 70, 80]],
       header: true,
@@ -1568,7 +1568,7 @@ describe("pasted", () => {
     });
   });
 
-  test("a block whose commas group thousands reads one that could be either so (M1)", () => {
+  test("a block whose commas group thousands reads one that could be either so", () => {
     // `1,500` beside `1,234,567` is fifteen hundred, and nothing is asked: the choice of what it
     // means is offered only where nothing in the block says it.
     expect(pasted("1,234,567\t1,500\t8\t7\t6\t5", BIG_CURVE, false)).toEqual({
@@ -1583,7 +1583,7 @@ describe("pasted", () => {
     ]);
   });
 
-  test("a block writing its comma both ways is refused, naming no point it does not hold (M1)", () => {
+  test("a block writing its comma both ways is refused, naming no point it does not hold", () => {
     expect(pasted("1,234,567\t0,5\t8\t7\t6\t5", BIG_CURVE, false).refusal).toBe(
       "this writes ',' both as a decimal separator and as a thousands separator, so it is not " +
         "clear what it means",
@@ -1628,8 +1628,8 @@ describe("pasted", () => {
   });
 
   test("a comma locale's block holding a value of three decimals is read, its leading 0 no grouping", () => {
-    // 15:M9: `0,125 0,250 0,500` was refused, though no grouping starts at 0, and so was
-    // `0,5 1,250 2`, whose `0,5` says what every comma of the block is.
+    // `0,125 0,250 0,500` is not refused, though no grouping starts at 0, and nor is `0,5 1,250 2`,
+    // whose `0,5` says what every comma of the block is.
     expect(pasted("0,125\t0,250\t0,500\t1\t2\t3", CURVE_A, false).rows).toEqual([
       [0.125, 0.25, 0.5, 1, 2, 3],
     ]);
@@ -1654,18 +1654,18 @@ describe("pasted", () => {
   });
 
   test("a comma before one, two or four digits is a decimal point still", () => {
-    // The blocks §4.2 was written for are untouched: only three digits at the end of the cell
-    // are a grouping anyone writes, so 1,5 and 1,25 stay halves and 1,2345 stays a decimal.
+    // Only three digits at the end of the cell are a grouping anyone writes, so 1,5 and 1,25 stay
+    // halves and 1,2345 stays a decimal.
     expect(pasted("1,5\t1,25\t1,2345\t7\t7\t7", CURVE_A, false).rows).toEqual([
       [1.5, 1.25, 1.2345, 7, 7, 7],
     ]);
   });
 
   test("a header's own cells are read for neither the comma rule nor the grouping", () => {
-    // AxisA's readings are the header, and one of them carries a point - which, weighed with
-    // the values, would turn the comma rule off and refuse a perfectly good French block; and
-    // another is grouped, which would refuse it a second way. Spec 3 says the header is
-    // discarded without being read, and this is where that has to mean something.
+    // AxisA's readings are the header, and one of them carries a point - which, weighed with the
+    // values, would turn the comma rule off and refuse a perfectly good French block; and another
+    // is grouped, which would refuse it a second way. The header is discarded without being read,
+    // and this is where that has to mean something.
     const text = ["\t0\t3.2\t1,600\t3200\t4800\t8000", "CurveA (ms)\t12\t9\t8\t7,5\t7\t6,5"].join(
       "\n",
     );
@@ -1690,7 +1690,7 @@ describe("pasted", () => {
 });
 
 describe("pastedValue", () => {
-  test("one cell pasted is the one value it holds, a trailing line break aside (decision 15.2)", () => {
+  test("one cell pasted is the one value it holds, a trailing line break aside", () => {
     // What a spreadsheet puts on the clipboard for one cell copied: its text and a line break,
     // which Windows writes as two characters.
     expect(pastedValue("14")).toBe("14");

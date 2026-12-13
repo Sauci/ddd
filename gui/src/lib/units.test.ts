@@ -296,7 +296,7 @@ group("what a preview says and sends", () => {
   });
 
   test("two files of one name are told apart by their paths, among every file the change writes", () => {
-    // `left/gauge.ddd.json` and `right/gauge.ddd.json` read `gauge.ddd.json` twice (16:M15).
+    // `left/gauge.ddd.json` and `right/gauge.ddd.json` read `gauge.ddd.json` twice.
     const files = (...paths: string[]) => paths.map((file) => ({ ...ONE_FILE_CHANGE, file }));
     expect(consequence(files("/p/left/gauge.ddd.json", "/p/right/gauge.ddd.json"))).toBe(
       "Changes 2 files: left/gauge.ddd.json, right/gauge.ddd.json",
@@ -432,7 +432,7 @@ group("what a preview says and sends", () => {
   });
 });
 
-group("a unit with spaces around it (15:M10)", () => {
+group("a unit with spaces around it", () => {
   test("is refused in the words the Units tab refuses the spelling with", () => {
     expect(unitRefusal("V ")).toBe("'V ' has spaces around it");
     expect(unitRefusal(" V")).toBe("' V' has spaces around it");

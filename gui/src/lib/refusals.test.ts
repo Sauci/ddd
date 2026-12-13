@@ -288,7 +288,7 @@ describe("what a panel shows once it reads the project's units beside its entity
   });
 
   test("its entity's answer, the units' read failed with nothing to draw from, it says so in its place", () => {
-    // Where it once said it was reading, for good.
+    // It says so, and not that it is reading, for good.
     expect(panelReads(reply, { data: undefined, error: failed })).toEqual({
       shown: "refusal",
       refusal: "ddd gui failed on this request",

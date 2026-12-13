@@ -160,8 +160,8 @@ describe("what the tab says about how many there are", () => {
     expect(findingCounts(counts, false)).toBe(says);
   });
 
-  // Spec 6: while an edit waits for its analysis, or one runs, the counts may be about to change,
-  // and the line ends by saying so.
+  // While an edit waits for its analysis, or one runs, the counts may be about to change, and the
+  // line ends by saying so.
   test.each([
     [{ error: 0, warning: 0, info: 0 }, "Nothing to report · updating"],
     [{ error: 1, warning: 0, info: 0 }, "1 finding · 1 error · updating"],
@@ -320,8 +320,8 @@ describe("where a finding leads", () => {
 
   test("a constant, by its name - the one route kind whether or not it is declared", () => {
     // unknown-constant names one no file declares, the same route a duplicate-constant or a
-    // dimension-value on an already-declared one would carry - the tab's own `isDeclared` is
-    // what tells the two apart, not this route (design §2).
+    // dimension-value on an already-declared one would carry - the tab's own `isDeclared` is what
+    // tells the two apart, not this route.
     const one = finding({
       check: "unknown-constant",
       route: { kind: "constant", name: "TREND_SLOTS" },
@@ -338,8 +338,8 @@ describe("where a finding leads", () => {
 
   test("a section, by its name - the same one route kind whether or not it is declared", () => {
     // Three of the four checks filed at a definition's own `section` key answer this route
-    // (measured on 2064f2d: unknown-section, section-access, section-alignment); the fourth,
-    // consumer-storage, is about the declaration and keeps its own variable route unchanged.
+    // (unknown-section, section-access, section-alignment); the fourth, consumer-storage, is about
+    // the declaration and keeps its own variable route unchanged.
     const one = finding({
       check: "unknown-section",
       route: { kind: "section", name: ".calib" },
@@ -524,10 +524,9 @@ describe("why a finding leads nowhere", () => {
   });
 
   test("a finding on a units file no longer says it has no page", () => {
-    // Units have had a page since part 2 and types since part 6, and `duplicate-unit` now routes
-    // to the unit it names, so the fixture this test used to carry - that finding with a null
-    // route - is a state the server no longer produces. What is left for a units file is a
-    // pointer the file has moved on from, and that is what the reason says.
+    // Units and types have a page, and `duplicate-unit` routes to the unit it names, so a finding
+    // with a null route on a units file is a state the server does not produce. What is left for a
+    // units file is a pointer the file has moved on from, and that is what the reason says.
     const one = finding({ file: UNITS, check: "duplicate-unit", pointer: "units[9]", route: null });
     const withUnits = state([one]);
     withUnits.files = [
@@ -545,9 +544,9 @@ describe("why a finding leads nowhere", () => {
   });
 
   test("a finding on a constants file no longer says it has no page", () => {
-    // Part 13 gives constants a page, so a constants file joins `component` in the set the
-    // check reads from - what is left of this finding is that its pointer is empty, the same
-    // reason a component's own project-wide finding gets.
+    // Constants have a page, so a constants file joins `component` in the set the check reads
+    // from - what is left of this finding is that its pointer is empty, the same reason a
+    // component's own project-wide finding gets.
     const one = finding({
       file: CONSTANTS,
       check: "duplicate-constant",
@@ -622,10 +621,8 @@ describe("why a finding leads nowhere", () => {
   });
 
   test("a file of a kind that still has no page says so", () => {
-    // Every word `session.KINDS` (session.py:46) reads a file's kind from has joined `SHOWN` by
-    // now except `project` itself - the rasters fixture used to be this test, until rasters got
-    // their own tab above; the project's own description file is what is left to exercise the
-    // branch with.
+    // Every word `ddd.gui.session.KINDS` reads a file's kind from is in `SHOWN` except `project`
+    // itself; the project's own description file is what is left to exercise the branch with.
     const one = finding({ file: PROJECT, route: null });
     const withProject = state([one]);
     withProject.files = [
@@ -764,9 +761,9 @@ describe("why a finding leads nowhere", () => {
     });
 
     test("thousands of them are named in one pass, never compared pair by pair", () => {
-      // Every component of a large project failing at once: named pairwise, 3,334 files took
-      // about two seconds on each render of the Types and Shared files tabs (B11-35). Held by
-      // what is asked of the naming, never by the clock: it is asked once for all of them.
+      // Every component of a large project failing at once: named pairwise, 3,334 files took about
+      // two seconds on each render of the Types and Shared files tabs. Held by what is asked of the
+      // naming, never by the clock: it is asked once for all of them.
       const one = finding({});
       const withFiles = state([one]);
       withFiles.files = Array.from({ length: 3334 }, (_, at) =>
@@ -809,13 +806,12 @@ describe("why a finding leads nowhere", () => {
   });
 
   describe("a tab whose table holds more than one vocabulary", () => {
-    // The Shared files tab asks for both its file kinds in one call, so a failed sections file
-    // must be named beside a failed constants file rather than dropped because it was not the
-    // one kind the tab used to ask about (ruling R1, moved here from Task 7). These call
-    // `unreadable` with `SHARED_KINDS` itself - the very list `SharedPage` passes - rather than a
-    // copy of it: asserting `SHARED_KINDS` equals a literal would repeat the source and prove
-    // nothing, but dropping either word from it fails "one of each at once" below, which is the
-    // property that actually matters (ruling 7).
+    // The Shared files tab asks for both its file kinds in one call, so a failed sections file must
+    // be named beside a failed constants file rather than dropped because it was not the one kind
+    // the tab used to ask about. These call `unreadable` with `SHARED_KINDS` itself - the very list
+    // `SharedPage` passes - rather than a copy of it: asserting `SHARED_KINDS` equals a literal
+    // would repeat the source and prove nothing, but dropping either word from it fails "one of
+    // each at once" below, which is the property that actually matters.
 
     test("a constants file alone", () => {
       const one = finding({});

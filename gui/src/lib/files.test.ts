@@ -22,7 +22,7 @@ import { loadBanner } from "./unloaded";
 
 const PROJECT = "C:/work/demo/demo.ddd.json";
 const A = "C:/work/demo/a.ddd.json";
-/** Where the panel of a row whose file is the component `A`, loaded, leads first (16:M20). */
+/** Where the panel of a row whose file is the component `A`, loaded, leads first. */
 const OPEN_A = { text: "Open A", to: { page: "component", file: A } };
 const SENSORS_X = "C:/work/demo/sensors/x.ddd.json";
 const SENSORS_Y = "C:/work/demo/sensors/y.ddd.json";
@@ -124,12 +124,12 @@ describe("a pattern matching files", () => {
   });
 
   test("a file a literal entry also names keeps two rows of one key, each its own count", () => {
-    // Rulings 16: `New file` appends a literal entry even where a pattern already matches the new
-    // name, so the loader reads the file once but the tab still offers both entries as separate
-    // rows - each its own request to act on, `FileRow.key`'s own doc says how. `rowsOf` never
-    // de-duplicates by `key`: a later "don't show a file twice" tidy-up would silently take one
-    // of the two rows away. The entries' own findings are synthetic, as the first literal-entry
-    // test's are, chosen only to tell the two same-keyed rows' counts apart.
+    // `New file` appends a literal entry even where a pattern already matches the new name, so the
+    // loader reads the file once but the tab still offers both entries as separate rows - each its
+    // own request to act on, `FileRow.key`'s own doc says how. `rowsOf` never de-duplicates by
+    // `key`: a later "don't show a file twice" tidy-up would silently take one of the two rows
+    // away. The entries' own findings are synthetic, as the first literal-entry test's are, chosen
+    // only to tell the two same-keyed rows' counts apart.
     const file = sourceFile({ findings: { error: 1, warning: 0, info: 0 } });
     const literal = entry({
       index: 0,
@@ -217,9 +217,9 @@ test("no entries at all is no rows", () => {
 
 describe("cellsOf", () => {
   // `rowsOf(...)[i]` would be `FileRow | undefined` under `noUncheckedIndexedAccess`, destructuring
-  // included (measured: `tsc` refuses `cellsOf(row, PROJECT)` for a `const [row] = rowsOf(...)`
-  // the same way `findings.test.ts`'s own comment warns index access would). `.map()` sidesteps it
-  // and doubles as the whole-array assertion every arm below is pinned with.
+  // included (`tsc` refuses `cellsOf(row, PROJECT)` for a `const [row] = rowsOf(...)` the same way
+  // `findings.test.ts`'s own comment warns index access would). `.map()` sidesteps it and doubles
+  // as the whole-array assertion every arm below is pinned with.
   const cells = (entries: IncludedEntryReply[], files: SourceFile[]) =>
     rowsOf(reply(entries), files).map((row) => cellsOf(row, PROJECT));
 
@@ -247,8 +247,8 @@ describe("cellsOf", () => {
   });
 
   test("a pattern's own row draws its own line; a loaded child draws its file's own path, never its name", () => {
-    // Spec §2: "beneath it every file it matched" - a file, not the component SENSORS_X happens
-    // to declare ("X"), which is why the child reads "sensors/x.ddd.json" and not "X". The
+    // The row beneath a pattern stands for a file it matched - a file, not the component SENSORS_X
+    // happens to declare ("X"), which is why the child reads "sensors/x.ddd.json" and not "X". The
     // pattern's own row above it has no kind, state or count of its own to draw either.
     const x = sourceFile({ path: SENSORS_X, name: "X" });
     const pattern = entry({
@@ -512,7 +512,7 @@ describe("fileRemoval", () => {
   });
 });
 
-describe("where a row's panel leads (16:M20)", () => {
+describe("where a row's panel leads", () => {
   /** The panel of the row `a.ddd.json` names, its file as the state holds it. */
   const leadsOfA = (file: SourceFile) =>
     fileRemoval(rowsOf(reply([entry()]), [file]), A, PROJECT, [file])?.leads;
@@ -560,7 +560,7 @@ describe("where a row's panel leads (16:M20)", () => {
   });
 
   test("to the name the File column draws its file by, where another of the project has its name", () => {
-    // Two files of one name lead to their own findings, not to both (16:M15).
+    // Two files of one name lead to their own findings, not to both.
     const other = sourceFile({ path: "C:/work/demo/other/a.ddd.json" });
     const broken = sourceFile({ loaded: false, findings: { error: 1, warning: 0, info: 0 } });
     const files = [broken, other];
@@ -742,7 +742,8 @@ describe("emptyProjectLine", () => {
   ];
 
   test("points a project that includes no component at New file, on the Files tab", () => {
-    // 16:M13: its Graph an empty grid and its Table a header, with no word of what to do next.
+    // Such a project would draw its Graph an empty grid and its Table a header, with no word of
+    // what to do next.
     expect(emptyProjectLine([listed(PROJECT, "project")])).toEqual(NEW_FILE);
     // Its units, its types and its plugins draw nothing on the Graph or the Table either.
     expect(

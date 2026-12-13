@@ -165,8 +165,8 @@ describe("which scopes a name may take", () => {
   });
 });
 
-// Moved out of DeclarePanel.tsx's own effect (the final review's fix wave, Task 11's parked
-// minor): the scope the form keeps as the name it scopes changes.
+// The scope the form keeps as the name it scopes changes: decided here, out of DeclarePanel.tsx's
+// own effect.
 describe("which scope the form keeps as the name changes", () => {
   test("a scope the name still takes is kept as chosen", () => {
     expect(followedScope("local", scopesOf("Pressure", REPLY))).toBe("local");
@@ -388,7 +388,7 @@ describe("the dimensions a row of fields makes", () => {
   });
 
   test("one in another notation is refused, and makes no shape to ask a plan for", () => {
-    // 15:M13: `0x10` was taken for the name of a constant.
+    // `0x10` must not be taken for the name of a constant.
     expect(dimensionsRaw(["4", "0x10"])).toBeNull();
     expect(dimensionNote("0x10")).toBe("'0x10' is not a number in decimal notation");
     expect(dimensionNote("1,000")).toBe(
@@ -497,9 +497,9 @@ describe("what removing a declaration leaves behind", () => {
     );
   });
 
-  // Not in the brief: with no reader left, its two given tests only ever leave one other
-  // declarer behind ("SensorHub still declares it"), which never exercises the plural verb the
-  // singular form's own ternary implies exists - left uncovered against the 100% branch gate.
+  // With no reader left, the tests above only ever leave one other declarer behind ("SensorHub
+  // still declares it"), which never exercises the plural verb the singular form's own ternary
+  // implies exists - covered here against the 100% branch gate.
   test("with no reader left, more than one declarer keeps the plural verb", () => {
     const variable = declaredBy(
       ["SensorHub", "produces"],
@@ -512,9 +512,9 @@ describe("what removing a declaration leaves behind", () => {
   });
 
   test("while a file did not load, nothing left is said of the files that loaded alone", () => {
-    // 16:I10: Controller saved half-written, SensorHub's ValueA declared nowhere else that loaded.
-    // Controller still read it, in no index: "no other component declares" it was false, and the
-    // removal broke the project once Controller loaded again.
+    // Controller saved half-written, SensorHub's ValueA declared nowhere else that loaded.
+    // Controller still reads it, in no index: "no other component declares" it would be false, and
+    // the removal would break the project once Controller loaded again.
     expect(
       removalSentence(declaredBy(["SensorHub", "produces"]), "SensorHub", ["controller.ddd.json"]),
     ).toBe(

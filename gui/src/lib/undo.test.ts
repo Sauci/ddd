@@ -94,7 +94,7 @@ describe("what an edit is called", () => {
 
   it("falls back on the fix's own title, named as a fix, where it names no declaration", () => {
     // The button reads "Undo" and the label: a title alone - an "Undo Apply this unit to ..." -
-    // opened a sentence of its own after the verb (16:M22).
+    // opened a sentence of its own after the verb.
     expect(fixLabel({ ...MISSING_ID, route: null }, "Give 'ValueA' an id")).toBe(
       "the fix \"Give 'ValueA' an id\"",
     );
@@ -187,7 +187,7 @@ test.each([
     answered(DESCRIBED, ["C:/work/demo/sizes.ddd.jsonc", null]),
     "the creation of 'sizes.ddd.jsonc'",
   ],
-  // A file created of the name the description has is told apart from it by its path (16:M15).
+  // A file created of the name the description has is told apart from it by its path.
   [
     { action: "create", kind: "types", name: "demo" },
     answered(DESCRIBED, ["C:/work/demo/shared/demo.ddd.json", null]),
@@ -324,7 +324,7 @@ describe("the undo control", () => {
     expect(undoAction([CHANGED, sensor])).toBe("Put back 2 files");
   });
 
-  it("counts a file it takes away apart from those it puts back, as the heading's line does (16:I13)", () => {
+  it("counts a file it takes away apart from those it puts back, as the heading's line does", () => {
     // The adopted vocabulary's undo: the description put back, the units file taken away - the
     // strip's own word for it under Show changes, and the heading's once the undo is answered.
     const sensor = { ...CHANGED, file: "C:/work/demo/components/sensor_hub.ddd.json" };
@@ -358,7 +358,7 @@ describe("the undo control", () => {
   });
 });
 
-describe("a refused undo, and the entries under it (16:M23)", () => {
+describe("a refused undo, and the entries under it", () => {
   const STALE = new ApiError(
     409,
     "stale",
@@ -619,8 +619,8 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
   });
 
   it("holds no second stale refusal of an edit it holds one of, which is said once, as it went", () => {
-    // CI's run of the journey at undo.spec.ts:148: the preview of edit 2 asked twice, the first
-    // answer taking it off, the second refused as no longer on top - the edit's going said twice.
+    // The preview of edit 2 asked twice (the journey `e2e/undo.spec.ts` meets it), the first answer
+    // taking it off, the second refused as no longer on top - the edit's going must be said once.
     const held = holding([], undoRefused(STALE, LIMITS));
     expect(holding(held, undoRefused(NOT_ON_TOP, LIMITS))).toBe(held);
     expect(
@@ -661,8 +661,8 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
   });
 
   it("keeps an answer whose stale refusal it holds as the edit's answer, decided at the ask", () => {
-    // CI's race, left open one frame: the answer taking edit 2 off came after a revision was drawn
-    // and before that drawing's effects asked edit 2 again. The refusal held, its answer stays the
+    // A race left open one frame: the answer taking edit 2 off came after a revision was drawn and
+    // before that drawing's effects asked edit 2 again. The refusal held, its answer stays the
     // edit's - an ask then gets that very refusal and sends nothing - until the reader's next
     // choice forgets it with what the strip holds.
     const refused = Promise.reject(new Error("demo.ddd.json changed on disk since it was written"));
@@ -689,7 +689,7 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
 
   it("asks no preview of an edit while it holds a stale refusal of it, and offers to read again", () => {
     // Asked again, it is refused as no longer on top where the refusal took it off; a file that
-    // could not be read is read again when the reader asks, once they have mended it (R22).
+    // could not be read is read again when the reader asks, once they have mended it.
     const held = [undoRefused(STALE, LIMITS)];
     expect(previewAsked(held, LIMITS)).toBe(false);
     expect(previewAsked(held, UNIT)).toBe(true);
@@ -730,7 +730,7 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
     const onTop = [undoRefused(NOT_ON_TOP, LIMITS)];
     expect(heldUnder(onTop, LIMITS)).toBe(onTop);
     expect(heldUnder(onTop, null)).toBe(onTop);
-    // A Put back refused for a file it cannot write is offered again beside its entry (R22).
+    // A Put back refused for a file it cannot write is offered again beside its entry.
     const unwritable = [undoRefused(UNWRITABLE, UNIT)];
     expect(heldUnder(unwritable, LIMITS)).toBe(unwritable);
     // An entry taken off never comes back, numbers never reused: once the newer edit goes, the
@@ -742,9 +742,9 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
   });
 
   it("offers to read the files again beside a refusal of the preview of the entry on top", () => {
-    // R22: a file that could not be read keeps the entry on the stack; the reader may mend it and
-    // ask again from the strip, which reads the files again rather than offer a Put back of files
-    // it has not read.
+    // A file that could not be read keeps the entry on the stack; the reader may mend it and ask
+    // again from the strip, which reads the files again rather than offer a Put back of files it
+    // has not read.
     const unread = undoShown([], stateOf(LIMITS), asked(undefined, UNREAD));
     expect(said(unread)).toEqual([
       "controller.ddd.json can no longer be read. Nothing was put back; the page shows the " +
@@ -777,8 +777,8 @@ describe("a refused undo, and the entries under it (16:M23)", () => {
   });
 
   it("offers the entry again beside a refusal of its Put back that leaves it on the stack", () => {
-    // R22: a file that could not be written - the reader may make it writable and press again,
-    // with no need to close the strip, the preview the revision on screen answers offered whole.
+    // A file that could not be written - the reader may make it writable and press again, with no
+    // need to close the strip, the preview the revision on screen answers offered whole.
     const refused = undoRefused(UNWRITABLE, LIMITS);
     const shown = undoShown([refused], stateOf(LIMITS), asked(previewOf(LIMITS)));
     expect(said(shown)).toEqual([READ_ONLY]);
@@ -825,9 +825,9 @@ describe("what an undo asks again", () => {
   });
 
   it("leaves to the analysis the graph, a comparison, the findings and an object's values", () => {
-    // The final review's fix wave: a component's whole-file findings were asked again at every
-    // undo, 3.4 MB at 100000-large-heavy, and none of them can change before the undo's own
-    // analysis lands - when the revision their key holds moves, and they are asked for anew.
+    // A component's whole-file findings are not asked again at every undo: none of them can change
+    // before the undo's own analysis lands - when the revision their key holds moves, they are
+    // asked for anew.
     const left = [
       ["graph", "C:/work/demo/demo.ddd.json", 7],
       ["compare", "C:/b.json", 7],
@@ -847,7 +847,7 @@ describe("what an undo asks again", () => {
   });
 });
 
-describe("a label cut for its length (3:M5)", () => {
+describe("a label cut for its length", () => {
   // A label naming a unit of emoji, long enough to be cut, was cut through a surrogate pair: the
   // lone half before the ellipsis was refused, the edit's json no file can hold.
   const emoji = String.fromCodePoint(0x1f600);
@@ -868,8 +868,8 @@ describe("a label cut for its length (3:M5)", () => {
 
   test("and counted in code points, as the api counts its limit", () => {
     // Sixty emoji after "the unit of " are 132 UTF-16 units and 72 code points: no cut is due,
-    // where a count in units would make one (fix round 1, M3 - fifty emoji were under 120 either
-    // way, and pinned nothing of the count).
+    // where a count in units would make one (fifty emoji would be under 120 either way, and pin
+    // nothing of the count).
     const label = settleLabel(emoji.repeat(60), "unit");
     expect(label.length).toBe(132);
     expect([...label]).toHaveLength(72);

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { selectsText } from "./pressing";
 
 test("a press that began a selection and ends holding text of its row selected that text", () => {
-  // A path dragged over: the press went down on the text, and ends with it selected (16:M21).
+  // A path dragged over: the press went down on the text, and ends with it selected.
   expect(selectsText({ began: true, selected: true })).toBe(true);
 });
 

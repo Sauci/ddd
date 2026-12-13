@@ -274,17 +274,17 @@ function giveHeading(page: HTMLElement | null, panel: HTMLElement | null): void 
 
 /**
  * Scrolls the panel a change of page opened into view once the page it opened has settled: what
- * stands above it - a long table, which sizes its box to its rows only once it has measured itself
- * - is laid out after the panel is first drawn, and pushes it out of view then. Where its heading
- *   has just taken the focus (`focused`), the panel is looked at first in that very step once what
- *   the step itself lays out has been laid out: a long table drawn with the panel measures itself
- *   in a microtask queued as it was drawn, before the panel was, while the reader's input comes in
- *   a task or a frame of its own, after the step. Then, watched by the size of the slot it stands
- *   in (`slot`), the panel drawn there is scrolled into view as soon as it stands out of it
- *   (`scrollShown`); the watch ends then, once no panel is drawn there, or once the reader presses
- *   a key or the pointer, turns the wheel or touches the page, or the focus is moved elsewhere
- *   (`letsWaitGo`), or a short time after it began (`stillWaits`): the page has settled by then,
- *   and what it does next is no longer the change's.
+ * stands above it (a long table, which sizes its box to its rows only once it has measured itself)
+ * is laid out after the panel is first drawn, and pushes it out of view then. Where its heading
+ * has just taken the focus (`focused`), the panel is looked at first in that very step, once what
+ * the step itself lays out has been laid out: a long table drawn with the panel measures itself in
+ * a microtask queued as it was drawn, before the panel was, while the reader's input comes in a
+ * task or a frame of its own, after the step. Then, watched by the size of the slot it stands in
+ * (`slot`), the panel drawn there is scrolled into view as soon as it stands out of it
+ * (`scrollShown`); the watch ends then, once no panel is drawn there, or once the reader presses a
+ * key or the pointer, turns the wheel or touches the page, or the focus is moved elsewhere
+ * (`letsWaitGo`), or a short time after it began (`stillWaits`): the page has settled by then, and
+ * what it does next is no longer the change's.
  */
 function showWhenSettled(slot: HTMLElement, focused: boolean): void {
   settling?.();

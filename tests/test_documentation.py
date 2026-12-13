@@ -18257,9 +18257,10 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
     STATED: ClassVar[dict[str, tuple[str, ...]]] = {
         "docs/developer_documentation.rst": (
             # how the gui service is reached from Windows, and why it is started with up
-            "With the engine inside WSL, Windows reaches it through WSL's localhost forwarding, "
-            "which is on by default.",
-            "``up`` rather than ``run --rm``, because ``run`` does not publish the port.",
+            "With Docker's engine inside WSL, Windows reaches it through WSL's localhost "
+            "forwarding, which is on by default.",
+            "``gui`` is started with ``up`` rather than ``run --rm``, because ``run`` does not "
+            "publish the port.",
         ),
         "docs/editor_integration.rst": (
             # what a hover draws of the initial values
@@ -18267,14 +18268,16 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
             "are all the same is stated rather than drawn - a row of identical bars looks like a "
             "reading of the data rather than the absence of one.",
             # why a rename refuses before it writes, and what it leaves alone
-            "is refused with the reason before anything is written (a rename writes into several "
-            "files at once, and an unusable name is otherwise noticed a build later), because a "
-            "rename that silently merges two objects",
+            "is refused with the reason before anything is written, since a rename writes into "
+            "several files at once, and an unusable name is otherwise noticed a build later. A "
+            "name already in use is refused because a rename that silently merges two objects",
             "A ``description`` that mentions the old name still mentions it, because rewriting "
             "prose by substring is how a rename tool starts corrupting files.",
-            # why a quick fix offers a removal, and how it inserts a key
-            "or, when nobody else states the key, remove it - two declarations disagree just as "
-            "much when one says nothing, and which way to settle it is yours.",
+            # why a quick fix offers a removal, what is the exception to it, and how a key goes in
+            "a ``definition-mismatch`` offers every way of reconciling it, since two declarations "
+            "disagree just as much when one says nothing, and which way to settle it is yours: "
+            "take the producing component's value, spread this one to the others, or, when nobody "
+            "else states the key, remove it. ``limits`` are the exception to the last:",
             "A declaration that never mentioned the key gets it inserted, on one line or its own "
             "depending on how that file is written.",
             # how a file is bound to its schema
@@ -18324,7 +18327,8 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
 
     def test_the_editor_page_binds_a_file_to_the_schema_the_command_writes(self) -> None:
         """The example's path names the file ``ddd schema all`` writes for a component, in the
-        directory the command above it writes into, two levels up as every example's is."""
+        directory the command above it writes into, two levels up, as from a description two
+        directories below the root."""
         from ddd.cli import SCHEMA_FILENAME
 
         said = flattened(EDITOR_INTEGRATION)

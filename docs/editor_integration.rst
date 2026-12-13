@@ -110,13 +110,12 @@ Those are the *initial* values - DDD describes an interface, and what an enginee
 lives in the calibration tool. A map is drawn a row at a time against one shared scale, and an
 object whose values are all the same is stated rather than drawn - a row of identical bars
 looks like a reading of the data rather than the absence of one. A component linked into two
-images is in two projects, and a
-variable it writes is read by the readers of both: the hover names each component once, and
-both components where two write one variable. Where it says that no component produces the
-variable, or that none reads it, it names under that line every file of those projects that
-did not load, since what such a file declares is in no project's answer. Where a plugin stops
-the analysis of a project holding the file, the hover names that project under the line -
-by its image, or by its description where no build record names one - since who writes the
+images is in two projects, and a variable it writes is read by the readers of both: the hover
+names each component once, and both components where two write one variable. Where it says that
+no component produces the variable, or that none reads it, it names under that line every file of
+those projects that did not load, since what such a file declares is in no project's answer. Where
+a plugin stops the analysis of a project holding the file, the hover names that project under the
+line - by its image, or by its description where no build record names one - since who writes the
 variable there, and who reads it, is in no answer. A dimension spelled as the name of a
 :doc:`declared constant <file_formats/constants>` hovers as the constant itself - its value
 and its description - because the number is declared somewhere else, next to the one
@@ -141,11 +140,11 @@ in every definition and structure member naming it; a declared constant from its
 any dimension or axis ``size`` spelling it, in its entry, in every one of those and in every
 ``condition`` spelling it as a word, where that word alone is rewritten: ``#if`` reads a name
 nothing defines as 0, so a condition left spelling the old name would compile its object out
-with every check clean. For those three, a name c reserves, one that is not a usable
-identifier, or one a project it reaches already uses - for another object, an enum, an
-enumerator, a type or a declared constant - is refused with the reason before anything is
-written (a rename writes into several files at once, and an unusable name is otherwise noticed
-a build later), because a rename that silently merges two objects compiles, links, and shares
+with every check clean. For those three, a name c reserves, one that is not a usable identifier,
+or one a project it reaches already uses - for another object, an enum, an enumerator, a type or
+a declared constant - is refused with the reason before anything is written, since a rename writes
+into several files at once, and an unusable name is otherwise noticed a build later. A name already
+in use is refused because a rename that silently merges two objects compiles, links, and shares
 storage nobody intended to share; a type may not take the spelling of a base datatype
 either, which the loader would refuse. An external type is not renamed at all, from its entry or
 from any ``typename``: its name is the one the header defining it spells, which no edit of a
@@ -257,11 +256,10 @@ that announced only one of the two is sent the edit unmarked, and applies it at 
 not touched, and the title of each fix reconciling a ``definition-mismatch`` says so, as the one
 a finding of ``ddd gui`` carries does. On a key the declarations of one object have to agree on -
 a ``unit``, a ``conversion``, a ``datatype`` - a ``definition-mismatch`` offers every way of
-reconciling it: take the producing component's value, spread this one to the others, or, when
-nobody else states the key, remove it - two declarations disagree just as much when one says
-nothing, and which way to settle it is yours. ``limits`` are the exception to the last: a
-declaration that leaves them out defers to the one that states them, which the checker counts
-as agreement,
+reconciling it, since two declarations disagree just as much when one says nothing, and which way
+to settle it is yours: take the producing component's value, spread this one to the others, or, when
+nobody else states the key, remove it. ``limits`` are the exception to the last: a declaration that
+leaves them out defers to the one that states them, which the checker counts as agreement,
 so only two stated ranges that differ are offered a fix. A declaration naming a declared type is
 an exception of its own: the type fixes its ``datatype``, ``unit``, ``conversion`` and
 ``limits``, which may not be stated beside the ``typename``, so none of them is offered to it,
@@ -272,12 +270,11 @@ it, since that declaration would go on stating it and the removal would settle n
 taking a value nor spreading one writes to a declaration that already means it, however
 differently spelled: a conversion written over four lines and the same conversion written on one
 are one value, as the checks have always counted them. The value is copied as source text rather
-than re-serialised, so the project's formatting survives the fix. A declaration that never
-mentioned the key gets it inserted, on one line or its own depending on how that file is written.
-The fixes are listed by which
-component owns the variable: a component that reads it is offered the producer's value first,
-and the producer its own, sent out. The first is marked as the preferred fix, the one the
-editor's automatic fix applies, only where it goes the owner's way: where that way is not
+than re-serialised, so the project's formatting survives the fix. A declaration that never mentioned
+the key gets it inserted, on one line or its own depending on how that file is written. The fixes
+are listed by which component owns the variable: a component that reads it is offered the producer's
+value first, and the producer its own, sent out. The first is marked as the preferred fix, the one
+the editor's automatic fix applies, only where it goes the owner's way: where that way is not
 offered, none is marked, rather than the other way round, and none is where two components write
 the variable, or none does, which leaves it no owner.
 

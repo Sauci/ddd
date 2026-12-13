@@ -18309,6 +18309,9 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
         "docs/getting_started.rst": (
             # which systems an installation runs on
             "It runs on Windows and Linux - both are exercised by the ci on every change.",
+            # where a checkout comes from
+            "To follow along, clone the repository or unpack the sdist: .. code-block:: bash "
+            "git clone https://github.com/Sauci/ddd && cd ddd",
         ),
     }
     """Each home page, and what it says that the README alone said before."""

@@ -55,9 +55,15 @@ Running from a source checkout
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The examples of this documentation live in the source distribution rather than in the wheel,
-and while evaluating the tool it is often convenient not to install it. From a checkout or an
-unpacked sdist, the package runs directly out of ``src``, once the runtime dependencies
-``requirements.txt`` lists are installed - which installs nothing of DDD itself:
+and while evaluating the tool it is often convenient not to install it. To follow along, clone
+the repository or unpack the sdist:
+
+.. code-block:: bash
+
+   git clone https://github.com/Sauci/ddd && cd ddd
+
+From a checkout or an unpacked sdist, the package runs directly out of ``src``, once the runtime
+dependencies ``requirements.txt`` lists are installed - which installs nothing of DDD itself:
 
 .. code-block:: text
 

@@ -65,7 +65,8 @@ export const ValuesPlotView = memo(function ValuesPlotView({
       {plot.readings.map((reading, index) => (
         // Beside the frame and right-aligned to it, level with the point it reads: a long figure
         // grows leftwards, away from the markers. Keyed by `index`, the reading's position in
-        // `plot.readings`: two readings of a flat range are one figure each.
+        // `plot.readings`, and never the figure it prints: two readings of a flat range print the
+        // same one, and a key is to be unique among its siblings.
         // biome-ignore lint/suspicious/noArrayIndexKey: a reading is its own position in `plot.readings`
         <text key={index} className="values-plot-side" x={plot.left - 6} y={reading.y} dy="3">
           {reading.text}
@@ -99,9 +100,8 @@ export const ValuesPlotView = memo(function ValuesPlotView({
               // marker's own radius, not a second one for it to sit on.
               //
               // `dy="-4"` clears the *line*, not the marker: the polyline arrives at `last.y`
-              // from the left, level with the text baseline, and ran straight through the lower
-              // third of every glyph without it - found by opening the map picture enlarged,
-              // which is the only instrument that shows it.
+              // from the left, level with the text baseline, and would run straight through the
+              // glyphs without it.
               <text className="values-plot-row" x={last.x - 6} y={last.y} dy="-4">
                 {line.label}
               </text>

@@ -128,10 +128,10 @@ const ROWS_TO_COME = "data-rows-to-come";
  * laid out: React Aria would then draw the row standing at the focused one's old place instead,
  * in the focused row's own element, so that the row shown focused, and named to a screen reader,
  * would be that other one, and Tab back into the table would go to it, while the row the arrow
- * keys go on from would be drawn nowhere. Where the focused row is not among the rows just laid out, every
- * row is laid out here, as React Aria lays them out for a row it never laid out, the one End goes
- * to: its own test for that one compares the area laid out with the table's, which the box's view,
- * wider than the table, fills before the rows below it are reached.
+ * keys go on from would be drawn nowhere. Where the focused row is not among the rows just laid
+ * out, every row is laid out here, as React Aria lays them out for a row it never laid out, the
+ * one End goes to: its own test for that one compares the area laid out with the table's, which
+ * the box's view, wider than the table, fills before the rows below it are reached.
  */
 class FocusedRowLayout<T> extends TableLayout<T> {
   override update(context: Parameters<TableLayout<T>["update"]>[0]): void {

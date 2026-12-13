@@ -108,9 +108,8 @@ export interface ValuesGridViewProps {
  * `columnHeader`'s own readings, at `index` into each row's own cells - `-1` for the corner,
  * which no row's cells are ever read at. React Aria's Table wants both the header and every
  * row built from the same `columns`, rather than each row laying out its own cells by a
- * `.map()` React Aria cannot see as one collection with the header's - which is what left a
- * multi-row grid drawing no columns at all until this shape replaced it (measured against
- * AMapWithBothHeaders, the one story more than one row). */
+ * `.map()` React Aria cannot see as one collection with the header's: a multi-row grid would
+ * draw no columns at all (AMapWithBothHeaders shows it, the one story of more than one row). */
 interface HeaderColumn {
   id: string;
   label: string;
@@ -218,8 +217,8 @@ const GridTable = memo(function GridTable(props: GridTableProps) {
   // Ids of their own, distinct from either's own label text and from each other's: a map's row
   // and column can both legitimately read "0" (AxisB's first breakpoint, AxisA's), and React
   // Aria's Table keeps rows and columns in one collection keyed by id - a row and a column
-  // sharing one made the header lose its own columns entirely, which is what a multi-row grid
-  // (AMapWithBothHeaders, the one story more than one row) found and no single-row story could.
+  // sharing one would make the header lose its own columns entirely, as AMapWithBothHeaders, the
+  // one story of more than one row, shows.
   const headerColumns = useMemo<HeaderColumn[]>(
     () => [
       // The corner names an edge of the grid: the axis the rows are laid against for a map, the
@@ -344,8 +343,8 @@ export function ValuesGridView(props: ValuesGridViewProps) {
   }, []);
   // And a cell keeps the offer's height clear below it (`marginBelow`, ui.css): the table scrolls a
   // cell the keys moved the focus to into view after its field has taken the focus - Ctrl+End to
-  // the last cell of a grid taller than the window, which `reveal` found below the window and left
-  // there - and stops with it above the offer rather than under it.
+  // the last cell of a grid taller than the window - and stops with it above the offer rather than
+  // under it.
   const table = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const field = document.activeElement;
@@ -370,8 +369,8 @@ export function ValuesGridView(props: ValuesGridViewProps) {
         //
         // The `busy` half is the one arm of this component nothing pins: a journey would have to
         // paste inside the window an apply is in flight, which it cannot open on purpose, and a
-        // test that waited for it would be the race this suite refuses to write. It is left here
-        // unguarded by any test on purpose, and said so rather than left to be discovered.
+        // test that waited for it would be the race this suite refuses to write. It is left
+        // unguarded by any test on purpose.
         const text = event.clipboardData.getData("text/plain");
         if (nothingPasted(text) || readOnly !== null || noGrid !== null || !pastes(reply) || busy) {
           return;

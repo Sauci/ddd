@@ -110,9 +110,10 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
         <label className="panel-field">
           Value
           {/* Text, not a number: the format tells `2` and `2.0` apart by the spelling its author
-              wrote - a whole constant and a fractional one, and `_refuse_whole_ number` keeps them
-              that way. A number input's value is a JS `number` either way, so typing "2.0" there
-              would hand back `2`, silently declaring the other constant from the one written. */}
+              wrote - a whole constant and a fractional one, and `_refuse_whole_number` keeps
+              them that way. A number input's value is a JS `number` either way, so typing "2.0"
+              there would hand back `2`, silently declaring the other constant from the one
+              written. */}
           <input
             type="text"
             value={props.value}

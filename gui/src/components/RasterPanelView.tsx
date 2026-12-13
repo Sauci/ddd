@@ -140,18 +140,12 @@ export function RasterPanelView(props: RasterPanelViewProps) {
               `cycle` is a pattern over a count and a decade, not an enum there would be a list to
               offer from.
 
-              **The one field on this panel that does not round-trip, and it is left that way
-              knowingly.** `cycle` is `str | None` in the model and `None` is that acyclic raster;
-              `RasterReply.cycle` renders it `""`, so the panel shows a state it cannot write.
-              Emptying the field sends `'""'` and typing `null` sends `'"null"'`, and the model's
-              period rule refuses both - there is no path from here to `cycle: null`. A raster can
-              be made acyclic only at declaration time, where the add form omits the key entirely.
-
-              Not the same case as a section's Access, which is the comparison to resist: `access`
-              is required and its enum has no absent state, so clearing it is never a legitimate
-              intent and a section loses nothing. Here the intent is legitimate and unreachable.
-              What it wants is a deliberate answer about how a reader clears an optional string -
-              a change of its own, not a line added here. */}
+              **The one field on this panel that does not round-trip.** `cycle` is `str | None`
+              in the model and `None` is that acyclic raster; `RasterReply.cycle` renders it `""`,
+              so the panel shows a state it cannot write. Emptying the field sends `'""'` and
+              typing `null` sends `'"null"'`, and the model's period rule refuses both - there is
+              no path from here to `cycle: null`. A raster can be made acyclic only at
+              declaration time, where the add form omits the key entirely. */}
           <input
             type="text"
             value={props.cycle}

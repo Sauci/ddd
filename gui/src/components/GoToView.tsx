@@ -9,7 +9,9 @@ export interface GoToViewProps {
   /** The names the server answered for what is typed, or `undefined` while none is asked. */
   reply: NamesReply | undefined;
   /** A name picked from the list, or the text the field holds where Enter is pressed with no entry
-   * focused: the caller goes to it where the answer holds it (`goToRoute`, lib/goTo.ts). */
+   * focused. The caller goes to the name where the answer holds it; where the answer to the text
+   * has not come it asks and waits for it, and where that answer has come and does not hold it
+   * either, it opens the list (`entered`, lib/goTo.ts). */
   onGo: (name: string) => void;
   /** What was typed is over: Escape, or the focus leaving the field. */
   onClose: () => void;

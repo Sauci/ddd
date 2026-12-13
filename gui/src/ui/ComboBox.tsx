@@ -199,8 +199,8 @@ export function ComboBox({
       <Text slot="description" className="combo-note">
         {note}
       </Text>
-      {/* No offset of React Aria's own: the gap under the field is ui.css's margin alone, the
-          chosen mockup's. Measured from the Group, React Aria's 8px would add to it. */}
+      {/* No offset of React Aria's own: the gap under the field is ui.css's margin alone. Measured
+          from the Group, React Aria's 8px would add to it. */}
       <Popover
         className={footnote === undefined ? "combo-popover" : "combo-popover footed"}
         offset={0}

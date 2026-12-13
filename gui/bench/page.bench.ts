@@ -22,11 +22,11 @@
  * (`isPageCrash`'s own doc). The graph ends only in the cap, at the largest sizes leaving the
  * opening of the project itself unfinished (`openProject`'s own doc). `scrolling` additionally caps
  * opening the Findings tab separately from scrolling it, so the two capped waits together still fit
- * inside one test's own budget (300,000 ms, below). Every measure's own setup beyond opening the
- * project - a component's declarations, one endpoint's own answer - is simply awaited, generously
- * but plainly, and a genuine failure there still fails the test loudly rather than being read as
- * "slow": a measure that caps or reads 0 ms on a small project is this script's fault, not the
- * page's.
+ * inside one test's own budget (300,000 ms, the `timeout` of `playwright.bench.config.ts`). Every
+ * measure's own setup beyond opening the project - a component's declarations, one endpoint's own
+ * answer - is simply awaited, generously but plainly, and a genuine failure there still fails the
+ * test loudly rather than being read as "slow": a measure that caps or reads 0 ms on a small
+ * project is this script's fault, not the page's.
  */
 import { spawn } from "node:child_process";
 import {
@@ -92,7 +92,8 @@ const CAP_MS = 120_000;
 /** Every `expect(...).toBeVisible()`-style wait in this file passes this, `capped()`'s own timer
  * included: longer than `CAP_MS`, so that timer always wins the race and reports `CAPPED` first,
  * and this is a safety net an ordinary run never needs - yet still short enough beside `CAP_MS`
- * that stacking one of each fits inside a test's own 300,000 ms budget (below). */
+ * that stacking one of each fits inside a test's own 300,000 ms budget (`timeout`,
+ * `playwright.bench.config.ts`). */
 const LONG_TIMEOUT = 180_000;
 
 /** What `capped()` returns for an action that had not settled by `CAP_MS`. */
@@ -191,8 +192,9 @@ async function installLongTaskObserver(page: Page): Promise<void> {
         for (const entry of list.getEntries()) window.__longTasks?.push(entry.duration);
       }).observe({ type: "longtask", buffered: true });
     } catch {
-      // No `longtask` support: `__longTasks` stays `[]`, read back as 0. Chrome, which every
-      // benchmark run uses through PLAYWRIGHT_CHANNEL, supports it, so this is only a fallback.
+      // No `longtask` support: `__longTasks` stays `[]`, read back as 0. Every run drives Chromium
+      // (`browserName` in `playwright.bench.config.ts`), which supports it, so this is only a
+      // fallback.
     }
   });
 }

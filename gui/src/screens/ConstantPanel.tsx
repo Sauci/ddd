@@ -40,7 +40,7 @@ export function useConstantPlan(request: ConstantPlanRequest | null, revision: n
 }
 
 /** One constant's panel: its value and description, where it is declared, every shape naming it,
- * its findings, and a spelling to rename it to (spec 5.2). */
+ * its findings, and a spelling to rename it to. */
 export function ConstantPanel({
   name,
   revision,
@@ -59,10 +59,10 @@ export function ConstantPanel({
   // Set once this panel renamed or removed its constant: it is then gone because the reader
   // asked, and the panel moves on without the tab saying that it disappeared.
   const moving = useRef(false);
-  // Spec 5.4: a constant renamed or removed from outside - or named by an address nothing
-  // declares, such as an old bookmark - is gone, and its panel closes, the tab saying why. While
-  // a file does not load the server cannot say that, and answers `unreadable` instead: the panel
-  // then stays, naming the file, and shows the constant again once the file loads.
+  // A constant renamed or removed from outside - or named by an address nothing declares, such as
+  // an old bookmark - is gone, and its panel closes, the tab saying why. While a file does not load
+  // the server cannot say that, and answers `unreadable` instead: the panel then stays, naming the
+  // file, and shows the constant again once the file loads.
   const gone = isGone(reply.error);
   useEffect(() => {
     if (gone && !moving.current) onGone();
@@ -90,16 +90,15 @@ export function ConstantPanel({
   // label an undo of this edit will offer comes from the same request the preview was made
   // from, rather than from a second reading of the panel's state.
   //
-  // `Record<ConstantAction, …>` is what keeps `requests[action]` typed at the call sites below
-  // and forces an entry for every action; the `satisfies` clause beside it is what ties each
-  // entry to its own key, as `App.tsx`'s `BARE_ROUTES` ties each route to the view naming it.
-  // `Record` alone accepts `describe`'s request under `value` just as readily: swapping those two
-  // entries compiles, lints and leaves all 436 vitest tests green - measured - because nothing in
-  // this repo executes a `.tsx` file under the gate, and the panel then applies a description
-  // change when the Value field is saved and labels the undo "the description of X". The two
-  // `set` arms are the ones that can swap silently, `ConstantAction` not being 1:1 with the
-  // request's own `action`: both are `set`, told apart by `key` alone, which is why it is the
-  // `key` literal each of them is pinned to here.
+  // `Record<ConstantAction, …>` is what keeps `requests[action]` typed at the call sites below and
+  // forces an entry for every action; the `satisfies` clause beside it is what ties each entry to
+  // its own key, as `App.tsx`'s `BARE_ROUTES` ties each route to the view naming it. `Record` alone
+  // accepts `describe`'s request under `value` just as readily: swapping those two entries compiles
+  // and lints, and a `.tsx` file is out of every unit test's reach (the journeys run the compiled
+  // pages), so the panel would then apply a description change when the Value field is saved and
+  // label the undo "the description of X". The two `set` arms are the ones that can swap silently,
+  // `ConstantAction` not being 1:1 with the request's own `action`: both are `set`, told apart by
+  // `key` alone, which is why it is the `key` literal each of them is pinned to here.
   const requests: Record<ConstantAction, ConstantPlanRequest | null> = {
     value:
       valueRead === null || "refusal" in valueRead
@@ -107,11 +106,11 @@ export function ConstantPanel({
         : { action: "set", name, key: "value", raw: valueRead.raw },
     describe: draftDescription === null ? null : constantDescription(name, draftDescription),
     rename: to === null ? null : { action: "rename", name, to },
-    // Asked for only while nothing names the constant: a shape still naming it always refuses
-    // (design §4.5), and a control that would refuse the instant it was pressed is a lying button
-    // (`ComponentPage.tsx`'s own rule for a shape cell that cannot open). `ConstantPanelView`
-    // reads `reply.uses.length` itself to say why in words instead, so the reader is never left
-    // looking at a control - or a gap where one might have been - with no explanation either way.
+    // Asked for only while nothing names the constant: a shape still naming it always refuses, and
+    // a control that would refuse the instant it was pressed is a lying button
+    // (`ComponentPage.tsx`'s own rule for a shape cell that cannot open). `ConstantPanelView` reads
+    // `reply.uses.length` itself to say why in words instead, so the reader is never left looking
+    // at a control - or a gap where one might have been - with no explanation either way.
     remove: entry !== undefined && entry.uses.length === 0 ? { action: "remove", name } : null,
   } satisfies {
     value: (Extract<ConstantPlanRequest, { action: "set" }> & { key: "value" }) | null;
@@ -119,12 +118,11 @@ export function ConstantPanel({
     rename: Extract<ConstantPlanRequest, { action: "rename" }> | null;
     remove: Extract<ConstantPlanRequest, { action: "remove" }> | null;
   };
-  // Value, description and rename each commit on every keystroke - plain fields, rename's with
-  // no chooser of its own - so each is debounced on its own (spec §6): a panel's first ask of a
-  // field is immediate, and only a field asked of before waits. Remove is never typed into - it
-  // is offered outright once there is nothing left naming the constant - so there is no keystroke
-  // for it to wait on, and `asked.remove` is `requests.remove` itself, asked for as soon as it is
-  // offered.
+  // Value, description and rename each commit on every keystroke - plain fields, rename's with no
+  // chooser of its own - so each is debounced on its own: a panel's first ask of a field is
+  // immediate, and only a field asked of before waits. Remove is never typed into - it is offered
+  // outright once there is nothing left naming the constant - so there is no keystroke for it to
+  // wait on, and `asked.remove` is `requests.remove` itself, asked for as soon as it is offered.
   const asked: Record<ConstantAction, ConstantPlanRequest | null> = {
     value: useDebounced(requests.value),
     describe: useDebounced(requests.describe),
@@ -141,8 +139,7 @@ export function ConstantPanel({
     // plan, whose fingerprints it spent.
     invalidate: ["shared", "constant", "constant-plan"],
     // Renamed, the constant is the new spelling now, and the tab opens its panel; removed, it is
-    // gone as the reader asked. Neither is the constant disappearing that spec 5.4 has the tab
-    // announce.
+    // gone as the reader asked. Neither is the constant disappearing that the tab announces.
     onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {

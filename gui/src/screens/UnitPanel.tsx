@@ -60,10 +60,10 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // Set once this panel renamed or removed its unit: the unit is then gone because the reader
   // asked, and the panel moves on without the tab saying that it disappeared.
   const moving = useRef(false);
-  // Spec 5.4: a unit renamed or removed from outside - or named by an address nothing states or
-  // lists, such as an old bookmark - is gone, and its panel closes, the tab saying why. While a
-  // file does not load the server cannot say that, and answers `unreadable` instead: the panel
-  // then stays, naming the file, and shows the unit again once the file loads.
+  // A unit renamed or removed from outside - or named by an address nothing states or lists, such
+  // as an old bookmark - is gone, and its panel closes, the tab saying why. While a file does not
+  // load the server cannot say that, and answers `unreadable` instead: the panel then stays, naming
+  // the file, and shows the unit again once the file loads.
   const gone = isGone(reply.error);
   useEffect(() => {
     if (gone && !moving.current) onGone();
@@ -73,8 +73,8 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // reads the vocabulary's description.
   const [description, setDescription] = useState<string | undefined>(undefined);
   // The spelling chosen to rename the unit to, `null` until one is; and what is being typed into
-  // the picker, `undefined` whenever its list is closed - the field then reads the spelling
-  // chosen, else the unit's own, as part 1's picker reads the unit settled on.
+  // the picker, `undefined` whenever its list is closed - the field then reads the spelling chosen,
+  // else the unit's own, as `UnitPicker` reads the unit settled on.
   const [to, setTo] = useState<string | null>(null);
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const [shown, setShown] = useState<UnitAction | null>(null);
@@ -101,12 +101,12 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
     rename: to === null ? null : { action: "rename", unit: name, to },
   };
   // Description is the one field here typed into directly (a plain field, committing on every
-  // keystroke), so it is the one debounced (spec §6): a panel's first ask of it is immediate, and
-  // only a later one waits. Add and remove are never typed into - `offers` offers each outright
-  // once the unit's own state says so - and the rename picker commits only on a spelling picked
-  // or typed and confirmed with Enter (`UnitPanelView`'s own `UnitPicker`), never on a keystroke
-  // of its own: `to` only ever holds a whole, deliberate choice, so there is no keystroke for any
-  // of the three to wait on, and `asked`'s own entries for them are `requests`' outright.
+  // keystroke), so it is the one debounced: a panel's first ask of it is immediate, and only a
+  // later one waits. Add and remove are never typed into - `offers` offers each outright once the
+  // unit's own state says so - and the rename picker commits only on a spelling picked or typed and
+  // confirmed with Enter (`UnitPanelView`'s own `UnitPicker`), never on a keystroke of its own:
+  // `to` only ever holds a whole, deliberate choice, so there is no keystroke for any of the three
+  // to wait on, and `asked`'s own entries for them are `requests`' outright.
   const asked: Record<UnitAction, UnitPlanRequest | null> = {
     describe: useDebounced(requests.describe),
     add: requests.add,
@@ -122,9 +122,8 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
     // An Apply changes the unit's places, the tab's rows and every plan, whose fingerprints the
     // edit spent.
     invalidate: ["unit", "units", "unit-plan"],
-    // Renamed, the unit is the new spelling now, and the tab opens its panel; removed, it is
-    // gone as the reader asked. Neither is the unit disappearing that spec 5.4 has the tab
-    // announce.
+    // Renamed, the unit is the new spelling now, and the tab opens its panel; removed, it is gone
+    // as the reader asked. Neither is the unit disappearing that the tab announces.
     onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {
@@ -188,7 +187,7 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
         forget();
       }}
       onPickerClosed={() => setTyped(undefined)}
-      // Text typed into the picker and left there is no spelling chosen yet (decision 15.3).
+      // Text typed into the picker and left there is no spelling chosen yet.
       unsettled={unsettled(typed, to ?? name)}
       to={to}
       // Nothing is said of a description left as it is: `offer("describe")` already draws

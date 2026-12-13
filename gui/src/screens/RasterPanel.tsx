@@ -36,9 +36,9 @@ export function useRasterPlan(request: RasterPlanRequest | null, revision: numbe
   return usePlanQuery(RASTER_PLANS, request, revision);
 }
 
-/** One raster's panel: its event, cycle and description, the file declaring it, every shape
- * naming it - a definition measured in it or a component measuring everything it produces in it -
- * its findings, and a spelling to rename it to (spec 5.2). */
+/** One raster's panel: its event, cycle and description, the file declaring it, every shape naming
+ * it - a definition measured in it or a component measuring everything it produces in it - its
+ * findings, and a spelling to rename it to. */
 export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved, onOpen }: Props) {
   const updating = useUpdating();
   const reply = useQuery({
@@ -49,10 +49,10 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
   // Set once this panel renamed or removed its raster: it is then gone because the reader asked,
   // and the panel moves on without the tab saying that it disappeared.
   const moving = useRef(false);
-  // Spec 5.4: a raster renamed or removed from outside - or named by an address nothing declares,
-  // such as an old bookmark - is gone, and its panel closes, the tab saying why. While a file does
-  // not load the server cannot say that, and answers `unreadable` instead: the panel then stays,
-  // naming the file, and shows the raster again once the file loads.
+  // A raster renamed or removed from outside - or named by an address nothing declares, such as an
+  // old bookmark - is gone, and its panel closes, the tab saying why. While a file does not load
+  // the server cannot say that, and answers `unreadable` instead: the panel then stays, naming the
+  // file, and shows the raster again once the file loads.
   const gone = isGone(reply.error);
   useEffect(() => {
     if (gone && !moving.current) onGone();
@@ -80,16 +80,16 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
   //
   // `Record<RasterAction, …>` is what keeps `requests[action]` typed at the call sites below and
   // forces an entry for every action; the `satisfies` clause beside it is what ties each entry to
-  // its own key, exactly as `SectionPanel.tsx`'s own does and for the measured reason it gives -
-  // `Record` alone accepts `cycle`'s request under `event` just as readily, and a `.tsx` file is
-  // out of every unit test's reach (the journeys run the compiled pages). The three `set` arms are
-  // the ones that can swap silently, `RasterAction` not being 1:1 with the request's own `action` -
-  // all three are `set`, told apart by `key` alone - which is why it is the `key` literal each of
-  // them is pinned to here. Each goes through `rasterSet`, which is what carries that one literal
-  // to the request and to the quoting alike: an event quoted like a string is a refusal the reader
-  // did nothing to earn, and a cycle sent bare is another. The event is read as every field reads a
+  // its own key, exactly as `SectionPanel.tsx`'s own does and for the reason it gives - `Record`
+  // alone accepts `cycle`'s request under `event` just as readily, and a `.tsx` file is out of
+  // every unit test's reach (the journeys run the compiled pages). The three `set` arms are the
+  // ones that can swap silently, `RasterAction` not being 1:1 with the request's own `action` - all
+  // three are `set`, told apart by `key` alone - which is why it is the `key` literal each of them
+  // is pinned to here. Each goes through `rasterSet`, which is what carries that one literal to the
+  // request and to the quoting alike: an event quoted like a string is a refusal the reader did
+  // nothing to earn, and a cycle sent bare is another. The event is read as every field reads a
   // number (`rasterSet`): text it refuses asks for nothing, and its sentence stands in the plan's
-  // place (task 7's fix round 1, I1).
+  // place.
   const eventSet = draftEvent === null ? null : rasterSet(name, "event", draftEvent);
   const requests: Record<RasterAction, RasterPlanRequest | null> = {
     event: eventSet === null ? null : requestOf(eventSet),
@@ -111,10 +111,10 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
     rename: Extract<RasterPlanRequest, { action: "rename" }> | null;
     remove: Extract<RasterPlanRequest, { action: "remove" }> | null;
   };
-  // Event, cycle, description and rename each commit on every keystroke - plain fields, every
-  // one - so each is debounced on its own (spec §6): a field's first ask is immediate, and only
-  // one asked of before waits. Remove is never typed into - it is offered outright once nothing
-  // names the raster any longer - so `asked.remove` is `requests.remove` itself.
+  // Event, cycle, description and rename each commit on every keystroke - plain fields, every one -
+  // so each is debounced on its own: a field's first ask is immediate, and only one asked of before
+  // waits. Remove is never typed into - it is offered outright once nothing names the raster any
+  // longer - so `asked.remove` is `requests.remove` itself.
   const asked: Record<RasterAction, RasterPlanRequest | null> = {
     event: useDebounced(requests.event),
     cycle: useDebounced(requests.cycle),
@@ -131,9 +131,8 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
     // An Apply changes the raster's own entry or every shape naming it, the tab's rows and every
     // raster plan, whose fingerprints it spent.
     invalidate: ["shared", "raster", "raster-plan"],
-    // Renamed, the raster is the new spelling now, and the tab opens its panel; removed, it is
-    // gone as the reader asked. Neither is the raster disappearing that spec 5.4 has the tab
-    // announce.
+    // Renamed, the raster is the new spelling now, and the tab opens its panel; removed, it is gone
+    // as the reader asked. Neither is the raster disappearing that the tab announces.
     onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {

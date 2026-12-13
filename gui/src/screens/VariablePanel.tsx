@@ -74,7 +74,7 @@ interface Props {
    * tab, since the type is the project's rather than this variable's own. */
   onOpenType: (name: string) => void;
   /** Following a `dimensions` entry that names a constant to the Shared files tab, without a
-   * reload (spec 5.3). */
+   * reload. */
   onOpenConstant: (name: string) => void;
 }
 
@@ -115,11 +115,11 @@ export function VariablePanel({
     units,
   );
   const reply = answer.shown === "reply" ? answer.reply : undefined;
-  // Spec 5.5: a variable renamed or removed on disk - or named by an address no file declares,
-  // such as an old bookmark - is not declared any longer, and its panel closes. It says why on
-  // the page it was beside rather than in a panel of its own, which is about to go. While a file
-  // does not load the server cannot say that, and answers `unreadable` instead: the panel then
-  // stays, naming the file, and shows the variable again once the file loads.
+  // A variable renamed or removed on disk - or named by an address no file declares, such as an old
+  // bookmark - is not declared any longer, and its panel closes. It says why on the page it was
+  // beside rather than in a panel of its own, which is about to go. While a file does not load the
+  // server cannot say that, and answers `unreadable` instead: the panel then stays, naming the
+  // file, and shows the variable again once the file loads.
   const undeclared = isGone(variable.error);
   useEffect(() => {
     if (undeclared) onUndeclared();
@@ -169,11 +169,11 @@ export function VariablePanel({
   // disagrees, can change as a revision lands, and another row is not given this one's sentence,
   // nor has its own Apply taken away by it.
   const [refused, setRefused] = useState<Refused<string | undefined> | null>(null);
-  // The removal's own "Show changes" and refusal - the two the key chooser keeps for settling,
-  // kept apart because the two write paths must not answer for each other. Its refusal, whatever
-  // its code, is held the way the offer always held one that was not stale: the offer withdraws
-  // Remove while it stands (P19b-24), so it goes when the reader settles a key, or closes the
-  // panel, the one choice left there - never with a revision.
+  // The removal's own "Show changes" and refusal - the two the key chooser keeps for settling, kept
+  // apart because the two write paths must not answer for each other. Its refusal, whatever its
+  // code, is held the way the offer always held one that was not stale: the offer withdraws Remove
+  // while it stands, so it goes when the reader settles a key, or closes the panel, the one choice
+  // left there - never with a revision.
   const [removalShown, setRemovalShown] = useState(false);
   const [removalRefused, setRemovalRefused] = useState<string | null>(null);
   // The description's own, the same three: what was typed - `undefined` until then, so the field
@@ -230,18 +230,18 @@ export function VariablePanel({
     target,
   } = keySettling(reply?.keys ?? [], selected, chosen, edited, datatype);
   // `target` is typed into directly while `selected` is `limits` (the two range fields commit on
-  // every keystroke, like every other plain field on this screen) and otherwise set discretely by
-  // a chooser's pick or Enter. `typedLimits` says which this one is (fix round 2: `selected` and
-  // `chosen`/`edited` alone cannot - a pick, including the first moment a `limits` row opens and
-  // reads its starting range, takes effect at once; only typing into Min or Max waits). `null`
-  // while there is nothing to ask for yet (`settleRequest`'s own doc); once there is, `target` on
-  // its own can still legitimately be `null` - "go from every declaration" - so the gate is
-  // `settleRequest` itself, never `target`.
+  // every keystroke, like every other plain field on this screen) and otherwise set discretely by a
+  // chooser's pick or Enter. `typedLimits` says which this one is: `selected` and `chosen`/`edited`
+  // alone cannot - a pick, including the first moment a `limits` row opens and reads its starting
+  // range, takes effect at once; only typing into Min or Max waits. `null` while there is nothing
+  // to ask for yet (`SettleRequest`'s and `settleAsk`'s docs, `lib/variableKeys.ts`); once there
+  // is, `target` on its own can still legitimately be `null` - "go from every declaration" - so the
+  // gate is `settleRequest` itself, never `target`.
   const settleRequest = settleAsk(selected, { broken, target });
   const askedSettle = useDebounced(settleRequest, typedLimits);
   // What the field reads while nothing is being typed (`settledLabel`), and whether what is typed
-  // is not that: text typed and left is no choice yet (decision 15.3), so while it stands nothing
-  // is previewed - the table above says nothing of the earlier value either - and Apply is withheld.
+  // is not that: text typed and left is no choice yet, so while it stands nothing is previewed -
+  // the table above says nothing of the earlier value either - and Apply is withheld.
   const fieldLabel =
     reply === undefined
       ? ""
@@ -257,9 +257,8 @@ export function VariablePanel({
         : () => getSettle(name, askedSettle.selected, askedSettle.target),
   });
   // The settle plan to draw, why its own fetch was refused if it was, and whether it may still
-  // change - `planShown`'s own, `lib/typing.ts` (review fix round 1): this screen has no
-  // separate `pending` flag of its own (unlike `UnitPanel`'s `Offer`), so `preview`/`refusal`
-  // below read `shownSettle` directly.
+  // change - `planShown`'s own, `lib/typing.ts`: this screen has no separate `pending` flag of its
+  // own (unlike `UnitPanel`'s `Offer`), so `preview`/`refusal` below read `shownSettle` directly.
   const shownSettle = planShown(askedSettle, settleRequest, preview);
   // What the settle offers beside a refusal, the one rule every panel follows (`offerShown`): a
   // refusal of its Apply, held for the key it was refused for, said over the plan asked again,
@@ -278,8 +277,8 @@ export function VariablePanel({
     setHeld(undefined);
     setRefused(null);
   };
-  // The unit cell of the component table hands the reader over to the unit's chooser, which is
-  // what `focusPicker` has always asked for; it now says which row to open as well.
+  // The unit cell of the component table hands the reader over to the unit's chooser, which is what
+  // `focusPicker` asks for, and it says which row to open as well.
   // biome-ignore lint/correctness/useExhaustiveDependencies: select is rebuilt every render and reads only state setters and the latest data.
   useEffect(() => {
     if (focusPicker !== null) select("unit");
@@ -299,19 +298,19 @@ export function VariablePanel({
       if (edit === null) throw new Error("there is nothing to change");
       return writeEdit(edit);
     },
-    // The two write paths must not answer for each other (part 6's task 9 lesson): settling a
-    // key is about to change the very file a removal offer beside it reads, so starting one
-    // leaves neither the other's refusal nor its open diff on screen.
+    // The two write paths must not answer for each other: settling a key is about to change the
+    // very file a removal offer beside it reads, so starting one leaves neither the other's refusal
+    // nor its open diff on screen.
     onMutate: () => {
       setRemovalRefused(null);
       setRemovalShown(false);
       setDescriptionRefused(null);
       setDescriptionShownDiff(false);
     },
-    // The value chosen stays chosen: the panel then says there is nothing left to change. Let
-    // go, it fell back on the producer's value in the declarations still on screen, which are
-    // the ones the edit has just changed, and previewed undoing it. A success is a definite
-    // answer, so it clears any refusal an earlier attempt left.
+    // The value chosen stays chosen: the panel then says there is nothing left to change. Let go,
+    // it would fall back on the producer's value in the declarations still on screen, which are the
+    // ones the edit has just changed, and preview undoing it. A success is a definite answer, so it
+    // clears any refusal an earlier attempt left.
     onSuccess: () => {
       hold({ typed: undefined, changesShown: false });
       setRefused(null);
@@ -385,8 +384,8 @@ export function VariablePanel({
       return writeEdit(edit);
     },
     // Removing takes the whole declaration, so whatever the key chooser was showing is moot:
-    // `select` is the very function letting a row go already calls, and closes the chooser the
-    // same way, taking its refusal with it - the other half of the same part 6 lesson above.
+    // `select` is the very function letting a row go already calls, and closes the chooser the same
+    // way, taking its refusal with it - the other half of the same rule above.
     onMutate: () => {
       select(undefined);
       setDescriptionRefused(null);
@@ -463,8 +462,8 @@ export function VariablePanel({
       // the note says why, rather than naming a value nothing would be settled on.
       typed={typed ?? fieldLabel}
       unsettled={unsettledText}
-      // Never the target: opening the list on the producer's value must still list everything,
-      // not just the entries that happen to contain it (spec 5.3, and part 1's own journey).
+      // Never the target: opening the list on the producer's value must still list everything, not
+      // just the entries that happen to contain it.
       narrow={typed ?? ""}
       onTyped={(text) => hold({ typed: text })}
       onChosen={(raw) => {
@@ -504,9 +503,9 @@ export function VariablePanel({
       onApply={() => {
         if (selected !== undefined) apply.mutate(selected);
       }}
-      // Left out on the project screen's own panel (`file` is `undefined` there, and so is
-      // `from`, since nothing in `variable.declarations` can match a file that names none):
-      // Task 7's optional prop then draws no offer at all.
+      // Left out on the project screen's own panel (`file` is `undefined` there, and so is `from`,
+      // since nothing in `variable.declarations` can match a file that names none): the panel then
+      // draws no offer at all.
       removal={
         file === undefined || from === undefined
           ? undefined

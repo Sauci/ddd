@@ -56,7 +56,7 @@ function fieldLabel(editor: string | undefined, key: string, raw: string | null)
 }
 
 /** One type's panel: what it fixes, where it is used, its members, and a spelling to rename it
- * to (spec 5.2). */
+ * to. */
 export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, onOpen }: Props) {
   const updating = useUpdating();
   const reply = useQuery({
@@ -72,10 +72,10 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // Set once this panel renamed its type: the type is then gone under its old name because the
   // reader asked, and the panel moves on to the new one without the tab saying it disappeared.
   const moving = useRef(false);
-  // Spec 5.4: a type renamed or removed from outside - or named by an address nothing declares,
-  // such as an old bookmark - is gone, and its panel closes, the tab saying why. While a file
-  // does not load the server cannot say that, and answers `unreadable` instead: the panel then
-  // stays, naming the file, and shows the type again once the file loads.
+  // A type renamed or removed from outside - or named by an address nothing declares, such as an
+  // old bookmark - is gone, and its panel closes, the tab saying why. While a file does not load
+  // the server cannot say that, and answers `unreadable` instead: the panel then stays, naming the
+  // file, and shows the type again once the file loads.
   const gone = isGone(reply.error);
   useEffect(() => {
     if (gone && !moving.current) onGone();
@@ -92,10 +92,10 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   const [edited, setEdited] = useState<{ min: string; max: string } | undefined>(undefined);
   // Whether `edited`'s own value came from typing into Min or Max, rather than a pick from the
   // list: `onChosen` below writes `edited` too, for a range picked outright or "state nothing"
-  // chosen, so `edited !== undefined` alone cannot tell a pick from typing (fix round 2's own
-  // finding - that read every limits pick as typing, and waited `PLAN_DELAY_MS` for one that
-  // should go through at once, the same as every other pick on this screen already does). Reset
-  // wherever `edited` itself is, so it never outlives the row it was made for.
+  // chosen, so `edited !== undefined` alone cannot tell a pick from typing: it would read every
+  // limits pick as typing, and wait `PLAN_DELAY_MS` for one that should go through at once, the
+  // same as every other pick on this screen does. Reset wherever `edited` itself is, so it never
+  // outlives the row it was made for.
   const [typedLimits, setTypedLimits] = useState(false);
   // What the reader types into the Description field, `undefined` until they do: the field then
   // reads the type's own description.
@@ -134,8 +134,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   const draft = descriptionDraft(description, type?.description);
 
   // Named once, so that whichever of the three is applied posts the very request its preview was
-  // asked for, and the label an undo offers reads that same request too (part 5's Task 4, as
-  // `UnitPanel` keeps it).
+  // asked for, and the label an undo offers reads that same request too, as `UnitPanel` keeps it.
   const requests: Record<TypeWrite, TypePlanRequest | null> = {
     key: asks === null ? null : { action: "set", name, key: asks.selected, raw: asks.target },
     describe:
@@ -146,11 +145,11 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   };
   // `describe` and `rename` are plain fields, committing - and so debounced - on every keystroke.
   // `key`'s own chooser commits discretely - a pick, or typed text confirmed with Enter - except
-  // while its `limits` editor is open: there, the two fields write `edited` on every keystroke
-  // the same way `describe`'s and `rename`'s always do. `typedLimits` says which this one is
-  // (fix round 2: `selected` and `chosen`/`edited` alone cannot - a pick, including the first
-  // moment a `limits` row opens and reads its starting range, takes effect at once; only typing
-  // into Min or Max waits).
+  // while its `limits` editor is open: there, the two fields write `edited` on every keystroke the
+  // same way `describe`'s and `rename`'s always do. `typedLimits` says which this one is:
+  // `selected` and `chosen`/`edited` alone cannot - a pick, including the first moment a `limits`
+  // row opens and reads its starting range, takes effect at once; only typing into Min or Max
+  // waits.
   const asked: Record<TypeWrite, TypePlanRequest | null> = {
     key: useDebounced(requests.key, typedLimits),
     describe: useDebounced(requests.describe),
@@ -170,7 +169,7 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
     // whose fingerprints the edit spent.
     invalidate: ["type", "types", "type-plan"],
     // Renamed, the type is the new spelling now, and the tab opens its panel - not the type
-    // disappearing that spec 5.4 has the tab announce.
+    // disappearing that the tab announces.
     onApplied: (kind) => {
       setChangesShown(false);
       if (kind === "rename" && renameTo !== null) {
@@ -192,22 +191,21 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // back to the type's own, clears nothing else.
   const active = activeWrite(selected, renameTo, draft !== null);
   // The active path's plan to draw, why its own fetch was refused if it was, and whether it may
-  // still change - `planShown`'s own, `lib/typing.ts` (review fix round 1, Important 1): all
-  // three held back while the debounced request has not caught up with what the fields now say,
-  // or while the answer is an earlier request's, kept as a placeholder while this one loads -
-  // `planShown` never trusts one - never a plan, nor its own fetch refusal, for text the reader
-  // has since typed past. This panel has no separate `pending` flag of its own (unlike
-  // `UnitPanel`'s `Offer`):
-  // `TypePanelView`'s own gate (`pending && preview !== null`) draws neither a consequence nor an
-  // Apply once `preview` below is `null` - its plan pending, or none asked for - and says
-  // `PLANNING` in their place while the plan is on its way (`planning`, lib/plans.ts). What it
-  // offers beside a refusal is the one rule every panel follows (`offerShown`): a refusal of the
-  // path's Apply said over the plan asked again, and nothing to apply beside its plan's own.
+  // still change - `planShown`'s own, `lib/typing.ts`: all three held back while the debounced
+  // request has not caught up with what the fields now say, or while the answer is an earlier
+  // request's, kept as a placeholder while this one loads - `planShown` never trusts one - never a
+  // plan, nor its own fetch refusal, for text the reader has since typed past. This panel has no
+  // separate `pending` flag of its own (unlike `UnitPanel`'s `Offer`): `TypePanelView`'s own gate
+  // (`pending && preview !== null`) draws neither a consequence nor an Apply once `preview` below
+  // is `null` - its plan pending, or none asked for - and says `PLANNING` in their place while the
+  // plan is on its way (`planning`, lib/plans.ts). What it offers beside a refusal is the one rule
+  // every panel follows (`offerShown`): a refusal of the path's Apply said over the plan asked
+  // again, and nothing to apply beside its plan's own.
   const shown = active === null ? { plan: null, refusal: null, pending: false } : offerOf(active);
   // What the chooser's field reads while nothing is being typed (`settledLabel`, the rule a
   // variable's panel reads its own by), and whether what is typed is not that: text typed and left
-  // is no choice yet (decision 15.3), so while it stands no plan is drawn for the value before it
-  // and Apply is withheld.
+  // is no choice yet, so while it stands no plan is drawn for the value before it and Apply is
+  // withheld.
   const shownLabel = settledLabel(selected, broken, target, chosenRaw, (key, raw) =>
     fieldLabel(offer?.editor, key, raw),
   );
@@ -242,6 +240,9 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
       units={units.data}
       selected={selected}
       onSelect={(key) => {
+        // Selecting a row clears neither the name typed nor the description edited: `activeWrite`
+        // previews the row first, and the other, kept in its field, is previewed again once the row
+        // is closed. A deselection (key undefined) touches neither either.
         setSelected(key);
         setTyped(undefined);
         setChosen(undefined);
@@ -249,15 +250,11 @@ export function TypePanel({ name, revision, stopped, onClose, onGone, onMoved, o
         setTypedLimits(false);
         setChangesShown(false);
         forget();
-        // The panel shows one preview at a time: selecting a row dirties this path, so whichever
-        // of the other two was previewed stops being previewed, though it is kept - a deselection
-        // (key undefined) is the opposite, ending this path, and must touch neither.
       }}
       typed={typed ?? shownLabel}
       unsettled={unsettledText}
-      // Never the target: opening the list on the value already chosen must still list
-      // everything, not just the entries that happen to contain it (spec 5.3, as `VariablePanel`
-      // narrows too).
+      // Never the target: opening the list on the value already chosen must still list everything,
+      // not just the entries that happen to contain it (`VariablePanel` narrows the same way).
       narrow={typed ?? ""}
       onTyped={setTyped}
       onChosen={(raw) => {

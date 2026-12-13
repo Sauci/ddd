@@ -31,26 +31,26 @@ interface Props {
  * The Undo control in a page's heading, after the controls beside the page's name: the last edit
  * this session wrote, previewed before any of it is put back.
  *
- * The preview is asked for only once the strip is open, and keyed by the entry and the revision,
- * so that a file changing on disk - or another window undoing first - is noticed without a request
- * of its own: once at a time for an entry, and not while the strip holds a `stale` refusal of it
+ * The preview is asked for only once the strip is open, and keyed by the entry and the revision, so
+ * that a file changing on disk - or another window undoing first - is noticed without a request of
+ * its own: once at a time for an entry, and not while the strip holds a `stale` refusal of it
  * (`previewAsked`), which the reader may ask again from the strip. A refusal of the Put back,
  * whatever its code, is held for the entry the reader pressed for until their next choice in the
  * strip - Put back pressed again, the files read again, or the strip closed - as the panels hold
- * theirs, and a revision landing - the one a refusal of the entry on top asks for, within
- * milliseconds (refusing one no longer on top asks for none) - never takes it away (`Refused`,
- * lib/refusals.ts), but for a `stale` one of an entry back on top from under a newer one
- * (`heldUnder`). So is a refusal of the preview `stale`: a file the entry would put back gone,
- * changed on disk, or unreadable. What the strip offers beside them is `undoShown`'s:
- * - the server takes an entry off the stack with a refusal of either where the disk moved past
- *   it, a file gone or changed (16:M23), and once the state says so the strip says why it went
- *   beside the entry under it, which it offers whole without being closed - or, with none left,
- *   says so until it is closed;
+ * theirs, and a revision landing - the one a refusal of the entry on top asks for (refusing one no
+ * longer on top asks for none) - never takes it away (`Refused`, lib/refusals.ts), but for a
+ * `stale` one of an entry back on top from under a newer one (`heldUnder`). So is a refusal of the
+ * preview `stale`: a file the entry would put back gone, changed on disk, or unreadable. What the
+ * strip offers beside them is `undoShown`'s:
+ * - the server takes an entry off the stack with a refusal of either where the disk moved past it,
+ *   a file gone or changed, and once the state says so the strip says why it went beside the entry
+ *   under it, which it offers whole without being closed - or, with none left, says so until it is
+ *   closed;
  * - a refusal that leaves the entry on top - a file that could not be read or written - is said
- *   beside that entry as it stands, the strip never closed between (R22): a file that could not
- *   be written, the entry is offered again to be pressed once the reader has mended it; one that
- *   could not be read, the files are read again once the reader asks, which lets the sentence go,
- *   and the entry is offered whole once they are.
+ *   beside that entry as it stands, the strip never closed between: a file that could not be
+ *   written, the entry is offered again to be pressed once the reader has mended it; one that could
+ *   not be read, the files are read again once the reader asks, which lets the sentence go, and the
+ *   entry is offered whole once they are.
  *
  * An undo answered, every query `askedAgainAfterUndo` names is asked for again at once: the files
  * are back before the revision says so.
@@ -72,9 +72,9 @@ export function UndoStrip({ state, stopped }: Props) {
   // The answer the strip keeps to an entry's preview (`answerOf`, `settledAnswering`): the one on
   // its way, whatever the strip does meanwhile, and once it has come, a `stale` refusal of it the
   // strip holds, until the reader's next choice. A revision landing keys the preview anew, and
-  // asked of the server then, the same entry was asked a second time - the server, having taken it
-  // off with the first answer, refused the second as no longer on top, and the strip said twice
-  // that it can no longer be undone (16:M23). Decided at the ask, not at the drawing: an ask
+  // asked of the server then, the same entry would be asked a second time - the server, having
+  // taken it off with the first answer, would refuse the second as no longer on top, and the strip
+  // would say twice that it can no longer be undone. Decided at the ask, not at the drawing: an ask
   // between the answer coming and its refusal being drawn gets that refusal, and sends nothing.
   const answering = useRef<Answering<Promise<UndoPreview>> | null>(null);
   // The reader's next choice in the strip - Put back, closing it, reading the files again - lets go
@@ -110,7 +110,7 @@ export function UndoStrip({ state, stopped }: Props) {
               // Held as the answer comes, of the entry this query was asked for, where the server
               // took that entry off the stack with it: the state naming the one under it can reach
               // the page before this answer does, which moves the strip to that entry's query, and
-              // a refusal held only once the strip saw it refused was then never seen at all.
+              // a refusal held only once the strip saw it refused would then never be seen at all.
               const refused = error instanceof Error ? previewRefused(error, undoable) : null;
               if (refused !== null && opened.current) {
                 kept = true;
@@ -129,7 +129,7 @@ export function UndoStrip({ state, stopped }: Props) {
   });
   const undo = useMutation({
     // The entry the reader pressed for, which the refusal, if any, is of, and what its preview says
-    // it puts back, for the heading to say once it has (16:I13).
+    // it puts back, for the heading to say once it has.
     mutationFn: ({ at, putBack }: { at: number; label: string; putBack: Write | undefined }) =>
       writeUndo(at, fetch, ownEdits, putBack),
     onMutate: letGo,

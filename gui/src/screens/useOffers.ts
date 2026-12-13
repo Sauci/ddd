@@ -33,9 +33,9 @@ export interface PlanRoute<Request> {
  * not asked for at all while `request` is `null`.
  *
  * Keeps no placeholder while the next is asked for: the fields of a panel are debounced before
- * `request` ever reaches this hook (`useDebounced`, spec §6), and `planShown` (`lib/typing.ts`)
- * never trusts a placeholder's own answer, so one kept here would never be drawn - a `keep` option
- * once did exactly that (fix round 2's own finding), which is why there is none.
+ * `request` ever reaches this hook (`useDebounced`), and `planShown` (`lib/typing.ts`) never trusts
+ * a placeholder's own answer, so one kept here would never be drawn - a `keep` option would do
+ * exactly that, which is why there is none.
  *
  * The one place that turns a route into a query: `useOffers` asks each of a panel's plans through
  * it, and so do the tabs that ask a plan outside a panel (the Units tab's adoption, the Shared

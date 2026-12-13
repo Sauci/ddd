@@ -161,8 +161,9 @@ describe("signing in from the page's own address", () => {
   });
 
   test("a POST that got no answer at all is sent once more, at once, and signs in", async () => {
-    // Windows refused Chromium a socket once (net::ERR_NO_BUFFER_SPACE, CI run 37710529902):
-    // the fetch itself rejected, and without a second try the page went on with no token.
+    // A fetch that rejects outright - no answer at all, as when Windows refuses the browser a
+    // socket - is tried again straight away, as `signIn` states: with no second try the page
+    // would go on with no token.
     const kept = remembering();
     const history = tab();
     let posted = 0;

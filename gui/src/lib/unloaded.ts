@@ -5,12 +5,12 @@ import { FILES_NAMED } from "./plans";
 import type { Lead, Part, Route } from "./route";
 
 /**
- * What the page says of an open project it cannot show whole (16:I9, Review focus 3): the files
- * that did not load, why the last analysis failed, and the build records this DDD cannot use - one
- * banner under the masthead, on every page of the project, and the sentences beside it that name
- * the same files. A file that did not load is in no index, so every page is drawn from the files
- * that did: the Graph without arrows, the Table without its component, a unit counted over fewer
- * places. Said nowhere but on the Findings tab, a reader saw an empty grid under "no dictionary".
+ * What the page says of an open project it cannot show whole: the files that did not load, why the
+ * last analysis failed, and the build records this DDD cannot use - one banner under the masthead,
+ * on every page of the project, and the sentences beside it that name the same files. A file that
+ * did not load is in no index, so every page is drawn from the files that did: the Graph without
+ * arrows, the Table without its component, a unit counted over fewer places. Said nowhere but on
+ * the Findings tab, a reader would see an empty grid under "no dictionary".
  */
 
 /** Each file of `files` that did not load, as every sentence of the page names it - the banner,
@@ -113,7 +113,7 @@ export function loadBanner(
   const unloaded = listed.filter((file) => !file.loaded);
   const named = namedAmong(unloaded, (file) => file.path);
   // Each led to the findings of the name the Findings tab's File column draws it by, among every
-  // file of the project and not only those that did not load (16:M15).
+  // file of the project and not only those that did not load.
   const drawn = fileNames(listed.map((file) => file.path));
   const alone = listed.length === 1;
   const described = unloaded.map((file) => alone && file.path === project);
@@ -150,11 +150,10 @@ const LAST_SHOWN = "The pages show the last analysis that finished";
 
 /** Why the last analysis failed, in the words the terminal prints it in, over the last analysis
  * that finished (`standing`) or alone where none has; and, while ddd gui runs, that it tries again
- * about every second until one succeeds (B11-32). A failure leaves every file it read stamped
- * unknown (`Session._finished`, gui/session.py), so each poll, a second after the last
- * (`poll_interval`), asks for another analysis, a file changed on disk or none - which the
- * heading's "Updating the findings…" shows coming and going. Stopped, ddd gui tries nothing
- * again. */
+ * about every second until one succeeds. A failure leaves every file it read stamped unknown
+ * (`Session._finished`, gui/session.py), so each poll, a second after the last (`poll_interval`),
+ * asks for another analysis, a file changed on disk or none - which the heading's "Updating the
+ * findings…" shows coming and going. Stopped, ddd gui tries nothing again. */
 function failureLine(failed: string, standing: boolean, stopped: boolean): string {
   const said = `Analysing the project failed: ${failed}.`;
   if (stopped) return standing ? `${said} ${LAST_SHOWN}.` : said;
@@ -184,9 +183,9 @@ function findingsOf(name: string, path: string, drawn: ReadonlyMap<string, strin
  * filed at the entry naming a file that is not there, whose words name it. By the name the File
  * column draws the file by (`names`, `fileNames`), which the server's filter matches (`_holds`,
  * gui/api.py): by its own name, and two files of one name by as much of their paths as tells them
- * apart, so that each leads to its own findings (16:M15). A file the project does not list is
- * asked for by the last part of its path. Where the banner leads a file that did not load, and a
- * row of the Files tab its file (`fileRemoval`, lib/files.ts). */
+ * apart, so that each leads to its own findings. A file the project does not list is asked for by
+ * the last part of its path. Where the banner leads a file that did not load, and a row of the
+ * Files tab its file (`fileRemoval`, lib/files.ts). */
 export function fileFindings(path: string, names: ReadonlyMap<string, string>): Route {
   return { page: "project", view: "findings", text: names.get(path) ?? baseName(path) };
 }

@@ -23,9 +23,9 @@ export type Route =
   // and the one a reader's click writes select the very same row. Optional, as `units`' and
   // `types`' own selection is: the bare tab is a route of its own, not an absent one.
   | { page: "project"; view: "files"; path?: string }
-  // `text` is what the tab's filter holds as it opens (16:I9): a file the banner under the masthead
-  // names as not loaded leads here, asking for the findings that hold its name. Optional, as a
-  // Files row's `path` is: the bare tab filters nothing.
+  // `text` is what the tab's filter holds as it opens: a file the banner under the masthead names
+  // as not loaded leads here, asking for the findings that hold its name. Optional, as a Files
+  // row's `path` is: the bare tab filters nothing.
   | { page: "project"; view: "findings"; text?: string }
   | { page: "project"; view: "compare" }
   | { page: "component"; file: string; variable?: string }
@@ -69,8 +69,7 @@ export function parseRoute(pathname: string, search: string): Route {
       // bare an address as the tab itself: a half-written address is the tab, never a crash and
       // never a guess at what it meant to select. One shape only: `isDeclared` on the tab's own
       // side is what turns a name nothing declares into the add form, pre-filled - so the address
-      // that reaches it is the very same one a declared name's own panel opens from (design §2,
-      // "one route kind, and the page decides").
+      // that reaches it is the very same one a declared name's own panel opens from.
       const kind = query.get("kind");
       const name = query.get("name") || undefined;
       return (kind === "constant" || kind === "section" || kind === "raster") && name !== undefined
@@ -112,10 +111,10 @@ export function parseRoute(pathname: string, search: string): Route {
  * for Firefox 114 (Vite's default targets): the guard must not throw where the page draws. */
 const LONE_HALF = /\p{Cs}/u;
 
-/** The address of a page, or `null` where the route names something no address can carry: half of
- * a surrogate pair alone (`LONE_HALF`), which a json file can state as an escape and the loader
- * reads as it is (15:I5). `encodeURIComponent` throws on it, so no link is drawn to such a route.
- * Every name the route carries is checked, wherever the address writes it. */
+/** The address of a page, or `null` where the route names something no address can carry: half of a
+ * surrogate pair alone (`LONE_HALF`), which a json file can state as an escape and the loader reads
+ * as it is. `encodeURIComponent` throws on it, so no link is drawn to such a route. Every name the
+ * route carries is checked, wherever the address writes it. */
 export function hrefOf(route: Route): string | null {
   return Object.values(route).some((name) => LONE_HALF.test(name)) ? null : addressOf(route);
 }
@@ -173,7 +172,7 @@ function addressOf(route: Route): string {
 }
 
 /** Whether the page still holds the route it was loaded with (`useRoute`'s third value) once a move
- * through its history (`popstate`) has led to `followed`, from `held` (P18b-10, ruling P19a-19).
+ * through its history (`popstate`) has led to `followed`, from `held`.
  *
  * A move that leaves the route as it was keeps it. A fragment navigation fires `popstate` with the
  * path and the query as they were, and any window holding a handle on this one can make one - a
@@ -192,7 +191,7 @@ export function arrivedAfter(arrived: boolean, held: Route, followed: Route): bo
  * link, or moved through the page's history to another route, since it loaded. A tab drawn anew
  * from its address at each following is keyed on that count (the Findings tab, `App`): a move the
  * page makes itself - writing a selection, or a filter's text as typing pauses, into its own
- * address - is no following, and leaves the tab drawn as it is (16:I9). */
+ * address - is no following, and leaves the tab drawn as it is. */
 export interface Held {
   route: Route;
   arrived: boolean;
@@ -214,7 +213,7 @@ export function heldGoingTo(held: Held, next: Route, replace: boolean): Held {
 /** What the page holds once a move through its history (`popstate`) leads to `followed`: a
  * following more where it leads to another route - the reader's own Back or Forward - and none
  * where the route is as it was, which a fragment navigation another window can make
- * (`arrivedAfter`, ruling P19a-19). Compared as the addresses `hrefOf` writes. */
+ * (`arrivedAfter`). Compared as the addresses `hrefOf` writes. */
 export function heldFollowing(held: Held, followed: Route): Held {
   return {
     route: followed,
@@ -224,21 +223,21 @@ export function heldFollowing(held: Held, followed: Route): Held {
 }
 
 /** Whether going to `next` from `here`, the route the page's address is at, replaces the page's
- * entry in its history rather than adding one: where the page asks to (`replace`) - a selection,
- * a filter's text - and where `next` is at the very address the page is at, as a browser following
- * a link to the address it shows replaces its entry. Pressed again, a link adds no step for Back to
- * walk through (16:I9). Compared as the addresses `hrefOf` writes, as `arrivedAfter` compares
- * them; a route no address can carry adds a step, the address left as it stands, as it did. */
+ * entry in its history rather than adding one: where the page asks to (`replace`) - a selection, a
+ * filter's text - and where `next` is at the very address the page is at, as a browser following a
+ * link to the address it shows replaces its entry. Pressed again, a link adds no step for Back to
+ * walk through. Compared as the addresses `hrefOf` writes, as `arrivedAfter` compares them; a route
+ * no address can carry adds a step, the address left as it stands, as it did. */
 export function replacing(here: Route, next: Route, replace: boolean): boolean {
   return replace || hrefOf(next) === hrefOf(here);
 }
 
 /**
- * The pages of the open project last shown, which the page leads back to (16:M16): the tab last
- * shown, as its address had it - a component's page has no tabs of its own, and leads back to the
- * one it was reached from (`wayBack`, lib/announcing.ts) - and the Findings tab's own address last
- * shown, its filter's text, which the tab's link leads back to (`findingsLeadsTo`). Of one project,
- * `project`, its description's path as the state names it.
+ * The pages of the open project last shown, which the page leads back to: the tab last shown, as
+ * its address had it - a component's page has no tabs of its own, and leads back to the one it was
+ * reached from (`wayBack`, lib/announcing.ts) - and the Findings tab's own address last shown, its
+ * filter's text, which the tab's link leads back to (`findingsLeadsTo`). Of one project, `project`,
+ * its description's path as the state names it.
  */
 export interface ShownLast {
   readonly project: string;
@@ -282,8 +281,8 @@ export function shownLastAfter(
   return { project, tab: route, findings };
 }
 
-/** Where the Findings tab's link leads (16:M16): back to its own address last shown in `project`,
- * the filter's text it held, the tab opening at its place - the box's scroll and the finding whose
+/** Where the Findings tab's link leads: back to its own address last shown in `project`, the
+ * filter's text it held, the tab opening at its place - the box's scroll and the finding whose
  * panel was open (`placeOpened`, lib/findingsWindow.ts) - as the Table's filter stays when its tab
  * is pressed; and to the bare tab before it was shown, or where what was noted is another
  * project's. */
@@ -292,8 +291,8 @@ export function findingsLeadsTo(last: ShownLast | null, project: string | null):
 }
 
 /** Whether the page the route shows takes the whole window, freed of the 1,100 px measure every
- * other page keeps (decision 16.4, 16:M8): the Graph, whose canvas is the wider the more modules it
- * can show side by side, and a component's values grid, whose columns were cut at any screen. */
+ * other page keeps: the Graph, whose canvas is the wider the more modules it can show side by side,
+ * and a component's values grid, whose columns were cut at any screen. */
 export function takesWindow(route: Route): boolean {
   if (route.page === "project") return route.view === "graph";
   return route.page === "component" && "view" in route;

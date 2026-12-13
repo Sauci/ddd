@@ -11,11 +11,11 @@ export type Opening = "idle" | "pending" | "success" | "error";
  *
  * Not only while the open is asked (`pending`). Once it is answered the page asks the server who
  * has a project open and draws this list until that answer lands (`onOpened`, `App.tsx`), and a
- * press then would open another project in place of the one just opened. Once the answer has
- * landed the page holds another project open than at the press, and the list is given back: where
- * the reader went back to it meanwhile (Projects, pressed in the moment between the two answers),
- * it is drawn on, and held for good it took no press until the page was left (15:M15). An open
- * the server refused (`error`) gives the list back, with the reason above it.
+ * press then would open another project in place of the one just opened. Once the answer has landed
+ * the page holds another project open than at the press, and the list is given back: where the
+ * reader went back to it meanwhile (Projects, pressed in the moment between the two answers), it is
+ * drawn on, and held for good it would take no press until the page was left. An open the
+ * server refused (`error`) gives the list back, with the reason above it.
  */
 export function listHeld(opening: Opening, before: string | null, open: string | null): boolean {
   if (opening === "pending") return true;
@@ -25,8 +25,8 @@ export function listHeld(opening: Opening, before: string | null, open: string |
 /**
  * Whether the project the start page lists at `listed`, its path, is the one open - `open`, the
  * path the page holds open (`openPath`, lib/session.ts), or `null` while none is: pressed, it is
- * gone to as it stands, and asked of the server to open no more (15:M11). Opened again, it was
- * analysed anew and its undo list emptied, every edit the pages made out of reach, nothing said.
+ * gone to as it stands, and asked of the server to open no more. Opened again, it was analysed anew
+ * and its undo list emptied, every edit the pages made out of reach, nothing said.
  */
 export function isOpen(listed: string, open: string | null): boolean {
   return listed === open;
@@ -42,8 +42,8 @@ export function listedName(name: string | null): string {
  * already, and pressing it goes back to it. */
 export const ALREADY_OPEN = "Already open";
 
-/** The heading over the descriptions the walk found and could not read (16:M13): a file left off
- * the list above in silence, a reader looking for it would take for not there. */
+/** The heading over the descriptions the walk found and could not read: a file left off the list
+ * above in silence, a reader looking for it would take for not there. */
 export const UNREAD_HEADING = "Project descriptions that could not be read";
 
 /** One such file as the start page says it: its path, and why the server could not read it,

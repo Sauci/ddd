@@ -1,15 +1,14 @@
 import type { FilesPlanReply, FilesReply, IncludedEntryReply, State } from "../api/types";
 
 /**
- * What the Files tab holds of one Apply of its own - New file's, Add's or Remove's - until
- * `GET /api/files` shows it (Rulings F2 and F6, Ruling T6-1's hold: the page holds what it applied
- * wherever an answer would otherwise show the old state). The tab asks for its entries again once
- * the edit is answered, but `GET /api/files` reads the includes off the disk while the edit's own
- * analysis runs beside it, and its answer can come later than spec §3's 500 ms for an Apply's own
- * change; until it does, the tab would draw the entries from before the edit. What the edit
- * changed is drawn from the plan the page applied instead, as the answer will list it: the entry
- * New file or Add appended (`FilesAdded`), or no entry of the key Remove took out
- * (`FilesRemoved`).
+ * What the Files tab holds of one Apply of its own - New file's, Add's or Remove's - until `GET
+ * /api/files` shows it (the page holds what it applied wherever an answer would otherwise show the
+ * old state). The tab asks for its entries again once the edit is answered, but `GET /api/files`
+ * reads the includes off the disk while the edit's own analysis runs beside it, and its answer can
+ * come after the Apply's own change shows; until it does, the tab would draw the entries from
+ * before the edit. What the edit changed is drawn from the plan the page applied instead, as the
+ * answer will list it: the entry New file or Add appended (`FilesAdded`), or no entry of the key
+ * Remove took out (`FilesRemoved`).
  */
 export type FilesHold = FilesAdded | FilesRemoved;
 

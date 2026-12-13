@@ -1,12 +1,12 @@
 /**
- * A file's path as the Table tab's File column shows it (part 17's task 9, Ruling T9-5): relative
- * to the directory of the project's own description, the way an `includes` entry is spelled -
- * `components/controller.ddd.json` - rather than absolute. An absolute path leads with every
- * directory down to the project, the same on every row, and a one-line cell cut at its end then
- * loses the part that differs, the file's own name; a relative one starts where the rows start to
- * differ. A file above that directory keeps a `../` for each level up, as an `includes` entry
- * reaching it would; a file on another root - another drive or another share, on Windows - has no
- * relative path at all, and keeps its absolute one.
+ * A file's path as the Table tab's File column shows it: relative to the directory of the project's
+ * own description, the way an `includes` entry is spelled - `components/controller.ddd.json` -
+ * rather than absolute. An absolute path leads with every directory down to the project, the same
+ * on every row, and a one-line cell cut at its end then loses the part that differs, the file's own
+ * name; a relative one starts where the rows start to differ. A file above that directory keeps a
+ * `../` for each level up, as an `includes` entry reaching it would; a file on another root -
+ * another drive or another share, on Windows - has no relative path at all, and keeps its absolute
+ * one.
  *
  * Both paths arrive absolute and posix-separated (`State.project`, `SourceFile.path`: the server
  * writes `as_posix()` of each), so a Windows path arrives as `C:/work/demo/a.ddd.json` and a
@@ -109,7 +109,7 @@ export function namedAmong<T>(
  * The names the Findings tab's File column draws, by path: each of `paths` as `toldApartAll` names
  * it among them all. A file the project does not list is named by `baseName` where it is drawn;
  * what the server's text filter matches is the same (`_file_names`, gui/api.py), so that a reader
- * typing a name as the column shows it finds the row (16:M15).
+ * typing a name as the column shows it finds the row.
  */
 export function fileNames(paths: readonly string[]): ReadonlyMap<string, string> {
   return new Map(namedAmong(paths, (path) => path).map((each) => [each.item, each.name] as const));

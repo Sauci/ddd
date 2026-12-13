@@ -7,16 +7,14 @@ import { ApiError } from "../api/client";
  * Either is held until the reader's next choice in the panel, whatever the refusal's code: what
  * takes the panel's other refusals away takes it away too - another write chosen, a field typed
  * into, a value picked, the write applied again, the strip closed - and a revision landing never
- * does. A refusal because a file changed on disk used to go as the revision after the one it was
- * refused at came, so that a reader would not send the refused fingerprints straight back before
- * the analysis had caught up. Refusing one, the server now asks for that analysis itself
+ * does. A refusal because a file changed on disk is not tied to the revision after the one it was
+ * refused at. Refusing one, the server asks for that analysis itself
  * (`ddd.gui.session.Session._refused`), and its revision reaches the page a few milliseconds from
- * the refusal, sooner or later than it: tied to the revision, the sentence was gone as soon as it
- * was drawn, or stayed until the revision after, and a reader was not told why nothing was
- * written. Tied to their next choice, it stays for as long as they need it, and what it says of
- * the panel - that it now shows the files as they are - holds once that revision has come, in
- * whichever order the two reached the page, with nothing in the server's answer needed to say
- * which.
+ * the refusal, sooner or later than it: tied to the revision, the sentence would be gone as soon as
+ * it was drawn, or stay until the revision after, and a reader would not be told why nothing was
+ * written. Tied to their next choice, it stays for as long as they need it, and what it says of the
+ * panel - that it now shows the files as they are - holds once that revision has come, in whichever
+ * order the two reached the page, with nothing in the server's answer needed to say which.
  */
 export interface Refused<A> {
   about: A;
@@ -54,9 +52,9 @@ export const STALE =
   "A file changed on disk, so nothing was written. The page now shows the files as they are.";
 
 /** What a panel says of an Apply refused, in the page's own sentence for a file changed on disk
- * (`STALE`, through `refusalSentence`): the Units, Types and Shared files tabs' panels, the
- * adoption, the Files tab, the values grid and the declare panel. The Units and Types tabs once
- * chose it each for itself, and the others borrowed the Units tab's. */
+ * (`STALE`, through `refusalSentence`): the Units, Types and Shared files tabs' panels, the Shared
+ * files tab's add form, the adoption, the Files tab, the values grid and the declare panel. One
+ * choice, made here for all of them. */
 export function refusalOf(error: Error): string {
   return refusalSentence(error, STALE);
 }
@@ -78,26 +76,24 @@ export interface Offered<P> {
 }
 
 /**
- * What a panel offers of one write beside the refusal it says: one rule, which every panel and
- * tab that writes follows (15:M15), where each once drew its own.
+ * What a panel offers of one write beside the refusal it says: one rule, which every panel and tab
+ * that writes follows.
  *
  * - **The refusal said** is the one the panel holds of the write's Apply (`held`, until the
  *   reader's next choice), else why the write's plan was refused when asked for (`asked.refusal`).
  * - **Beside a refusal held of its Apply**, the panel offers the plan the revision on screen
- *   answers for the write as it stands, and so its Apply: the reader applies it with one press,
- *   or makes another choice, and nothing waits for the panel to close. Refused because a file
- *   changed on disk, the Apply asked for the analysis that reads it, whose revision reaches the
- *   page within milliseconds, and its plan is then the plan of the files as they now are, which
- *   the sentence says the panel shows. Most panels ask their plan again as soon as the Apply is
- *   answered, as they always did; the declare panel, the Shared files tab's add form and the
- *   values grid wait for that revision, and a press made before it is refused once more, saying
- *   so again.
+ *   answers for the write as it stands, and so its Apply: the reader applies it with one press, or
+ *   makes another choice, and nothing waits for the panel to close. Refused because a file changed
+ *   on disk, the Apply asked for the analysis that reads it, whose revision reaches the page within
+ *   milliseconds, and its plan is then the plan of the files as they now are, which the sentence
+ *   says the panel shows. Most panels ask their plan again as soon as the Apply is answered; the
+ *   declare panel, the Shared files tab's add form and the values grid wait for that revision, and
+ *   a press made before it is refused once more, saying so again.
  * - **Beside its plan's own refusal**, it offers nothing to apply. A plan asked for again and
  *   refused leaves the answer before it in its query's hands, whose fingerprints are no longer the
  *   files': an Apply drawn from it would only be refused as stale.
  *
- * The variable panel's removal alone draws nothing to press under any refusal: whether it should
- * draw Remove under a held refusal's sentence is a question left with the maintainer (P19b-24).
+ * The variable panel's removal alone draws nothing to press under any refusal.
  */
 export function offerShown<P>(held: string | null, asked: Offered<P>): Offered<P> {
   return {
@@ -134,14 +130,14 @@ function isUnreadable(error: Error): boolean {
  * raster, which `about` names an answer by - shows of the answer about it, while the findings are
  * `updating` or not.
  *
- * An edit is answered once its files are written and analysed after (spec 5), and these answers
- * are built from what the last analysis indexed: an entity an edit renamed or added - or moved
- * within its file, an entry above it taken out or put back - is refused `unreadable` until the
- * analysis reading that file lands. Each route reads an entity only at a place the index recorded
- * that still names it, and refuses it where none is left (`ddd.variables.declarations_of` for a
- * variable; `ddd.project_shared.entry_in_place`, `ddd.project_types.type_in_place` and
- * `ddd.project_units.listed_in_place` for the others): "'RPM' is not declared in any file that
- * has not changed since, and pump.ddd.json, units.ddd.json changed since it was read". While the
+ * An edit is answered once its files are written and analysed after, and these answers are built
+ * from what the last analysis indexed: an entity an edit renamed or added - or moved within its
+ * file, an entry above it taken out or put back - is refused `unreadable` until the analysis
+ * reading that file lands. Each route reads an entity only at a place the index recorded that still
+ * names it, and refuses it where none is left (`ddd.variables.declarations_of` for a variable;
+ * `ddd.project_shared.entry_in_place`, `ddd.project_types.type_in_place` and
+ * `ddd.project_units.listed_in_place` for the others): "'RPM' is not declared in any file that has
+ * not changed since, and pump.ddd.json, units.ddd.json changed since it was read". While the
  * findings are updating, that refusal is not shown: the panel says "Updating the findings…" in its
  * place, over what its query still holds of its own entity, and alone where it holds nothing of
  * it - a renamed or an added entity's panel. What a query holds is the last answer of its own key:
@@ -174,9 +170,9 @@ export function panelShows<T>(
  * variable panels, for what their choosers list (`GET /api/units`): what it shows of its entity
  * (`panelShows`) while that is not the entity's answer; once it is, that it is reading while the
  * units have not come, and their read's failure in its place once that read failed with nothing to
- * draw from, where the panel said it was reading, for good (15:M15). A read that failed while the
- * query still holds the units of an earlier read draws from them, as the Units tab draws the table
- * it keeps beside the same failure.
+ * draw from, where the panel said it was reading, for good. A read that failed while the query
+ * still holds the units of an earlier read draws from them, as the Units tab draws the table it
+ * keeps beside the same failure.
  */
 export function panelReads<T>(
   shows: PanelShows<T>,

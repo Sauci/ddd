@@ -620,11 +620,11 @@ tr.changing td {
 .react-aria-Table.long .react-aria-Column {
   background: var(--surface);
 }
-/* Each cell is the only child of its own wrapper (the doc two rules up),
-   so `:first-child` above - right for every other table here, whose cells are real siblings in one
-   row - holds for all of a long table's cells, not only the first column's. Reset it here and
-   match the first column again by `aria-colindex`, which React Aria sets on every cell regardless
-   of how many wrap it (react-aria's own private/grid/useGridCell.mjs). */
+/* Each cell is the only child of its own wrapper (the doc two rules up), so `:first-child` above
+   - right for every other table here, whose cells are real siblings in one row - holds for all of
+   a long table's cells, not only the first column's. Reset it here and match the first column
+   again by `aria-colindex`, which React Aria sets on every cell regardless of how many wrap it
+   (react-aria's own private/grid/useGridCell.mjs). */
 .react-aria-Table.long .react-aria-Cell:first-child {
   box-shadow: none;
   padding-left: 10px;
@@ -656,10 +656,10 @@ tr.changing td {
   font-size: var(--text-body);
 }
 
-/* The Units tab: the table's
-   spelling in bold and its count to the right; a unit's panel - its sub-heading, each change it
-   offers set apart, the Description field and the line under the rename; and the adoption
-   banner, its sentence beside its two buttons and a refusal under both. */
+/* The Units tab: the table's spelling in bold and its count to the right; a unit's panel - its
+   sub-heading, each change it offers set apart, the Description field and the line under the
+   rename; and the adoption banner, its sentence beside its two buttons and a refusal under
+   both. */
 .react-aria-Cell.unit {
   font-weight: 600;
 }
@@ -745,14 +745,14 @@ tr.changing td {
 .react-aria-Table[aria-label="Findings"] .react-aria-Cell.quiet {
   white-space: nowrap;
 }
-/* The Findings tab's table: a window of its rows in a box of its
-   own, which the page's arithmetic places by ROW_HEIGHT and reckons at BOX_HEIGHT
-   (lib/findingsWindow.ts, whose test reads these two numbers here) - so every row is one line of
-   exactly that height, at a width set per column, its words cut short with an ellipsis where they
-   run over, since the panel shows a finding in full. The header stays at the top of the box, and
-   a row the keyboard brings into view stops below it rather than under it. The box does not
-   anchor its scrolling to a row: the rows drawn change as it scrolls, and the space above them
-   already stands for every row before them. */
+/* The Findings tab's table: a window of its rows in a box of its own, which the page's arithmetic
+   places by ROW_HEIGHT and reckons at BOX_HEIGHT (lib/findingsWindow.ts, whose test reads these
+   two numbers here) - so every row is one line of exactly that height, at a width set per
+   column, its words cut short with an ellipsis where they run over, since the panel shows a
+   finding in full. The header stays at the top of the box, and a row the keyboard brings into
+   view stops below it rather than under it. The box does not anchor its scrolling to a row: the
+   rows drawn change as it scrolls, and the space above them already stands for every row before
+   them. */
 .findings-window {
   max-height: 495px;
   overflow-y: auto;
@@ -1054,10 +1054,9 @@ tr.changing td {
 }
 /* `.panel-field` was sized for a type name and a unit name, and sets no width at all, so
    `align-items: start` above would leave this one at the browser's default input size, too short
-   for a path. It is the one field on the tab and
-   its content is always a path. Stretched to the column and capped, rather than given a width of
-   its own: capped alone it would still shrink-wrap, and stretched alone it would run the width of
-   the window. */
+   for a path. The tab holds no other field, and what this one holds is always a path.
+   Stretched to the column and capped, rather than given a width of its own: capped alone it
+   would still shrink-wrap, and stretched alone it would run the width of the window. */
 .compare-field .panel-field {
   align-self: stretch;
   max-width: 44em;

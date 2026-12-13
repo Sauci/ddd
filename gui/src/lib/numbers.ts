@@ -5,11 +5,10 @@
  * a comma, which half the world writes as its decimal point.
  *
  * The grammar is decimal notation: an optional sign, digits with an optional fraction or a fraction
- * alone, and an optional exponent, the white space around it ignored. Each field once took what
- * `Number` takes, and `Number` reads hexadecimal, binary and octal spellings, and `Infinity`:
- * `0x10` planned 16, `0b101` 5, `0o17` 15, and `Infinity` was refused in python's word for it,
- * `inf`. Those spellings, `NaN` and underscores are refused here, in one sentence, before anything
- * is asked of the server.
+ * alone, and an optional exponent, the white space around it ignored. `Number` reads hexadecimal,
+ * binary and octal spellings, and `Infinity`: `0x10` would plan 16, `0b101` 5, `0o17` 15, and
+ * `Infinity` would be refused in python's word for it, `inf`. Those spellings, `NaN` and
+ * underscores are refused here, in one sentence, before anything is asked of the server.
  */
 
 /** A number read exactly as it is written: its sign, its significant digits - no leading zero and
@@ -77,7 +76,7 @@ export const MIXES =
 
 /** The sentence a pasted block writing its comma both ways is refused with: a comma that can only
  * be the decimal point beside commas that can only group thousands - naming no point, which such a
- * block need not hold (fix round 1, M1: `1,234,567` beside `0,5` was said to mix '.' and ','). */
+ * block need not hold (`1,234,567` beside `0,5` holds no '.', so the sentence names none). */
 export const COMMA_BOTH_WAYS =
   "this writes ',' both as a decimal separator and as a thousands separator, so it is not " +
   "clear what it means";
@@ -109,9 +108,9 @@ function settled(text: string): string {
 }
 
 /** The farthest from 0 an exponent is held, either way: far past every number a double or any
- * datatype holds, and a whole number the arithmetic on a decimal's exponent keeps exact (fix
- * round 1, M2). Read as written, `1e1000000000000000000000` had an exponent `String` spells
- * `1e+21`, which made the digits no number at all once spelled back. */
+ * datatype holds, and a whole number the arithmetic on a decimal's exponent keeps exact. Read as
+ * written, `1e1000000000000000000000` has an exponent `String` spells `1e+21`, which would make the
+ * digits no number at all once spelled back. */
 const EXPONENT_HELD = 1e15;
 
 /** The number a match of `DECIMAL` spells, exactly: its digits stripped of the zeros that say
@@ -219,13 +218,13 @@ function readings(all: ReadonlySet<Shown>): { decimal: boolean; grouping: boolea
 
 /**
  * What the comma means in a block pasted from a spreadsheet, which writes every number of a block
- * with the same separators: the reading the block's values show where they all show one - a
- * decimal point wherever one value's comma cannot group thousands, thousands separators wherever
- * one value's commas cannot be a decimal point (fix round 1, M1: `1,500` beside `1,234,567` is
- * fifteen hundred, and nothing is asked) - and otherwise nothing said, a comma that could be either
- * being refused until it is said. A block showing both writes its comma both ways
- * (`COMMA_BOTH_WAYS`), and one whose decimal comma stands beside a point that is the decimal point
- * writes its decimal point both ways (`MIXES`): nothing can tell which value means what, refused.
+ * with the same separators: the reading the block's values show where they all show one - a decimal
+ * point wherever one value's comma cannot group thousands, thousands separators wherever one
+ * value's commas cannot be a decimal point (`1,500` beside `1,234,567` is fifteen hundred, and
+ * nothing is asked) - and otherwise nothing said, a comma that could be either being refused until
+ * it is said. A block showing both writes its comma both ways (`COMMA_BOTH_WAYS`), and one whose
+ * decimal comma stands beside a point that is the decimal point writes its decimal point both ways
+ * (`MIXES`): nothing can tell which value means what, refused.
  */
 export function pastedComma(
   texts: readonly string[],
@@ -274,7 +273,7 @@ export function countText(count: number): string {
 /** The double nearest a decimal, as `Number` reads its digits - an infinity, or a zero, on its own
  * side for one past every double. Its exponent is spelled in digits, which `decimalOf` holds it to
  * (`EXPONENT_HELD`): spelled `1e+21` from 1e21 on, it made the digits NaN, which a cell then sent
- * as a count (fix round 1, M2). */
+ * as a count. */
 export function doubleOf(decimal: Decimal): number {
   const { negative, digits, exponent } = decimal;
   return digits === "" ? 0 : Number(`${negative ? "-" : ""}${digits}e${exponent}`);
@@ -420,8 +419,8 @@ function shortestSingle(value: number): number {
 /**
  * The float32 a file's number `raw` rounds to, spelled as briefly as it reads back
  * (`shortestSingle`): what a `float32` holds of it, however many digits the file spells - float32
- * data a script writes out at double precision, `0.10000000149011612`, is 0.1 (fix round 1, M4).
- * A number past what a float32 holds is left as the file states it.
+ * data a script writes out at double precision, `0.10000000149011612`, is 0.1. A number past what a
+ * float32 holds is left as the file states it.
  */
 export function singleOf(raw: number): number {
   const single = Math.fround(raw);
@@ -456,8 +455,8 @@ const WHOLE_LIMIT = 2n ** 53n;
  * where its exponent is so far from 0 that its exact digits would cost more than any datatype can
  * tell apart: a typed `1e2000` - an infinity to a double - is 1e1100, past every datatype, and
  * `1e-2000` is 1e-1100, which a float rounds to zero and is refused for, and a whole count rounds
- * to 0 (fix round 1, M2: it was held by its double, a zero planned for a float, and from an
- * exponent of 1e21 NaN, said to be past 2^53). */
+ * to 0 (none of them is held by its double, which would turn the first into an infinity and the
+ * second into a zero planned for a float). */
 function bounded(value: Decimal): Decimal {
   const magnitude = value.digits.length + value.exponent;
   if (Math.abs(magnitude) <= 1100) return value;
@@ -469,15 +468,15 @@ function bounded(value: Decimal): Decimal {
  * `datatype`, worked out exactly on the decimals, the one rounding there is made once, at the end:
  *
  * - a whole datatype's is the whole number nearest it, an exact half to the even one as
- *   `round_physical` rounds (3:M4: `Math.round` made 2.5 3 and -2.5 -2); weighed against ±2^53
+ *   `round_physical` rounds (`Math.round` would make 2.5 3 and -2.5 -2); weighed against ±2^53
  *   itself, where a double stops holding every whole number - not the physical value typed, which
- *   past it may come to a count well inside (task 1's n1: 1e16 at a factor of 1000 is 1e13);
- * - a boolean's is not rounded: it holds 0 and 1 alone, and anything else is the server's to
- *   refuse in the words it refuses it in raw - but past ±2^53 it is past it, as a whole count is,
- *   and one the double rounds to zero is said to (fix round 1, M2: 1e400 was sent as Infinity,
- *   which the server refused as python's `inf`, and 1e-400 as a false nobody typed);
- * - a float's is the float its datatype stores nearest, spelled as briefly as it reads back
- *   (15:M5): 0.3 at a factor of 0.1 is 3, where the double arithmetic made it 2.9999999999999996.
+ *   past it may come to a count well inside (1e16 at a factor of 1000 is 1e13);
+ * - a boolean's is not rounded: it holds 0 and 1 alone, and anything else is the server's to refuse
+ *   in the words it refuses it in raw - but past ±2^53 it is past it, as a whole count is, and one
+ *   the double rounds to zero is said to (1e400 is not sent as Infinity, which the server would
+ *   refuse as python's `inf`, nor 1e-400 as a false nobody typed);
+ * - a float's is the float its datatype stores nearest, spelled as briefly as it reads back: 0.3 at
+ *   a factor of 0.1 is 3, where the double arithmetic makes it 2.9999999999999996.
  */
 export function rawCount(physical: Decimal, linear: Linear | null, datatype: string): RawCount {
   const value = ratioOf(bounded(physical));
@@ -545,8 +544,7 @@ function around(value: Decimal, digits: number): Decimal[] {
 }
 
 /** Whether two raw counts of `datatype` are the one value it holds: for a `float32` the one
- * float32, however many digits each spells (fix round 1, M4), and for any other datatype the one
- * double. */
+ * float32, however many digits each spells, and for any other datatype the one double. */
 export function sameCount(a: number, b: number, datatype: string): boolean {
   return datatype === "float32" ? Math.fround(a) === Math.fround(b) : a === b;
 }
@@ -555,9 +553,9 @@ export function sameCount(a: number, b: number, datatype: string): boolean {
  * How the physical value of the raw count `raw` of a float datatype reads: the shortest decimal
  * whose own raw count (`rawCount`) is `raw`'s value again (`sameCount`) - so that what the grid
  * shows, typed back, sets nothing - never cut short and never with the tail of the double
- * arithmetic. A `float32` reads as the float32 its file's number rounds to: float32 data spelled
- * at double precision, `0.10000000149011612`, reads 0.05 at a factor of 0.5, where it read
- * 0.05000000074505806 (fix round 1, M4). Where no shorter decimal reads back, the exact value.
+ * arithmetic. A `float32` reads as the float32 its file's number rounds to: float32 data spelled at
+ * double precision, `0.10000000149011612`, reads 0.05 at a factor of 0.5, where the double would
+ * read 0.05000000074505806. Where no shorter decimal reads back, the exact value.
  */
 export function floatReading(raw: number, linear: Linear, datatype: string): Decimal {
   const exact = physicalValue(raw, linear);
@@ -588,8 +586,8 @@ function exactDecimalOf(value: number): Decimal {
 
 /** `value` to `digits` significant digits as python's `format` takes them - correctly rounded from
  * the double's exact value, an exact half to the even digit - where `toPrecision` takes an exact
- * half away from zero: 1234567890.125 is 1234567890.12 to twelve, as `round_physical` makes it,
- * and not 1234567890.13 (3:M4). Infinities, NaN and zero pass through. */
+ * half away from zero: 1234567890.125 is 1234567890.12 to twelve, as `round_physical` makes it, and
+ * not 1234567890.13. Infinities, NaN and zero pass through. */
 export function significant(value: number, digits: number): number {
   if (!Number.isFinite(value) || value === 0) return value;
   const exact = exactDecimalOf(value);

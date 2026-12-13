@@ -12,8 +12,8 @@ export function cellId(row: number, column: number): string {
  * table's own handling, which a field taking the cell would take from it. A click sets the clicked
  * cell itself, and an arrow key the cell it moves to, before the field takes the focus, so taking
  * it again changes nothing; and a field focused any other way - a screen reader or voice control
- * moving the focus to the field it names (16:C1) - keeps it, where the table would give it back to
- * the cell it remembered. */
+ * moving the focus to the field it names - keeps it, where the table would give it back to the cell
+ * it remembered. */
 export function takesFocusedCell(held: string | number | null, byTab: boolean): boolean {
   return held === null || !byTab;
 }

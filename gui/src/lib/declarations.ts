@@ -57,10 +57,10 @@ export function followedScope(current: string, scopes: readonly string[]): strin
 
 /** The keys a kind asks for when it is declared new: what a *loadable* declaration needs, not
  * everything the kind accepts. `unit`, `limits` and a composed `conversion` are left for the key
- * chooser to add afterwards, the way part 3 already leaves them for any other declaration - no
- * kind requires them. Required keys first (`volatile` always, plus whichever of `dimensions`,
- * `size`, `axis`, `x_axis` or `y_axis` this kind needs), then `datatype` and `typename` - the
- * storage a declaration must name exactly one of - each group in the server's order. */
+ * chooser to add afterwards, the way any other declaration leaves them - no kind requires them.
+ * Required keys first (`volatile` always, plus whichever of `dimensions`, `size`, `axis`, `x_axis`
+ * or `y_axis` this kind needs), then `datatype` and `typename` - the storage a declaration must
+ * name exactly one of - each group in the server's order. */
 export function keysOf(kind: string, reply: DeclarableReply): VariableKeyOffer[] {
   const keys = reply.kinds.find((entry) => entry.kind === kind)?.keys ?? [];
   const required = keys.filter((key) => key.carried[0]?.required === true);
@@ -171,10 +171,10 @@ export function declarationName(name: string | null, index: number): string {
  *
  * The panel holds the declarations of the files that loaded alone. While a file did not load -
  * `unread`, as the banner under the masthead names them (`unloadedNames`, lib/unloaded.ts) - one
- * left alone says no other file that loaded declares it, and which did not load (16:I10), as the
- * server says of a name no file that loaded declares: "no other component declares" it was false
- * of a name the file that did not load still read, which then failed the project once it loaded.
- * The components named as still holding it do, and are named as they are. */
+ * left alone says no other file that loaded declares it, and which did not load, as the server says
+ * of a name no file that loaded declares: "no other component declares" it was false of a name the
+ * file that did not load still read, which then failed the project once it loaded. The components
+ * named as still holding it do, and are named as they are. */
 export function removalSentence(
   variable: { name: string; declarations: { component: string; role: string }[] },
   from: string,
@@ -217,8 +217,8 @@ export function requires(key: VariableKeyOffer): boolean {
   return key.carried[0]?.required === true;
 }
 
-/** Whether the text typed into a key's field is not the value the form states for it
- * (`unsettled`, lib/typing.ts, decision 15.3). */
+/** Whether the text typed into a key's field is not the value the form states for it (`unsettled`,
+ * lib/typing.ts). */
 export function keyUnsettled(
   key: string,
   typed: Record<string, string | undefined>,
@@ -301,11 +301,10 @@ export function stillNeeded(
   return lines.length === 0 ? null : lines.join(" ");
 }
 
-/** How many names the Name list draws at most. React Aria draws every entry of a list it is
- * handed, and the list was drawn whole: over the journeys' generated project of 20,000
- * declarations, C00000's opened on 14,968 names, every one of them in the document, and typing
- * narrowed none. Past fifty the line under them says how many more match, and to type to narrow
- * them (`nameList`). */
+/** How many names the Name list draws at most. React Aria draws every entry of a list it is handed,
+ * so a list drawn whole would put every name of a project of thousands of declarations in the
+ * document. Past fifty the line under them says how many more match, and to type to narrow them
+ * (`nameList`). */
 export const NAMES_SHOWN = 50;
 
 /** One name the Name list offers: the variable, with its kind and the component producing it. */

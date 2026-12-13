@@ -12,8 +12,8 @@ import { ownerOf, textOf, unitRefusal } from "./units";
 
 /** One entry of a `dimensions` value: the text it reads as, and - for a name - the constant it
  * opens. `href` is `null` wherever `constant` is, as `KeyCell`'s own is wherever `from` is - a
- * literal number names nothing to open (spec 5.3) - and for a name no address can carry
- * (`hrefOf`), which is then read as text. */
+ * literal number names nothing to open - and for a name no address can carry (`hrefOf`), which is
+ * then read as text. */
 export interface DimensionEntry {
   text: string;
   constant: string | null;
@@ -34,11 +34,11 @@ export interface KeyCell {
   href: string | null;
   /** The preview writes this key into this declaration. */
   changing: boolean;
-  /** `text` split into one part per entry of a `dimensions` value, a name among them a link of
-   * its own (spec 5.3) - `null` for every other key, and for a `dimensions` cell whose raw text
-   * is not a json array. `VariableKeysTable` draws these in place of `text` when they are given,
-   * since a `dimensions` value joined into one string, the way `text` reads it, has nowhere to
-   * hang a second entry's own link. */
+  /** `text` split into one part per entry of a `dimensions` value, a name among them a link of its
+   * own - `null` for every other key, and for a `dimensions` cell whose raw text is not a json
+   * array. `VariableKeysTable` draws these in place of `text` when they are given, since a
+   * `dimensions` value joined into one string, the way `text` reads it, has nowhere to hang a
+   * second entry's own link. */
   parts: readonly DimensionEntry[] | null;
 }
 
@@ -87,9 +87,8 @@ const NAMED: Record<string, string> = {
   input: "This project's measurements",
 };
 
-/** The columns of the panel's table, in the order it draws them: the producer's declaration
- * first (spec 1.1), then the rest as the answer lists them, which is the order the project
- * lists its components in.
+/** The columns of the panel's table, in the order it draws them: the producer's declaration first,
+ * then the rest as the answer lists them, which is the order the project lists its components in.
  *
  * The one place that order is decided. The header, every row's cells and each key's `carried`
  * are positional and have to line up, so a column keeps the place it has in the answer (`at`)
@@ -193,8 +192,8 @@ function cellOf(
 }
 
 /** `raw`'s own entries, each a literal number's text or a name paired with where it opens - `null`
- * where `raw` is not a json array, which leaves `text` to show it whole (spec 5.3: a dimension is
- * the one key naming a constant that this table draws, `dimensions` on a variable's declaration -
+ * where `raw` is not a json array, which leaves `text` to show it whole (a dimension is the one key
+ * naming a constant that this table draws, `dimensions` on a variable's declaration -
  * `ddd.pointers.DIMENSION_KEY`'s other two places, a declaration's `size` and a structure member's
  * own `dimensions`, are neither this table's row). */
 function dimensionEntries(raw: string): readonly DimensionEntry[] | null {
@@ -424,7 +423,7 @@ export function labelOfRaw(_variable: VariableReply, key: string, raw: string | 
   return raw === null ? NOTHING : shortValue(key, raw);
 }
 
-/** Every section a key's chooser lists, narrowed to what was typed (spec 5.2). */
+/** Every section a key's chooser lists, narrowed to what was typed. */
 export function chooserSections(
   offer: VariableKeyOffer,
   owner: string,
@@ -636,20 +635,18 @@ export function typeUnit(keys: readonly VariableKeyOffer[]): string | null {
 }
 
 /** A bound as a range's json writes it: in the digits typed, as `jsonNumber` spells a number
- * field's (3:I1) - where it was the shortest spelling of the double the page weighed it as - and a
- * float's as a float (task 1's n2), given a point where it was typed whole: a float64's bound typed
- * `10000000000000000000` was a whole number past 2^53, which a float holds as no other. */
+ * field's, and a float's as a float, given a point where it was typed whole: a float64's bound
+ * typed `10000000000000000000` is a whole number past 2^53, which a float holds as no other. */
 function boundText(json: string, datatype: string): string {
   return datatype.startsWith("float") && !/[.e]/.test(json) ? `${json}.0` : json;
 }
 
-/** What a key's chooser field reads while nothing is being typed into it (decision 15.3), by one
- * rule for the variable's panel and the type's, where each spelled it out for itself in the screen
- * (fix round 1, M8): nothing while no key is selected, or while the two fields make no range
- * (`broken`) - they show what was typed themselves; a range they make, as the range it comes to
- * (`target`); any other key as the value the chooser settled on (`chosen`), a unit refused for its
- * spaces among them, the note under the field saying why. `label` is the panel's own spelling of
- * a key's value. */
+/** What a key's chooser field reads while nothing is being typed into it, by one rule for the
+ * variable's panel and the type's, where each spelled it out for itself in the screen: nothing
+ * while no key is selected, or while the two fields make no range (`broken`) - they show what was
+ * typed themselves; a range they make, as the range it comes to (`target`); any other key as the
+ * value the chooser settled on (`chosen`), a unit refused for its spaces among them, the note under
+ * the field saying why. `label` is the panel's own spelling of a key's value. */
 export function settledLabel(
   selected: string | undefined,
   broken: string | null,
@@ -747,11 +744,11 @@ export function settleAsk(
 
 /** The json text a range typed into the two fields travels as; `null` while it is not one.
  *
- * A range is two numbers with the maximum at least the minimum (spec 5.2), which is what
- * `Limits` itself allows: a pair the models refuse would be written into every declaration
- * and stop each of those files loading, so it never becomes a value to settle on. `datatype` is
- * what it is read by (`rangeDatatype`). Each bound travels as the text typed (`boundText`),
- * weighed first as the double the page holds of it, which is not what is sent.
+ * A range is two numbers with the maximum at least the minimum, which is what `Limits` itself
+ * allows: a pair the models refuse would be written into every declaration and stop each of those
+ * files loading, so it never becomes a value to settle on. `datatype` is what it is read by
+ * (`rangeDatatype`). Each bound travels as the text typed (`boundText`), weighed first as the
+ * double the page holds of it, which is not what is sent.
  */
 export function limitsRaw(min: string, max: string, datatype = ""): string | null {
   const range = rangeOf(min, max, datatype);

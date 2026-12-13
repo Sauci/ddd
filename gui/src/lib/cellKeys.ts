@@ -11,7 +11,7 @@
  * nothing. A key with Ctrl held is the grid's, as it is for type-to-find: a character typed with
  * AltGr, which holds Ctrl on Windows, reaches the field because type-to-find ignores it, not
  * because this keeps it. Enter, the arrows, Tab and every other key named by a word stay the
- * grid's, as before. */
+ * grid's. */
 export function keptByCell(event: { key: string; ctrlKey: boolean; metaKey: boolean }): boolean {
   if (event.ctrlKey || event.metaKey) return false;
   return event.key.length === 1 || (event.key !== "" && !/^[A-Z]/i.test(event.key));

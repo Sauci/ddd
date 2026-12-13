@@ -6,10 +6,10 @@ import { outsideVocabulary, type UnitSection } from "./units";
 
 const OUTSIDE = "not in the vocabulary";
 
-/** The Units tab's rows in the order spec 5.1 gives: units with findings first, then the most
- * stated, then by spelling - code unit by code unit, as Python sorts them, so `RPM` comes before
- * `rpm` on every machine whatever its locale. A vocabulary entry nothing states is stated by
- * nothing, and so comes last among its kind. */
+/** The Units tab's rows in this order: units with findings first, then the most stated, then by
+ * spelling - code unit by code unit, as Python sorts them, so `RPM` comes before `rpm` on every
+ * machine whatever its locale. A vocabulary entry nothing states is stated by nothing, and so comes
+ * last among its kind. */
 export function unitRows(units: readonly ProjectUnit[]): ProjectUnit[] {
   return [...units].sort(
     (a, b) =>
@@ -101,9 +101,9 @@ export function placeRoute(place: UnitPlace): Route {
   };
 }
 
-/** What the unit's state offers beside the rename, which it always offers (spec 5.2): a
- * description for a unit the vocabulary lists, its removal once nothing states it, and its
- * addition for a unit outside a vocabulary the project has. */
+/** What the unit's state offers beside the rename, which it always offers: a description for a unit
+ * the vocabulary lists, its removal once nothing states it, and its addition for a unit outside a
+ * vocabulary the project has. */
 export function offers(
   unit: ProjectUnit,
   hasVocabulary: boolean,
@@ -114,9 +114,9 @@ export function offers(
 
 /**
  * The rename picker's sections: the vocabulary's units first, in the order its files list them,
- * then the other units in use, the most stated first, then the text as typed - the unit itself
- * left out of all three, since renaming it onto itself changes nothing. Narrowed as part 1's
- * picker narrows, by what is typed, regardless of case.
+ * then the other units in use, the most stated first, then the text as typed - the unit itself left
+ * out of all three, since renaming it onto itself changes nothing. Narrowed by what is typed,
+ * regardless of case.
  */
 export function renameSections(unit: string, units: UnitsReply, narrow: string): UnitSection[] {
   const others = units.units.filter((row) => row.unit !== unit);
@@ -155,10 +155,9 @@ export function renameSections(unit: string, units: UnitsReply, narrow: string):
 }
 
 /**
- * What a rename changes, and what becomes of the vocabulary (spec 5.2): the files it writes,
- * then - where the project has a vocabulary - that the new spelling is listed already and the
- * two merge, that the unit's own entry is renamed too, or that the new spelling is not one of
- * the project's units.
+ * What a rename changes, and what becomes of the vocabulary: the files it writes, then - where the
+ * project has a vocabulary - that the new spelling is listed already and the two merge, that the
+ * unit's own entry is renamed too, or that the new spelling is not one of the project's units.
  */
 export function renameConsequence(
   plan: PlanReply,
@@ -203,13 +202,12 @@ export function hasUnitsFile(units: UnitsReply): boolean {
   return units.vocabulary !== null;
 }
 
-/** The adoption banner's sentence (spec 5.3), for a project whose units files list no unit: one
- * with none at all, whose units are free, or - `hasUnitsFile` - one whose units files declare
- * nothing, which opts it in all the same, so that every unit it states is outside the
- * vocabulary. Where the units go then is the server's to decide - the first units file the
- * description includes, or a new one where only a sub-project includes one - so that sentence
- * names no file; the one for a project with no units file names the file adopting writes, `adopts`
- * as `UnitsReply.adopts` sends it. */
+/** The adoption banner's sentence, for a project whose units files list no unit: one with none at
+ * all, whose units are free, or - `hasUnitsFile` - one whose units files declare nothing, which
+ * opts it in all the same, so that every unit it states is outside the vocabulary. Where the units
+ * go then is the server's to decide - the first units file the description includes, or a new one
+ * where only a sub-project includes one - so that sentence names no file; the one for a project
+ * with no units file names the file adopting writes, `adopts` as `UnitsReply.adopts` sends it. */
 export function adoptionSentence(adoptable: number, hasUnitsFile: boolean, adopts: string): string {
   if (hasUnitsFile) {
     if (adoptable === 0) return "This project states no unit, so there is nothing to adopt.";

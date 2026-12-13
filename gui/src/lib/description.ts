@@ -31,8 +31,8 @@ export function appliedHeld(applied: Applied | undefined, stored: string): Appli
 /** What the description field shows: the text typed into it, the empty text of a field cleared
  * included; else what the last Apply wrote while the file read since still states what it did
  * before - an edit shows at once, and the field never reverts to the old text for the round trip
- * that reads the file again (spec 2026-09-30 §6); else the declaration's own. Once the file read
- * states anything else - the new text, or an undo's - the hold has ended. */
+ * that reads the file again; else the declaration's own. Once the file read states anything else -
+ * the new text, or an undo's - the hold has ended. */
 export function descriptionShown(
   typed: string | undefined,
   stored: string,

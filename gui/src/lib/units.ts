@@ -157,9 +157,9 @@ function spaced(text: string): boolean {
 }
 
 /** Why a unit chosen for a variable or a type is refused, in the words the Units tab refuses a
- * spelling with, or `null`: spaces around a unit are a slip of the keyboard rather than part of
- * its spelling, and written they made the project hold two spellings of one unit, which no finding
- * said without a units file (15:M10). No unit at all is none to refuse. */
+ * spelling with, or `null`: spaces around a unit are a slip of the keyboard rather than part of its
+ * spelling, and written they would make the project hold two spellings of one unit, which no
+ * finding says without a units file. No unit at all is none to refuse. */
 export function unitRefusal(unit: string | null): string | null {
   return unit !== null && spaced(unit) ? `'${unit}' has spaces around it` : null;
 }

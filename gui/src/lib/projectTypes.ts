@@ -146,9 +146,9 @@ export function activeWrite(
 }
 
 /** A noun in the count it is asked for: `plural("type", 1)` is `"type"`, `plural("type", 2)` is
- * `"types"`. `lib/plans.ts`, `lib/units.ts` and `lib/undo.ts` each already spell their own single noun's plural
- * inline; this tab counts four - `type` and each of the three kinds - which is worth one shared
- * helper instead of four. */
+ * `"types"`. `lib/plans.ts`, `lib/units.ts` and `lib/undo.ts` each already spell their own single
+ * noun's plural inline; this tab counts four - `type` and each of the three kinds - which is worth
+ * one shared helper instead of four. */
 function plural(noun: string, count: number): string {
   return count === 1 ? noun : `${noun}s`;
 }

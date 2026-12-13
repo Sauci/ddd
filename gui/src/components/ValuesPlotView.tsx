@@ -9,14 +9,14 @@ export interface ValuesPlotViewProps {
 
 /** The numbers above, as a picture. One polyline per row with a marker at each point, the axis
  * named below and the object beside, and the declared limits ruled across where they fall inside
- * the drawn range - which is the one thing the table deliberately does not show (spec 4).
+ * the drawn range - which is the one thing the table deliberately does not show.
  *
  * `role="img"` with a name of its own: every number in here is in the table above, so a reader
  * who cannot see the drawing loses nothing by being told what it is rather than what it holds.
  *
  * Drawn again only for another reply or another reading: a keystroke typed into the grid beside it
- * changes neither, and a plot of thousands of points is not worked out and laid out again for it
- * (15:M8). */
+ * changes neither, and a plot of thousands of points is not worked out and laid out again for
+ * it. */
 export const ValuesPlotView = memo(function ValuesPlotView({
   reply,
   physical,
@@ -63,9 +63,9 @@ export const ValuesPlotView = memo(function ValuesPlotView({
         </text>
       ))}
       {plot.readings.map((reading, index) => (
-        // Beside the frame and right-aligned to it, level with the point it reads: a long
-        // figure grows leftwards, away from the markers. Keyed by place, two readings of a flat
-        // range being one figure each.
+        // Beside the frame and right-aligned to it, level with the point it reads: a long figure
+        // grows leftwards, away from the markers. Keyed by `index`, the reading's position in
+        // `plot.readings`: two readings of a flat range are one figure each.
         // biome-ignore lint/suspicious/noArrayIndexKey: a reading is its own position in `plot.readings`
         <text key={index} className="values-plot-side" x={plot.left - 6} y={reading.y} dy="3">
           {reading.text}
@@ -110,12 +110,11 @@ export const ValuesPlotView = memo(function ValuesPlotView({
         );
       })}
       {/* The right-hand end of the bottom margin, not the left: the first tick sits at
-          `x = BOX.left` too, which is where the brief itself first drew this label - and the
-          last tick sits at this same right-hand `x` by the same construction, so sharing the
-          ticks' own `y = BOX.height - 8` prints this name over the last reading instead (found
-          by looking, not by reading the brief: `AxisA (Hz)` over `8000` on `ACurvePlotted`). A
-          row of its own, one line above the ticks and still short of the axis line, is what the
-          brief's fixed `BOX` leaves room for without moving anything Task 1 shipped. */}
+          `x = BOX.left` too, and the last tick sits at this same right-hand `x` by the same
+          construction, so sharing the ticks' own `y = BOX.height - 8` would print this name over
+          the last reading (`AxisA (Hz)` over `8000` on `ACurvePlotted`). A row of its own, one line
+          above the ticks and still short of the axis line, is what the fixed `BOX` leaves room
+          for. */}
       <text className="values-plot-name" x={BOX.width - BOX.right} y={BOX.height - 18}>
         {plot.xLabel}
       </text>

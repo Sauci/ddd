@@ -422,11 +422,14 @@ A plugin's author:
     a plugin or a script that imports one of the ten names `ddd.lsp` re-exported (`Server`,
     `serve`, `uri_to_path`, `analyse`, `analyse_standalone`, `collect`, `build_files`, `discover`,
     `load_builds`, `Document`), the module `ddd.lsp.ranges`, or `load_dictionary` from
-    `ddd.loading`, meets an import error, and imports it from the module the entry names; the
-    exit codes from `ddd.cli`, `resolve_path` from `ddd.loading`, `told_apart` and `word_spans`
-    from `ddd.lsp.navigation`, `engine_edit` from `ddd.lsp.units` and a pattern over a
-    description's pointer from the module that held it still resolve where they were, only because
-    that module imports them for its own use, and are taken from their new module.
+    `ddd.loading`, meets an import error, and imports it from the module the entry names; so does
+    one that imports `told_apart` from `ddd.lsp.navigation` or `WITHIN_DECLARATION` from
+    `ddd.lsp.edits`, or a private pattern of the language server, `project_shared` or the other
+    modules that held one.  Still resolving at the module that held them are the exit codes at
+    `ddd.cli`, `engine_edit` at `ddd.lsp.units`, `PLACEMENT_KEY` and the `WITHIN_*` patterns at
+    `ddd.finding_routes`, `WITHIN_DEFINITION` at `ddd.lsp.edits`, and `resolve_path` at
+    `ddd.loading` and `word_spans` at `ddd.lsp.navigation`, only because that module imports them
+    for its own use; take them from their new module.
 
 An editor, or a client of `ddd lsp`:
 

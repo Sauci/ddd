@@ -832,7 +832,7 @@ describe("what an undo asks again", () => {
       ["graph", "C:/work/demo/demo.ddd.json", 7],
       ["compare", "C:/b.json", 7],
       ["findings", 7, "file", "C:/work/demo/components/controller.ddd.json"],
-      ["findings", 7, 0],
+      ["findings", 7, "page", "", 0],
       ["findings", 7, "reported", "C:/work/demo/components/controller.ddd.json", "missing-id"],
       ["values", "CurveA", 7],
     ];

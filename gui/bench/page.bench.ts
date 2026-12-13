@@ -17,15 +17,16 @@
  * plain timer, so a measure that has not finished by then is reported `> 120000` and abandoned -
  * never awaited further, and never failing the test - rather than one stuck page holding up the
  * rest of the run. A renderer crash settles sooner than that and is reported as its own word,
- * `crashed` (`formatMs`'s own doc), never folded into `> 120000`. Two places can end in either: the
- * Findings tab, which at the largest sizes can run past the cap or crash the renderer outright
- * (`isPageCrash`'s own doc), and the graph, which at the largest sizes can leave opening the
- * project itself unfinished (`openProject`'s own doc). `scrolling` additionally caps opening the
- * Findings tab separately from scrolling it, so the two capped waits together still fit inside one
- * test's own budget (300,000 ms, below). Every measure's own setup beyond opening the project - a
- * component's declarations, one endpoint's own answer - is simply awaited, generously but plainly,
- * and a genuine failure there still fails the test loudly rather than being read as "slow": a
- * measure that caps or reads 0 ms on a small project is this script's fault, not the page's.
+ * `crashed` (`formatMs`'s own doc), never folded into `> 120000`. Both are possible for the
+ * Findings tab: at the largest sizes it can run past the cap or crash the renderer outright
+ * (`isPageCrash`'s own doc). The graph ends only in the cap, at the largest sizes leaving the
+ * opening of the project itself unfinished (`openProject`'s own doc). `scrolling` additionally caps
+ * opening the Findings tab separately from scrolling it, so the two capped waits together still fit
+ * inside one test's own budget (300,000 ms, below). Every measure's own setup beyond opening the
+ * project - a component's declarations, one endpoint's own answer - is simply awaited, generously
+ * but plainly, and a genuine failure there still fails the test loudly rather than being read as
+ * "slow": a measure that caps or reads 0 ms on a small project is this script's fault, not the
+ * page's.
  */
 import { spawn } from "node:child_process";
 import {
@@ -159,11 +160,11 @@ async function elapsedCapped(action: () => Promise<void>): Promise<Capped<number
 
 /** The report row's own `<ms>` column: `> 120000` for a measure that had not finished by the cap,
  * `crashed` for one that finished sooner because the renderer crashed (`capped()`'s own doc says
- * why these are written as two different words rather than folded into one) - a plan reading
- * either as "took at least 120000 ms" would be reading a crashed cell's own duration wrong, since
- * a crash can settle in a small fraction of that. Otherwise the plain millisecond figure, rounded
- * - `typing` and `scrolling` read a `DOMHighResTimeStamp`, which is fractional; every other
- * measure is already a whole millisecond. */
+ * why these are written as two different words rather than folded into one) - a reader taking
+ * either for "at least 120000 ms" would misread a crashed cell's own duration, since a crash can
+ * settle in a small fraction of that. Otherwise the plain millisecond figure, rounded: `typing` and
+ * `scrolling` read a `DOMHighResTimeStamp`, which is fractional; every other measure is already a
+ * whole millisecond. */
 function formatMs(value: Capped<number>): string {
   if (value === CAPPED) return `> ${CAP_MS}`;
   if (value === CRASHED) return "crashed";
@@ -190,8 +191,8 @@ async function installLongTaskObserver(page: Page): Promise<void> {
         for (const entry of list.getEntries()) window.__longTasks?.push(entry.duration);
       }).observe({ type: "longtask", buffered: true });
     } catch {
-      // No `longtask` support: `__longTasks` stays `[]`, read back as 0 - not observed with
-      // PLAYWRIGHT_CHANNEL=chrome, which every benchmark run uses.
+      // No `longtask` support: `__longTasks` stays `[]`, read back as 0. Chrome, which every
+      // benchmark run uses through PLAYWRIGHT_CHANNEL, supports it, so this is only a fallback.
     }
   });
 }
@@ -332,11 +333,11 @@ function firstRow(page: Page): Locator {
 }
 
 /**
- * The first component the Table tab lists, and that component's first declaration's unit picker
- * - the way a reader would reach it, read off the page rather than assumed. The server half picks
- * the *middle* of the project's sorted declarations instead (`tools/bench_gui.py`'s own
- * `measure()`); that is not a discrepancy to fix - the two measure different things, a panel drawn
- * against a request answered, and need not land on the same variable.
+ * The first component the Table tab lists, and that component's first declaration's unit picker,
+ * the way a reader would reach it, read off the page rather than assumed. The server half picks the
+ * *middle* of the project's sorted declarations instead (`tools/bench_gui.py`'s own `measure()`);
+ * that is not a discrepancy to fix - the two measure different things, a panel drawn against a
+ * request answered, and need not land on the same variable.
  */
 async function openFirstVariablePicker(page: Page): Promise<string> {
   await page.getByRole("link", { name: "Table", exact: true }).click();
@@ -410,7 +411,7 @@ const UNDO_TIMEOUT = 30_000;
  *
  * Called unconditionally after `apply shows`'s and `findings current`'s own measured
  * `elapsedCapped` span, whether that span read a real number, `CAPPED` or `CRASHED`. The two paths
- * that are not a real number are read off the design rather than exercised:
+ * that are not a real number are reasoned through, not exercised:
  *   - **crashed**: the renderer is gone: every `page.XXX()` call below rejects, caught by the
  *     `try`/`catch` the same way `capped()` itself catches a crash, and there is nothing this step
  *     could do with a dead page regardless - `apply shows`/`findings current` already recorded
@@ -648,8 +649,9 @@ declare global {
 }
 
 /** Typing into a grid: the time from a key press in one cell to the second frame after it, the
- * median of five presses after one warming one - held under 100 ms. Over every object of `GRIDS`,
- * each on a server of its own over a copy of the demo. */
+ * median of five presses after one warming one, against the 100 ms a key may take
+ * (`gui/src/lib/filter.ts`). Over every object of `GRIDS`, each on a server of its own over a copy
+ * of the demo. */
 test("typing in a grid", async ({ page }) => {
   await page.addInitScript(() => {
     window.__frames = [];
@@ -744,8 +746,8 @@ async function filterKeys(
  * each, and the longest long task meanwhile (`filterKeys`). Over the Table tab's components, the
  * first component's declarations, the first unit's places - a generated project's outputs state its
  * units in turn - the Findings tab's findings, asked of the server, and the go-to's names. The text
- * typed is the first component's name, or its first declaration's, read off the page. The budget
- * for a key is 100 ms.
+ * typed is the first component's name, or its first declaration's, read off the page. The 100 ms a
+ * key may take (`gui/src/lib/filter.ts`) is what each is read against.
  */
 test("typing in a filter", async ({ page }) => {
   await installLongTaskObserver(page);

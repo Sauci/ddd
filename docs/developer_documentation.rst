@@ -1601,11 +1601,12 @@ definition as the key would leave it
 (``ddd.lsp.edits.loading_problem``, over ``ddd.models.definition_problem``, which
 ``ddd.declaration_plans`` asks of a declared object too), told what the project's types fix by
 ``ddd.lsp.edits.type_conversions``; the analysis takes each rule from the models, so that the
-sentence is one. What needs more of the project - the leaves of a structure, a map's axes, the
-constant a dimension names, a plugin's ``extensions`` - is not asked, and stays a finding of the
-next analysis. A declaration whose answer is a problem is ``Unsettled`` with the reason ``load``. A
-text ``json.loads`` takes and the loader refuses - a key written twice, which an editor's buffer
-may hold - is such an answer as well, in the loader's words, and never an exception. The rule
+sentence is one. What needs more of the project - whether a type or an axis it names is declared,
+the number a constant a shape names comes to, the leaves of an array of structures, the elements of
+a map over its axes, a plugin's ``extensions`` - is not asked, and stays a finding of the next
+analysis. A declaration whose answer is a problem is ``Unsettled`` with the reason ``load``. A text
+``json.loads`` takes and the loader refuses - a key written twice, which an editor's buffer may
+hold - is such an answer as well, in the loader's words, and never an exception. The rule
 also says who states a key a declaration may leave to another - one that ``definition-mismatch``
 leaves out of its comparison wherever one side is silent: ``limits``, the one key
 ``ddd.lsp.edits.DEFERRED_KEYS`` holds. Given a value where no declaration states it, the key is

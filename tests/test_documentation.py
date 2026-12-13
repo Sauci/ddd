@@ -11,6 +11,7 @@ import argparse
 import ast
 import contextlib
 import dataclasses
+import functools
 import inspect
 import io
 import itertools
@@ -79,6 +80,7 @@ from ddd.cli import (
     main,
     schema_models,
 )
+from ddd.declaration_plans import KINDS as DECLARABLE_KINDS
 from ddd.diagnostics import (
     CHECKS,
     CheckInfo,
@@ -87,7 +89,9 @@ from ddd.diagnostics import (
     UnknownCheckError,
     index_order,
 )
+from ddd.gui import api as gui_api
 from ddd.gui import depth as gui_depth
+from ddd.gui import server as gui_server
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
@@ -95,6 +99,7 @@ from ddd.gui.server import EDIT_BODY
 from ddd.ir import DataDictionary, ResolvedMember
 from ddd.loading import FILE_KINDS, named_as_a_description
 from ddd.lsp import navigation as navigation_module
+from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS
 from ddd.models import (
     MAX_ELEMENTS,
     Axis,
@@ -139,6 +144,7 @@ CONSISTENCY_CHECKS = (ROOT / "docs" / "consistency_checks.rst").read_text(encodi
 COMPARING_DELIVERIES = (ROOT / "docs" / "comparing_deliveries.rst").read_text(encoding="utf-8")
 CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 COMMAND_LINE_INTERFACE = (ROOT / "docs" / "command_line_interface.rst").read_text(encoding="utf-8")
+GUI_GUIDE = (ROOT / "docs" / "gui.rst").read_text(encoding="utf-8")
 PAGES = {
     page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8")
     for page in sorted((ROOT / "docs").rglob("*.rst"))
@@ -18014,3 +18020,476 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
         name = SCHEMA_FILENAME.format(kind="component")
         assert f'{{ "$schema": "../../schemas/{name}", "component": {{ ... }} }}' in said
         assert (ROOT / "schemas" / name).is_file()
+
+
+GUI_SOURCE = ROOT / "gui" / "src"
+"""The page ``ddd gui`` serves, as it is written: every word a person meets on its screens is
+spelled somewhere under here."""
+
+WHATEVER = "\x01"
+"""What stands, in a text the page spells, for an expression inside it - ``${count}`` in a
+template, ``{name}`` between an element's tags - which may come to anything."""
+
+
+def gui_modules() -> list[Path]:
+    """The modules of the page that draw or say something: its tests, its stories, its type
+    declarations and the types generated from the server's models left out."""
+    return [
+        path
+        for path in sorted(GUI_SOURCE.rglob("*"))
+        if path.suffix in {".ts", ".tsx"}
+        and not path.name.endswith((".test.ts", ".test.tsx", ".stories.tsx", ".d.ts"))
+        and not {"generated", "stories"} & set(path.relative_to(GUI_SOURCE).parts[:-1])
+    ]
+
+
+def unescaped(text: str) -> str:
+    """A literal's text as the page has it, its escapes read."""
+    simple = {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}
+
+    def one(match: re.Match[str]) -> str:
+        code = match.group(1)
+        if code.startswith("u{"):
+            return chr(int(code[2:-1], 16))
+        if code[0] in "ux" and len(code) > 1:
+            return chr(int(code[1:], 16))
+        return simple.get(code, code)
+
+    return re.sub(r"\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", one, text, flags=re.S)
+
+
+def past_quote(source: str, at: int) -> int:
+    """Where ``source`` goes on after the quoted string opening at ``at``."""
+    quote, at = source[at], at + 1
+    while at < len(source) and source[at] not in (quote, "\n"):
+        at += 2 if source[at] == "\\" else 1
+    return at + 1
+
+
+def past_braces(source: str, at: int) -> int:
+    """Where ``source`` goes on after the braces opening at ``at``, a string or a template in
+    them passed over whole."""
+    depth = 0
+    while at < len(source):
+        char = source[at]
+        if char in "\"'":
+            at = past_quote(source, at)
+            continue
+        if char == "`":
+            at = template_at(source, at)[1]
+            continue
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        at += 1
+        if depth == 0:
+            return at
+    raise AssertionError("braces run to the end of a module of the page")
+
+
+def template_at(source: str, at: int) -> tuple[str, int]:
+    """The text of the template literal opening at ``at``, each ``${...}`` in it WHATEVER, and
+    where ``source`` goes on after it."""
+    text: list[str] = []
+    at += 1
+    while at < len(source):
+        if source[at] == "\\":
+            text.append(source[at : at + 2])
+            at += 2
+        elif source[at] == "`":
+            return unescaped("".join(text)), at + 1
+        elif source.startswith("${", at):
+            text.append(WHATEVER)
+            at = past_braces(source, at + 1)
+        else:
+            text.append(source[at])
+            at += 1
+    raise AssertionError("a template literal runs to the end of a module of the page")
+
+
+def past_regex(source: str, at: int) -> int | None:
+    """Where ``source`` goes on after the regular expression literal opening at ``at``, or
+    ``None`` where none opens there: a line ends first, and the slash divides."""
+    at, in_class = at + 1, False
+    while at < len(source) and source[at] != "\n":
+        char = source[at]
+        if char == "\\":
+            at += 2
+            continue
+        if char == "/" and not in_class:
+            at += 1
+            while at < len(source) and source[at].isalpha():
+                at += 1
+            return at
+        in_class = (in_class or char == "[") and char != "]"
+        at += 1
+    return None
+
+
+def spelled(source: str) -> tuple[str, list[str]]:
+    """One module of the page as code - its comments and regular expressions taken out, and each
+    string or template literal standing as ``\\0N\\0`` - and the texts of those literals, N being
+    each one's index among them."""
+    code: list[str] = []
+    literals: list[str] = []
+    at = 0
+    while at < len(source):
+        char, pair = source[at], source[at : at + 2]
+        before = "".join(code[-12:]).rstrip()
+        if pair == "//":
+            end = source.find("\n", at)
+            at = len(source) if end == -1 else end
+        elif pair == "/*":
+            end = source.find("*/", at + 2)
+            at = len(source) if end == -1 else end + 2
+            code.append(" ")
+        elif (
+            char == "/"
+            and (not before or before[-1] in "(,=:[!&|?{;" or before.endswith("return"))
+            and (end := past_regex(source, at)) is not None
+        ):
+            at = end
+            code.append(" ")
+        elif char in "\"'`":
+            if char == "`":
+                text, at = template_at(source, at)
+            else:
+                end = past_quote(source, at)
+                text, at = unescaped(source[at + 1 : end - 1]), end
+            literals.append(text)
+            code.append(f"\0{len(literals) - 1}\0")
+        else:
+            code.append(char)
+            at += 1
+    return "".join(code), literals
+
+
+def element_texts(code: str) -> list[str]:
+    """The text between the tags of the elements of ``code``, one module of the page as
+    :func:`spelled` leaves it: each ``{...}`` in it WHATEVER, and the tags of an inline element
+    dropped, so that a sentence holding a word in ``<code>`` reads whole. What lies between a
+    ``>`` and a ``<`` of the code itself - a comparison, an arrow - is no text and is left out."""
+    code = re.sub(r"</?(?:code|kbd|strong|em|b|i)>", "", code)
+    found: list[str] = []
+    for start in (match.end() for match in re.finditer(">", code)):
+        text, at = [], start
+        while at < len(code) and code[at] not in "<>}":
+            if code[at] == "{":
+                end = past_braces(code, at)
+                # A comment between the tags leaves its braces holding nothing, and says nothing.
+                if code[at + 1 : end - 1].strip():
+                    text.append(WHATEVER)
+                at = end
+            else:
+                text.append(code[at])
+                at += 1
+        said = "".join(text)
+        if (
+            code[at : at + 1] == "<"
+            and re.search("[A-Za-z]", said.replace(WHATEVER, ""))
+            and not re.search(r"\0|;|=>|&&|\|\||===", said)
+        ):
+            found.append(said)
+    return found
+
+
+@functools.cache
+def page_texts() -> tuple[str, ...]:
+    """Every text the page can show a person, its white space collapsed: its string and template
+    literals, those a ``+`` joins, and the text of its elements, each expression in them
+    WHATEVER."""
+    texts: list[str] = []
+    for path in gui_modules():
+        code, literals = spelled(path.read_text(encoding="utf-8"))
+        joined = [
+            "".join(literals[int(index)] for index in re.findall(r"\0(\d+)\0", match.group()))
+            for match in re.finditer(r"\0\d+\0(?:\s*\+\s*\0\d+\0)+", code)
+        ]
+        texts += [*literals, *joined, *element_texts(code)]
+    return tuple(dict.fromkeys(" ".join(text.split()) for text in texts))
+
+
+def drawn_labels() -> list[re.Pattern[str]]:
+    """What the page can draw as a label: each of its texts that starts with a word of its own
+    rather than with an expression and spells three letters at least, as a pattern its
+    expressions match anything in."""
+    return [
+        re.compile(".*?".join(re.escape(piece) for piece in text.split(WHATEVER)))
+        for text in page_texts()
+        if text[:1].isalnum() and sum(char.isalpha() for char in text) >= 3
+    ]
+
+
+def page_constant(module: str, name: str) -> int:
+    """The number ``const <name> = <number>;`` sets in ``gui/src/<module>``."""
+    source = (GUI_SOURCE / module).read_text(encoding="utf-8")
+    (value,) = re.findall(rf"\bconst {name}(?:: \w+)? = ([\d_]+);", source)
+    return int(value.replace("_", ""))
+
+
+def page_tabs() -> list[str]:
+    """The tabs of a project's screen, in the order the page draws them, by the names it draws
+    them under (``PROJECT_VIEWS`` and ``VIEW_NAMES``, ``gui/src/lib/announcing.ts``)."""
+    source = (GUI_SOURCE / "lib" / "announcing.ts").read_text(encoding="utf-8")
+    order = re.search(r"PROJECT_VIEWS[^=]*= \[(.*?)\];", source, re.S)
+    names = re.search(r"VIEW_NAMES[^=]*= \{(.*?)\};", source, re.S)
+    assert order is not None and names is not None
+    named = dict(re.findall(r'(\w+): "([^"]+)"', names.group(1)))
+    return [named[view] for view in re.findall(r'"(\w+)"', order.group(1))]
+
+
+def guide_labels() -> list[str]:
+    """Every label the guide to ``ddd gui`` names as the screen names it."""
+    return re.findall(r":guilabel:`([^`]+)`", flattened(GUI_GUIDE))
+
+
+class TestTheGuideToTheBrowserInterface:
+    """``docs/gui.rst`` says what a person meets on the screens of ``ddd gui``, in the words the
+    screens use, and the numbers it states are the ones the code sets: a label renamed, a cap
+    raised or a sentence reworded on the page leaves the guide naming what nobody can find."""
+
+    def test_every_label_the_guide_names_is_one_the_page_draws(self) -> None:
+        labels = guide_labels()
+        assert labels, "the guide names no label, so this weighs nothing"
+        drawn = drawn_labels()
+        undrawn = sorted({label for label in labels if not any(p.fullmatch(label) for p in drawn)})
+        assert not undrawn, (
+            f"the guide names {undrawn} as the screen names them, and nothing under gui/src "
+            f"draws that text: name the label as the page now spells it"
+        )
+
+    def test_the_guide_names_the_labels_no_page_named_before_it(self) -> None:
+        """What a person looks for on the Graph and the Units tab, which no document named."""
+        labels = set(guide_labels())
+        assert {"Tidy", "Search modules", "Add to the vocabulary"} <= labels
+        assert any(re.fullmatch(r"Adopt \d+ units", label) for label in labels)
+
+    PAGE_SAYS: ClassVar[tuple[str, ...]] = (
+        "``Analysing the project…``",
+        "``Opening a project runs the plugins its descriptions name.``",
+        "``Planning…``",
+        "``Renaming the variable and changing its scope are done in its file, in the editor.``",
+        "``A file changed on disk, so nothing was written.``",
+        "``Updating the findings…``",
+        "``ddd gui has stopped. Start it again and open the address it prints.``",
+        "open the address ``ddd gui`` printed in its terminal, or, if that address was opened "
+        "already, stop ``ddd gui`` (Ctrl+C), start it again and open the address it prints then.",
+    )
+    """What the guide says the page says, in its words."""
+
+    @pytest.mark.parametrize("said", PAGE_SAYS)
+    def test_what_the_guide_quotes_of_the_page_is_what_the_page_says(self, said: str) -> None:
+        assert said in flattened(GUI_GUIDE), f"the guide no longer says {said!r}"
+        words = said.replace("``", "").lower()
+        assert any(words in text.lower() for text in page_texts()), (
+            f"the guide quotes the page saying {said!r}, and nothing under gui/src says it"
+        )
+
+    @pytest.mark.parametrize(
+        ("said", "module"),
+        [
+            ("``ddd gui (preview) serving``", gui_server),
+            ("``the open project has not been analysed yet``", gui_session),
+        ],
+        ids=["the line it prints", "the refusal before the first analysis"],
+    )
+    def test_what_the_guide_quotes_of_the_server_is_what_it_says(
+        self, said: str, module: Any
+    ) -> None:
+        assert said in flattened(GUI_GUIDE), f"the guide no longer says {said!r}"
+        assert said.strip("`") in inspect.getsource(module)
+
+    def test_the_fix_the_guide_quotes_is_the_title_the_server_gives_it(
+        self, tmp_path: Path
+    ) -> None:
+        """The button a ``definition-mismatch`` finding carries, made as the Findings tab asks for
+        it, of a reader disagreeing with its producer over a unit."""
+        from conftest import built_of, component, declare
+        from ddd.finding_fixes import fixes_for
+
+        built, root = built_of(
+            tmp_path,
+            **{
+                "controller.ddd.json": component("Controller", declare("output", "V", unit="Hz")),
+                "user_interface.ddd.json": component("UI", declare("input", "V", unit="kHz")),
+            },
+        )
+        where = "component.interface[0].definition"
+        (fix,) = fixes_for(
+            "definition-mismatch", root / "user_interface.ddd.json", where, {}, built
+        )
+        assert f"``{fix.title}``" in flattened(GUI_GUIDE)
+
+    NUMBERS: ClassVar[dict[str, tuple[str, Any]]] = {
+        "the go-to's names": (
+            r"listing at most (\w+) of the names holding it",
+            lambda: gui_api.NAMES_ANSWERED,
+        ),
+        "the Name list's names": (
+            r"offers at most (\w+) of the project's variables at a time",
+            lambda: page_constant("lib/declarations.ts", "NAMES_SHOWN"),
+        ),
+        "the changes undone": (
+            r"The list keeps the last (\w+) changes",
+            lambda: gui_session.MAX_UNDO,
+        ),
+        "the start page's depth": (
+            r"at most (\w+) directories down",
+            lambda: gui_session.SEARCH_DEPTH,
+        ),
+        "the cells typed named": (
+            r"the first (\w+) of them and what each is set to",
+            lambda: page_constant("lib/typedCells.ts", "NAMED"),
+        ),
+    }
+    """Each cap the guide states, as it says it, and the constant that sets it."""
+
+    @pytest.mark.parametrize("number", sorted(NUMBERS))
+    def test_each_cap_the_guide_states_is_the_one_the_code_sets(self, number: str) -> None:
+        said, set_by = self.NUMBERS[number]
+        found = [spelled_number(word) for word in re.findall(said, flattened(GUI_GUIDE))]
+        assert found, f"the guide no longer says {said!r}, so this weighs nothing"
+        assert found == [set_by()] * len(found), (
+            f"the guide says {number} come to {found}, and the code sets {set_by()}"
+        )
+
+    def test_a_sentence_naming_files_counts_them_where_the_page_does(self) -> None:
+        said = re.findall(
+            r"past (\w+), (\w+) of them and a count of the rest", flattened(GUI_GUIDE)
+        )
+        assert said, "the guide no longer says how many files a sentence names"
+        named = page_constant("lib/plans.ts", "FILES_NAMED")
+        assert {(spelled_number(past), spelled_number(kept)) for past, kept in said} == {
+            (named + 1, named)
+        }
+
+    def test_the_guide_says_how_often_the_server_looks_at_the_files(self) -> None:
+        assert "looks at the files the project reads about every second" in flattened(GUI_GUIDE)
+        poll = inspect.signature(gui_session.Session).parameters["poll_interval"].default
+        assert poll == 1.0
+
+    def test_the_guide_names_the_tabs_in_the_order_the_page_draws_them(self) -> None:
+        said = re.search(r"its (\w+) tabs: (.*?)\.", flattened(GUI_GUIDE))
+        assert said is not None, "the guide no longer lists a project's tabs"
+        tabs = page_tabs()
+        assert re.findall(r":guilabel:`([^`]+)`", said.group(2)) == tabs
+        assert spelled_number(said.group(1)) == len(tabs)
+
+    def test_the_guide_names_the_kinds_a_new_declaration_takes(self) -> None:
+        said = re.search(r"one of (\w+) kinds, (.*?) - whose", flattened(GUI_GUIDE))
+        assert said is not None, "the guide no longer names the kinds a declaration takes"
+        assert tuple(re.findall(r"``(\w+)``", said.group(2))) == DECLARABLE_KINDS
+        assert spelled_number(said.group(1)) == len(DECLARABLE_KINDS)
+
+    def test_the_guide_refuses_a_bound_in_the_page_s_words(self) -> None:
+        """What the range fields send and refuse is ``fieldBound``'s and ``boundRead``'s
+        (``gui/src/lib/variableKeys.ts``, ``gui/src/lib/objectValues.ts``): the digits typed, and
+        a whole datatype's bound refused in the sentence the field says."""
+        said = flattened(GUI_GUIDE)
+        assert "and where it has a fraction the page cannot hold exactly" in said
+        assert any("' has a fraction the page cannot hold exactly" in text for text in page_texts())
+        assert "a float's given a point where it was typed whole" in said
+        source = (GUI_SOURCE / "lib" / "variableKeys.ts").read_text(encoding="utf-8")
+        assert "return { value: bound.value, json: read.json };" in source
+
+    NOT_ASKED = (
+        "whether a type or an axis it names is declared, the number a constant a shape names comes "
+        "to, the leaves of an array of structures, the elements of a map over its axes,"
+    )
+    """What every page saying what the check of a value does not ask lists, in one order."""
+
+    @pytest.mark.parametrize(
+        "page", ["docs/gui.rst", "docs/developer_documentation.rst", "docs/editor_integration.rst"]
+    )
+    def test_every_page_lists_one_set_of_what_the_check_does_not_ask(self, page: str) -> None:
+        """The guide, the developer page and the editor page say what needs more of the project
+        than a declaration and its type, which nothing asks before a value is written, in the one
+        list, and the models' own account of it names the same."""
+        assert self.NOT_ASKED in flattened(PAGES[page])
+        assert "the number a constant a shape names comes to" in (definition_problem.__doc__ or "")
+
+    def test_the_build_tree_is_where_the_guide_says(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Under which directory nothing of a generated project is written: each case the guide
+        names, as ``ddd gui`` decides it."""
+        assert (
+            "The build tree is the nearest directory at or above the build record that holds a "
+            "``CMakeCache.txt``, and the record's own directory alone where no directory does, "
+            "where the source tree that cache was configured from lies at or under it, or where "
+            "the cache cannot be read or does not say which source tree it was configured from."
+        ) in flattened(GUI_GUIDE)
+        root = tmp_path.resolve()
+        build, source = root / "build", root / "src"
+        record = build / "ddd" / "fw"
+        record.mkdir(parents=True)
+        source.mkdir()
+        assert gui_session._build_tree(record) == record
+        cache = build / "CMakeCache.txt"
+        cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={source.as_posix()}\n", encoding="utf-8")
+        assert gui_session._build_tree(record) == build
+        cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={build.as_posix()}\n", encoding="utf-8")
+        assert gui_session._build_tree(record) == record
+        cache.write_text("CMAKE_BUILD_TYPE:STRING=Debug\n", encoding="utf-8")
+        assert gui_session._build_tree(record) == record
+        cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={source.as_posix()}\n", encoding="utf-8")
+
+        def unreadable(path: Path, *args: Any, **kwargs: Any) -> str:
+            raise PermissionError(path)
+
+        monkeypatch.setattr(Path, "read_text", unreadable)
+        assert gui_session._build_tree(record) == record
+
+    def test_every_picture_a_page_shows_is_a_reference_with_words_for_it(self) -> None:
+        """A picture is a reference the screenshot run keeps, by a path from ``docs/``, with
+        alternative text: a story renamed renames its picture, and a page still showing the old
+        name fails the site's build."""
+        shown = 0
+        for name, text in PAGES.items():
+            for match in re.finditer(
+                r"\.\. (?:figure|image):: (\S+)\n((?:[ \t]+:\w+:.*\n)*)", text
+            ):
+                shown += 1
+                path = (ROOT / name).parent / match.group(1)
+                assert path.resolve().is_relative_to(ROOT / "gui" / "screenshots" / "references")
+                assert path.is_file(), f"{name} shows {match.group(1)}, which is not there"
+                assert ":alt:" in match.group(2), f"{name} shows {match.group(1)} with no words"
+        assert shown >= 10
+
+    def test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it(self) -> None:
+        """The options the guide lists under ``Its options:`` are those ``ddd gui`` takes, each
+        spelled by its first name and its metavar, and the defaults it states are the parser's:
+        an option added, renamed or given another default leaves the list saying otherwise."""
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        taken = {
+            action.option_strings[0]: action
+            for action in commands.choices["gui"]._actions
+            if action.option_strings and "--help" not in action.option_strings
+        }
+        listed = dict(re.findall(r"^\* ``(-[-\w]+)(?: ([^`]+))?``", GUI_GUIDE, re.M))
+        assert sorted(listed) == sorted(taken)
+        for option, value in listed.items():
+            if value.isupper():
+                assert taken[option].metavar == value, f"{option} is spelled {value}"
+        said = flattened(GUI_GUIDE)
+        assert "``--port N`` fixes the port, which the system otherwise picks." in said
+        assert taken["--port"].default == 0
+        assert "the default ``127.0.0.1``" in said
+        assert taken["--host"].default == "127.0.0.1"
+
+    def test_the_guide_names_the_build_directories_searched_without_b(self) -> None:
+        said = re.search(
+            r"Without it, (.*?) in the directory ``ddd gui`` was started in are searched",
+            flattened(GUI_GUIDE),
+        )
+        assert said is not None, "the guide no longer says which directories are searched"
+        assert tuple(re.findall(r"``([^`]+)``", said.group(1))) == BUILD_DIRECTORY_PATTERNS
+
+    def test_the_undo_the_guide_names_is_the_one_an_adoption_leaves(self) -> None:
+        """The undo button is drawn as ``Undo`` and what the change it undoes is called, which the
+        page names for each kind of change: the guide's is an adoption's, held here to the name
+        the page gives it (``unitLabel``, ``gui/src/lib/undo.ts``)."""
+        assert ":guilabel:`Undo the vocabulary adopted`" in flattened(GUI_GUIDE)
+        assert "the vocabulary adopted" in page_texts()

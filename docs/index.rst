@@ -22,6 +22,7 @@ ASAP2 (a2l) description that measurement and calibration tools read.
    toolbox
    build_integration
    editor_integration
+   gui
    gui_security
 
 .. toctree::

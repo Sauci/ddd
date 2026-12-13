@@ -292,10 +292,10 @@ limits, or take the one dimension out of a declaration naming a string type, wou
 the project refuses - a ``schema`` error, which no severity turns down, after which
 the project is no longer analysed and every further fix is refused - so it is not offered. A fix
 that reaches several declarations is offered for those that load. What needs more of the project
-than the declaration and its type is not asked: the leaves of an array of structures, the
-elements of a map over its axes, the constant a dimension names, a plugin's ``extensions``. A fix
-may reach one of those, and the next analysis reports it - as it reports a range wider than the
-datatype, which only loads.
+than the declaration and its type is not asked: whether a type or an axis it names is declared, the
+number a constant a shape names comes to, the leaves of an array of structures, the elements of a
+map over its axes, a plugin's ``extensions``. A fix may reach one of those, and the next analysis
+reports it - as it reports a range wider than the datatype, which only loads.
 
 A component linked into two images is in two projects, and a fix the two offer alike is offered
 once. A fix sending this declaration's value out, or taking a key out of the others, reaches the

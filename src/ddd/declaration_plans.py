@@ -234,6 +234,8 @@ def read_object(
             assert written is not None
             spelt[key] = written
     if scope in PRODUCING_SCOPES:
+        # Stamped as `_stamped` stamps a definition - the name, the id, then the rest - but over
+        # the text each key is spelt in: a change of where the id goes is made in both.
         rest = {key: text for key, text in spelt.items() if key != "name"}
         spelt = {"name": json_text(name), "id": json_text(new_id()), **rest}
     condition = document.value_at(f"{parent_pointer(owner.pointer)}.condition")
@@ -376,10 +378,11 @@ def _writable(text: str) -> bool:
 def _stamped(name: str, definition: Mapping[str, object]) -> dict[str, object]:
     """That definition with a fresh identity after its ``name``, where the examples spell one.
 
-    The name is passed rather than read out of the definition, because both callers already
-    hold it as a checked string - ``declare_object`` from the page's own json, ``read_object``
-    as the name it was asked for - while what the definition holds is whatever text the file
-    has now, which may have moved on since the index was built.
+    The name is passed rather than read out of the definition: its one caller,
+    :func:`declare_object`, has already checked that the page's json gives it as a string.
+    :func:`read_object` writes a stamp of its own, in the same order - the name, the id, then
+    the rest - but over the text each key is spelt in rather than over values: a change of where
+    the id goes is made in both.
     """
     rest = {key: value for key, value in definition.items() if key != "name"}
     return {"name": name, "id": new_id(), **rest}

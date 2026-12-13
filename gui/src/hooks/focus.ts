@@ -15,8 +15,8 @@ import type { PanelFocus } from "../ui/panelFocus";
 import { selectedRowFocus } from "../ui/Table";
 
 /**
- * Where the keyboard's focus goes as the page changes under it (16:I13): glue only, finding in
- * the document what `lib/focus.ts` judges.
+ * Where the keyboard's focus goes as the page changes under it: glue only, finding in the document
+ * what `lib/focus.ts` judges.
  *
  * A panel stands in a slot beside the table it was opened from - the `.with-panel` element every
  * page holding a panel draws, or the panel's parent where none does - and the control it was
@@ -49,12 +49,12 @@ function controlOf(target: EventTarget | null): Control | null {
   return control instanceof HTMLElement || control instanceof SVGElement ? control : null;
 }
 
-/** What a change of page waits to give the focus to (`askHeading`, `headingTaking`), and since
- * when the page's heading has held it for the panel the change opens - `null` until it holds it:
- * nothing once given, or once the reader presses a key or the pointer, turns the wheel or touches
- * the page (ruling B11-48), or the focus is moved elsewhere (`letsWaitGo`), or `WAITS_AT_MOST_MS`
- * after the page's heading began holding it (`stillWaits`). Each ask is a want of its own, so that
- * every change of page waits afresh. */
+/** What a change of page waits to give the focus to (`askHeading`, `headingTaking`), and since when
+ * the page's heading has held it for the panel the change opens - `null` until it holds it: nothing
+ * once given, or once the reader presses a key or the pointer, turns the wheel or touches the page,
+ * or the focus is moved elsewhere (`letsWaitGo`), or `WAITS_AT_MOST_MS` after the page's heading
+ * began holding it (`stillWaits`). Each ask is a want of its own, so that every change of page
+ * waits afresh. */
 let headingWanted: { heading: HeadingWanted; holding: number | null } | null = null;
 
 /** What a page loaded anew waits to show: the panel its address opens, to be scrolled into view
@@ -62,10 +62,10 @@ let headingWanted: { heading: HeadingWanted; holding: number | null } | null = n
  * `showWhenSettled`); and since when the project's first analysis has landed (`analysisLanded`),
  * `null` until then. No longer once drawn, or once the reader presses a key or the pointer, turns
  * the wheel or touches the page, or the focus is moved elsewhere (`letsWaitGo`), or
- * `WAITS_AT_MOST_MS` after that landing (`stillWaits`, ruling B11-47): a slow first analysis spends
- * none of that time, what the page then reads of its own does. The panel a change of page opens
- * waits for nothing of its own: it is shown with its heading as that takes the focus
- * (`giveHeading`), and so no later than the page's heading holds the focus for it. */
+ * `WAITS_AT_MOST_MS` after that landing (`stillWaits`): a slow first analysis spends none of that
+ * time, what the page then reads of its own does. The panel a change of page opens waits for
+ * nothing of its own: it is shown with its heading as that takes the focus (`giveHeading`), and so
+ * no later than the page's heading holds the focus for it. */
 let showWanted: { since: number | null } | null = null;
 
 /** The slot whose panel was scrolled into view as it opened, and the window's scroll that scroll
@@ -76,9 +76,9 @@ let showing: { slot: HTMLElement; left: number } | null = null;
 let settling: (() => void) | null = null;
 
 /** The field that asked (`landing`'s `held`), while the page has it disabled, and what stops the
- * watch for it to be enabled again (`giveBackWhenEnabled`, ruling B11-40): `null` once it has the
- * focus back, once the reader has taken the page meanwhile (`letGo`), or once the page has changed
- * (`askHeading`). */
+ * watch for it to be enabled again (`giveBackWhenEnabled`): `null` once it has the focus back, once
+ * the reader has taken the page meanwhile (`letGo`), or once the page has changed (`askHeading`).
+ */
 let asking: { field: Control; stop: () => void } | null = null;
 
 /** Whether the key last pressed is Tab, until the focus moves or the key's own task is over
@@ -89,24 +89,24 @@ let tabbing = false;
 let tabbed = false;
 
 /**
- * Watches the focus from the page's start (16:I13):
+ * Watches the focus from the page's start:
  * - keeps the control each press of the pointer went down on until the press is over, for a panel
  *   the press opens to take as the control it was opened from wherever the browser has put the
- *   focus by then - a table's row is selected as the press on it ends (16:M21), the focus on the
- *   cell pressed since the press went down;
+ *   focus by then - a table's row is selected as the press on it ends, the focus on the cell
+ *   pressed since the press went down;
  * - lets go of what a change of page asked for and has not had yet, once the reader presses a key
- *   or the pointer, turns the wheel or touches the page meanwhile (ruling B11-48): while the
- *   panel's heading is still to take the focus, that focus and the panel's show, the focus staying
- *   where the reader has it; once it has it, what the watch on the panel shown would still move
- *   (`showWhenSettled`); and all of it once the focus is moved anywhere but onto a heading, a screen
- *   reader's doing or the page's own (`letsWaitGo`, ruling B11-45);
+ *   or the pointer, turns the wheel or touches the page meanwhile: while the panel's heading is
+ *   still to take the focus, that focus and the panel's show, the focus staying where the reader
+ *   has it; once it has it, what the watch on the panel shown would still move (`showWhenSettled`);
+ *   and all of it once the focus is moved anywhere but onto a heading, a screen reader's doing or
+ *   the page's own (`letsWaitGo`);
  * - gives a place to the focus the page takes away with a control, never leaving it to the page's
  *   body (`landing`): the browser moves it there, its `focusout` naming nothing it moves to, as a
- *   control is removed, disabled - Apply, Put back, while their edit is written - or no longer drawn;
- *   and gives it back to a field that asked, disabled while its answer comes, once the page enables
- *   it again, unless the reader has taken the page meanwhile (`giveBackWhenEnabled`, ruling B11-40);
+ *   control is removed, disabled - Apply, Put back, while their edit is written - or no longer
+ *   drawn; and gives it back to a field that asked, disabled while its answer comes, once the page
+ *   enables it again, unless the reader has taken the page meanwhile (`giveBackWhenEnabled`);
  * - notes whether each move of the focus came by Tab (`focusCameByTab`), which a grid's field asks
- *   as it takes the focus (16:C1).
+ *   as it takes the focus.
  *
  * Answers what stops the watching.
  */
@@ -141,11 +141,11 @@ export function watchFocus(): () => void {
     const to = event.target;
     if (letsWaitGo(to instanceof Element && to.matches("[data-heading]"))) letGo();
   };
-  // The wheel turned, or a touch, is the reader taking the page, as a key and the pointer are
-  // (ruling B11-48), whether it moves the page or not. Before a change of page's panel has its
-  // heading focused, nothing the change asked for is left - its focus nor its show, the focus
-  // staying where the reader has it - nor what a page loaded anew waits to show; after, nothing the
-  // watch on that panel would still move.
+  // The wheel turned, or a touch, is the reader taking the page, as a key and the pointer are,
+  // whether it moves the page or not. Before a change of page's panel has its heading focused,
+  // nothing the change asked for is left - its focus nor its show, the focus staying where the
+  // reader has it - nor what a page loaded anew waits to show; after, nothing the watch on that
+  // panel would still move.
   const taken = () => letGo();
   const out = (event: FocusEvent) => {
     const from = event.target;
@@ -180,7 +180,7 @@ export function watchFocus(): () => void {
 /** Whether the focus, as it last moved, came by Tab or Shift+Tab: the first move a press of Tab
  * makes in its own task - the browser's, or React Aria's taking the focus to a grid's last field so
  * that the browser's own move then leaves the grid, a table being one stop for Tab. Asked by a
- * grid's field taking the focus (`takesFocusedCell`, 16:C1). */
+ * grid's field taking the focus (`takesFocusedCell`). */
 export function focusCameByTab(): boolean {
   return tabbed;
 }
@@ -196,14 +196,14 @@ function letGo(): void {
   asking?.stop();
 }
 
-/** Asks what `headingAsked` answers as the page's route moves on (16:I13, 16:M9): the focus on the
- * page's heading at once where the new page draws it, else as it is drawn (`takePageHeading`) - a
- * component's page, its file read - unless the reader presses a key or the pointer, turns the wheel
- * or touches the page meanwhile; on the heading of the panel the address opens (`panel`,
- * `selectsPanel`) as the panel is drawn (`panelDrawn`), at once where it is drawn already; and that
- * panel, where it is to be `shown`, scrolled into view once its page has settled - on a page loaded
- * anew, with no focus moved. A field that asked on the page before is no longer waited on: it went
- * with its page. */
+/** Asks what `headingAsked` answers as the page's route moves on: the focus on the page's heading
+ * at once where the new page draws it, else as it is drawn (`takePageHeading`) - a component's
+ * page, its file read - unless the reader presses a key or the pointer, turns the wheel or touches
+ * the page meanwhile; on the heading of the panel the address opens (`panel`, `selectsPanel`) as
+ * the panel is drawn (`panelDrawn`), at once where it is drawn already; and that panel, where it is
+ * to be `shown`, scrolled into view once its page has settled - on a page loaded anew, with no
+ * focus moved. A field that asked on the page before is no longer waited on: it went with its page.
+ */
 export function askHeading(asked: Asked): void {
   asking?.stop();
   headingWanted = asked.heading === null ? null : { heading: asked.heading, holding: null };
@@ -211,11 +211,11 @@ export function askHeading(asked: Asked): void {
   giveHeading(pageHeading(), panelHeading());
 }
 
-/** Notes that the project's first analysis has landed (`App`): what a page loaded anew waits to show
- * waits `WAITS_AT_MOST_MS` from now at most (ruling B11-47). Before the landing, no page draws what
- * it shows - only the project's heading, with its tabs on a tab of the project, and a line saying
- * the analysis is on its way - so the time the analysis took is left out of it. What a page reads
- * of its own once the analysis has landed is counted in - a tab's own answer, the Graph's layout, a
+/** Notes that the project's first analysis has landed (`App`): what a page loaded anew waits to
+ * show waits `WAITS_AT_MOST_MS` from now at most. Before the landing, no page draws what it shows -
+ * only the project's heading, with its tabs on a tab of the project, and a line saying the analysis
+ * is on its way - so the time the analysis took is left out of it. What a page reads of its own
+ * once the analysis has landed is counted in - a tab's own answer, the Graph's layout, a
  * component's file - the page drawing meanwhile a line saying so, in place of what it shows. */
 export function analysisLanded(): void {
   if (showWanted !== null) showWanted.since ??= performance.now();
@@ -233,14 +233,14 @@ export function takePageHeading(heading: HTMLElement): void {
   giveHeading(heading, panelHeading());
 }
 
-/** Gives the focus a change of page asked for, where it waits, to the heading `headingTaking`
- * names of those drawn: the page's (`page`), holding it for a panel no longer than a short time,
- * or the panel's (`panel`); and scrolls the panel drawn into view once the page it stands in has
- * settled (`showWhenSettled`), where it waits to be shown, or where its heading takes the focus.
- * The focus and the view go together (rulings B11-46, B11-48): the page's heading is scrolled to as
- * it takes the focus, and the panel's heading is shown in the very step it takes it in, before any
- * input of the reader's can come between the two. What the page does after that step is the
- * reader's to stop: their key, pointer, wheel or touch ends what the watch would still move. */
+/** Gives the focus a change of page asked for, where it waits, to the heading `headingTaking` names
+ * of those drawn: the page's (`page`), holding it for a panel no longer than a short time, or the
+ * panel's (`panel`); and scrolls the panel drawn into view once the page it stands in has settled
+ * (`showWhenSettled`), where it waits to be shown, or where its heading takes the focus. The focus
+ * and the view go together: the page's heading is scrolled to as it takes the focus, and the
+ * panel's heading is shown in the very step it takes it in, before any input of the reader's can
+ * come between the two. What the page does after that step is the reader's to stop: their key,
+ * pointer, wheel or touch ends what the watch would still move. */
 function giveHeading(page: HTMLElement | null, panel: HTMLElement | null): void {
   const since = showWanted?.since ?? null;
   if (since !== null && !stillWaits(since, performance.now())) showWanted = null;
@@ -273,18 +273,18 @@ function giveHeading(page: HTMLElement | null, panel: HTMLElement | null): void 
 }
 
 /**
- * Scrolls the panel a change of page opened into view once the page it opened has settled (16:M9):
- * what stands above it - a long table, which sizes its box to its rows only once it has measured
- * itself - is laid out after the panel is first drawn, and pushes it out of view then. Where its
- * heading has just taken the focus (`focused`), the panel is looked at first in that very step
- * (ruling B11-48), once what the step itself lays out has been laid out: a long table drawn with
- * the panel measures itself in a microtask queued as it was drawn, before the panel was, while the
- * reader's input comes in a task or a frame of its own, after the step. Then, watched by the size
- * of the slot it stands in (`slot`), the panel drawn there is scrolled into view as soon as it
- * stands out of it (`scrollShown`); the watch ends then, once no panel is drawn there, or once the
- * reader presses a key or the pointer, turns the wheel or touches the page, or the focus is moved
- * elsewhere (`letsWaitGo`), or a short time after it began (`stillWaits`): the page has settled by
- * then, and what it does next is no longer the change's.
+ * Scrolls the panel a change of page opened into view once the page it opened has settled: what
+ * stands above it - a long table, which sizes its box to its rows only once it has measured itself
+ * - is laid out after the panel is first drawn, and pushes it out of view then. Where its heading
+ *   has just taken the focus (`focused`), the panel is looked at first in that very step once what
+ *   the step itself lays out has been laid out: a long table drawn with the panel measures itself
+ *   in a microtask queued as it was drawn, before the panel was, while the reader's input comes in
+ *   a task or a frame of its own, after the step. Then, watched by the size of the slot it stands
+ *   in (`slot`), the panel drawn there is scrolled into view as soon as it stands out of it
+ *   (`scrollShown`); the watch ends then, once no panel is drawn there, or once the reader presses
+ *   a key or the pointer, turns the wheel or touches the page, or the focus is moved elsewhere
+ *   (`letsWaitGo`), or a short time after it began (`stillWaits`): the page has settled by then,
+ *   and what it does next is no longer the change's.
  */
 function showWhenSettled(slot: HTMLElement, focused: boolean): void {
   settling?.();
@@ -312,10 +312,9 @@ function showWhenSettled(slot: HTMLElement, focused: boolean): void {
   }
 }
 
-/** Scrolls `panel`, opened anew, into view where its heading stands out of it (`outOfView`,
- * 16:M9): to its top, so that the window shows the panel rather than its heading alone at the
- * window's foot - and, where the page cannot scroll it that far yet, once more as it is drawn again
- * (`showsAgain`). */
+/** Scrolls `panel`, opened anew, into view where its heading stands out of it (`outOfView`): to its
+ * top, so that the window shows the panel rather than its heading alone at the window's foot - and,
+ * where the page cannot scroll it that far yet, once more as it is drawn again (`showsAgain`). */
 function scrollShown(panel: HTMLElement, heading: HTMLElement): void {
   showing = null;
   if (!outOfView(heading.getBoundingClientRect(), window.innerHeight)) return;
@@ -340,8 +339,8 @@ export function openerNow(): Control | null {
 /** Notes a panel titled `title` drawn in its slot, from `opener` - the control holding the focus as
  * it was first drawn - which the slot then returns to where the panel opens anew (`opensAnew`);
  * otherwise the slot keeps the control the panel before was opened from. A panel opened anew
- * standing out of view is scrolled into it (`scrollShown`, 16:M9); one a change of page opens takes
- * the focus that change asked for (`askPageHeading`). Answers the slot. */
+ * standing out of view is scrolled into it (`scrollShown`); one a change of page opens takes the
+ * focus that change asked for (`askPageHeading`). Answers the slot. */
 export function panelDrawn(
   panel: HTMLElement,
   title: string,
@@ -440,8 +439,8 @@ function panelAfter(panel: HTMLElement | null, replaced: HTMLElement | null): Fa
   return replaced === null ? "closed" : "replaced";
 }
 
-/** Gives `field`, a field that asked and stands disabled while its answer comes, the focus back once
- * the page enables it again (`landing`'s `held`, ruling B11-40), the page's heading holding the focus
+/** Gives `field`, a field that asked and stands disabled while its answer comes, the focus back
+ * once the page enables it again (`landing`'s `held`), the page's heading holding the focus
  * meanwhile: watched by its `disabled` attribute, which the page takes off as the answer comes. */
 function giveBackWhenEnabled(field: Control): void {
   asking?.stop();
@@ -502,8 +501,9 @@ function landFrom(
   }
 }
 
-/** What a panel and a page's heading ask of the focus, as `ui` asks it (`PanelFocus`): the functions
- * above, which the root provides around the page and the stories' provider around each story. */
+/** What a panel and a page's heading ask of the focus, as `ui` asks it (`PanelFocus`): the
+ * functions above, which the root provides around the page and the stories' provider around each
+ * story. */
 export const panelFocus: PanelFocus = {
   openerNow,
   panelDrawn,

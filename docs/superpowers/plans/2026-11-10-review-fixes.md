@@ -2506,9 +2506,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   outright stays beside a file that no later run writes. The name is reserved to DDD, not compiled
   and named as DDD's, so the harm is junk; removing every stage file of that name beneath the output
   directory would close it. The maintainer's: branch 14 moves `backends/base.py`, keeping what it
-  does. *(Done by branch 14, in part: `backends/base.py` changed in its docstrings alone, which lost
-  their finding ids, with one paragraph rewrapped and no code touched, R473. The clean-up of a stage
-  stays the maintainer's.)*
+  does. *(Not taken by branch 14, the maintainer's. The branch changed `backends/base.py` in
+  docstrings alone: they lost their finding ids, the sentence on a name holding a NUL was reworded,
+  and one paragraph was rewrapped.)*
 - **The `p15-I5` journey** (task 9a, `17:M3`; R404): branch 11's entry stays. Decision 17.3's
   refusal at the parser lands in branch 13's task 7 (`6:M5`), which then needs a ruling to turn the
   journey of a lone surrogate into one of the file refused, `gui/e2e/*` being branch 16's. *(Done by
@@ -2703,12 +2703,12 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   branch's commit messages, pushed before a review or a controller's ruling changed what the commit
   holds, say what an earlier reading held. No sha or wording is listed here, a pushed message cannot
   be changed, and the pull request carries the notes. The controller's, with the pull request.
-- **Finding ids in the tests and the journeys** (R471, R476): 18 ids written before this branch, in
-  tests and in `gui/e2e/localhost.spec.ts`, name a hardening finding, and `1:M4` is held word for
-  word in tests and in `gui/e2e/values.spec.ts`; the hardening pass's ids are none of this branch's
-  writing; the ids it wrote for its own findings sit among them, and all go to branch 16. They are
-  branch 16's, whose Files list holds `tests/*` and `gui/e2e/*`: a docstring or a title a test pins
-  stays until that test is reworded.
+- **Finding ids in the tests and the journeys** (R471, R476): ids of the kind R472 keeps out of this
+  branch's writing, 18 of them, stood in tests and in `gui/e2e/localhost.spec.ts` before the branch
+  began, and it wrote none of them; `1:M4` is held word for word in tests and in
+  `gui/e2e/values.spec.ts`. The ids the branch wrote for its own findings stand beside those 18 in
+  tests and journeys, not among them. Every one goes to branch 16, the branch whose Files list holds
+  `tests/*` and `gui/e2e/*`: a docstring or a title a test pins stays until that test is reworded.
 - **Docstrings a test pins** (R471, R476): `RELATIVE_TOLERANCE`'s docstring in
   `models/conversion.py` still cites a decision and a ruling, pinned at
   `tests/test_documentation.py`; a model's docstring is published in `schemas/` and read by the docs
@@ -2754,12 +2754,12 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   wants a design where each copy's retry constants are passed at call time, the patches of three
   test files reaching them. The maintainer's; no later branch moves code.
 - **The developer page's account of the work's history** (R471): the page's telling of the
-  large-projects work from the base, and the pointers in its benchmark section to that work's design
-  document, say more of the history than a reader of the page needs. Branch 15's, `docs/*.rst`, as
-  the four-replies entry below is.
+  large-projects work from the base, and the pointers in its benchmark section to that work's plan
+  and design document, say more of the history than a reader of the page needs. Branch 15's,
+  `docs/*.rst`, as the four-replies entry below is.
 - **Two scripts under `tools/`** (R471): the generator `tools/generate_project.py` and the script
-  `tools/bench_gui.py` cite that same design document, which a reader of an installed package has
-  not. No branch's Files list holds `tools/`. The maintainer's.
+  `tools/bench_gui.py` cite that work's plan and design document, which a reader of an installed
+  package has not. No later branch's Files list holds `tools/`. The maintainer's.
 - **The four replies that carry a route** (R476): the developer page names `/findings`, `/variable`,
   `/unit` and `/type` as the four replies that carry a finding's route, where the constant, section,
   raster, values and compare replies carry one too. The sentence stands as at the base, and the wave
@@ -2774,6 +2774,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `object_values.py` and `lsp/units.py` cut a description's pointer with `removesuffix` or
   `removeprefix`, and `lsp/navigation.py`'s `_INCLUDES` names another; none is a pattern in R461's
   sense, so the structure test passes them. The maintainer's.
+- **The old layering guards** (R452): `TestLayering` in `tests/test_backends.py` still holds its
+  forbidden-import guards beside the table of `tests/test_layers.py`, which states the same layers
+  as data; B14-13 left them where they are, for branch 16's `tests/*` to drop or keep as a second
+  line.
 - **Lines over 100 columns that the branch did not write**: `docs/developer_documentation.rst` (two
   lines) and `docs/command_line_interface.rst` (14, examples and a transcript) go past 100 columns
   as they did at the base, and this branch's own lines were rewrapped in the wave. Branch 15 lists

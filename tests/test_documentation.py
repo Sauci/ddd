@@ -18207,17 +18207,6 @@ def page_texts() -> tuple[str, ...]:
     return tuple(dict.fromkeys(" ".join(text.split()) for text in texts))
 
 
-def drawn_labels() -> list[re.Pattern[str]]:
-    """What the page can draw as a label: each of its texts that starts with a word of its own
-    rather than with an expression and spells three letters at least, as a pattern its
-    expressions match anything in."""
-    return [
-        re.compile(".*?".join(re.escape(piece) for piece in text.split(WHATEVER)))
-        for text in page_texts()
-        if text[:1].isalnum() and sum(char.isalpha() for char in text) >= 3
-    ]
-
-
 def page_constant(module: str, name: str) -> int:
     """The number ``const <name> = <number>;`` sets in ``gui/src/<module>``."""
     source = (GUI_SOURCE / module).read_text(encoding="utf-8")
@@ -18246,15 +18235,44 @@ class TestTheGuideToTheBrowserInterface:
     screens use, and the numbers it states are the ones the code sets: a label renamed, a cap
     raised or a sentence reworded on the page leaves the guide naming what nobody can find."""
 
+    DRAWN_THROUGH_AN_EXPRESSION: ClassVar[dict[str, str]] = {
+        "Adopt 8 units": f"Adopt {WHATEVER} unit{WHATEVER}",
+        "Apply to 1 file": f"Apply to {WHATEVER} file{WHATEVER}",
+        "Back to Controller": f"Back to {WHATEVER}",
+        "Undo the vocabulary adopted": f"Undo {WHATEVER}",
+    }
+    """Each label the guide names that the page draws through an expression - a count, a
+    component's name, what a change is called - and the one text of the page it is drawn from,
+    each expression in it WHATEVER. Every other label is a text the page draws whole."""
+
     def test_every_label_the_guide_names_is_one_the_page_draws(self) -> None:
         labels = guide_labels()
         assert labels, "the guide names no label, so this weighs nothing"
-        drawn = drawn_labels()
-        undrawn = sorted({label for label in labels if not any(p.fullmatch(label) for p in drawn)})
+        texts = set(page_texts())
+        undrawn = sorted(
+            {
+                label
+                for label in labels
+                if label not in texts and label not in self.DRAWN_THROUGH_AN_EXPRESSION
+            }
+        )
         assert not undrawn, (
             f"the guide names {undrawn} as the screen names them, and nothing under gui/src "
-            f"draws that text: name the label as the page now spells it"
+            f"draws that text whole: name the label as the page now spells it"
         )
+
+    @pytest.mark.parametrize("label", sorted(DRAWN_THROUGH_AN_EXPRESSION))
+    def test_a_label_drawn_through_an_expression_is_drawn_from_its_own_text(
+        self, label: str
+    ) -> None:
+        """Held to the one text it comes from, not to any text that starts with the same words:
+        the words around the expression are the page's, and only the expression is the
+        example's."""
+        assert label in guide_labels(), f"the guide no longer names {label!r}"
+        text = self.DRAWN_THROUGH_AN_EXPRESSION[label]
+        assert text in page_texts(), f"nothing under gui/src draws {text!r} any more"
+        pattern = ".*?".join(re.escape(piece) for piece in text.split(WHATEVER))
+        assert re.fullmatch(pattern, label), f"{label!r} is not drawn from {text!r}"
 
     def test_the_guide_names_the_labels_no_page_named_before_it(self) -> None:
         """What a person looks for on the Graph and the Units tab, which no document named."""
@@ -18380,15 +18398,22 @@ class TestTheGuideToTheBrowserInterface:
         assert spelled_number(said.group(1)) == len(DECLARABLE_KINDS)
 
     def test_the_guide_refuses_a_bound_in_the_page_s_words(self) -> None:
-        """What the range fields send and refuse is ``fieldBound``'s and ``boundRead``'s
-        (``gui/src/lib/variableKeys.ts``, ``gui/src/lib/objectValues.ts``): the digits typed, and
-        a whole datatype's bound refused in the sentence the field says."""
+        """What the range fields send and refuse is ``fieldBound``'s, ``boundText``'s and
+        ``boundRead``'s (``gui/src/lib/variableKeys.ts``, ``gui/src/lib/objectValues.ts``): the
+        digits typed, a float's given a point where they are whole, and a whole datatype's bound
+        refused past the power of two ``EXACT`` sets, and in the sentence the field says."""
         said = flattened(GUI_GUIDE)
         assert "and where it has a fraction the page cannot hold exactly" in said
         assert any("' has a fraction the page cannot hold exactly" in text for text in page_texts())
+        values = (GUI_SOURCE / "lib" / "objectValues.ts").read_text(encoding="utf-8")
+        (power,) = re.findall(r"\bconst EXACT = 2n \*\* (\d+)n;", values)
+        assert re.findall(r"refused past 2\^(\d+) however it is spelled", said) == [power]
         assert "a float's given a point where it was typed whole" in said
-        source = (GUI_SOURCE / "lib" / "variableKeys.ts").read_text(encoding="utf-8")
-        assert "return { value: bound.value, json: read.json };" in source
+        keys = (GUI_SOURCE / "lib" / "variableKeys.ts").read_text(encoding="utf-8")
+        assert "return { value: bound.value, json: read.json };" in keys
+        assert (
+            'return datatype.startsWith("float") && !/[.e]/.test(json) ? `${json}.0` : json;'
+        ) in keys
 
     NOT_ASKED = (
         "whether a type or an axis it names is declared, the number a constant a shape names comes "

@@ -53,18 +53,17 @@ import { FilterField } from "../ui/FilterField";
 
 interface Props {
   state: State;
-  /** What the filter holds as the tab opens, as its address asks (the route's own `text`): the
-   * name of a file the banner under the masthead says did not load, leading to its finding
-   * (16:I9), or what the reader typed before a reload. `undefined` for the bare tab, which filters
-   * nothing. */
+  /** What the filter holds as the tab opens, as its address asks (the route's own `text`): the name
+   * of a file the banner under the masthead says did not load, leading to its finding, or what the
+   * reader typed before a reload. `undefined` for the bare tab, which filters nothing. */
   text: string | undefined;
   /** What the filter asks for once typing pauses, `""` for nothing, which the app writes into the
-   * address, replacing it (16:I9): the address follows the filter, so that a reload keeps it and a
-   * link to a file's findings, pressed after other text was typed, is a move to another address. */
+   * address, replacing it: the address follows the filter, so that a reload keeps it and a link to
+   * a file's findings, pressed after other text was typed, is a move to another address. */
   onText: (text: string) => void;
   /** The tab's place as it was last drawn (`FindingsPlace`), which the app holds above it while
-   * another page is shown (16:M16), `null` before the tab was drawn: read as the tab is drawn anew,
-   * which opens at it where it is of the listing the address asks for (`placeOpened`). */
+   * another page is shown, `null` before the tab was drawn: read as the tab is drawn anew, which
+   * opens at it where it is of the listing the address asks for (`placeOpened`). */
   place: () => FindingsPlace | null;
   /** The tab's place as it moves - the listing asked, its box's scroll, the finding whose panel is
    * open - for the app to hold. */
@@ -78,27 +77,26 @@ interface Props {
 const STALE =
   "A file changed on disk, so nothing was written. The tab now shows the findings as they are.";
 
-/** The open project's Findings tab (spec 5.1): every finding, worst first, and the panel of the
- * one selected - its route, its notes, and the fixes it carries, of which the reader chooses one
- * to apply (spec 5.2): a `missing-id` finding's identity, and a `definition-mismatch` finding's
- * reconciliation of each key it disagrees on. The table is a window: the rows in view and a
- * margin, each page of them asked for as the box scrolls to it (spec 6), how many there are in
- * all being the state's own count - a disagreement on each of its files - where the line above it
- * counts the statements, each once as `ddd check` counts them (decision 14.3). When an analysis
- * lands, the window keeps drawing the revision it drew whole until the new one's pages for its
- * rows have all come (`drawnWindow`).
+/** The open project's Findings tab: every finding, worst first, and the panel of the one selected -
+ * its route, its notes, and the fixes it carries, of which the reader chooses one to apply: a
+ * `missing-id` finding's identity, and a `definition-mismatch` finding's reconciliation of each key
+ * it disagrees on. The table is a window: the rows in view and a margin, each page of them asked
+ * for as the box scrolls to it, how many there are in all being the state's own count - a
+ * disagreement on each of its files - where the line above it counts the statements, each once as
+ * `ddd check` counts them. When an analysis lands, the window keeps drawing the revision it drew
+ * whole until the new one's pages for its rows have all come (`drawnWindow`).
  *
- * The filter above the table (16:I14) asks the server for the findings whose check, words or
- * file's name hold its text, once typing pauses: the rows are the server's pages, which the page
- * cannot filter itself. A filtered listing's first page says how many rows it has (`listingTotal`),
- * and the listing drawn before stays until its own rows have come, as through a landing. Its table
- * starts at its top, and the line beside the filter counts it (`windowLine`), where the line above
- * the table goes on counting the revision's statements.
+ * The filter above the table asks the server for the findings whose check, words or file's name
+ * hold its text, once typing pauses: the rows are the server's pages, which the page cannot filter
+ * itself. A filtered listing's first page says how many rows it has (`listingTotal`), and the
+ * listing drawn before stays until its own rows have come, as through a landing. Its table starts
+ * at its top, and the line beside the filter counts it (`windowLine`), where the line above the
+ * table goes on counting the revision's statements.
  *
- * Drawn anew at each following, the tab opens at its place (16:M16): the box scrolled where it
- * stood and the finding's panel open, where the place the app holds is of the listing the address
- * asks for (`placeOpened`) - a finding followed and Back, the tab pressed, a component's page's way
- * back - and otherwise at that listing's top, no panel open. */
+ * Drawn anew at each following, the tab opens at its place: the box scrolled where it stood and the
+ * finding's panel open, where the place the app holds is of the listing the address asks for
+ * (`placeOpened`) - a finding followed and Back, the tab pressed, a component's page's way back -
+ * and otherwise at that listing's top, no panel open. */
 export function FindingsPage({ state, text, onText, place, onPlace, stopped, onOpen }: Props) {
   const queries = useQueryClient();
   const updating = useUpdating();
@@ -208,11 +206,11 @@ export function FindingsPage({ state, text, onText, place, onPlace, stopped, onO
   // let go by a revision landing (`Refused`, lib/refusals.ts). Another finding selected meanwhile
   // is a choice, so it is never given this one's sentence.
   const [refused, setRefused] = useState<string | null>(null);
-  // The finding whose panel closed because the next revision no longer reports it - the
-  // analysis moved on, or somebody else fixed it (spec 5.3), its words gone with it: one that
-  // only moved in its file keeps its panel (`selectionAfter`) - named above the table until
-  // another finding is selected or the reader leaves the tab. `UnitsPage`'s `gone` is the same
-  // pattern; a finding has no name of its own to say instead.
+  // The finding whose panel closed because the next revision no longer reports it - the analysis
+  // moved on, or somebody else fixed it, its words gone with it: one that only moved in its file
+  // keeps its panel (`selectionAfter`) - named above the table until another finding is selected or
+  // the reader leaves the tab. `UnitsPage`'s `gone` is the same pattern; a finding has no name of
+  // its own to say instead.
   const [gone, setGone] = useState(false);
 
   // Asked again of every revision while a panel is open: the findings of its file and its check,
@@ -233,8 +231,8 @@ export function FindingsPage({ state, text, onText, place, onPlace, stopped, onO
     setGone(after.gone);
   }
   const finding = after.selected;
-  // The tab's place as it moves, for the app to hold while another page is shown (16:M16): the
-  // listing asked, where its box is scrolled to, and the finding whose panel is open.
+  // The tab's place as it moves, for the app to hold while another page is shown: the listing
+  // asked, where its box is scrolled to, and the finding whose panel is open.
   useEffect(() => {
     onPlace({ project: state.project, text: asking, top, selected: finding });
   }, [onPlace, state.project, asking, top, finding]);
@@ -264,11 +262,11 @@ export function FindingsPage({ state, text, onText, place, onPlace, stopped, onO
       return writeEdit(edit);
     },
     onMutate: () => setRefused(null),
-    // The reader's own apply closes the panel quietly, exactly as it left it open: the finding
-    // is about to be gone from the next revision's rows, but that is the reader's own doing
-    // (spec 5.3 reserves the "somebody else fixed it" warning for a finding gone some other
-    // way), and clearing `selected` here, before that revision even arrives, is what keeps the
-    // render-phase check of whether it is still reported from mistaking this for one.
+    // The reader's own apply closes the panel quietly, exactly as it left it open: the finding is
+    // about to be gone from the next revision's rows, but that is the reader's own doing (the
+    // "somebody else fixed it" warning is for a finding gone some other way), and clearing
+    // `selected` here, before that revision even arrives, is what keeps the render-phase check of
+    // whether it is still reported from mistaking this for one.
     onSuccess: () => {
       setChangesShown(false);
       setSelected(undefined);

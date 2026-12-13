@@ -23,21 +23,21 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/** The open project's Units tab (spec 5.1): every unit it states or lists, the panel of the one
- * selected, and adoption for a project whose units files list no unit (spec 5.3). */
+/** The open project's Units tab: every unit it states or lists, the panel of the one selected, and
+ * adoption for a project whose units files list no unit. */
 export function UnitsPage({ state, unit, stopped, onUnit, onOpen }: Props) {
   const queries = useQueryClient();
   const revision = state?.revision;
   const units = useQuery({
     queryKey: ["units", revision],
     queryFn: () => getUnits(),
-    // The table stays while the next revision's units are read: swapped for a loading line on
-    // every edit, it lost the reader's place and made the tab flash.
+    // The table stays while the next revision's units are read: swapped for a loading line on every
+    // edit, it would lose the reader's place and make the tab flash.
     placeholderData: (previous) => previous,
   });
   const answer = useKept(units, "units");
-  // The unit whose panel closed because nothing states or lists it any longer (spec 5.4), named
-  // above the table until another unit is selected or the reader leaves the tab.
+  // The unit whose panel closed because nothing states or lists it any longer, named above the
+  // table until another unit is selected or the reader leaves the tab.
   const [gone, setGone] = useState<string | null>(null);
   // Whether the adoption's preview is open, in the panel's place beside the table.
   const [previewing, setPreviewing] = useState(false);

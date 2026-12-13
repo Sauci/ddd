@@ -38,8 +38,8 @@ interface Props {
   state: State;
   stopped: boolean;
   onVariable: (variable: string | undefined) => void;
-  /** Opening the values grid of a shaped declaration - its own page, not a panel this screen
-   * can show in place (spec 5.4). */
+  /** Opening the values grid of a shaped declaration - its own page, not a panel this screen can
+   * show in place. */
   onValues: (variable: string) => void;
   /** Following a fixed key of the open variable's panel to the type that fixes it - the
    * project's Types tab, which leaves this page: the type is the project's, not the
@@ -49,8 +49,8 @@ interface Props {
    * Shared files tab, which leaves this page too, for the same reason. */
   onOpenConstant: (name: string) => void;
   /** The way back to the tab of the project this page was reached from (`wayBack`,
-   * lib/announcing.ts; 16:M16) - the page has no tabs of its own - or `null` where none was shown
-   * before it. */
+   * lib/announcing.ts) - the page has no tabs of its own - or `null` where none was shown before
+   * it. */
   wayBack: Lead | null;
   /** Following the way back: the route it leads to, which the app navigates to. */
   onFollow: (to: Route) => void;
@@ -82,13 +82,13 @@ export function ComponentPage({
   // A new number on every unit cell press, even a second press of the same cell, so the
   // picker's focus request always changes; null when a row selects its variable without one.
   const [focusPicker, setFocusPicker] = useState<number | null>(null);
-  // The variable whose panel closed because no file declares it any longer (spec 5.5), named
-  // above the table until another variable is selected or the reader leaves this page - for
-  // another component's page as well.
+  // The variable whose panel closed because no file declares it any longer, named above the table
+  // until another variable is selected or the reader leaves this page - for another component's
+  // page as well.
   const [undeclared, setUndeclared] = useState<{ file: string; name: string } | null>(null);
-  // The add-a-declaration form is open. The panel slot holds one panel at a time (part 6's task
-  // 9 lesson): opening this one clears any selected variable, and selecting a variable - by any
-  // of the table's own three ways to one - closes this one.
+  // The add-a-declaration form is open. The panel slot holds one panel at a time: opening this one
+  // clears any selected variable, and selecting a variable - by any of the table's own three ways
+  // to one - closes this one.
   const [adding, setAdding] = useState(false);
   if (undeclared !== null && undeclared.file !== file) setUndeclared(null);
   // What the filter above the table holds, and the component it was typed on: read as nothing on
@@ -98,11 +98,11 @@ export function ComponentPage({
   const content = useQuery({
     queryKey: ["component", file, state.revision],
     queryFn: () => getComponent(file),
-    // The table stays up while this file is read again for a newer revision: swapped for
-    // "Reading the file…", it lost the open panel's own draft and the scroll position on every
-    // edit. Only this file's answer is kept - another component's page starts from nothing, not
-    // from the last one's table - and an edit made from it carries the fingerprint it was read
-    // at, which the server refuses as stale if the file has moved on.
+    // The table stays up while this file is read again for a newer revision: swapped for "Reading
+    // the file…", it would lose the open panel's own draft and the scroll position on every edit.
+    // Only this file's answer is kept - another component's page starts from nothing, not from the
+    // last one's table - and an edit made from it carries the fingerprint it was read at, which the
+    // server refuses as stale if the file has moved on.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === file ? previous : undefined,
   });
@@ -117,18 +117,18 @@ export function ComponentPage({
   });
 
   // `null` while there is no answer to draw - the file pending, or failed with none kept for it -
-  // or the file was not read (`error` is set) - the cases the early returns below show their own message for
-  // instead of this page's table - so that the two memos just below, like every hook, run the same
-  // on every render, those cases included (Rules of Hooks: a hook after an early return would run
-  // on some renders and not others).
+  // or the file was not read (`error` is set) - the cases the early returns below show their own
+  // message for instead of this page's table - so that the two memos just below, like every hook,
+  // run the same on every render, those cases included (Rules of Hooks: a hook after an early
+  // return would run on some renders and not others).
   const loaded = answer !== undefined && answer.error === null;
   const data = loaded ? answer : null;
   const findings = listed.data?.findings ?? NONE;
-  // Grouped once per findings answer, not refiltered per row on every render (part 17's task
-  // 11f): on a file of 3,334 declarations and 4,167 findings, a row's own `findings.filter(...)`
-  // cost 13.9 million `within` calls a render, three renders an Apply. `data` and `findings` are
-  // the very object the queries' own `placeholderData` above keeps up across a revision's own
-  // refetch, so those three renders share this one computation rather than repeating it.
+  // Grouped once per findings answer, not refiltered per row on every render: a row's own
+  // `findings.filter(...)` would cost a `within` call for every finding of every row, on every
+  // render, which on a large file is millions of calls a render. `data` and `findings` are the very
+  // object the queries' own `placeholderData` above keeps up across a revision's own refetch, so
+  // the renders around it share this one computation rather than repeating it.
   const byRow = useMemo(
     () =>
       findingsByRow(
@@ -162,7 +162,7 @@ export function ComponentPage({
   // widened past the rows drawn (`useDrawnRows`).
   const drawn = useDrawnRows(shown, declarationKey);
   // The files that did not load, as the banner under the masthead names them: what a removal's
-  // sentence says it was not told of (16:I10).
+  // sentence says it was not told of.
   const unread = useMemo(() => unloadedNames(state.files), [state.files]);
 
   if (answer === undefined) {
@@ -170,8 +170,8 @@ export function ComponentPage({
     return <p className="quiet">Reading the file…</p>;
   }
   if (answer.error !== null) {
-    // A kept answer is drawn under the failed read's banner, its own content error too (spec
-    // 2026-10-21 §5): alone, the parser's words of an older revision read as the new one's.
+    // A kept answer is drawn under the failed read's banner, its own content error too: alone, the
+    // parser's words of an older revision read as the new one's.
     return (
       <ComponentUnreadView
         error={answer.error}
@@ -218,14 +218,14 @@ export function ComponentPage({
             Add a declaration
           </Button>
           {/* Back to the tab this page was reached from, as the values grid leads back to its
-              component (16:M16). */}
+              component. */}
           {wayBack !== null && (
             <Button variant="link" onPress={() => onFollow(wayBack.to)}>
               {wayBack.text}
             </Button>
           )}
           {/* After the controls it would move, joining the row once an edit is written: drawn
-              before them, it moved them by its width, under a press aimed at one (16:M23). */}
+              before them, it would move them by its width, under a press aimed at one. */}
           <UndoStrip state={state} stopped={stopped} />
           {/* Last in the row, so that none of the controls before it ever moves. */}
           <UpdatingStatus updating={updating} written={written} />

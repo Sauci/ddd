@@ -10,8 +10,8 @@ interface Props {
   state: State;
   stopped: boolean;
   /** What the tab holds while another tab is shown (`CompareHeld`), held above it by the app so
-   * that leaving the tab and coming back finds its field and its verdict as they were (16:M2):
-   * `null` before the tab was first used. */
+   * that leaving the tab and coming back finds its field and its verdict as they were: `null`
+   * before the tab was first used. */
   held: CompareHeld | null;
   onHeld: Dispatch<SetStateAction<CompareHeld | null>>;
   /** Following a finding that names a place in the open project, which the app navigates to -
@@ -28,14 +28,14 @@ interface Props {
  * Re-asks whenever the revision changes: `revision` sits in the query's own key beside the
  * comparison last asked for, exactly as `FindingsPage` reads `state.revision` into its own `fix`
  * query, so that fixing what the verdict complained about turns it, on this tab or on another and
- * coming back (spec 2026-09-26-gui-compare-design.md §4) - and typing in the field, which never
- * touches the ask, cannot itself trigger a request. Asking again for the baseline just asked for
- * asks again too: every ask is numbered into the key (`nextAsk`), so the server reads the
- * baseline's file as it stands, where the answer the page held would have stood for a file made or
- * written over since. Nothing else asks: coming back to the tab draws the answer the page holds for
- * that key (`staleTime`), and asks for it again only where the page has let that answer go, five
- * minutes after the tab last drew it - TanStack Query's own `gcTime`, left as it is, so that the
- * answers of asks no tab draws any more are not kept for as long as the page is open.
+ * coming back - and typing in the field, which never touches the ask, cannot itself trigger a
+ * request. Asking again for the baseline just asked for asks again too: every ask is numbered into
+ * the key (`nextAsk`), so the server reads the baseline's file as it stands, where the answer the
+ * page held would have stood for a file made or written over since. Nothing else asks: coming back
+ * to the tab draws the answer the page holds for that key (`staleTime`), and asks for it again only
+ * where the page has let that answer go, five minutes after the tab last drew it - TanStack Query's
+ * own `gcTime`, left as it is, so that the answers of asks no tab draws any more are not kept for
+ * as long as the page is open.
  */
 export function ComparePage({ state, stopped, held, onHeld, onOpen }: Props) {
   const revision = state.revision;

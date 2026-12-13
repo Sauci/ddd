@@ -11,20 +11,20 @@ interface Props {
   /** The open project's newest revision, whose index the names are asked of: `null` until its
    * first analysis has landed, the field disabled until then, holding its place in the masthead. */
   revision: number | null;
-  /** The files of that revision that did not load, as the banner under the masthead names them:
-   * in no index, a name only they declare is found by no text (B11-28). */
+  /** The files of that revision that did not load, as the banner under the masthead names them: in
+   * no index, a name only they declare is found by no text. */
   unread: readonly string[];
   stopped: boolean;
   /** Going to the page a name opens on, which the app navigates to. */
   onGo: (route: Route) => void;
 }
 
-/** The masthead's go-to (16:I14): what is typed asked of the server once typing pauses, as every
- * typed field asks (`useDebounced`), and the list the answer makes; a name picked, or spelled
- * exactly and Enter pressed, goes to its component's page with its panel open, and empties the
- * field for the next. The answer for the text before stays listed while the next is asked. Enter
- * is a commit: a text the answer in hand does not hold is asked for at once, and gone to - or the
- * list opened on its answer - once that answer has come (`entered`). */
+/** The masthead's go-to: what is typed asked of the server once typing pauses, as every typed field
+ * asks (`useDebounced`), and the list the answer makes; a name picked, or spelled exactly and Enter
+ * pressed, goes to its component's page with its panel open, and empties the field for the next.
+ * The answer for the text before stays listed while the next is asked. Enter is a commit: a text
+ * the answer in hand does not hold is asked for at once, and gone to - or the list opened on its
+ * answer - once that answer has come (`entered`). */
 export function GoTo({ revision, unread, stopped, onGo }: Props) {
   // What the field holds, and whether Enter was pressed on it and waits for its answer: any change
   // of the text lets that Enter go.

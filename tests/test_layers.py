@@ -4,7 +4,8 @@ A layering that only the documentation states rots the first time somebody is in
 file holds it: one row for every module says which layer it belongs to, one row for every layer
 says which layers it may import, and the walk below reads every import of every module - at the
 top of the file or deferred into a function, spelled absolute or relative, ``from ddd import x``
-where ``x`` is a module - and fails on one the table does not allow.
+where ``x`` is a module - and fails on one the table does not allow, leaving out only what sits
+under ``if TYPE_CHECKING:``, which nothing runs.
 
 Two lists record what is wrong today and only ever shrink. :data:`RATCHET` holds the pairs of
 modules that import against the table, and :data:`CYCLES` the groups of modules that import one

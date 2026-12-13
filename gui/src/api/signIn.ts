@@ -17,8 +17,7 @@ export function secretOf(pathname: string, search: string): Secret | null {
   return null;
 }
 
-/** Where the page lands once signed in: the open project's page, or the start page, as the
- * page `/open` answered with before part 18b refreshed to. */
+/** Where the page lands once signed in: the open project's page, or the start page. */
 export function landingOf(session: SessionInfo): "/project" | "/" {
   return session.project === null ? "/" : "/project";
 }
@@ -35,20 +34,19 @@ function isTokenReply(body: unknown): body is { token: string } {
  * anywhere: the tab's history entry is replaced, never pushed, so that the secret stays in no
  * history. The secret is posted to /open, and the token answered is kept.
  *
- * A POST that got no answer at all - the fetch itself rejecting, as it did when Windows refused
- * Chromium a socket (net::ERR_NO_BUFFER_SPACE, WSAENOBUFS, in CI run 37710529902) - is sent once
- * more, at once: without it, the page went on with no token and told the reader to open the very
- * address they had just opened. An answered POST never is. The second try costs this much: a
- * launch code whose first POST reached the server, and only its answer was lost, is spent
- * already, so the second is refused 403 and the terminal prints its warning of a code presented
- * again - a false alarm, the reader signed out as they would have been without the second try.
- * The token, pasted, is no single-use secret, and is answered again.
+ * A POST that got no answer at all - the fetch itself rejecting, as it can when Windows refuses
+ * Chromium a socket (net::ERR_NO_BUFFER_SPACE, WSAENOBUFS) - is sent once more, at once: without
+ * it, the page would go on with no token and tell the reader to open the very address they had just
+ * opened. An answered POST never is. The second try costs this much: a launch code whose first POST
+ * reached the server, and only its answer was lost, is spent already, so the second is refused 403
+ * and the terminal prints its warning of a code presented again - a false alarm, the reader signed
+ * out as they would have been without the second try. The token, pasted, is no single-use secret,
+ * and is answered again.
  *
- * Any other answer, a refusal or the connection cap's 503 among them, leaves a token already
- * kept as it was. Cleared, it would let any page sign the reader out of every tab, by sending
- * this one to /open with a wrong code; a stale token is cleared by the first 401 it meets
- * anyway (ruling P18b-6). With none kept, the page then asks as it is, is answered 401, and
- * says it is signed out. */
+ * Any other answer, a refusal or the connection cap's 503 among them, leaves a token already kept
+ * as it was. Cleared, it would let any page sign the reader out of every tab, by sending this one
+ * to /open with a wrong code; a stale token is cleared by the first 401 it meets anyway. With none
+ * kept, the page then asks as it is, is answered 401, and says it is signed out. */
 export async function signInFrom(
   address: { pathname: string; search: string },
   history: Pick<History, "replaceState">,

@@ -25,11 +25,11 @@ export interface Follow {
  *
  * An ask that fails so that it is asked again (`askedAgain`, api/client.ts: no answer at all, a
  * 5xx, or an answer that does not parse) is asked again after `PROMPT_RETRY_MS`, saying nothing
- * (api/asking.ts, decision 15.4); only when that one fails too is it said, once, and from then on
- * the server is asked every `retryMs`. What is said is the last ask's: that the server has stopped,
- * where it went unanswered (`onStopped`), else why it failed, in its own words (`onFailed`) -
- * which says ddd gui runs, so that the one gives way to the other. An answer lifts either, and
- * starts this over. A refusal, a 4xx, ends the follow with it: asked again, it is answered again.
+ * (api/asking.ts); only when that one fails too is it said, once, and from then on the server is
+ * asked every `retryMs`. What is said is the last ask's: that the server has stopped, where it went
+ * unanswered (`onStopped`), else why it failed, in its own words (`onFailed`) - which says ddd gui
+ * runs, so that the one gives way to the other. An answer lifts either, and starts this over. A
+ * refusal, a 4xx, ends the follow with it: asked again, it is answered again.
  */
 export async function followStates(follow: Follow): Promise<void> {
   const { getState, onState, onStopped, onFailed, signal } = follow;

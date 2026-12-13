@@ -1,7 +1,7 @@
 /**
  * Where the reader dragged each module of one project, kept in that browser rather than on the
- * server: spec 5.1 - "the arrangement is the reader's, and local." One JSON object per project,
- * keyed by the project's own path, so that two open projects never share one arrangement.
+ * server: the arrangement is the reader's, and local. One JSON object per project, keyed by the
+ * project's own path, so that two open projects never share one arrangement.
  *
  * Storage is a convenience, never a condition of the canvas opening: every read and write is
  * wrapped so that an empty, unreadable or refused store behaves as no positions remembered,

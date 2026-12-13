@@ -102,12 +102,12 @@ const NOT_JSON = Symbol("not json");
 const UNPARSED = "not-json";
 
 /**
- * Whether the page asks again, after a delay, an ask that failed so (decision 15.4): one that got
- * no answer at all (`ServerUnreachable`); one the server failed on, a 5xx - its own failure on the
- * request, or a connection past the most it answers at once, refused `503` with words saying to ask
- * again in a moment (`BUSY`, gui/server.py); and a success whose answer does not parse, cut on its
- * way. Ended there, the page's long poll followed nothing more, and a page whose ask of the session
- * failed as it loaded drew nothing, until it was reloaded. Never a refusal, a 4xx - one `request`
+ * Whether the page asks again, after a delay, an ask that failed so: one that got no answer at all
+ * (`ServerUnreachable`); one the server failed on, a 5xx - its own failure on the request, or a
+ * connection past the most it answers at once, refused `503` with words saying to ask again in a
+ * moment (`BUSY`, gui/server.py); and a success whose answer does not parse, cut on its way. Ended
+ * there, the page's long poll would follow nothing more, and a page whose ask of the session failed
+ * as it loaded would draw nothing, until it was reloaded. Never a refusal, a 4xx - one `request`
  * makes itself, as the server would answer it, among them, and one whose code reads `not-json` -
  * which is the server's answer to what was asked, and is answered again; nor an abort, which the
  * page asked for itself.
@@ -128,12 +128,12 @@ export type Ask = Omit<RequestInit, "headers" | "body"> & {
   named?: string;
 };
 
-/** Whether a request whose fetch was rejected is sent once more (spec 2026-10-08 §6): a GET,
- * which writes no file and opens no project, whose fetch got no answer at all - an undo's preview
- * among them, which may have taken the edit it previews off the undo stack, one no undo could put
- * back, and is refused as of an edit no longer on top when sent again. Never an abort, which the
- * page asked for itself, and never another method, whose effect may have happened before the
- * connection failed. An HTTP answer, a refusal included, never comes here: `fetch` resolves it. */
+/** Whether a request whose fetch was rejected is sent once more: a GET, which writes no file and
+ * opens no project, whose fetch got no answer at all - an undo's preview among them, which may have
+ * taken the edit it previews off the undo stack, one no undo could put back, and is refused as of
+ * an edit no longer on top when sent again. Never an abort, which the page asked for itself, and
+ * never another method, whose effect may have happened before the connection failed. An HTTP
+ * answer, a refusal included, never comes here: `fetch` resolves it. */
 export function sentAgain(method: string | undefined, error: unknown): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return false;
   return (method ?? "GET").toUpperCase() === "GET";
@@ -158,8 +158,8 @@ function addressLimit(method: string | undefined): number {
 const TOO_LONG = "too-long";
 
 /** What is said of an ask whose address is longer than one request line carries, as `request`
- * refuses it, naming its route (3:I8): asked, it would be answered the standard library's 414 page,
- * whose `Request-URI Too Long` is true and tells a reader nothing of what they asked. */
+ * refuses it, naming its route: asked, it would be answered the standard library's 414 page, whose
+ * `Request-URI Too Long` is true and tells a reader nothing of what they asked. */
 function tooLong(address: string, limit: number): ApiError {
   return new ApiError(
     414,
@@ -189,9 +189,9 @@ function bodyLimit(address: string): number {
 const TOO_LARGE = "too-large";
 
 /** What is said of an ask whose body is larger than its route's `limit`, as `request` refuses it,
- * by what it is (`named`): sent, it was refused before the server read it, and the connection
- * closed with the rest of the body unread - on Windows a reset, which can lose the refusal, and
- * the page then read the server as not answering. */
+ * by what it is (`named`): sent, it would be refused before the server read it, and the connection
+ * closed with the rest of the body unread - on Windows a reset, which can lose the refusal, and the
+ * page would then read the server as not answering. */
 function tooLarge(named: string, size: number, limit: number): ApiError {
   return new ApiError(
     413,
@@ -222,8 +222,8 @@ export async function request<T>(
   const size = bytesOf(sent.body);
   const most = bodyLimit(path);
   if (size > most) throw tooLarge(named ?? pathOf(path), size, most);
-  // The token goes as a header, and no cookie goes at all: a browser sends a cookie to every
-  // port of 127.0.0.1, so to every other server there too (part 18b).
+  // The token goes as a header, and no cookie goes at all: a browser sends a cookie to every port
+  // of 127.0.0.1, so to every other server there too.
   const held = kept.get();
   const headers =
     held === null ? sent.headers : { ...sent.headers, Authorization: `Bearer ${held}` };
@@ -235,9 +235,9 @@ export async function request<T>(
     });
   let response: Response;
   try {
-    // Once more where the first got no answer at all (`sentAgain`): on Windows a request was seen
-    // refused a socket (`net::ERR_NO_BUFFER_SPACE`, part 19a) while the server answered every
-    // other, and a second rejection is the server gone.
+    // Once more where the first got no answer at all (`sentAgain`): on Windows a request can be
+    // refused a socket (`net::ERR_NO_BUFFER_SPACE`) while the server answers every other, and a
+    // second rejection is the server gone.
     response = await send().catch((error: unknown) => {
       if (!sentAgain(init.method, error)) throw error;
       return send();
@@ -249,11 +249,11 @@ export async function request<T>(
   const body: unknown = await response.json().catch(() => NOT_JSON);
   if (!response.ok) {
     if (response.status === 401) {
-      // Refused: the token this ask carried is stale, or there was none. Cleared only if the
-      // keeper still holds that same token - between the send and this answer another tab may
-      // have stored a newer one, which this ask's 401 says nothing about and must not clear
-      // (M-1). The page is marked signed out either way; nothing asks again on its own, and
-      // other tabs follow on their next ask, since they read the same storage.
+      // Refused: the token this ask carried is stale, or there was none. Cleared only if the keeper
+      // still holds that same token - between the send and this answer another tab may have stored
+      // a newer one, which this ask's 401 says nothing about and must not clear. The page is marked
+      // signed out either way; nothing asks again on its own, and other tabs follow on their next
+      // ask, since they read the same storage.
       if (kept.get() === held) kept.clear();
       out.mark();
     }
@@ -267,8 +267,8 @@ export async function request<T>(
       isRecord(body) && typeof body.message === "string" ? body.message : response.statusText;
     throw new ApiError(response.status, code, message);
   }
-  // Refused rather than handed on: returned as null, it reached a screen that read a property
-  // of it, and React unmounted the whole page.
+  // Refused rather than handed on: returned as null, it would reach a screen that reads a property
+  // of it, and React would unmount the whole page.
   if (body === NOT_JSON) {
     throw new ApiError(
       response.status,
@@ -537,14 +537,14 @@ export interface ValuesPlanRequest {
 export const getValuesPlan = async (plan: ValuesPlanRequest, fetchImpl: Fetch = fetch) => {
   const query = queryOf<ValuesPlanQuery>({ name: plan.name, raw: plan.raw.join(",") });
   const address = `/api/values-plan${query}`;
-  // Refused before it is asked for, as `request` refuses any address too long, but in a sentence
-  // of its own: a table past about 10,000 counts is not one ddd gui takes (decision 3.6). A count
-  // costs its own characters and the three of the `%2C` before it, so a table of five-digit
-  // counts outgrows the address past about 8,000 of them - a 90 by 90 one is asked for, a 91 by
-  // 91 one refused - and one of one-digit counts past about 16,000. A float's count is the
-  // shortest spelling of its float (`rawCount`): about as long as the value typed, where a short
-  // decimal reads back as it, and up to seventeen digits where none does. The shape of the
-  // block cannot bound this - the object's own shape is what makes it large.
+  // Refused before it is asked for, as `request` refuses any address too long, but in a sentence of
+  // its own: a table past about 10,000 counts is not one ddd gui takes. A count costs its own
+  // characters and the three of the `%2C` before it, so a table of five-digit counts outgrows the
+  // address past about 8,000 of them - a 90 by 90 one is asked for, a 91 by 91 one refused - and
+  // one of one-digit counts past about 16,000. A float's count is the shortest spelling of its
+  // float (`rawCount`): about as long as the value typed, where a short decimal reads back as it,
+  // and up to seventeen digits where none does. The shape of the block cannot bound this - the
+  // object's own shape is what makes it large.
   if (address.length > addressLimit("GET")) {
     throw new ApiError(
       414,
@@ -574,7 +574,7 @@ function queryOf<Q extends object>(query: Q): string {
 /** A query's value as a browser sends it: `encodeURIComponent`'s spelling, and `'` as `%27` - of
  * the characters `encodeURIComponent` leaves as they are, the one a browser encodes in the query of
  * an http address (the URL standard's special-query set). So the address the page holds is, byte
- * for byte, the one sent, and `request` measures what is sent (3:I8). */
+ * for byte, the one sent, and `request` measures what is sent. */
 function encoded(value: string): string {
   return encodeURIComponent(value).replace(/'/g, "%27");
 }

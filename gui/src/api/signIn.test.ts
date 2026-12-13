@@ -122,9 +122,9 @@ describe("signing in from the page's own address", () => {
       },
     ],
   ])("an answer of %i leaves the token held as it was", async (status, refusal) => {
-    // Cleared, it would let any page sign the reader out of every tab, by sending this one to
-    // /open with a wrong code; and the connection cap's 503 would do the same. A stale token is
-    // cleared by the first 401 it meets anyway (ruling P18b-6).
+    // Cleared, it would let any page sign the reader out of every tab, by sending this one to /open
+    // with a wrong code; and the connection cap's 503 would do the same. A stale token is cleared
+    // by the first 401 it meets anyway.
     const kept = remembering();
     kept.set("held");
     const fetchImpl = vi.fn(async () => json(status, refusal));

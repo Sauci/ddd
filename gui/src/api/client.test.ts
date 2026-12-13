@@ -77,7 +77,8 @@ describe("requests to the server", () => {
   });
 
   test("a success whose body is not json is refused with a code of its own", async () => {
-    // Read as null, it reached a screen that read a property of it, and the page went blank.
+    // Read as null, it would reach a screen that reads a property of it, and the page would go
+    // blank.
     const answered = request("/api/file?path=a.ddd.json", {}, answering(200, '{"limit": NaN}'));
     await expect(answered).rejects.toBeInstanceOf(ApiError);
     await expect(answered).rejects.toMatchObject({
@@ -484,11 +485,11 @@ describe("requests to the server", () => {
   });
 
   test("a table whose counts outgrow one address is refused, and nothing is asked", async () => {
-    // The server reads a request line of at most 65536 bytes and answers 414 beyond it, which
-    // the grid would show as `Request-URI Too Long` - true, and no use to a reader holding a
-    // table. Nine thousand five-digit counts cost five characters each and three more for the
-    // `%2C` before them, which is past the line on its own. A table that large is not one
-    // ddd gui takes (decision 3.6), and the sentence says how else to set it.
+    // The server reads a request line of at most 65536 bytes and answers 414 beyond it, which the
+    // grid would show as `Request-URI Too Long` - true, and no use to a reader holding a table.
+    // Nine thousand five-digit counts cost five characters each and three more for the `%2C` before
+    // them, which is past the line on its own. A table that large is not one ddd gui takes, and the
+    // sentence says how else to set it.
     const calls = recorded();
     const raw = Array.from({ length: 9000 }, () => 12345);
     const refused = getValuesPlan({ name: "Huge", raw }, calls.fetch);
@@ -525,7 +526,7 @@ describe("requests to the server", () => {
 
   test("any other ask whose address outgrows one request line is refused, naming its route", async () => {
     // A plan of any route asked by GET: a description of seventy thousand characters, which its
-    // query carries as they are. Sent, it was answered 414 and shown as `http-414`.
+    // query carries as they are. Sent, it would be answered 414 and shown as `http-414`.
     const calls = recorded();
     const description = "x".repeat(70_000);
     const refused = getDescriptionPlan(
@@ -653,9 +654,9 @@ describe("an edit's body", () => {
   });
 
   test("past that is refused before it is sent, naming the edit", async () => {
-    // Sent, it was refused before the server read it, and the connection closed with the rest of
-    // the body unread: on Windows a reset, which can lose the refusal, and the page read the
-    // server as not answering.
+    // Sent, it would be refused before the server read it, and the connection closed with the rest
+    // of the body unread: on Windows a reset, which can lose the refusal, and the page would read
+    // the server as not answering.
     const fetch = written();
     const edit = editOf(LIMIT + 1);
     expect(sent(edit)).toBe(8_388_609);
@@ -711,8 +712,8 @@ describe("any other ask's body", () => {
   });
 
   test("past that is refused before it is sent, naming its route and that route's own limit", async () => {
-    // Sent, it was refused 413 before the server read it, as an edit past its own was: the edit's
-    // 8 MiB is that route's alone, and every other reads 1 MiB.
+    // Sent, it would be refused 413 before the server read it, as an edit past its own is: the
+    // edit's 8 MiB is that route's alone, and every other reads 1 MiB.
     const fetch = answering(200, '{"edit": 3, "files": []}');
     const body = "x".repeat(LIMIT + 1);
     await expect(request("/api/undo", { method: "POST", body }, fetch)).rejects.toMatchObject({

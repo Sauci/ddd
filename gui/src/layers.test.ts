@@ -18,9 +18,9 @@ import { afterAll, describe, expect, test } from "vitest";
  * Every source file has a place. A folder that is not in the list fails the walk until it is put
  * there, so a new folder chooses its layer the way a new module of `ddd` does (`test_layers.py`).
  * Three kinds of file are left out of the direction, as importers: a test, a story (`*.stories.tsx`
- * and `stories/`, the fixtures the stories and the tests draw from) and `vite-env.d.ts`. Each is
- * read by a tool, never imported by the page, and says nothing of how the page is layered - a test
- * of a view reaches for the controls and the fixtures it needs. That none of them is imported by
+ * and `stories/`, the sample answers the stories draw from) and `vite-env.d.ts`. Each is read by
+ * a tool, never imported by the page, and says nothing of how the page is layered - a story of a
+ * view reaches for the controls and the sample answers it needs. That none of them is imported by
  * the page is held below, so that the exemption stays one. `styles/` holds only css, which is no
  * source file and so needs no place: an import of a stylesheet (or any other asset) is not walked.
  * A worker's `new URL("./x.ts", import.meta.url)` is walked as the import it is, since Vite bundles

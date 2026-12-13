@@ -1,17 +1,17 @@
 import { askedAgain } from "./client";
 
 /**
- * How the page asks again what failed so that it is asked again (`askedAgain`, api/client.ts:
- * no answer at all, a 5xx, or an answer that does not parse), decision 15.4: its long poll
- * (`followStates`, api/revisions.ts) and its ask of the session (`["session"]`, App.tsx), one
- * pace and one rule of what is said for both. Ended at the first such failure, the long poll
- * followed nothing more and the session drew no page, under words that said to ask again.
+ * How the page asks again what failed so that it is asked again (`askedAgain`, api/client.ts: no
+ * answer at all, a 5xx, or an answer that does not parse): its long poll (`followStates`,
+ * api/revisions.ts) and its ask of the session (`["session"]`, App.tsx), one pace and one rule of
+ * what is said for both. Ended at the first such failure, the long poll would follow nothing more
+ * and the session would draw no page, under words that say to ask again.
  */
 
 /**
- * How long the page waits before asking again the first time an ask fails, before it says
- * anything: why it fails is said only once this second ask fails too (`missedSaid`). Said at the
- * first, one request that failed on its way - its connection refused or reset - left every panel's
+ * How long the page waits before asking again the first time an ask fails, before it says anything:
+ * why it fails is said only once this second ask fails too (`missedSaid`). Said at the first, one
+ * request that failed on its way - its connection refused or reset - would leave every panel's
  * Apply disabled under "ddd gui has stopped" until the next ask, `RETRY_MS` later, whatever that
  * ask found. A server that has stopped is said so this much later.
  */
@@ -54,11 +54,11 @@ export interface Asked {
 
 /**
  * What the page says under its masthead of an ask that fails and is asked again: why the long poll
- * fails (`useProjectState`'s `failure`), as `followStates` says it - or, the follow having ended
- * at a refusal, that refusal - else why its ask of the session (`session`) fails while it is asked
+ * fails (`useProjectState`'s `failure`), as `followStates` says it - or, the follow having ended at
+ * a refusal, that refusal - else why its ask of the session (`session`) fails while it is asked
  * again, from the second in a row (`missedSaid`). Nothing of the session's once one of its asks is
- * answered, nor once a refusal ends its asking, which the page says in its own place, nor while
- * ddd gui is said to have `stopped`: that banner says it, and a second beside it said that ddd gui
+ * answered, nor once a refusal ends its asking, which the page says in its own place, nor while ddd
+ * gui is said to have `stopped`: that banner says it, and a second beside it would say that ddd gui
  * was not answering. A failed answer of the session gives way too, said once the follow's next ask
  * finds the server answering and lifts the stopped banner. One banner, the long poll's first: both
  * are asked again together where the page opens a project.

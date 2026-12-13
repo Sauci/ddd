@@ -29,7 +29,8 @@ export interface CompareViewProps {
    * it never asks again on its own. */
   baseline: string;
   onBaseline: (path: string) => void;
-  /** Submitting the field: compares the open project against `baseline` as it now reads. */
+  /** Submitting the field: compares the open project against `baseline`, the text the field holds
+   * when it is submitted. */
   onAsk: () => void;
   /** The baseline last asked for, the one `reply` answers about, which the verdict names: the field
    * may hold another, typed since and not asked. Empty before the reader has asked. */
@@ -48,10 +49,9 @@ export interface CompareViewProps {
 }
 
 /**
- * The Compare tab (spec 2026-09-26-gui-compare-design.md §6): can the open project replace a
- * baseline delivery? A picture of its props, drawn in the order the spec gives - the field, the
- * verdict leading, the findings below it, the renames as a table, and a refused baseline's
- * reason.
+ * The Compare tab: can the open project replace a baseline delivery? A picture of its props, drawn
+ * in the order a reader takes it in - the field, the verdict leading, the findings below it, the
+ * renames as a table, and a refused baseline's reason.
  *
  * A finding that names a place in the open project leads there, through the same `routeOf`
  * family the Findings tab uses: a plugin's comparison rule files at the declaration it is about
@@ -59,9 +59,8 @@ export interface CompareViewProps {
  * and there is no reason to make a reader hunt for a place the finding already names. Most rows
  * still lead nowhere, and `../lib/compare`'s `compareRouteReason` says which of the three kinds
  * of row it is looking at; `FindingPanelView` draws the reason only where there is no link.
- * Routing a finding by the *object its message names*, rather than by the place it is filed at,
- * is still a part of its own (spec §5): a `renamed-object` names two objects and neither is
- * where it sits.
+ * Nothing here routes a finding by the *object its message names*, rather than by the place it
+ * is filed at: a `renamed-object` names two objects and neither is where it sits.
  *
  * `reply.findings` and `reply.baseline_findings` are two fields on purpose (`CompareReply`'s own
  * docstrings), not one a page would have to sort back apart by matching a message's own text -
@@ -79,8 +78,8 @@ export function CompareView(props: CompareViewProps) {
       <div className="compare-field">
         <label className="panel-field">
           Baseline
-          {/* A field that asks: disabled while its answer comes, it is given the focus back once the
-              answer has come, where the reader asked from (`landing`, ruling B11-40). */}
+          {/* A field that asks: disabled while its answer comes, it is given the focus back once
+              the answer has come, where the reader asked from (`landing`). */}
           <input
             type="text"
             data-asks
@@ -93,10 +92,10 @@ export function CompareView(props: CompareViewProps) {
           />
         </label>
         {/* The reach, in the words that are true of it: the root is the directory `ddd gui` was
-            started in - `Session(Path.cwd(), ...)` - which may be far above the open project, and
-            "this project's own root" told the reader it was narrower than it is. `holds_a_description`
-            answers for a component file too, so one is a baseline of its own and the sentence says
-            so rather than offering less than the field takes. */}
+            started in - `Session(Path.cwd(), ...)` - which may be far above the open project, and a
+            sentence naming "this project's own root" would tell the reader it is narrower than it
+            is. `holds_a_description` answers for a component file too, so one is a baseline of its
+            own and the sentence says so rather than offering less than the field takes. */}
         <p className="quiet">{BASELINE_ACCEPTS}</p>
         <Button
           variant="primary"
@@ -111,8 +110,8 @@ export function CompareView(props: CompareViewProps) {
           <p className={reply.verdict ? "verdict pass" : "verdict fail"} role="status">
             {verdictLine(reply.verdict, props.asked)}
           </p>
-          {/* The project's own errors, which the verdict counts and the table below lists none of
-              (14:I1). */}
+          {/* The project's own errors, which the verdict counts and the table below does
+              not list. */}
           {own !== null && <p>{own}</p>}
           <p className="summary">{compareLine(reply)}</p>
           {/* No table where the line says there is nothing to report: a long table draws the rows

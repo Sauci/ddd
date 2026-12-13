@@ -60,7 +60,7 @@ function View({
 }
 
 /** Nothing typed yet: the field and its sentence, and nothing below them - what a reader sees on
- * opening the tab (spec §6). */
+ * opening the tab. */
 export const Empty = () => <View />;
 
 /** A delivery examples/demo can stand in for cleanly: the verdict leads, no findings follow it,
@@ -79,16 +79,16 @@ export const CannotReplaceTheBaseline = () => (
   <View baseline={`${BASELINE_ROOT}/demo.ddd.json`} reply={CANNOT_REPLACE} openBaseline />
 );
 
-/** A delivery the open project cannot replace for its own errors alone (14:I1): the comparison
- * finds nothing to report, and the line under the verdict says why it refuses all the same - the
+/** A delivery the open project cannot replace for its own errors alone: the comparison finds
+ * nothing to report, and the line under the verdict says why it refuses all the same - the
  * project's own errors, which the verdict counts and the Findings tab lists. */
 export const CannotReplaceForItsOwnErrors = () => (
   <View baseline={`${BASELINE_ROOT}/demo.ddd.json`} reply={CANNOT_REPLACE_FOR_ITS_OWN_ERRORS} />
 );
 
-/** A baseline named outside the directory `ddd gui` was started in: the reason said plainly, in
- * the words of the sentence under the field, and no verdict beneath it - one of the spec's own
- * four refusals (§6). */
+/** A baseline named outside the directory `ddd gui` was started in: the reason said plainly, in the
+ * words of the sentence under the field, and no verdict beneath it - one of the tab's own
+ * refusals. */
 export const BaselineRefused = () => (
   <View baseline="C:/archives/demo.ddd.json" refusal={REFUSED_OUTSIDE_ROOT} />
 );

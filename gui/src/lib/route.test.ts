@@ -241,7 +241,7 @@ test.each([
     { page: "component", file: "C:/p/a.ddd.json", variable: "CurveA", view: "values" },
   ],
   [
-    // No variable, so there is nothing to open a grid on: today's plain component page.
+    // No variable, so there is nothing to open a grid on: the plain component page.
     "/component",
     "?file=C%3A%2Fp%2Fa.ddd.json&view=values",
     { page: "component", file: "C:/p/a.ddd.json" },

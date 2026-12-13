@@ -227,8 +227,8 @@ const VALUE_A: ValuesReply = {
 /** CurveX over AxisX, an axis stating a size and no init at all: measured on a project of
  * those two declarations alone, which answers the curve's own three numbers and an axis with
  * `breakpoints: []`. `test_an_axis_with_no_init_gives_no_breakpoints` states the intent on the
- * Python side - "the grid degrades to indices, not a crash" - and this is the half that did
- * not: a header of no columns, so a row of no value cells. */
+ * Python side - "the grid degrades to indices, not a crash" - and this is the page's half of
+ * it: a header of no columns, so a row of no value cells. */
 const CURVE_X: ValuesReply = {
   revision: 1,
   name: "CurveX",

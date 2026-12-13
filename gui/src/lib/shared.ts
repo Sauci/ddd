@@ -28,8 +28,7 @@ export type SharedKind = Extract<Route, { view: "shared"; kind: string }>["kind"
  * `Record<T, null>` is what earns this its cast: an object literal has to carry one key per value
  * of `T` and may carry no others, so a value the union gains - a third `SectionAccess` in a
  * regenerated schema, a fourth vocabulary in `Route` - stops the build here rather than going
- * quietly missing from a chooser, which is the failure a `.tsx` list of literals would ship. The
- * third vocabulary is in, so that example is spent; a fourth is the live one.
+ * quietly missing from a chooser, which is the failure a `.tsx` list of literals would ship.
  *
  * How far this reaches: adding a fourth kind to `Route` stops the build at `SHARED_VOCABULARIES`'s
  * literal below, through this signature, and widening that literal makes `tsc` pass again with
@@ -62,15 +61,13 @@ export const SECTION_ACCESSES = valuesOf<SectionAccess>({
  * the word its file kind uses (`SHARED_KINDS`).
  *
  * `Vocabulary` rather than `Kind`, which the Types tab already uses for a different fact - the
- * shape of a type, `scalar` or `external` or `struct`. One header meaning two things on adjacent
- * tabs was cheap to change before sections shipped and would not have been after.
+ * shape of a type, `scalar` or `external` or `struct`. One header would otherwise mean two things
+ * on adjacent tabs.
  *
- * All three of the tab's kinds pluralise with a plain `s`. `vocabularyOf` takes a bare `string`,
- * not a `SharedKind`, so it pluralises whatever kind it is handed regardless of whether the page
- * can route to it or open a panel for it - which is what lets a kind's row read correctly in the
- * table while either is still being built. All three vocabularies have both now, so nothing today
- * relies on that; the bare parameter is kept for the fourth, which will be built the same way. A
- * fourth vocabulary that does not pluralise with a plain `s` would need its own answer here. */
+ * Every kind the tab holds pluralises with a plain `s`. `vocabularyOf` takes a bare `string`, not a
+ * `SharedKind`, so it pluralises whatever kind it is handed, whether or not the page can route to
+ * it or open a panel for it: a row of such a kind reads correctly in the table all the same. A
+ * vocabulary that does not pluralise with a plain `s` would need its own answer here. */
 export function vocabularyOf(kind: string): string {
   return `${kind}s`;
 }
@@ -99,10 +96,9 @@ export function addTitle(kind: SharedKind | undefined): string {
  * A project with nothing shared is told so in words rather than shown a table with a zero in it:
  * the tab is where a constant, a section or a raster is declared, and an empty table with a count
  * above it reads as a screen that failed to load. Counted by `entry.kind` itself rather than a
- * fixed list of the vocabularies known today: `SharedEntry.kind` is a plain string on the wire for
- * exactly this reason (its own doc: "no generic function had to change when sections joined the
- * tab"), which held again when rasters joined - their rows counted themselves and this function
- * did not change, and a fourth vocabulary's would too. */
+ * fixed list of the vocabularies the page knows: `SharedEntry.kind` is a plain string on the wire
+ * for exactly this reason (its own doc: "no generic function had to change when sections joined
+ * the tab"), so a vocabulary's rows count themselves and this function does not change. */
 export function tabTitle(entries: readonly SharedEntry[]): string {
   if (entries.length === 0) return "This project declares nothing in its shared files.";
   const counts = new Map<string, number>();
@@ -138,10 +134,9 @@ export interface SharedSelection {
  * name, which together are unique where the name alone is not.
  *
  * Takes the kind as it comes off the wire rather than as a `SharedKind`, because every row needs a
- * key of its own whether or not the page can do anything with the row once it is clicked. Every
- * kind the tab lists has a panel now, a raster's included, so nothing exercises that today; it is
- * `SharedEntry.kind` being a plain string on the wire that this follows, and a fourth vocabulary's
- * rows would be keyed correctly here before its panel existed, exactly as a raster's were.
+ * key of its own whether or not the page can do anything with the row once it is clicked. It
+ * follows `SharedEntry.kind` being a plain string on the wire, so a row is keyed correctly here
+ * before its kind has a panel.
  *
  * A space joins the two, being a character neither half can hold: a kind is one of the server's
  * own vocabulary words and a name is a c identifier or a linker section name. `selectionAt` splits

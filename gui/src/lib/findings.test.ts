@@ -571,7 +571,7 @@ describe("why a finding leads nowhere", () => {
   });
 
   test("a finding on a sections file no longer says it has no page", () => {
-    // Sections have a page now, so a sections file joins `component`, `constants`, `types` and
+    // Sections have a page, so a sections file joins `component`, `constants`, `types` and
     // `units` in the set the check reads from - what is left of this finding is a pointer the
     // file has moved on from, the same reason a units file's own duplicate check gets.
     const one = finding({
@@ -596,7 +596,7 @@ describe("why a finding leads nowhere", () => {
   });
 
   test("a finding on a rasters file no longer says it has no page", () => {
-    // Rasters have a tab now, so a rasters file joins `component`, `constants`, `types`, `units`
+    // Rasters have a tab, so a rasters file joins `component`, `constants`, `types`, `units`
     // and `sections` in the set the check reads from - what is left of this finding is a pointer
     // the file has moved on from, the same reason a sections file's own duplicate check gets.
     const one = finding({

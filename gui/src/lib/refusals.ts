@@ -9,8 +9,8 @@ import { ApiError } from "../api/client";
  * into, a value picked, the write applied again, the strip closed - and a revision landing never
  * does. A refusal because a file changed on disk is not tied to the revision after the one it was
  * refused at. Refusing one, the server asks for that analysis itself
- * (`ddd.gui.session.Session._refused`), and its revision reaches the page a few milliseconds from
- * the refusal, sooner or later than it: tied to the revision, the sentence would be gone as soon as
+ * (`ddd.gui.session.Session._refused`), and its revision reaches the page sooner or later than
+ * the refusal does: tied to the revision, the sentence would be gone as soon as
  * it was drawn, or stay until the revision after, and a reader would not be told why nothing was
  * written. Tied to their next choice, it stays for as long as they need it, and what it says of the
  * panel - that it now shows the files as they are - holds once that revision has come, in whichever
@@ -84,8 +84,8 @@ export interface Offered<P> {
  * - **Beside a refusal held of its Apply**, the panel offers the plan the revision on screen
  *   answers for the write as it stands, and so its Apply: the reader applies it with one press, or
  *   makes another choice, and nothing waits for the panel to close. Refused because a file changed
- *   on disk, the Apply asked for the analysis that reads it, whose revision reaches the page within
- *   milliseconds, and its plan is then the plan of the files as they now are, which the sentence
+ *   on disk, the Apply asked for the analysis that reads it, whose revision then reaches the page,
+ *   and its plan is then the plan of the files as they now are, which the sentence
  *   says the panel shows. Most panels ask their plan again as soon as the Apply is answered; the
  *   declare panel, the Shared files tab's add form and the values grid wait for that revision, and
  *   a press made before it is refused once more, saying so again.

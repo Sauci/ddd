@@ -3,12 +3,11 @@ import type { RasterUse, SectionAccess, SharedEntry, SharedReply } from "../api/
 import { jsonNumber } from "./numbers";
 import type { Route } from "./route";
 
-/** The file kinds the Shared files tab's table draws its rows from: a constant's file, a
- * section's and a raster's, listed together (spec 5.1). `SharedPage` passes this to
- * `lib/findings`'s `unreadable` rather than naming the three kinds itself - `.tsx` is executed by
- * no gate in this repo, so the one fact left saying which vocabularies this tab holds belongs
- * here, where a test can hold it to account, rather than in a screen nothing checks (ruling 7,
- * task 7).
+/** The file kinds the Shared files tab's table draws its rows from: a constant's file, a section's
+ * and a raster's, listed together. `SharedPage` passes this to `lib/findings`'s `unreadable` rather
+ * than naming the three kinds itself - a `.tsx` is out of every unit test's reach (the journeys run
+ * the compiled pages), so the one fact saying which vocabularies this tab holds belongs here, where
+ * a unit test can hold it to account, rather than in a screen.
  *
  * Not a `for (const kind of SHARED_KINDS)` inside `tabTitle` below, whose own count is read off
  * each entry's `kind` instead: that function tells a reader what is in a table it already has:
@@ -32,9 +31,8 @@ export type SharedKind = Extract<Route, { view: "shared"; kind: string }>["kind"
  * quietly missing from a chooser, which is the failure a `.tsx` list of literals would ship. The
  * third vocabulary is in, so that example is spent; a fourth is the live one.
  *
- * Measured, because it is worth knowing how far this reaches and how far it does not. Adding a
- * fourth kind to `Route` stops the build at exactly one place - `SHARED_VOCABULARIES`'s literal
- * below, through this signature - and widening that literal alone makes `tsc` exit 0 again with
+ * How far this reaches: adding a fourth kind to `Route` stops the build at `SHARED_VOCABULARIES`'s
+ * literal below, through this signature, and widening that literal makes `tsc` pass again with
  * nothing else to say. So this is the whole of the compiler's help with a new vocabulary: the
  * chooser cannot go stale, and every kind chain in `screens/SharedPage.tsx` and
  * `components/SharedAddView.tsx` can, which that file's panel chain records in full.
@@ -88,9 +86,9 @@ export function kindNamed(word: string): SharedKind | undefined {
 /** What the add form is called while the chooser is on that vocabulary, and while it is on none.
  *
  * Every vocabulary the tab holds takes "a" - constant, section, raster - so the article is fixed
- * here rather than chosen per word, as `ddd.shared_plans._article` has to choose it server-side
- * for sentences that also name an `entry`. "Declare a constant" is the name `e2e/constants.spec.
- * ts` finds this form by, and the name part 13's own button gave it. */
+ * here rather than chosen per word, as `ddd.shared_plans._article` has to choose it server-side for
+ * sentences that also name an `entry`. "Declare a constant" is the name `e2e/constants.spec. ts`
+ * finds this form by. */
 export function addTitle(kind: SharedKind | undefined): string {
   return kind === undefined ? "Declare an entry" : `Declare a ${kind}`;
 }
@@ -174,16 +172,16 @@ export function selectionAt(key: string): SharedSelection | undefined {
  * declares one - `held` being the key (`rowKey`) of the entry whose panel the tab holds: the one
  * it last drew, or the one a row, a rename or a declaration has just moved it onto.
  *
- * An entry the table lists opens its panel, and one it does not list opens the form pre-filled
- * with its name (`isDeclared`, "one route kind, and the page decides") - for an address the tab
- * has just been brought to. Not for the panel it holds, whose entry the table can stop listing
- * for three reasons, none of them that it was never declared: its file saved half-written, the
- * entry gone, or a rename the table has not caught up with. The panel then stays, and its own
- * answer says which (`panelShows`, spec 5.4): it names the file that did not load, it closes with
- * the tab saying the entry is gone, or it says the findings are updating. Decided on the table's
- * answer alone, the tab swapped each of these for the form: an entry declared in a file mid-save
- * was offered to be declared again, one gone was offered so whenever the table answered before
- * the panel, and a rename drew the form between the two panels. */
+ * An entry the table lists opens its panel, and one it does not list opens the form pre-filled with
+ * its name (`isDeclared`) - for an address the tab has just been brought to. Not for the panel it
+ * holds, whose entry the table can stop listing for three reasons, none of them that it was never
+ * declared: its file saved half-written, the entry gone, or a rename the table has not caught up
+ * with. The panel then stays, and its own answer says which (`panelShows`): it names the file that
+ * did not load, it closes with the tab saying the entry is gone, or it says the findings are
+ * updating. Decided on the table's answer alone, the tab would swap each of these for the form: an
+ * entry declared in a file mid-save would be offered to be declared again, one gone would be
+ * offered so whenever the table answered before the panel, and a rename would draw the form between
+ * the two panels. */
 export function opensPanel(
   reply: SharedReply,
   selection: SharedSelection,
@@ -199,13 +197,13 @@ export function opensPanel(
  * strings`, the same two words. */
 const SECTION_STRINGS: readonly string[] = ["access", "description"];
 
-/** A number a field of the Shared tab holds - a constant's value, a section's alignment, a
- * raster's event - in the json text it travels as (`jsonNumber`): read as every field reads a
- * number, whole where it was written whole and fractional where it was written with a point or an
- * exponent (design §2) - or the sentence it is refused with, a number in another notation, a comma
- * that could be either, or no number at all, before anything is asked of the server. What the
- * number must be beyond that - whole, a power of two, an event no other raster claims - is the
- * server's to say, as it is a dimension's. */
+/** A number a field of the Shared tab holds - a constant's value, a section's alignment, a raster's
+ * event - in the json text it travels as (`jsonNumber`): read as every field reads a number, whole
+ * where it was written whole and fractional where it was written with a point or an exponent - or
+ * the sentence it is refused with, a number in another notation, a comma that could be either, or
+ * no number at all, before anything is asked of the server. What the number must be beyond that -
+ * whole, a power of two, an event no other raster claims - is the server's to say, as it is a
+ * dimension's. */
 function numberRaw(text: string): { raw: string } | { refusal: string } {
   const read = jsonNumber(text);
   return "json" in read ? { raw: read.json } : { refusal: read.refusal };
@@ -229,11 +227,11 @@ function emptied(optional: readonly string[], key: string, text: string): boolea
  * refused with.
  *
  * `access` and `description` are strings, so they go in their quotes; `alignment` is a number and
- * goes without, since `"4"` is a string where the model wants a number and the file would no
- * longer load - read as every field reads one (`numberRaw`), where it travelled as the text typed,
- * for the json parser to refuse `0x10` in its own words (fix round 1, I1). The panel shows all
- * three without quotes either way - `SectionReply` is read that way on purpose, "so the panel's
- * chooser is given the value and not its source". */
+ * goes without, since `"4"` is a string where the model wants a number and the file would no longer
+ * load - read as every field reads one (`numberRaw`), where it travelled as the text typed, for the
+ * json parser to refuse `0x10` in its own words. The panel shows all three without quotes either
+ * way - `SectionReply` is read that way on purpose, "so the panel's chooser is given the value and
+ * not its source". */
 export function sectionRaw(key: string, text: string): { raw: string } | { refusal: string } {
   return SECTION_STRINGS.includes(key) ? { raw: JSON.stringify(text) } : numberRaw(text);
 }
@@ -244,11 +242,11 @@ export function sectionRaw(key: string, text: string): { raw: string } | { refus
  *
  * The key travels to the request and to the quoting from one argument, which is the whole reason
  * this exists. The panel's own `satisfies` clause pins each request to its own `key` literal, and
- * cannot pin that the same literal reached `sectionRaw`: measured in fix round 1, writing
- * `sectionRaw("access", draftAlignment)` under the alignment request passed biome, `tsc`, the
- * build and all 474 tests, and sent `?raw="8"` for an alignment - a quoted string where the model
- * wants a number, which the api refuses and a reader meets as a refusal they did nothing to earn.
- * Here the two cannot disagree, and a test can say so.
+ * cannot pin that the same literal reached `sectionRaw`: writing `sectionRaw("access",
+ * draftAlignment)` under the alignment request would pass biome, `tsc` and the build, and send
+ * `?raw="8"` for an alignment - a quoted string where the model wants a number, which the api
+ * refuses and a reader meets as a refusal they did nothing to earn. Here the two cannot disagree,
+ * and a test can say so.
  *
  * Generic in the key so the literal survives into the return type: the panel's `satisfies` clause
  * reads `key: "access"`, and a plain `string` here would widen it away.
@@ -264,8 +262,8 @@ export function sectionSet<K extends string>(
 }
 
 /** The request a set of one key comes to (`sectionSet`, `rasterSet`), or `null` where the page
- * refused the text its field holds - asked for nothing, its sentence said in the request's place
- * (fix round 1, I1). */
+ * refused the text its field holds - asked for nothing, its sentence said in the request's place.
+ */
 export function requestOf<R extends object>(set: R | { refusal: string }): R | null {
   return "refusal" in set ? null : set;
 }
@@ -274,11 +272,11 @@ export function requestOf<R extends object>(set: R | { refusal: string }): R | n
  * strings`, the same two words as a section's own. */
 const RASTER_STRINGS: readonly string[] = ["cycle", "description"];
 
-/** The json text one of a raster's keys travels to the api as, or the sentence its text is
- * refused with, as `sectionRaw`'s over a raster's own three keys: `cycle` and `description` are
- * strings, so they go in their quotes; `event` is a number and goes without, since `"1"` is a
- * string where the model wants a number and the file would no longer load - read as every field
- * reads one (`numberRaw`, fix round 1, I1). */
+/** The json text one of a raster's keys travels to the api as, or the sentence its text is refused
+ * with, as `sectionRaw`'s over a raster's own three keys: `cycle` and `description` are strings, so
+ * they go in their quotes; `event` is a number and goes without, since `"1"` is a string where the
+ * model wants a number and the file would no longer load - read as every field reads one
+ * (`numberRaw`). */
 export function rasterRaw(key: string, text: string): { raw: string } | { refusal: string } {
   return RASTER_STRINGS.includes(key) ? { raw: JSON.stringify(text) } : numberRaw(text);
 }
@@ -351,9 +349,9 @@ export function addedValueRefusal(raw: string): string | null {
 /** What the add form says under its fields, declaring into `kind`: the refusal of its Apply where
  * there is one (`applied`), else the page's own refusal of the number the vocabulary's field holds
  * - a constant's value, a section's alignment, a raster's event (`addedValueRefusal`) - said before
- * any plan is asked, else the refusal of the plan asked for (`planned`). Never another
- * vocabulary's field, which the form does not show. The choice of the three was the screen's, out
- * of the Vitest gate's reach (fix round 1, M8). */
+ *   any plan is asked, else the refusal of the plan asked for (`planned`). Never another
+ *   vocabulary's field, which the form does not show. The choice of the three is made here, where a
+ *   unit test reaches it, and not in the screen. */
 export function addFormRefusal(
   kind: SharedKind | undefined,
   fields: { raw: string; alignment: string; event: string },
@@ -426,14 +424,14 @@ export function rasterAdd(name: string, event: string): RasterPlanRequest | null
  * A function rather than a `uses.length === 0` written out at each place that needs it. Every one
  * of them now asks this: `RasterPanelView` twice, for the Used by section and for the Remove
  * control, `RasterPanel` for whether to ask the api for a removal plan at all, and the panel's own
- * stories, which stand in for the screen and so have to stand in for its judgement too. None of
- * those four is executed by any gate in this repo, and a section's equivalent is spelled out at
- * each of its own sites; here the fact has one home and a test can hold it to account.
+ * stories, which stand in for the screen and so have to stand in for its judgement too. No unit
+ * test reaches any of those four, and a section's equivalent is spelled out at each of its own
+ * sites; here the fact has one home and a unit test can hold it to account.
  *
  * One question and not two that happen to agree. "Is there anything to list" and "may this go" are
  * different sentences about one state, and a raster nothing names has to answer both the same way:
  * were a second clause ever added here, a panel spelling the predicate out beside it would say
- * nothing names the raster while refusing to remove it, and no gate would notice.
+ * nothing names the raster while refusing to remove it, and no unit test would notice.
  *
  * Takes the uses rather than a count, where `rasterRemoveBlocked` below takes a count, and the
  * asymmetry is deliberate: this one answers a question about the uses, so handing it the uses

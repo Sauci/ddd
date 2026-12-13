@@ -82,17 +82,17 @@ export function SectionPanel({ name, revision, stopped, onClose, onGone, onMoved
   //
   // `Record<SectionAction, …>` is what keeps `requests[action]` typed at the call sites below and
   // forces an entry for every action; the `satisfies` clause beside it is what ties each entry to
-  // its own key. `Record` alone accepts `describe`'s request under `access` just as readily, and
-  // nothing in this repo executes a `.tsx` file under a gate: the panel would then write a
-  // description where the Access field was saved, and label the undo "the description of X". The
-  // three `set` arms are the ones that can swap silently, `SectionAction` not being 1:1 with the
-  // request's own `action` - all three are `set`, told apart by `key` alone - which is why it is
-  // the `key` literal each of them is pinned to here. Each goes through `sectionSet`, which is
-  // what carries that one literal to the request and to the quoting alike: a key spelled twice
-  // here could be spelled differently twice, and an alignment quoted like a string is a refusal
-  // the reader did nothing to earn (fix round 1). The alignment is read as every field reads a
-  // number (`sectionSet`): text it refuses asks for nothing, and its sentence stands in the plan's
-  // place (task 7's fix round 1, I1).
+  // its own key. `Record` alone accepts `describe`'s request under `access` just as readily, and a
+  // `.tsx` file is out of every unit test's reach (the journeys run the compiled pages): the panel
+  // would then write a description where the Access field was saved, and label the undo "the
+  // description of X". The three `set` arms are the ones that can swap silently, `SectionAction`
+  // not being 1:1 with the request's own `action` - all three are `set`, told apart by `key` alone
+  // - which is why it is the `key` literal each of them is pinned to here. Each goes through
+  // `sectionSet`, which is what carries that one literal to the request and to the quoting alike: a
+  // key spelled twice here could be spelled differently twice, and an alignment quoted like a
+  // string is a refusal the reader did nothing to earn (fix round 1). The alignment is read as
+  // every field reads a number (`sectionSet`): text it refuses asks for nothing, and its sentence
+  // stands in the plan's place (task 7's fix round 1, I1).
   const alignmentSet =
     draftAlignment === null ? null : sectionSet(name, "alignment", draftAlignment);
   const requests: Record<SectionAction, SectionPlanRequest | null> = {

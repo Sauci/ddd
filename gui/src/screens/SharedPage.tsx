@@ -149,7 +149,7 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
           //
           // A constant's is the fall-through arm, as it was when there were two, and nothing here
           // is checked against `SharedKind` for exhaustiveness - a chain of ternaries registers no
-          // complaint from `tsc` for a kind it does not name, and no gate executes this file.
+          // complaint from `tsc` for a kind it does not name, and no unit test reaches this file.
           //
           // Measured, twice: adding a fourth kind to `Route` stops the build at exactly one place,
           // `SHARED_VOCABULARIES`'s object literal in `lib/shared.ts`, which `valuesOf` types to

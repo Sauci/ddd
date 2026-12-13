@@ -180,7 +180,8 @@ export function RasterPanelView(props: RasterPanelViewProps) {
           `uses.length === 0` written out here: the two ask one question in two voices - "is there
           anything to list" and "may this go" - and a raster nothing names must answer both the
           same way. Spelled twice, a second clause in `rasterRemovable` would leave this panel
-          saying nothing names the raster while refusing to remove it, in a file no gate runs. */}
+          saying nothing names the raster while refusing to remove it, in a file no unit test
+          reaches. */}
       {rasterRemovable(reply.uses) ? (
         <p className="quiet">Nothing in the project measures in {reply.name}.</p>
       ) : (

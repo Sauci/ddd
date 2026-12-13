@@ -81,15 +81,15 @@ export function RasterPanel({ name, revision, stopped, onClose, onGone, onMoved,
   // `Record<RasterAction, …>` is what keeps `requests[action]` typed at the call sites below and
   // forces an entry for every action; the `satisfies` clause beside it is what ties each entry to
   // its own key, exactly as `SectionPanel.tsx`'s own does and for the measured reason it gives -
-  // `Record` alone accepts `cycle`'s request under `event` just as readily, and nothing in this
-  // repo executes a `.tsx` file under a gate. The three `set` arms are the ones that can swap
-  // silently, `RasterAction` not being 1:1 with the request's own `action` - all three are `set`,
-  // told apart by `key` alone - which is why it is the `key` literal each of them is pinned to
-  // here. Each goes through `rasterSet`, which is what carries that one literal to the request and
-  // to the quoting alike: an event quoted like a string is a refusal the reader did nothing to
-  // earn, and a cycle sent bare is another. The event is read as every field reads a number
-  // (`rasterSet`): text it refuses asks for nothing, and its sentence stands in the plan's place
-  // (task 7's fix round 1, I1).
+  // `Record` alone accepts `cycle`'s request under `event` just as readily, and a `.tsx` file is
+  // out of every unit test's reach (the journeys run the compiled pages). The three `set` arms are
+  // the ones that can swap silently, `RasterAction` not being 1:1 with the request's own `action` -
+  // all three are `set`, told apart by `key` alone - which is why it is the `key` literal each of
+  // them is pinned to here. Each goes through `rasterSet`, which is what carries that one literal
+  // to the request and to the quoting alike: an event quoted like a string is a refusal the reader
+  // did nothing to earn, and a cycle sent bare is another. The event is read as every field reads a
+  // number (`rasterSet`): text it refuses asks for nothing, and its sentence stands in the plan's
+  // place (task 7's fix round 1, I1).
   const eventSet = draftEvent === null ? null : rasterSet(name, "event", draftEvent);
   const requests: Record<RasterAction, RasterPlanRequest | null> = {
     event: eventSet === null ? null : requestOf(eventSet),

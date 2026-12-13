@@ -2223,9 +2223,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   defaults to loaded. Branch 14 takes the code and, in its task 10, the docstrings the code has
   outgrown; branch 15 the pages. *(Done by branch 14, in part, parts 9b, 10a and 10b: `fieldBound`,
   `type_plans`, `_listed`, `_refusal`, `Route.name`, `TypeReply.findings`, `PlanReply`, `graph_of`'s
-  dead check, `_described`, whose `unloaded` is a keyword that defaults to not loaded, and the
-  developer page's sentence on `settle`. `SourceFile.loaded` is pinned and the maintainer's, and the
-  reference page's sentence on the double is branch 15's.)*
+  dead check, `_choices`' docstring, which had been rewritten before the branch and was left,
+  `_described`, whose `unloaded` is a keyword that defaults to not loaded, and the developer page's
+  sentence on `settle`. `SourceFile.loaded` is pinned and the maintainer's, and the reference page's
+  sentence on the double is branch 15's.)*
 - **Two modules grown** (tasks 4 to 9): `gui/session.py` runs to about 2,000 lines and
   `gui/api.py` to about 2,900. Branch 14 moves code across `src/ddd/`.
 - **Tests branch 10 leaves** (tasks 1 to 9): no test settles a variable with one reader and no
@@ -2500,11 +2501,14 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   beside `editing.py`'s, tests holding the numbers and `_keep_access` equal to their twins' until
   then, and `19:M1`'s one `stage_and_replace` both call is a move across `src/ddd/`. Branch 14's,
   which moves code keeping behaviour, though none of its tasks names it, so that it needs the entry.
+  *(Branch 14 left this one, R473; the maintainer's.)*
 - **A killed run's stage** (task 8c, `19:M15`; R400): a stage left by a process that was killed
   outright stays beside a file that no later run writes. The name is reserved to DDD, not compiled
   and named as DDD's, so the harm is junk; removing every stage file of that name beneath the output
   directory would close it. The maintainer's: branch 14 moves `backends/base.py`, keeping what it
-  does.
+  does. *(Done by branch 14, in part: `backends/base.py` changed in its docstrings alone, which lost
+  their finding ids, with one paragraph rewrapped and no code touched, R473. The clean-up of a stage
+  stays the maintainer's.)*
 - **The `p15-I5` journey** (task 9a, `17:M3`; R404): branch 11's entry stays. Decision 17.3's
   refusal at the parser lands in branch 13's task 7 (`6:M5`), which then needs a ruling to turn the
   journey of a lone surrogate into one of the file refused, `gui/e2e/*` being branch 16's. *(Done by
@@ -2695,15 +2699,16 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   number. It takes one reading of the label's box once the drag is done, where the journey before it
   polls. Branch 14 did not change it, rerun once it passed, and the head's own run passed every leg.
   Branch 16's (`gui/e2e/*`); R443 and branch 13's entry on the two flakes stand.
-- **Pushed messages that say more or less than their commits did** (R472): a few of the branch's
-  commit messages, pushed before a review or a controller's ruling changed what the commit holds,
-  say what an earlier reading held. No sha or wording is listed here, a pushed message cannot be
-  changed, and the pull request carries the notes. The controller's, with the pull request.
+- **Pushed messages that say more or less than their commits did** (R472): some two dozen of the
+  branch's commit messages, pushed before a review or a controller's ruling changed what the commit
+  holds, say what an earlier reading held. No sha or wording is listed here, a pushed message cannot
+  be changed, and the pull request carries the notes. The controller's, with the pull request.
 - **Finding ids in the tests and the journeys** (R471, R476): 18 ids written before this branch, in
   tests and in `gui/e2e/localhost.spec.ts`, name a hardening finding, and `1:M4` is held word for
-  word in tests and in `gui/e2e/values.spec.ts`; branch 14 added none. They are branch 16's, whose
-  Files list holds `tests/*` and `gui/e2e/*`: a docstring or a title a test pins stays until that
-  test is reworded.
+  word in tests and in `gui/e2e/values.spec.ts`; the hardening pass's ids are none of this branch's
+  writing; the ids it wrote for its own findings sit among them, and all go to branch 16. They are
+  branch 16's, whose Files list holds `tests/*` and `gui/e2e/*`: a docstring or a title a test pins
+  stays until that test is reworded.
 - **Docstrings a test pins** (R471, R476): `RELATIVE_TOLERANCE`'s docstring in
   `models/conversion.py` still cites a decision and a ruling, pinned at
   `tests/test_documentation.py`; a model's docstring is published in `schemas/` and read by the docs
@@ -2719,11 +2724,16 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `body.error as RefusalCode`, which a test of the server's spellings, not the compiler, holds. The
   maintainer's.
 - **Decisions still in a view, and history in words** (R467): 8b moved the decisions the two
-  findings list, and what stays in a `.tsx` is markup and wiring; a few small readings of a state
-  that no finding lists remain in views, each held by a journey and by no unit test, and no name
-  here is made up for them. `LEFT_ALONE` in `lib/undo.ts` does not list `names`, a go-to's query
-  that is asked again after an undo, and adding it would stop that request: not behaviour-free, so
-  not a comment's fix. `StartPage`'s `onMutate` is read by `listHeld`. The maintainer's.
+  findings list, and what stays in a `.tsx` is markup and wiring. Five small readings of a state
+  that no finding lists stay in views, each read at the head: `used`, written twice
+  (`components/TypesTableView.tsx` and `components/SharedTableView.tsx`); `adoptLabel` in
+  `components/AdoptBannerView.tsx`; `label` in `components/KeyChooser.tsx`; `fieldLabel` in
+  `screens/TypePanel.tsx`; and the variable panel's mask of the preview while the panel is broken
+  (`screens/VariablePanel.tsx`). Each is a few words of text or one condition, no finding names it
+  and no name was made up for it, and a journey holds each. The comments, test notes and fixtures of
+  `gui/src` also keep wording that says what the page did before or where a fixture came from; none
+  cites a plan, a task, a ruling or a finding, so none is a citation of R471's kind. The
+  maintainer's.
 - **The page's layer lists** (R462, R468): `gui/src/layers.test.ts` lists five pairs, all of `ui`
   into `lib` (`ComboBox` and `typing.ts`, `Sentence` and `route.ts`, `Table` and `findingsWindow.ts`
   for `ROW_HEIGHT`, `Table` and `pressing.ts`, `UpdatingNote` and `announcing.ts`), and one
@@ -2743,20 +2753,31 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `editing.py`'s are not done. The first was pass 2's moves 5 to 8, which M5 defers; the second
   wants a design where each copy's retry constants are passed at call time, the patches of three
   test files reaching them. The maintainer's; no later branch moves code.
-- **The developer page's history and benchmark references** (R471):
-  `docs/developer_documentation.rst` and the benchmark generator `tools/generate_project.py` and its
-  measuring script `tools/bench_gui.py` cite a design document of the large-projects work by its
-  path and sections, which a reader resolves in `docs/superpowers/specs/` and which a reader of an
-  installed package has not; task 10 took their comments no further, and the developer page's
-  account of the work's history from the base is branch 15's. Branch 15's or 16's.
+- **The developer page's account of the work's history** (R471): the page's telling of the
+  large-projects work from the base, and the pointers in its benchmark section to that work's design
+  document, say more of the history than a reader of the page needs. Branch 15's, `docs/*.rst`, as
+  the four-replies entry below is.
+- **Two scripts under `tools/`** (R471): the generator `tools/generate_project.py` and the script
+  `tools/bench_gui.py` cite that same design document, which a reader of an installed package has
+  not. No branch's Files list holds `tools/`. The maintainer's.
 - **The four replies that carry a route** (R476): the developer page names `/findings`, `/variable`,
   `/unit` and `/type` as the four replies that carry a finding's route, where the constant, section,
   raster, values and compare replies carry one too. The sentence stands as at the base, and the wave
   added the page's list of places a finding leads without changing it. Branch 15's.
+- **What a key offers, as the page tells it** (R476): the page's section on `ddd.variable_keys`
+  names a single reader of the offer where several read it; the text is short of the whole, and true
+  as far as it goes. Branch 15's.
+- **A loose clause on a unit** (R476): the wave review's second Minor: the page's clause that a unit
+  is found by what it is or by whose entry it is in reads loosely, being exact only of `route_of`.
+  Branch 15's, if anything.
+- **Pointers read with string methods** (R461): `project_types.py`, `variables.py`,
+  `object_values.py` and `lsp/units.py` cut a description's pointer with `removesuffix` or
+  `removeprefix`, and `lsp/navigation.py`'s `_INCLUDES` names another; none is a pattern in R461's
+  sense, so the structure test passes them. The maintainer's.
 - **Lines over 100 columns that the branch did not write**: `docs/developer_documentation.rst` (two
-  lines) and `docs/command_line_interface.rst` (a dozen, the table of the page's keys among them) go
-  past 100 columns as they did at the base, and this branch's own lines were rewrapped in the wave.
-  Branch 15 lists the pages.
+  lines) and `docs/command_line_interface.rst` (14, examples and a transcript) go past 100 columns
+  as they did at the base, and this branch's own lines were rewrapped in the wave. Branch 15 lists
+  the pages.
 - **The tests' deferred minors** (R452, R453, R460): task 1's comment above `MUTANTS`, which counts
   the forbidden imports and the eleven that `tests/test_backends.py` lets through; task 2's closure
   test and the `PYTHONPATH` its subprocess is given in `tests/test_layers.py`; 4c's sentences with
@@ -2764,16 +2785,16 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `json_text`'s callers are. Each is a test's, so branch 16's, and none was reread at the head.
 - **Small repeats that have not drifted** (R460, R461): `file_plans._SUFFIX` repeats `DDD_SUFFIX`;
   `session._WILDCARDS` equals `loading._GLOB_CHARACTERS`; `project_types.fixed_by` repeats
-  `variables._stated`; two `json_text` functions remain, `plans.json_text` and the grid's, and
-  `lsp/navigation.py` writes json by hand where the first would do; the stamp `read_object` writes
-  in one order twice. None has drifted from its twin, and each changes a module that the branch did
-  not otherwise change. The maintainer's.
+  `variables._stated`; two `json_text` functions remain, `plans.json_text` and
+  `gui.queries.json_text`, a maker of validators, and `lsp/navigation.py` writes json by hand where
+  the first would do; the stamp `read_object` writes in one order twice. None has drifted from its
+  twin, and each changes a module that the branch did not otherwise change. The maintainer's.
 - **Behaviour the branch left as it is** (R454, R457, R450, R452): the float bounds keep two
   spellings, which part in a whole float of a python caller (`300.0` in the grid's refusal, `300` in
   the check's); the removal of `ddd.gui.session.DESCRIPTION_SUFFIX` has no changelog line, it being
   an internal; a character that the build step's lowering and the loader's lowering treat
   differently is no description's name in either, the case being the ascii letters' everywhere
-  (R454); and the 21 test files importing the exit codes from `ddd.cli` keep doing so. The
+  (R454); and the twenty test files importing the exit codes from `ddd.cli` keep doing so. The
   maintainer's.
 - **What is not measured** (R454, R463): the watched glob and the extension's selector were measured
   on VS Code 1.150.0 alone, other clients being untried; and `GET /api/component` was not measured
@@ -5155,15 +5176,14 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   files of `gui/`: 10b `gui/src/lib` with the seven sentences on what no unit test reaches, 10c the
   components, `ui`, the styles and the stories, 10d the screens, the hooks, the app, the api, the
   state, the root files and what `gui/` holds outside `src`. Every order a pair needs is the
-  numbering's already. CI's full run was dispatched at 4a's head (`2ae30031`, run 48783744249), at
-  6b's (`ed7d6880`, 48920108118), at task 7's (`05f76620`, 48963111250, and its fix round's
-  `e864b44b`, 48970368646) and at 8c's (`2e495666`, 49002921059), then at the head of each part and
-  fix round from 9a on, the last D's and the wave's, each having a half no run on Linux with python
-  3.14 shows: a file system that ignores case, the module under MinGW's make and Ninja, python
-  3.12's watch, three journey legs, Windows' key of the Files tab. #101 merged on 2026-12-03 as
-  `27778ca3`, a merge commit whose tree is branch 13's head's, after D0 and while task 1 ran, so the
-  branch, cut at `edc5b896`, an ancestor of master, targets master and no merge of
-  `fix/loader-and-checks` into it was needed (ruling B14-1, its stacking clause falling away).
+  numbering's already. CI's full run was dispatched at the heads of 4a, 6b, task 7 with its fix
+  round and 8c, then at the head of each part and fix round from 9a on, the last D's and the wave's,
+  each having a half no run on Linux with python 3.14 shows: a file system that ignores case, the
+  module under MinGW's make and Ninja, python 3.12's watch, three journey legs, Windows' key of the
+  Files tab. #101 merged on 2026-12-03 as `27778ca3`, a merge commit whose tree is branch 13's
+  head's, after D0 and while task 1 ran, so the branch, cut at `edc5b896`, an ancestor of master,
+  targets master and no merge of `fix/loader-and-checks` into it was needed (ruling B14-1, its
+  stacking clause falling away).
 - **R446.** D0 writes row 13 of the progress log, with its pull request #101 open, and puts the
   journey's third failure into R443 and branch 13's entry on the two flakes (ruling B14-6). The row
   names branch 13's 45 ids as its task headers give them, grouped under the loader's words, the
@@ -5189,7 +5209,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   body (task 5), the route table, the hostile cases and the refused queries, which grow with the
   route set (6a), and the pin that held the edit engine's second copy of a digit bound equal to the
   leaf's, which went with its subject (R461). The cost: a reviewer looks for no behaviour change in
-  a move, and finds none.
+  a move, and finds none. A new sentence of a docstring, a comment or a page carries a pin only
+  where a person meets what it says (R477).
 - **R448.** Each change brings its rule to every home, by R100's rule as R416 applied it (ruling
   B14-8): for 4a, SPEC 3 and SPEC 5's configure error, the build integration page's
   `ddd_add_component` and pre-commit sentences, and the command line page's `ddd gui` entry where it
@@ -5241,9 +5262,7 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   and by the same code once comments are stripped, and run the journeys only where it differs. The
   references: 6b adds the component table's five (`UPDATE=1` in Docker, each picture opened and
   described) and changes none; 7 and 8a to 8c move none, which a compare run or CI's
-  `gui-screenshots` job shows. Each gate runs on the final tree of its commit, in a command of its
-  own with its exit status and never piped, one suite at a time. The scans, quotation and bidi,
-  cover the passes of the part's findings and the branch's own reviews (B14-11).
+  `gui-screenshots` job shows.
 - **R452.** Task 1's table is data in `tests/test_layers.py`: a row for every module of `src/ddd`
   (91 at the task, 93 now) in one of 19 layers, each layer naming the layers it may import (ruling
   B14-12), the directions pass 2 drew, over the modules as they stand, with `lsp` whole above the
@@ -5430,17 +5449,15 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 - **R464.** The Shape button shows exactly where a row's `grid` is true, the page deciding nothing
   (decision 3.5; R254 had left the button to 3:I3), and "a grid opens" is the values page drawing a
   grid, one with a cell to draw, a shape or a row and not text, as the page's design has the button
-  and the command line page words it (`232f8c02`). The controller's first notes read it as wherever
-  `GET /api/values` answers at all, which would have given a scalar initialised with text a button
-  it never had; 6b sent them back before review and the rule was corrected. So a declaration
-  initialised with text, scalar or dimensioned, and a shapeless one initialised with a list keep no
-  button, as the table drew them; a curve, a map or an axis over a structure loses the button it
-  had; a consumer of a variable its producer initialises with text loses it too, the server seeing
-  the producer's init; a named type no longer waits for `GET /api/types`; a grid with a whole number
-  of 2^53 or more still opens, and the page it opens says why it draws none; and a row offers a grid
-  only where its shape text is not none, a button needing its label, decided in
-  `ddd.component_table`. Each kind is pinned, and named in the changelog and on the command line
-  page; the `NoDeclarations` story, a blank picture, was dropped with its reference.
+  and the command line page words it (`232f8c02`). So a declaration initialised with text, scalar or
+  dimensioned, and a shapeless one initialised with a list keep no button, as the table drew them; a
+  curve, a map or an axis over a structure loses the button it had; a consumer of a variable its
+  producer initialises with text loses it too, the server seeing the producer's init; a named type
+  no longer waits for `GET /api/types`; a grid with a whole number of 2^53 or more still opens, and
+  the page it opens says why it draws none; and a row offers a grid only where its shape text is not
+  none, a button needing its label, decided in `ddd.component_table`. Each kind is pinned, and named
+  in the changelog and on the command line page; the `NoDeclarations` story, a blank picture, was
+  dropped with its reference.
 - **R465.** Task 7 moves what the page derived into the replies (ruling B14-27): `FilesPlanReply`
   carries the row an Add makes and the key a removal takes away, keyed as `GET /api/files` keys
   them, by one rule, `file_plans.entry_at`, which the list and the plan both ask;
@@ -5528,8 +5545,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   rest, comments alone but for 10d's one type (`putBack` is a `Write`), shown by the same code once
   comments are stripped and a bundle byte for byte that of their base. The earlier branches' entries
   on docstrings and comments went to the part that rewrites the function, each behaviour-free code
-  item with the test that pins it unchanged. A citation a test holds word for word, and the finding
-  ids in the tests' own docstrings, stay (R476; *Left open*).
+  item with the test that pins it unchanged. A citation a test holds word for word stays, but for
+  the two that R476 took, and so do the finding ids in the tests' own docstrings (*Left open*).
 - **R472.** No finding id of the server-hardening pass and nothing of its detail is written by
   branch 14, and what any page, comment, line or message says of `ddd gui` is what it does now and
   what a person meets, never the trigger, the spelling or the measurement of a weakness (decision
@@ -5568,8 +5585,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   every leg that runs them until `361a3a6c` pointed the journeys that stood in for the raw file at
   the route. The repointed sites sit in a commit of their own naming 3:I3, by the controller's
   ruling for `gui/e2e/*` (R231, B13-23), and the page's commit cannot carry them; the part ran the
-  journeys on its final tree alone, so no run reads the range, and `ed7d6880`, the head of 6b's fix
-  round, is the first CI run after it, green. Branch 14's flaky journey is branch 13's:
+  journeys on its final tree alone, so no run reads the range, and `ed7d6880`, 6b's head before its
+  review's fix round, is the first CI run after it, green. Branch 14's flaky journey is branch 13's:
   `gui/e2e/canvas.spec.ts:722` of R443, at `:730` now, its two hunks above it being branch 14's. It
   failed twice on this branch's CI, once on the ubuntu chromium leg at `eecd23d0` (run 49036760726),
   rerun once and green, and once on the Windows Edge leg at `19a66674` (run 49110930613), not rerun,
@@ -5599,15 +5616,14 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   columns, no word changed. The page's sentence naming four replies that carry a finding's route
   stands as at the base, branch 15's (*Left open*). The review of the wave approved with two Minors
   that ask no change.
-- **R477.** The wave's review noted that no test pins the new sentences of the new sentences of
-  `_stamped`, of a comment at `read_object` and of the developer page, the changelog entry or the
-  layer test's opening; the controller ruled no change, the branch pinning what a person meets and
-  the structure its moves make (B14-7): the command line page's rising rule is pinned with
-  `_rising_kept`'s docstring, while the changelog's entries, the developer page's account (task 9)
-  and the docstrings and comments of task 10 carry no sentence pin, and the whole-branch review
-  asked none. It departs from the global constraint that every new sentence is ablated until a named
-  test fails, for words a person does not meet in the tool; a pin wanted later is branch 16's
-  (`tests/*`).
+- **R477.** The wave's review noted that no test pins the new sentences of `_stamped`, of a comment
+  at `read_object` and of the developer page, the changelog entry or the layer test's opening; the
+  controller ruled no change, the branch pinning what a person meets and the structure its moves
+  make (B14-7): the command line page's rising rule is pinned with `_rising_kept`'s docstring, while
+  the changelog's entries, the developer page's account (task 9) and the docstrings and comments of
+  task 10 carry no sentence pin, and the whole-branch review asked none. It departs from the global
+  constraint that every new sentence is ablated until a named test fails, for words a person does
+  not meet in the tool; a pin wanted later is branch 16's (`tests/*`).
 - **R478.** This dispatch writes branch 14's rulings from R445, its *Left open* entries and a mark
   on each entry of an earlier branch it closed, as R444 had branch 13's written, by one more
   dispatch (the controller's ruling on the plan's records), after the final wave and its one

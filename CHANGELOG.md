@@ -1682,12 +1682,12 @@ A build of DDD from its sources, and a release of it:
   advisories appear on this repository's Security tab, as GitHub security advisories, and, for a
   release that fixes one, in that release's entries in the changelog.  Nothing to migrate.
 
-* **The README and getting started say what runs from the sources before the dependencies are
-  installed.**  Both had the reader run the tool out of a checkout with nothing installed, and the
-  getting started page said that every command it shows works so.  Without `pydantic`, `jinja2` and
+* **The getting started page says what runs from the sources before the dependencies are
+  installed.**  It had the reader run the tool out of a checkout with nothing installed, and
+  said that every command it shows works so.  Without `pydantic`, `jinja2` and
   `pyelftools`, `--version` and `--help` answer, and `check` fails at its first import, naming
-  `pydantic`.  Both pages now have the reader install `requirements.txt` first, which installs
-  nothing of ddd itself, and say what answers without it.  The getting started page also named
+  `pydantic`.  The page now has the reader install `requirements.txt` first, which installs
+  nothing of ddd itself, and says what answers without it.  The getting started page also named
   `pydantic` and `jinja2` as the only runtime dependencies, and so as the only two an offline
   install has to reach; `pyelftools` has been a third since the toolbox, and the page now says so.
   Nothing to migrate.

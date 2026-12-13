@@ -2,7 +2,7 @@
 
 Prose rots quietly. These tests pin the few facts that are cheap to verify mechanically -
 the names of the checks, the commands, the object kinds - so a rename cannot leave the
-README and the SPEC describing a previous version of DDD.
+SPEC and the reference pages describing a previous version of DDD.
 """
 
 from __future__ import annotations
@@ -367,7 +367,7 @@ class TestEveryHomeGradesEachCheckAsTheRegistryDoes:
     """The severity a home states beside a check is the registry's, for every check.
 
     Only the comparison tables were held to it; a check added later was graded by hand in
-    the README column, in SPEC 4's lists and in the reference page's rows, and nothing
+    SPEC 4's lists and the reference page's rows, and nothing
     said when one disagreed. A check that cannot be relaxed is not in the tables, and its
     absence is the registry's too.
     """
@@ -588,11 +588,11 @@ class TestTheCheckReference:
         "an output of a component read alone"
     )
 
-    def test_the_registry_and_the_three_tables_say_one_wording_of_changed_interface(
+    def test_the_registry_and_the_two_tables_say_one_wording_of_changed_interface(
         self,
     ) -> None:
-        """What the check fires for, as ``ddd checks`` prints it and as the README, the check
-        reference and the comparison page each tabulate it. The layout grew from the order of
+        """What the check fires for, as ``ddd checks`` prints it and as the check reference
+        and the comparison page each tabulate it. The layout grew from the order of
         the members to every member and what it holds, and a table still naming the order alone
         told its reader that an inserted member, or an external one of another type, does not
         fire."""
@@ -906,7 +906,7 @@ class TestTheCapsOnAShape:
 class TestCommands:
     @pytest.mark.parametrize("command", commands())
     def test_every_command_is_named_in_the_spec(self, command: str) -> None:
-        """The developer page promises both documents, and only one was being read.
+        """The developer page promises the SPEC names every command, and nothing read it.
 
         The test beside this one compares the parser with a list written out here, which
         catches a command appearing or disappearing and says nothing whatever about the
@@ -916,8 +916,9 @@ class TestCommands:
         assert f"ddd {command}" in SPEC or f"`{command}`" in SPEC
 
     def test_the_parser_offers_the_commands_this_suite_knows_about(self) -> None:
-        """A change detector on the parser: a new command has to be added here, and the two
-        tests above then hold it to being documented in both places."""
+        """A change detector on the parser: a new command has to be added here, and the tests
+        above then hold it to being named in the SPEC and to having its row in the command
+        table."""
         assert set(commands()) == {
             "check",
             "compare",
@@ -1661,7 +1662,7 @@ class TestPackaging:
 
         The step existed, needed a ``VSCE_PAT`` nobody had, and failed on every release it
         ran on while the rest of the pipeline reported success around it. Restoring it means
-        creating the publisher first - and, before that, putting the four pages above back.
+        creating the publisher first - and, before that, putting the three pages above back.
         """
         assert "vsce" not in PUBLISH_WORKFLOW, (
             "the release publishes the extension to the marketplace again, but nothing "
@@ -1831,7 +1832,7 @@ class TestPackaging:
         assert name in shipped, f"the sdist leaves out {name}, so {without_it}"
 
     def test_the_runtime_requirements_are_what_the_package_imports(self) -> None:
-        """The three runtime dependencies are a deliberate claim of the README, so a fourth one
+        """The three runtime dependencies are a deliberate claim of the start page, so a fourth one
         appearing in requirements.txt has to be a decision rather than a drive-by addition.
         pyelftools was one: it joined when reading ELF images became part of DDD rather than an
         extra, after an old copy already installed in a venv went unnoticed by the extra."""
@@ -1975,7 +1976,8 @@ class TestWhatARenameReaches:
         "as long as the server finds both images for it: through their build records, or, "
         "without records, through a project description above it."
     )
-    """Where the two READMEs say, in the same words, when the other image is found."""
+    """Where the specification, the editor page and the extension's README say, in the same
+    words, when the other image is found."""
 
     STATED: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -2292,7 +2294,7 @@ class TestAQuickFixUnderAMovedBufferAndAcrossImages:
     while a buffer has moved a declaration its edit would touch; it is offered once over every
     image holding the document, a value it sends out reaching every image holding a file it writes;
     and a unit's rename is refused naming both images where two would rewrite a units file two
-    ways. SPEC 7.2, the editor page and the README say so."""
+    ways. SPEC 7.2 and the editor page say so."""
 
     MOVED: ClassVar[str] = (
         "while an open document has unsaved changes that moved a declaration the edit would "
@@ -2748,7 +2750,7 @@ class TestRunningFromTheSources:
         assert "No module named 'pydantic'" in ran.stderr
 
     def test_the_requirements_install_nothing_of_ddd(self) -> None:
-        """What both pages have the reader install first: the runtime requirements alone, and
+        """What the start page has the reader install first: the runtime requirements alone, and
         nothing that installs the project from the checkout."""
         lines = [
             line.strip()
@@ -3807,6 +3809,8 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
     def test_the_artefacts_page_says_what_the_hosted_program_and_nm_showed(self) -> None:
         text, q = self.page("docs/generated_artefacts.rst")
         for sentence in (
+            "was run as a hosted program (gcc 15.2.0, binutils 2.46) that stores 7 through the "
+            f"address of {q}Gain{q}",
             "on an ordinary hosted build the store faults, a segmentation fault, at "
             f"{q}-O0{q}, {q}-O2{q} and {q}-Os{q}, for {q}const{q} and {q}const volatile{q} alike, "
             f"because both lie in {q}.rodata{q}",
@@ -5112,8 +5116,8 @@ class TestTheSuiteRunsEverythingEverywhere:
 
     @pytest.mark.parametrize("document", ["docs/developer_documentation.rst"])
     def test_the_guard_suites_are_counted_as_they_are_listed(self, document: str) -> None:
-        """Both documents introduce the same list with a number, and both had to be edited
-        when a fifth suite joined it. One of them was; the README went on saying four."""
+        """The page introduces its list with a number, which had to be edited when a fifth
+        suite joined it; the README once went on saying four."""
         paragraph = next(
             block
             for block in PAGES[document].split("\n\n")
@@ -9617,7 +9621,7 @@ class TestTheRuleOfADerivedEnd:
         assert "is rounded outward where it is rounded at all" not in self.SPEC_TEXT
 
 
-class TestWhatTheReadmeAndTheConceptPageNoLongerOverstate:
+class TestWhatTheArtefactsAndTheConceptPageNoLongerOverstate:
     """The retain macro beside two excerpts, and what the concept page says a preview says."""
 
     ARTEFACTS = flattened(PAGES["docs/generated_artefacts.rst"])
@@ -13090,8 +13094,8 @@ class TestEveryPageSaysWhatForceCannotWrite:
 
 class TestARunThatRunsNoPlugin:
     """1:I15. ``--no-plugins`` imports no plugin a description names and reports each entry naming
-    one as ``plugin-skipped``: the specification, the check reference, the plugin page and the
-    README's table of checks say what such a run does, and the parser offers it where they say."""
+    one as ``plugin-skipped``: the specification, the check reference and the plugin
+    page say what such a run does, and the parser offers it where they say."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
@@ -13299,22 +13303,8 @@ class TestARunThatRunsNoPlugin:
 
 
 class TestWhereAReaderMeetsThatAProjectsPluginsRun:
-    """12:M6. Naming a plugin runs its module, and a reader meets that where the README
-    describes a plugin and its editor line, and where ``ddd check --help`` is read: with the
-    switch that keeps it from happening."""
-
-    README_SAID: ClassVar[tuple[str, ...]] = (
-        "Naming a plugin runs its module: every command over a project imports each plugin the "
-        "project names, as `ddd gui` and `ddd lsp` do, so a repository's plugins are its python "
-        "running on your machine. `--no-plugins` on `check`, `list`, `dump`, `sources`, "
-        "`compare` and `lsp` imports none of them and reports each as `plugin-skipped`.",
-        "Editors that launch a server themselves - Neovim, Helix, Emacs - need only that "
-        "command, which runs the plugins a project names: for a repository not yet trusted, "
-        "start it as `ddd lsp --no-plugins`.",
-    )
-
-    def test_the_readme_no_longer_leaves_the_editor_line_at_the_command_alone(self) -> None:
-        assert "need only that command. VS Code" not in flattened(README)
+    """12:M6. Naming a plugin runs its module, and a reader meets that where
+    ``ddd check --help`` is read: with the switch that keeps it from happening."""
 
     def test_the_description_of_check_says_that_a_projects_plugins_run(self) -> None:
         commands = next(
@@ -13331,8 +13321,8 @@ class TestWhereAReaderMeetsThatAProjectsPluginsRun:
 
 class TestTheRulesOfAMissingPluginAfterTheSwitch:
     """1:I15. A read that skipped a plugin files no ``missing-plugin`` for a plugin the baseline
-    records, and every home of the rule, the registry's summary and the README's row, the check
-    reference, the plugin page and the comparison page, says so, and none says a plugin of the
+    records, and every home of the rule, the registry's summary, the check reference, the plugin
+    page and the comparison page, says so, and none says a plugin of the
     run was loaded where ``--no-plugins`` skipped it."""
 
     MISSING: ClassVar[str] = (
@@ -13924,8 +13914,8 @@ class TestWhatTheRecordHoldsIsSaid:
     in place, named in a note that says what is known, and recorded no longer, and a record of
     format 1, which holds no digests, has none of its files taken back (1:M5); a file the record
     names that is, under another spelling, one the run writes is not taken back either (19:M10).
-    The specification, the page of the generated artefacts, the command line reference and the
-    README say so, and the json status naming a file left in place is listed beside the others."""
+    The specification, the page of the generated artefacts and the command line reference say
+    so, and the json status naming a file left in place is listed beside the others."""
 
     SAID: ClassVar[dict[str, tuple[str, ...]]] = {
         "SPEC.md": (
@@ -14265,7 +14255,7 @@ def test_spec_says_a_baseline_run_whose_project_was_not_opened_holds_no_override
 def test_the_pages_say_their_transcripts_are_bash_and_spell_the_one_that_differs() -> None:
     """4:I4: ``ddd id --assign components/*.ddd.json`` failed where the shell leaves a pattern
     alone, and no page said its transcripts are bash. ``test_transcripts`` runs them through bash
-    on every system, so the four pages say so, and give the spelling PowerShell reads
+    on every system, so the three pages say so, and give the spelling PowerShell reads
     differently."""
     pages = (
         ("docs/getting_started.rst", "``", "on this page"),
@@ -17937,6 +17927,9 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
             "forwarding, which is on by default.",
             "``gui`` is started with ``up`` rather than ``run --rm``, because ``run`` does not "
             "publish the port.",
+            # that the image it builds is the cache's when nothing changed
+            "``docker compose up gui`` builds the image first, from the cache when nothing "
+            "changed, since the code it serves is the image's",
         ),
         "docs/editor_integration.rst": (
             # what a hover draws of the initial values

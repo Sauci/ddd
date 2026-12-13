@@ -475,8 +475,9 @@ reached a customer-facing artefact or verdict - a transposed a2l array, a header
 not compile, a legal name rejected, a description file that ended the run with a python
 traceback - grouped by what was at stake rather than by module. ``tests/test_documentation.py``
 asserts that every check identifier, every command, every object kind and every datatype is
-named in ``README.md`` and in ``SPEC.md``, that the README invents no check that is not
-registered, and that no link in either points at a file that no longer exists. And
+named in ``SPEC.md``, that the reference pages list each check and each command, that the
+README invents no check that is not registered, and that every link in the README or the
+SPEC leads to a file that exists. And
 ``tests/test_transcripts.py`` re-runs the documentation: every ``$ ddd`` command a page runs
 over the shipped examples, and the whole tutorial through ``bash``, has to print the lines the
 page shows beneath it. A page that shows commands and runs none of them fails as well, unless
@@ -614,7 +615,8 @@ working tree, though, and with it the pages compiled there, if any - except ``gu
 ``PYTHONPATH`` to run the image's own code and pages instead, over the checkout's project files
 still: an edit made in the browser writes back into the working tree, the file keeping its owner
 and permissions although the service runs as root like every other. ``docker compose up gui``
-builds the image first, since the code it serves is the image's, and starts it listening beyond
+builds the image first, from the cache when nothing changed, since the code it serves is the
+image's, and starts it listening beyond
 the container's loopback and publishes the same port number on the
 host's loopback, ``-p 127.0.0.1:8123:8123`` - a different one would misdirect the Host header
 ``ddd gui`` checks - so the address it prints opens in a browser there. With Docker's engine inside

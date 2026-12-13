@@ -10,10 +10,10 @@ describes the variables it produces and consumes in a small json file, DDD check
 components agree, and then generates the c code so that nobody can write a variable that
 belongs to somebody else.
 
-[SPEC.md](https://github.com/Sauci/ddd/blob/master/SPEC.md) is the
-authoritative contract: it states the file formats, the checks, the command line and the
-generated artefacts this implementation is measured against, and the test suite holds the two
-together. Where this README summarises and the specification binds, the specification wins.
+[SPEC.md](https://github.com/Sauci/ddd/blob/master/SPEC.md) is the authoritative contract: it
+states the file formats, the checks, the command line and the generated artefacts this
+implementation is measured against, and the test suite holds the two together. Where this
+README summarises and the specification binds, the specification wins.
 
 The **full documentation is at <https://sauci.github.io/ddd/>** - a guided introduction, the
 reference for every command, every check and every json field, and the reasoning behind the
@@ -46,8 +46,8 @@ ddd --version
 ```
 
 The distribution is called `ddd-tool`, the command and the `*.ddd.json` files are `ddd`. The
-[getting started guide](https://sauci.github.io/ddd/latest/getting_started.html) has the rest: the development build, running
-from a source checkout and the examples, and PowerShell.
+[getting started guide](https://sauci.github.io/ddd/latest/getting_started.html) has the rest:
+the development build, running from a source checkout and the examples, and PowerShell.
 
 ## Quick start
 
@@ -68,8 +68,10 @@ examples/inconsistent/component_b.ddd.json#component.interface[0]: error[multipl
 4 errors, 1 warning
 ```
 
-The [getting started guide](https://sauci.github.io/ddd/latest/getting_started.html) walks through a complete two-component
-project, and [the checks](https://sauci.github.io/ddd/latest/consistency_checks.html) say what each finding means.
+The [getting started guide](https://sauci.github.io/ddd/latest/getting_started.html) walks
+through a complete two-component project, and
+[the checks](https://sauci.github.io/ddd/latest/consistency_checks.html) say what each finding
+means.
 
 ## Where everything is
 
@@ -93,7 +95,9 @@ The documentation, one page for each question:
 Beside the documentation, in this repository:
 
 - [SPEC.md](https://github.com/Sauci/ddd/blob/master/SPEC.md), the specification;
-- [examples/](https://github.com/Sauci/ddd/tree/master/examples), projects to try every command on, and
-  [schemas/](https://github.com/Sauci/ddd/tree/master/schemas), the json schemas the examples are bound to;
+- [examples/](https://github.com/Sauci/ddd/tree/master/examples), projects to try every command
+  on, and [schemas/](https://github.com/Sauci/ddd/tree/master/schemas), the json schemas the
+  examples are bound to;
 - [editors/vscode](https://github.com/Sauci/ddd/tree/master/editors/vscode), the VS Code extension;
-- [CHANGELOG.md](https://github.com/Sauci/ddd/blob/master/CHANGELOG.md), what changed in each release.
+- [CHANGELOG.md](https://github.com/Sauci/ddd/blob/master/CHANGELOG.md), what changed in each
+  release.

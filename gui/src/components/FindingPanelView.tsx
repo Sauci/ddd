@@ -37,7 +37,7 @@ export interface FindingPanelViewProps {
   onClose: () => void;
 }
 
-/** One finding's panel (spec 5.2), drawn from what the api answered: a picture of its props. */
+/** One finding's panel, drawn from what the api answered: a picture of its props. */
 export function FindingPanelView(props: FindingPanelViewProps) {
   const { finding, label, href, reason, place, fileName, fixes, chosen, refusal, busy } = props;
   const offered = fixes?.fixes ?? [];
@@ -66,7 +66,7 @@ export function FindingPanelView(props: FindingPanelViewProps) {
       <p>{finding.message}</p>
       {/* Where the finding itself is, said where it leads nowhere: under its message, above its
           related lines, where it can be read as nothing but the finding's own place - drawn below
-          them, it read as the last one's (16:I8). */}
+          them, it would read as the last one's. */}
       {link === null && place !== null && <p className="path">{place}</p>}
       {finding.notes.length > 0 && (
         <ul className="panel-notes">

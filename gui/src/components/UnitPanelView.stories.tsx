@@ -150,8 +150,8 @@ export const Refused = () => (
   />
 );
 
-/** RPM renamed to rpm in every one of 1200 components (16:M17): the sentence names three of the
- * files the rename writes and counts the rest, where it named every one of them above Apply. */
+/** RPM renamed to rpm in every one of 1200 components: the sentence names three of the files the
+ * rename writes and counts the rest, rather than naming every one of them above Apply. */
 export const AWideRename = () => (
   <View
     unit={UNKNOWN_RPM}
@@ -161,8 +161,8 @@ export const AWideRename = () => (
   />
 );
 
-/** The same rename while its plan is asked for (16:M17): the panel says so where the sentence will
- * stand, and offers no Apply yet. */
+/** The same rename while its plan is asked for: the panel says so where the sentence will stand,
+ * and offers no Apply yet. */
 export const ARenameBeingPlanned = () => (
   <View
     unit={UNKNOWN_RPM}
@@ -178,8 +178,8 @@ export const FindingsUpdating = () => (
   <View unit={UNKNOWN_RPM} reply={UNKNOWN_RPM_PANEL} vocabulary={ADDITION} updating />
 );
 
-/** The places filtered by a file's name (16:I14): the one place pump.ddd.json states rpm in, and
- * the line beside the filter counting it among the two. */
+/** The places filtered by a file's name: the one place pump.ddd.json states rpm in, and the line
+ * beside the filter counting it among the two. */
 export const PlacesFiltered = () => (
   <View unit={LISTED_RPM} reply={LISTED_RPM_PANEL} placesFilter="pump" />
 );

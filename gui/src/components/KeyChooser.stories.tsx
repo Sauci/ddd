@@ -14,9 +14,9 @@ interface Props {
   open?: boolean;
 }
 
-/** Mirrors VariablePanel.tsx (Task 6): `typed` stays `undefined` until the reader edits the
- * field, so it shows the label of the value settled on, seeded here with `startingRaw` and
- * `labelOfRaw` exactly as the screen will. */
+/** Mirrors VariablePanel.tsx: `typed` stays `undefined` until the reader edits the field, so it
+ * shows the label of the value settled on, seeded here with `startingRaw` and `labelOfRaw` exactly
+ * as the screen does. */
 function Field({ variable, keyName, open = false }: Props) {
   const [chosen, setChosen] = useState<string | null>(startingRaw(variable, keyName));
   const [typed, setTyped] = useState<string | undefined>(undefined);
@@ -63,5 +63,5 @@ export const TrueOrFalse = () => <Field variable={DISAGREEING} keyName="volatile
  * fields render and hide them - the same reason a field is normally photographed closed. */
 export const Range = () => <Field variable={SHAPED} keyName="limits" />;
 
-/** `conversion` is carried, never composed (spec 2): the list offers only what is declared. */
+/** `conversion` is carried, never composed: the list offers only what is declared. */
 export const InPlayOnly = () => <Field variable={DISAGREEING} keyName="conversion" open />;

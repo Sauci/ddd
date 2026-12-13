@@ -15,8 +15,8 @@ import { Outcome } from "./Outcome";
 export type ConstantAction = "value" | "describe" | "rename" | "remove";
 
 /**
- * Where one change stands: its plan once it has come, and why it cannot be applied - the same
- * three facts `UnitPanelView` keeps its own four offers in (this panel's sibling, spec 5.2).
+ * Where one change stands: its plan once it has come, and why it cannot be applied - the same three
+ * facts `UnitPanelView` keeps its own four offers in (this panel's sibling).
  *
  * Defined here rather than imported from there: a constant's four write paths are this panel's
  * own, and importing a unit's would couple the two so that a shape grown for a unit's reason -
@@ -27,12 +27,12 @@ export interface Offer {
   plan: PlanReply | null;
   /** Why the plan was refused, or why applying it was; `null` when neither was. */
   refusal: string | null;
-  /** Whether `plan` is `null` because there is none to trust yet: a value's or a description's
-   * own debounced request (spec §6) has not yet caught up with what the fields now say, or the
-   * server has not yet answered the one that has (`planShown`, `lib/typing.ts` - never an
-   * earlier request's answer, kept on screen in its place). `plan` is drawn, and Apply offered,
-   * only once this is `false`; until then, with no refusal to say, the panel says `PLANNING` in
-   * its place (`planning`, lib/plans.ts). */
+  /** Whether `plan` is `null` because there is none to trust yet: a value's or a description's own
+   * debounced request has not yet caught up with what the fields now say, or the server has not yet
+   * answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's answer,
+   * kept on screen in its place). `plan` is drawn, and Apply offered, only once this is `false`;
+   * until then, with no refusal to say, the panel says `PLANNING` in its place (`planning`,
+   * lib/plans.ts). */
   pending: boolean;
 }
 
@@ -51,10 +51,10 @@ export interface ConstantPanelViewProps {
   describeOffer: Offer | null;
   renameOffer: Offer | null;
   /** `null` where a shape still names the constant: nothing is asked for then, and the section
-   * draws the "Used by" count instead of a control (spec 4.5's refusal is real, but a button that
+   * draws the "Used by" count instead of a control (a refusal would be real, but a button that
    * would refuse the moment it was pressed is a button that lies - `ComponentPage.tsx`'s own rule
-   * for a shape's cell, spec 5.1). Never itself the reason the section goes empty: `uses.length`
-   * is read straight off `reply` below, so a reader is told why whether or not this is `null`. */
+   * for a shape's cell). Never itself the reason the section goes empty: `uses.length` is read
+   * straight off `reply` below, so a reader is told why whether or not this is `null`. */
   removeOffer: Offer | null;
   /** The offer whose lines Show changes has opened, or `null`. */
   shown: ConstantAction | null;
@@ -66,12 +66,12 @@ export interface ConstantPanelViewProps {
   /** Applying, or the server stopped: nothing can be changed or applied. */
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
-/** One constant's panel (spec 5.2), drawn from what the api answered: a picture of its props. */
+/** One constant's panel, drawn from what the api answered: a picture of its props. */
 export function ConstantPanelView(props: ConstantPanelViewProps) {
   const { reply, busy } = props;
   // One row for each declaration naming the constant, however many of its strings spell it.
@@ -110,10 +110,9 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
         <label className="panel-field">
           Value
           {/* Text, not a number: the format tells `2` and `2.0` apart by the spelling its author
-              wrote (design §2) - a whole constant and a fractional one, and `_refuse_whole_
-              number` keeps them that way. A number input's value is a JS `number` either way, so
-              typing "2.0" there would hand back `2`, silently declaring the other constant from
-              the one written. */}
+              wrote - a whole constant and a fractional one, and `_refuse_whole_ number` keeps them
+              that way. A number input's value is a JS `number` either way, so typing "2.0" there
+              would hand back `2`, silently declaring the other constant from the one written. */}
           <input
             type="text"
             value={props.value}
@@ -207,7 +206,6 @@ export function ConstantPanelView(props: ConstantPanelViewProps) {
   );
 }
 
-/* The form that declares a new constant lived here, beside the panel, while a constant was the
- * one thing this tab could declare. It is `SharedAddView` now: one form, whose chooser picks the
- * vocabulary and whose fields follow from it, since the tab has one Declare button and one
- * address shape for both. */
+/* The form that declares a new entry is `SharedAddView`: one form, whose chooser picks the
+ * vocabulary and whose fields follow from it, since the tab has one Declare button and one address
+ * shape for every vocabulary. */

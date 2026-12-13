@@ -65,14 +65,14 @@ const NO_RANGE = { min: "", max: "" };
 /** A declaration being drafted has nothing else stating it yet. */
 const NOTHING_IN_PLAY = new Map<string | null, string[]>();
 
-/** The panel that adds a declaration (spec 5.2), drawn from what the api answered: a picture of
- * its props. One name field rather than two verbs: a listed name reads, with the producer's own
- * keys; a name nobody has declared grows a kind and that kind's keys. */
+/** The panel that adds a declaration, drawn from what the api answered: a picture of its props. One
+ * name field rather than two verbs: a listed name reads, with the producer's own keys; a name
+ * nobody has declared grows a kind and that kind's keys. */
 export function DeclarePanelView(props: DeclarePanelViewProps) {
   const { reply } = props;
   const mode = modeOf(props.typed, reply.names);
   const scopeChoices = scopesOf(props.typed, reply);
-  // Text left in a key's field is no value yet (decision 15.3): no plan and no Add until it is.
+  // Text left in a key's field is no value yet: no plan and no Add until it is.
   const unsettledForm = formUnsettled(props.kind, reply, props.typed_, props.values);
   const needs = stillNeeded(
     props.typed,

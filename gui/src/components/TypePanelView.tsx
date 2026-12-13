@@ -60,8 +60,8 @@ export interface TypePanelViewProps {
   refusal: string | null;
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
   /** When the chooser's list opens: once it is typed into, or asked for with ArrowDown or the arrow
    * (`input`, left out), or as its field takes the focus (`focus`), for a story to photograph the
@@ -69,7 +69,7 @@ export interface TypePanelViewProps {
   pickerTrigger?: "input" | "focus" | undefined;
 }
 
-/** One type's panel (spec 5.2), drawn from what the api answered: a picture of its props. */
+/** One type's panel, drawn from what the api answered: a picture of its props. */
 export function TypePanelView(props: TypePanelViewProps) {
   const { type, units, selected, preview, refusal, renameTo, busy } = props;
   const keyRows = keyRowsOfType(type);

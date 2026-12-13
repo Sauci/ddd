@@ -33,11 +33,11 @@ export interface Offer {
   /** Why the plan was refused, or why applying it was; `null` when neither was. */
   refusal: string | null;
   /** Whether `plan` is `null` because there is none to trust yet: a description's own debounced
-   * request (spec §6) has not yet caught up with what the fields now say, or the server has not
-   * yet answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's
-   * answer, kept on screen in its place). `plan` is drawn, and Apply offered, only once this is
-   * `false`; until then, with no refusal to say, the panel says `PLANNING` in its place
-   * (`planning`, lib/plans.ts). */
+   * request has not yet caught up with what the fields now say, or the server has not yet answered
+   * the one that has (`planShown`, `lib/typing.ts` - never an earlier request's answer, kept on
+   * screen in its place). `plan` is drawn, and Apply offered, only once this is `false`; until
+   * then, with no refusal to say, the panel says `PLANNING` in its place (`planning`,
+   * lib/plans.ts). */
   pending: boolean;
 }
 
@@ -55,8 +55,8 @@ export interface UnitPanelViewProps {
   /** What the rename picker's field reads: what is being typed, else the spelling chosen, else
    * the unit's own. */
   typed: string;
-  /** What narrows the picker's sections: "" unless the reader is typing, as in part 1's panel -
-   * opening the picker lists everything, not just what contains the spelling it shows. */
+  /** What narrows the picker's sections: "" unless the reader is typing - opening the picker lists
+   * everything, not just what contains the spelling it shows. */
   narrow: string;
   onTyped: (text: string) => void;
   /** A spelling chosen from the picker, or typed and confirmed with Enter. */
@@ -83,12 +83,12 @@ export interface UnitPanelViewProps {
   onClose: () => void;
   /** A place's name followed to the page of what states the unit there (`placeRoute`). */
   onOpen: (route: Route) => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
-/** One unit's panel (spec 5.2), drawn from what the api answered: a picture of its props. */
+/** One unit's panel, drawn from what the api answered: a picture of its props. */
 export function UnitPanelView(props: UnitPanelViewProps) {
   const { unit, reply, units, to } = props;
   const hasVocabulary = units.vocabulary !== null;
@@ -144,29 +144,19 @@ export function UnitPanelView(props: UnitPanelViewProps) {
             line={filterLine(props.placesFilter, places.length, reply.sites.length, PLACES)}
           />
           {tableDrawn(props.placesFilter, places.length) && (
-            // Ruling T9-1: a unit stated 12,500 times over (100,000 declarations, one unit) makes
-            // this table as long as the brief's own seven, so it is virtualised the same way.
-            // `.panel-declarations` beside `.long`, for this table alone: it draws in a panel
-            // already, the one place a plain `<table>` of the same class once stood, and keeps that
-            // look - its header's own size, the margin above the table - rather than `.long`'s own,
-            // smaller, unmargined one (fix round 1, Minor 5).
+            // A unit may be stated thousands of times over, which makes this table as long as any
+            // other long table, so it is virtualised the same way. `.panel-declarations` beside
+            // `.long`, for this table alone: it draws in a panel, and keeps the look of a panel's
+            // tables - its header's own size, the margin above the table - rather than `.long`'s
+            // own, smaller, unmargined one.
             //
-            // Widths measured in Chrome (fix round 3) on scratch copies of examples/demo, of a
-            // generated project of 10,000 declarations and of examples/vocabulary. The table draws
-            // only inside this panel, whose box is 472px in a 1280px window and 456px when the
-            // table beside the panel measures 535px. What is fixed at 140px: its words are
-            // `placeRole`'s, "structure member" the widest at 136px. File and Where share the rest,
-            // 1fr each, and a column never goes below its `minWidth`: File keeps 180px, which holds
-            // the demo's widest file name (user_interface.ddd.json, 169px), and Where, whose names
-            // are short - the demo's widest is ParameterA at 96px, the generated project's
-            // C00000_O0005 at 115px, examples/vocabulary's ManifoldPressure at 132px - takes what
-            // is left, 152px in the 472px box and 136px in the 456px one, above a floor of 125px. A
-            // name longer than its column - ManifoldPressure is about 4px short of the 136px - is
-            // cut with an ellipsis, never wrapped; Windows' own font was not measured. The floors
-            // sum to 445px: the panel's box holds them down to a window about 1043px wide - 1089px
-            // where a browser draws the box's own vertical scrollbar and the page's, 15px each -
-            // and narrower, until the panel moves under the table it stands beside at 900px and
-            // takes the window's whole width, the box scrolls sideways.
+            // Widths. What is fixed at 140px: its words are `placeRole`'s, "structure member" the
+            // widest. File and Where share the rest, 1fr each, and a column never goes below its
+            // `minWidth`: File keeps 180px, for the demo's widest file name
+            // (user_interface.ddd.json), and Where, whose names are short, takes what is left,
+            // above a floor of 125px. A name longer than its column is cut with an ellipsis, never
+            // wrapped. The floors sum to 445px (125 + 180 + 140): where the box is narrower than
+            // that, it scrolls sideways.
             <LongTable aria-label={`Where ${unit.unit} is stated`} className="panel-declarations">
               <TableHeader>
                 <Column isRowHeader width="1fr" minWidth={125}>
@@ -226,8 +216,8 @@ export function UnitPanelView(props: UnitPanelViewProps) {
           typed={props.typed}
           onTyped={props.onTyped}
           onPick={(chosen) => {
-            // Only Enter on the no-unit label answers `null` (part 1's rule), and a unit cannot be
-            // renamed into none: the rename lists no such entry, and ignores it.
+            // Only Enter on the no-unit label answers `null`, and a unit cannot be renamed into
+            // none: the rename lists no such entry, and ignores it.
             if (chosen !== null) props.onChosen(chosen);
           }}
           onClose={props.onPickerClosed}

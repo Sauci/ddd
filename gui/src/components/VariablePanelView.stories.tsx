@@ -181,8 +181,8 @@ function View({
       onOpenConstant={() => undefined}
       typed={typed ?? settledLabel}
       unsettled={unsettled(typed, settledLabel)}
-      // Never the target: opening the list on the value settled on must still list everything,
-      // not just the entries that happen to contain it (spec 5.3, and part 1's own journey).
+      // Never the target: opening the list on the value settled on must still list everything, not
+      // just the entries that happen to contain it.
       narrow={typed ?? ""}
       onTyped={setTyped}
       onChosen={(raw) => {
@@ -327,7 +327,7 @@ export const ValueThatLeavesAFileUnableToLoad = () => (
 );
 
 /** The same plan, asked for again once applying it was refused: the panel says why, then the plan
- * of the files as they now are, what it says of them and Apply, one press away (`offerShown`). */
+ * of the files as they are, what it says of them and Apply, one press away (`offerShown`). */
 export const StaleAfterAValueThatLeavesAFileUnableToLoad = () => (
   <View
     variable={TEXT_READER}
@@ -370,9 +370,9 @@ export const WithARemovalAndNothingLeft = () => (
   />
 );
 
-/** Controller saved half-written (16:I10): SensorHub's removal says no other file that loaded
- * declares ValueA, naming the file that did not, and the server's refusal stands in Remove's place
- * - nothing tells it whether that file still names the variable. */
+/** Controller saved half-written: SensorHub's removal says no other file that loaded declares
+ * ValueA, naming the file that did not, and the server's refusal stands in Remove's place - nothing
+ * tells it whether that file still names the variable. */
 export const WithARemovalWhileAFileDidNotLoad = () => (
   <View
     variable={FIXED_BY_TYPE}
@@ -398,9 +398,8 @@ export const FindingsUpdating = () => (
   <View variable={DISAGREEING} units={FREE_UNITS} preview={null} updating />
 );
 
-// A declaration's description is its own, written in the component the panel is open from
-// (16:I4): the field holds what the file states, and the line at the foot says what is edited
-// elsewhere.
+// A declaration's description is its own, written in the component the panel is open from: the
+// field holds what the file states, and the line at the foot says what is edited elsewhere.
 export const DescriptionOfTheDeclaration = () => (
   <View
     variable={PARAMETER_A}

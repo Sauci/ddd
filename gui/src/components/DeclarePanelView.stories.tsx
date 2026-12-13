@@ -17,8 +17,8 @@ interface Props {
 }
 
 /** The panel over one scenario's starting state, holding what the reader has typed or chosen as
- * DeclarePanel.tsx (Task 8) will: every field's own state, narrowed to nothing until the reader
- * types into it. */
+ * DeclarePanel.tsx does: every field's own state, narrowed to nothing until the reader types into
+ * it. */
 function View({
   reply = DECLARABLE,
   typed: startTyped = "",
@@ -92,8 +92,8 @@ export const ANewCurve = () => (
   />
 );
 
-/** BlockC's shape, drawn by Task 5's `DimensionsField`, sits among the kind's other keys rather
- * than beside them - it is simply the key whose row the form draws differently. */
+/** BlockC's shape, drawn by `DimensionsField`, sits among the kind's other keys rather than beside
+ * them - it is simply the key whose row the form draws differently. */
 export const ANewValueBlock = () => (
   <View
     typed="BlockC"
@@ -104,8 +104,8 @@ export const ANewValueBlock = () => (
   />
 );
 
-/** ValueA is not one of the nine names Controller could read, so the form treats it as a new
- * name - the hazard spec 5.2 states rather than hides - until the server refuses it. */
+/** ValueA is not one of the nine names Controller could read, so the form treats it as a new name
+ * until the server refuses it. */
 export const ANameTheProjectRefuses = () => (
   <View
     typed="ValueA"

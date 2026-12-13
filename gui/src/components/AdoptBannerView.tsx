@@ -27,8 +27,8 @@ export interface AdoptBannerViewProps {
   busy: boolean;
 }
 
-/** The banner above the table of a project whose units files list no unit (spec 5.3): a picture
- * of its props. */
+/** The banner above the table of a project whose units files list no unit: a picture of its
+ * props. */
 export function AdoptBannerView({
   adoptable,
   hasUnitsFile,
@@ -68,9 +68,9 @@ export interface AdoptPanelViewProps {
   onClose: () => void;
 }
 
-/** The adoption's preview in the panel beside the table (spec 5.3): the new file and the project
- * description's new line, or the entries a units file declaring nothing is filled with, then
- * Adopt. A picture of its props. */
+/** The adoption's preview in the panel beside the table: the new file and the project description's
+ * new line, or the entries a units file declaring nothing is filled with, then Adopt. A picture of
+ * its props. */
 export function AdoptPanelView({ adoptable, plan, onAdopt, busy, onClose }: AdoptPanelViewProps) {
   return (
     <Panel title="Adopt a vocabulary" meta={consequence(plan.changes)} onClose={onClose}>

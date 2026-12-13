@@ -12,15 +12,14 @@ export interface VariableKeysTableProps {
   onSelect: (key: string | undefined) => void;
   /** Following a cell's `from` to the type that fixes it, without a reload. */
   onOpenType: (name: string) => void;
-  /** Following a `dimensions` entry that names a constant, declared or not, to the Shared files
-   * tab without a reload - the tab itself decides between the constant's panel and the pre-filled
-   * add form (spec 5.3), so this needs to know nothing about which constants the project
-   * declares. */
+  /** Following a `dimensions` entry that names a constant, declared or not, to the Shared files tab
+   * without a reload - the tab itself decides between the constant's panel and the pre-filled add
+   * form, so this needs to know nothing about which constants the project declares. */
   onOpenConstant: (name: string) => void;
 }
 
-/** The panel's table (spec 5.1): a row per key, a column per declaration, drawn from what the
- * api answered. A picture of its props. */
+/** The panel's table: a row per key, a column per declaration, drawn from what the api answered. A
+ * picture of its props. */
 export function VariableKeysTable({
   variable,
   preview,
@@ -52,8 +51,8 @@ export function VariableKeysTable({
       onSelectionChange={(keys) => {
         const key = keys === "all" ? undefined : [...keys][0];
         const row = rows.find((entry) => entry.key === key);
-        // `kind` decides which other keys a declaration may carry at all, so it is shown and
-        // never settled (spec 2): selecting it opens nothing and lets the open one go.
+        // `kind` decides which other keys a declaration may carry at all, so it is shown and never
+        // settled: selecting it opens nothing and lets the open one go.
         onSelect(row?.settleable === true ? row.key : undefined);
       }}
     >
@@ -61,22 +60,15 @@ export function VariableKeysTable({
         {(column) => {
           const isKey = column.id === "key";
           // The key column alone is given a width: the table has one column per declaration, so
-          // their count grows with however many components declare this variable, and a fixed
-          // width could not fit them all - left unset (never `width={undefined}`, which
+          // their count grows with however many components declare this variable, and a fixed width
+          // could not fit them all - left unset (never `width={undefined}`, which
           // `exactOptionalPropertyTypes` tells apart from unset), each takes the equal share of
-          // what the key column leaves that `TableColumnLayout` gives a column without one, down
-          // to the 75px floor it gives one with neither a width nor a `minWidth` of its own
-          // (react-stately's own TableColumnLayout.mjs; spec §6, task 9 brief). 115px, measured
-          // in Chrome (fix round 3): the widest key, "conversion" or "dimensions" in the key
-          // column's monospace, takes 101px. The table draws inside the variable's panel, whose
-          // box is 472px in a 1280px window and 456px when the table beside the panel measures
-          // 535px; there, three declarations share 341px, 113px each, and in either box no value
-          // is cut in the keys of any variable of examples/demo or examples/vocabulary, nor of
-          // the first variable of each component of a generated project of 10,000 declarations.
-          // Three declarations' floors and the key column's sum to 340px, which the panel's box
-          // holds at every window down to 900px, where the panel moves under the table it stands
-          // beside (measured, the demo's ValueE, with a browser's scrollbars drawn or not); a
-          // fourth adds 75px, and a box narrower than its floors scrolls sideways.
+          // what the key column leaves that `TableColumnLayout` gives a column without one, down to
+          // the 75px floor it gives one with neither a width nor a `minWidth` of its own
+          // (react-stately's own TableColumnLayout.mjs). The key column is 115px, sized for the
+          // widest key, "conversion" or "dimensions", in the key column's monospace. Three
+          // declarations' floors and the key column's sum to 340px (115 + 3 x 75); a fourth adds
+          // 75px, and a box narrower than its floors scrolls sideways.
           return (
             <Column isRowHeader={isKey} {...(isKey ? { width: 115 } : {})}>
               {column.name}

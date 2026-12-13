@@ -51,9 +51,9 @@ export interface VariablePanelViewProps
         offer: Offered<PlanReply>;
         /** Which component the removal would take it from, for the sentence and the label. */
         from: string;
-        /** The files of the project that did not load, as the banner under the masthead names
-         * them: the sentence says no other file that loaded declares the variable, rather than
-         * that no other component does (`removalSentence`, 16:I10). */
+        /** The files of the project that did not load, as the banner under the masthead names them:
+         * the sentence says no other file that loaded declares the variable, rather than that no
+         * other component does (`removalSentence`). */
         unread: readonly string[];
         shown: boolean;
         onShown: (shown: boolean) => void;
@@ -77,8 +77,8 @@ export interface VariablePanelViewProps
       }
     | undefined;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
@@ -227,7 +227,7 @@ export function VariablePanelView(props: VariablePanelViewProps) {
       )}
       {/* The one offer that draws nothing to press under any refusal, its own plan's or one held of
           Remove: whether it should draw Remove under a held refusal's sentence, as every other
-          offer draws its Apply, is a question left with the maintainer (P19b-24). */}
+          offer draws its Apply, is a question this panel leaves open. */}
       {removal !== undefined && (
         <section className="panel-offer" aria-label="Remove the declaration">
           <p className="consequence">{removalSentence(variable, removal.from, removal.unread)}</p>

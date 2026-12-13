@@ -19,7 +19,7 @@ export interface KeyChooserProps {
   units: UnitsReply;
   /** What the field reads: what is being typed, else the value settled on. */
   typed: string;
-  /** What narrows the list: "" unless the reader is typing (part 1's rule, spec 5.3). */
+  /** What narrows the list: "" unless the reader is typing. */
   narrow: string;
   onTyped: (text: string) => void;
   onChosen: (raw: string | null) => void;
@@ -39,8 +39,8 @@ export interface KeyChooserProps {
   pickerTrigger?: "input" | "focus" | undefined;
 }
 
-/** One key's chooser (spec 5.2): the values in play, state nothing, and the field the key takes.
- * A picture of its props. */
+/** One key's chooser: the values in play, state nothing, and the field the key takes. A picture of
+ * its props. */
 export function KeyChooser(props: KeyChooserProps) {
   const { keyName, units } = props;
   const offer = props.offer;

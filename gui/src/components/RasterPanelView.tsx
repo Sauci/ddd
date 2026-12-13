@@ -16,21 +16,20 @@ import { Outcome } from "./Outcome";
 export type RasterAction = "event" | "cycle" | "describe" | "rename" | "remove";
 
 /**
- * Where one change stands: its plan once it has come, and why it cannot be applied - the same
- * three facts `SectionPanelView` keeps its own five offers in (this panel's sibling, spec 5.2).
+ * Where one change stands: its plan once it has come, and why it cannot be applied - the same three
+ * facts `SectionPanelView` keeps its own five offers in (this panel's sibling).
  *
- * The fourth declaration of this shape, and the count the review that raised it asked to revisit
- * at. Kept, and here is the reason the other three do not give: typescript is structural, so an
- * object with these three fields satisfies all four of them, and no declaration has to be reached
- * for to build one. Four copies of a structural shape cannot come to disagree silently - one that
- * grew a field would be answered by the compiler, at the call sites of that panel and nowhere
- * else. That is not true of the duplications this branch was actually burned by, a key spelled
- * twice (`sectionSet`'s own doc measures it) and a route kind not pinned to the contract's: those
- * were values, which can disagree and did.
+ * This shape is declared in each of the four panels that offer changes - the unit, constant,
+ * section and raster panels - rather than shared: typescript is structural, so an object with these
+ * three fields satisfies all four of them, and no declaration has to be reached for to build one.
+ * Four copies of a structural shape cannot come to disagree silently - one that grew a field would
+ * be answered by the compiler, at the call sites of that panel and nowhere else. That is not true
+ * of duplicating a value, such as a key spelled twice (`sectionSet`'s own doc says how it is kept
+ * to one) or a route kind not pinned to the contract's: values can disagree, and nothing says so.
  *
- * `components/VariablePanelView.tsx` took the other road and types its `removal.offer` as
- * `Offered<PlanReply>` (`lib/refusals.ts`), the shape every panel's offer has, so that a reader
- * asking what a variable's removal offers is not sent to another panel's file to find out.
+ * `components/VariablePanelView.tsx` types its `removal.offer` as `Offered<PlanReply>`
+ * (`lib/refusals.ts`), the shape every panel's offer has, so that a reader asking what a
+ * variable's removal offers is not sent to another panel's file to find out.
  *
  * A view's props are its own contract, and this one is three lines.
  */
@@ -84,13 +83,12 @@ export interface RasterPanelViewProps {
   /** Applying, or the server stopped: nothing can be changed or applied. */
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
-/** One raster's panel (spec 5.2 as this part extends it), drawn from what the api answered: a
- * picture of its props. */
+/** One raster's panel, drawn from what the api answered: a picture of its props. */
 export function RasterPanelView(props: RasterPanelViewProps) {
   const { reply, busy } = props;
   const outcome = (

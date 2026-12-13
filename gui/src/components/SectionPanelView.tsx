@@ -17,8 +17,8 @@ import { Outcome } from "./Outcome";
 export type SectionAction = "access" | "alignment" | "describe" | "rename" | "remove";
 
 /**
- * Where one change stands: its plan once it has come, and why it cannot be applied - the same
- * three facts `ConstantPanelView` keeps its own four offers in (this panel's sibling, spec 5.2).
+ * Where one change stands: its plan once it has come, and why it cannot be applied - the same three
+ * facts `ConstantPanelView` keeps its own four offers in (this panel's sibling).
  *
  * Defined here rather than imported from there, for the reason that one is not imported from
  * `UnitPanelView`: a section's five write paths are this panel's own, and sharing the shape would
@@ -45,8 +45,7 @@ export interface SectionPanelViewProps {
   access: string;
   onAccess: (text: string) => void;
   /** The chooser's own pick or Enter, apart from typing (`onAccess`): a discrete commit, which
-   * `SectionPanel.tsx` takes at once rather than waiting out a pause as it does for typing
-   * (spec §6, Ruling T12-3). */
+   * `SectionPanel.tsx` takes at once rather than waiting out a pause as it does for typing. */
   onAccessPicked: (text: string) => void;
   /** What the Alignment field holds: what is being typed, else the entry's own whole number. */
   alignment: string;
@@ -77,13 +76,12 @@ export interface SectionPanelViewProps {
   /** Applying, or the server stopped: nothing can be changed or applied. */
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
-/** One section's panel (spec 5.2 as part 14 extends it), drawn from what the api answered: a
- * picture of its props. */
+/** One section's panel, drawn from what the api answered: a picture of its props. */
 export function SectionPanelView(props: SectionPanelViewProps) {
   const { reply, busy } = props;
   const outcome = (

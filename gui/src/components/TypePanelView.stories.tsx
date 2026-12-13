@@ -34,8 +34,8 @@ interface Props {
   pickerTrigger?: "input" | "focus" | undefined;
 }
 
-/** The panel over one scenario's fixtures, with its own selection, typing, description and
- * rename state - as TypePanel.tsx (Task 9) will keep them.
+/** The panel over one scenario's fixtures, with its own selection, typing, description and rename
+ * state - as TypePanel.tsx keeps them.
  *
  * As in VariablePanel.tsx: `typed` stays `undefined` until the reader edits the field, so it
  * shows the label of the type's own value until one is chosen. */
@@ -106,9 +106,9 @@ function PanelStory({
   );
 }
 
-/** What the chooser's field reads while nothing is being typed: the value settled on, labelled
- * the way its editor shows one - only "unit" is ever opened here, as the spec's own six
- * scenarios ask for, but every editor at least falls back to the raw text moved to json. */
+/** What the chooser's field reads while nothing is being typed: the value settled on, labelled the
+ * way its editor shows one - only "unit" is ever opened here, but every editor at least falls back
+ * to the raw text moved to json. */
 function startingLabel(
   reply: TypeReply,
   key: string | undefined,
@@ -132,9 +132,8 @@ export const ChangesShown = () => (
   <PanelStory reply={SCALAR_TYPE} on="unit" preview={SET_UNIT} shown />
 );
 
-/** The unit row's pick of "no unit", with Show changes open: the field reads "no unit", where it
- * once went back to degC, and the one hunk takes the `unit` line out (`settledRaw`,
- * `gui/src/lib/variableKeys.ts`). */
+/** The unit row's pick of "no unit", with Show changes open: the field reads "no unit", not degC,
+ * and the one hunk takes the `unit` line out (`settledRaw`, `gui/src/lib/variableKeys.ts`). */
 export const NoUnitChosen = () => (
   <PanelStory reply={SCALAR_TYPE} on="unit" chosen={null} preview={UNIT_TAKEN_OFF} shown />
 );

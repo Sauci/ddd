@@ -22,7 +22,7 @@ interface Props {
 }
 
 /** The panel over one scenario's fixtures, with its own value, description and rename state - as
- * ConstantPanel.tsx (Task 8's own screen) will keep them. */
+ * ConstantPanel.tsx keeps them. */
 function PanelStory({ reply, renameTo: renameSeed = null, refusal, removePlan }: Props) {
   const [value, setValue] = useState(reply.value);
   const [description, setDescription] = useState(reply.description);
@@ -78,6 +78,6 @@ export const RenameRefused = () => (
   />
 );
 
-/* The add form's own story moved with the form itself, to SharedAddView.stories.tsx: what
- * `unknown-constant`'s route leaves on screen is now that form with its chooser already on
- * constants, which is what the tab draws and so what a photograph of it has to show. */
+/* The add form's own story is in SharedAddView.stories.tsx: what `unknown-constant`'s route leaves
+ * on screen is that form with its chooser already on constants, which is what the tab draws and so
+ * what a photograph of it has to show. */

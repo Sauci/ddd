@@ -4,8 +4,8 @@ The browser interface
 ``ddd gui`` serves a browser interface over one project's description files, on this computer
 by default, and opens the browser on it. It reads the project as ``ddd check`` does, draws it as
 a graph of its modules, lists its findings, and writes a change made on the page into the
-description files once it has been shown and applied. It is a preview: its options are not yet
-part of the stable interface.
+description files when the change's own button is pressed, having said first which files it writes.
+It is a preview: its options are not yet part of the stable interface.
 
 This page names everything as the screen names it: a button, a tab, a field or a heading as
 :guilabel:`Show changes`, and a sentence the page or the server says as
@@ -17,8 +17,9 @@ What it is for
 It is for the work that is a chore by hand across several files: making the components that
 share a variable agree on it, typing a curve's values, keeping a vocabulary of units, taking
 files in and out of the project, and asking whether the project can replace a delivery made
-before. Every change is written into the files in their own layout and checked the way
-``ddd check`` checks them, so an editor open on the same files goes on working beside it.
+before. Every change keeps each file's own layout, so an editor open on the same files goes on
+working beside it, and once it is written the project is analysed again, as ``ddd check`` would
+analyse it.
 
 It does not stand in for ``ddd check`` in a build, nor generate code
 (:doc:`generated_artefacts`), and some changes stay a text editor's (:ref:`gui-guide-cannot`).
@@ -53,25 +54,30 @@ Its options:
 * ``--host 0.0.0.0`` listens beyond this computer for a container, on a fixed ``--port`` that the
   container publishes on its host's loopback alone, as :doc:`gui_security` shows. ``--host``
   takes that address, the default ``127.0.0.1`` or a name resolving to either, and refuses any
-  other.
+  other. Listening beyond this computer, ``ddd gui`` opens no browser, and prints a second line,
+  ``ddd gui: listening on`` the address and the port, which tells the reader to publish the port
+  only on the host's loopback.
 
 The start page, :guilabel:`Open a project`, lists the project descriptions found under the directory
 ``ddd gui`` was started in, at most four directories down, hidden directories, ``node_modules`` and
 build directories left out, and the projects the build records name: each by its name and its path,
 with the image a build record says it is built as. It says above the list that ``Opening a project
 runs the plugins its descriptions name.``, and lists after the projects the descriptions it could
-not read and the build records it cannot use, each with why. The project open is marked
-:guilabel:`Already open`: pressing it goes back to that project as it stands, its analysis and what
-can be undone kept, where opening another starts afresh. The masthead's :guilabel:`Projects` button
-leads back to the start page.
+not read, under :guilabel:`Project descriptions that could not be read`, then the build records
+it cannot use, under :guilabel:`Build records not used`, each with why. With no project to list, it
+says ``No project description was found here. Start ddd gui with the path of one.`` instead, or,
+where it found descriptions and could read none, that none could be read. The project open is
+marked :guilabel:`Already open`: pressing it goes back to that project as it stands, its analysis
+and what can be undone kept, where opening another starts afresh. The masthead's
+:guilabel:`Projects` button leads back to the start page.
 
 Opening a project answers at once with its name, read from its description as it stands and kept
 in the heading until another project is opened, in that page or another: the server has one
 project open at a time, and every page names the new one from then on, by its description's file
-until the server has said its name; until the first analysis lands, ``Analysing the project…``
+until the server has said its name. Until the first analysis lands, ``Analysing the project…``
 stands where the tab's own content goes, and nothing does once one has failed or ``ddd gui`` has
-stopped, which a banner under the masthead says, and every answer needing a revision is refused,
-in the same words - ``the open project has not been analysed yet``.
+stopped, which a banner under the masthead says. Anything asked of the project before then is
+refused with ``the open project has not been analysed yet``.
 
 Finding your way
 ----------------
@@ -179,15 +185,17 @@ can draw as a grid opens the declaration's values, on a page of its own with a w
          Shape, Unit and Findings, some shapes and units drawn as links, and the findings of one
          row as chips.
 
-   A component's declarations. A shape or a unit drawn as a link opens the values or the unit,
-   and a row's findings stand at its end.
+   A component's eight declarations. Each shape in a link's colour opens the declaration's
+   values, and every unit, a grey ``none`` as well, opens the variable's panel on its unit;
+   ``PairCurve`` ends with its two findings.
 
 The values page shows a grid, in :guilabel:`Physical` or in :guilabel:`Raw`, labelled by its
 axes' breakpoints, or by plain indices where it has none. The grid has a column for each its shape
-has, and a row for each: a breakpoint only labels its column. A cell the file does not state -
-past the end of a short ``init``, or any cell of a declaration stating none - is drawn hollow,
-empty under a dashed border, its name saying it is not stated. Under the grid the values are
-drawn as a picture, which changes nothing. It draws what the file states, as the cells do: a
+has, and a row for each: a breakpoint only labels its column, so the columns past an axis's last
+breakpoint are drawn unlabelled and a breakpoint past the shape labels none. A cell the file does
+not state - past the end of a short ``init``, or any cell of a declaration stating none - is drawn
+hollow, empty under a dashed border, its name saying it is not stated. Under the grid the values
+are drawn as a picture, which changes nothing. It draws what the file states, as the cells do: a
 scalar's one value draws none, and nor does a grid whose file states nothing, every cell of it
 hollow.
 
@@ -259,7 +267,8 @@ ends with it. Changes made in an editor are the editor's to undo.
          line saying it puts back demo.ddd.json and removes units.ddd.json, both files' lines,
          and the Put back 1 file and remove 1 file button.
 
-   Undoing the adoption puts the project description back and removes ``units.ddd.json``.
+   Undoing an adoption of one unit, ``rpm``: the project description is put back without its
+   include of ``units.ddd.json``, and that file is removed.
 
 Compare with a delivery
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -297,19 +306,21 @@ The tabs
    above. A module opens its component's page, and hovering one keeps it and its neighbours
    bright. :guilabel:`Search modules` dims every module whose name does not hold the text,
    counting the others, and Enter centres the first. Modules dragged keep their place in this
-   browser; :guilabel:`Tidy` forgets the places and lays the graph out again, and :guilabel:`Fit`
-   brings every module into view. A project too large for the full layout is laid out in ranks
-   only, and says so. A line above the graph says when the project has no dictionary: its
-   modules are then drawn without arrows, and none at all where its own description did not
-   load.
+   browser; :guilabel:`Tidy` forgets the places and lays the graph out again, :guilabel:`Fit`
+   brings every module into view, and the plus and minus buttons at the graph's lower left zoom
+   it in and out. A project too large for the full layout is laid out in ranks only, and says
+   so. A line above the graph says when the project has no dictionary: its modules are then
+   drawn without arrows, and none at all where its own description did not load.
 
 :guilabel:`Table`
    The components, each with its errors, its warnings and its file, and a filter. A component's
    page adds a declaration with :guilabel:`Add a declaration` - a variable the project declares
    already, or a new object of one of six kinds, ``measurement``, ``parameter``,
    ``value_block``, ``curve``, ``map`` or ``axis`` - whose :guilabel:`Name` list offers at most
-   fifty of the project's variables at a time, and says how many more match. A declaration is
-   taken away from its variable's panel.
+   fifty of the project's variables at a time, and says how many more match. On a component's
+   page, the panel a row opens also takes the declaration's own description, typed into
+   :guilabel:`Description in Controller` and applied, and :guilabel:`Remove from Controller` takes
+   the declaration out of that component.
 
 :guilabel:`Units`
    The units, and the vocabulary, above.
@@ -363,13 +374,14 @@ The tabs
       A pattern's row, with the two files it matched beneath it.
 
 :guilabel:`Findings`
-   Every finding, worst first, with a filter. The Findings and Compare tabs list a disagreement on
-   each file it concerns, as the component table counts it on each, and the line above each of
-   the three tables counts it once, as ``ddd check`` and ``ddd compare`` do. The Findings tab's
-   File column, a plan's consequence and the lines a change prints name two files of one name in
-   different folders by as much of their paths as tells them apart. A finding's panel leads to
-   what it names. A ``missing-id`` finding offers an id, and a ``definition-mismatch`` one its
-   settlements, as the language server offers them in an editor.
+   Every finding, worst first, with a filter; a component's page lists its own file's under
+   :guilabel:`Findings in this component`, below its declarations. The Findings and Compare tabs
+   list a disagreement on each file it concerns, as the component table counts it on each, and
+   the line above each of the three tables counts it once, as ``ddd check`` and ``ddd compare``
+   do. The Findings tab's File column, a plan's consequence and the lines a change prints name
+   two files of one name in different folders by as much of their paths as tells them apart. A
+   finding's panel leads to what it names. A ``missing-id`` finding offers an id, and a
+   ``definition-mismatch`` one its settlements, as the language server offers them in an editor.
 
 :guilabel:`Compare`
    The comparison with a baseline, above.
@@ -394,9 +406,11 @@ refused: that change is made in a text editor. And nothing is written under the 
 project a build generates: ``ddd_generate()`` without ``PROJECT`` writes the description there,
 and writes it again at every configure, so the description, a file beside it and every other
 file of that tree are refused, in a sentence saying where the project's membership is decided. A
-new file refused there is sent into the source tree instead, beside a component the build
-collects where one has a ``CMakeLists.txt`` beside it, with the ``ddd_add_component`` line that
-registers it there.
+new file refused there is offered a place instead, and nothing is written. The refusal names the
+first description the build collects from outside the build tree, under the directory ``ddd gui``
+was started in, that has a ``CMakeLists.txt`` beside it - or, where none has, the source tree -
+and the ``ddd_add_component`` line that registers the file, to add to the ``CMakeLists.txt``
+beside it.
 
 A project given to ``ddd_generate()`` with ``PROJECT`` is edited as any other where its record
 says so, ``"origin": "given"``. Any other record beside a description makes it a generated one,
@@ -412,7 +426,12 @@ Working beside an editor and a build
 
 ``ddd gui`` looks at the files the project reads about every second, and analyses the project
 again when one has changed, whoever changed it: a save from an editor shows on the page without
-a reload. Every page of the open project, a component's among them, says under its masthead why
+a reload. Where the save takes away what an open panel shows, the panel closes and the page says
+so: ``This finding is no longer reported.`` for a finding, the name and ``is no longer declared
+in the open project.`` for a variable, a type or a shared file's entry, and the name and ``is no
+longer stated or listed in the open project.`` for a unit.
+
+Every page of the open project, a component's among them, says under its masthead why
 the last analysis failed, and, while ``ddd gui`` runs, that it tries again about every second
 until one succeeds; the files that did not load, each named as a refusal names it and leading to
 the Findings tab filtered by the name its File column draws it by, where the finding saying why
@@ -429,8 +448,8 @@ A plugin named by its path that changed since the server imported it is reported
 ``plugin-changed`` on its file, an error by default: a module is imported once per process, so
 the server goes on running the old code until it is restarted. A module a plugin imports is not
 watched, and a plugin named as a module is not compared, so editing either takes a restart
-unsaid. Large projects stay responsive. A change is answered once its files are written, before
-the project is analysed again, and its findings follow that analysis.
+unsaid. A change is answered once its files are written, before the project is analysed again,
+and its findings follow that analysis.
 
 When ``ddd gui`` stops, the page says so under its masthead - ``ddd gui has stopped. Start it
 again and open the address it prints.`` - and a tab whose project had not been analysed yet
@@ -442,7 +461,18 @@ What it cannot do
 -----------------
 
 * Rename a variable or change its scope, which is done in its file, in an editor.
+* Change a declaration's kind, which is done in its component's file, in an editor.
+* Give a declared variable a conversion or dimensions none of its declarations states, or a type
+  a conversion it does not state: a panel offers only those stated, and any other is written in
+  an editor.
+* Place a definition in another section or raster, which is done in its file, in an editor.
+* Edit a ``condition``, an ``a2l`` block or ``extensions``, which is done in the file stating
+  them, in an editor.
+* Declare a type or remove one, which is done in a types file or a component's ``types``, in an
+  editor.
 * Rename an external type, or change a structure's members.
+* Repair a file whose text does not parse, which the page names as not loaded: that is done in
+  an editor.
 * Change which plugins the descriptions name, or write under the build tree of a generated
   project.
 * Take a large table whole. A table past about 10,000 counts is not one ``ddd gui`` takes: one

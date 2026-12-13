@@ -27,6 +27,7 @@ import tomllib
 import zipfile
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Any, ClassVar, Literal, NamedTuple
 
 import dev_version
@@ -91,6 +92,7 @@ from ddd.diagnostics import (
 )
 from ddd.gui import api as gui_api
 from ddd.gui import depth as gui_depth
+from ddd.gui import queries as gui_queries
 from ddd.gui import server as gui_server
 from ddd.gui import session as gui_session
 from ddd.gui.compare import Compared, _own_errors
@@ -100,6 +102,7 @@ from ddd.ir import DataDictionary, ResolvedMember
 from ddd.loading import FILE_KINDS, named_as_a_description
 from ddd.lsp import navigation as navigation_module
 from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS
+from ddd.lsp.edits import PROPAGATED_KEYS
 from ddd.models import (
     MAX_ELEMENTS,
     Axis,
@@ -18239,6 +18242,8 @@ class TestTheGuideToTheBrowserInterface:
         "Adopt 8 units": f"Adopt {WHATEVER} unit{WHATEVER}",
         "Apply to 1 file": f"Apply to {WHATEVER} file{WHATEVER}",
         "Back to Controller": f"Back to {WHATEVER}",
+        "Description in Controller": f"Description in {WHATEVER}",
+        "Remove from Controller": f"Remove from {WHATEVER}",
         "Undo the vocabulary adopted": f"Undo {WHATEVER}",
     }
     """Each label the guide names that the page draws through an expression - a count, a
@@ -18290,6 +18295,7 @@ class TestTheGuideToTheBrowserInterface:
         "``ddd gui has stopped. Start it again and open the address it prints.``",
         "open the address ``ddd gui`` printed in its terminal, or, if that address was opened "
         "already, stop ``ddd gui`` (Ctrl+C), start it again and open the address it prints then.",
+        "``No project description was found here. Start ddd gui with the path of one.``",
     )
     """What the guide says the page says, in its words."""
 
@@ -18301,13 +18307,44 @@ class TestTheGuideToTheBrowserInterface:
             f"the guide quotes the page saying {said!r}, and nothing under gui/src says it"
         )
 
+    CLOSED_BY_A_SAVE: ClassVar[dict[str, tuple[str, ...]]] = {
+        "``This finding is no longer reported.``": ("screens/FindingsPage.tsx",),
+        "``is no longer declared in the open project.``": (
+            "screens/GraphPage.tsx",
+            "screens/ComponentPage.tsx",
+            "screens/TypesPage.tsx",
+            "screens/SharedPage.tsx",
+        ),
+        "``is no longer stated or listed in the open project.``": ("screens/UnitsPage.tsx",),
+    }
+    """What the page says where a save took away what an open panel showed, and each screen under
+    ``gui/src`` that says it: the Findings tab of a finding, the Graph and a component's
+    page of a variable, the Types and Shared files tabs of a type and an entry, the Units tab of a
+    unit."""
+
+    @pytest.mark.parametrize("said", sorted(CLOSED_BY_A_SAVE))
+    def test_a_panel_a_save_closed_is_named_on_each_screen_the_guide_says(self, said: str) -> None:
+        assert said in flattened(GUI_GUIDE), f"the guide no longer says {said!r}"
+        words = said.strip("`")
+        unsaid = [
+            screen
+            for screen in self.CLOSED_BY_A_SAVE[said]
+            if words not in flattened((GUI_SOURCE / screen).read_text(encoding="utf-8"))
+        ]
+        assert not unsaid, f"{unsaid} no longer say {words!r}"
+
     @pytest.mark.parametrize(
         ("said", "module"),
         [
             ("``ddd gui (preview) serving``", gui_server),
+            ("``ddd gui: listening on``", gui_server),
             ("``the open project has not been analysed yet``", gui_session),
         ],
-        ids=["the line it prints", "the refusal before the first analysis"],
+        ids=[
+            "the line it prints",
+            "the line it adds beyond the loopback",
+            "the refusal before the first analysis",
+        ],
     )
     def test_what_the_guide_quotes_of_the_server_is_what_it_says(
         self, said: str, module: Any
@@ -18511,6 +18548,100 @@ class TestTheGuideToTheBrowserInterface:
         )
         assert said is not None, "the guide no longer says which directories are searched"
         assert tuple(re.findall(r"``([^`]+)``", said.group(1))) == BUILD_DIRECTORY_PATTERNS
+
+    OFFERED = (
+        "A new file refused there is offered a place instead, and nothing is written. The refusal "
+        "names the first description the build collects from outside the build tree, under the "
+        "directory ``ddd gui`` was started in, that has a ``CMakeLists.txt`` beside it - or, where "
+        "none has, the source tree - and the ``ddd_add_component`` line that registers the file, "
+        "to add to the ``CMakeLists.txt`` beside it."
+    )
+
+    def test_a_new_file_refused_under_a_build_tree_is_offered_a_place_and_not_written(
+        self, tmp_path: Path
+    ) -> None:
+        """What the refusal of a new file under a generated project's build tree offers
+        (``generated_refusal`` and ``_instead``, ``src/ddd/gui/session.py``): nothing written
+        under the tree, and a place beside the first description the build collects that is no
+        plugin, lies outside the tree, under a directory served, with a CMakeLists.txt beside it,
+        or else the source tree."""
+        assert self.OFFERED in flattened(GUI_GUIDE), "the guide no longer says what is offered"
+        source = tmp_path.resolve() / "source"
+        tree = source / "build"
+
+        def collected(path: Path, kind: str = "component", *, listed: bool = True) -> Any:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}", encoding="utf-8")
+            if listed:
+                (path.parent / "CMakeLists.txt").write_text("", encoding="utf-8")
+            return SimpleNamespace(kind=kind, path=path)
+
+        passed_over = [
+            collected(source / "plugins" / "check.py", "plugin"),
+            collected(tree / "_deps" / "pump.ddd.json"),
+            collected(tmp_path.resolve() / "elsewhere" / "fan.ddd.json"),
+            collected(source / "bare" / "valve.ddd.json", listed=False),
+        ]
+        motor = collected(source / "motor" / "motor.ddd.json")
+        project = tree / "demo.ddd.json"
+        new = tree / "units.ddd.json"
+
+        def refusal(*files: Any) -> str | None:
+            revision = SimpleNamespace(
+                generated=SimpleNamespace(tree=tree, unread=None, image=""),
+                project=project,
+                files=[SimpleNamespace(kind="project", path=project), *files],
+                served=(source, project.parent),
+            )
+            return gui_session.generated_refusal(revision, [project, new], created=[new])
+
+        written = f"nothing under {tree.as_posix()} is written from here; create units.ddd.json"
+        line = "add ddd_add_component(<target> JSON units.ddd.json) to the CMakeLists.txt"
+        assert f"{written} beside {motor.path.as_posix()} instead, and {line} there," in str(
+            refusal(*passed_over, motor)
+        )
+        assert f"{written} in the source tree instead, and {line} beside it," in str(
+            refusal(*passed_over)
+        )
+
+    CANNOT: ClassVar[tuple[str, ...]] = (
+        "* Declare a type or remove one, which is done in a types file or a component's "
+        "``types``, in an editor.",
+        "* Change a declaration's kind, which is done in its component's file, in an editor.",
+        "* Give a declared variable a conversion or dimensions none of its declarations states, or "
+        "a type a conversion it does not state: a panel offers only those stated, and any other "
+        "is written in an editor.",
+        "* Place a definition in another section or raster, which is done in its file, in an "
+        "editor.",
+        "* Edit a ``condition``, an ``a2l`` block or ``extensions``, which is done in the file "
+        "stating them, in an editor.",
+        "* Repair a file whose text does not parse, which the page names as not loaded: that is "
+        "done in an editor.",
+    )
+    """What the guide leaves to an editor beyond the changes its tour refuses."""
+
+    def test_what_the_guide_leaves_to_an_editor_is_what_no_route_takes(self) -> None:
+        """The type plan sets and renames, where every shared file's plan adds and removes as
+        well (``src/ddd/gui/queries.py``); a variable's panel settles ``PROPAGATED_KEYS`` and a
+        type's sets ``SETTABLE``, none of them a kind, a section, a raster, a ``condition``, an
+        ``a2l`` block or ``extensions``; and a conversion or dimensions are offered only as the
+        values in play (``EDITORS``)."""
+        cannot = flattened(GUI_GUIDE.split(".. _gui-guide-cannot:")[1])
+        unsaid = [entry for entry in self.CANNOT if entry not in cannot]
+        assert not unsaid, f"the guide no longer leaves {unsaid} to an editor"
+        assert set(gui_queries.actions_of(gui_queries.TypePlanQuery)) == {"set", "rename"}
+        settled = set(PROPAGATED_KEYS).union(*type_plans_module.SETTABLE.values())
+        assert not settled & {"kind", "section", "raster", "condition", "a2l", "extensions"}
+        editors = variable_keys_module.EDITORS
+        assert (editors["conversion"], editors["dimensions"]) == ("none", "none")
+
+    def test_the_graph_zooms_with_the_buttons_the_guide_names(self) -> None:
+        """React Flow's own controls, its zoom alone, at their default place, the lower left
+        (``gui/src/screens/GraphPage.tsx``)."""
+        said = flattened(GUI_GUIDE)
+        assert "the plus and minus buttons at the graph's lower left zoom it in and out" in said
+        source = (GUI_SOURCE / "screens" / "GraphPage.tsx").read_text(encoding="utf-8")
+        assert "<Controls showInteractive={false} showFitView={false} />" in source
 
     def test_the_undo_the_guide_names_is_the_one_an_adoption_leaves(self) -> None:
         """The undo button is drawn as ``Undo`` and what the change it undoes is called, which the

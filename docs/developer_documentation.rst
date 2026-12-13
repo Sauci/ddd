@@ -476,8 +476,9 @@ not compile, a legal name rejected, a description file that ended the run with a
 traceback - grouped by what was at stake rather than by module. ``tests/test_documentation.py``
 asserts that every check identifier, every command, every object kind and every datatype is
 named in ``SPEC.md``, that the reference pages list each check and each command, that the
-README invents no check that is not registered, and that every link in the README or the
-SPEC leads to a file that exists. And
+README invents no check that is not registered, that every link in the README or the SPEC
+leads to a file that exists, and that every link of the README into the documentation names
+a page built from ``docs/``. And
 ``tests/test_transcripts.py`` re-runs the documentation: every ``$ ddd`` command a page runs
 over the shipped examples, and the whole tutorial through ``bash``, has to print the lines the
 page shows beneath it. A page that shows commands and runs none of them fails as well, unless

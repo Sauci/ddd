@@ -1406,6 +1406,17 @@ class TestConcepts:
                 f"and a file under blob/"
             )
 
+    def test_the_readme_links_only_pages_the_documentation_has(self) -> None:
+        """A link from the README into the site names a page that is built from ``docs/``:
+        ``<page>.html`` is ``docs/<page>.rst``, and a folder's ``index.html`` is its
+        ``index.rst``."""
+        pages = re.findall(r"\]\(" + re.escape(DOCS_URL) + r"latest/([^)#]+)", README)
+        assert pages, "the README links no page of the documentation, so this weighs nothing"
+        for page in pages:
+            assert page.endswith(".html"), f"the README links {page}, which is no page"
+            source = ROOT / "docs" / (page.removesuffix(".html") + ".rst")
+            assert source.is_file(), f"the README links {page}, and {source} does not exist"
+
     def test_the_readme_links_no_path_a_reader_of_the_package_index_cannot_follow(self) -> None:
         """The README is the package description (``pyproject.toml``: ``readme``).
 
@@ -1699,7 +1710,7 @@ class TestPackaging:
             "editors/vscode/LICENSE has drifted from the licence the project is under"
         )
 
-    def test_everything_the_readme_tells_the_user_to_install_is_shipped(self) -> None:
+    def test_the_cmake_module_the_documented_cmake_dir_prints_is_shipped(self) -> None:
         """`ddd cmake-dir` is documented, so the module has to travel in the wheel rather
         than existing only in a git checkout."""
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -1976,8 +1987,7 @@ class TestWhatARenameReaches:
         "as long as the server finds both images for it: through their build records, or, "
         "without records, through a project description above it."
     )
-    """Where the specification, the editor page and the extension's README say, in the same
-    words, when the other image is found."""
+    """The extension's README words how a rename finds the second image of a file."""
 
     STATED: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (

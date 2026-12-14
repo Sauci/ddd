@@ -19831,14 +19831,26 @@ class TestTheAdoptionPage:
         assert f": error[{check}]: " in errors[0], printed
         assert claim in self.PAGE
 
+    @pytest.mark.parametrize(
+        ("names", "kept"),
+        [(("SpeedSensorA", "SpeedSensorB"), "A"), (("speedSensorA", "SpeedSensorB"), "B")],
+        ids=["SpeedSensorA-before-SpeedSensorB", "SpeedSensorB-before-speedSensorA"],
+    )
     def test_two_variant_writers_relaxed_define_the_object_under_one_condition_alone(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        self,
+        names: tuple[str, str],
+        kept: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """The two writers of the page's object under exclusive conditions: the object is held to
-        one of them, the same one whichever the project lists first, and the other writer's
-        declaration and the dashboard's, which states no condition, are each
-        ``condition-mismatch``, a warning, relaxed or not; relaxed, one definition is left,
-        guarded by that writer's condition."""
+        """Two writers of the page's object, the first of ``names`` under ``defined(VARIANT_A)``
+        and the second under ``defined(VARIANT_B)``: in either include order the object is held
+        to the writer whose component name comes first in ASCII order, ``kept``, a capital
+        letter coming before a lower-case one; the other writer's declaration and the
+        dashboard's, which states no condition, are each ``condition-mismatch``, a warning,
+        relaxed or not; relaxed, one definition is left, guarded by the kept writer's
+        condition."""
 
         def variant(letter: str) -> tuple[str, dict[str, Any]]:
             definition = self.dashboard()["component"]["interface"][0]["definition"]
@@ -19847,17 +19859,18 @@ class TestTheAdoptionPage:
                 "condition": f"defined(VARIANT_{letter})",
                 "definition": definition,
             }
-            name = f"SpeedSensor{letter}"
-            return f"components/{name}.ddd.json", {
-                "component": {"name": name, "interface": [entry]}
+            return f"components/{writers[letter]}.ddd.json", {
+                "component": {"name": writers[letter], "interface": [entry]}
             }
 
+        writers = dict(zip("AB", names, strict=True))
+        assert min(names) == writers[kept]
+        other = "B" if kept == "A" else "A"
         monkeypatch.chdir(self.project(tmp_path, variant("A"), variant("B")))
-        guards = set()
         for order in (["A", "B"], ["B", "A"]):
             includes = [
                 "components/dashboard.ddd.json",
-                *(f"components/SpeedSensor{letter}.ddd.json" for letter in order),
+                *(f"components/{writers[letter]}.ddd.json" for letter in order),
             ]
             project = {"project": {"name": "Vehicle", "includes": includes}}
             (tmp_path / "project.ddd.json").write_text(json.dumps(project), encoding="utf-8")
@@ -19869,28 +19882,29 @@ class TestTheAdoptionPage:
             assert defined.count(self.DEFINITION) == 1, defined
             above = defined[: defined.index(self.DEFINITION)]
             guard = next(line for line in reversed(above) if line.startswith("#if "))
-            assert guard in {"#if defined(VARIANT_A)", "#if defined(VARIANT_B)"}, guard
+            assert guard == f"#if defined(VARIANT_{kept})", (order, guard)
             assert sum(line.startswith("#if defined(VARIANT_") for line in defined) == 1
-            guards.add(guard)
-            kept = guard.removeprefix("#if ")
-            other = "B" if kept == "defined(VARIANT_A)" else "A"
             mismatched = sorted(line for line in printed if "warning[condition-mismatch]" in line)
             assert len(mismatched) == 2, printed
-            assert all(line.endswith(f" uses '{kept}'") for line in mismatched), mismatched
+            assert all(
+                line.endswith(f" while '{writers[kept]}' uses 'defined(VARIANT_{kept})'")
+                for line in mismatched
+            ), mismatched
             assert any("component 'Dashboard' uses condition none" in m for m in mismatched)
             assert any(
-                f"component 'SpeedSensor{other}' uses condition 'defined(VARIANT_{other})'" in m
+                f"component '{writers[other]}' uses condition 'defined(VARIANT_{other})'" in m
                 for m in mismatched
             ), mismatched
             status, checked = self.run(["check", "project.ddd.json"], capsys)
             assert status == EXIT_FINDINGS
             assert any("error[multiple-producers]: 'VehicleSpeed'" in line for line in checked)
             assert sorted(line for line in checked if "[condition-mismatch]" in line) == mismatched
-        assert len(guards) == 1, guards
         for claim in (
-            "DDD holds the object to one of the two writers and warns of every declaration whose "
-            "condition differs from that writer's, the second writer's and that of a reader "
-            "stating none: ``condition-mismatch``, a warning.",
+            "DDD holds the object to one of the two writers, picked by component name and not by "
+            "the order of the includes: the writer whose name comes first in ASCII order, in which "
+            "capital letters precede lower-case ones.",
+            "It warns of every declaration whose condition differs from that writer's, the second "
+            "writer's and that of a reader stating none: ``condition-mismatch``, a warning.",
             "With ``multiple-producers`` relaxed to a warning, the definition file defines the "
             "object under that writer's condition alone, and the build of the other variant fails "
             "to link where its code uses the object.",

@@ -278,11 +278,13 @@ These are the limits an existing project meets.
 * An object with two writers. A second component declaring it as an output is
   ``multiple-producers``, an error, and so it is where the two are variants of one build, their
   declarations under exclusive conditions such as ``defined(VARIANT_A)`` and
-  ``defined(VARIANT_B)``. DDD holds the object to one of the two writers and warns of every
-  declaration whose condition differs from that writer's, the second writer's and that of a
-  reader stating none: ``condition-mismatch``, a warning. With ``multiple-producers`` relaxed
-  to a warning, the definition file defines the object under that writer's condition alone, and
-  the build of the other variant fails to link where its code uses the object.
+  ``defined(VARIANT_B)``. DDD holds the object to one of the two writers, picked by component
+  name and not by the order of the includes: the writer whose name comes first in ASCII order,
+  in which capital letters precede lower-case ones. It warns of every declaration whose
+  condition differs from that writer's, the second writer's and that of a reader stating none:
+  ``condition-mismatch``, a warning. With ``multiple-producers`` relaxed to a warning, the
+  definition file defines the object under that writer's condition alone, and the build of the
+  other variant fails to link where its code uses the object.
 * Two instances of one component. A second description of a component's name is
   ``duplicate-component``, an error, and two components producing objects of one name are
   ``multiple-producers``: each instance needs a description, a component name and object names

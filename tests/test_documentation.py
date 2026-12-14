@@ -723,8 +723,6 @@ class TestTheCheckReference:
         the comparison page say so."""
         spec = flattened(SPEC)
         for sentence in (
-            "an instance with no leaf included: its removal, its rename, its reuse of a name "
-            "and its `kind` are reported at the instance, where nothing else says them",
             "is the only record of a variable of a structure holding members of external types "
             "alone, which has no leaf",
             "A structured variable with no leaf is one, said at the variable; one that has "
@@ -761,7 +759,9 @@ class TestTheCheckReference:
             "The side a finding is about says whether the variable has a leaf: the baseline's "
             "for a removal, a rename and a reused name, the candidate's for an addition.",
             "a variable with leaves says it at each of its leaves' paths.",
-            "where nothing else says them ([section 4.1](#41-comparing-two-deliveries))",
+            "its removal, its rename and its reuse of a name are reported there only where it has "
+            "no leaf, the leaves saying them otherwise "
+            "([section 4.1](#41-comparing-two-deliveries))",
             "a delivery comparison reads the removal, the rename and the reuse of such a "
             "variable from it ([section 4.1](#41-comparing-two-deliveries))",
         ):
@@ -17171,6 +17171,47 @@ class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
             "it; and one at format 8 or older records no `point_counts`, so its curves, maps and "
             "axes read as `none`, the layout it described, and each of them the candidate "
             "resolves to `leading` is `changed-interface`."
+        ) in said
+
+
+class TestSpecSaysWhatAnInstanceIsAndIsNot:
+    """5:M3: SPEC said every rule about a data object holds of an instance, though an instance is
+    no row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance
+    that has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement had
+    exceptions. What it says is ``test_cli.py``'s ``ok:`` line and ``test_compare.py``'s rename
+    list."""
+
+    def test_the_concept_row_says_what_an_instance_keeps_and_what_it_does_not(self) -> None:
+        row = next(line for line in SPEC.splitlines() if line.startswith("| **instance** | "))
+        assert (
+            "so the rules this specification states about a data object bind an instance too, "
+            "except where its leaves stand in for it. Its `kind` is reported at the instance, but "
+            "its removal, its rename and its reuse of a name are reported there only where it has "
+            "no leaf, the leaves saying them otherwise "
+            "([section 4.1](#41-comparing-two-deliveries)); "
+            "and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf "
+            "having none ([section 7](#7-tool-interface))"
+        ) in flattened(row)
+        assert "an instance with no leaf included" not in row
+
+    def test_section_7_names_the_rows_of_the_listing_and_what_the_ok_line_counts(self) -> None:
+        said = _between(SPEC, "## 7 Tool interface", "### 7.1 ")
+        assert (
+            "as a table whose rows, sorted by variable name, are the plain objects and the leaves "
+            "of the instances - an instance has no row of its own - stating the physical reading"
+        ) in said
+        assert (
+            "closes with an `ok:` line counting the variables, which are the rows `ddd list` "
+            "gives and so no instance, and the components it found consistent"
+        ) in said
+        assert "counting the objects and components it found consistent" not in said
+
+    def test_5_2_names_what_the_file_leaves_out_of_its_first_bullet(self) -> None:
+        said = _between(SPEC, "### 5.2 A2L", "### 5.3 ")
+        assert (
+            "`AXIS_PTS` for axes, except for an object that states `export: false`, unless the "
+            "closure below brings it in, an object the build does not hold, and an instance, which "
+            "reaches the file as its leaves."
         ) in said
 
 

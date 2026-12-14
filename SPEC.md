@@ -159,7 +159,7 @@ A build that does not require them stops after the first run.
 | **declaration** | one entry of a component interface: a scope, an optional condition and a definition |
 | **definition** | the part of a declaration that says what the object is: kind, datatype, shape, conversion and the remaining keys of [section 3.3](#33-data-object-definition) |
 | **data object** | the subject of a declaration: a measurement, parameter, value block, curve, map or axis |
-| **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so every rule this specification states about a data object states it about an instance too, an instance with no leaf included: its removal, its rename, its reuse of a name and its `kind` are reported at the instance, where nothing else says them ([section 4.1](#41-comparing-two-deliveries)) |
+| **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so the rules this specification states about a data object bind an instance too, except where its leaves stand in for it. Its `kind` is reported at the instance, but its removal, its rename and its reuse of a name are reported there only where it has no leaf, the leaves saying them otherwise ([section 4.1](#41-comparing-two-deliveries)); and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf having none ([section 7](#7-tool-interface)) |
 | **leaf** | one value-holding member of an instance, as the dictionary sees it; a member naming an external type is opaque and is no leaf |
 | **measurement** | a data object the software writes and reads, the producer writing and the consumers reading; a calibration tool can both read and write it as well |
 | **calibration object** | a data object the software never writes: a parameter, value block, curve, map or axis, generated `const` and changed, if at all, by a calibration tool |
@@ -2597,7 +2597,9 @@ Assignment of objects to freely chosen generated `.c`/`.h` files is *planned*.
 ASAM MCD-2 MC output containing:
 
 - `MEASUREMENT` for every measurement, `CHARACTERISTIC` for parameters, value blocks,
-  curves and maps, `AXIS_PTS` for axes. A value block under a `string` conversion is a
+  curves and maps, `AXIS_PTS` for axes, except for an object that states `export: false`, unless
+  the closure below brings it in, an object the build does not hold, and an instance, which
+  reaches the file as its leaves. A value block under a `string` conversion is a
   `CHARACTERISTIC` of type `ASCII` whose length is a `NUMBER`, deposited through the value
   layout of its datatype, with `NO_COMPU_METHOD`, the raw range of the datatype as limits
   and no `MATRIX_DIM`; a string measurement is the `UBYTE` or `SBYTE` array it is, with its
@@ -2964,7 +2966,8 @@ write, and a path an artefact of the run is written to is refused, as is one the
 description or a plugin, the image, the address map, the a2l module fragment or any template under
 the template directory, at any depth - a dry run refusing it as a run does;
 [section 5](#5-generated-artefacts)); listing the resolved data objects (`ddd list`, as a
-table whose rows are sorted by variable name, stating the physical reading of a stated
+table whose rows, sorted by variable name, are the plain objects and the leaves of the instances
+- an instance has no row of its own - stating the physical reading of a stated
 initial value beside the raw one, or, in JSON, as an object carrying `project`,
 `components` and `variables` beside the findings. A `components` entry is the component
 record of the dictionary and a `variables` entry the record of one data object or of one
@@ -3102,8 +3105,9 @@ character in either, a line feed or the escape that opens a terminal sequence, i
 `\xNN`, where the JSON carries the text as it is; findings are ordered by severity, then path,
 then location, numeric parts of a pointer compared as numbers;
 findings at one location keep the order they were reported in; and a
-`ddd check` with no finding at all closes with an `ok:` line counting the objects and
-components it found consistent, and `compare` with a verdict line saying whether the
+`ddd check` with no finding at all closes with an `ok:` line counting the variables, which are the
+rows `ddd list` gives and so no instance, and the components it found consistent, and `compare`
+with a verdict line saying whether the
 candidate file can replace the baseline file ([section 4.1](#41-comparing-two-deliveries)).
 `generate` adds the files it wrote under `generated`, one `{path, status}` per file with
 `status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last two being

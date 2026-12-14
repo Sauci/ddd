@@ -161,6 +161,9 @@ A build that does not require them stops after the first run.
 | **data object** | the subject of a declaration: a measurement, parameter, value block, curve, map or axis |
 | **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so the rules this specification states about a data object bind an instance too, except where its leaves stand in for it. Its `kind` is reported at the instance, but its removal, its rename and its reuse of a name are reported there only where it has no leaf, the leaves saying them otherwise ([section 4.1](#41-comparing-two-deliveries)); and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf having none ([section 7](#7-tool-interface)) |
 | **leaf** | one value-holding member of an instance, as the dictionary sees it; a member naming an external type is opaque and is no leaf |
+| **variable** | the C object a data object is generated as, as the image, a build and a calibration tool know it. `ddd list` has a row for each plain one and for each leaf of an instance, and the `ok:` line counts those rows, an instance being no row of its own; where a sentence is about what a declaration states or a rule that binds it, it says data object |
+| **table** | a curve, map or axis: a data object whose value is a set of points, so that a sentence setting a table beside an axis means a curve or a map. Where this specification means something else by the word, a table of keywords, a symbol table or the table `ddd list` prints, it says which |
+| **reference** | the `axis`, `x_axis`, `y_axis` or `input` of a definition, which names another data object: a use of it, and no read ([section 3.3](#33-data-object-definition)). The declaration the others of one object are held against is its reference declaration, the producer's or the first one loaded ([section 3.3.1](#331-one-object-several-declarations)) |
 | **measurement** | a data object the software writes and reads, the producer writing and the consumers reading; a calibration tool can both read and write it as well |
 | **calibration object** | a data object the software never writes: a parameter, value block, curve, map or axis, generated `const` and changed, if at all, by a calibration tool |
 | **scope** | ownership and visibility of a data object with respect to the declaring component |
@@ -270,7 +273,7 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
 
 - `"name"` (required): the C identifier of the project, also used as the A2L project and
   module name. It is not a name Windows keeps for a device (`NUL`, `CON`, `AUX`, `COM1`,
-  `LPT1` and the rest), the name of its a2l file being its own: `name-collision`
+  `LPT1` and the rest), the name of its A2L file being its own: `name-collision`
   ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
 - `"includes"` (optional): paths to component, types, units, sections, constants, rasters
@@ -663,8 +666,7 @@ because DDD derives them from the datatype and the conversion: omitting them def
 whoever states them, and only two *stated* sets of limits can disagree
 (`definition-mismatch`). The resolved limits come from the producer when it states them,
 otherwise from the first declaration in load order that states them, and otherwise they
-are derived; every other declaration that states limits is compared against that stated
-reference. A derived end holds the physical value of its raw count, and where it is rounded
+are derived; every other declaration that states limits is compared against those. A derived end holds the physical value of its raw count, and where it is rounded
 it lies within the arithmetic's tail of four units in the last place of the computed product,
 on whichever side of it the end falls. The tail of the arithmetic is taken off a short
 decimal, because a decimal factor has no exact binary float: a `uint8` under
@@ -755,8 +757,9 @@ declaring component.
 #### 3.3.2 Naming a declared type
 
 A definition states its datatype exactly once, as `datatype` or as `typename`: `datatype`
-names one of the eleven base datatypes, and `typename` names a type the project declares in
-a types file ([section 3.7](#37-type-description)); stating both, or neither, is refused
+names one of the eleven base datatypes, and `typename` names a type the project declares, in
+a types file or inside a component ([sections 3.7](#37-type-description) and
+[3.2](#32-software-component-description)); stating both, or neither, is refused
 (`schema`). Two keys are used rather than one union so that each key keeps a single meaning.
 The published schema keeps `datatype` at exactly eleven values: an editor completes and
 documents precisely them, and a mistyped `uint166` is refused as it is typed rather than
@@ -883,7 +886,7 @@ A definition **may** then state its `section`, a storage key like `init`
 storage it does not own (`consumer-storage`), and a structured object is placed whole, its
 members having no placement of their own for the same reason they carry no `volatile`. A
 `section` names a declared section the way a `typename` names a declared type: it is
-spelled the way a declaration spells it, so a reference no sections file could ever declare
+spelled the way a declaration spells it, so a name no sections file could ever declare
 is `schema` where it is written, and naming one
 that no file declares is `unknown-section`, with the nearest name suggested; there is
 no free text fallback, because a section without declared properties would be a name the
@@ -930,7 +933,7 @@ components belong together is a property of the build rather than of any authore
 that a tool outside the build can check exactly what the build checks instead of
 re-deriving a project from the file tree and guessing at the severities. The language
 server of [section 7.2](#72-editor-integration) is the reader this record exists for, and
-the browser interface (`ddd gui`, section 7) reads it the same way.
+the browser interface (`ddd gui`, [section 7](#7-tool-interface)) reads it the same way.
 
 The file is named `ddd-build.json` and lives beside the artefacts of the target that wrote
 it. `ddd build-info` writes wherever its `-o` argument points; `ddd-build.json` is the
@@ -1071,9 +1074,10 @@ already over the limit, and every type nesting it is unusable for the same reaso
 declaration naming any of them is dropped.
 
 An array of structures contributes at most 100 000 leaves, because the dictionary and the A2L
-carry an entry for every leaf. A leaf is one value member of one element: a
-member holding a value is one leaf however many dimensions it has, since an array of values
-is described by a single `MATRIX_DIM`, a member naming an external type is none, and a
+carry an entry for every leaf. A leaf is one member of one element that holds a value, a
+`value` member or a `bits` one: a member holding a value is one leaf however many dimensions
+it has, since an array of values is described by a single `MATRIX_DIM`, a member naming an
+external type is none, and a
 member nesting a structure contributes that structure's leaves once per element of the
 member. A structure of more leaves than the limit is `schema` where it is declared, at the
 innermost type that is already over it and with every type nesting it unusable for the same
@@ -1211,7 +1215,7 @@ tool as the root of a run it is refused, with a hint that it belongs in a projec
   any other with a point or an exponent: `2.50` reaches the C and the A2L as `2.5` and `1e3`
   as `1000.0`. So the author picks the type a template emits, not its format.
   Every declared constant reaches the outputs whether or not a shape names it - one
-  `SYSTEM_CONSTANT` each in the a2l, and the whole vocabulary handed to the C templates - so
+  `SYSTEM_CONSTANT` each in the A2L, and the whole vocabulary handed to the C templates - so
   a gain, an offset or a count of zero belongs here as much as a size does. The value is a
   literal only: an expression would put a parser and an evaluation order into a
   description format, and a constant cannot name another constant, for the reason a scalar
@@ -1253,7 +1257,7 @@ states one `SYSTEM_CONSTANT` per declared constant and resolved numbers in every
 
 A calibration tool measuring over XCP receives values in a *DAQ event*, and each event belongs
 to a task of the running software. A `rasters` file declares the events a target offers; a
-measurement names the one it is updated in, and the a2l carries that event so that the tool
+measurement names the one it is updated in, and the A2L carries that event so that the tool
 preselects it.
 
 ```json
@@ -1269,7 +1273,7 @@ A rasters file may declare no raster; it loads, and is `empty-vocabulary`.
 
 `raster` is the name a definition refers to and the short name of the XCP event, so it is at
 most eight characters, all of them printable ASCII and none of them a space - the width of
-that field in the a2l, in bytes rather than characters, not a
+that field in the A2L, in bytes rather than characters, not a
 limit of the protocol, which length-prefixes an event channel name and carries far more. A
 longer one is refused rather than shortened (`schema`), because two names shortened to the
 same eight would collide in a calibration tool instead of here. No file DDD writes carries an
@@ -1286,14 +1290,14 @@ Like a memory section ([section 3.5](#35-memory-placement)) and unlike a unit, a
 reference rather than a spelling, and it obeys the declaration's own rule - eight printable
 ASCII characters at most, no space - so a name no rasters file could declare is `schema`
 where it is written: naming one no file declares is `unknown-raster` whether or
-not a rasters file exists, because an event nothing describes is a name the a2l could only
+not a rasters file exists, because an event nothing describes is a name the A2L could only
 write as a number nobody chose. The vocabulary is project wide and has no place inside a
 component, an event channel number being a property of the target's XCP configuration rather
 than of any component that measures.
 
 A definition states its `raster`, and a component states one default for everything it
 produces. The resolution has two levels: the producing declaration's key, else the producing
-component's default, else nothing - and a measurement that resolves to nothing reaches the a2l
+component's default, else nothing - and a measurement that resolves to nothing reaches the A2L
 without an `IF_DATA` section. There is no project wide level, because one image mixes
 components running at different rates and such a default would be wrong for most of them.
 
@@ -1303,7 +1307,7 @@ consumer stating one is refused as `consumer-raster`, the way it is refused for 
 list carries a calibration object, so a `raster` stated on one is `raster-kind`, while a
 component default that happens to cover one does not apply to it. An `input` declaration of
 a calibration object stating a `raster` earns both `consumer-raster` and `raster-kind`,
-because both rules are broken. A structured variable carries one raster for the whole object
+because both rules are broken. An instance carries one raster for the whole object
 and every member inherits it.
 
 ### 3.11 Plugins
@@ -1490,7 +1494,7 @@ the plugin, and one whose dump validates into another value - a validator changi
 is given and taking what it handed back - reads a value nobody stated. A hook **should not**
 change its settings: a field it assigns is its own copy's, but a value it changes in place
 is the instance's, seen by the hooks after it and, in `ddd gui`, by every comparison of the
-revision while the revision stands. A leaf of a structured variable carries no block; the
+revision while the revision stands. A leaf of an instance carries no block; the
 instance carries one for the whole structure. `ddd schema --plugin` publishes a kind's
 schema with the `extensions` property closed over the named plugins' models, so that an
 editor validates a block as it is typed; the dictionary schema stays open. A comparison whose
@@ -1536,7 +1540,7 @@ project ([section 7.2](#72-editor-integration)). A plugin's check is held back w
 severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
 naming a built-in check does, asks for it back, and a `-W` naming one whose severity cannot be
 changed is the usage error an override of a fixed check is ([section 3.11](#311-plugins)).
-`point-counts-mismatch` is not one of them: it compares only a table and an axis that each have
+`point-counts-mismatch` is not one of them: it compares only a curve or a map and an axis that each have
 a producer in the run, so what a run was not shown has no say in it.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
@@ -1576,7 +1580,7 @@ fixes: they are shape errors of one file, located where they are written, and ne
 identifier of their own.
 
 A finding about several declarations of one object is reported once per declaration that
-deviates, anchored where the deviation is written, with a note pointing at the reference,
+deviates, anchored where the deviation is written, with a note pointing at the reference declaration,
 which is the producer's declaration or the first loaded one
 ([section 3.3.1](#331-one-object-several-declarations)); for `limits`, at the producer's
 declaration when it states them and otherwise at the first declaration that does
@@ -1677,7 +1681,7 @@ Errors:
   the one `const` and the other not ([section 3.5](#35-memory-placement)).
 - `raster-kind`: a raster is stated on a calibration object
   ([section 3.10](#310-measurement-rasters)). A calibration object becomes a
-  `CHARACTERISTIC` rather than a `MEASUREMENT` in the generated a2l, and no DAQ list - the
+  `CHARACTERISTIC` rather than a `MEASUREMENT` in the generated A2L, and no DAQ list - the
   schedule a raster names - carries one.
 - `unknown-constant`: a shape names a constant that no file of the project declares
   ([section 3.9](#39-constant-vocabulary)); the nearest declared name is suggested.
@@ -1686,7 +1690,7 @@ Errors:
   number; one that dimensions something has to be what a literal dimension is.
 - `unknown-raster`: a definition or a component names a measurement raster no file declares
   ([section 3.10](#310-measurement-rasters)). Like a section and unlike a unit there is no
-  free text fallback: an event nothing describes is a name the a2l could only write as a
+  free text fallback: an event nothing describes is a name the A2L could only write as a
   number nobody chose.
 - `duplicate-event`: two measurement rasters claim the same event channel number
   ([section 3.10](#310-measurement-rasters)), which would put two rasters on one event.
@@ -1894,7 +1898,7 @@ Warnings:
   relaxes it with `-W input-mismatch=ignore`.
 - `point-counts-mismatch`: a curve or a map stores its point counts one way and one of its
   axes the other. The A2L describes each as resolved; an interpolation routine is unlikely
-  to read both. Only a table and an axis that each have a producer in the run are compared:
+  to read both. Only a curve or a map and an axis that each have a producer in the run are compared:
   one that has none, such as an axis or a curve a component read alone reads from another,
   resolves to the default because nothing in the run states another, not because anybody
   chose it.
@@ -1935,7 +1939,7 @@ Warnings:
   through: a `UWORD` defined as `uint16_t` agrees with a `uint16`, and a `uint32_t` behind a
   `uint16` does not. A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does.
   The member a path ends at is compared on its size, its encoding and its shape, its variable
-  carrying the qualifiers, and a structured variable on its qualifiers and its shape. It is
+  carrying the qualifiers, and an instance on its qualifiers and its shape. It is
   one finding per variable, naming each difference with what the description states and what
   the image holds, located at the image, and a note gives the declaration the debug information
   names. Where the units of the image describe one name at one address in two sizes, or a
@@ -1994,7 +1998,7 @@ Information:
   or one dimensioned by a constant nothing declares, has no storage anything downstream
   can reason about, so it stays out of the dictionary whatever the cause is reported as.
   Relaxing the cause therefore does not restore the variable, it only hides its absence -
-  and an absence nothing mentions reaches `ddd list` as a table one row short, `ddd dump`
+  and an absence nothing mentions reaches `ddd list` as a listing one row short, `ddd dump`
   as an archived dictionary missing an object, and every backend as generated files that
   never declare it. This check fires only when the cause is silenced; a reported cause
   already says the declaration could not resolve. It is reported for every declaration
@@ -2099,8 +2103,8 @@ project kept in a directory each. `ddd compare --renames <file>` writes beside i
 old-to-new name pairs the comparison established, so that a calibration dataset, a
 recording or a test script keyed by the old spelling can be migrated without parsing the
 findings: a JSON list of objects `{"id", "from", "to"}`, one entry per paired object whose
-name changed, sorted by `to` with an index counted as a number, `[]` when nothing was renamed; a structured variable with no
-leaf is listed once, under its own `id`, and a member of a structured variable that has
+name changed, sorted by `to` with an index counted as a number, `[]` when nothing was renamed; an instance with no
+leaf is listed once, under its own `id`, and a member of an instance that has
 leaves is listed once per member, its `id` being the instance's `id` followed by the
 member's path below the instance as the access path spells it - `.latest` for a member of a
 single structure, `[2].raw` for a member of the third element of an array of them, with no
@@ -2117,11 +2121,11 @@ Errors, because the consumers of the object become wrong, whether or not they st
 compile:
 
 - `removed-object`: an object is gone that a component read, or an output of a component
-  read alone, whose readers the run was not shown. A structured variable with no leaf is one,
+  read alone, whose readers the run was not shown. An instance with no leaf is one,
   said at the variable; one that has leaves is said by its leaves, and not a second time.
 - `changed-interface`: kind, datatype, unit, scaling, shape, referenced objects, locality,
-  where a table keeps its point counts, the width of a bitfield, the `type` a structured
-  variable names, the layout of a structured variable or the value of a constant changed. Scaling is the conversion,
+  where a table keeps its point counts, the width of a bitfield, the `type` an instance names, the layout of an
+  instance or the value of a constant changed. Scaling is the conversion,
   compared by its kind and by its parameters, and an enum by its name together with its
   enumerators in order; a description,
   of an object or of an enumerator, is documentation and is never compared. An enum inside a
@@ -2130,7 +2134,7 @@ compile:
   comparison of two deliveries has no such finding to leave them to, so it compares them
   itself. Locality is whether the object is local to its component
   ([section 2.1](#21-scope)); a local object becoming shared, or the reverse, changes who
-  **may** use it. A bitfield's width and the layout of a structured variable are what a
+  **may** use it. A bitfield's width and the layout of an instance are what a
   released structure fixed for its consumers ([section 3.7](#37-type-description)), and a
   consumer may be a binary compiled against the baseline's headers: narrowing a field
   changes the value every reader takes out of the word, and widening one moves every member
@@ -2151,7 +2155,7 @@ compile:
   the structure of a single variable, which moves nothing a reader of the baseline reads and
   is the addition of the leaves it contributes; added to the structure of an array of
   structures, it moves every element after the first, and added to a nested structure, it is
-  a nested structure grown. A structured variable's `type` is what every consumer's header
+  a nested structure grown. An instance's `type` is what every consumer's header
   declares, so renaming the structure changes the interface even when its members are
   untouched, while a structure nested in it is reached through the member that holds it, so
   renaming that one with its layout kept changes nothing. Turning `volatile` on, from false
@@ -2170,8 +2174,8 @@ compile:
 - `renamed-read-object`: an object of the baseline that a component read, or an output of a component read alone, is offered under a different name. A reader may be a binary compiled
   against the baseline's headers, and it looks for a spelling that is gone. It is found as
   `renamed-object` is, by the `id` ([section 3.3](#33-data-object-definition)), and reported with
-  the readers named, or said not to be known where it is an output of a component read alone; a
-  structured variable's rename is said under each leaf's path, each leaf answering for the
+  the readers named, or said not to be known where it is an output of a component read alone; an instance's rename is said under each
+  leaf's path, each leaf answering for the
   readers of its variable; a variable with no leaf is said at the variable. A check has one
   severity, so a project's `-W renamed-object` relaxes only the warning below and does not
   reach this error; that is why the rename's pair of ids runs the other way from the removals',
@@ -2201,10 +2205,10 @@ compile:
   When the baseline's object survives elsewhere in the candidate under a new name, the finding
   carries a note saying so, and when the object now under the name arrived there by a rename,
   a note names what the baseline called it; a swap carries both. A project that reuses names
-  deliberately relaxes the check with `-W reused-name=warning`. A structured variable with no
+  deliberately relaxes the check with `-W reused-name=warning`. An instance with no
   leaf is one of the names, and says it at the variable; a variable with leaves says it at
   each of its leaves' paths.
-- `missing-producer`: an object or a structured variable had a producer in the baseline, and the
+- `missing-producer`: an object or an instance had a producer in the baseline, and the
   candidate, given as a dumped dictionary, has a component that still reads it and none that
   produces it. A dictionary dumped from a project that failed is written all the same, and with no producer
   the object compared as `changed-owner` alone, a warning, and a replacement. It is the id `ddd check`
@@ -2237,7 +2241,7 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   reads: every consumer names the object it reads, so a rename that left one behind already
   failed `ddd check`; what breaks is outside DDD's sight - calibration datasets, recordings, test scripts and requirement
   documents keyed by the old spelling.
-- `removed-unused-object`: an object is gone that no component read, a structured variable
+- `removed-unused-object`: an object is gone that no component read, an instance
   with no leaf included.
 - `changed-storage`: the initial value, the volatility, the section or the measurement
   raster ([section 3.10](#310-measurement-rasters)) of an object changed, or the event or cycle
@@ -2253,7 +2257,7 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   string's text is the character codes it stands for followed by the zeros that pad the
   array ([section 3.3](#33-data-object-definition)), so a delivery that respells an initial
   value without moving a byte of it replaces its predecessor. A scalar is the array it fills
-  only when every element of the array holds it: two tables that differ in any element,
+  only when every element of the array holds it: two arrays that differ in any element,
   such as a square map and its transpose, are two initial values, and the finding names the
   first index where they part, the elements taken in the order C lays them out. A floating
   point `-0.0` is not `0.0`, since the sign bit is a stored byte, so an initial value changing
@@ -2314,8 +2318,8 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
 
 Information:
 
-- `added-object`: the candidate declares an object the baseline did not, a structured
-  variable with no leaf included.
+- `added-object`: the candidate declares an object the baseline did not, an instance with no
+  leaf included.
 - `added-constant`: the candidate declares a constant the baseline did not, which no reader
   of the baseline can be disturbed by.
 - `narrowed-read-limits`: the physical limits of a measurement somebody reads, or of an output measurement of a component read alone, got tighter, which is an information, because a reader still
@@ -2332,7 +2336,7 @@ id did not travel with it`. It asserts nothing and pairs nothing - the two may s
 different objects - and stays silent the moment more than one addition matches equally well.
 It stays silent too where a delivery offers more than a handful of additions alike in every
 one of those properties: a crowd no single candidate was going to come out of, and the note
-is advisory where the answer to it is not. A removed structured variable with no leaf carries
+is advisory where the answer to it is not. A removed instance with no leaf carries
 no such note, since it has no interface to match an addition on. This is the only part of the
 feature that helps a
 project which never adopts `id` at all.
@@ -2495,7 +2499,7 @@ reaches the hand written code that reads the object, so a project that turns `vo
 for an array finds that passing it to a helper typed for a plain `const` one no longer
 compiles, and re-types the helper; the cast that would silence it is itself refused by a
 warning set containing `-Wcast-qual`. Each object's unit, conversion and
-limits are offered as well, the values the a2l states for it, so that a project can write
+limits are offered as well, the values the A2L states for it, so that a project can write
 a scale macro of its own, and the example `{component}` template writes the factor and the
 offset of a linear conversion as two macros beside each input and output, so that a rescale
 changes the header every reader includes and the readers are compiled again; code that wrote
@@ -2552,7 +2556,7 @@ does not contain.
 
 That holds for an archive and not for the linker's own collection of sections. A link with
 `--gc-sections` drops a definition no code references, with or without `-fdata-sections`,
-and an object nobody but the calibration tool reads goes with it: the a2l then
+and an object nobody but the calibration tool reads goes with it: the A2L then
 carries its object at address 0 or, given the image with `--image`, reports it
 `address-missing`. Linking the demo this way gave the same result on this host with
 `-fdata-sections` and without it. The example template `ddd_globals.c.jinja2` puts `DDD_RETAIN` before
@@ -2582,7 +2586,7 @@ locale's, and the paths a wildcard include matched sort the same way, by the cod
 their POSIX spelling: nothing in a generated file is ordered by what the platform running
 the tool thinks of a name. The one exception is an index within a member path, which counts
 as a number: the members of an array of structures run `cell[2]` before `cell[10]`, in the
-a2l's records and in its `GROUP` alike, and in the dictionary and `ddd list`. Whether two
+A2L's records and in its `GROUP` alike, and in the dictionary and `ddd list`. Whether two
 paths are the *same* file still follows the platform ([section 3.1](#31-project-description)),
 because that is a property of the file system rather than of the output.
 Files are written UTF-8 with LF line endings and no byte order mark - the A2L of
@@ -2623,7 +2627,7 @@ ASAM MCD-2 MC output containing:
   and each gets its own method - and one `COMPU_VTAB` per enum a record in the file refers
   to; a string gets no method. An enum some declaration names and no exported record uses -
   the conversion of a bitfield member, say - is in the dictionary and not in the A2L, and
-  gets no table.
+  gets no `COMPU_VTAB`.
 - `IF_DATA XCP` on every `MEASUREMENT` whose object resolves to a measurement raster
   ([section 3.10](#310-measurement-rasters)), naming the raster's event channel in the
   `DEFAULT_EVENT_LIST` of a `DAQ_EVENT VARIABLE` block, so that a tool preselects the event
@@ -2820,7 +2824,7 @@ all are, so keeping a structure out of the A2L keeps every member of it out - wh
 ([section 3.7](#37-type-description)), as `V[1].J.b`: identifiers joined by dots, each with
 its indices. It is the one display identifier of the document that may hold more than one
 identifier, and it is held to no length. `types` lists the structures in dependency order
-with their members, which a delivery comparison reads the layout of a structured variable
+with their members, which a delivery comparison reads the layout of an instance
 from, a dimension spelled by a constant being read at the value `constants` gives it
 ([section 4.1](#41-comparing-two-deliveries)), an external member by its header as well;
 `enums` the enum conversions, one per name, the best documented variant; `constants` and
@@ -2963,7 +2967,7 @@ refused rather than reporting success. Every artefact also takes `--dictionary F
 relative to the working directory, which writes the resolved dictionary - the text `ddd dump`
 prints - in the same write as the artefacts, all of them or none; it counts as something to
 write, and a path an artefact of the run is written to is refused, as is one the run read - a
-description or a plugin, the image, the address map, the a2l module fragment or any template under
+description or a plugin, the image, the address map, the A2L module fragment or any template under
 the template directory, at any depth - a dry run refusing it as a run does;
 [section 5](#5-generated-artefacts)); listing the resolved data objects (`ddd list`, as a
 table whose rows, sorted by variable name, are the plain objects and the leaves of the instances
@@ -3368,7 +3372,7 @@ naming both.
 The remaining keywords mirror the command line: `TEMPLATE_DIRECTORY` (required,
 `--template-dir`), `OUTPUT_DIRECTORY` (`-o`, defaulting into the build tree), `BYTE_ORDER`,
 `A2L_MODULE_FRAGMENT` (`--a2l-module-fragment`, refused beside `NO_A2L`),
-`NO_A2L` - which subtracts the a2l from the run rather than narrowing it to
+`NO_A2L` - which subtracts the A2L from the run rather than narrowing it to
 the c artefact, so the plugins' artefacts are produced either way - `STRICT` and repeatable
 `SEVERITY` entries written
 `check=severity` ([section 4](#4-consistency-checks)), the latter two also recorded in the
@@ -3387,7 +3391,7 @@ over; a project that wants it in the editor's schema names it in the root file a
 Beside the generation step, the call defines a
 `<stem>_ddd_check` target that runs `ddd check` under the same severity policy, so that a
 CI job can check without generating, and a `<stem>_ddd_list` target that runs `ddd list`
-on the same project under the same policy, printing the table on the console. The path of
+on the same project under the same policy, printing the listing on the console. The path of
 the A2L, where the run writes one, is
 published as the image's `DDD_A2L` property. The generation also writes the resolved
 dictionary beside the artefacts as `<project name>.dictionary.json` - the name the A2L takes,

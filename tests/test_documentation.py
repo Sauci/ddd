@@ -725,23 +725,23 @@ class TestTheCheckReference:
         for sentence in (
             "is the only record of a variable of a structure holding members of external types "
             "alone, which has no leaf",
-            "A structured variable with no leaf is one, said at the variable; one that has "
+            "An instance with no leaf is one, said at the variable; one that has "
             "leaves is said by its leaves, and not a second time.",
             "a variable with no leaf is said at the variable.",
-            "A structured variable with no leaf is one of the names, and says it at the variable",
-            "`removed-unused-object`: an object is gone that no component read, a structured "
-            "variable with no leaf included.",
-            "`added-object`: the candidate declares an object the baseline did not, a "
-            "structured variable with no leaf included.",
-            "a structured variable with no leaf is listed once, under its own `id`, and a "
-            "member of a structured variable that has leaves is listed once per member",
+            "An instance with no leaf is one of the names, and says it at the variable",
+            "`removed-unused-object`: an object is gone that no component read, an instance "
+            "with no leaf included.",
+            "`added-object`: the candidate declares an object the baseline did not, an "
+            "instance with no leaf included.",
+            "an instance with no leaf is listed once, under its own `id`, and a "
+            "member of an instance that has leaves is listed once per member",
             "its `kind`, its array shape and its locality as interface",
             "A structure holding only members of external types, at any depth, holds nothing "
             "DDD can see into, and its variable has no leaf.",
             "Such a variable **shall** therefore be reported as an object is, at the variable, "
             "and graded as one",
             "A variable that has leaves is not said a second time at the variable.",
-            "A removed structured variable with no leaf carries no such note, since it has no "
+            "A removed instance with no leaf carries no such note, since it has no "
             "interface to match an addition on.",
             "What a leaf says of a variable - that it is gone, that it went under another name, "
             "that its name is another object's, that it is new - is then said by nothing",
@@ -10081,7 +10081,7 @@ class TestWhatThePagesSayOfAnInitAndWhatItStores:
     def test_the_spec_says_when_a_scalar_is_the_array_and_which_zero_is_which(self) -> None:
         for sentence in (
             "A scalar is the array it fills only when every element of the array holds it: two "
-            "tables that differ in any element, such as a square map and its transpose, are two "
+            "arrays that differ in any element, such as a square map and its transpose, are two "
             "initial values, and the finding names the first index where they part, the "
             "elements taken in the order C lays them out.",
             "A floating point `-0.0` is not `0.0`, since the sign bit is a stored byte, so an "
@@ -10935,9 +10935,9 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
 
     def test_the_spec_says_what_the_layout_is_and_where_it_is_said(self) -> None:
         for sentence in (
-            "the width of a bitfield, the `type` a structured variable names, the layout of a "
-            "structured variable or the value of a constant changed.",
-            "A bitfield's width and the layout of a structured variable are what a released "
+            "the width of a bitfield, the `type` an instance names, the layout of an instance or "
+            "the value of a constant changed.",
+            "A bitfield's width and the layout of an instance are what a released "
             "structure fixed for its consumers ([section 3.7](#37-type-description)), and a "
             "consumer may be a binary compiled against the baseline's headers: narrowing a field "
             "changes the value every reader takes out of the word, and widening one moves every "
@@ -10965,7 +10965,7 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
             "the leaves it contributes; added to the structure of an array of structures, it "
             "moves every element after the first, and added to a nested structure, it is a "
             "nested structure grown.",
-            "A structured variable's `type` is what every consumer's header declares, so renaming "
+            "An instance's `type` is what every consumer's header declares, so renaming "
             "the structure changes the interface even when its members are untouched, while a "
             "structure nested in it is reached through the member that holds it, so renaming "
             "that one with its layout kept changes nothing.",
@@ -11000,7 +11000,7 @@ class TestWhatThePagesSayOfTheLayoutOfAStructuredVariable:
     def test_the_spec_says_where_the_dictionary_carries_the_layout(self) -> None:
         assert (
             "`types` lists the structures in dependency order with their members, which a "
-            "delivery comparison reads the layout of a structured variable from, a dimension "
+            "delivery comparison reads the layout of an instance from, a dimension "
             "spelled by a constant being read at the value `constants` gives it "
             "([section 4.1](#41-comparing-two-deliveries)), an external member by its header as "
             "well;"
@@ -11545,7 +11545,7 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
     def test_an_object_that_lost_its_producer_is_missing_producer_and_said_once(self) -> None:
         spec = flattened(SPEC)
         assert (
-            "- `missing-producer`: an object or a structured variable had a producer in the "
+            "- `missing-producer`: an object or an instance had a producer in the "
             "baseline, and the candidate, given as a dumped dictionary, has a component that "
             "still reads it and none that produces it"
         ) in spec
@@ -13019,7 +13019,7 @@ class TestWhatTheRunReadIsNeverWrittenOver:
             SPEC,
             (
                 "a path an artefact of the run is written to is refused, as is one the run read "
-                "- a description or a plugin, the image, the address map, the a2l module "
+                "- a description or a plugin, the image, the address map, the A2L module "
                 "fragment or any template under the template directory, at any depth - a dry run "
                 "refusing it as a run does",
                 "`ddd generate --dictionary` and an artefact of `ddd generate` each refuse one, "
@@ -15720,7 +15720,7 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
         what carry an entry for every leaf."""
         paragraph = self.said(
             SPEC.split("An array of structures contributes at most 100 000 leaves")[1]
-        ).split(" A leaf is one value member")[0]
+        ).split(" A leaf is one member of one element")[0]
         assert paragraph == ", because the dictionary and the A2L carry an entry for every leaf."
         page = self.said(PAGES["docs/file_formats/types.rst"])
         assert "because the dictionary and the a2l carry an entry for every leaf; a wider" in page
@@ -16910,17 +16910,18 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
 
     def test_spec_4_says_it_is_none_of_the_checks_held_back(self) -> None:
         assert (
-            "`point-counts-mismatch` is not one of them: it compares only a table and an axis "
-            "that each have a producer in the run, so what a run was not shown has no say in it."
+            "`point-counts-mismatch` is not one of them: it compares only a curve or a map and an "
+            "axis that each have a producer in the run, so what a run was not shown has no say in "
+            "it."
         ) in flattened(SPEC)
 
     def test_spec_4_says_it_in_the_checks_entry(self) -> None:
         entry = flattened(SPEC.split("- `point-counts-mismatch`:")[1].split("\n- `")[0])
         assert (
-            "Only a table and an axis that each have a producer in the run are compared: one that "
-            "has none, such as an axis or a curve a component read alone reads from another, "
-            "resolves to the default because nothing in the run states another, not because "
-            "anybody chose it."
+            "Only a curve or a map and an axis that each have a producer in the run are compared: "
+            "one that has none, such as an axis or a curve a component read alone reads from "
+            "another, resolves to the default because nothing in the run states another, not "
+            "because anybody chose it."
         ) in entry
 
     def test_the_check_reference_says_it(self) -> None:
@@ -17213,6 +17214,140 @@ class TestSpecSaysWhatAnInstanceIsAndIsNot:
             "closure below brings it in, an object the build does not hold, and an instance, which "
             "reaches the file as its leaves."
         ) in said
+
+
+class TestSpecKeepsToItsTerms:
+    """5:M6: the words SPEC settles. An instance is no "structured variable", the format is
+    "A2L" in prose, a leaf may be a ``bits`` member, a type is declared in a types file or inside
+    a component, a section reference is linked, and the words variable, table and reference are
+    defined in section 2 instead of being left to each sentence. What it says of the 100 000 is
+    ``test_a_bits_member_counts_toward_the_limit_of_leaves``'s run."""
+
+    SECTION_2: ClassVar[str] = SPEC.split("\n## 2 Concepts\n")[1].split("\n### 2.1 ")[0]
+
+    def test_no_sentence_calls_an_instance_a_structured_variable(self) -> None:
+        assert "structured variable" not in flattened(SPEC)
+
+    def test_a2l_in_prose_is_the_format(self) -> None:
+        """Every word ``a2l`` outside a code span, a link target or a file name is the format."""
+        stale = []
+        for number, line in enumerate(SPEC.splitlines(), 1):
+            for part in re.split(r"(`[^`]*`)", line):
+                if not part.startswith("`") and re.search(r"(?<![\w#/.-])a2l(?![\w-])", part):
+                    stale.append(number)
+        assert stale == []
+        assert "the name of its A2L file being its own" in flattened(SPEC)
+        assert "the address map, the A2L module fragment or any template" in flattened(SPEC)
+
+    def test_a_leaf_is_a_value_member_or_a_bits_one(self) -> None:
+        assert (
+            "A leaf is one member of one element that holds a value, a `value` member or a "
+            "`bits` one: a member holding a value is one leaf however many dimensions it has"
+        ) in flattened(SPEC)
+        assert "A leaf is one value member of one element" not in flattened(SPEC)
+
+    @pytest.mark.parametrize(("elements", "code"), [(100_000, EXIT_OK), (100_001, EXIT_FINDINGS)])
+    def test_a_bits_member_counts_toward_the_limit_of_leaves(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        elements: int,
+        code: int,
+    ) -> None:
+        """One ``bits`` member in an array of 100 001 elements is 100 001 leaves, refused where the
+        array is declared, as 100 000 is not."""
+        types = {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "B_t",
+                    "description": "one flag",
+                    "members": [
+                        {
+                            "name": "f",
+                            "member": "bits",
+                            "description": "the flag",
+                            "datatype": "uint8",
+                            "conversion": {"kind": "identity"},
+                            "bits": 1,
+                        }
+                    ],
+                }
+            ]
+        }
+        declaration = {
+            "name": "X",
+            "id": "abcdefghjkmn",
+            "kind": "measurement",
+            "description": "the flags",
+            "typename": "B_t",
+            "dimensions": [elements],
+            "volatile": False,
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [{"scope": "local", "definition": declaration}],
+            }
+        }
+        project = {"project": {"name": "P", "includes": ["t.ddd.json", "c.ddd.json"]}}
+        for name, text in (("t", types), ("c", component), ("project", project)):
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == code
+        said = capsys.readouterr().err
+        if code == EXIT_FINDINGS:
+            assert "would contribute 100001 leaves; DDD carries at most 100000" in said
+
+    def test_a_type_is_declared_in_a_types_file_or_inside_a_component(self) -> None:
+        assert (
+            "`typename` names a type the project declares, in a types file or inside a "
+            "component ([sections 3.7](#37-type-description) and "
+            "[3.2](#32-software-component-description))"
+        ) in flattened(SPEC)
+
+    def test_the_browser_interface_is_pointed_at_with_a_link(self) -> None:
+        assert (
+            "the browser interface (`ddd gui`, [section 7](#7-tool-interface)) reads it the "
+            "same way."
+        ) in flattened(SPEC)
+        assert "(`ddd gui`, section 7)" not in flattened(SPEC)
+
+    @pytest.mark.parametrize(
+        "term",
+        [
+            "| **variable** | the C object a data object is generated as,",
+            "| **table** | a curve, map or axis: a data object whose value is a set of points,",
+            "| **reference** | the `axis`, `x_axis`, `y_axis` or `input` of a definition,",
+        ],
+    )
+    def test_section_2_defines_the_word(self, term: str) -> None:
+        assert term in self.SECTION_2
+
+    def test_the_variable_row_says_what_ddd_list_and_the_ok_line_count(self) -> None:
+        row = next(
+            line for line in self.SECTION_2.splitlines() if line.startswith("| **variable** | ")
+        )
+        assert (
+            "`ddd list` has a row for each plain one and for each leaf of an instance, and the "
+            "`ok:` line counts those rows, an instance being no row of its own"
+        ) in row
+
+    def test_a_table_is_not_a_listing_or_a_conversion_table(self) -> None:
+        said = flattened(SPEC)
+        assert "it compares only a curve or a map and an axis that each have a producer" in said
+        assert "Only a curve or a map and an axis that each have a producer in the run" in said
+        assert "reaches `ddd list` as a listing one row short" in said
+        assert "gets no `COMPU_VTAB`." in said
+        assert "two arrays that differ in any element" in said
+
+    def test_the_reference_declaration_is_named_where_a_note_points_at_it(self) -> None:
+        said = flattened(SPEC)
+        assert (
+            "with a note pointing at the reference declaration, which is the producer's "
+            "declaration or the first loaded one"
+        ) in said
+        assert "so a name no sections file could ever declare" in said
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

@@ -17039,6 +17039,102 @@ class TestOnlyTheRootProjectStatesThePointCounts:
         ) in group.split("A delivery comparison:")[0]
 
 
+class TestSpecSaysWhatLeadingCountsDoToTheC:
+    """5:I2: SPEC said nowhere what ``point_counts: "leading"`` does to the generated C, and its
+    kind table, its ``init`` row and bullet and 5.2's ``[y][x]`` read as if it did nothing. 3.3
+    says it beside the kinds and their C, those sentences square to it, and 5.1 and 5.3 point at
+    it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the ``init`` that writes the
+    count ahead of the points, and the shape and the ``init`` the dictionary keeps."""
+
+    SECTION_3_3: ClassVar[str] = SPEC.split("\n### 3.3 Data object definition\n")[1].split(
+        "\n#### 3.3.1 "
+    )[0]
+
+    @pytest.mark.parametrize(
+        ("kind", "storage"),
+        [
+            (
+                "axis",
+                "`const` or `const volatile` array `[size]`, or `[1 + (size)]` when it resolves "
+                "`point_counts` to `leading`",
+            ),
+            (
+                "curve",
+                "`const` or `const volatile` array `[size of the axis]`, or "
+                "`[1 + (size of the axis)]` when it resolves `point_counts` to `leading`",
+            ),
+            (
+                "map",
+                "`const` or `const volatile` array `[size of y][size of x]`, or "
+                "`[2 + (size of y) * (size of x)]` when it resolves `point_counts` to `leading`",
+            ),
+        ],
+    )
+    def test_the_kind_table_gives_a_counted_tables_storage(self, kind: str, storage: str) -> None:
+        row = next(
+            line for line in self.SECTION_3_3.splitlines() if line.startswith(f"| `{kind}` | ")
+        )
+        assert f"| {storage} |" in row
+
+    def test_3_3_says_how_a_counted_table_is_laid_out_and_initialised(self) -> None:
+        said = flattened(self.SECTION_3_3)
+        lead = " - A curve, a map or an axis that resolves `point_counts` to `leading`"
+        assert lead in said, "3.3 has no bullet on a table that stores its point counts"
+        bullet = said[said.index(lead) : said.index(" - Calibration objects", said.index(lead))]
+        for claim in (
+            "stores its point counts ahead of its values, in its own datatype: one count for an "
+            "axis, its size, and for a curve, the size of its axis; two for a map, the size of x, "
+            "then that of y.",
+            "It is declared in C as one flat array, the counts followed by the values, as the kind "
+            "table gives it, each size in parentheses since it may be the name of a constant.",
+            "Its initialiser is always written, since the counts cannot be left to implicit zero "
+            "initialisation: the counts, each by the constant's name where a constant sizes that "
+            "axis, then the values of its `init` in the order a `[y][x]` declaration would hold "
+            "them, x running fastest, a scalar repeated for every value; with no `init`, the "
+            "counts alone, the values then being zero.",
+            "Its `init` states the values alone, in the shape of the object: one that writes the "
+            "counts ahead of them does not match that shape and is `init-invalid`.",
+        ):
+            assert claim in bullet, f"3.3 no longer says: {claim!r}"
+
+    def test_the_init_row_and_bullet_leave_the_counts_out(self) -> None:
+        row = next(line for line in self.SECTION_3_3.splitlines() if line.startswith("| `init` |"))
+        assert (
+            "`null` means implicit zero initialisation, of the values alone where a curve, map or "
+            "axis stores its point counts ahead of them (below) |"
+        ) in row
+        assert (
+            "- `init` is a scalar or a nested list matching the shape of the object, the values "
+            "alone where a curve, map or axis stores its point counts ahead of them (below)."
+        ) in flattened(self.SECTION_3_3)
+
+    def test_5_2_holds_the_counted_declaration_to_3_3(self) -> None:
+        said = _between(SPEC, "### 5.2 ", "### 5.3 ")
+        assert (
+            "maps are stored row wise, that is the C declaration is `[y][x]`, or, for one that "
+            "stores its point counts, holds the values in that order behind them, and the A2L "
+            "index mode is `ROW_DIR`."
+        ) in said
+        assert (
+            "each in the object's own datatype, matching the C declaration, which puts the counts "
+            "first ([section 3.3](#33-data-object-definition));"
+        ) in said
+        assert "that is the C declaration is `[y][x]` and the A2L index mode" not in said
+        assert "matching the C declaration that puts the counts first" not in said
+
+    def test_5_1_and_5_3_point_at_it(self) -> None:
+        assert (
+            "A curve, map or axis that stores its point counts ahead of its values is offered "
+            "flat, as [section 3.3](#33-data-object-definition) declares it, with an initialiser "
+            "even where it states no `init`."
+        ) in _between(SPEC, "### 5.1 ", "### 5.2 ")
+        assert (
+            '`"none"` for every other kind; a table resolved to `"leading"` stores its counts '
+            "ahead of its values ([section 3.3](#33-data-object-definition)), its `shape` and "
+            "`init` being those of the values alone)"
+        ) in _between(SPEC, "### 5.3 ", "## 6 Address information")
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is

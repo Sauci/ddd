@@ -416,7 +416,7 @@ Attributes common to every kind:
 | `unit` | `""` | physical unit; checked against the vocabulary where the project has a units file, even one declaring nothing ([section 3.8](#38-unit-vocabulary)); a `string` has none (`schema`) |
 | `conversion` | required beside `datatype` | raw to physical conversion ([section 3.4](#34-conversions)); a `typename` fixes it instead |
 | `limits` | derived | physical `min`/`max` with `min` not above `max`, stated together or not at all; when omitted they follow from the datatype and the conversion, and for an `enum` from the smallest and largest enumerator; a `string` states none, its range being the byte range of its datatype (`schema`) |
-| `init` | `null` | raw initial value, or the text of a `string` ([section 3.4](#34-conversions)); `null` means implicit zero initialisation |
+| `init` | `null` | raw initial value, or the text of a `string` ([section 3.4](#34-conversions)); `null` means implicit zero initialisation, of the values alone where a curve, map or axis stores its point counts ahead of them (below) |
 | `section` | none | linker section the object is placed in ([section 3.5](#35-memory-placement)); a storage key the producer states |
 | `raster` | none | measurement raster the object is updated in ([section 3.10](#310-measurement-rasters)), else the producing component's default; a key the producer states, on a measurement only |
 | `a2l` | `{}`; exported unless every stated `export` is `false` ([section 3.3.1.3](#3313-presentation)) | `export`, `format`, `display_identifier`; a `string` takes no `format` (`schema`) |
@@ -505,9 +505,9 @@ Kind specific attributes:
 | `measurement` | `dimensions` (optional) | writable RAM variable | `MEASUREMENT` |
 | `parameter` | none | `const` or `const volatile` scalar | `CHARACTERISTIC ... VALUE` |
 | `value_block` | `dimensions` (required) | `const` or `const volatile` array | `CHARACTERISTIC ... VAL_BLK` |
-| `axis` | `size` (required), `input` (optional) | `const` or `const volatile` array `[size]` | `AXIS_PTS` |
-| `curve` | `axis` (required) | `const` or `const volatile` array `[size of the axis]` | `CHARACTERISTIC ... CURVE` |
-| `map` | `x_axis`, `y_axis` (both required) | `const` or `const volatile` array `[size of y][size of x]` | `CHARACTERISTIC ... MAP` |
+| `axis` | `size` (required), `input` (optional) | `const` or `const volatile` array `[size]`, or `[1 + (size)]` when it resolves `point_counts` to `leading` | `AXIS_PTS` |
+| `curve` | `axis` (required) | `const` or `const volatile` array `[size of the axis]`, or `[1 + (size of the axis)]` when it resolves `point_counts` to `leading` | `CHARACTERISTIC ... CURVE` |
+| `map` | `x_axis`, `y_axis` (both required) | `const` or `const volatile` array `[size of y][size of x]`, or `[2 + (size of y) * (size of x)]` when it resolves `point_counts` to `leading` | `CHARACTERISTIC ... MAP` |
 
 - `dimensions` is a list of sizes, `[]` or absent for a scalar, each an integer of at least
   1 (`schema`) or the name of a declared constant ([section 3.9](#39-constant-vocabulary)),
@@ -527,7 +527,8 @@ Kind specific attributes:
   `MATRIX_DIM` listing the fastest running index first, that is in the reverse order,
   because describing it in C order would state a transposed object; the list is padded with
   ones to the three entries version 1.6.1 expects.
-- `init` is a scalar or a nested list matching the shape of the object. A scalar given
+- `init` is a scalar or a nested list matching the shape of the object, the values alone
+  where a curve, map or axis stores its point counts ahead of them (below). A scalar given
   for an array shaped object initialises every element; the scalar fill applies to the
   whole object only, not to a nested position. It nests at most 64 levels of lists, one per
   dimension of the most a shape states, and a deeper one is `schema` at the `init`, before its
@@ -593,6 +594,18 @@ Kind specific attributes:
   dictionary read back from elsewhere ([section 5.2](#52-a2l)). The axis and the measurement
   are one quantity, so they **should** state one unit: two that differ are `input-mismatch`
   ([section 4](#4-consistency-checks)).
+- A curve, a map or an axis that resolves `point_counts` to `leading`
+  ([section 3.1](#31-project-description), [section 3.2](#32-software-component-description))
+  stores its point counts ahead of its values, in its own datatype: one count for an axis,
+  its size, and for a curve, the size of its axis; two for a map, the size of x, then that of
+  y. It is declared in C as one flat array, the counts followed by the values, as the kind
+  table gives it, each size in parentheses since it may be the name of a constant. Its
+  initialiser is always written, since the counts cannot be left to implicit zero
+  initialisation: the counts, each by the constant's name where a constant sizes that axis,
+  then the values of its `init` in the order a `[y][x]` declaration would hold them, x
+  running fastest, a scalar repeated for every value; with no `init`, the counts alone, the
+  values then being zero. Its `init` states the values alone, in the shape of the object: one
+  that writes the counts ahead of them does not match that shape and is `init-invalid`.
 - Calibration objects (every kind except `measurement`) are always generated `const`,
   because the software never writes them, and additionally `volatile` when the declaration
   says so. An object a calibration tool changes in a running target needs both qualifiers.
@@ -2495,7 +2508,9 @@ their enumerators, and the example templates emit a `typedef enum` for each; a v
 under an enum conversion is declared with its base datatype, the `typedef enum` being for
 the enumerators alone. A `string` object is declared as the byte array it is, and a text
 `init` is offered as a C string literal with `"`, `\` and `?` escaped, the rest of the
-array being zero by the rules of C. The headers of the external types in use
+array being zero by the rules of C. A curve, map or axis that stores its point counts ahead
+of its values is offered flat, as [section 3.3](#33-data-object-definition) declares it,
+with an initialiser even where it states no `init`. The headers of the external types in use
 ([section 3.7](#37-type-description)) are offered too, deduplicated and in the sorted order
 of the spellings the types files give, so the angle forms come first, and the example
 templates emit them as `#include` lines in the types header, so that a structure whose
@@ -2588,11 +2603,13 @@ ASAM MCD-2 MC output containing:
   measurement, which no version of it has.
 - `RECORD_LAYOUT` per datatype and storage category - the values of an object, the points of
   an axis, or, when a curve, map or axis resolves `point_counts` to `leading`, its own count
-  ahead of that same data; maps are stored row wise, that is the C declaration is `[y][x]`
-  and the A2L index mode is `ROW_DIR`. An axis layout states `INDEX_INCR DIRECT` and a value
+  ahead of that same data; maps are stored row wise, that is the C declaration is `[y][x]`,
+  or, for one that stores its point counts, holds the values in that order behind them, and
+  the A2L index mode is `ROW_DIR`. An axis layout states `INDEX_INCR DIRECT` and a value
   layout `ROW_DIR DIRECT`. A counted layout states `NO_AXIS_PTS_X` (and, for a map,
   `NO_AXIS_PTS_Y`) ahead of `FNC_VALUES` or `AXIS_PTS_X`, each in the object's own datatype,
-  matching the C declaration that puts the counts first; no `STATIC_RECORD_LAYOUT` is
+  matching the C declaration, which puts the counts first
+  ([section 3.3](#33-data-object-definition)); no `STATIC_RECORD_LAYOUT` is
   written for one, since a tool removing points compacts the data behind the new count.
 - `AXIS_DESCR` with `COM_AXIS` and `AXIS_PTS_REF` for the axis of a curve or map.
 - `COMPU_METHOD` shared between objects with the same conversion, unit and default display
@@ -2781,7 +2798,9 @@ and `{}` on an object that names none), `owner` (the component producing it, `nu
 where no component does, which a consistent project has none of, and which a delivery comparison
 says as `missing-producer` of a candidate whose object lost its producer ([section 4.1](#41-comparing-two-deliveries))), `consumers`, `local`,
 `point_counts` (`"none"` or `"leading"`, resolved for a curve, a map or an axis, `"none"`
-for every other kind) and `a2l` with `export` resolved to a boolean. An instance records `name`, `id`, `extensions`, `type`,
+for every other kind; a table resolved to `"leading"` stores its counts ahead of its values
+([section 3.3](#33-data-object-definition)), its `shape` and `init` being those of the
+values alone) and `a2l` with `export` resolved to a boolean. An instance records `name`, `id`, `extensions`, `type`,
 `kind`, `description`, `shape`, `dimensions`, `volatile`, `section`, `raster`, `condition`,
 `owner`, `consumers`, `local` and `a2l`, and is the only record of a variable of a structure
 holding members of external types alone, which has no leaf: a delivery comparison reads the

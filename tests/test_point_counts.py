@@ -312,6 +312,24 @@ class TestTheResolution:
         assert dictionary is not None, messages(bag)
         assert resolved(dictionary, "AX").point_counts is PointCounts.NONE
 
+    def test_the_dictionary_keeps_the_shape_and_the_init_of_the_values(self, tree: Path) -> None:
+        """The counts are the layout's, not the description's: a counted map records the shape
+        and the ``init`` its declaration states, as an uncounted one does."""
+        dictionary, bag = run_analysis(
+            tree,
+            files(
+                axis("AX", 2),
+                axis("AY", 3),
+                table("M", init=[[1, 2], [3, 4], [5, 6]]),
+                default="leading",
+            ),
+        )
+        assert dictionary is not None, messages(bag)
+        entry = resolved(dictionary, "M")
+        assert entry.point_counts is PointCounts.LEADING
+        assert entry.shape == (3, 2)
+        assert entry.init == ((1, 2), (3, 4), (5, 6))
+
     def test_a_format_8_dictionary_reads_back_as_none(self, tree: Path) -> None:
         dictionary, bag = run_analysis(tree, files(*TABLES, default="leading"))
         assert dictionary is not None, messages(bag)
@@ -534,6 +552,27 @@ class TestTheC:
         )["ddd_globals.c"]
         assert "const uint16_t AX[1 + (2)] = { 2U, 10U, 20U };" in source
         assert "const uint16_t C[1 + (2)] = { 2U };" in source
+
+    def test_a_scalar_init_fills_every_value_behind_the_counts(self, tree: Path) -> None:
+        source = generated(
+            tree, files(axis("AX", 3, init=[10, 20, 30]), curve("C", init=7), default="leading")
+        )["ddd_globals.c"]
+        assert "const uint16_t C[1 + (3)] = { 3U, 7U, 7U, 7U };" in source
+
+    def test_a_volatile_counted_table_keeps_both_qualifiers(self, tree: Path) -> None:
+        written = generated(
+            tree, files(axis("AX", 3, init=[10, 20, 30], volatile=True), default="leading")
+        )
+        definition = "const volatile uint16_t AX[1 + (3)] = { 3U, 10U, 20U, 30U };"
+        assert definition in written["ddd_globals.c"]
+        assert "extern const volatile uint16_t AX[1 + (3)];" in written["A.h"]
+
+    def test_an_init_writing_the_count_ahead_of_the_points_is_invalid(self, tree: Path) -> None:
+        """The counts are the tool's to write: an ``init`` states the values alone, and one that
+        adds the count ahead of them does not match the shape."""
+        _, bag = run_analysis(tree, files(axis("AX", 3, init=[3, 10, 20, 30]), default="leading"))
+        assert checks(bag).count("init-invalid") == 1
+        assert "'AX': init has 4 elements, expected 3" in messages(bag)
 
     def test_a_count_spelled_by_a_constant_is_written_by_name(self, tree: Path) -> None:
         tree_files = files(axis("AX", "NX"), axis("AY", "NY"), table("M"), default="leading")

@@ -660,41 +660,38 @@ stable rather than an accident of the file system.
 ##### 3.3.1.1 Interface
 
 The interface keys are `kind`, the datatype, stated as `datatype` or as `typename`, `unit`,
-`conversion`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`,
-`y_axis` and the `input` of an axis) and `volatile`. Every declaration **must** state the
-same thing, and a disagreement is `definition-mismatch`. `volatile` is interface rather
-than storage because it reaches every consumer's header as a type qualifier and tells their
-code whether the value can change under it; two components disagreeing about it would
-compile different assumptions about the same address. Being required on every definition,
-it is stated by every declaration, so there is always an answer to compare rather than a
-silence to interpret. `limits` are the one interface key a declaration **may** leave out,
-because DDD derives them from the datatype and the conversion: omitting them defers to
-whoever states them, and only two *stated* sets of limits can disagree
-(`definition-mismatch`). The resolved limits come from the producer when it states them,
-otherwise from the first declaration in load order that states them, and otherwise they
-are derived; every other declaration that states limits is compared against those. A derived end holds the physical value of its raw count, and where it is rounded
-it lies within the arithmetic's tail of four units in the last place of the computed product,
-on whichever side of it the end falls. The tail of the arithmetic is taken off a short
-decimal, because a decimal factor has no exact binary float: a `uint8` under
-`{"factor": 0.03}` covers 0 .. `7.65`, the number its own largest raw count reads as, rather
-than the `7.6499999999999995` the multiplication produces. That may take the end to either
+`conversion`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`, `y_axis`
+and the `input` of an axis) and `volatile`. Every declaration **must** state the same thing, and a
+disagreement is `definition-mismatch`. `volatile` is interface rather than storage because it
+reaches every consumer's header as a type qualifier and tells their code whether the value can
+change under it; two components disagreeing about it would compile different assumptions about the
+same address. Being required on every definition, it is stated by every declaration, so there is
+always an answer to compare rather than a silence to interpret. `limits` are the one interface key a
+declaration **may** leave out, because DDD derives them from the datatype and the conversion:
+omitting them defers to whoever states them, and only two *stated* sets of limits can disagree
+(`definition-mismatch`). The resolved limits come from the producer when it states them, otherwise
+from the first declaration in load order that states them, and otherwise they are derived; every
+other declaration that states limits is compared against those. A derived end holds the physical
+value of its raw count, and where it is rounded it lies within the arithmetic's tail of four units
+in the last place of the computed product, on whichever side of it the end falls. The tail of the
+arithmetic is taken off a short decimal, because a decimal factor has no exact binary float: a
+`uint8` under `{"factor": 0.03}` covers 0 .. `7.65`, the number its own largest raw count reads as,
+rather than the `7.6499999999999995` the multiplication produces. That may take the end to either
 side of the float, by at most four units in its last place: `7.65` is outward of the
-`7.6499999999999995` it replaces, and `sint16` under `{"factor": 0.1}` states `3276.7`,
-inward of the product `3276.7000000000003`, which the tolerance below treats as the same
-number. An end whose
+`7.6499999999999995` it replaces, and `sint16` under `{"factor": 0.1}` states `3276.7`, inward of
+the product `3276.7000000000003`, which the tolerance below treats as the same number. An end whose
 digits run past twelve keeps them: a `uint64` under `{"factor": 1}` covers 0 ..
-`1.8446744073709552e+19`, and a `uint32` under 2^-10 up to `4194303.9990234375`, where twelve
-digits stated a number short of the top count. Under the identity the ends are the raw ends
-and are not rounded, so a `float32` stops at `FLT_MAX`, `3.4028234663852886e+38`, and a
-`float64` at its largest value. The A2L and the dumped dictionary state the end. The
-relative tolerance of `limits-out-of-range` ([section 4](#4-consistency-checks)) spans the
-difference, so limits copied out of a file an earlier version wrote are still on the range.
-An omitted `unit` is the empty unit and compares as such: a consumer stating none against
-a producer stating `rpm` is `definition-mismatch`. A `typename` compares as what
-it fixes - the `datatype`, `unit`, `conversion` and `limits` of the scalar type - so a
-declaration naming `Speed_t` and one spelling `uint16` with the same unit, conversion and
-limits agree, because a scalar type reaches no generated header: the datatype it fixes
-does; a structured object compares by its type name.
+`1.8446744073709552e+19`, and a `uint32` under 2^-10 up to `4194303.9990234375`, where twelve digits
+stated a number short of the top count. Under the identity the ends are the raw ends and are not
+rounded, so a `float32` stops at `FLT_MAX`, `3.4028234663852886e+38`, and a `float64` at its largest
+value. The A2L and the dumped dictionary state the end. The relative tolerance of
+`limits-out-of-range` ([section 4](#4-consistency-checks)) spans the difference, so limits copied
+out of a file an earlier version wrote are still on the range. An omitted `unit` is the empty unit
+and compares as such: a consumer stating none against a producer stating `rpm` is
+`definition-mismatch`. A `typename` compares as what it fixes - the `datatype`, `unit`, `conversion`
+and `limits` of the scalar type - so a declaration naming `Speed_t` and one spelling `uint16` with
+the same unit, conversion and limits agree, because a scalar type reaches no generated header: the
+datatype it fixes does; a structured object compares by its type name.
 
 ##### 3.3.1.2 Storage
 
@@ -958,20 +955,20 @@ project rather than a description of one.
 | `strict` | whether the build reports warnings as errors |
 | `severity` | the severity overrides the build applies, as `check=severity` ([section 4](#4-consistency-checks)), in the order given |
 
-The `origin` key is what lets a tool tell a description the build writes from one it was
-given: where `ddd_generate` is given a `PROJECT` and an `OUTPUT_DIRECTORY` that is the
-description's own directory, the record lies beside a hand-written project and names it. The
-browser interface edits a project whose record says `given` and refuses a change to any other
-named by its record, the next configure writing a collected description again; a record beside a
-description that does not read as one, a write of it cut short among them, cannot say whether the
-build writes it, and the interface refuses a change to that description too, naming the record,
-until the record reads. A record without the key is read as `collected`, which is what it was taken for
-before the key existed: reading it as `given` would open every build made before to edits the
-next configure undoes, and a project given with such a record beside it stays refused until the
-build is configured again. An undo is held to none of these refusals: it puts the files of its
-change back as that change found them ([section 7.4](#74-browser-interface)). The key is named `origin` and not `description`, which is a
-declaration's free text in the description files
-([section 3.2](#32-software-component-description)).
+The `origin` key is what lets a tool tell a description the build writes from one it was given:
+where `ddd_generate` is given a `PROJECT` and an `OUTPUT_DIRECTORY` that is the description's own
+directory, the record lies beside a hand-written project and names it. The browser interface edits a
+project whose record says `given` and refuses a change to any other named by its record, the next
+configure writing a collected description again; a record beside a description that does not read as
+one, a write of it cut short among them, cannot say whether the build writes it, and the interface
+refuses a change to that description too, naming the record, until the record reads. A record
+without the key is read as `collected`, which is what it was taken for before the key existed:
+reading it as `given` would open every build made before to edits the next configure undoes, and a
+project given with such a record beside it stays refused until the build is configured again. An
+undo is held to none of these refusals: it puts the files of its change back as that change found
+them ([section 7.4](#74-browser-interface)). The key is named `origin` and not `description`, which
+is a declaration's free text in the description files ([section
+3.2](#32-software-component-description)).
 
 The key is written for a given description alone, and that record is stamped `2`: the record is
 a closed object, so a reader that does not know the key fails the record. A DDD from 0.11.0 on
@@ -1542,19 +1539,18 @@ option is repeatable, and for one check the last override wins; `--strict` then 
 what is still a warning to an error. Overriding a check that cannot be relaxed is a usage
 error rather than a finding, as is naming an unknown check or severity.
 
-Nine checks need every component of a project to mean anything: `unknown-type`,
-`unknown-unit`, `unknown-section`, `unknown-constant`, `unknown-raster`, `unknown-extension`,
-`missing-producer`, `unknown-reference` and `unused-output`. Exactly these, and each check a
-plugin registers as needing every component (`needs_every_component`, [section 3.11](#311-plugins)),
-are the checks held back by `--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the
-CMake module's per-component target, which runs `ddd check --standalone`
-([section 7](#7-tool-interface)), and by the language server for a file belonging to no
-project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
-severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
-naming a built-in check does, asks for it back, and a `-W` naming one whose severity cannot be
-changed is the usage error an override of a fixed check is ([section 3.11](#311-plugins)).
-`point-counts-mismatch` is not one of them: it compares only a curve or a map and an axis that each have
-a producer in the run, so what a run was not shown has no say in it.
+Nine checks need every component of a project to mean anything: `unknown-type`, `unknown-unit`,
+`unknown-section`, `unknown-constant`, `unknown-raster`, `unknown-extension`, `missing-producer`,
+`unknown-reference` and `unused-output`. Exactly these, and each check a plugin registers as needing
+every component (`needs_every_component`, [section 3.11](#311-plugins)), are the checks held back by
+`--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the CMake module's per-component
+target, which runs `ddd check --standalone` ([section 7](#7-tool-interface)), and by the language
+server for a file belonging to no project ([section 7.2](#72-editor-integration)). A plugin's check
+is held back whether or not its severity can be changed; a `-W` naming one whose severity can be
+changed, on the same run, as one naming a built-in check does, asks for it back, and a `-W` naming
+one whose severity cannot be changed is the usage error an override of a fixed check is ([section
+3.11](#311-plugins)). `point-counts-mismatch` is not one of them: it compares only a curve or a map
+and an axis that each have a producer in the run, so what a run was not shown has no say in it.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back for a component read alone weighs the cause instead, and reports
@@ -1592,15 +1588,14 @@ a zero `factor`, an enum conversion on a non-integer datatype, a `string` conver
 fixes: they are shape errors of one file, located where they are written, and need no
 identifier of their own.
 
-A finding about several declarations of one object is reported once per declaration that
-deviates, anchored where the deviation is written, with a note pointing at the reference declaration,
-which is the producer's declaration or the first loaded one
-([section 3.3.1](#331-one-object-several-declarations)); for `limits`, at the producer's
-declaration when it states them and otherwise at the first declaration that does
-([section 3.3.1.1](#3311-interface)). `multiple-producers` is
-therefore reported on every producer after the first, `missing-producer` once per consumer,
-and `unused-output` once, on the producer. A scope clash involving a `local` declaration is
-`local-conflict` alone, never `multiple-producers` as well.
+A finding about several declarations of one object is reported once per declaration that deviates,
+anchored where the deviation is written, with a note pointing at the reference declaration, which is
+the producer's declaration or the first loaded one ([section
+3.3.1](#331-one-object-several-declarations)); for `limits`, at the producer's declaration when it
+states them and otherwise at the first declaration that does ([section 3.3.1.1](#3311-interface)).
+`multiple-producers` is therefore reported on every producer after the first, `missing-producer`
+once per consumer, and `unused-output` once, on the producer. A scope clash involving a `local`
+declaration is `local-conflict` alone, never `multiple-producers` as well.
 
 Errors:
 
@@ -1871,37 +1866,33 @@ Warnings:
   conversion's: a note names the enum whose span an init is weighed against.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
-- `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully
-  described by the A2L version DDD writes, or the A2L carries a string, an identifier or a
-  part of one past what the format holds. It is a warning, and the file is written whole.
-  An array of more than three dimensions is the first: the `MATRIX_DIM` of version 1.6.1
-  cannot carry it, and a 1.7 reader accepts the dimensions written out; a member with too many
-  is named once at its type, however many variables reach it. A size past 65,535
-  is the second: the `MATRIX_DIM` of an array, a string measurement's among them, the
-  `NUMBER` of a string characteristic and the `MaxAxisPoints` of an axis are a `uint` of two
-  bytes in ASAP2 1.6.1, and the record is written with the number whole; the finding names
-  the field the record writes. A curve or a map is named at its axis, and a member of a
-  structure at its type, once, a string member naming both of its fields, since its record is
-  a measurement or a characteristic as the variable holding it is. The limits are those of
-  ASAP2 1.6.1, table 5: a string,
-  which is a description of an object, a member, a
-  component or the project (written on `PROJECT`, `HEADER` and `MODULE`), a unit - 237 characters
-  at most under an identity conversion, whose method describes itself as `physical value in`
-  and the unit - and the
-  `SYMBOL_LINK` a record holds until the image names the variable, is at most `MAX_STRING`
-  255 characters; a record's name is at most `MAX_IDENT` 1024; and a part of that name, an
-  index counted within it, is at most `MAX_PARTIAL_IDENT` 128, so an array of structures named
-  with the full 128 characters passes it. A path made of members is held once per variable.
-  A string or a name of a member is the finding of the file that states it. The check fires
-  for what the descriptions send to the A2L ([section 5.2](#52-a2l)): it skips what the A2L
-  keeps out and holds what the closure over references brings in, so an object kept out of
-  the A2L on its own is skipped unless an exported object names it, an axis
-  under an exported curve or a measurement an exported axis names as its `input`, while a member
-  that states `export: false` is always skipped, since nothing names a member from outside. Judged from
-  the descriptions alone, it reads neither the image nor the map, so an object a run drops
-  because its build holds none of it (`condition-left-out`) is named all the same, and stops
-  a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The text of a
-  module fragment is the project's own A2L and is never checked.
+- `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by
+  the A2L version DDD writes, or the A2L carries a string, an identifier or a part of one past what
+  the format holds. It is a warning, and the file is written whole. An array of more than three
+  dimensions is the first: the `MATRIX_DIM` of version 1.6.1 cannot carry it, and a 1.7 reader
+  accepts the dimensions written out; a member with too many is named once at its type, however many
+  variables reach it. A size past 65,535 is the second: the `MATRIX_DIM` of an array, a string
+  measurement's among them, the `NUMBER` of a string characteristic and the `MaxAxisPoints` of an
+  axis are a `uint` of two bytes in ASAP2 1.6.1, and the record is written with the number whole;
+  the finding names the field the record writes. A curve or a map is named at its axis, and a member
+  of a structure at its type, once, a string member naming both of its fields, since its record is a
+  measurement or a characteristic as the variable holding it is. The limits are those of ASAP2
+  1.6.1, table 5: a string, which is a description of an object, a member, a component or the
+  project (written on `PROJECT`, `HEADER` and `MODULE`), a unit - 237 characters at most under an
+  identity conversion, whose method describes itself as `physical value in` and the unit - and the
+  `SYMBOL_LINK` a record holds until the image names the variable, is at most `MAX_STRING` 255
+  characters; a record's name is at most `MAX_IDENT` 1024; and a part of that name, an index counted
+  within it, is at most `MAX_PARTIAL_IDENT` 128, so an array of structures named with the full 128
+  characters passes it. A path made of members is held once per variable. A string or a name of a
+  member is the finding of the file that states it. The check fires for what the descriptions send
+  to the A2L ([section 5.2](#52-a2l)): it skips what the A2L keeps out and holds what the closure
+  over references brings in, so an object kept out of the A2L on its own is skipped unless an
+  exported object names it, an axis under an exported curve or a measurement an exported axis names
+  as its `input`, while a member that states `export: false` is always skipped, since nothing names
+  a member from outside. Judged from the descriptions alone, it reads neither the image nor the map,
+  so an object a run drops because its build holds none of it (`condition-left-out`) is named all
+  the same, and stops a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The
+  text of a module fragment is the project's own A2L and is never checked.
 - `input-mismatch`: an axis and the measurement its `input` names state different units, as
   `Hz` and `rpm`, compared to the letter as every unit is. The A2L writes both conversions, a
   `COM_AXIS` and a `MEASUREMENT`, and ASAP2 1.6.1 (3.5.17) expects the two to lead to the same

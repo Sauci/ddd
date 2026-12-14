@@ -2937,99 +2937,113 @@ is *planned*.
 ## 7 Tool interface
 
 DDD is a command line tool, so that it can be driven from make, batch and CI jobs. It offers at
-least: checking a project (`ddd check`, [section 4](#4-consistency-checks)); comparing two
-deliveries (`ddd compare`, the baseline before the candidate, or `ddd check --baseline` for both
-questions in one exit code; `--plugin` loading the plugins of an archived candidate, `--renames`
-writing the old-to-new name pairs to a file; [section 4.1](#41-comparing-two-deliveries));
-generating the artefacts (`ddd generate`, the artefact named on the command line: `c`, `a2l`, `all`
-for the two built-in artefacts and the artefact of every plugin the project names that provides one,
-in one run, or the name of such a plugin for its artefact alone, each carrying only the options of
-what it produces - a plugin's artefact takes the output directory, `--dry-run`, `--force` and the
-severity and format options, and none of the built-in artefacts' own; `a2l` and `all` take
-`--byte-order`, one source of the addresses, `--image` or `--address-map`
-([section 6](#6-address-information)), and `--a2l-module-fragment` ([section 5.2](#52-a2l)), each
-refused with `--without a2l`; `all` additionally takes a repeatable `--without c|a2l`, which leaves
-that built-in artefact out of the run while still producing the plugins'. What it subtracts it
-subtracts entirely: the options of an artefact left out are refused rather than accepted and
-ignored, the one it needs is asked for only if it stayed, and a run left with nothing to write is
-refused rather than reporting success. Every artefact also takes `--dictionary FILE`, a path
-relative to the working directory, which writes the resolved dictionary - the text `ddd dump`
-prints - in the same write as the artefacts, all of them or none; it counts as something to write,
-and a path an artefact of the run is written to is refused, as is one the run read - a description
-or a plugin, the image, the address map, the A2L module fragment or any template under the template
-directory, at any depth - a dry run refusing it as a run does; [section 5](#5-generated-artefacts));
-listing the resolved data objects (`ddd list`, as a table whose rows, sorted by variable name, are
-the plain objects and the leaves of the instances, the instance itself being unlisted, stating the
-physical reading of a stated initial value beside the raw one, or, in JSON, as an object carrying
-`project`, `components` and `variables` beside the findings. A `components` entry is the component
-record of the dictionary and a `variables` entry the record of one data object or of one leaf of a
-structured one ([section 5.3](#53-data-dictionary)), so a row carries `path`, `instance` and
-`instance_id` where a plain one carries `id`; both shapes **shall** carry `name`, a leaf's being its
-access path, so that one key says what a row is about); reporting what a project can be asked to
-generate (`ddd artefacts`: `c`, `a2l`, then the plugins with a backend in the order the project
-names them, a plugin without a backend being named in a note instead - in JSON the listing is
-`artefacts`, one `{name, kind}` per entry with `kind` either `built-in` or `plugin`, and the note is
-`plugins_without_artefact` - its block being part of what the `c` templates render; given `--plugin`
-instead of a project it answers for those plugins beside the two built-in artefacts, and given
-neither it lists the built-in artefacts alone; what each artefact writes is not among them, since a
-plugin's file names follow from the resolved dictionary and a dry run of `ddd generate all` reports
-them); writing out the data dictionary itself (`ddd dump`, to stdout or, with `-o`, into a file
-written the way `generate` writes an artefact - the same bytes on every platform, left untouched
-when its content would not change - and left as it was where there is no dictionary to write: an
-error of the first stage ([section 4](#4-consistency-checks)) leaves none. Past that stage findings
-do not hold the dictionary back: `dump` prints one and `dump -o` writes one whatever the analysis
-reported, errors included, which is where it parts from `generate`
-([section 5](#5-generated-artefacts)), and a build archiving a delivery therefore gates on the exit
-code rather than on the file appearing); writing an identity into every producing declaration that
-has none (`ddd id --assign FILE...`, editing the named description files textually, as `ddd gui`
-writes an edit - the new key goes right after the declaration's `name`, and is staged in a sibling
-file under a name of its own and renamed onto the description, which keeps its mode and, for a
-symbolic link, is the file the link names, so a run that dies leaves it as it was), so that a later
-`ddd compare` reports a rename as a rename rather than a removal and an unrelated addition - a
-declaration that already carries one is left untouched, so running it again changes nothing, an
-explicit `"id": null` is filled in place, a file that is not a component description is left alone,
-and a file that is not json as `ddd check` reads it - one that spells a key twice in an object, or
-holds `NaN`, among them - that nests more deeply than a position in it can be located, or that
-cannot be written back, a read-only file among them, is reported while the others are stamped, the
-run exiting 1, each with the reason it was skipped: `does not exist` for a file that is missing, the
-loader's own for a file that is not read as json, `changed while it was being stamped` for one saved
-while the command was at it, and `cannot be written` for the others, so that a read-only file is
-reported where it has an id to write into it, and a read-only file with nothing to stamp is left
-alone, the run exiting 0; an argument naming no file but holding one of `*`, `?` and `[` is read as
-a pattern, against the directory the run started in, as `cmd` and PowerShell, which leave it
-unexpanded, need it to be: its matches are sorted, `**` is read as an `includes` entry reads it, and
-a pattern matching no file is reported as such, the run exiting 1; printing the JSON schema of the
-file formats and of the dictionary (`ddd schema`, one kind to stdout or every kind written into a
-directory with `ddd schema all -o`, each file named `ddd_<kind>.schema.json`; `--plugin` closing the
-extension blocks over the named plugins' models); listing the description files a project is built
-out of (`ddd sources`, one absolute POSIX path per line, sorted by code point of that spelling as
-the matches of an `includes` entry are, which lets a build system re-run its configure step when one
-changes; in JSON the paths are a `sources` list beside the findings, and in text the findings follow
-the listing on stderr the same way; the plugin modules the project names
-([section 3.11](#311-plugins)) are among them, each by the file it was imported from, and every
-`.py` file of one that is a package, so that an edited plugin re-runs the generation as an edited
-component does; a plugin named by a `.py` path is listed whether or not it imports, as a missing
-include is, and so is one named as a module, by the file the finder locates for it; under
-`--no-plugins`, one named as a module is listed only where its name holds no dot, since the finder
-imports the packages above a dotted name to locate it; a plugin that does not import or whose model
-raises is a `plugin-invalid` finding beside the listing (a missing one, `plugin-not-found`), so that
-the edit repairing it is heard of; `-W` and `--strict` grade those findings as they grade `check`'s,
-so that a check a build relaxed is not reported by it, and change neither the listing nor the exit
-code); recording how a build is configured to run DDD (`ddd build-info`,
-[section 3.6](#36-build-record)), so that a tool outside the build can apply the same project and
-the same severities; serving the checks to an editor over the Language Server Protocol (`ddd lsp`,
-[section 7.2](#72-editor-integration)); editing a project's description files in a browser on the
-developer's own computer, or, from a container, on its host once a fixed port is published there
-(`ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states); listing the
-available checks (`ddd checks`, each with its default severity, the unrelaxable ones marked, the
-ones that need every component of a project marked `(project)` and the ones that grade a delivery
-comparison marked `(comparison)`; in JSON a list rather than an object, one entry per check carrying
-`check`, `default_severity`, `description`, `overridable`, `needs_every_component` and `comparison`,
-the built-in ones in the order of the registry and then each `--plugin`'s checks in their declared
-order); reporting where its build system integration and its example templates live
-(`ddd cmake-dir`, `ddd templates-dir`; a piece not installed is a usage error); describing the C
-variables of a linked ELF image as declarations (`ddd tool from-elf`, the first tool of a toolbox,
-[section 7.3](#73-toolbox)); and printing its own version (`ddd --version`). Beside the command
+least:
+
+- `ddd check`: checking a project ([section 4](#4-consistency-checks)).
+- `ddd compare`: comparing two deliveries ([section 4.1](#41-comparing-two-deliveries)), the
+  baseline before the candidate, or `ddd check --baseline` for both questions in one exit code;
+  `--plugin` loading the plugins of an archived candidate, `--renames` writing the old-to-new name
+  pairs to a file.
+- `ddd generate`: generating the artefacts ([section 5](#5-generated-artefacts)), the artefact named
+  on the command line: `c`, `a2l`, `all` for the two built-in artefacts and the artefact of every
+  plugin the project names that provides one, in one run, or the name of such a plugin for its
+  artefact alone, each carrying only the options of what it produces - a plugin's artefact takes the
+  output directory, `--dry-run`, `--force` and the severity and format options, and none of the
+  built-in artefacts' own; `a2l` and `all` take `--byte-order`, one source of the addresses,
+  `--image` or `--address-map` ([section 6](#6-address-information)), and `--a2l-module-fragment`
+  ([section 5.2](#52-a2l)), each refused with `--without a2l`; `all` additionally takes a repeatable
+  `--without c|a2l`, which leaves that built-in artefact out of the run while still producing the
+  plugins'. What it subtracts it subtracts entirely: the options of an artefact left out are refused
+  rather than accepted and ignored, the one it needs is asked for only if it stayed, and a run left
+  with nothing to write is refused rather than reporting success. Every artefact also takes
+  `--dictionary FILE`, a path relative to the working directory, which writes the resolved
+  dictionary - the text `ddd dump` prints - in the same write as the artefacts, all of them or none;
+  it counts as something to write, and a path an artefact of the run is written to is refused, as is
+  one the run read - a description or a plugin, the image, the address map, the A2L module fragment
+  or any template under the template directory, at any depth - a dry run refusing it as a run does.
+- `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
+  the plain objects and the leaves of the instances, the instance itself being unlisted, stating the
+  physical reading of a stated initial value beside the raw one, or, in JSON, as an object carrying
+  `project`, `components` and `variables` beside the findings. A `components` entry is the component
+  record of the dictionary and a `variables` entry the record of one data object or of one leaf of a
+  structured one ([section 5.3](#53-data-dictionary)), so a row carries `path`, `instance` and
+  `instance_id` where a plain one carries `id`; both shapes **shall** carry `name`, a leaf's being
+  its access path, so that one key says what a row is about.
+- `ddd artefacts`: reporting what a project can be asked to generate: `c`, `a2l`, then the plugins
+  with a backend in the order the project names them, a plugin without a backend being named in a
+  note instead - in JSON the listing is `artefacts`, one `{name, kind}` per entry with `kind` either
+  `built-in` or `plugin`, and the note is `plugins_without_artefact` - its block being part of what
+  the `c` templates render; given `--plugin` instead of a project it answers for those plugins
+  beside the two built-in artefacts, and given neither it lists the built-in artefacts alone; what
+  each artefact writes is not among them, since a plugin's file names follow from the resolved
+  dictionary and a dry run of `ddd generate all` reports them.
+- `ddd dump`: writing out the data dictionary itself, to stdout or, with `-o`, into a file written
+  the way `generate` writes an artefact - the same bytes on every platform, left untouched when its
+  content would not change - and left as it was where there is no dictionary to write: an error of
+  the first stage ([section 4](#4-consistency-checks)) leaves none. Past that stage findings do not
+  hold the dictionary back: `dump` prints one and `dump -o` writes one whatever the analysis
+  reported, errors included, which is where it parts from `generate`
+  ([section 5](#5-generated-artefacts)), and a build archiving a delivery therefore gates on the
+  exit code rather than on the file appearing.
+- `ddd id --assign FILE...`: writing an identity into every producing declaration that has none, so
+  that a later `ddd compare` reports a rename as a rename rather than a removal and an unrelated
+  addition. It edits the named description files textually, as `ddd gui` writes an edit - the new
+  key goes right after the declaration's `name`, and is staged in a sibling file under a name of its
+  own and renamed onto the description, which keeps its mode and, for a symbolic link, is the file
+  the link names, so a run that dies leaves it as it was. A declaration that already carries one is
+  left untouched, so running it again changes nothing, an explicit `"id": null` is filled in place,
+  a file that is not a component description is left alone, and a file that is not json as
+  `ddd check` reads it - one that spells a key twice in an object, or holds `NaN`, among them - that
+  nests more deeply than a position in it can be located, or that cannot be written back, a
+  read-only file among them, is reported while the others are stamped, the run exiting 1, each with
+  the reason it was skipped: `does not exist` for a file that is missing, the loader's own for a
+  file that is not read as json, `changed while it was being stamped` for one saved while the
+  command was at it, and `cannot be written` for the others, so that a read-only file is reported
+  where it has an id to write into it, and a read-only file with nothing to stamp is left alone, the
+  run exiting 0. An argument naming no file but holding one of `*`, `?` and `[` is read as a
+  pattern, against the directory the run started in, as `cmd` and PowerShell, which leave it
+  unexpanded, need it to be: its matches are sorted, `**` is read as an `includes` entry reads it,
+  and a pattern matching no file is reported as such, the run exiting 1.
+- `ddd schema`: printing the JSON schema of the file formats and of the dictionary, one kind to
+  stdout or every kind written into a directory with `ddd schema all -o`, each file named
+  `ddd_<kind>.schema.json`; `--plugin` closing the extension blocks over the named plugins' models.
+- `ddd sources`: listing the description files a project is built out of, one absolute POSIX path
+  per line, sorted by code point of that spelling as the matches of an `includes` entry are, which
+  lets a build system re-run its configure step when one changes; in JSON the paths are a `sources`
+  list beside the findings, and in text the findings follow the listing on stderr the same way; the
+  plugin modules the project names ([section 3.11](#311-plugins)) are among them, each by the file
+  it was imported from, and every `.py` file of one that is a package, so that an edited plugin
+  re-runs the generation as an edited component does; a plugin named by a `.py` path is listed
+  whether or not it imports, as a missing include is, and so is one named as a module, by the file
+  the finder locates for it; under `--no-plugins`, one named as a module is listed only where its
+  name holds no dot, since the finder imports the packages above a dotted name to locate it; a
+  plugin that does not import or whose model raises is a `plugin-invalid` finding beside the listing
+  (a missing one, `plugin-not-found`), so that the edit repairing it is heard of; `-W` and
+  `--strict` grade those findings as they grade `check`'s, so that a check a build relaxed is not
+  reported by it, and change neither the listing nor the exit code.
+- `ddd build-info`: recording how a build is configured to run DDD
+  ([section 3.6](#36-build-record)), so that a tool outside the build can apply the same project and
+  the same severities.
+- `ddd lsp`: serving the checks to an editor over the Language Server Protocol
+  ([section 7.2](#72-editor-integration)).
+- `ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states: editing a project's
+  description files in a browser on the developer's own computer, or, from a container, on its host
+  once a fixed port is published there.
+- `ddd checks`: listing the available checks, each with its default severity, the unrelaxable ones
+  marked, the ones that need every component of a project marked `(project)` and the ones that grade
+  a delivery comparison marked `(comparison)`; in JSON a list rather than an object, one entry per
+  check carrying `check`, `default_severity`, `description`, `overridable`, `needs_every_component`
+  and `comparison`, the built-in ones in the order of the registry and then each `--plugin`'s checks
+  in their declared order.
+- `ddd cmake-dir`: reporting where its build system integration lives; a piece not installed is a
+  usage error.
+- `ddd templates-dir`: reporting where its example templates live; a piece not installed is a usage
+  error.
+- `ddd tool from-elf`, the first tool of a toolbox: describing the C variables of a linked ELF image
+  as declarations ([section 7.3](#73-toolbox)).
+- `ddd --version`: printing its own version.
+
+Beside the command
 line, the package publishes a pre-commit hook, `ddd-id`, that runs `ddd id --assign` on the staged
 description files. The root handed to a command is a project or a single component file; a component
 alone is checked, listed and dumped with every check unless `--standalone` is given to `ddd check`,

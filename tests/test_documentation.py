@@ -18566,6 +18566,63 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         assert [text for text, _ in links if "\n" in text] == []
 
 
+class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
+    """5:M20: section 7 opens on a lead-in and a list, an item to each command with the command at
+    its head and its rules under it, so that a rule is named by the command it belongs to; what
+    follows the list holds for several commands at once."""
+
+    OPENING: ClassVar[list[str]] = (
+        SPEC.partition("\n## 7 Tool interface\n")[2]
+        .partition("\n### 7.1 ")[0]
+        .strip()
+        .split("\n\n")
+    )
+
+    def test_the_lead_in_opens_the_list(self) -> None:
+        assert flattened(self.OPENING[0]) == (
+            "DDD is a command line tool, so that it can be driven from make, batch and CI jobs. "
+            "It offers at least:"
+        )
+
+    def test_each_command_heads_an_item_of_its_own(self) -> None:
+        """An item to each command the parser offers and one to the version flag, each wrapped
+        under its own head, so that the list holds items and nothing else."""
+        heads = []
+        for item in re.split(r"\n(?=- )", self.OPENING[1]):
+            head = re.match(r"- `ddd (--version|[a-z-]+)[^`]*`[,:] ", item)
+            assert head is not None, item
+            assert all(line.startswith("  ") for line in item.splitlines()[1:]), item
+            heads.append(head[1])
+        assert sorted(heads) == sorted([*commands(), "--version"])
+
+    @pytest.mark.parametrize(
+        ("command", "piece", "lacking"),
+        [
+            ("cmake-dir", "its build system integration lives", "ddd.cli.cmake_module_directory"),
+            (
+                "templates-dir",
+                "its example templates live",
+                "ddd.backends.example_template_directory",
+            ),
+        ],
+    )
+    def test_each_directory_command_refuses_a_piece_the_installation_lacks(
+        self,
+        command: str,
+        piece: str,
+        lacking: str,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The two commands had one item between them; each item says the rule of its own."""
+        assert (
+            f"- `ddd {command}`: reporting where {piece}; a piece not installed is a usage error."
+        ) in flattened(self.OPENING[1])
+        monkeypatch.setattr(lacking, lambda: None)
+        assert main([command]) == EXIT_USAGE
+        assert "not part of this installation" in capsys.readouterr().err
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is
@@ -19232,8 +19289,9 @@ class TestADoubleStarNamesDirectoriesAlone:
 
     def test_spec_says_sources_are_sorted_by_code_point(self) -> None:
         assert (
-            "(`ddd sources`, one absolute POSIX path per line, sorted by code point of that "
-            "spelling as the matches of an `includes` entry are, which lets a build system"
+            "- `ddd sources`: listing the description files a project is built out of, one "
+            "absolute POSIX path per line, sorted by code point of that spelling as the matches "
+            "of an `includes` entry are, which lets a build system"
         ) in flattened(SPEC)
 
     def test_the_docstrings_say_what_the_loader_reads_and_sorts_by(self) -> None:
@@ -23322,7 +23380,8 @@ class TestWhatAProjectMayRelyOnFromDddGui:
 
     def test_section_7_calls_ddd_gui_a_preview_beyond_it_and_says_none_of_it_again(self) -> None:
         assert (
-            "(`ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states)"
+            "- `ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states: "
+            "editing a project's description files in a browser"
         ) in self.OPENING
         for moved in (
             "not yet part of this interface",

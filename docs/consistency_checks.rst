@@ -127,16 +127,17 @@ Severity policy
 Not every project is at the same point in its life. A project being migrated onto DDD starts
 with descriptions that are incomplete on purpose; a component being developed on its own cannot
 see the components that produce its inputs; a project approaching a release wants the build to
-fail on what was merely a warning last month. :doc:`adopting` says which checks a project being
-migrated relaxes on the way, and what relaxing ``missing-producer`` does to its build. Each
-check therefore carries a default severity which the project can change, per run, with ``-W``
-(long form ``--severity``), repeatable:
+fail on what was merely a warning last month. Each check therefore carries a default severity
+which the project can change, per run, with ``-W`` (long form ``--severity``), repeatable:
 
 .. code-block:: bash
 
    ddd check project.ddd.json -W unused-output=info
    ddd check project.ddd.json -W missing-id=error -W empty-component=ignore
    ddd check project.ddd.json --strict
+
+A project being migrated onto DDD relaxes some checks on the way: :doc:`adopting` says which,
+and what relaxing ``missing-producer`` does to its build.
 
 The four levels are:
 

@@ -18728,6 +18728,7 @@ class TestTheAdoptionPage:
 
     STATED: ClassVar[list[tuple[str, str]]] = [
         ("file-extension", "error"),
+        ("file-kind", "error"),
         ("unknown-unit", "error"),
         ("unused-output", "warning"),
         ("missing-producer", "error"),
@@ -18737,6 +18738,7 @@ class TestTheAdoptionPage:
         ("added-object", "info"),
         ("changed-owner", "warning"),
         ("multiple-producers", "error"),
+        ("condition-mismatch", "warning"),
         ("duplicate-component", "error"),
         ("local-conflict", "error"),
         ("type-kind", "error"),
@@ -19070,10 +19072,10 @@ class TestTheAdoptionPage:
     def test_a_misnamed_file_stops_the_run_and_one_the_includes_leave_out_says_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Taken by a pattern that takes either name, one misnamed file stops ``ddd check``,
+        """Named in the includes beside the page's pattern, one misnamed file stops ``ddd check``,
         ``ddd dump`` and ``ddd generate`` with its own finding alone, the other file's coming
-        out once the check is relaxed; under the page's own pattern the misnamed writer is not
-        read at all, and only its reader's ``missing-producer`` says anything."""
+        out once the check is relaxed; under the page's own pattern alone the misnamed writer is
+        not read at all, and only its reader's ``missing-producer`` says anything."""
         from conftest import write_tree
 
         pressure = {**INLET_TEMPERATURE, "name": "BrakePressure"}
@@ -19083,7 +19085,10 @@ class TestTheAdoptionPage:
             tmp_path / "wide",
             {
                 "project.ddd.json": {
-                    "project": {"name": "Vehicle", "includes": ["components/*.json"]}
+                    "project": {
+                        "name": "Vehicle",
+                        "includes": ["components/*.ddd.json", "components/dashboard.json"],
+                    }
                 },
                 "components/dashboard.json": self.dashboard(),
                 "components/brakes.ddd.json": brakes,
@@ -19139,11 +19144,64 @@ class TestTheAdoptionPage:
             "pattern, ``components/*.ddd.json``, leaves out a writer described in "
             "``components/speed_sensor.json``, and the dashboard reading what it writes is "
             "``missing-producer``.",
-            "While the files are renamed, the project includes them by a pattern that takes "
-            "either name, ``components/*.json``, and ``-W file-extension=warning`` lets the run "
-            "go on to check them.",
+            "Until every file is renamed, the includes name, beside the pattern, each one that "
+            "keeps its old name, ``components/speed_sensor.json`` here, and "
+            "``-W file-extension=warning`` lets the run go on to check them.",
         ):
             assert claim in self.PAGE, claim
+
+    def test_a_pattern_taking_either_name_takes_every_json_file_of_the_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Beside the page's files, a json file holding no description is ``file-kind`` under
+        ``components/*.json``, whatever ``-W`` the run is given, and the check's severity cannot
+        be changed; the includes naming the file that keeps its old name beside the page's
+        pattern leave that file unread, stop on the misnamed one alone, and relaxed, check the
+        project."""
+        from conftest import write_tree
+
+        name, writer = self.writer()
+        left_out = name.removesuffix(".ddd.json") + ".json"
+        files = {
+            "components/dashboard.ddd.json": self.dashboard(),
+            left_out: writer,
+            "components/notes.json": {"notes": "wiring of the speed sensor"},
+        }
+        either = {"project": {"name": "Vehicle", "includes": ["components/*.json"]}}
+        monkeypatch.chdir(write_tree(tmp_path / "either", {"project.ddd.json": either, **files}))
+        relaxed = ["-W", "file-extension=warning", "-W", "missing-producer=info"]
+        status, printed = self.run(["check", "project.ddd.json", *relaxed], capsys)
+        assert status == EXIT_FINDINGS
+        assert [line for line in printed if ": error[" in line] == [
+            "components/notes.json: error[file-kind]: missing top level key, one of 'project', "
+            "'component', 'types', 'units', 'sections', 'constants', 'rasters' (found: notes)"
+        ], printed
+        assert CHECKS["file-kind"].default_severity is Severity.ERROR
+        assert not CHECKS["file-kind"].overridable
+        assert self.run(["check", "project.ddd.json", "-W", "file-kind=warning"], capsys) == (
+            EXIT_USAGE,
+            ["ddd: the severity of check 'file-kind' cannot be changed"],
+        )
+        listed = {"project": {"name": "Vehicle", "includes": ["components/*.ddd.json", left_out]}}
+        monkeypatch.chdir(write_tree(tmp_path / "listed", {"project.ddd.json": listed, **files}))
+        assert self.run(["check", "project.ddd.json"], capsys) == (
+            EXIT_FINDINGS,
+            [
+                f"{left_out}: error[file-extension]: '{Path(left_out).name}' is a DDD description "
+                "file and has to be named '*.ddd.json'",
+                "1 error",
+            ],
+        )
+        warned = ["check", "project.ddd.json", "-W", "file-extension=warning"]
+        status, printed = self.run(warned, capsys)
+        assert status == EXIT_OK, printed
+        assert not [line for line in printed if "notes.json" in line or ": error[" in line]
+        assert any(line.startswith(f"{left_out}: warning[file-extension]") for line in printed)
+        assert (
+            "A pattern taking either name, ``components/*.json``, would also read whatever else in "
+            "that directory ends in ``.json``, and a file there that holds no description is "
+            "``file-kind``, an error whose severity no ``-W`` changes."
+        ) in self.PAGE
 
     def test_the_units_and_the_writers_first_are_as_the_order_of_work_says(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -19352,19 +19410,31 @@ class TestTheAdoptionPage:
     def test_what_it_says_of_fcommon_is_what_ddd_defines(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """An output placed in a section is defined with the section and still no initialiser;
-        and the definition file the example templates write leaves ``DDD_RETAIN`` empty, advising
-        ``retain`` for a link with ``--gc-sections``. (Which of these definitions ``-fcommon``
-        merges with an old one is a link's to show; the runs are kept with the task's notes.)"""
+        """An output placed in a section is defined with the section and still no initialiser,
+        and so is a ``const`` parameter stating no ``init``, placed nowhere; and the definition
+        file the example templates write leaves ``DDD_RETAIN`` empty, advising ``retain`` for a
+        link with ``--gc-sections``. (Which of these definitions ``-fcommon`` merges with an old
+        one, and which values the image then holds, is a link's to show; the runs are kept with
+        the task's notes.)"""
         name, writer = self.writer(section=".ddd_ram")
         ram = {"section": ".ddd_ram", "access": "read-write", "alignment": 2}
         sections = ("components/sections.ddd.json", {"sections": [ram]})
-        monkeypatch.chdir(self.project(tmp_path, (name, writer), sections))
+        gain = {
+            "kind": "parameter",
+            "name": "SpeedFilterGain",
+            "description": "Gain of the speed filter",
+            "datatype": "uint16",
+            "conversion": {"kind": "identity"},
+            "volatile": False,
+        }
+        calibration = ("components/filter.ddd.json", interface("Filter", ("output", gain)))
+        monkeypatch.chdir(self.project(tmp_path, (name, writer), sections, calibration))
         arguments = ["generate", "c", "project.ddd.json", "-o", "gen", "-t", "templates"]
         assert self.run(arguments, capsys)[0] == EXIT_OK
         defined = (tmp_path / "gen" / "ddd_globals.c").read_text(encoding="utf-8").splitlines()
         placed = 'DDD_RETAIN volatile uint16_t VehicleSpeed __attribute__((section(".ddd_ram")));'
         assert placed in defined, defined
+        assert "DDD_RETAIN const uint16_t SpeedFilterGain;" in defined, defined
         written = "\n".join(defined)
         assert "\n#ifndef DDD_RETAIN\n#define DDD_RETAIN\n#endif\n" in written
         advice = flattened(written.replace("\n * ", "\n"))
@@ -19382,6 +19452,9 @@ class TestTheAdoptionPage:
             "Beside the old definition, DDD's is the multiple definition shown above, or one "
             "symbol with it where ``-fcommon`` merges the two, as `The old definitions and "
             "declarations`_ says.",
+            "When DDD's definition of a ``const`` parameter is merged with an old definition that "
+            "has an initialiser, that initialiser is what code reads at run time, and no "
+            "description states it.",
         ):
             assert claim in self.PAGE, claim
 
@@ -19720,8 +19793,9 @@ class TestTheAdoptionPage:
                 },
                 "schema",
                 "* A curve with axis points of its own. A curve names the axis it is interpolated "
-                "over, ``axis``, which is an object of its own, of kind ``axis``, and which the "
-                "a2l refers to as a ``COM_AXIS``; a curve without one is ``schema``, an error.",
+                "over, ``axis``, which is an object of its own, of kind ``axis``: the curve's "
+                "record in the a2l describes its axis as a ``COM_AXIS``, with an ``AXIS_PTS_REF`` "
+                "naming that object. A curve without one is ``schema``, an error.",
             ),
         ],
         ids=[
@@ -19760,9 +19834,11 @@ class TestTheAdoptionPage:
     def test_two_variant_writers_relaxed_define_the_object_under_one_condition_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Relaxed to a warning, the two writers of the page's object under exclusive conditions
-        leave one definition, guarded by one of the two conditions, whichever writer the project
-        lists first."""
+        """The two writers of the page's object under exclusive conditions: the object is held to
+        one of them, the same one whichever the project lists first, and the other writer's
+        declaration and the dashboard's, which states no condition, are each
+        ``condition-mismatch``, a warning, relaxed or not; relaxed, one definition is left,
+        guarded by that writer's condition."""
 
         def variant(letter: str) -> tuple[str, dict[str, Any]]:
             definition = self.dashboard()["component"]["interface"][0]["definition"]
@@ -19796,12 +19872,30 @@ class TestTheAdoptionPage:
             assert guard in {"#if defined(VARIANT_A)", "#if defined(VARIANT_B)"}, guard
             assert sum(line.startswith("#if defined(VARIANT_") for line in defined) == 1
             guards.add(guard)
+            kept = guard.removeprefix("#if ")
+            other = "B" if kept == "defined(VARIANT_A)" else "A"
+            mismatched = sorted(line for line in printed if "warning[condition-mismatch]" in line)
+            assert len(mismatched) == 2, printed
+            assert all(line.endswith(f" uses '{kept}'") for line in mismatched), mismatched
+            assert any("component 'Dashboard' uses condition none" in m for m in mismatched)
+            assert any(
+                f"component 'SpeedSensor{other}' uses condition 'defined(VARIANT_{other})'" in m
+                for m in mismatched
+            ), mismatched
+            status, checked = self.run(["check", "project.ddd.json"], capsys)
+            assert status == EXIT_FINDINGS
+            assert any("error[multiple-producers]: 'VehicleSpeed'" in line for line in checked)
+            assert sorted(line for line in checked if "[condition-mismatch]" in line) == mismatched
         assert len(guards) == 1, guards
-        assert (
-            "Relaxed to a warning, the definition file defines the object under one of the two "
-            "conditions alone, and the build of the other variant fails to link where its code "
-            "uses the object."
-        ) in self.PAGE
+        for claim in (
+            "DDD holds the object to one of the two writers and warns of every declaration whose "
+            "condition differs from that writer's, the second writer's and that of a reader "
+            "stating none: ``condition-mismatch``, a warning.",
+            "With ``multiple-producers`` relaxed to a warning, the definition file defines the "
+            "object under that writer's condition alone, and the build of the other variant fails "
+            "to link where its code uses the object.",
+        ):
+            assert claim in self.PAGE, claim
 
     def test_a_curve_refers_to_its_axis_as_a_shared_one(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -19829,8 +19923,8 @@ class TestTheAdoptionPage:
         assert lines[0].startswith(f"COM_AXIS {speed['name']} "), lines
         assert lines[1] == f"AXIS_PTS_REF {self.SPEED_AXIS['name']}", lines
         assert (
-            "A curve names the axis it is interpolated over, ``axis``, which is an object of its "
-            "own, of kind ``axis``, and which the a2l refers to as a ``COM_AXIS``"
+            "the curve's record in the a2l describes its axis as a ``COM_AXIS``, with an "
+            "``AXIS_PTS_REF`` naming that object."
         ) in self.PAGE
 
     def test_a_structured_parameter_is_defined_const_with_no_initialiser(
@@ -20036,8 +20130,8 @@ class TestTheAdoptionPage:
         assert 'has to be named \\"*.ddd.json\\".' in component
         assert {"SEVERITY", "TEMPLATE_DIRECTORY"} <= TestTheBuildIntegrationPage().parsed_options()
         for claim in (
-            "``ddd_add_component`` of the cmake module does not take such a file: it refuses one "
-            "named otherwise when the build is configured.",
+            "``ddd_add_component`` of the cmake module does not take a misnamed file: it refuses "
+            "one named otherwise when the build is configured.",
             "the ``<target>.ddd`` target the cmake module creates for a registered component runs "
             "that check",
             "``SEVERITY missing-producer=info`` of ``ddd_generate()``, beside the template "
@@ -20108,7 +20202,12 @@ class TestTheAdoptionPage:
             "A project being migrated onto DDD starts with descriptions that are incomplete on "
             "purpose; a component being developed on its own cannot see the components that "
             "produce its inputs; a project approaching a release wants the build to fail on what "
-            "was merely a warning last month. :doc:`adopting` says which checks a project being "
-            "migrated relaxes on the way, and what relaxing ``missing-producer`` does to its "
-            "build."
+            "was merely a warning last month. Each check therefore carries a default severity "
+            "which the project can change, per run, with ``-W`` (long form ``--severity``), "
+            "repeatable:"
+        ) in checks
+        assert (
+            "ddd check project.ddd.json --strict A project being migrated onto DDD relaxes some "
+            "checks on the way: :doc:`adopting` says which, and what relaxing "
+            "``missing-producer`` does to its build. The four levels are:"
         ) in checks

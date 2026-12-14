@@ -62,10 +62,13 @@ An order of work
    and the like. A file the includes do not take is not read, and nothing says so. This page's
    pattern, ``components/*.ddd.json``, leaves out a writer described in
    ``components/speed_sensor.json``, and the dashboard reading what it writes is
-   ``missing-producer``. While the files are renamed, the project includes them by a pattern
-   that takes either name, ``components/*.json``, and ``-W file-extension=warning`` lets the run
-   go on to check them. ``ddd_add_component`` of the cmake module does not take such a file: it
-   refuses one named otherwise when the build is configured.
+   ``missing-producer``. Until every file is renamed, the includes name, beside the pattern, each
+   one that keeps its old name, ``components/speed_sensor.json`` here, and
+   ``-W file-extension=warning`` lets the run go on to check them. A pattern taking either name,
+   ``components/*.json``, would also read whatever else in that directory ends in ``.json``, and
+   a file there that holds no description is ``file-kind``, an error whose severity no ``-W``
+   changes. ``ddd_add_component`` of the cmake module does not take a misnamed file: it refuses
+   one named otherwise when the build is configured.
 #. **Read the first declarations off the image.** ``ddd tool from-elf`` reads a linked image
    built with ``-g`` and prints the declaration of each variable it is asked for, as far as the
    image states it, and ``--scope input`` prints the declarations as a reader states them. An
@@ -112,6 +115,8 @@ nothing tells that two sources defined it. DDD's definition of an object stating
 or retained by ``DDD_RETAIN`` defined as the example template advises for a link with
 ``--gc-sections``, it is not, and beside an old definition with an initialiser the link is
 refused under ``-fcommon`` as well, as it is for two definitions that both have an initialiser.
+When DDD's definition of a ``const`` parameter is merged with an old definition that has an
+initialiser, that initialiser is what code reads at run time, and no description states it.
 
 An ``extern`` the old code keeps meets the generated declaration only in a unit that includes the
 generated header, and there one stating other qualifiers or another type is a compile error. In a
@@ -273,9 +278,11 @@ These are the limits an existing project meets.
 * An object with two writers. A second component declaring it as an output is
   ``multiple-producers``, an error, and so it is where the two are variants of one build, their
   declarations under exclusive conditions such as ``defined(VARIANT_A)`` and
-  ``defined(VARIANT_B)``. Relaxed to a warning, the definition file defines the object under one
-  of the two conditions alone, and the build of the other variant fails to link where its code
-  uses the object.
+  ``defined(VARIANT_B)``. DDD holds the object to one of the two writers and warns of every
+  declaration whose condition differs from that writer's, the second writer's and that of a
+  reader stating none: ``condition-mismatch``, a warning. With ``multiple-producers`` relaxed
+  to a warning, the definition file defines the object under that writer's condition alone, and
+  the build of the other variant fails to link where its code uses the object.
 * Two instances of one component. A second description of a component's name is
   ``duplicate-component``, an error, and two components producing objects of one name are
   ``multiple-producers``: each instance needs a description, a component name and object names
@@ -295,8 +302,9 @@ These are the limits an existing project meets.
   ``WheelSpeeds[1]`` is not a name, and is ``schema``, an error, and a structured or an array
   measurement named whole is ``reference-kind``, an error.
 * A curve with axis points of its own. A curve names the axis it is interpolated over, ``axis``,
-  which is an object of its own, of kind ``axis``, and which the a2l refers to as a
-  ``COM_AXIS``; a curve without one is ``schema``, an error.
+  which is an object of its own, of kind ``axis``: the curve's record in the a2l describes its
+  axis as a ``COM_AXIS``, with an ``AXIS_PTS_REF`` naming that object. A curve without one is
+  ``schema``, an error.
 * A variable of a type DDD has no description for: a pointer, a union or an ``_Atomic`` type,
   which ``ddd tool from-elf`` refuses as ``elf-type-unsupported`` (:doc:`toolbox` lists the
   others), and a whole variable of an external type, which only a structure member may name

@@ -27,13 +27,20 @@ from conftest import (
 )
 from ddd.backends.c.model import build_code_model
 from ddd.backends.c.options import COptions
-from ddd.cli import EXIT_OK, main
+from ddd.cli import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, main
 from ddd.compare import compare
 from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedObject
 from ddd.loading import load_workspace
 from ddd.models import ComponentFile, ObjectKind, PointCounts, ProjectFile, stored_counts
+
+REFUSED = (
+    "project.point_counts: error[schema]: point_counts is stated by the root project, not by one "
+    "it includes\n    note: project.ddd.json#project: the root project"
+)
+"""How the loader refuses the key in a project another includes, after the file's name: where the
+key is written, the words, and the note naming the root of the run."""
 
 
 def axis(
@@ -81,20 +88,30 @@ class TestTheProjectDefault:
         assert workspace is not None
         assert workspace.point_counts is PointCounts.NONE
 
-    def test_a_sub_project_may_state_the_default(self, tree: Path) -> None:
+    @staticmethod
+    def read(tree: Path, root: str = "project.ddd.json") -> tuple[PointCounts, list[str]]:
+        """The default the run resolves to, and each finding as ``ddd check`` prints it."""
+        bag = DiagnosticBag()
+        workspace = load_workspace(tree / root, bag)
+        assert workspace is not None, messages(bag)
+        return workspace.point_counts, [finding.render(tree.resolve()) for finding in bag]
+
+    def test_a_sub_project_may_not_state_the_default(self, tree: Path) -> None:
+        """Alone in the run, its value would decide where every table of the run keeps its
+        counts, those of the components outside it too: refused where it is written, and the run
+        keeps the root's default."""
         write_tree(
             tree,
             {
-                "project.ddd.json": project("P", "sub.ddd.json"),
+                "project.ddd.json": project("P", "sub.ddd.json", "b.ddd.json"),
                 "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
                 "a.ddd.json": component("A"),
+                "b.ddd.json": component("B"),
             },
         )
-        workspace = load_workspace(tree / "project.ddd.json", DiagnosticBag())
-        assert workspace is not None
-        assert workspace.point_counts is PointCounts.LEADING
+        assert self.read(tree) == (PointCounts.NONE, [f"sub.ddd.json#{REFUSED}"])
 
-    def test_a_second_file_stating_another_value_is_refused(self, tree: Path) -> None:
+    def test_a_sub_project_stating_another_value_is_refused(self, tree: Path) -> None:
         write_tree(
             tree,
             {
@@ -103,12 +120,9 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        bag = DiagnosticBag()
-        load_workspace(tree / "project.ddd.json", bag)
-        assert checks(bag) == ["schema"]
-        assert "point_counts is already stated as 'leading'" in messages(bag)
+        assert self.read(tree) == (PointCounts.LEADING, [f"sub.ddd.json#{REFUSED}"])
 
-    def test_a_second_file_stating_the_same_value_is_accepted(self, tree: Path) -> None:
+    def test_a_sub_project_stating_the_roots_own_value_is_refused_too(self, tree: Path) -> None:
         write_tree(
             tree,
             {
@@ -117,11 +131,49 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        bag = DiagnosticBag()
-        workspace = load_workspace(tree / "project.ddd.json", bag)
-        assert workspace is not None, messages(bag)
-        assert checks(bag) == []
-        assert workspace.point_counts is PointCounts.LEADING
+        assert self.read(tree) == (PointCounts.LEADING, [f"sub.ddd.json#{REFUSED}"])
+
+    def test_the_note_names_the_root_however_deep_the_sub_project(self, tree: Path) -> None:
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "mid.ddd.json"),
+                "mid.ddd.json": project("M", "sub.ddd.json"),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        assert self.read(tree) == (PointCounts.NONE, [f"sub.ddd.json#{REFUSED}"])
+
+    def test_a_file_states_it_in_a_run_it_is_the_root_of(self, tree: Path) -> None:
+        """Refused only where another project includes it: the same file, read as the root of a
+        run of its own, decides that run's default."""
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "sub.ddd.json"),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        assert self.read(tree, "sub.ddd.json") == (PointCounts.LEADING, [])
+        assert self.read(tree) == (PointCounts.NONE, [f"sub.ddd.json#{REFUSED}"])
+
+    def test_the_refusal_is_an_error_no_override_relaxes(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "sub.ddd.json"),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="none"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        root = str(tree / "project.ddd.json")
+        assert main(["check", root]) == EXIT_FINDINGS
+        assert "sub.ddd.json#project.point_counts: error[schema]: " in capsys.readouterr().err
+        assert main(["check", root, "-W", "schema=warning"]) == EXIT_USAGE
 
 
 class TestTheStoredCounts:

@@ -292,8 +292,12 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
   each key matches `[a-z][a-z0-9_]*`, and one that does not is `schema`
   ([section 3.11](#311-plugins)).
 - `"point_counts"` (optional): `"none"` or `"leading"`, the default for every curve, map and
-  axis of the project; `"none"` when no project file states it. A component overrides it for
-  the curves, maps and axes it defines.
+  axis of the project; `"none"` when the root of the run does not state it. A sub-project
+  **must not** state it, whatever the root states (`schema`, at the sub-project's
+  `point_counts`): its value would reach every component of the run, those outside the
+  sub-project as well. A file that is the root of one run and a sub-project of another is
+  refused only in the run that includes it. A component overrides it for the curves, maps and
+  axes it defines.
 
 An entry of `includes` that names an existing file **shall** be read as that file, whatever
 characters it contains; only an entry naming no file is read as a pattern. The two readings

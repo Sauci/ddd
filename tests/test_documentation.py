@@ -124,6 +124,7 @@ from ddd.models import component as component_module
 from ddd.models import constants as constants_module
 from ddd.models import conversion as conversion_module
 from ddd.models import objects as objects_module
+from ddd.models import project as project_module
 from ddd.models import refusals as refusals_module
 from ddd.models import reserved as reserved_module
 from ddd.models.conversion import (
@@ -16945,6 +16946,97 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
             "another component produces, would otherwise be told that the producer it was not "
             "shown disagrees with it."
         ) in flattened(_Analysis._check_point_counts.__doc__ or "")
+
+
+class TestOnlyTheRootProjectStatesThePointCounts:
+    """5:M1 and decision 5.4: a sub-project may not state ``point_counts``, whatever the root
+    states, and a file that is the root of one run and a sub-project of another is refused only in
+    the run that includes it. The rule is ``test_point_counts.py``'s ``TestTheProjectDefault``;
+    every home of it says so, and none says any project file may state it."""
+
+    SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (
+            SPEC.split("\n### 3.1 Project description\n")[1].split("\n### 3.2 ")[0],
+            (
+                '`"none"` when the root of the run does not state it.',
+                "A sub-project **must not** state it, whatever the root states (`schema`, at the "
+                "sub-project's `point_counts`): its value would reach every component of the run, "
+                "those outside the sub-project as well.",
+                "A file that is the root of one run and a sub-project of another is refused only "
+                "in the run that includes it.",
+            ),
+        ),
+        "docs/file_formats/project.rst": (
+            PAGES["docs/file_formats/project.rst"],
+            (
+                "The root project states it: a sub-project stating it is refused as ``schema``, "
+                "whatever the root states, since its value would reach every component of the run, "
+                "and the same file read as the root of a run of its own states it there.",
+            ),
+        ),
+        "docs/data_dictionary.rst": (
+            PAGES["docs/data_dictionary.rst"],
+            (
+                "The root project states it, as the default for every curve, map and axis of the "
+                "run, and a sub-project stating it is refused as ``schema``;",
+            ),
+        ),
+        "the model's docstring": (
+            project_module.Project.model_fields["point_counts"].description or "",
+            (
+                "the root project of a run states it, and a project another includes stating it "
+                "is refused, even with the root's own value.",
+            ),
+        ),
+    }
+
+    STALE: ClassVar[dict[str, tuple[str, str]]] = {
+        "SPEC.md": (SPEC, '`"none"` when no project file states it'),
+        "docs/data_dictionary.rst": (
+            PAGES["docs/data_dictionary.rst"],
+            "It may be stated once, on the project",
+        ),
+        "the model's docstring": (
+            project_module.Project.model_fields["point_counts"].description or "",
+            "one project file of a tree states it, and a second one stating another value is "
+            "refused",
+        ),
+    }
+
+    @pytest.mark.parametrize("home", sorted(SAID))
+    def test_it_says_a_sub_project_may_not_state_it(self, home: str) -> None:
+        text, phrases = self.SAID[home]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase in said, f"{home} no longer says: {phrase!r}"
+
+    @pytest.mark.parametrize("home", sorted(STALE))
+    def test_it_no_longer_lets_any_project_file_state_it(self, home: str) -> None:
+        text, phrase = self.STALE[home]
+        assert phrase not in flattened(text), f"{home} still says: {phrase!r}"
+
+    def test_the_changelog_names_its_migration_and_the_opening_lists_it(self) -> None:
+        said = flattened(UNRELEASED)
+        start = said.index("* **A sub-project may not state `point_counts`.**")
+        entry = said[start : said.index(" * **", start)]
+        for claim in (
+            "A project another includes that states it is refused as `schema` at its "
+            '`point_counts`, "point_counts is stated by the root project, not by one it '
+            'includes", with a note naming the root, whatever the root states;',
+            "A file that is the root of one run and a sub-project of another is refused only in "
+            "the run that includes it: read as the root, it states the key as before.",
+            "Migrating costs moving the key to the root project, after which a run whose "
+            "sub-project alone stated it lays its tables out as it did;",
+            "a file that is also the root of a run of its own keeps that run's layout by stating "
+            "the key on its components instead.",
+        ):
+            assert claim in entry, f"the entry no longer says: {claim!r}"
+        assert "Nothing to migrate" not in entry
+        group = said.split("A description, a template and what the tool writes from them:")[1]
+        assert (
+            '- "A sub-project may not state `point_counts`": the key a sub-project states moves '
+            "to the root project of every run it is included in."
+        ) in group.split("A delivery comparison:")[0]
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

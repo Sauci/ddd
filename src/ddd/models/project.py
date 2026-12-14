@@ -64,8 +64,9 @@ class Project(BaseModel):
     ahead of the data, or ``"none"``. Unstated, it is ``"none"``.
 
     The default a component's own ``point_counts`` overrides. It belongs to the firmware's
-    interpolation library, which is why it is stated here and not on each object; one project
-    file of a tree states it, and a second one stating another value is refused.
+    interpolation library, which is why it is stated here and not on each object; the root
+    project of a run states it, and a project another includes stating it is refused, even with
+    the root's own value.
     """
 
     def __hash__(self) -> int:

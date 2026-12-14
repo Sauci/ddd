@@ -196,9 +196,10 @@ its data, in the object's own type - a 16 by 16 ``uint32`` map begins with its t
              nx = 16  ny = 16   then the 256 values
 
 ``point_counts`` says whether an object is stored that way. It takes ``"none"``, the
-ordinary layout, or ``"leading"``. It may be stated once, on the project, as the default for
-every curve, map and axis; a component may state it again to override that default for the
-curves, maps and axes *it defines* - the producing declaration, exactly as a component's
+ordinary layout, or ``"leading"``. The root project states it, as the default for every
+curve, map and axis of the run, and a sub-project stating it is refused as ``schema``; a
+component may state it again to override that default for the curves, maps and axes *it
+defines* - the producing declaration, exactly as a component's
 :doc:`raster <file_formats/rasters>` does. A reader of the object never influences it. A
 component read on its own - a standalone ``ddd dump``, ``list`` or ``generate`` of a
 component file - has no project to take a default from, so its tables resolve to

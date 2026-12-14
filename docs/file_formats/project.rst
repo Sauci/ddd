@@ -69,8 +69,11 @@ The keys
    * - ``point_counts``
      - none
      - Where the project's curves, maps and axes store their point counts by default:
-       ``"leading"`` ahead of the data, or ``"none"``. A component's own ``point_counts``
-       overrides it for what that component defines.
+       ``"leading"`` ahead of the data, or ``"none"``. The root project states it: a
+       sub-project stating it is refused as ``schema``, whatever the root states, since its
+       value would reach every component of the run, and the same file read as the root of a
+       run of its own states it there. A component's own ``point_counts`` overrides it for
+       what that component defines.
 
 The identifier rule is tighter than what a c compiler would accept, and deliberately so:
 ASAP2 1.6.1 limits an identifier to 128 characters, and a name DDD cannot write into the a2l

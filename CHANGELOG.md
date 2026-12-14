@@ -165,6 +165,8 @@ A description, a template and what the tool writes from them:
   - "A relaxed duplicate keeps the declaration of the file whose path sorts first by code point, and
     says what it drops": a project relaxing a `duplicate-*` whose include order disagreed with the
     path order drops the duplicate rather than rely on which one stands.
+  - "A sub-project may not state `point_counts`": the key a sub-project states moves to the root
+    project of every run it is included in.
   - "An include ending in a double star names directories alone on every python, and a list of
     sources is ordered by code point": an include ending in `**` is written
     `components/**/*.ddd.json`, and one with `**` among other characters is written
@@ -2895,6 +2897,19 @@ A build of DDD from its sources, and a release of it:
   declaration dropped is `incomplete-project`, and the Units tab of `ddd gui` describes a unit
   listed twice by the entry kept.  Drop the duplicate rather than rely on which one stands, and
   match `the declaration kept` where a script matched the old note.
+
+* **A sub-project may not state `point_counts`.**  Any project file of a run could state the key:
+  a second one stating another value was refused, one stating the same value was accepted, and a
+  sub-project's value, where the root stated none, reached every component of the run, those
+  outside the sub-project too.  Only the root project of a run states it now.  A project another
+  includes that states it is refused as `schema` at its `point_counts`, "point_counts is stated
+  by the root project, not by one it includes", with a note naming the root, whatever the root
+  states; `schema` is an error no `-W` relaxes, and the run keeps the root's default.  A file
+  that is the root of one run and a sub-project of another is refused only in the run that
+  includes it: read as the root, it states the key as before.  Migrating costs moving the key to
+  the root project, after which a run whose sub-project alone stated it lays its tables out as it
+  did; a file that is also the root of a run of its own keeps that run's layout by stating the key
+  on its components instead.
 
 * **The limits tolerance is one unit in the twelfth significant digit.**  `narrowed-limits`,
   `narrowed-read-limits` and `widened-limits` weigh two ends with a relative tolerance of 1e-11,

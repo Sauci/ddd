@@ -1044,8 +1044,8 @@ class Workspace:
     drawn once. A block that did not validate has none."""
 
     point_counts: PointCounts = PointCounts.NONE
-    """The project's default for where tables store their point counts, as the one project
-    file stating it wrote it; ``none`` when no file does, and for a component read alone."""
+    """The project's default for where tables store their point counts, as the root project
+    states it; ``none`` where it does not, and for a component read alone."""
 
     locations: dict[str, Location] = field(default_factory=dict)
     """Where each declared name is written: its producing declaration, else the first one
@@ -1327,7 +1327,7 @@ class _Loader:
         self._plugin_files: dict[Path, None] = {}
         self._project_blocks: dict[str, tuple[dict[str, Any], Location]] = {}
         self._project_settings: dict[str, BaseModel] = {}
-        self._point_counts: tuple[PointCounts, Location] | None = None
+        self._point_counts = PointCounts.NONE
 
     def load(self, path: Path) -> Workspace | None:
         root = resolve_path(path)
@@ -1402,7 +1402,7 @@ class _Loader:
             plugin_paths=self._plugin_paths,
             project_extensions={name: block for name, (block, _) in self._project_blocks.items()},
             project_settings=dict(self._project_settings),
-            point_counts=self._point_counts[0] if self._point_counts else PointCounts.NONE,
+            point_counts=self._point_counts,
             locations=self._locations(),
         )
 
@@ -1771,9 +1771,7 @@ class _Loader:
         for name, block in model.project.extensions.items():
             self._register_settings(name, block, Location(path, f"project.extensions.{name}"))
         if model.project.point_counts is not None:
-            self._register_point_counts(
-                model.project.point_counts, Location(path, "project.point_counts")
-            )
+            self._register_point_counts(model.project.point_counts, path, stack)
 
         walked = _Walked(len(stack))
         self._walked[path] = walked
@@ -1883,20 +1881,23 @@ class _Loader:
             return
         self._project_blocks[name] = (block, location)
 
-    def _register_point_counts(self, value: PointCounts, location: Location) -> None:
-        """One default per tree. A second file restating it agrees and is accepted; one stating
-        another value is refused like a second plugin settings block, since two files cannot
-        both decide how the image is laid out."""
-        previous = self._point_counts
-        if previous is None:
-            self._point_counts = (value, location)
-        elif previous[0] is not value:
-            self._bag.add(
-                "schema",
-                f"point_counts is already stated as '{previous[0].value}'",
-                location,
-                notes=[("first stated here", previous[1])],
-            )
+    def _register_point_counts(
+        self, value: PointCounts, path: Path, stack: tuple[Path, ...]
+    ) -> None:
+        """One default per run, the root's. A project another includes states none, not even the
+        root's own value: its value would decide how every table of the run is laid out, those
+        of the components outside it too. Refused like a second plugin settings block, where it
+        is written, naming the root it belongs on; the same file read as the root of a run of
+        its own states it there."""
+        if not stack:
+            self._point_counts = value
+            return
+        self._bag.add(
+            "schema",
+            "point_counts is stated by the root project, not by one it includes",
+            Location(path, "project.point_counts"),
+            notes=[("the root project", Location(stack[0], "project"))],
+        )
 
     def _validate_blocks(self, root: Path) -> None:
         """Every extension block against the model of the plugin that owns it.

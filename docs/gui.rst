@@ -157,9 +157,9 @@ Edit a curve
 The :guilabel:`Table` tab lists the components, each with its errors and its warnings, and a row
 opens the component's page. Its table lists the component's declarations, by :guilabel:`Scope`,
 :guilabel:`Name`, :guilabel:`Kind`, :guilabel:`Type`, :guilabel:`Shape`, :guilabel:`Unit` and
-:guilabel:`Findings`. A unit opens the variable's panel with its unit selected; a shape the page
-can draw as a grid opens the declaration's values, on a page of its own with a way back,
-:guilabel:`Back to Controller`.
+:guilabel:`Findings`. A unit opens the variable's panel with its unit selected; a shape the page can
+draw as a grid opens the declaration's values, on a page of its own with a way back, :guilabel:`Back
+to Controller` . Which shapes offer it is in :ref:`gui-guide-values-offered`.
 
 .. figure:: ../gui/screenshots/references/components--componenttableview--every-column.png
    :alt: A component's table of eight declarations, with the columns Scope, Name, Kind, Type,
@@ -235,13 +235,14 @@ description, saved with :guilabel:`Save`; and one in it that nothing states is o
 Undo
 ~~~~
 
-Every change applied here can be undone while ``ddd gui`` runs, the newest first: a button
-beside the project's name says what it would put back, :guilabel:`Undo the vocabulary adopted`
-for one. Pressed, it opens a strip saying which files it puts back and which it removes, the
-lines on request, and its own button writes them. A file saved elsewhere since cannot be put
-back: the strip names it, nothing is written, and that change leaves the list, the one before it
-offered in its place. The list keeps the last fifty changes, lives in the running server and
-ends with it. Changes made in an editor are the editor's to undo.
+Every change applied here can be undone while ``ddd gui`` runs, the newest first: a button beside
+the project's name says what it would put back, :guilabel:`Undo the vocabulary adopted` for one.
+Pressed, it opens a strip saying which files it puts back and which it removes, the lines on
+request, and its own button writes them. A file saved elsewhere since cannot be put back: the strip
+names it, nothing is written, and that change leaves the list, the one before it offered in its
+place. A change whose file cannot be read or written is not taken off the list: it waits there, to
+be put back once the file can be. The list keeps the last fifty changes, lives in the running server
+and ends with it. Changes made in an editor are the editor's to undo.
 
 .. figure:: ../gui/screenshots/references/components--undostripview--changes-shown.png
    :alt: The heading of the project DemoDevice with the Undo the vocabulary adopted button, the
@@ -292,23 +293,24 @@ The tabs
    did not load.
 
 :guilabel:`Table`
-   The components, each with its errors, its warnings and its file, and a filter. A component's page
-   adds a declaration with :guilabel:`Add a declaration` - a variable the project declares already,
-   or a new object of one of six kinds, ``measurement``, ``parameter``, ``value_block``, ``curve``,
-   ``map`` or ``axis`` - whose :guilabel:`Name` list offers at most fifty of the project's variables
-   at a time, and says how many more match. On a component's page, the panel a row opens also takes
-   the declaration's own description, typed into :guilabel:`Description in Controller` and applied,
-   and :guilabel:`Remove from Controller` takes the declaration out of that component
-   (:ref:`gui-guide-component`).
+   The components, each with its errors, its warnings and its file, and a filter
+   (:ref:`gui-guide-tables`). A component's page adds a declaration with :guilabel:`Add a
+   declaration` - a variable the project declares already, or a new object of one of six kinds,
+   ``measurement``, ``parameter``, ``value_block``, ``curve``, ``map`` or ``axis`` - whose
+   :guilabel:`Name` list offers at most fifty of the project's variables at a time, and says how
+   many more match. On a component's page, the panel a row opens also takes the declaration's own
+   description, typed into :guilabel:`Description in Controller` and applied, and :guilabel:`Remove
+   from Controller` takes the declaration out of that component (:ref:`gui-guide-component`).
 
 :guilabel:`Units`
    The units, and the vocabulary, above.
 
 :guilabel:`Types`
-   The types the project declares, with what each fixes and what names it; what a scalar type
-   fixes is changed there, and renaming a type rewrites every declaration and member naming it
-   in one edit, but an external type is refused, its name being the one the header defining it
-   spells. A structure's members are shown, and not changed.
+   The types the project declares, with what each fixes and what names it; what a scalar type fixes
+   is changed there, and renaming a type rewrites every declaration and member naming it in one
+   edit, but an external type is refused, its name being the one the header defining it spells. A
+   structure's members are shown, and not changed. :ref:`gui-guide-types` has the rules a type's
+   values are held to there.
 
    .. figure:: ../gui/screenshots/references/components--typepanelview--a-structure.png
       :alt: The panel of the structure Sensor_t: its description, a rename field, where it is
@@ -368,9 +370,10 @@ refusal. A change keeps each file's own layout, and :ref:`gui-guide-writes` says
 A file it creates is written beside the project description, with that description's indentation and
 line endings, and included in it by the same change. Only the open project's description files are
 written, and new ones beside its description, under the directory ``ddd gui`` was started in, or
-under the project's own where it lies elsewhere. The heading says what the last change wrote, and
-where findings are listed, ``Updating the findings…`` stands until the project has been analysed
-again.
+under the project's own where it lies elsewhere, which :ref:`gui-guide-served` describes. The
+heading says what the last change wrote, and where findings are listed, ``Updating the findings…``
+stands until the project has been analysed again. :ref:`gui-guide-waiting` has what is answered
+while the project is analysed again, and which plans wait for it.
 
 Two changes are never made here. One that would change which plugins the descriptions name is
 refused: that change is made in a text editor. And nothing is written under the build tree of a
@@ -387,14 +390,14 @@ finding's panel without a word), the name and ``is no longer declared in the ope
 variable, a type or a shared file's entry, and the name and ``is no longer stated or listed in the
 open project.`` for a unit.
 
-Every page of the open project, a component's among them, says under its masthead why
-the last analysis failed, and, while ``ddd gui`` runs, that it tries again about every second
-until one succeeds; the files that did not load, each named as a refusal names it and leading to
-the Findings tab filtered by the name its File column draws it by, where the finding saying why
-is listed - past four, three of them and a count of the rest, which leads to the Files tab; and
-each build record this DDD cannot use, by its path from the project's directory, with its
-reason. While a file did not load, the Graph's line on a project with no dictionary names it as
-the cause.
+Every page of the open project, a component's among them, says under its masthead why the last
+analysis failed, and, while ``ddd gui`` runs, that it tries again about every second until one
+succeeds; the files that did not load, each named as a refusal names it and leading to the Findings
+tab filtered by the name its File column draws it by, where the finding saying why is listed - past
+four, three of them and a count of the rest, which leads to the Files tab; and each build record
+this DDD cannot use, by its path from the project's directory, with its reason. While a file did not
+load, the Graph's line on a project with no dictionary names it as the cause.
+:ref:`gui-guide-failed` says what is printed in the terminal and what a record not used says.
 
 The language server and ``ddd gui`` run the same analysis, so an editor and a browser open on
 one project agree on what is wrong. Both read a build's records, so that the severities the build
@@ -430,9 +433,9 @@ What it cannot do
   project.
 * Take a large table whole. A table past about 10,000 counts is not one ``ddd gui`` takes: one whose
   counts outgrow the address a request carries - past about 8,000 counts of five digits each - is
-  refused as it is pasted, in a sentence naming the object and saying to set its values cell by
-  cell, or in its file in an editor. Any other plan whose request would outgrow that address is
-  refused the same way, naming its route.
+  refused as it is pasted, before anything is asked of the server, in a sentence naming the object
+  and saying to set its values cell by cell, or in its file in an editor. Any other plan whose
+  request would outgrow that address is refused the same way, naming its route.
 * Open two projects at once.
 * Undo a change once ``ddd gui`` has stopped, or one made in an editor.
 
@@ -459,16 +462,12 @@ layout.`` - with the component table, a Units tab - listing the project's units 
 vocabulary - a Findings tab of every finding, worst first, and a Compare tab asking whether the open
 project can replace a baseline delivery the reader names, one tab away.
 
-Where a project has no dictionary, a line above the graph says so: its modules are then drawn
-without arrows, and none at all where its own description did not load. While a file did not load,
-that line names it as the cause.
-
 .. _gui-guide-settling:
 
 Settling a key on every declaration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A ``definition-mismatch`` finding carries that settlement as a button of its own, one per
+A ``definition-mismatch`` finding carries the settlement of a key as a button of its own, one per
 disagreeing key, reaching every declaration that disagrees, not only the one the finding names.
 
 Opened on a consumer it takes the producing component's value; opened on the producer's own row,
@@ -750,7 +749,7 @@ repetition is listed on its panel and counted on its row at both places it is fi
 The Shared files tab
 ~~~~~~~~~~~~~~~~~~~~
 
-A Shared files tab lists what the project declares in its shared files: every constant, from a
+The Shared files tab lists what the project declares in its shared files: every constant, from a
 constants file or a component's own list, every memory section, declared in a sections file and
 nowhere else, and every measurement raster, declared in a rasters file and nowhere else.
 
@@ -831,6 +830,11 @@ its row at both, as the Units tab lists a unit listed twice.
 The Files tab
 ~~~~~~~~~~~~~
 
+The Files tab lists the root project's own ``includes``, one row per entry in the description's own
+order - a pattern's own row followed immediately by every file it matched, indented beneath it -
+each named as the description spells it, or, for one of a pattern's files, by its path relative to
+the project's own directory, or by its base name where it lies outside that directory.
+
 A file an ``includes`` entry names by a plain path that no file answers is listed in ``State.files``
 as a file of no kind that did not load, and the description holding the entry, which parsed and
 matched its shape, as one that did: a refusal naming the files that did not load names the missing
@@ -838,11 +842,6 @@ file, never the description, and the finding stays filed at the entry, in the de
 
 An entry that is a pattern naming several files does not say which of them could not be read, and
 its error stays the description's.
-
-A Files tab lists the root project's own ``includes``, one row per entry in the description's own
-order - a pattern's own row followed immediately by every file it matched, indented beneath it -
-each named as the description spells it, or, for one of a pattern's files, by its path relative to
-the project's own directory, or by its base name where it lies outside that directory.
 
 A row's Kind is read off the same ``State.files`` every other tab reads, and its Findings column
 counts what is filed on its file there, and on an entry's own row what is filed on the entry itself
@@ -1025,8 +1024,6 @@ closed terminal or a ``kill``, can leave some of the files renamed as the change
 others as they were and, beside them, the ``.ddd-staging`` files it was writing, and the next ``ddd
 gui`` has nothing of it to undo.
 
-A change whose file cannot be read or written stays, to be put back once it can be.
-
 .. _gui-guide-generated:
 
 A project a build generates
@@ -1040,14 +1037,12 @@ image links, and writes it again at every configure: an entry added or taken out
 undone then, and a file created beside it would no longer be included, and be deleted with the build
 tree.
 
-Nothing is written under the build tree of a project a build generates: ``ddd_generate()`` without
-``PROJECT`` writes the description there, and writes it again at every configure, so the
-description, a file beside it and every other file of that tree are refused, in a sentence saying
-where the project's membership is decided. A new file refused there is offered a place instead, and
-nothing is written. The refusal names the first description the build collects from outside the
-build tree, under the directory ``ddd gui`` was started in, that has a ``CMakeLists.txt`` beside
-it - or, where none has, the source tree - and the ``ddd_add_component`` line that registers the
-file, to add to the ``CMakeLists.txt`` beside it.
+So nothing is written under its build tree: the description, a file beside it and every other file
+of that tree are refused, in a sentence saying where the project's membership is decided. A new file
+refused there is offered a place instead, and nothing is written. The refusal names the first
+description the build collects from outside the build tree, under the directory ``ddd gui`` was
+started in, that has a ``CMakeLists.txt`` beside it - or, where none has, the source tree - and the
+``ddd_add_component`` line that registers the file, to add to the ``CMakeLists.txt`` beside it.
 
 A project given to ``ddd_generate()`` with ``PROJECT`` is edited as any other where its record says
 so, ``"origin": "given"``, whether the record lies in the build tree or, where ``OUTPUT_DIRECTORY``
@@ -1070,11 +1065,9 @@ The files refused, and what the server says of them:
   alone: ``gen.ddd.json lies under /home/you/project/build, where Fw.ddd.json is generated by the
   build of fw at every configure: which files belong to it is ddd_add_component's to say, and
   nothing there is written from here``
-* a new file is offered in the source tree instead, beside the first description the build collects
-  from it that ``ddd gui`` serves and that has a ``CMakeLists.txt`` beside it, with the line that
-  registers it there: ``; create newcomp.ddd.json beside /home/you/project/src/pump/pump.ddd.json
-  instead, and add ddd_add_component(<target> JSON newcomp.ddd.json) to the CMakeLists.txt there,
-  replacing <target> with your component's target``
+* a new file is offered the place the paragraph above names: ``; create newcomp.ddd.json beside
+  /home/you/project/src/pump/pump.ddd.json instead, and add ddd_add_component(<target> JSON
+  newcomp.ddd.json) to the CMakeLists.txt there, replacing <target> with your component's target``
 * an existing description added with Add a file is offered the same line, in the ``CMakeLists.txt``
   beside it, where it lies outside the build tree: ``; add ddd_add_component(<target> JSON
   spare.ddd.json) to the CMakeLists.txt beside /home/you/project/src/spare/spare.ddd.json instead,
@@ -1091,8 +1084,8 @@ may be generated by a build: the build record beside it,
 
 .. _gui-guide-served:
 
-What the page reads and writes
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+The directories it serves
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 What the page reads and writes is bounded by the directory ``ddd gui`` was started in, and by the
 project's own where a project elsewhere was named on the command line.
@@ -1163,8 +1156,8 @@ declares it and which did not load, and not that no file declares it.
 
 .. _gui-guide-tables:
 
-Tables, filters and requests
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Long tables and filters
+~~~~~~~~~~~~~~~~~~~~~~~
 
 A panel's own plan request goes out at once the first time a field asks for one; typed text asks
 again only after a pause in the reader's typing; a pick from a list, or Enter, always goes out at
@@ -1187,8 +1180,8 @@ file only those whose check or words hold it, where part of a name is found wher
 
 .. _gui-guide-failed:
 
-What the page is told of a failed analysis
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+A failed analysis, an unusable build record, a stopped server
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 An analysis that raises - a plugin failing while the project is read, say - is printed in the
 terminal ``ddd gui`` runs in, ``ddd gui: analysing the project failed:`` and its reason, and the

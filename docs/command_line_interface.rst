@@ -398,9 +398,9 @@ The commands
      - preview: serve a browser interface over one project's description files, on this computer
        by default, and open the browser on it; :doc:`gui` is its guide. ``-b DIR`` names a build
        directory as for ``ddd lsp``, ``--host`` takes the default ``127.0.0.1``, ``0.0.0.0`` or a
-       name resolving to either, ``--port N`` fixes the port and ``--no-browser`` only prints the
-       address. It serves until interrupted, and its options are not yet part of the stable
-       interface.
+       name resolving to either, and refuses any other, ``--port N`` fixes the port and
+       ``--no-browser`` only prints the address. It serves until interrupted, and its options are not
+       yet part of the stable interface.
    * - ``ddd build-info FILE -o FILE``
      - record which project description a build runs DDD on, whether it was given to the build
        (``--origin given``, written into the record, which is then format 2) or collected by it

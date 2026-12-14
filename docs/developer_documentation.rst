@@ -2027,34 +2027,33 @@ Run on the Linux development PC over generated projects held in ``/tmp``, a file
 memory where no write waits for a disk - at 35,000 declarations the ``mixed`` shape, clean and
 findings-heavy, and ``many``, clean; at 100,000 the ``mixed``, ``large`` and ``many`` shapes, clean
 and findings-heavy - the plan in the largest file took 34 to 72 ms at 35,000 declarations and 97 to
-213 ms at 100,000 where that file is a large component, of 1,168 and of 3,334 declarations, and 1 to
-3 ms where it is a small one, every one within its second; the open of the project named on the
-command line answered in 9 to 17 ms and in 1 to 51 ms, within its second. The rename's plan took
-1,211 to 1,311 ms and 3,459 to 4,073 ms, and its Apply 2,242 to 2,388 ms and 6,635 to 7,261 ms, each
-missing its budget. An edit asked halfway through an analysis is held to the half second an Apply's
-own change has, as the rename's Apply is, and missed it at 100,000 declarations in four of the
-seven runs, which took 540, 580, 775 and 940 ms where the other three took 121 to 170 ms, and at
-35,000 in one run, of 547 ms. The applied rename's body was 505,526 to 647,308 bytes at 35,000
-declarations and 1,029,010 to 1,948,716 bytes at 100,000, the most from the ``mixed`` shape,
-findings-heavy.
-The ``chain`` shape's, which these runs leave out, is 4,213,186 bytes at 100,000 declarations clean
-and 4,706,936 findings-heavy, its rename changing 12,502 files, replayed with the benchmark's own
-steps up to the body. The most the generator makes at any density of findings is the chain shape's
-at ``--unread 0.625`` or ``0.875``, 4,725,352 bytes, where the unit renamed is ``Nm`` rather than
-``A``; the ``many`` shape's most is 2,352,764 bytes, at ``--unread 0.375``. Each is held, as the
-runs' bodies are, by the 8,388,608 bytes ``POST /api/edit`` takes (``ddd.gui.server.EDIT_BODY``).
+213 ms at 100,000 where that file is a large component, holding 1,168 declarations over 16,359 to
+16,943 lines at 35,000 and 3,334 over 46,683 to 48,350 lines at 100,000, and 1 to 3 ms where it is a
+small one, every one within its second, the plan's lines read off the places its edit replaces and
+not found by comparing the whole file; the open of the project named on the command line answered in
+9 to 17 ms and in 1 to 51 ms, within its second. The rename's plan took 1,211 to 1,311 ms and 3,459
+to 4,073 ms, and its Apply 2,242 to 2,388 ms and 6,635 to 7,261 ms, each missing its budget. An edit
+asked halfway through an analysis is held to the half second an Apply's own change has, as the
+rename's Apply is, and missed it at 100,000 declarations in four of the seven runs, which took 540,
+580, 775 and 940 ms where the other three took 121 to 170 ms, and at 35,000 in one run, of 547 ms.
+The applied rename's body was 505,526 to 647,308 bytes at 35,000 declarations and 1,029,010 to
+1,948,716 bytes at 100,000, the most from the ``mixed`` shape, findings-heavy. The ``chain``
+shape's, which these runs leave out, is 4,213,186 bytes at 100,000 declarations clean and 4,706,936
+findings-heavy, its rename changing 12,502 files, replayed with the benchmark's own steps up to the
+body. The most the generator makes at any density of findings is the chain shape's at ``--unread
+0.625`` or ``0.875``, 4,725,352 bytes, where the unit renamed is ``Nm`` rather than ``A``; the
+``many`` shape's most is 2,352,764 bytes, at ``--unread 0.375``. Each is held, as the runs' bodies
+are, by the 8,388,608 bytes ``POST /api/edit`` takes (``ddd.gui.server.EDIT_BODY``).
 
-Measured on a developer's desktop over a generated project of 100,000 declarations, each asked
+Measured on the Linux development PC over a generated project of 100,000 declarations, each asked
 halfway through an analysis: the state of a revision just analysed was answered in 0.19 to 0.61 s,
 while the Files tab, which lists every file its patterns reach on disk at each request, and the
 panel of a unit every component states, which reads each file stating it, each took about two
 seconds; and an analysis took 5.1 to 6.0 s beside a page of findings asked every tenth of a second,
 as scrolling the Findings tab asks them, against 3.8 to 4.5 s alone. Asked the same way on the same
-desktop, over generated projects of 100,000 declarations in the mixed, large and many shapes, clean
+machine, over generated projects of 100,000 declarations in the mixed, large and many shapes, clean
 and findings-heavy, each held in memory, a variable's plan was answered in 43 to 493 ms, within the
-second a panel has, and an edit in 121 to 940 ms, past the half second an Apply has to show its
-change in four of the seven runs, at 540 to 940 ms, and in one run at 35,000 declarations, at 547
-ms.
+second a panel has, and an edit in 121 to 940 ms, as above.
 
 The page half needs the pages built first, and a channel naming an installed browser: ``cd gui &&
 npm run build && PLAYWRIGHT_CHANNEL=chrome npm run bench`` (``playwright test -c
@@ -2073,5 +2072,4 @@ restored, for whichever measure runs next. Every measure's own row is printed an
 small generated project (``tests/test_bench_gui.py``); nothing checks the page half beyond ``gui``'s
 own type checking and linting - nothing runs ``gui/bench/page.bench.ts`` outside ``npm run bench``
 itself. The generator both halves start from is checked on its own
-(``tests/test_generate_project.py``). The figures either half takes on the sizes and shapes it makes
-are not kept here, those of the plan in the largest file, the rename and the open above aside.
+(``tests/test_generate_project.py``). Only the figures above are kept here.

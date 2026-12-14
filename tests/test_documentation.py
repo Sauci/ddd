@@ -1014,6 +1014,12 @@ class TestTheGuideToTheValuesGrid:
             "file in an editor. Any other plan whose request would outgrow that address is refused "
             "the same way, naming its route."
         ) in text
+        # ``getValuesPlan`` refuses before the address is asked for.
+        assert "is refused as it is pasted, before anything is asked of the server," in text
+        client = (GUI_SOURCE / "api" / "client.ts").read_text(encoding="utf-8")
+        assert "// Refused before it is asked for, as `request` refuses any address too long" in (
+            client
+        )
 
     def test_the_values_grid_is_said_to_refuse_a_whole_number_past_2_53(self) -> None:
         """What ``objectValues.ts`` and ``object_values.py`` do with a number the page's double
@@ -18493,6 +18499,9 @@ class TestTheGuideToTheBrowserInterface:
             "where the source tree that cache was configured from lies at or under it, or where "
             "the cache cannot be read or does not say which source tree it was configured from."
         ) in flattened(GUI_GUIDE)
+        assert (
+            "An in-source build is the case where the source tree lies at or under it."
+        ) in flattened(GUI_GUIDE)
         root = tmp_path.resolve()
         build, source = root / "build", root / "src"
         record = build / "ddd" / "fw"
@@ -18648,6 +18657,28 @@ class TestTheGuideToTheBrowserInterface:
         assert not settled & {"kind", "section", "raster", "condition", "a2l", "extensions"}
         editors = variable_keys_module.EDITORS
         assert (editors["conversion"], editors["dimensions"]) == ("none", "none")
+
+    def test_every_section_of_the_closing_part_is_pointed_to_from_the_guide_above_it(self) -> None:
+        """The closing part's opening sentence says the sections above point to it: each of its
+        subsections' labels is the target of a ``:ref:`` in the guide before the closing part."""
+        tour, closing = GUI_GUIDE.split(".. _gui-guide-details:")
+        labels = re.findall(r"^\.\. _(gui-guide-[\w-]+):$", closing, re.M)
+        assert len(labels) >= 19, (
+            "the closing part has lost its subsections, so this weighs nothing"
+        )
+        pointed = set(re.findall(r":ref:`(?:[^`<]*<)?(gui-guide-[\w-]+)>?`", tour))
+        assert not [label for label in labels if label not in pointed], (
+            f"no sentence of the tour points to {sorted(set(labels) - pointed)}"
+        )
+
+    def test_the_compare_tab_closes_a_finding_s_panel_without_a_word(self) -> None:
+        """What the guide says beside ``CLOSED_BY_A_SAVE``: the Findings tab says a finding is no
+        longer reported, and the Compare tab, whose reply is answered wholesale, closes the panel
+        without a banner (``ComparePage.tsx``)."""
+        assert "the Compare tab closes a finding's panel without a word" in flattened(GUI_GUIDE)
+        source = (GUI_SOURCE / "screens" / "ComparePage.tsx").read_text(encoding="utf-8")
+        assert "This finding is no longer reported." not in source
+        assert "closes quietly when a fresh reply no longer carries it" in flattened(source)
 
     def test_the_graph_zooms_with_the_buttons_the_guide_names(self) -> None:
         """React Flow's own controls, its zoom alone, at their default place, the lower left

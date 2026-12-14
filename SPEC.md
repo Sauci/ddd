@@ -2858,8 +2858,10 @@ linker that discards a unit under `--gc-sections` leaves one of two things: gold
 debug information of the unit and leaves each variable at its offset in the section it
 dropped; GNU ld drops it, and the reader holds no variable of that name. Where the symbol
 table holds no symbol of the name at that address and no section need lie there, the object
-is not placed. The linkers this is tested with are GNU ld 2.44, gold 2.44 and lld 19,
-the ones the fixtures of the suite are linked by; an image another linker wrote is read as
+is not placed. A toolchain that prefixes the names of C symbols, with an underscore say,
+therefore has none placed. The linkers this is tested with are GNU ld 2.44, gold 2.44 and lld 19,
+the ones the fixtures of the suite are linked by, and none of the toolchains they are built
+with prefixes the names of C symbols; an image another linker wrote is read as
 these are, and no further. The A2L
 takes the byte order the image states: a `--byte-order` that agrees is accepted, and one
 that contradicts the image is a usage error. A symbol the image does not place keeps
@@ -2896,12 +2898,12 @@ and clang's does not. The A2L is written from the description whatever the image
 `--address-map FILE` names one flat JSON object mapping each symbol to its address, for an
 image the build reads itself - one without debug information, say. A symbol **must** be
 stated once: a map naming one twice is a usage error rather than the last of the two
-addresses silently winning. The address is a JSON integer, or a string read as hexadecimal
-with a `0x` prefix and as decimal without one - those two spellings exactly, whatever
-whitespace surrounds them. The address of a symbol the project carries **must** fit an
-unsigned 32 bit
-`ECU_ADDRESS`: a map that is not a JSON
-object, a value that is neither of those two spellings, or an address outside
+addresses silently winning. The address is a JSON integer, or a string: one that begins with
+`0x` or `0X` is read as hexadecimal, its digits in either case, and any other as decimal, of
+the ASCII digits `0` to `9` alone, whatever whitespace surrounds the string. A sign, a digit
+separator and a digit of another script are refused. An address **must** fit an unsigned 32 bit
+`ECU_ADDRESS` where the A2L states one for its symbol: a map that is not a JSON
+object, a value that is not one of those spellings, or an address outside
 `0 .. 0xFFFFFFFF` for a symbol the A2L states an address for, is a usage error and
 nothing is written. So is a file that is not UTF-8 text, as one Windows PowerShell's `>`
 writes is UTF-16, one nested deeper than the reader takes, and a number of more digits than
@@ -2934,8 +2936,7 @@ so the file says so itself, on the line under `ASAP2_VERSION`:
 `/* written with no address source: every address below is 0x00000000 */`.
 `ddd generate a2l` writes the A2L alone - no C is rendered
 and no template directory is accepted - so the post-link run regenerates the A2L without
-touching the sources the image was built from. Reading IEEE-695 images, and cross-checking
-the type of each linked variable against its declaration, is *planned*.
+touching the sources the image was built from. Reading IEEE-695 images is *planned*.
 
 ## 7 Tool interface
 

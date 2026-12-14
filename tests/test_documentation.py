@@ -18087,6 +18087,9 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
     STALE: ClassVar[tuple[str, ...]] = (
         "and to `%8.3` otherwise. The default is stated on the `COMPU_METHOD`",
         "| `{component}<rest>.jinja2` |",
+        "those two spellings exactly",
+        "The address of a symbol the project carries **must** fit",
+        "cross-checking the type of each linked variable against its declaration",
         "Files are written UTF-8 with LF line endings and no byte order mark - the A2L",
     )
 
@@ -18166,6 +18169,152 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             "A template that begins with a byte order mark hands it to the file it renders, the "
             "tool stripping none."
         ) in self.SPEC_TEXT
+
+    def _addressed(self, directory: Path) -> Path:
+        """A project of two measurements, ``Shown`` and ``Hidden``, the A2L stating an address
+        for the first alone, and its path."""
+        measurements = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": name,
+                    "kind": "measurement",
+                    "datatype": "uint8",
+                    "volatile": False,
+                    "conversion": {"kind": "identity"},
+                    **extra,
+                },
+            }
+            for name, extra in (("Shown", {}), ("Hidden", {"a2l": {"export": False}}))
+        ]
+        self._write(
+            directory, "c.ddd.json", {"component": {"name": "C", "interface": measurements}}
+        )
+        includes = ["c.ddd.json"]
+        return self._write(
+            directory, "p.ddd.json", {"project": {"name": "P", "includes": includes}}
+        )
+
+    def _a2l_of(self, directory: Path, address_map: dict[str, object]) -> tuple[int, str]:
+        """The exit status of an A2L run over ``address_map``, and the address it states."""
+        project = self._addressed(directory)
+        self._write(directory, "map.json", address_map)
+        out = directory / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out), "--address-map"]
+        status = main(
+            [*arguments, str(directory / "map.json"), "-W", "byte-order-defaulted=ignore"]
+        )
+        if status != 0:
+            return status, ""
+        a2l = (out / "P.a2l").read_text(encoding="utf-8")
+        found = re.search(r"ECU_ADDRESS (0x[0-9A-F]{8})", a2l)
+        assert found is not None
+        return status, found[1]
+
+    def test_6_names_the_one_scope_of_the_range_and_the_spellings_it_reads(
+        self, tmp_path: Path
+    ) -> None:
+        for at, (shown, expected) in enumerate(
+            (
+                ("0x10", "0x00000010"),
+                ("0X10", "0x00000010"),
+                ("0xaB", "0x000000AB"),
+                (" 0x10 ", "0x00000010"),
+                ("16", "0x00000010"),
+                (" 16\n", "0x00000010"),
+                (16, "0x00000010"),
+            )
+        ):
+            directory = tmp_path / f"read{at}"
+            directory.mkdir()
+            assert self._a2l_of(directory, {"Shown": shown}) == (0, expected), shown
+        for at, refused in enumerate(("+16", "1_6", "0x1_0", "١٢", "-16", "0x", "1.5")):
+            directory = tmp_path / f"refused{at}"
+            directory.mkdir()
+            assert self._a2l_of(directory, {"Shown": refused})[0] == EXIT_USAGE, refused
+        # The one scope: a symbol the A2L states an address for. An object the A2L leaves out
+        # is mapped past 32 bits and accepted; the exported one is refused at the same address.
+        directory = tmp_path / "scope"
+        directory.mkdir()
+        assert self._a2l_of(directory, {"Shown": 16, "Hidden": 4294967296}) == (0, "0x00000010")
+        directory = tmp_path / "range"
+        directory.mkdir()
+        assert self._a2l_of(directory, {"Shown": 4294967296, "Hidden": 16})[0] == EXIT_USAGE
+        said = self.SPEC_TEXT
+        assert (
+            "The address is a JSON integer, or a string: one that begins with `0x` or `0X` is "
+            "read as hexadecimal, its digits in either case, and any other as decimal, of the "
+            "ASCII digits `0` to `9` alone, whatever whitespace surrounds the string. A sign, a "
+            "digit separator and a digit of another script are refused."
+        ) in said
+        assert (
+            "An address **must** fit an unsigned 32 bit `ECU_ADDRESS` where the A2L states one "
+            "for its symbol:"
+        ) in said
+
+    def test_6_keeps_the_reading_of_ieee_695_planned_and_not_the_comparison(self) -> None:
+        said = self.SPEC_TEXT
+        assert "Reading IEEE-695 images is *planned*." in said
+        assert "cross-checking the type of each linked variable" not in said
+        assert "each variable placed is compared with its object on the size" in said.lower()
+
+    def test_6_says_what_a_toolchain_that_prefixes_c_symbols_gets(self) -> None:
+        said = self.SPEC_TEXT
+        assert (
+            "the ones the fixtures of the suite are linked by, and none of the toolchains they "
+            "are built with prefixes the names of C symbols;"
+        ) in said
+        assert (
+            "A toolchain that prefixes the names of C symbols, with an underscore say, therefore "
+            "has none placed."
+        ) in said
+
+    def test_6_places_nothing_where_the_symbol_table_holds_no_symbol_of_the_name(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What a toolchain that prefixes C symbols meets: the debug information gives the
+        variable's name as written in C, and the symbol table holds it under another. The image
+        here is a fixture whose symbol table spells one name differently, one character over."""
+        from elftools.elf.elffile import ELFFile
+
+        image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
+        data = bytearray(image.read_bytes())
+        with image.open("rb") as stream:
+            elf = ELFFile(stream)
+            symbols = elf.get_section_by_name(".symtab")
+            assert symbols is not None
+            strings = elf.get_section(symbols["sh_link"])
+            (symbol,) = symbols.get_symbol_by_name("Aligned_Var")
+            at = strings["sh_offset"] + symbol["st_name"]
+        assert bytes(data[at : at + 11]) == b"Aligned_Var"
+        data[at] = ord("_")
+        prefixed = tmp_path / "prefixed.elf"
+        prefixed.write_bytes(bytes(data))
+        interface = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": "Aligned_Var",
+                    "kind": "measurement",
+                    "datatype": "uint32",
+                    "volatile": False,
+                    "conversion": {"kind": "identity"},
+                },
+            }
+        ]
+        self._write(tmp_path, "c.ddd.json", {"component": {"name": "C", "interface": interface}})
+        project = self._write(
+            tmp_path, "p.ddd.json", {"project": {"name": "P", "includes": ["c.ddd.json"]}}
+        )
+        missing: dict[str, bool] = {}
+        for label, path in (("whole", image), ("prefixed", prefixed)):
+            arguments = ["generate", "a2l", str(project), "-o", str(tmp_path / label)]
+            assert main([*arguments, "--image", str(path), "--format", "json"]) == 0
+            checks = {
+                finding["check"] for finding in json.loads(capsys.readouterr().out)["diagnostics"]
+            }
+            missing[label] = "address-missing" in checks
+        assert missing == {"whole": False, "prefixed": True}
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

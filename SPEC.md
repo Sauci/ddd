@@ -79,6 +79,11 @@ sentence "the matches are processed in sorted order" requires exactly that. The 
 words mark the sentences in which the kind of obligation is the point. They are set in bold
 wherever they bind; set plain, they are ordinary English.
 
+A sentence marked *planned* names something DDD does not do yet. It is a statement of
+intent and no requirement: nothing in it binds DDD, no release is promised for it, and the
+tool does what the plain present tense around it says. The mark is set in italics, and what
+is done is never marked.
+
 DDD is not only the command line tool. **shall** binds everything that has to hold for the
 method to work: the tool, what DDD ships beside it - the CMake module
 ([section 7.1](#71-build-system-integration)) and an editor extension
@@ -864,7 +869,7 @@ sections a project uses, as an includable vocabulary like the units file
 }
 ```
 
-A sections file may declare no section; it loads, and is `empty-vocabulary`.
+A sections file **may** declare no section; it loads, and is `empty-vocabulary`.
 
 - `"section"` (required): the name as the linker script spells it. It is a linker name
   rather than a C identifier, so `.calib` is a normal spelling, and it contains no
@@ -994,7 +999,7 @@ of types shared between components. It is listed in the `includes` of a
 project ([section 3.1](#31-project-description)) like a component file, and only there:
 handed to the tool as the root of a run, it is refused, with a hint that it belongs in a
 project's `includes`. It is recognised by its top level key: `types`, a list of entries,
-each stating its `type`: `scalar`, `struct` or `external`. The list may be empty; such a file
+each stating its `type`: `scalar`, `struct` or `external`. The list **may** be empty; such a file
 loads, and is `empty-vocabulary`.
 
 ```json
@@ -1162,7 +1167,7 @@ invisible: each object agrees with itself, the A2L grows one `COMPU_METHOD` per 
 
 The file is listed in the `includes` of a project ([section 3.1](#31-project-description))
 like a types file, and only there: handed to the tool as the root of a run, it is refused,
-with a hint that it belongs in a project's `includes`. The file may declare no unit; it
+with a hint that it belongs in a project's `includes`. The file **may** declare no unit; it
 loads, and is `empty-vocabulary`. An entry is a bare spelling, or an object
 adding a `description`, which is where the meaning of a unit is written down once, instead
 of being implied by every object that happens to use it. An empty spelling is `schema`.
@@ -1190,7 +1195,7 @@ restates that constant and drifts from it silently. The file is an includable vo
 like the units file ([section 3.8](#38-unit-vocabulary)): it is listed in the `includes`
 of a project ([section 3.1](#31-project-description)) and only there, and handed to the
 tool as the root of a run it is refused, with a hint that it belongs in a project's
-`includes`. The file may declare no constant; it loads, and is `empty-vocabulary`.
+`includes`. The file **may** declare no constant; it loads, and is `empty-vocabulary`.
 
 ```json
 {
@@ -1269,7 +1274,7 @@ preselects it.
 }
 ```
 
-A rasters file may declare no raster; it loads, and is `empty-vocabulary`.
+A rasters file **may** declare no raster; it loads, and is `empty-vocabulary`.
 
 `raster` is the name a definition refers to and the short name of the XCP event, so it is at
 most eight characters, all of them printable ASCII and none of them a space - the width of
@@ -2900,7 +2905,7 @@ where the image's debug information records it, which gcc's does for a variable 
 and clang's does not. The A2L is written from the description whatever the image holds.
 
 `--address-map FILE` names one flat JSON object mapping each symbol to its address, for an
-image the build reads itself - one without debug information, say. A symbol **shall** be
+image the build reads itself - one without debug information, say. A symbol **must** be
 stated once: a map naming one twice is a usage error rather than the last of the two
 addresses silently winning. The address is a JSON integer, or a string read as hexadecimal
 with a `0x` prefix and as decimal without one - those two spellings exactly, whatever
@@ -2908,7 +2913,7 @@ whitespace surrounds them. The address of a symbol the project carries **must** 
 unsigned 32 bit
 `ECU_ADDRESS`: a map that is not a JSON
 object, a value that is neither of those two spellings, or an address outside
-`0 .. 0xFFFFFFFF` **for a symbol the A2L states an address for**, is a usage error and
+`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for, is a usage error and
 nothing is written. So is a file that is not UTF-8 text, as one Windows PowerShell's `>`
 writes is UTF-16, one nested deeper than the reader takes, and a number of more digits than
 the interpreter converts (4300 by default): each names the file. The address of any other symbol is never formatted into anything and is

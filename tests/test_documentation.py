@@ -17350,6 +17350,61 @@ class TestSpecKeepsToItsTerms:
         assert "so a name no sections file could ever declare" in said
 
 
+class TestSpecKeepsToItsRequirementWords:
+    """5:M7: 1.1 sets a requirement word in bold wherever it binds, so the five permissions of
+    the ``empty-vocabulary`` sentences are bold, the address map's "a symbol must be stated once"
+    is a validity constraint on data and no ``shall``, a phrase that holds no requirement word is
+    not bold, and ``planned`` is a status 1.1 defines."""
+
+    SECTION_1_1: ClassVar[str] = SPEC.split("\n### 1.1 Requirement words\n")[1].split("\n### 1.2 ")[
+        0
+    ]
+
+    @pytest.mark.parametrize(
+        "sentence",
+        [
+            "A sections file **may** declare no section; it loads, and is `empty-vocabulary`.",
+            "The list **may** be empty; such a file loads, and is `empty-vocabulary`.",
+            "The file **may** declare no unit; it loads, and is `empty-vocabulary`.",
+            "The file **may** declare no constant; it loads, and is `empty-vocabulary`.",
+            "A rasters file **may** declare no raster; it loads, and is `empty-vocabulary`.",
+        ],
+    )
+    def test_the_empty_vocabulary_sentences_set_may_in_bold(self, sentence: str) -> None:
+        assert sentence in flattened(SPEC)
+
+    def test_no_plain_may_binds_a_vocabulary_file_to_be_empty(self) -> None:
+        said = flattened(SPEC)
+        for stale in (
+            " file may declare no ",
+            "The list may be empty",
+            "The file may declare no ",
+        ):
+            assert stale not in said
+
+    def test_the_address_map_must_state_a_symbol_once(self) -> None:
+        said = _between(SPEC, "## 6 Address information", "## 7 Tool interface")
+        assert "A symbol **must** be stated once: a map naming one twice is a usage error" in said
+        assert "A symbol **shall** be stated once" not in said
+
+    def test_the_address_maps_range_phrase_is_no_requirement_word(self) -> None:
+        said = _between(SPEC, "## 6 Address information", "## 7 Tool interface")
+        assert (
+            "`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for, is a usage error" in said
+        )
+        assert "**for a symbol the A2L states an address for**" not in said
+
+    def test_a_description_file_may_stays_ordinary_english(self) -> None:
+        assert "byte order mark, as a description file may ([section 3]" in flattened(SPEC)
+
+    def test_1_1_defines_planned(self) -> None:
+        assert (
+            "A sentence marked *planned* names something DDD does not do yet. It is a statement "
+            "of intent and no requirement: nothing in it binds DDD, no release is promised for "
+            "it, and the tool does what the plain present tense around it says."
+        ) in flattened(self.SECTION_1_1)
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is

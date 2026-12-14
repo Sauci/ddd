@@ -121,9 +121,11 @@ the GCC attribute, with the attribute between the declarator and the initialiser
 
 Templates also receive the placed objects grouped per section under ``model.sections``,
 ordered strictest alignment first with names breaking ties, so that a project wanting
-padding-minimal layout can emit each section's data in that order. Describing the layout in
-the a2l with ``MEMORY_SEGMENT`` is planned: a segment's address and size exist only after
-linking, so they will arrive with the address information rather than being restated in the
-vocabulary - the linker script already owns them, and a copy would drift. The ``MOD_PAR``
-block that will carry them already exists for the
-:doc:`constant vocabulary <constants>`.
+padding-minimal layout can emit each section's data in that order. DDD does not describe the
+layout in the a2l: it writes no ``MEMORY_SEGMENT``, and a segment's address and size exist
+only after linking, so the vocabulary does not restate them - the linker script owns them,
+and a copy would drift. A project that wants its segments in the a2l states them in its
+:ref:`module fragment <a2l-module-fragment>`, inside a ``MOD_PAR``, and DDD pastes the
+fragment unchanged. DDD writes a ``MOD_PAR`` of its own beside a :doc:`named constant
+<constants>`, and a fragment holding one there is refused, so a project declaring a named
+constant cannot carry a ``MEMORY_SEGMENT`` through the fragment.

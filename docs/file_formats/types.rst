@@ -283,8 +283,9 @@ its own ``format`` wins for its own subtree. A leaf's own ``display_identifier``
 names no structure, is written as stated and not composed into a path, so the elements of an array of
 structures share it. Each identifier a member states is held as a name is, at the member that states
 it: ``a2l-keyword`` for a keyword, and ``a2l-unrepresentable`` past ``MAX_PARTIAL_IDENT``, or, for the
-composed identifier, past ``MAX_IDENT``. Two members displayed alike give records alike, and DDD does
-not warn of it, as it does not of two leaves so displayed. A member
+composed identifier, past ``MAX_IDENT``. A member kept out of the a2l by ``export: false``, or
+below a member that is, is held for none of them. Two members displayed alike give records
+alike, and DDD does not warn of it, as it does not of two leaves so displayed. A member
 under a string conversion, its
 own or its type's, is a ``value`` member of exactly one dimension, and states no unit, limits
 or format, as a definition would not.

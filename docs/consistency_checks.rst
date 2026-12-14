@@ -820,9 +820,10 @@ it is either a smell or a decision somebody should have taken consciously.
        characters passes it. The file is written whole. A string or the name of a member is the finding of the
        file that states it, once. It fires for what the descriptions send to the a2l: it skips what
        the a2l keeps out and holds what the closure over references brings in, so an object kept
-       out of the a2l on its own, or a member, is skipped unless an exported object names it, an
-       axis under an exported curve or a measurement an exported axis names as its ``input``. It
-       reads neither the image nor the map, so an object a run drops because its
+       out of the a2l on its own is skipped unless an exported object names it, an axis under an
+       exported curve or a measurement an exported axis names as its ``input``, while a member
+       that states ``export: false`` is always skipped, since nothing names a member from
+       outside. It reads neither the image nor the map, so an object a run drops because its
        build holds none of it (``condition-left-out``) is reported all the same, and stops a
        ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
    * - ``input-mismatch``

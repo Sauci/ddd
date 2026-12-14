@@ -129,9 +129,11 @@ corrected in the tool rather than by regenerating the file.
    reaches the target. The module level ``DAQ`` block defining the event channels, the
    ``PROTOCOL_LAYER`` and the transport - ``XCP_ON_CAN``, ``XCP_ON_ETH`` - describe the
    target's XCP implementation rather than its data, and come from whatever configures the
-   XCP stack. The ``cycle`` a raster declares is carried in the
-   :doc:`data dictionary </data_dictionary>` for a generator that writes that block; DDD does
-   not write it to the a2l.
+   XCP stack. They reach the a2l in the project's own :ref:`module fragment
+   <a2l-module-fragment>`, pasted at the head of the module with ``--a2l-module-fragment``, and
+   the ``A2ML`` describing them goes there with them. The ``cycle`` a raster declares is
+   carried in the :doc:`data dictionary </data_dictionary>` for a generator that writes that
+   block; DDD does not write it to the a2l.
 
 ``examples/vocabulary`` is a ready to run project declaring rasters next to its
 :doc:`units <units>`, :doc:`sections <sections>` and :doc:`constants <constants>`; it checks

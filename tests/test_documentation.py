@@ -9583,12 +9583,21 @@ class TestWhatTheA2lChecksCannotSee:
     ) -> None:
         page = getattr(self, text)
         a2l = self.a2l(tick)
+        who, member = (
+            (", or a member, is skipped", "")
+            if text == "SPEC_TEXT"
+            else (
+                " is skipped",
+                f", while a member that states {tick}export: false{tick} is always skipped, "
+                "since nothing names a member from outside",
+            )
+        )
         assert f"fires for what the descriptions send to the {a2l}" in page
         assert (
             f"it skips what the {a2l} keeps out and holds what the closure over references "
-            f"brings in, so an object kept out of the {a2l} on its own, or a member, is "
-            f"skipped unless an exported object names it, an axis under an exported curve or a "
-            f"measurement an exported axis names as its {tick}input{tick}"
+            f"brings in, so an object kept out of the {a2l} on its own{who} "
+            f"unless an exported object names it, an axis under an exported curve or a "
+            f"measurement an exported axis names as its {tick}input{tick}{member}"
         ) in page
         assert "is not held. Judged from the descriptions alone" not in page
         assert f"for the {a2l} is not held. Judged" not in page
@@ -20225,3 +20234,270 @@ class TestTheAdoptionPage:
             "checks on the way: :doc:`adopting` says which, and what relaxing "
             "``missing-producer`` does to its build. The four levels are:"
         ) in checks
+
+
+class TestFromTheA2lToACalibrationTool:
+    """4:I3: what a project does with the generated a2l before a tool loads it. The notes on
+    events and on memory segments send a reader to the module fragment, and the fragment's
+    section says what the suite tried of it. The sentences are held to runs of ``ddd generate
+    a2l``: the fragment pasted once ahead of the ``IF_DATA`` blocks and carrying a
+    ``MEMORY_SEGMENT`` inside its ``MOD_PAR``, refused beside a named constant, and a member
+    stating ``export: false`` kept out of the file and out of the a2l checks."""
+
+    RASTERS = "docs/file_formats/rasters.rst"
+    SECTIONS = "docs/file_formats/sections.rst"
+    ARTEFACTS = "docs/generated_artefacts.rst"
+    TYPES = "docs/file_formats/types.rst"
+
+    FRAGMENT = (
+        "/begin A2ML\n"
+        '  block "IF_DATA" taggedunion if_data {\n'
+        '    "XCP" struct { uint; };\n'
+        "  };\n"
+        "/end A2ML\n"
+        '/begin MOD_PAR "ecu"\n'
+        '  EPK "EPROM1"\n'
+        "  ADDR_EPK 0x1000\n"
+        '  /begin MEMORY_SEGMENT Calib "calibration" DATA FLASH INTERN 0x8000 0x400'
+        " -1 -1 -1 -1 -1\n"
+        "  /end MEMORY_SEGMENT\n"
+        "/end MOD_PAR\n"
+    )
+    """The text of a project's module fragment: an ``A2ML`` and a ``MOD_PAR`` with its segment."""
+
+    @staticmethod
+    def measurement(name: str, **extra: Any) -> dict[str, Any]:
+        return {
+            "kind": "measurement",
+            "name": name,
+            "datatype": "uint16",
+            "conversion": {"kind": "identity"},
+            "volatile": True,
+            **extra,
+        }
+
+    @classmethod
+    def project(cls, directory: Path, *others: tuple[str, Any]) -> Path:
+        from conftest import write_tree
+
+        files: dict[str, Any] = {
+            "project.ddd.json": {"project": {"name": "Demo", "includes": ["*.ddd.json"]}},
+            "rasters.ddd.json": {"rasters": [{"raster": "10ms", "event": 1, "cycle": "10ms"}]},
+            "dev.ddd.json": {
+                "component": {
+                    "name": "Dev",
+                    "description": "d",
+                    "interface": [
+                        {"scope": "output", "definition": cls.measurement("Speed", raster="10ms")}
+                    ],
+                }
+            },
+            **dict(others),
+        }
+        write_tree(directory, files)
+        return directory
+
+    @staticmethod
+    def run(arguments: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
+        status = main([*arguments, "-W", "unused-output=info", "-W", "missing-id=ignore"])
+        printed = capsys.readouterr()
+        return status, (printed.out + printed.err).splitlines()
+
+    def generate(
+        self, directory: Path, capsys: pytest.CaptureFixture[str], *more: str
+    ) -> tuple[int, list[str]]:
+        arguments = ["generate", "a2l", "project.ddd.json", "-o", "gen", "--byte-order", "little"]
+        return self.run([*arguments, *more], capsys)
+
+    def test_the_rasters_note_points_at_the_fragment_and_the_a2ml_goes_there(self) -> None:
+        note = flattened(PAGES[self.RASTERS])
+        assert (
+            "and come from whatever configures the XCP stack. They reach the a2l in the project's "
+            "own :ref:`module fragment <a2l-module-fragment>`, pasted at the head of the module "
+            "with ``--a2l-module-fragment``, and the ``A2ML`` describing them goes there with "
+            "them."
+        ) in note
+
+    def test_a_fragment_holding_an_a2ml_and_a_memory_segment_reaches_the_a2l_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The raster's measurement gets its ``IF_DATA XCP``; the fragment, which comes first,
+        holds the ``A2ML`` describing it and a ``MOD_PAR`` with a ``MEMORY_SEGMENT`` in it."""
+        monkeypatch.chdir(self.project(tmp_path))
+        (tmp_path / "module.a2l").write_text(self.FRAGMENT, encoding="utf-8")
+        status, printed = self.generate(tmp_path, capsys, "--a2l-module-fragment", "module.a2l")
+        assert status == EXIT_OK, printed
+        a2l = (tmp_path / "gen" / "Demo.a2l").read_text(encoding="utf-8")
+        assert a2l.count(self.FRAGMENT) == 1
+        assert a2l.count("/begin MOD_PAR") == 1
+        assert a2l.count("/begin MEMORY_SEGMENT") == 1
+        assert a2l.index("/begin A2ML") < a2l.index("/begin IF_DATA XCP")
+        assert "/begin IF_DATA XCP" in a2l
+        assert not re.search(r"/begin (?:DAQ|PROTOCOL_LAYER)\b", a2l)
+
+    def test_a_fragment_holding_a_memory_segment_is_refused_beside_a_named_constant(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(
+            self.project(tmp_path, ("limits.ddd.json", {"constants": [{"name": "N", "value": 4}]}))
+        )
+        (tmp_path / "module.a2l").write_text(self.FRAGMENT, encoding="utf-8")
+        status, printed = self.generate(tmp_path, capsys, "--a2l-module-fragment", "module.a2l")
+        assert status == EXIT_USAGE
+        assert "cannot carry EPK, ADDR_EPK or MEMORY_SEGMENT through the fragment" in printed[-1]
+        assert not (tmp_path / "gen" / "Demo.a2l").exists()
+        status, _ = self.generate(tmp_path, capsys)
+        assert status == EXIT_OK
+        a2l = (tmp_path / "gen" / "Demo.a2l").read_text(encoding="utf-8")
+        assert a2l.count("/begin MOD_PAR") == 1
+        assert "/begin MEMORY_SEGMENT" not in a2l
+        assert "/begin A2ML" not in a2l
+
+    def test_the_sections_page_squares_memory_segment_with_the_fragment(self) -> None:
+        page = flattened(PAGES[self.SECTIONS])
+        assert (
+            "DDD does not describe the layout in the a2l: it writes no ``MEMORY_SEGMENT``, and a "
+            "segment's address and size exist only after linking, so the vocabulary does not "
+            "restate them - the linker script owns them, and a copy would drift. A project that "
+            "wants its segments in the a2l states them in its :ref:`module fragment "
+            "<a2l-module-fragment>`, inside a ``MOD_PAR``, and DDD pastes the fragment "
+            "unchanged. DDD writes a ``MOD_PAR`` of its own beside a :doc:`named constant "
+            "<constants>`, and a fragment holding one there is refused, so a project declaring "
+            "a named constant cannot carry a ``MEMORY_SEGMENT`` through the fragment."
+        ) in page
+        for promise in ("is planned", "will arrive", "will carry", "block that will"):
+            assert promise not in page, promise
+
+    def test_the_fragment_section_says_what_was_tried_with_a_tool(self) -> None:
+        page = flattened(PAGES[self.ARTEFACTS])
+        assert (
+            "A project with named constants therefore cannot carry an ``EPK`` or a "
+            "``MEMORY_SEGMENT`` through the fragment."
+        ) in page
+        assert (
+            "What was tried of this is the text. The suite generates the a2l with a fragment and "
+            "reads the file back: the fragment is there once, unchanged, before every "
+            "``IF_DATA``, and its ``MOD_PAR`` is the module's own where the project names no "
+            "constant and is refused where it does. No calibration tool was tried with a "
+            "generated a2l and a fragment here: no ASAP2 parser is among what the suite is run "
+            "with, and no XCP stack or tool loads the file. Whether the tool a project uses "
+            "accepts the ``A2ML``, the ``DAQ`` list, the ``EPK`` or the ``MEMORY_SEGMENT`` it "
+            "pastes is for the project to find out with that tool."
+        ) in page
+
+    def test_no_asap2_reader_is_among_what_the_suite_is_run_with(self) -> None:
+        """The page's "no ASAP2 parser" is a statement about the requirements."""
+        names = sorted(path.name for path in ROOT.glob("requirements*.txt"))
+        assert len(names) >= 3, names
+        for name in names:
+            text = (ROOT / name).read_text(encoding="utf-8").lower()
+            for word in ("a2l", "asap", "asam", "xcp", "ccp"):
+                assert word not in text, (name, word)
+
+    def test_a_member_stating_export_false_is_out_of_the_file_and_the_a2l_checks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Out of every instance and below, whatever a deeper member or the variable states; the
+        component's group lists what the file holds; and ``a2l-keyword`` and
+        ``a2l-unrepresentable`` skip it, where they hold the same fault of a member that
+        exports."""
+        from conftest import write_tree
+
+        def value(name: str, **extra: Any) -> dict[str, Any]:
+            return {
+                "name": name,
+                "member": "value",
+                "datatype": "uint16",
+                "conversion": {"kind": "identity"},
+                **extra,
+            }
+
+        def write(hidden: dict[str, Any]) -> None:
+            """``Shown`` and ``Gone`` of ``Outer_t``, which has ``hidden`` beside ``keep`` and
+            a member ``sub`` that states ``export: false`` over a leaf stating ``true``;
+            ``Gone`` states ``export: false`` itself."""
+            outer = {
+                "type": "struct",
+                "name": "Outer_t",
+                "members": [
+                    value("keep", a2l={"export": True}),
+                    hidden,
+                    {
+                        "name": "sub",
+                        "member": "value",
+                        "typename": "Inner_t",
+                        "a2l": {"export": False},
+                    },
+                ],
+            }
+            inner = {
+                "type": "struct",
+                "name": "Inner_t",
+                "members": [value("a"), value("b", a2l={"export": True})],
+            }
+            definitions = [
+                {
+                    "kind": "measurement",
+                    "name": name,
+                    "typename": "Outer_t",
+                    "volatile": True,
+                    **({"a2l": {"export": False}} if name == "Gone" else {}),
+                }
+                for name in ("Shown", "Gone")
+            ]
+            write_tree(
+                tmp_path,
+                {
+                    "project.ddd.json": {"project": {"name": "Demo", "includes": ["*.ddd.json"]}},
+                    "dev.ddd.json": {
+                        "component": {
+                            "name": "Dev",
+                            "description": "d",
+                            "interface": [
+                                {"scope": "output", "definition": definition}
+                                for definition in definitions
+                            ],
+                        }
+                    },
+                    "types.ddd.json": {"types": [outer, inner]},
+                },
+            )
+
+        def findings(hidden: dict[str, Any]) -> list[str]:
+            write(hidden)
+            return self.run(["check", "project.ddd.json"], capsys)[1]
+
+        monkeypatch.chdir(tmp_path)
+        write(value("hidden", a2l={"export": False}))
+        status, printed = self.generate(tmp_path, capsys)
+        assert status == EXIT_OK, printed
+        a2l = (tmp_path / "gen" / "Demo.a2l").read_text(encoding="utf-8")
+        assert re.findall(r"/begin MEASUREMENT (\S+) ", a2l) == ["Shown.keep"]
+        assert re.findall(r"REF_MEASUREMENT\n\s+(\S+)\n", a2l) == ["Shown.keep"]
+        for fault, finding in (
+            ({"name": "MAP"}, "a2l-keyword"),
+            ({"name": "hidden", "description": "d" * 300}, "a2l-unrepresentable"),
+        ):
+            kept = findings(value(**fault, a2l={"export": False}))
+            assert not [line for line in kept if finding in line], kept
+            shown = findings(value(**fault, a2l={"export": True}))
+            assert [line for line in shown if f"[{finding}]" in line], shown
+        for claim in (
+            "A member of a structure states it in its own ``a2l`` block, and DDD resolves the "
+            "variable's answer and the member's into the one each record of the file carries. "
+            "A member stating ``export: false`` keeps its own record out, and a member naming a "
+            "structure every record below it, in every instance of the type: an inner "
+            "``export: true`` does not bring one back, and neither does a member stating "
+            "``true`` under a variable stating ``false``. The component's ``GROUP`` lists only "
+            "the records the file holds. Nothing refers to a member from another object, so "
+            "the reference rule above never brings one back, which it does to a definition. "
+            "The :doc:`a2l checks <consistency_checks>` follow the file: ``a2l-keyword`` and "
+            "``a2l-unrepresentable`` always skip such a member, where they hold a definition "
+            "stating ``export: false`` when an exported object names it (:doc:`types "
+            "<file_formats/types>`).",
+        ):
+            assert claim in flattened(PAGES[self.ARTEFACTS]), claim
+        assert (
+            "A member kept out of the a2l by ``export: false``, or below a member that is, is "
+            "held for none of them."
+        ) in flattened(PAGES[self.TYPES])

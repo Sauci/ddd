@@ -1503,6 +1503,17 @@ to reach the parameters of a component whether or not another component may read
 demo's calibration objects, ``ParameterA``, ``AxisB``, ``CurveA``, ``MapA``, ``CurveB`` and
 ``BlockA`` are all declared ``local`` and all appear in ``DemoDevice.a2l``.
 
+A member of a structure states it in its own ``a2l`` block, and DDD resolves the variable's
+answer and the member's into the one each record of the file carries. A member stating
+``export: false`` keeps its own record out, and a member naming a structure every record below
+it, in every instance of the type: an inner ``export: true`` does not bring one back, and
+neither does a member stating ``true`` under a variable stating ``false``. The component's
+``GROUP`` lists only the records the file holds. Nothing refers to a member from another
+object, so the reference rule above never brings one back, which it does to a definition.
+The :doc:`a2l checks <consistency_checks>` follow the file: ``a2l-keyword`` and
+``a2l-unrepresentable`` always skip such a member, where they hold a definition stating
+``export: false`` when an exported object names it (:doc:`types <file_formats/types>`).
+
 .. note::
    A change to what the a2l says about an object is not invisible to
    :doc:`ddd compare </comparing_deliveries>`: the ``changed-a2l`` check reports it as a
@@ -1546,7 +1557,16 @@ the fragment's keywords, with one exception: a ``MOD_PAR`` may appear once in a 
 wherever the project declares a :doc:`named constant <file_formats/constants>`, for its
 ``SYSTEM_CONSTANT``\ s, so a fragment holding one beside a named constant is a usage error naming
 the fragment. In a project that declares no constant the fragment's ``MOD_PAR`` is the module's.
-A project with named constants therefore cannot carry an ``EPK`` through the fragment.
+A project with named constants therefore cannot carry an ``EPK`` or a ``MEMORY_SEGMENT``
+through the fragment.
+
+What was tried of this is the text. The suite generates the a2l with a fragment and reads the
+file back: the fragment is there once, unchanged, before every ``IF_DATA``, and its ``MOD_PAR``
+is the module's own where the project names no constant and is refused where it does. No
+calibration tool was tried with a generated a2l and a fragment here: no ASAP2 parser is among
+what the suite is run with, and no XCP stack or tool loads the file. Whether the tool a project
+uses accepts the ``A2ML``, the ``DAQ`` list, the ``EPK`` or the ``MEMORY_SEGMENT`` it pastes is
+for the project to find out with that tool.
 
 A fragment that cannot be read, or is not UTF-8 text, is refused naming the file, as an address
 map is. In cmake the file is an input of whichever step writes the a2l, the run before the link

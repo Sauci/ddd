@@ -21628,11 +21628,19 @@ class TestWhatAProjectMayRelyOnFromDddGui:
     any of it a second time. Each sentence is held to what makes it true: a run of the code, or
     the tests that ask it."""
 
-    SECTION = flattened(SPEC.partition("\n### 7.4 Browser interface\n")[2])
+    SECTION = flattened(
+        re.split(r"\n#{1,3} ", SPEC.partition("\n### 7.4 Browser interface\n")[2], maxsplit=1)[0]
+    )
     OPENING = flattened(SPEC.partition("\n## 7 Tool interface\n")[2].partition("\n### 7.1 ")[0])
     UNIT = "component.interface[0].definition.unit"
 
     HELD: ClassVar[dict[str, str]] = {
+        "test_the_session_names_the_demo": (
+            '(body["version"], body["preview"], body["builds"]) == (ddd.__version__, True, [])'
+        ),
+        "test_beyond_loopback_it_warns_once_and_opens_no_browser": (
+            'f"ddd gui (preview) serving http://127.0.0.1:{server.port}/open?token={server.token}"'
+        ),
         "test_an_undo_puts_the_files_back_and_analyses_again": "assert b.read_bytes() == before",
         "test_an_undo_takes_away_the_file_an_adoption_created": "assert not units.exists()",
         "test_a_failed_write_puts_back_the_files_already_written": '"put back" in str(',
@@ -21652,14 +21660,18 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         "test_a_baseline_whose_own_plugin_raises_is_refused_rather_than_thrown": (
             "failed in its check hook"
         ),
+        "test_localhost_resolving_beyond_loopback_is_refused": (
+            "--host localhost resolves to 192.168.1.50"
+        ),
         "test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it": '"::1"',
         "test_beyond_loopback_holds_nothing": 'module._held_beside("0.0.0.0", port) is None',
     }
-    """Each test a rule of the section rests on beside the runs below, with what it asks: an
-    undo putting back and taking away, a refusal putting back or naming what it could not, an
-    undo refused for a read-only file, a change refused under a generated project's build tree,
-    a baseline's plugins run by a comparison, and the loopback ``[::1]`` held beside
-    ``127.0.0.1``, and nothing beyond it."""
+    """Each test a rule of the section rests on beside the runs below, with what it asks: the
+    session's reply and the line ``ddd gui`` serves on, each calling it a preview; an undo
+    putting back and taking away, a refusal putting back or naming what it could not, an undo
+    refused for a read-only file, a change refused under a generated project's build tree, a
+    baseline's plugins run by a comparison; a host given by a name judged by the address it
+    resolves to, and the loopback ``[::1]`` held beside ``127.0.0.1``, and nothing beyond it."""
 
     @staticmethod
     def pages(tmp_path: Path) -> Path:
@@ -21669,9 +21681,25 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         (pages / "index.html").write_text("stand-in", encoding="utf-8")
         return pages
 
-    def test_it_follows_the_toolbox_and_ends_the_specification(self) -> None:
-        assert spec_headings()[-2:] == [(3, "7.3 Toolbox"), (3, "7.4 Browser interface")]
-        assert spec_toc()[-1] == ("7.4 Browser interface", "74-browser-interface")
+    @staticmethod
+    def gui_command() -> tuple[str, argparse.ArgumentParser]:
+        """What ``ddd --help`` lists ``ddd gui`` with, and the parser of ``ddd gui`` itself."""
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        (listed,) = (choice for choice in commands._choices_actions if choice.dest == "gui")
+        return listed.help or "", commands.choices["gui"]
+
+    def test_it_follows_the_toolbox(self) -> None:
+        headings = spec_headings()
+        assert headings[headings.index((3, "7.3 Toolbox")) + 1] == (3, "7.4 Browser interface")
+        entries = spec_toc()
+        assert entries[entries.index(("7.3 Toolbox", "73-toolbox")) + 1] == (
+            "7.4 Browser interface",
+            "74-browser-interface",
+        )
 
     def test_section_7_calls_ddd_gui_a_preview_beyond_it_and_says_none_of_it_again(self) -> None:
         assert (
@@ -21687,21 +21715,20 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             assert moved not in self.OPENING, f"section 7's opening says again: {moved!r}"
 
     def test_the_rest_is_a_preview_as_ddd_gui_calls_itself(self) -> None:
+        """Its help says so, and that its options are not yet stable, and the api's own account
+        that it is internal; the line it serves on and its session's reply say so too, each held
+        by a test named in :attr:`HELD`."""
         assert (
             "`ddd gui` edits a project's description files in a browser. This section states "
             "what a project may rely on from it. The rest - its screens, the API its page asks "
-            "and its options - is a preview, as `ddd gui` calls itself, and changes with the "
-            "package."
+            "and its options - is a preview, as `ddd gui` calls itself, and can change from one "
+            "release to the next."
         ) in self.SECTION
-        commands = next(
-            action
-            for action in _build_parser()._actions
-            if isinstance(action, argparse._SubParsersAction)
+        listed, gui = self.gui_command()
+        assert listed.startswith("preview: ")
+        assert "its options are not yet part of the stable interface" in flattened(
+            gui.description or ""
         )
-        (gui,) = (choice for choice in commands._choices_actions if choice.dest == "gui")
-        assert (gui.help or "").startswith("preview: ")
-        assert 'f"ddd gui (preview) serving {server.address}"' in inspect.getsource(gui_server.run)
-        assert "preview=True," in inspect.getsource(gui_api.Api._session_body)
         assert "changes with the package" in flattened(gui_api.__doc__ or "")
 
     def test_it_writes_only_what_the_reader_applies_or_undoes_in_the_files_own_layout(
@@ -21723,7 +21750,7 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         assert writing == {
             ("POST", "/api/edit"): gui_api.Api._edit,
             ("POST", "/api/undo"): gui_api.Api._apply_undo,
-        }
+        }, "a route set to write keeps to what SPEC 7.4 says ddd gui writes, and when: say it there"
         assert gui_callers({"edit", "undo"}, on="session") == {
             "api.Api._edit",
             "api.Api._apply_undo",
@@ -21745,6 +21772,18 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             name for name, text in sources.items() if re.search(r"[\"'`]/api/(?:edit|undo)\b", text)
         }
         assert routed == {"api/client.ts"}
+
+    def test_the_developer_page_holds_a_route_that_writes_to_this_section(self) -> None:
+        """Its walk through adding a route names the section, and the class whose test above
+        fails on a route set to write."""
+        walk = flattened(titled_section(PAGES[DEVELOPER], "Adding a route", "~"))
+        assert (
+            "where it writes a file, the sentence of ``SPEC.md``, section 7.4, saying what ``ddd "
+            "gui`` writes and when, which a route that writes keeps to: "
+            "``TestWhatAProjectMayRelyOnFromDddGui``, in ``tests/test_documentation.py``, fails "
+            "on a route set to write until 7.4 says so;"
+        ) in walk
+        assert inspect.isclass(TestWhatAProjectMayRelyOnFromDddGui)
 
     def test_a_change_writes_the_open_projects_descriptions_alone_where_ddd_gui_serves(
         self, tmp_path: Path
@@ -21963,19 +22002,105 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         assert {path: path.read_bytes() for path in before} == before
         assert not created.exists()
 
+    def test_an_undo_puts_back_a_description_a_change_of_is_refused_under_a_build_tree(
+        self, tmp_path: Path
+    ) -> None:
+        """Changed before the record beside it said a build generates it, the project
+        description is put back by the undo once the record says so, where a change of it is
+        refused."""
+        from conftest import collected_project, component, write_tree
+        from ddd.editing import EditError, FileChange, Operation
+        from ddd.gui.session import GENERATED, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "Neither this refusal nor the one under a build tree applies to an undo, which puts "
+            "the files of its change back as that change found them."
+        ) in self.SECTION
+        write_tree(tmp_path, {"src/pump.ddd.json": component("Pump")})
+        described = collected_project(tmp_path, tmp_path / "src" / "pump.ddd.json")
+        record = described.parent / "ddd-build.json"
+        recorded = record.read_bytes()
+        record.unlink()
+        before = described.read_bytes()
+        session = Session(tmp_path)
+        session.open(described)
+
+        def described_as(text: str) -> FileChange:
+            operation = Operation("set", "project.description", json.dumps(text))
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        at, _ = session.edit([described_as("changed")], "the description")
+        record.write_bytes(recorded)
+        assert session.poll()
+        with pytest.raises(EditError) as refused:
+            session.edit([described_as("changed again")], "the description")
+        assert refused.value.code == GENERATED
+        session.undo(at)
+        assert described.read_bytes() == before
+
+    def test_an_undo_puts_back_an_include_a_change_is_refused_for_bringing_back(
+        self, tmp_path: Path
+    ) -> None:
+        """Taken out while the description it names named no plugin, an include is put back by
+        the undo once that description names one, where a change bringing it back is refused."""
+        from conftest import component, project, write_tree
+        from ddd.editing import EditError, FileChange, Operation
+        from ddd.gui.session import PLUGINS, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "Neither this refusal nor the one under a build tree applies to an undo, which puts "
+            "the files of its change back as that change found them."
+        ) in self.SECTION
+        write_tree(
+            tmp_path,
+            {
+                "tools/noted.py": NOTED_PLUGIN,
+                "p.ddd.json": project("P", "a.ddd.json", "sub.ddd.json"),
+                "a.ddd.json": component("A"),
+                "sub.ddd.json": project("Sub"),
+            },
+        )
+        described = tmp_path / "p.ddd.json"
+        before = described.read_bytes()
+        session = Session(tmp_path)
+        session.open(described)
+
+        def of_the_includes(operation: Operation) -> FileChange:
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        at, _ = session.edit(
+            [of_the_includes(Operation("remove", "project.includes[1]"))], "the includes"
+        )
+        write_tree(tmp_path, {"sub.ddd.json": project("Sub", plugins=["tools/noted.py"])})
+        with pytest.raises(EditError) as refused:
+            session.edit(
+                [of_the_includes(Operation("insert", "project.includes[1]", '"sub.ddd.json"'))],
+                "the includes",
+            )
+        assert refused.value.code == PLUGINS
+        session.undo(at)
+        assert described.read_bytes() == before
+
     def test_it_listens_on_this_computers_loopback_alone_unless_told_otherwise(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Run as the parser leaves its options, it binds ``127.0.0.1``, at port 0 for the
-        system to pick: stopped there, by a bind refused."""
+        system to pick; asked for every interface at a port, it binds ``0.0.0.0`` there. Each
+        is stopped at its bind, refused."""
         from ddd.gui.server import GuiServer
         from ddd.gui.session import Session
 
         assert (
-            "It listens where its options say: by default, `--host 127.0.0.1`, on this "
-            "computer's loopback alone, at the port `--port` names or else one the system picks; "
-            "for `--host 0.0.0.0` on every interface, for a container, and then only at a port "
-            "`--port` fixes."
+            "By default it listens on this computer's loopback alone, at a port the system picks "
+            "unless one is fixed. It listens on every interface only when asked to, for a "
+            "container, and then only at a fixed port."
+        ) in self.SECTION
+        assert (
+            "It is asked where to listen through `--host` and `--port`: `--host 127.0.0.1`, the "
+            "default, for the loopback, and `--host 0.0.0.0` for every interface. How the two are "
+            "spelled stays part of the preview."
         ) in self.SECTION
         monkeypatch.setattr(Session, "start", lambda self: None)
         monkeypatch.setattr(Session, "stop", lambda self: None)
@@ -21986,22 +22111,27 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             raise OSError("not bound here")
 
         monkeypatch.setattr(GuiServer, "__init__", binding)
-        given = _build_parser().parse_args(["gui"])
-        assert (
-            gui_server.run(
-                given.project,
-                given.build_directory,
-                given.port,
-                host=given.host,
-                open_browser=False,
-                static=self.pages(tmp_path),
+        pages = self.pages(tmp_path)
+        for asked in ([], ["--host", "0.0.0.0", "--port", "8123"]):
+            given = _build_parser().parse_args(["gui", *asked])
+            assert (
+                gui_server.run(
+                    given.project,
+                    given.build_directory,
+                    given.port,
+                    host=given.host,
+                    open_browser=False,
+                    static=pages,
+                )
+                == EXIT_USAGE
             )
-            == EXIT_USAGE
-        )
-        assert bound == [("127.0.0.1", 0)]
-        assert "ddd: cannot serve 127.0.0.1 on port 0: not bound here" in capsys.readouterr().err
+        assert bound == [("127.0.0.1", 0), ("0.0.0.0", 8123)]
+        refused = capsys.readouterr().err
+        assert "ddd: cannot serve 127.0.0.1 on port 0: not bound here" in refused
+        assert "ddd: cannot serve 0.0.0.0 on port 8123: not bound here" in refused
         assert gui_server.SERVED_ON == ("127.0.0.1", "0.0.0.0")
         assert gui_server.is_loopback("127.0.0.1")
+        assert not gui_server.is_loopback("0.0.0.0")
 
     @pytest.mark.parametrize(
         ("host", "port", "said"),
@@ -22023,8 +22153,9 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         """Another loopback address, an address of a network and every interface at a port the
         system would pick: each refused before the session is made, let alone a socket bound."""
         assert (
-            "A `--host` is taken for the address it resolves to, and one resolving to neither is "
-            "refused before anything binds."
+            "It listens on every interface only when asked to, for a container, and then only at "
+            "a fixed port. Any other address it is asked for is refused before anything binds, a "
+            "name being taken for the address it resolves to."
         ) in self.SECTION
 
         def started(*given: object) -> None:

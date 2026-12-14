@@ -3801,7 +3801,7 @@ before the image is read - and a pyelftools missing or older than 0.32 are usage
 
 `ddd gui` edits a project's description files in a browser. This section states what a project
 may rely on from it. The rest - its screens, the API its page asks and its options - is a preview,
-as `ddd gui` calls itself, and changes with the package.
+as `ddd gui` calls itself, and can change from one release to the next.
 
 It writes a description file only when the reader applies a change, or undoes one, and changes it
 textually, in its own layout, as `ddd id --assign` writes one ([section 7](#7-tool-interface)). A
@@ -3824,9 +3824,13 @@ analysis of it after, runs the plugins its descriptions name ([section 3.11](#31
 comparing it with a baseline runs those the baseline's descriptions name. A change after which
 the descriptions would name other plugins - a `plugins` list changed, a file created naming
 plugins, or a description naming them brought in or dropped through `includes` - is refused
-before any file is written: that change is made in a text editor.
+before any file is written: that change is made in a text editor. Neither this refusal nor the
+one under a build tree applies to an undo, which puts the files of its change back as that change
+found them.
 
-It listens where its options say: by default, `--host 127.0.0.1`, on this computer's loopback
-alone, at the port `--port` names or else one the system picks; for `--host 0.0.0.0` on every
-interface, for a container, and then only at a port `--port` fixes. A `--host` is taken for the
-address it resolves to, and one resolving to neither is refused before anything binds.
+By default it listens on this computer's loopback alone, at a port the system picks unless one is
+fixed. It listens on every interface only when asked to, for a container, and then only at a
+fixed port. Any other address it is asked for is refused before anything binds, a name being
+taken for the address it resolves to. It is asked where to listen through `--host` and `--port`:
+`--host 127.0.0.1`, the default, for the loopback, and `--host 0.0.0.0` for every interface. How
+the two are spelled stays part of the preview.

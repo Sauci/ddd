@@ -1718,6 +1718,9 @@ client besides. Adding one takes:
 #. its row in ``ROUTES``, its ``Policy`` setting ``writes``, ``opens``, ``runs_plugins`` and
    ``waits`` as the route needs - ``TestTheRouteTable``, in ``tests/test_gui_api.py``, lists every
    route in its order with its policy, and the routes that take a body;
+#. where it writes a file, the sentence of ``SPEC.md``, section 7.4, saying what ``ddd gui``
+   writes and when, which a route that writes keeps to: ``TestWhatAProjectMayRelyOnFromDddGui``,
+   in ``tests/test_documentation.py``, fails on a route set to write until 7.4 says so;
 #. its row in the security page's :ref:`table of every route <gui-security-routes>`, which
    ``tests/test_gui_docs.py`` reads against ``ROUTES``, its policy included;
 #. where the page asks it, its function in ``gui/src/api/client.ts``, through ``request`` and typed

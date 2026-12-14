@@ -55,11 +55,17 @@ its definition goes, and the ``extern`` lines that declared it give way to the g
 An order of work
 ----------------
 
-#. **Name the files.** A description is a ``*.ddd.json`` file, and a file named otherwise is
-   ``file-extension``, an error under which the file is not read. A project whose json files
-   exist under other names can have them read with ``-W file-extension=warning`` while it renames
-   them. ``ddd_add_component`` of the cmake module does not take such a file: it refuses one
-   named otherwise when the build is configured.
+#. **Name the files.** Each description is named ``*.ddd.json``. A file of another name that
+   the project includes is ``file-extension``, an error, and ``ddd check``, ``ddd dump`` and
+   ``ddd generate`` stop on an error met while the files are read, before they analyse the
+   project: one misnamed file hides every other file's ``missing-producer``, ``unused-output``
+   and the like. A file the includes do not take is not read, and nothing says so. This page's
+   pattern, ``components/*.ddd.json``, leaves out a writer described in
+   ``components/speed_sensor.json``, and the dashboard reading what it writes is
+   ``missing-producer``. While the files are renamed, the project includes them by a pattern
+   that takes either name, ``components/*.json``, and ``-W file-extension=warning`` lets the run
+   go on to check them. ``ddd_add_component`` of the cmake module does not take such a file: it
+   refuses one named otherwise when the build is configured.
 #. **Read the first declarations off the image.** ``ddd tool from-elf`` reads a linked image
    built with ``-g`` and prints the declaration of each variable it is asked for, as far as the
    image states it, and ``--scope input`` prints the declarations as a reader states them. An
@@ -73,11 +79,16 @@ An order of work
    warning, while a reader of an object no description produces is ``missing-producer``, an
    error that stops ``ddd check`` and ``ddd generate`` alike. Describing each object's writer
    before its first reader is the order in which no check has to be relaxed, warnings aside.
+#. **Register each description with the build.** The cmake module's ``ddd_add_component()``
+   registers a component's descriptions on its target, and ``ddd_generate()``, in the
+   ``CMakeLists.txt`` that defines the image, generates the code of the image from the
+   descriptions of the components it links and compiles the definition file into it
+   (:doc:`build_integration`).
 #. **Generate, and delete the old definitions in the same change.** The definitions DDD writes
    replace them, as the next section shows.
 #. **Include the generated headers.** A component's code includes its header, ``Dashboard.h`` for
    the component ``Dashboard``, in place of its own ``extern`` lines.
-#. **Take the first baseline,** so that every delivery after it can be compared with it
+#. **Take the first baseline,** once, so that every delivery after it can be compared with it
    (`The first baseline`_).
 
 The old definitions and declarations
@@ -93,26 +104,32 @@ of the symbol, which the link refuses with gcc 12's default, ``-fno-common``:
    /usr/bin/ld: speed.o:(.bss+0x0): multiple definition of `VehicleSpeed'; ddd_globals.o:(.bss+0x0): first defined here
    collect2: error: ld returned 1 exit status
 
-Built with ``-fcommon``, the same link succeeds wherever one of the two definitions has no
-initialiser, and DDD writes none for an output that states no ``init``: the two become one
-symbol, and nothing reports that the sources define it twice. Two definitions that both have an
-initialiser are refused under ``-fcommon`` as well.
+Built with ``-fcommon``, the same link can succeed. Under it, gcc 12.2 emits an uninitialised
+definition that is neither placed in a section nor marked ``retain`` as a common symbol, and the
+linker folds a common symbol into any other definition of its name: one variable results, and
+nothing tells that two sources defined it. DDD's definition of an object stating neither
+``init`` nor ``section`` is such a one while ``DDD_RETAIN`` is left empty. Placed in a section,
+or retained by ``DDD_RETAIN`` defined as the example template advises for a link with
+``--gc-sections``, it is not, and beside an old definition with an initialiser the link is
+refused under ``-fcommon`` as well, as it is for two definitions that both have an initialiser.
 
 An ``extern`` the old code keeps meets the generated declaration only in a unit that includes the
 generated header, and there one stating other qualifiers or another type is a compile error. In a
-unit of its own, nothing compares it: a reader declaring ``extern uint16_t VehicleSpeed;``,
-without the ``volatile`` the description states, compiles and links, and so does one declaring
-it a ``uint32_t``. Where gcc built the image with ``-g``, ``ddd generate a2l --image`` reads the
-declarations its debug information records, and names each unit whose declaration states other
-qualifiers than the description, ``elf-mismatch``, a warning; a declaration of another type with
-the same qualifiers is not reported. A unit that includes the generated header in place of its
-``extern`` is left with the declaration the description states.
+unit of its own, nothing at compile or link time compares it: a reader declaring
+``extern uint16_t VehicleSpeed;``, without the ``volatile`` the description states, compiles and
+links, and so does one declaring it a ``uint32_t``. Where gcc built the image with ``-g``,
+``ddd generate a2l --image`` reads the declarations its debug information records, and names
+each unit whose declaration states other qualifiers than the description, ``elf-mismatch``, a
+warning; a declaration of another type with the same qualifiers is not reported. A unit that
+includes the generated header in place of its ``extern`` is left with the declaration the
+description states.
 
 One component at a time
 -----------------------
 
-A project can move onto DDD one component at a time, repeating the order of work above for each.
-While a description is being written,
+A project can move onto DDD one component at a time, repeating steps 1 to 7 of the order of work
+above for each: the first baseline, step 8, is taken once, and every later delivery is compared
+with it. While a description is being written,
 ``ddd check components/dashboard.ddd.json --standalone`` checks it on its own, holding back the
 checks that need the rest of the project, ``missing-producer`` among them; the ``<target>.ddd``
 target the cmake module creates for a registered component runs that check
@@ -130,9 +147,9 @@ A reader whose writer stays old code
 ------------------------------------
 
 DDD cannot state that an object is defined by code it does not write. No scope, key or option
-says so. A component's description produces an object or keeps it to itself, and DDD defines it,
-or reads it, and another description has to produce it. A reader described before its writer is
-stopped by the check:
+says so. A component's description produces an object or keeps it to itself, and DDD defines it;
+or it reads the object, and another description has to produce it. A reader described before its
+writer is stopped by the check:
 
 .. code-block:: text
 
@@ -148,10 +165,9 @@ old definition is deleted, and it includes its generated header. Nothing is rela
 is left out, and the object is the project's like any other.
 
 **Keep the old definition.** Relax the check, and leave the object out of the definitions.
-Relaxed, DDD still writes the object, into a last group of the definitions called
-``<unresolved>``, and the example templates define it there, as
-``DDD_RETAIN volatile uint16_t VehicleSpeed;``. The run takes them from ``templates``, a copy of
-the directory ``ddd templates-dir`` prints:
+Relaxed, DDD still writes the object, into a final group called ``<unresolved>``, and the
+example templates define it there, as ``DDD_RETAIN volatile uint16_t VehicleSpeed;``. The run
+takes them from ``templates``, a copy of the directory ``ddd templates-dir`` prints:
 
 .. code-block:: text
 
@@ -163,9 +179,10 @@ the directory ``ddd templates-dir`` prints:
    wrote       gen/ddd_types.h (created)
    wrote       gen/Dashboard.h (created)
 
-Beside the old definition, DDD's is the multiple definition shown above, or, under
-``-fcommon``, one symbol with it. A project's own definition template can leave the group out by
-its name; in the loop over the groups of the example template, that is:
+Beside the old definition, DDD's is the multiple definition shown above, or one symbol with it
+where ``-fcommon`` merges the two, as `The old definitions and declarations`_ says. A project's
+own definition template can leave the group out by its name; in the loop over the groups of the
+example template, that is:
 
 .. code-block:: jinja
 
@@ -177,10 +194,12 @@ of the object. The headers still declare it, ``Dashboard.h`` as
 ``extern volatile uint16_t VehicleSpeed;  /* produced by <unresolved> */``, and the a2l still
 describes it. Given ``--image``, the a2l takes the address of the old definition, and holds that
 definition to the description: one without the ``volatile`` the description states is
-``elf-mismatch``. DDD does not check that some code defines what the group leaves out. An object
-no code defines is an undefined reference at the link, and the repository's compile service
-(:doc:`build_integration`), whose symbol check reads the objects of the generated sources alone,
-reports every object of the group as declared by DDD and not defined.
+``elf-mismatch``. The image is also where DDD checks that some code defines what the group leaves
+out: an object the image has no address for is ``address-missing``, a warning, and reaches the
+a2l at address 0. At the link, an object no code defines is an undefined reference where code
+reads it, and the repository's compile service (:doc:`build_integration`), whose symbol check
+reads the objects of the generated sources alone, reports every object of the group as declared
+by DDD and not defined.
 
 The relaxation is ``-W missing-producer=info`` rather than ``ignore``: an info names every such
 object in every run and fails nothing, ``--strict`` included, since that turns warnings alone
@@ -201,6 +220,14 @@ an ``EPK``, a ``MEMORY_SEGMENT`` - DDD does not model, and it moves into a modul
 a2l holds unchanged (:ref:`a2l-module-fragment`). A project declaring a named constant cannot
 carry a ``MOD_PAR`` through the fragment, and so no ``EPK`` and no ``MEMORY_SEGMENT``.
 
+Two things a record of the old file may state about how a variable is shown have keys in a
+description: the ``a2l`` block of a definition states the name a calibration tool shows,
+``display_identifier``, and the display format, ``format``, which the a2l writes as
+``DISPLAY_IDENTIFIER`` and ``FORMAT``. They are the producer's to state, and a reader's reach the
+a2l only while no description produces the object. ``export: false`` in the same block keeps an
+object out of the a2l, unless another declaration of it states ``true``
+(:ref:`who-asks-for-an-export`).
+
 A calibration dataset written against the old file, or a recording, is keyed by the names of its
 records. Where those were the variables' names, the file DDD writes has records of the same
 names. Whether each of them also states what the old record stated - its datatype, its
@@ -219,15 +246,18 @@ archived:
    ddd id --assign components/*.ddd.json
    ddd dump project.ddd.json -o baseline.json -W missing-producer=info
 
-``ddd dump`` reports what ``ddd check`` reports and exits with 1 on an error, so a project
-relaxing a check for its build relaxes it for the dump too. A later delivery is held to the
-baseline by ``ddd compare baseline.json project.ddd.json``, or in the gate by
-``ddd check project.ddd.json --baseline baseline.json``. An object described since is
-``added-object``, an info. An object that no component produced in the baseline and one produces
-now - an object of the old code, once its writer is described - is ``changed-owner``, a warning.
-Given ``--renames`` and a file, ``ddd compare`` writes there the old and the new name of each
-renamed object, which is what a dataset keyed by the old names is migrated with;
-:doc:`comparing_deliveries` is the guide.
+A later delivery is held to the baseline by ``ddd compare baseline.json project.ddd.json``, or
+in the gate by ``ddd check project.ddd.json --baseline baseline.json``. ``ddd dump``,
+``ddd compare`` and ``ddd check --baseline`` each report what ``ddd check`` reports of the
+project and exit with 1 on an error, so a project keeping an old definition gives
+``-W missing-producer=info`` to each command on this page that reads the project,
+``ddd generate``, ``ddd dump``, ``ddd compare`` and ``ddd check``, for as long as it keeps the
+definition: given to the dump alone, it leaves both comparisons failing on ``missing-producer``.
+An object described since is ``added-object``, an info. An object that no component produced in
+the baseline and one produces now - an object of the old code, once its writer is described - is
+``changed-owner``, a warning. Given ``--renames`` and a file, ``ddd compare`` writes there the old
+and the new name of each renamed object, which is what a dataset keyed by the old names is
+migrated with; :doc:`comparing_deliveries` is the guide.
 
 What DDD cannot state
 ---------------------
@@ -241,13 +271,32 @@ These are the limits an existing project meets.
   the a2l DDD writes declares no measurement writable: it writes no ``READ_WRITE``
   (:doc:`acronyms`).
 * An object with two writers. A second component declaring it as an output is
-  ``multiple-producers``, an error.
+  ``multiple-producers``, an error, and so it is where the two are variants of one build, their
+  declarations under exclusive conditions such as ``defined(VARIANT_A)`` and
+  ``defined(VARIANT_B)``. Relaxed to a warning, the definition file defines the object under one
+  of the two conditions alone, and the build of the other variant fails to link where its code
+  uses the object.
+* Two instances of one component. A second description of a component's name is
+  ``duplicate-component``, an error, and two components producing objects of one name are
+  ``multiple-producers``: each instance needs a description, a component name and object names
+  of its own.
 * Two objects of one name. A ``local`` object is defined in the definition file like any other,
   with external linkage, so two components declaring a local of one name are ``local-conflict``,
   an error, where the old code could keep a ``static`` of that name in each of two files.
-* The initial value of a structured object. DDD writes none for one, and an ``init`` on it is
-  ``type-kind``, an error: the code that starts the object writes what an initialiser in the old
-  definition held.
+* The initial value of a structured object. An ``init`` on one is ``type-kind``, an error, and
+  one written member by member, as an object, is ``schema``, an error; DDD defines a structured
+  object with no initialiser. The code that starts a structured ``measurement`` sets the values
+  its old initialiser gave it. A structured ``parameter``, the one kind of calibration data a
+  structure can be, is defined ``const``, as ``DDD_RETAIN const Filter_t SpeedFilter;`` with
+  the example templates, so code writing it does not compile; where its old definition held
+  values, nothing DDD writes holds them, and no description can state them.
+* An axis whose input is one member of a structure or one element of an array. An axis names
+  the measurement indexing it, ``input``: an access path such as ``Wheel.speed`` or
+  ``WheelSpeeds[1]`` is not a name, and is ``schema``, an error, and a structured or an array
+  measurement named whole is ``reference-kind``, an error.
+* A curve with axis points of its own. A curve names the axis it is interpolated over, ``axis``,
+  which is an object of its own, of kind ``axis``, and which the a2l refers to as a
+  ``COM_AXIS``; a curve without one is ``schema``, an error.
 * A variable of a type DDD has no description for: a pointer, a union or an ``_Atomic`` type,
   which ``ddd tool from-elf`` refuses as ``elf-type-unsupported`` (:doc:`toolbox` lists the
   others), and a whole variable of an external type, which only a structure member may name

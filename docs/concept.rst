@@ -355,12 +355,11 @@ interface in the project.
      - meaning
    * - ``input``
      - the component reads the object, and some other component has to produce it. An input
-       that nobody produces is reported as ``missing-producer``: no description can say that
+       that nobody produces is reported as ``missing-producer``. No description can say that
        code DDD does not write defines the object, and with the check relaxed the object joins
-       a last group of the definitions, ``<unresolved>``, which the example templates define
-       like any other, so a hand written definition beside it is a second one.
-       :doc:`adopting` says what that does at the link, and what a project keeping such a
-       definition can do.
+       a final group called ``<unresolved>``, which the example templates define like any
+       other, so a hand written definition beside it is a second one. :doc:`adopting` says what
+       that does at the link, and what a project keeping such a definition can do.
    * - ``output``
      - the component owns the object, and exactly one component may do so. Its declaration is
        the authoritative one, and the object appears in the headers of the consumers annotated

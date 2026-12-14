@@ -545,8 +545,9 @@ Kind specific attributes:
   floating point datatype it **must** also be a magnitude that datatype can hold: a value
   that is not zero and that the storage rounds to zero is `init-invalid`, because the value
   the object would start with is not the value the description states - `1e-50` on a
-  `float32`, whose smallest magnitude is about 1.4e-45, and which the generated C carries as
-  a literal a compiler refuses rather than silently zeroes. A literal that no `float64`
+  `float32`, whose smallest magnitude is about 1.4e-45, and which the generated C would carry as
+  a literal a compiler reads as zero: gcc warns and compiles it, and only `-Werror` refuses it.
+  A literal that no `float64`
   holds either, such as `1e-400`, is refused where it is written (`json-syntax`) as `NaN` is,
   because the reader would otherwise take it for the zero it rounds to before this rule saw
   it; a zero in any spelling is kept. It is weighed against the limits through its
@@ -1218,7 +1219,13 @@ tool as the root of a run it is refused, with a hint that it belongs in a projec
   shape naming `1e1` is `dimension-value`. What the outputs carry is the number in its
   shortest spelling that reads back as the same number, a whole number without a point and
   any other with a point or an exponent: `2.50` reaches the C and the A2L as `2.5` and `1e3`
-  as `1000.0`. So the author picks the type a template emits, not its format.
+  as `1000.0`. The C gives a whole number the suffix its range asks for - none from `-2147483648`
+  to `2147483647`, `LL` past that up to the ends of 64 bits signed, `ULL` above them - so
+  `2147483648` reaches it as `2147483648LL` and `18446744073709551615` as
+  `18446744073709551615ULL`, and the smallest 64 bit signed number as
+  `(-9223372036854775807LL - 1)`, since C has no literal for it. The A2L carries the
+  spelling alone, as the text of a `SYSTEM_CONSTANT`. So the author picks the type a template
+  emits, not its format.
   Every declared constant reaches the outputs whether or not a shape names it - one
   `SYSTEM_CONSTANT` each in the A2L, and the whole vocabulary handed to the C templates - so
   a gain, an offset or a count of zero belongs here as much as a size does. The value is a
@@ -2523,7 +2530,9 @@ array being zero by the rules of C. A curve, map or axis that stores its point c
 of its values is offered flat, as [section 3.3](#33-data-object-definition) declares it,
 with an initialiser even where it states no `init`. The headers of the external types in use
 ([section 3.7](#37-type-description)) are offered too, deduplicated and in the sorted order
-of the spellings the types files give, so the angle forms come first, and the example
+of the spellings the types files give, compared character by character, so that an angle
+form comes after a spelling that begins with a digit, a dot or a slash and before one that
+begins with a letter, and the example
 templates emit them as `#include` lines in the types header, so that a structure whose
 member comes from a hand written header compiles without the template being edited.
 
@@ -2711,7 +2720,9 @@ otherwise. The default is stated on the `COMPU_METHOD`, so an object with no met
 states one ([section 3.3](#33-data-object-definition)), which is written on the record. An
 object stating no `description` carries its name as the A2L long identifier. Quoted
 strings escape backslash and quote and replace control characters by a space, and numbers
-are written in their shortest round trip form, an integral value without a decimal point.
+are written in their shortest round trip form, an integral value without a decimal point, but
+for the value of a `SYSTEM_CONSTANT`, which keeps the spelling a constant has
+([section 3.9](#39-constant-vocabulary)): a constant written `1e3` is `"1000.0"` there.
 
 Export is closed over references: an exported curve or map pulls the axes it refers to into
 the A2L, and an axis in the file, exported in its own right or pulled in, pulls the
@@ -2833,7 +2844,8 @@ with their members, which a delivery comparison reads the layout of an instance
 from, a dimension spelled by a constant being read at the value `constants` gives it
 ([section 4.1](#41-comparing-two-deliveries)), an external member by its header as well;
 `enums` the enum conversions, one per name, the best documented variant; `constants` and
-`rasters` the declared entries, which a delivery comparison compares by name. The sections a
+`rasters` the declared entries, a raster carrying its period in nanoseconds as `cycle_ns` beside
+the `cycle` as written, which a delivery comparison compares by name. The sections a
 project declares are not carried, so a change of a section's access or alignment is not
 compared until the dictionary carries them. Nothing in the
 document depends on the machine that wrote it.

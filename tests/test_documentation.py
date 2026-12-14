@@ -17405,6 +17405,184 @@ class TestSpecKeepsToItsRequirementWords:
         ) in flattened(self.SECTION_1_1)
 
 
+class TestSpecSaysWhatTheOutputsCarryOfANumber:
+    """5:M5 and 5:M19: the number a constant states reaches the C with the suffix its range asks
+    for and the A2L as its shortest spelling, a header is offered in the order of its spelling, a
+    float literal that rounds to zero is a warning of gcc's and not a refusal, and a raster
+    carries the period twice. What is said is run here, as written."""
+
+    SPEC_TEXT: ClassVar[str] = flattened(SPEC)
+
+    @staticmethod
+    def _project(directory: Path) -> Path:
+        constants = {
+            "constants": [
+                {"name": name, "value": value, "description": "a constant"}
+                for name, value in (
+                    ("HALF", 2.50),
+                    ("BIG", 1e3),
+                    ("INTMIN", -2147483648),
+                    ("INTMAX", 2147483647),
+                    ("PASTINT", 2147483648),
+                    ("PASTUINT", 4294967295),
+                    ("SMIN", -9223372036854775808),
+                    ("UMAX", 18446744073709551615),
+                )
+            ]
+        }
+        types = {
+            "types": [
+                {
+                    "type": "external",
+                    "name": f"{name}_t",
+                    "description": "an external type",
+                    "header": header,
+                }
+                for name, header in (
+                    ("A", "../up.h"),
+                    ("B", "1wire.h"),
+                    ("C", "<os.h>"),
+                    ("D", "zeta.h"),
+                )
+            ]
+            + [
+                {
+                    "type": "struct",
+                    "name": "S_t",
+                    "description": "one of each",
+                    "members": [
+                        {
+                            "name": name.lower(),
+                            "member": "value",
+                            "description": "a member",
+                            "typename": f"{name}_t",
+                        }
+                        for name in "ABCD"
+                    ],
+                }
+            ]
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": "X",
+                            "id": "abcdefghjkmn",
+                            "kind": "measurement",
+                            "description": "one of each",
+                            "typename": "S_t",
+                            "volatile": False,
+                        },
+                    }
+                ],
+            }
+        }
+        project = {
+            "project": {
+                "name": "M",
+                "description": "numbers",
+                "includes": ["k.ddd.json", "t.ddd.json", "c.ddd.json"],
+            }
+        }
+        for name, text in (("k", constants), ("t", types), ("c", component), ("project", project)):
+            (directory / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        return directory / "project.ddd.json"
+
+    def test_the_c_gives_a_whole_number_the_suffix_its_range_asks_for(self, tmp_path: Path) -> None:
+        templates = example_template_directory()
+        assert templates is not None
+        project = self._project(tmp_path)
+        out = tmp_path / "out"
+        assert main(["generate", "c", str(project), "-t", str(templates), "-o", str(out)]) == 0
+        header = (out / "ddd_types.h").read_text(encoding="utf-8")
+        for line in (
+            "#define BIG 1000.0 ",
+            "#define HALF 2.5 ",
+            "#define INTMIN -2147483648 ",
+            "#define INTMAX 2147483647 ",
+            "#define PASTINT 2147483648LL ",
+            "#define PASTUINT 4294967295LL ",
+            "#define SMIN (-9223372036854775807LL - 1) ",
+            "#define UMAX 18446744073709551615ULL ",
+        ):
+            assert line in header
+        assert (
+            "The C gives a whole number the suffix its range asks for - none from `-2147483648` "
+            "to `2147483647`, `LL` past that up to the ends of 64 bits signed, `ULL` above them - "
+            "so `2147483648` reaches it as `2147483648LL` and `18446744073709551615` as "
+            "`18446744073709551615ULL`, and the smallest 64 bit signed number as "
+            "`(-9223372036854775807LL - 1)`, since C has no literal for it. The A2L carries the "
+            "spelling alone, as the text of a `SYSTEM_CONSTANT`."
+        ) in self.SPEC_TEXT
+
+    def test_the_a2l_carries_a_fractional_constant_with_its_point(self, tmp_path: Path) -> None:
+        project = self._project(tmp_path)
+        out = tmp_path / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out)]
+        assert main([*arguments, "-W", "byte-order-defaulted=ignore"]) == 0
+        a2l = (out / "M.a2l").read_text(encoding="utf-8")
+        for line in (
+            'SYSTEM_CONSTANT "BIG" "1000.0"',
+            'SYSTEM_CONSTANT "HALF" "2.5"',
+            'SYSTEM_CONSTANT "PASTINT" "2147483648"',
+            'SYSTEM_CONSTANT "UMAX" "18446744073709551615"',
+        ):
+            assert line in a2l
+        assert (
+            "an integral value without a decimal point, but for the value of a "
+            "`SYSTEM_CONSTANT`, which keeps the spelling a constant has "
+            '([section 3.9](#39-constant-vocabulary)): a constant written `1e3` is `"1000.0"` '
+            "there."
+        ) in self.SPEC_TEXT
+
+    def test_the_types_header_offers_external_headers_sorted_as_characters(
+        self, tmp_path: Path
+    ) -> None:
+        templates = example_template_directory()
+        assert templates is not None
+        out = tmp_path / "out"
+        arguments = ["generate", "c", str(self._project(tmp_path)), "-t", str(templates)]
+        assert main([*arguments, "-o", str(out)]) == 0
+        header = (out / "ddd_types.h").read_text(encoding="utf-8")
+        includes = [line for line in header.splitlines() if line.startswith("#include")]
+        assert includes[-4:] == [
+            '#include "../up.h"',
+            '#include "1wire.h"',
+            "#include <os.h>",
+            '#include "zeta.h"',
+        ]
+        assert (
+            "compared character by character, so that an angle form comes after a spelling that "
+            "begins with a digit, a dot or a slash and before one that begins with a letter"
+        ) in self.SPEC_TEXT
+        assert "so the angle forms come first" not in self.SPEC_TEXT
+
+    def test_a_literal_that_rounds_to_zero_is_a_warning_of_the_compiler(self) -> None:
+        assert (
+            "which the generated C would carry as a literal a compiler reads as zero: gcc warns "
+            "and compiles it, and only `-Werror` refuses it."
+        ) in self.SPEC_TEXT
+        assert "a literal a compiler refuses rather than silently zeroes" not in self.SPEC_TEXT
+
+    def test_a_raster_carries_its_period_in_nanoseconds_beside_the_one_written(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        project = ROOT / "examples" / "vocabulary" / "project.ddd.json"
+        assert main(["dump", str(project)]) == EXIT_OK
+        dictionary = json.loads(capsys.readouterr().out)
+        raster = next(entry for entry in dictionary["rasters"] if entry.get("cycle"))
+        assert isinstance(raster["cycle_ns"], int)
+        assert (
+            "`constants` and `rasters` the declared entries, a raster carrying its period in "
+            "nanoseconds as `cycle_ns` beside the `cycle` as written, which a delivery "
+            "comparison compares by name."
+        ) in self.SPEC_TEXT
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is

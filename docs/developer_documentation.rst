@@ -25,12 +25,12 @@ do:
 .. code-block:: bash
 
    git clone https://github.com/Sauci/ddd && cd ddd
-   python -m venv .venv
-   source .venv/bin/activate     # or your shell's own activate script
+   python -m venv .venv          # python3, where there is no python yet
+   source .venv/bin/activate     # on Windows, in PowerShell: .venv\Scripts\Activate.ps1
    pip install -e ".[dev]"
 
-``pip install -e ".[dev]"`` installs the package from the checkout, which exercises its
-packaging metadata as well as its code, and the development requirements of
+``pip install -e ".[dev]"`` installs the package from the checkout, for the reason
+:ref:`continuous-integration` gives for its own jobs, and the development requirements of
 ``requirements-dev.txt``: pytest and its coverage plugin, ``ruff``, ``mypy``, ``jsonschema``,
 ``cmake`` and ``ninja``. :doc:`getting_started` shows the way a user runs the package straight
 out of ``src``, which installs none of that.
@@ -53,19 +53,23 @@ The suite asks of the machine, beyond what pip installs:
 Nothing in the suite skips, so a machine without one of these fails the tests that need it, and
 that failure is the machine's and not the change's.
 
-On Windows two more things come from the machine, and ci's windows legs show how far the suite
-goes without them: they run ``pip install -e ".[dev]"`` and ``pytest`` under the runner's default
-shell, PowerShell, and no step of that job installs a compiler, a ``make`` or a ``bash``.
+ci's windows legs run ``pip install -e ".[dev]"`` and ``pytest`` under the runner's default
+shell, PowerShell, and no step of that job installs a compiler, a ``make`` or a ``bash``. The
+runner's image brings ``gcc``, ``mingw32-make``, a ``bash`` first on its ``PATH`` and an account
+allowed to create symbolic links; a machine of your own has to bring them itself, and on Windows
+two of them are worth a word:
 
-* Git Bash. The transcripts run the tutorial's commands as ``bash`` does, globs, redirections and
-  ``cp`` included, through the first ``bash`` on the ``PATH``: put Git for Windows' ahead of any
-  other.
+* ``bash``, Git Bash being one. The transcripts run the tutorial's commands as ``bash`` does,
+  globs, redirections and ``cp`` included, through the first ``bash`` on the ``PATH``: put Git for
+  Windows' ahead of any other.
 * The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``.
-  ``tests/test_generation.py`` and ``tests/test_cli.py`` link files with ``symlink_to``, which
-  Windows allows an account that holds the privilege and no other, as ``tests/conftest.py`` says
-  of its own ``directory_link``: that one makes a junction, which asks for no privilege, for the
-  directory links the suite needs. An administrator holds it, and any account does once Developer
-  Mode is on; a test that cannot make its link fails, and that failure is the machine's too.
+  ``tests/test_cli.py``, ``tests/test_generation.py`` and ``tests/test_lsp.py`` link with
+  ``symlink_to``, which Windows allows an account that holds the privilege and no other.
+  ``directory_link`` in ``tests/conftest.py`` serves the tests that need nothing but a second
+  way to spell a directory: it makes a junction there, which asks for no privilege. According to
+  Python's documentation of ``os.symlink``, an administrator's shell holds the privilege, and with
+  Developer Mode switched on Python needs none to create the links. A test that cannot make its
+  link fails, and that failure is the machine's too.
 
 .. _what-a-change-touches:
 
@@ -73,10 +77,11 @@ What a change has to touch
 --------------------------
 
 A change is done when the suite is green and every place its kind of change names below says it
-too. ``SPEC.md`` binds: the README says that where it summarises and the specification states,
-the specification wins, so a change of behaviour is written there, and
-``tests/test_documentation.py`` holds the two together wherever the table names a test. Where it
-names none, nothing fails if a place is left out, and the table is what remembers it.
+too. The README says, "Where this README summarises and the specification binds, the
+specification wins", and ``SPEC.md`` is the specification, so a change of behaviour is written
+there; ``tests/test_documentation.py`` holds the specification and the implementation together
+wherever the table names a test. Where it names none, nothing fails if a place is left out, and
+the table is what remembers it.
 
 A change to what ``CHANGELOG.md``'s preamble calls the tool's public interface - the check
 identifiers, the command names and their options, the json file formats, the ``ddd_generate()``
@@ -94,12 +99,15 @@ layout of the generated c are not in it.
      - and what fails without it
    * - a check
      - its entry in ``CHECKS`` (``src/ddd/diagnostics.py``) and the code that files it; its name
-       in ``SPEC.md``, section 4; its row on :doc:`consistency_checks`; the changelog, as its
-       identifier is public
+       in ``SPEC.md``, section 4; its row on :doc:`consistency_checks`, and in that page's
+       comparison table if it is a comparison check; the changelog, as its identifier is public
      - ``test_every_check_has_a_row_on_the_reference_page``,
        ``test_the_reference_pages_row_is_the_registrys`` and
-       ``test_every_check_is_named_in_the_spec``; and, for an entry among the first of the
-       registry, the listing that page opens on, ``ddd checks`` as it prints it
+       ``test_every_check_is_named_in_the_spec``; for a comparison check,
+       ``test_every_comparison_check_is_in_the_comparison_table``; for one that cannot be
+       relaxed, ``test_the_fixed_checks_are_counted_as_the_registry_counts_them``, which moves
+       the count the pages give; and, for an entry among the first of the registry, the listing
+       that page opens on, ``ddd checks`` as it prints it
        (``test_the_check_reference_opens_on_the_listing_as_ddd_checks_prints_it``)
    * - a command
      - its parser in ``_build_parser`` (``src/ddd/cli.py``) and its handler; its name in
@@ -112,9 +120,12 @@ layout of the generated c are not in it.
      - its argument on the command's parser, from which the command line page is rendered; the
        changelog
      - nothing, for most: no test names an option of ``check``, say, and the page follows the
-       parser. Three sets of options are named, though: those of ``ddd gui``, on :doc:`gui`
-       (``test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it``); the keywords of
-       ``ddd_generate``, in ``cmake/Ddd.cmake``, on :doc:`build_integration`
+       parser. Five sets of options are held, though, each by a test of its own: the commands that
+       take ``--format json`` (``test_the_commands_said_to_take_format_json_are_the_ones_that_do``)
+       and those that take ``--no-plugins``
+       (``test_the_commands_that_take_it_are_those_the_pages_name``); the options of ``ddd gui``,
+       on :doc:`gui` (``test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it``);
+       the keywords of ``ddd_generate``, in ``cmake/Ddd.cmake``, on :doc:`build_integration`
        (``test_every_option_of_ddd_generate_has_a_row_on_the_page``); and the options only the
        a2l takes, in ``SPEC.md`` and on the command line page (``TestTheA2lOptions``)
    * - a key of a description file
@@ -135,10 +146,15 @@ layout of the generated c are not in it.
        ``test_every_enumerated_value_says_what_it_means`` and
        ``test_every_kind_of_data_object_documents_its_own_tag``
    * - a datatype
-     - its member of ``Datatype`` (``src/ddd/models/common.py``), and its spelling in the
-       ``types.py`` of every backend; ``SPEC.md``; ``schemas/``
+     - its member of ``Datatype`` (``src/ddd/models/common.py``) and its entry in
+       ``_DATATYPE_INFO`` (``src/ddd/models/common.py``), which ``Datatype.info`` looks up and a
+       member without one fails on; its spelling in the ``types.py`` of every backend;
+       ``SPEC.md``; ``schemas/``
      - ``test_every_datatype_is_documented``, ``test_every_datatype_is_spelled_by_every_backend``
-       and ``test_every_committed_schema_is_current``
+       and ``test_every_committed_schema_is_current``; and the two that list the datatypes,
+       ``test_the_eleven_datatypes_are_what_a_datatype_may_be`` and
+       ``test_a_datatype_that_is_none_is_said_as_pydantic_says_it``, with the keyword list of the
+       a2l, ``test_it_holds_every_word_a_record_layout_spells``
    * - a kind of description file
      - its name in ``FILE_KINDS`` (``src/ddd/loading.py``); its model, a ``FileRoot`` under
        ``src/ddd/models/``, and its schema in ``schemas/``; the ``file-kind`` row of
@@ -537,9 +553,9 @@ in ``src/ddd/diagnostics.py`` - an identifier, a default severity and a one line
 tool, since it is what ``-W`` and ``--strict`` address and what a ci job matches on, and
 ``ddd checks`` prints the registry as it stands (see :doc:`consistency checks
 <consistency_checks>`); what else a new one has to reach is in :ref:`what-a-change-touches`.
-And a check that cannot be relaxed has to say so: the eight entries
-marked ``overridable=False`` are the ones after which nothing further can be said about the
-file, or the project, at all, and every other check has to survive being set to ``ignore``.
+And a check that cannot be relaxed has to say so: the entries marked ``overridable=False`` are
+the ones after which nothing further can be said about the file, or the project, at all, and
+every other check has to survive being set to ``ignore``.
 
 What the calibration tools actually implement
 ---------------------------------------------
@@ -1803,8 +1819,11 @@ Where a finding leads is answered once, in ``ddd.finding_routes``, from the find
 file and pointer, together with the file's own kind and whether it loaded: the variable a
 declaration is about, or the values grid of the object whose producer's ``init`` the finding is
 in; the unit ``unknown-unit`` or ``duplicate-unit`` is filed at, in a component, a type
-or a vocabulary's entry; the constant, the section or the raster named where the
-finding is filed or whose entry it is in; the type an entry declares; the entry of the project's
+or a vocabulary's entry; the constant, the section or the raster whose entry the finding is in;
+in a component, the constant ``unknown-constant`` or ``dimension-value`` names, the raster
+``unknown-raster`` names and the section a definition's ``section`` key names - but
+``consumer-storage``, ``consumer-raster`` and ``raster-kind`` lead to the variable, at whichever
+name they are filed; the type an entry declares; the entry of the project's
 includes or the whole file the finding is about; or the component the finding is filed on - and
 nothing for a finding with nowhere to go, a file that did not load or one of a kind the page has
 no screen for among them. ``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit``,

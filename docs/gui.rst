@@ -58,7 +58,12 @@ Its options:
   command line. The ``BROWSER`` environment variable names the browser to open instead: a program,
   run with that one-time address as its one argument, or a command line holding ``%s``, run with
   the address in place of ``%s`` - which is how a browser is started with a profile of its own,
-  with the option that browser takes for it.
+  with the option that browser takes for it. A Windows path in that form has to be quoted or
+  written with forward slashes, since the command line is split as a POSIX shell splits it, which
+  drops a backslash outside quotes. If that program cannot be run, or exits with a failure,
+  ``webbrowser`` goes on to the next browser it knows: the next one ``BROWSER`` names, and after
+  the last the browser it picks for this computer, which is the one :doc:`gui_security` asks not
+  to open ``ddd gui`` in unless it has a profile of its own. ``--no-browser`` opens none of them.
 * ``--port N`` fixes the port, which the system otherwise picks.
 * ``--host 0.0.0.0`` listens beyond this computer for a container, on a fixed ``--port`` that the
   container publishes on its host's loopback alone, as :doc:`gui_security` shows. ``--host``

@@ -961,14 +961,15 @@ project rather than a description of one.
 The `origin` key is what lets a tool tell a description the build writes from one it was
 given: where `ddd_generate` is given a `PROJECT` and an `OUTPUT_DIRECTORY` that is the
 description's own directory, the record lies beside a hand-written project and names it. The
-browser interface edits a project whose record says `given` and refuses to write into any other
+browser interface edits a project whose record says `given` and refuses a change to any other
 named by its record, the next configure writing a collected description again; a record beside a
 description that does not read as one, a write of it cut short among them, cannot say whether the
-build writes it, and the interface refuses that description too, naming the record, until the
-record reads. A record without the key is read as `collected`, which is what it was taken for
+build writes it, and the interface refuses a change to that description too, naming the record,
+until the record reads. A record without the key is read as `collected`, which is what it was taken for
 before the key existed: reading it as `given` would open every build made before to edits the
 next configure undoes, and a project given with such a record beside it stays refused until the
-build is configured again. The key is named `origin` and not `description`, which is a
+build is configured again. An undo is held to none of these refusals: it puts the files of its
+change back as that change found them ([section 7.4](#74-browser-interface)). The key is named `origin` and not `description`, which is a
 declaration's free text in the description files
 ([section 3.2](#32-software-component-description)).
 
@@ -1529,8 +1530,11 @@ unreadable, and the two that make a project uninterpretable
 ([section 3.11](#311-plugins)), cannot be relaxed. The authoritative list is the one the
 tool prints itself (`ddd checks`).
 
-A run has two stages. The first stage reads every file and validates it against its format and
-the vocabularies' entries; an error there stops the second, so that nothing is analysed, no
+A run has two stages. The first stage reads every file: it follows the includes of the project,
+loads the plugins the descriptions name, validates each file against its format and the
+vocabularies' entries and each extension block against the plugin that owns it, and keeps one of
+the entries that two files declare of one name, with the finding for the others. An error there
+stops the second, so that nothing is analysed, no
 dictionary is resolved and `--force` has nothing to write ([section 7](#7-tool-interface)).
 The second stage is the analysis, which makes the other checks, and an identifier can be
 reported by either.
@@ -1774,9 +1778,10 @@ Errors:
   and case sensitive, so `map` is a name. It holds the project, a component that gets a group,
   an object the A2L carries, each member of a path, and a `display_identifier`, judged from the
   descriptions alone. It skips what the A2L keeps out and holds what the closure over
-  references brings in: an object or a member that states `export: false` for the A2L is
-  skipped, unless an exported object names it, an axis under an exported curve or a
-  measurement an exported axis names as its `input`, and is held then. It reads neither the
+  references brings in: an object that states `export: false` for the A2L is skipped,
+  unless an exported object names it, an axis under an exported curve or a measurement an
+  exported axis names as its `input`, and is held then; a member that states it stays skipped,
+  since nothing names a member from outside. It reads neither the
   image nor the map, so an object a run drops because its build holds none of it
   (`condition-left-out`) still draws the error, and `-W a2l-keyword=ignore` relaxes it for
   that run. A member is the finding of the file declaring its structure, once however many
@@ -1804,8 +1809,9 @@ Errors:
   identifiers - a member has a namespace of its own in C - but of a macro with the text it
   replaces: a constant is emitted as a preprocessor definition in the same types header, so
   it rewrites the member where the structure declares it. Two pairs that share
-  the same C namespace in the types header are not compared yet: an enum and a declared
-  type of one name, and an enumerator and a declared type of one name *(planned)*.
+  one C namespace in the types header are not compared: an enum and a structure or an external
+  type of one name, and an enumerator and a structure or an external type of one name. A scalar
+  type's name is held by no generated file, so it is a member of neither pair.
 - `file-extension`: a description file is not named `*.ddd.json`.
 - `json-syntax`, `schema`, `file-kind`, `file-not-found`, `include-cycle`: the file tree
   cannot be read. These five, with `include-depth` below and `plugin-not-found` and
@@ -1894,8 +1900,9 @@ Warnings:
   A string or a name of a member is the finding of the file that states it. The check fires
   for what the descriptions send to the A2L ([section 5.2](#52-a2l)): it skips what the A2L
   keeps out and holds what the closure over references brings in, so an object kept out of
-  the A2L on its own, or a member, is skipped unless an exported object names it, an axis
-  under an exported curve or a measurement an exported axis names as its `input`. Judged from
+  the A2L on its own is skipped unless an exported object names it, an axis
+  under an exported curve or a measurement an exported axis names as its `input`, while a member
+  that states `export: false` is always skipped, since nothing names a member from outside. Judged from
   the descriptions alone, it reads neither the image nor the map, so an object a run drops
   because its build holds none of it (`condition-left-out`) is named all the same, and stops
   a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The text of a
@@ -2241,7 +2248,8 @@ compile:
   has no `id`, so one renamed is this finding for the old name and `added-constant` for the
   new one.
 
-Warnings, because behaviour or tooling changes while no consumer becomes wrong:
+Warnings, because behaviour or tooling changes while no consumer is certain to become wrong,
+`widened-limits` being the one where a consumer can:
 
 - `renamed-object`: an object of the baseline is offered under a different name and no
   component read it; its `id`
@@ -2273,7 +2281,7 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   such as a square map and its transpose, are two initial values, and the finding names the
   first index where they part, the elements taken in the order C lays them out. A floating
   point `-0.0` is not `0.0`, since the sign bit is a stored byte, so an initial value changing
-  from one to the other is a change; in an integer datatype `-0` is `0`. Both spellings are the tool's
+  from one to the other is a change; in an integer datatype `-0` is `0`. The scalar and the array it fills are the tool's
   own offer, and a finding naming them is what the description writes: the two values as
   JSON, cut short past a few elements when the array is long, with the first index at which
   they part named beside them. An object stating no `init` stores zeros, so adding `0`, `[0, 0]`

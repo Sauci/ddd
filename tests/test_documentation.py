@@ -9563,13 +9563,13 @@ class TestWhatTheA2lChecksCannotSee:
         page = getattr(self, text)
         a2l = self.a2l(tick)
         who, member = (
-            ("an object or a member that states", "")
-            if text == "SPEC_TEXT"
-            else (
-                "an object that states",
-                "; a member that states it is always skipped, since nothing names a member from "
-                "outside",
-            )
+            "an object that states",
+            (
+                "; a member that states it stays skipped, since nothing names a member from outside"
+                if text == "SPEC_TEXT"
+                else "; a member that states it is always skipped, since nothing names a member "
+                "from outside"
+            ),
         )
         assert (
             f"judged from the descriptions alone. It skips what the {a2l} keeps out and holds "
@@ -9594,13 +9594,9 @@ class TestWhatTheA2lChecksCannotSee:
         page = getattr(self, text)
         a2l = self.a2l(tick)
         who, member = (
-            (", or a member, is skipped", "")
-            if text == "SPEC_TEXT"
-            else (
-                " is skipped",
-                f", while a member that states {tick}export: false{tick} is always skipped, "
-                "since nothing names a member from outside",
-            )
+            " is skipped",
+            f", while a member that states {tick}export: false{tick} is always skipped, "
+            "since nothing names a member from outside",
         )
         assert f"fires for what the descriptions send to the {a2l}" in page
         assert (
@@ -13056,10 +13052,13 @@ class TestAnErrorOfTheFirstStageLeavesNoDictionary:
         "SPEC.md": (
             SPEC,
             (
-                "A run has two stages. The first stage reads every file and validates it "
-                "against its format and the vocabularies' entries; an error there stops the "
-                "second, so that nothing is analysed, no dictionary is resolved and `--force` "
-                "has nothing to write",
+                "A run has two stages. The first stage reads every file: it follows the "
+                "includes of the project, loads the plugins the descriptions name, validates "
+                "each file against its format and the vocabularies' entries and each extension "
+                "block against the plugin that owns it, and keeps one of the entries that two "
+                "files declare of one name, with the finding for the others. An error there "
+                "stops the second, so that nothing is analysed, no dictionary is resolved and "
+                "`--force` has nothing to write",
                 "left as it was where there is no dictionary to write: an error of the first "
                 "stage ([section 4](#4-consistency-checks)) leaves none. Past that stage "
                 "findings do not hold the dictionary back",
@@ -17581,6 +17580,209 @@ class TestSpecSaysWhatTheOutputsCarryOfANumber:
             "nanoseconds as `cycle_ns` beside the `cycle` as written, which a delivery "
             "comparison compares by name."
         ) in self.SPEC_TEXT
+
+
+class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
+    """What 3.6, 4's first stage, the two checks that skip what the A2L keeps out, the pairs
+    ``name-collision`` does not compare and 4.1's warnings say. Each is held to a run: the first
+    stage to ``test_loading.py``'s findings, the member to the A2L checks below, the pairs to the
+    project written here."""
+
+    SPEC_TEXT: ClassVar[str] = flattened(SPEC)
+
+    def test_3_6_says_an_undo_is_held_to_neither_refusal(self) -> None:
+        said = _between(SPEC, "### 3.6 Build record", "### 3.7 ")
+        assert (
+            "refuses a change to any other named by its record, the next configure writing a "
+            "collected description again"
+        ) in said
+        assert (
+            "and the interface refuses a change to that description too, naming the record" in said
+        )
+        assert (
+            "An undo is held to none of these refusals: it puts the files of its change back as "
+            "that change found them ([section 7.4](#74-browser-interface))."
+        ) in said
+        assert "refuses to write into any other" not in said
+
+    def test_7_4_says_the_same_of_an_undo(self) -> None:
+        assert (
+            "Neither this refusal nor the one under a build tree applies to an undo, which puts "
+            "the files of its change back as that change found them."
+        ) in flattened(SPEC.split("### 7.4 Browser interface")[1])
+
+    def test_the_first_stage_is_what_the_loader_does(self) -> None:
+        said = _between(SPEC, "## 4 Consistency checks", "An override is written")
+        assert (
+            "The first stage reads every file: it follows the includes of the project, loads the "
+            "plugins the descriptions name, validates each file against its format and the "
+            "vocabularies' entries and each extension block against the plugin that owns it, and "
+            "keeps one of the entries that two files declare of one name, with the finding for "
+            "the others. An error there stops the second,"
+        ) in said
+
+    def test_a_member_that_states_export_false_is_always_skipped(self, tmp_path: Path) -> None:
+        """A member naming an A2L keyword draws ``a2l-keyword`` while it is exported and none once
+        it states ``export: false``: what an exported object names is an object, never a member."""
+        types = {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "S_t",
+                    "description": "a structure",
+                    "members": [
+                        {
+                            "name": "MAP",
+                            "member": "value",
+                            "description": "a keyword",
+                            "datatype": "uint8",
+                            "conversion": {"kind": "identity"},
+                        }
+                    ],
+                }
+            ]
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": "X",
+                            "id": "abcdefghjkmn",
+                            "kind": "measurement",
+                            "description": "an instance",
+                            "typename": "S_t",
+                            "volatile": False,
+                        },
+                    }
+                ],
+            }
+        }
+        project = {
+            "project": {"name": "P", "description": "p", "includes": ["t.ddd.json", "c.ddd.json"]}
+        }
+        written = {"t": types, "c": component, "project": project}
+        for name, text in written.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_FINDINGS
+        member = types["types"][0]["members"][0]
+        member["a2l"] = {"export": False}
+        (tmp_path / "t.ddd.json").write_text(json.dumps(types), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_OK
+
+    def test_both_checks_say_it_in_one_sentence(self) -> None:
+        said = self.SPEC_TEXT
+        assert (
+            "an object that states `export: false` for the A2L is skipped, unless an exported "
+            "object names it, an axis under an exported curve or a measurement an exported axis "
+            "names as its `input`, and is held then; a member that states it stays skipped, "
+            "since nothing names a member from outside."
+        ) in said
+        assert (
+            "so an object kept out of the A2L on its own is skipped unless an exported object "
+            "names it, an axis under an exported curve or a measurement an exported axis names as "
+            "its `input`, while a member that states `export: false` is always skipped, since "
+            "nothing names a member from outside."
+        ) in said
+        assert "an object or a member that states `export: false`" not in said
+        assert "on its own, or a member, is skipped" not in said
+
+    def test_name_collision_says_which_pairs_it_does_not_compare(self, tmp_path: Path) -> None:
+        """An enum and an enumerator named like a structure or an external type are not found,
+        as a scalar type's name is held by no file."""
+        types = {
+            "types": [
+                {
+                    "type": "struct",
+                    "name": "Alike_t",
+                    "description": "a structure",
+                    "members": [
+                        {
+                            "name": "a",
+                            "member": "value",
+                            "description": "a member",
+                            "datatype": "uint8",
+                            "conversion": {"kind": "identity"},
+                        }
+                    ],
+                },
+                {
+                    "type": "external",
+                    "name": "Ext_t",
+                    "description": "hand written",
+                    "header": "x.h",
+                },
+            ]
+        }
+        enum = {
+            "kind": "enum",
+            "name": "Alike_t",
+            "enumerators": [{"name": "Ext_t", "value": 0}],
+        }
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": "E",
+                            "id": "abcdefghjkmn",
+                            "kind": "measurement",
+                            "description": "an enum named like a structure",
+                            "datatype": "uint8",
+                            "conversion": enum,
+                            "volatile": False,
+                        },
+                    }
+                ],
+            }
+        }
+        project = {
+            "project": {"name": "P", "description": "p", "includes": ["t.ddd.json", "c.ddd.json"]}
+        }
+        for name, text in {"t": types, "c": component, "project": project}.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_OK
+        assert (
+            "Two pairs that share one C namespace in the types header are not compared: an enum "
+            "and a structure or an external type of one name, and an enumerator and a structure "
+            "or an external type of one name. A scalar type's name is held by no generated file, "
+            "so it is a member of neither pair."
+        ) in self.SPEC_TEXT
+        assert "are not compared yet" not in self.SPEC_TEXT
+        assert "of one name *(planned)*" not in self.SPEC_TEXT
+
+    def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "Warnings, because behaviour or tooling changes while no consumer is certain to "
+            "become wrong, `widened-limits` being the one where a consumer can:"
+        ) in said
+        assert "while no consumer becomes wrong" not in said
+
+    def test_4_1_says_which_spellings_are_the_tools_own_offer(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "in an integer datatype `-0` is `0`. The scalar and the array it fills are the "
+            "tool's own offer, and a finding naming them is what the description writes"
+        ) in said
+        assert "Both spellings" not in said
+
+    def test_missing_producer_in_4_1_is_filed_for_a_lost_producer(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "`missing-producer`: an object or an instance had a producer in the baseline, and "
+            "the candidate, given as a dumped dictionary, has a component that still reads it "
+            "and none that produces it."
+        ) in said
+        assert (
+            "an object whose producer the candidate lost" in CHECKS["missing-producer"].description
+        )
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

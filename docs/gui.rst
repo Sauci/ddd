@@ -24,6 +24,8 @@ analyse it.
 It does not stand in for ``ddd check`` in a build, nor generate code
 (:doc:`generated_artefacts`), and some changes stay a text editor's (:ref:`gui-guide-cannot`).
 
+.. _gui-guide-starting:
+
 Starting it
 -----------
 
@@ -49,7 +51,14 @@ Its options:
   build records under it say which severities apply and which image each project is built as.
   Without it, ``build``, ``out`` and ``cmake-build-*`` in the directory ``ddd gui`` was started in
   are searched.
-* ``--no-browser`` only prints the address.
+* ``--no-browser`` opens no browser and prints the address, which signs in: paste it into the
+  address bar of the browser, or of the profile, to sign in. Without it, ``ddd gui`` opens the
+  browser Python's ``webbrowser`` module picks for this computer, and hands it a one-time address
+  of its own instead of the printed one, so that the printed address never reaches a browser's
+  command line. The ``BROWSER`` environment variable names the browser to open instead: a program,
+  run with that one-time address as its one argument, or a command line holding ``%s``, run with
+  the address in place of ``%s`` - which is how a browser is started with a profile of its own,
+  with the option that browser takes for it.
 * ``--port N`` fixes the port, which the system otherwise picks.
 * ``--host 0.0.0.0`` listens beyond this computer for a container, on a fixed ``--port`` that the
   container publishes on its host's loopback alone, as :doc:`gui_security` shows. ``--host``

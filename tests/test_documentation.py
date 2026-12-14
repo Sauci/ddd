@@ -18,6 +18,7 @@ import itertools
 import json
 import os
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -152,6 +153,8 @@ COMMAND_LINE_INTERFACE = (ROOT / "docs" / "command_line_interface.rst").read_tex
 GUI_GUIDE = (ROOT / "docs" / "gui.rst").read_text(encoding="utf-8")
 ADOPTING = "docs/adopting.rst"
 """The how-to for a project that already has code, by its path among the pages (4:I2)."""
+DEVELOPER = "docs/developer_documentation.rst"
+"""The page for whoever changes DDD, by its path among the pages (4:I6, 4:M16)."""
 PAGES = {
     page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8")
     for page in sorted((ROOT / "docs").rglob("*.rst"))
@@ -20502,3 +20505,736 @@ class TestFromTheA2lToACalibrationTool:
             "A member kept out of the a2l by ``export: false``, or below a member that is, is "
             "held for none of them."
         ) in flattened(PAGES[self.TYPES])
+
+
+def titled_section(page: str, title: str, rule: str = "-") -> str:
+    """The text of one section of a page, from its title to the next underlined title.
+
+    The title is found as the page spells it, underlined by ``rule`` alone, so a section that is
+    renamed or whose underline changes is not found, and every test reading it then reports so.
+    """
+    head = f"\n{title}\n{rule * len(title)}\n"
+    assert head in page, f"{DEVELOPER} has no section titled {title!r}"
+    body = page.split(head, 1)[1]
+    return re.split(r"\n[^\n]+\n[-~=]{4,}\n", body, maxsplit=1)[0]
+
+
+def functions_defined_under_tests() -> dict[str, tuple[str, str]]:
+    """Every test function of ``tests/``, by name, with its own source and its class's.
+
+    Decorators count as the function's source, since a test parametrized over a registry says
+    so there. A name defined twice keeps its last definition: the pages cite names that are
+    unique, and a test below says so.
+    """
+    found: dict[str, tuple[str, str]] = {}
+    for path in sorted((ROOT / "tests").glob("test_*.py")):
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                owner = ast.get_source_segment(source, node) or ""
+                for member in node.body:
+                    if isinstance(member, ast.FunctionDef):
+                        found[member.name] = (_with_decorators(source, member), owner)
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                found[node.name] = (_with_decorators(source, node), "")
+    return found
+
+
+def _with_decorators(source: str, node: ast.FunctionDef) -> str:
+    first = min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)])
+    lines = source.splitlines()[first - 1 : node.end_lineno]
+    return "\n".join(lines)
+
+
+class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
+    """4:I6: the developer page opens on the set-up a first run needs, then on what each kind of
+    change has to touch. What the set-up says is what ``ci.yml`` and ``pyproject.toml`` do and
+    what the tests ask of the machine, and every row of the table names a place that exists
+    and a test that is parametrized over the registry the row is about."""
+
+    PAGE = PAGES[DEVELOPER]
+    SETTING_UP = titled_section(PAGE, "Setting up") if "\nSetting up\n----------\n" in PAGE else ""
+    TOUCHES = (
+        titled_section(PAGE, "What a change has to touch")
+        if "\nWhat a change has to touch\n--------------------------\n" in PAGE
+        else ""
+    )
+
+    TESTS: ClassVar[dict[str, str]] = {
+        "test_every_check_has_a_row_on_the_reference_page": "CHECKS",
+        "test_the_reference_pages_row_is_the_registrys": "CHECKS",
+        "test_every_check_is_named_in_the_spec": "CHECKS",
+        "test_the_check_reference_opens_on_the_listing_as_ddd_checks_prints_it": 'main(["checks"])',
+        "test_every_command_has_a_row_in_the_command_table": "commands()",
+        "test_the_parser_offers_the_commands_this_suite_knows_about": "commands()",
+        "test_every_command_is_named_in_the_spec": "commands()",
+        "test_every_committed_schema_is_current": "schema_models",
+        "test_every_common_key_of_a_definition_has_a_row": "model_fields",
+        "test_every_key_of_a_component_has_a_row": "model_fields",
+        "test_a_scalar_type_key_is_shown_as_required_when_the_model_requires_it": "model_fields",
+        "test_every_object_kind_is_documented": "ObjectKind",
+        "test_every_enumerated_value_says_what_it_means": "published_kinds",
+        "test_every_kind_of_data_object_documents_its_own_tag": "ObjectKind",
+        "test_every_datatype_is_documented": "Datatype",
+        "test_every_datatype_is_spelled_by_every_backend": "Datatype",
+        "test_the_description_kinds_are_counted_as_the_loader_counts_them": "FILE_KINDS",
+        "test_the_file_kind_row_names_every_kind": "FILE_KINDS",
+        "test_the_file_roots_allow_the_editor_binding": "FileRoot",
+        "test_every_option_of_ddd_generate_has_a_row_on_the_page": "parsed_options",
+        "test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it": "_build_parser",
+    }
+    """Each test the table names for a row, with what makes it fail when the row's piece is
+    left out: the registry, the parser or the model it asks, spelled where the test is. Each
+    was found failing by adding that piece alone to a scratch copy of the code."""
+
+    def test_the_set_up_and_the_table_come_ahead_of_the_layers(self) -> None:
+        layers = self.PAGE.index("\nLayers\n------\n")
+        assert 0 < self.PAGE.index("\nSetting up\n----------\n") < layers
+        assert self.PAGE.index("\nSetting up\n----------\n") < self.PAGE.index(
+            "\nWhat a change has to touch\n--------------------------\n"
+        )
+        assert self.PAGE.index("\nWhat a change has to touch\n") < layers
+
+    def test_the_readme_row_for_the_page_names_both(self) -> None:
+        row = re.search(
+            r"^\| (working on DDD itself[^|]*) \| \[Developer documentation\]", README, re.M
+        )
+        assert row is not None, "the README has no row sending a contributor to this page"
+        assert "setting up, what a change touches" in row.group(1)
+
+    def test_the_opening_says_whom_the_set_up_is_for(self) -> None:
+        opening = flattened(self.PAGE.split("\nSetting up\n", 1)[0])
+        assert "to set a checkout up and run its suite" in opening
+        assert "what each kind of change has to touch" in opening
+
+    def test_it_installs_as_ci_installs(self) -> None:
+        """The command is the one of ci's ``test`` job, and of its ``lint`` job."""
+        ci = re.findall(r"- run: (pip install -e \"\.\[dev\]\")", CI_WORKFLOW)
+        assert len(ci) == 2, "ci's test and lint jobs no longer both install the project so"
+        assert f"   {ci[0]}\n" in self.SETTING_UP
+        assert '``pip install -e ".[dev]"``' in flattened(self.SETTING_UP)
+
+    def test_the_versions_are_the_ones_the_package_and_ci_state(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        oldest = pyproject["project"]["requires-python"].removeprefix(">=")
+        matrix = re.search(r"python-version: \[([^\]]+)\]", CI_WORKFLOW)
+        assert matrix is not None
+        versions = re.findall(r'"([\d.]+)"', matrix.group(1))
+        listed = ", ".join(versions[:-1]) + " and " + versions[-1]
+        said = flattened(self.SETTING_UP)
+        assert f"DDD needs python {oldest} or later" in said
+        assert "``requires-python`` of ``pyproject.toml``" in said
+        assert f"ci runs {listed} on ubuntu and on windows" in said
+        assert "os: [ubuntu-latest, windows-latest]" in CI_WORKFLOW
+        assert "no macOS" in said
+
+    def test_the_development_requirements_are_the_ones_the_file_holds(self) -> None:
+        required = {
+            re.split(r"[<>=]", line)[0]
+            for line in (ROOT / "requirements-dev.txt").read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")
+        }
+        said = flattened(self.SETTING_UP)
+        assert {"pytest", "pytest-cov"} <= required
+        for name in required - {"pytest", "pytest-cov"}:
+            assert f"``{name}``" in said, name
+        assert "pytest and its coverage plugin" in said
+
+    def test_the_first_run_is_the_one_running_the_checks_describes(self) -> None:
+        assert ":ref:`running-the-checks`" in self.SETTING_UP
+        assert ".. _running-the-checks:\n\nRunning the checks\n------------------\n" in self.PAGE
+        assert "   python -m pytest " in titled_section(self.PAGE, "Running the checks")
+
+    def test_what_the_suite_asks_of_the_machine_is_what_the_tests_ask_for(self) -> None:
+        said = flattened(self.SETTING_UP)
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        cmake = (ROOT / "tests" / "test_cmake.py").read_text(encoding="utf-8")
+        transcripts = (ROOT / "tests" / "test_transcripts.py").read_text(encoding="utf-8")
+        assert 'shutil.which("gcc")' in conftest
+        assert "a c compiler on the path, ``gcc``" in said
+        assert '"mingw32-make"' in cmake or "mingw32-make" in cmake
+        assert "GNU make on Linux and ``mingw32-make`` beside ``gcc`` on Windows" in said
+        assert 'shutil.which("bash")' in transcripts
+        assert "``bash``, which the transcripts of the tutorial are run through" in said
+        assert 'shutil.which("git")' in (ROOT / "tests" / "test_documentation.py").read_text(
+            encoding="utf-8"
+        )
+        assert "``git``, which the tests of the publishing steps run" in said
+        assert "fails the tests that need it" in said
+
+    def test_the_windows_legs_install_nothing_of_their_own(self) -> None:
+        """What ci shows of Windows: the job's steps are an install and a run, and no step
+        installs a compiler, a ``make`` or a ``bash``."""
+        job = CI_WORKFLOW.split("\n  test:\n", 1)[1].split("\n  lint:\n", 1)[0]
+        assert re.findall(r"- run: (.*)", job) == ['pip install -e ".[dev]"', "pytest"]
+        assert not re.search(r"choco|msys|mingw|apt|bash", re.sub(r"#.*", "", job)), job
+        said = flattened(self.SETTING_UP)
+        assert (
+            'run ``pip install -e ".[dev]"`` and ``pytest`` under the runner\'s default shell'
+            in said
+        )
+        assert "no step of that job installs a compiler, a ``make`` or a ``bash``" in said
+
+    def test_the_privilege_is_the_one_the_tests_that_link_files_ask_for(self) -> None:
+        said = flattened(self.SETTING_UP)
+        for name in ("test_generation.py", "test_cli.py"):
+            source = (ROOT / "tests" / name).read_text(encoding="utf-8")
+            assert ".symlink_to(" in source, name
+            assert f"``tests/{name}``" in said
+        conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+        assert "SeCreateSymbolicLinkPrivilege" in conftest
+        assert "_winapi.CreateJunction" in conftest
+        assert "``SeCreateSymbolicLinkPrivilege``" in said
+        assert "``directory_link``" in said
+        assert "a junction, which asks for no privilege" in said
+
+    def test_the_bash_is_the_first_one_on_the_path(self) -> None:
+        said = flattened(self.SETTING_UP)
+        assert "through the first ``bash`` on the ``PATH``" in said
+        assert "Git Bash" in said
+
+    def test_the_table_names_each_kind_of_change(self) -> None:
+        rows = re.findall(r"^   \* - (.+)$", self.TOUCHES, re.M)
+        assert rows[0] == "a change to"
+        assert rows[1:] == [
+            "a check",
+            "a command",
+            "an option of a command",
+            "a key of a description file",
+            "a kind of data object",
+            "a datatype",
+            "a kind of description file",
+            "an output format, a route, a plan or a screen",
+        ]
+
+    def test_every_test_the_table_names_is_there_and_is_parametrized_over_its_registry(
+        self,
+    ) -> None:
+        functions = functions_defined_under_tests()
+        cited = set(re.findall(r"``(test_\w+)``", self.TOUCHES))
+        assert cited == set(self.TESTS), sorted(cited ^ set(self.TESTS))
+        for name, token in self.TESTS.items():
+            assert name in functions, f"the table names {name}, which no test file defines"
+            own, owner = functions[name]
+            assert token in own or token in owner, f"{name} no longer asks {token}"
+
+    def test_every_place_the_table_names_exists(self) -> None:
+        names = re.findall(
+            r"``([\w-]+/[\w./-]*\.(?:py|cmake)|SPEC\.md|CHANGELOG\.md|schemas/)``", self.TOUCHES
+        )
+        assert {"src/ddd/diagnostics.py", "src/ddd/cli.py", "SPEC.md", "cmake/Ddd.cmake"} <= set(
+            names
+        )
+        for name in names:
+            assert (ROOT / name).exists(), f"the table names {name}, which is not there"
+        for page in re.findall(r":doc:`(?:[^`<]*<)?([\w/]+)>?`", self.TOUCHES):
+            assert (ROOT / "docs" / f"{page}.rst").is_file(), page
+        for label in re.findall(r":ref:`(?:[^`<]*<)?([\w-]+)>?`", self.TOUCHES):
+            assert f".. _{label}:\n" in self.PAGE, f"the table points at {label}, which is no label"
+
+    def test_the_four_walks_the_last_row_points_at_are_there(self) -> None:
+        for label, title in (
+            ("adding-an-output-format", "Adding an output format"),
+            ("adding-a-route", "Adding a route"),
+            ("adding-a-plan", "Adding a plan"),
+            ("adding-a-screen", "Adding a screen"),
+        ):
+            assert f".. _{label}:\n\n{title}\n" in self.PAGE
+            assert f":ref:`{label}`" in self.TOUCHES
+
+    def test_the_test_names_the_table_cites_are_unique_in_the_suite(self) -> None:
+        counts: dict[str, int] = {}
+        for path in (ROOT / "tests").glob("test_*.py"):
+            for name in re.findall(r"^\s+def (test_\w+)\(", path.read_text(encoding="utf-8"), re.M):
+                counts[name] = counts.get(name, 0) + 1
+        assert counts, "no test was found"
+        assert {name: counts.get(name) for name in self.TESTS if counts.get(name) != 1} == {}
+
+    def test_the_specification_binds_and_the_changelog_is_asked_as_its_preamble_asks(self) -> None:
+        said = flattened(self.TOUCHES)
+        assert "the specification wins" in README
+        assert "the specification wins" in said
+        preamble = flattened(CHANGELOG.split("\n## Unreleased", 1)[0]).replace("`", "").lower()
+        text = said.replace("`", "").lower()
+        for phrase in (
+            "the check identifiers, the command names and their options, the json file formats",
+            "the ddd_generate() and ddd_add_component() signatures and the names a c template "
+            "renders from",
+            "a check identifier is the one entry of that list a release only ever adds to",
+        ):
+            assert phrase in preamble, phrase
+            assert phrase in text, phrase
+        assert "an entry under ``## Unreleased``" in said
+        assert "what the migration costs" in said
+
+
+class TestTheNotesTheEarlierPartsLeftForTheDeveloperPage:
+    """What branch 14 left open on the developer page: the sentence on what the documentation
+    test asserts, the counts of the transcripts, the replies that carry a finding's route, who
+    reads what a key offers, the clause on a unit, the lines over 100 columns and the machine
+    named twice."""
+
+    PAGE = flattened(PAGES[DEVELOPER])
+
+    def test_no_line_of_the_page_passes_100_columns(self) -> None:
+        long = [
+            (number, len(line))
+            for number, line in enumerate(PAGES[DEVELOPER].splitlines(), 1)
+            if len(line) > 100
+        ]
+        assert long == []
+
+    def test_the_sentence_on_the_documentation_test_says_what_it_reads(self) -> None:
+        """Each link the sentence names is one a test reads: the README's links into this
+        repository, the SPEC's relative links, and the README's links into the site."""
+        assert "every link in the README or the SPEC" not in self.PAGE
+        assert (
+            "that each link of the README to a file or a directory of this repository, and "
+            "each relative link in the SPEC, points at one that exists, and that every link of "
+            "the README into the documentation names a page built from ``docs/``"
+        ) in self.PAGE
+        assert r"\]\(https://github\.com/Sauci/ddd/(blob|tree)/master/" in inspect.getsource(
+            TestConcepts.test_the_readme_points_at_files_that_exist
+        )
+        assert r"\]\((?!https?:)([^)#]+)" in inspect.getsource(
+            TestConcepts.test_the_spec_points_at_files_that_exist
+        )
+        assert "DOCS_URL" in inspect.getsource(
+            TestConcepts.test_the_readme_links_only_pages_the_documentation_has
+        )
+
+    def test_the_counts_of_the_transcripts_are_the_modules_own_to_state(self) -> None:
+        """The page says where the counts are and names no number the module can outdate."""
+        assert "of the 174" not in self.PAGE
+        assert "of the eighty-eight" not in self.PAGE
+        assert (
+            "``SILENTLY_SHOWN`` in that file records how many such commands each page has, and "
+            "``PINNED_EXIT_STATUSES`` how many of the runs pin an exit status"
+        ) in self.PAGE
+        source = (ROOT / "tests" / "test_transcripts.py").read_text(encoding="utf-8")
+        assert "SILENTLY_SHOWN: dict[str, int]" in source
+        assert "PINNED_EXIT_STATUSES = " in source
+
+    def test_the_machine_of_the_benchmark_is_named_once(self) -> None:
+        assert self.PAGE.count("Linux development PC") == 1
+        assert "Measured on the same machine over a generated project of 100,000" in self.PAGE
+
+    def test_the_replies_that_carry_a_finding_s_route_are_the_ones_whose_findings_have_one(
+        self,
+    ) -> None:
+        """Read off the contract: every reply holding a ``Finding`` or a ``ListedFinding``, each
+        a route of ``ROUTES``, and the page names them all."""
+        from pydantic import BaseModel
+
+        from ddd.gui import contract
+
+        carrying = sorted(
+            name.removesuffix("Reply").lower()
+            for name, model in vars(contract).items()
+            if isinstance(model, type)
+            and issubclass(model, BaseModel)
+            and name.endswith("Reply")
+            and set(model.model_json_schema().get("$defs", {})) & {"Finding", "ListedFinding"}
+        )
+        assert carrying == [
+            "compare",
+            "constant",
+            "findings",
+            "raster",
+            "section",
+            "type",
+            "unit",
+            "values",
+            "variable",
+        ]
+        paths = {route.path for route in gui_api.ROUTES}
+        assert {f"/api/{name}" for name in carrying} <= paths
+        said = re.search(
+            r"((?:``GET /api/\w+``(?:, | and )?)+) all carry that answer on every finding "
+            r"they list",
+            self.PAGE,
+        )
+        assert said is not None, "the page no longer names the replies that carry a route"
+        assert sorted(re.findall(r"GET /api/(\w+)", said.group(1))) == carrying
+        assert "``GET /api/compare`` on its candidate's findings alone" in self.PAGE
+
+    def test_the_baseline_s_findings_of_a_comparison_carry_no_route(self) -> None:
+        """The reason the page says it of the candidate's findings alone."""
+        contract = (ROOT / "src" / "ddd" / "gui" / "contract.py").read_text(encoding="utf-8")
+        assert "Always carries ``route: null``" in contract
+
+    def test_the_replies_that_offer_a_key_are_the_ones_carrying_the_offer(self) -> None:
+        from pydantic import BaseModel
+
+        from ddd.gui import contract
+
+        offering = sorted(
+            name.removesuffix("Reply").lower()
+            for name, model in vars(contract).items()
+            if isinstance(model, type)
+            and issubclass(model, BaseModel)
+            and name.endswith("Reply")
+            and "VariableKeyOffer" in model.model_json_schema().get("$defs", {})
+        )
+        assert offering == ["declarable", "type", "variable"]
+        paths = {route.path for route in gui_api.ROUTES}
+        assert {f"/api/{name}" for name in offering} <= paths
+        for claim in (
+            "``GET /api/variable`` answers those beside the declarations themselves",
+            "``GET /api/type`` answers the offer of each key of a scalar type",
+            "``GET /api/declarable`` the offer of each key of every kind of object a component "
+            "may add, with no value in play",
+        ):
+            assert claim in self.PAGE, claim
+
+    def test_a_unit_is_led_to_from_the_two_checks_that_name_one(self, tmp_path: Path) -> None:
+        """What ``route_of`` answers: the unit stated where ``unknown-unit`` or ``duplicate-unit``
+        is filed, the constant, the section and the raster named there or whose entry the
+        finding is in, and nothing for a finding inside a unit's entry that is neither."""
+        from ddd.finding_routes import UNIT_CHECKS, route_of
+
+        files = {
+            "u.ddd.json": {"units": ["rpm", "rpm"]},
+            "c.ddd.json": {"constants": [{"name": "N", "value": 3}]},
+            "s.ddd.json": {
+                "sections": [{"section": ".nvm", "access": "read-write", "alignment": 4}]
+            },
+            "r.ddd.json": {"rasters": [{"raster": "R10", "event": 1, "period": 10}]},
+        }
+        for name, document in files.items():
+            (tmp_path / name).write_text(json.dumps(document), encoding="utf-8")
+
+        def led(check: str, name: str, pointer: str, kind: str) -> tuple[str, str | None] | None:
+            found = route_of(check, tmp_path / name, pointer, kind, True, {})
+            return None if found is None else (found.kind, found.name)
+
+        assert sorted(UNIT_CHECKS) == ["duplicate-unit", "unknown-unit"]
+        assert led("duplicate-unit", "u.ddd.json", "units[1]", "units") == ("unit", "rpm")
+        assert led("unknown-unit", "u.ddd.json", "units[0]", "units") == ("unit", "rpm")
+        assert led("schema", "u.ddd.json", "units[1]", "units") is None
+        assert led("schema", "c.ddd.json", "constants[0].value", "constants") == ("constant", "N")
+        assert led("schema", "s.ddd.json", "sections[0].alignment", "sections") == (
+            "section",
+            ".nvm",
+        )
+        assert led("schema", "r.ddd.json", "rasters[0].period", "rasters") == ("raster", "R10")
+        assert (
+            "the unit ``unknown-unit`` or ``duplicate-unit`` is filed at, in a component, a type "
+            "or a vocabulary's entry; the constant, the section or the raster named where the "
+            "finding is filed or whose entry it is in; "
+        ) in self.PAGE
+
+
+def environment_variables_read() -> dict[str, list[str]]:
+    """Each environment variable the code reads, with where it reads it.
+
+    Python through ``ast``: ``os.environ.get("X")``, ``os.environ["X"]``, ``"X" in os.environ``
+    and ``os.getenv("X")``, over ``src/``, ``tools/`` and ``docs/conf.py``. The page's own
+    tooling through ``process.env.X`` over the sources, the end to end specs, the configs, the
+    scripts and the benchmark of ``gui/``, leaving out what is installed or built there.
+    """
+
+    def is_environ(node: ast.expr) -> bool:
+        return (
+            isinstance(node, ast.Attribute)
+            and node.attr == "environ"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "os"
+        )
+
+    def literal(node: ast.expr | None) -> str | None:
+        return (
+            node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+        )
+
+    found: dict[str, list[str]] = {}
+    python = [*(ROOT / "src").rglob("*.py"), *(ROOT / "tools").rglob("*.py"), ROOT / "docs/conf.py"]
+    for path in sorted(python):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            name = None
+            if isinstance(node, ast.Call) and node.args:
+                function = node.func
+                if isinstance(function, ast.Attribute) and (
+                    (function.attr in {"get", "pop", "setdefault"} and is_environ(function.value))
+                    or (
+                        function.attr == "getenv"
+                        and isinstance(function.value, ast.Name)
+                        and function.value.id == "os"
+                    )
+                ):
+                    name = literal(node.args[0])
+            elif isinstance(node, ast.Subscript) and is_environ(node.value):
+                if isinstance(node.ctx, ast.Load):
+                    name = literal(node.slice)
+            elif isinstance(node, ast.Compare) and any(is_environ(c) for c in node.comparators):
+                name = literal(node.left)
+            if name is not None:
+                found.setdefault(name, []).append(path.relative_to(ROOT).as_posix())
+    page_sources = [
+        *(ROOT / "gui").glob("*.ts"),
+        *(ROOT / "gui").glob("*.mjs"),
+        *(ROOT / "gui" / "scripts").glob("*.mjs"),
+        *(ROOT / "gui" / "e2e").rglob("*.ts"),
+        *(ROOT / "gui" / "bench").rglob("*.ts"),
+        *(ROOT / "gui" / "screenshots").glob("*.ts"),
+        *(ROOT / "gui" / "src").rglob("*.ts*"),
+    ]
+    for path in sorted(page_sources):
+        if "generated" in path.parts:
+            continue
+        source = path.read_text(encoding="utf-8")
+        for name in re.findall(
+            r"process\.env\.([A-Za-z_]\w*)|process\.env\[[\"']([^\"']+)", source
+        ):
+            found.setdefault("".join(name), []).append(path.relative_to(ROOT).as_posix())
+    return found
+
+
+class TestEveryEnvironmentVariableTheCodeReadsIsDocumented:
+    """4:M16: a variable only the code reads is one a contributor learns by reading the code.
+    Every one ``src/``, ``tools/`` and ``docs/conf.py`` read through ``os.environ`` or
+    ``os.getenv``, and every one the page's tooling reads through ``process.env``, is named on a
+    page or in the SPEC, in the quotes the document writes code in."""
+
+    READ = environment_variables_read()
+
+    def test_the_scan_finds_what_it_is_known_to_find(self) -> None:
+        """The positive control: a scan that found nothing would pass the test below."""
+        assert {
+            "DDD_TRACEBACK",
+            "PLANTUML_JAR",
+            "JAVA",
+            "DDD_PYTHON",
+            "DDD_MAPPED_DRIVE",
+            "DDD_BENCH_PROJECT",
+            "DDD_BENCH_OUT",
+            "PLAYWRIGHT_CHANNEL",
+            "CI",
+        } <= set(self.READ), sorted(self.READ)
+
+    @pytest.mark.parametrize("name", sorted(READ))
+    def test_it_is_named_on_a_page_or_in_the_spec(self, name: str) -> None:
+        named = (
+            re.search(rf"``{name}(?!\w)", "".join(PAGES.values())) is not None
+            or re.search(rf"`{name}(?!\w)", SPEC) is not None
+        )
+        assert named, f"{name} is read in {sorted(set(self.READ[name]))} and no page names it"
+
+    def test_the_documentation_s_two_are_read_as_the_page_says(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """``docs/conf.py`` runs ``JAVA -jar PLANTUML_JAR`` where ``PLANTUML_JAR`` names a file
+        and the ``plantuml`` launcher where it does not, and defaults the two as the page says."""
+        jar = tmp_path / "diagrams.jar"
+        jar.write_bytes(b"")
+        conf = ROOT / "docs" / "conf.py"
+        monkeypatch.setenv("PLANTUML_JAR", str(jar))
+        monkeypatch.setenv("JAVA", "the-java")
+        assert runpy.run_path(str(conf), run_name="conf")["plantuml"] == f'"the-java" -jar "{jar}"'
+        monkeypatch.setenv("PLANTUML_JAR", str(tmp_path / "missing.jar"))
+        assert runpy.run_path(str(conf), run_name="conf")["plantuml"] == "plantuml"
+        source = conf.read_text(encoding="utf-8")
+        assert 'os.environ.get("PLANTUML_JAR", "/plantuml.jar")' in source
+        assert 'os.environ.get("JAVA", "java")' in source
+        assert {"PLANTUML_JAR", "JAVA"} <= set(self.READ)
+        assert {self.READ["PLANTUML_JAR"][0], self.READ["JAVA"][0]} == {"docs/conf.py"}
+        assert set(self.READ["PLANTUML_JAR"] + self.READ["JAVA"]) == {"docs/conf.py"}
+        said = flattened(titled_section(PAGES[DEVELOPER], "Building this documentation"))
+        for claim in (
+            '``docs/conf.py`` runs ``"<JAVA>" -jar "<PLANTUML_JAR>"`` when ``PLANTUML_JAR`` '
+            "names a file, and the ``plantuml`` launcher on the path otherwise",
+            "``PLANTUML_JAR`` is ``/plantuml.jar`` when it is unset, a file the image does not "
+            "ship, and ``JAVA`` is ``java``",
+        ):
+            assert claim in said, claim
+
+    def test_ci_set_adds_the_html_report_to_both_playwright_configs(self) -> None:
+        for name in ("playwright.config.ts", "playwright.screenshots.config.ts"):
+            source = (ROOT / "gui" / name).read_text(encoding="utf-8")
+            assert 'process.env.CI ? [["list"], ["html", { open: "never" }]] : "list"' in source
+        said = flattened(titled_section(PAGES[DEVELOPER], "Checking the pages", "~"))
+        assert (
+            "With ``CI`` set, which GitHub Actions does, both Playwright configs - "
+            "``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html "
+            "report to the list reporter, without opening it"
+        ) in said
+
+
+class TestTheBrowserDddGuiOpens:
+    """4:M16: the guide to ``ddd gui`` says how to choose the browser: ``--no-browser`` prints
+    the address, and ``BROWSER`` names the program the one-time address is handed to. What it
+    says is what a run of ``ddd gui`` does; the security page's sentence on a profile of its own
+    points at it."""
+
+    OPTION = flattened(
+        re.search(r"\* ``--no-browser``.*?(?=\n\* ``--port)", GUI_GUIDE, re.S).group(0)  # type: ignore[union-attr]
+    )
+
+    @pytest.fixture
+    def serving(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
+        """``run`` over the demo with no analysis and no serving: it prints, opens its browser
+        and returns once ``wait`` says the browser was handed its address."""
+        from ddd.gui.server import GuiServer, run
+        from ddd.gui.session import Session
+
+        pages = tmp_path / "pages"
+        pages.mkdir()
+        (pages / "index.html").write_text("stand-in", encoding="utf-8")
+        monkeypatch.setattr(Session, "start", lambda self: None)
+        monkeypatch.setattr(Session, "start_polling", lambda self: None)
+        monkeypatch.setattr(Session, "stop", lambda self: None)
+
+        def serve(*, open_browser: bool, wait: Any = None) -> int:
+            def serving_forever(self: GuiServer, poll_interval: float = 0.5) -> None:
+                if wait is not None:
+                    wait()
+
+            monkeypatch.setattr(GuiServer, "serve_forever", serving_forever)
+            return run(DEMO, [], 0, open_browser=open_browser, static=pages)
+
+        return serve
+
+    @staticmethod
+    def recorder(directory: Path) -> tuple[Path, Path]:
+        """A program standing in for a browser: it writes the address it is handed, as one
+        argument, to ``opened.txt`` beside it. A shell script, or on Windows a batch file that
+        reads its argument as ``%*``, since ``cmd`` splits ``%1`` at the ``=`` of ``?code=``."""
+        directory.mkdir()
+        opened = directory / "opened.txt"
+        if os.name == "nt":
+            program = directory / "record.cmd"
+            program.write_text('@echo off\r\n>"%~dp0opened.txt" echo %*\r\n', encoding="ascii")
+        else:
+            program = directory / "record.sh"
+            program.write_text(
+                '#!/bin/sh\nprintf \'%s\' "$1" > "$(dirname "$0")/opened.txt"\n',
+                encoding="ascii",
+            )
+            program.chmod(0o755)
+        return program, opened
+
+    @staticmethod
+    def waited_for(path: Path) -> Any:
+        import time
+
+        def wait() -> None:
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if path.is_file() and path.read_text(encoding="utf-8").strip():
+                    return
+                time.sleep(0.05)
+
+        return wait
+
+    @pytest.fixture
+    def fresh_webbrowser(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """``webbrowser`` reads ``BROWSER`` once, when it is first used: let it read it again."""
+        import webbrowser
+
+        monkeypatch.setattr(webbrowser, "_tryorder", None)
+        monkeypatch.setattr(webbrowser, "_browsers", {})
+
+    def test_no_browser_prints_the_address_that_signs_in_and_opens_nothing(
+        self, serving: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        opened: list[str] = []
+        monkeypatch.setattr(gui_server.webbrowser, "open", opened.append)
+        assert serving(open_browser=False) == EXIT_OK
+        (line,) = capsys.readouterr().out.splitlines()
+        assert re.fullmatch(
+            r"ddd gui \(preview\) serving http://127\.0\.0\.1:\d+/open\?token=\S+", line
+        )
+        assert opened == []
+        for claim in (
+            "``--no-browser`` opens no browser and prints the address, which signs in",
+            "paste it into the address bar of the browser, or of the profile, to sign in",
+        ):
+            assert claim in self.OPTION, claim
+
+    def test_without_it_the_browser_is_handed_an_address_of_its_own(
+        self, serving: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The one-time address, not the printed one, so that the address in the terminal never
+        reaches the command line of a browser."""
+        opened: list[str] = []
+        monkeypatch.setattr(gui_server.webbrowser, "open", opened.append)
+        assert serving(open_browser=True) == EXIT_OK
+        import time
+
+        deadline = time.monotonic() + 10
+        while not opened and time.monotonic() < deadline:
+            time.sleep(0.05)
+        (printed,) = capsys.readouterr().out.splitlines()
+        (handed,) = opened
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/open\?code=\S+", handed)
+        assert "token=" in printed
+        assert handed.split("/open?")[0] == printed.split(" ")[-1].split("/open?")[0]
+        assert "token=" not in handed
+        for claim in (
+            "Without it, ``ddd gui`` opens the browser Python's ``webbrowser`` module picks for "
+            "this computer, and hands it a one-time address of its own instead of the printed "
+            "one",
+            "so that the printed address never reaches a browser's command line",
+        ):
+            assert claim in self.OPTION, claim
+
+    def test_browser_names_the_program_handed_that_address_as_its_one_argument(
+        self,
+        serving: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        fresh_webbrowser: None,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        program, opened = self.recorder(tmp_path / "bin")
+        monkeypatch.setenv("BROWSER", str(program))
+        assert serving(open_browser=True, wait=self.waited_for(opened)) == EXIT_OK
+        handed = opened.read_text(encoding="utf-8").strip()
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/open\?code=\S+", handed), handed
+        assert "token=" not in handed
+        assert "token=" in capsys.readouterr().out
+        assert (
+            "``BROWSER`` environment variable names the browser to open instead: a program, run "
+            "with that one-time address as its one argument"
+        ) in self.OPTION
+
+    def test_browser_may_hold_a_command_line_with_the_address_in_place_of_percent_s(
+        self,
+        serving: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        fresh_webbrowser: None,
+    ) -> None:
+        """A recorder written in python, run through the interpreter, so that the command line
+        is the same on every platform: forward slashes, quoted as a shell would quote them."""
+        tmp_path.joinpath("record.py").write_text(
+            "import pathlib, sys\n"
+            "pathlib.Path(sys.argv[0]).with_name('opened.txt').write_text('|'.join(sys.argv[1:]))\n",
+            encoding="utf-8",
+        )
+        opened = tmp_path / "opened.txt"
+        line = " ".join(
+            shlex.quote(part)
+            for part in (Path(sys.executable).as_posix(), (tmp_path / "record.py").as_posix())
+        )
+        monkeypatch.setenv("BROWSER", f"{line} --profile-dir somewhere %s")
+        assert serving(open_browser=True, wait=self.waited_for(opened)) == EXIT_OK
+        flag, directory, address = opened.read_text(encoding="utf-8").split("|")
+        assert (flag, directory) == ("--profile-dir", "somewhere")
+        assert re.fullmatch(r"http://127\.0\.0\.1:\d+/open\?code=\S+", address), address
+        assert (
+            "or a command line holding ``%s``, run with the address in place of ``%s`` - which is "
+            "how a browser is started with a profile of its own"
+        ) in self.OPTION
+
+    def test_the_security_page_points_at_it(self) -> None:
+        security = flattened(PAGES["docs/gui_security.rst"])
+        assert (
+            "Open ``ddd gui`` in a browser profile of its own, one nothing else is browsed in, "
+            "above all with a fixed ``--port``. :ref:`gui-guide-starting` says how to choose the "
+            "browser, with ``--no-browser`` or with ``BROWSER``."
+        ) in security
+        assert ".. _gui-guide-starting:\n\nStarting it\n" in GUI_GUIDE

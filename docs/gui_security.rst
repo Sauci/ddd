@@ -273,7 +273,8 @@ What it does not defend against
   serves names that path, because the content security policy admits any script from this
   origin and cannot tell one the browser cached from one ``ddd gui`` served. Either one can
   take the token. Open ``ddd gui`` in a browser profile of its own, one nothing else is
-  browsed in, above all with a fixed ``--port``.
+  browsed in, above all with a fixed ``--port``. :ref:`gui-guide-starting` says how to choose the
+  browser, with ``--no-browser`` or with ``BROWSER``.
 
 * **Beyond loopback, as in a container.** There ``ddd gui`` listens on
   ``--host 0.0.0.0``, published on the host's ``127.0.0.1`` alone, as *Running it in a

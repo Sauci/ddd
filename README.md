@@ -89,7 +89,7 @@ The documentation, one page for each question:
 | the CMake functions, and compiling the generated code | [Build integration](https://sauci.github.io/ddd/latest/build_integration.html) |
 | checking while you type: `ddd lsp`, the VS Code extension and `$schema` | [Editor integration](https://sauci.github.io/ddd/latest/editor_integration.html) |
 | the data contracts between components, and the dictionary every backend reads | [Data contracts](https://sauci.github.io/ddd/latest/data_contracts.html) and [Data dictionary](https://sauci.github.io/ddd/latest/data_dictionary.html) |
-| working on DDD itself: tests, layers, ci | [Developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html) |
+| working on DDD itself: setting up, what a change touches, tests, layers, ci | [Developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html) |
 | common questions | [FAQ](https://sauci.github.io/ddd/latest/faq.html) |
 
 Beside the documentation, in this repository:

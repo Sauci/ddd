@@ -1,9 +1,10 @@
 Developer documentation
 =======================
 
-This page is for whoever has to change DDD rather than use it: to add an output format, to
-add a check, or to understand why the code is arranged the way it is before moving something
-in it.
+This page is for whoever has to change DDD rather than use it: to set a checkout up and run its
+suite, to add an output format, to add a check, or to understand why the code is arranged the
+way it is before moving something in it. It starts with what a first change needs: the set-up,
+and what each kind of change has to touch.
 
 DDD is a front end and a set of backends with one contract between them. The front end
 reads the description files, resolves the project and reports every disagreement it finds;
@@ -12,6 +13,144 @@ mentions c or a2l, and a backend never touches the loader or the checks. That is
 preference: a code generator whose layers leak becomes a generator in which nobody can
 change the c output without wondering what it does to the a2l, and in which a rule about
 ownership ends up being re-implemented, slightly differently, in a jinja template.
+
+Setting up
+----------
+
+DDD needs python 3.12 or later, the ``requires-python`` of ``pyproject.toml``, and ci runs 3.12,
+3.13 and 3.14 on ubuntu and on windows, and no macOS cell (:ref:`continuous-integration`). Clone
+it, make a virtual environment and install the checkout the way ci's ``test`` and ``lint`` jobs
+do:
+
+.. code-block:: bash
+
+   git clone https://github.com/Sauci/ddd && cd ddd
+   python -m venv .venv
+   source .venv/bin/activate     # or your shell's own activate script
+   pip install -e ".[dev]"
+
+``pip install -e ".[dev]"`` installs the package from the checkout, which exercises its
+packaging metadata as well as its code, and the development requirements of
+``requirements-dev.txt``: pytest and its coverage plugin, ``ruff``, ``mypy``, ``jsonschema``,
+``cmake`` and ``ninja``. :doc:`getting_started` shows the way a user runs the package straight
+out of ``src``, which installs none of that.
+
+The first run is the whole suite, which ends at its coverage gate: ``python -m pytest``.
+:ref:`running-the-checks` has the commands, what a run costs and what to run in between, with
+``ruff`` and ``mypy``. Make that run green before changing anything: a change is judged against
+it.
+
+The suite asks of the machine, beyond what pip installs:
+
+* a c compiler on the path, ``gcc``: the c the suite generates is compiled with it, and the test
+  that finds none fails and says so;
+* ``make``, GNU make on Linux and ``mingw32-make`` beside ``gcc`` on Windows, which the cmake
+  tests build under, as `The coverage gate`_ describes;
+* ``bash``, which the transcripts of the tutorial are run through
+  (``shutil.which("bash")`` in ``tests/test_transcripts.py``);
+* ``git``, which the tests of the publishing steps run.
+
+Nothing in the suite skips, so a machine without one of these fails the tests that need it, and
+that failure is the machine's and not the change's.
+
+On Windows two more things come from the machine, and ci's windows legs show how far the suite
+goes without them: they run ``pip install -e ".[dev]"`` and ``pytest`` under the runner's default
+shell, PowerShell, and no step of that job installs a compiler, a ``make`` or a ``bash``.
+
+* Git Bash. The transcripts run the tutorial's commands as ``bash`` does, globs, redirections and
+  ``cp`` included, through the first ``bash`` on the ``PATH``: put Git for Windows' ahead of any
+  other.
+* The privilege to create symbolic links, ``SeCreateSymbolicLinkPrivilege``.
+  ``tests/test_generation.py`` and ``tests/test_cli.py`` link files with ``symlink_to``, which
+  Windows allows an account that holds the privilege and no other, as ``tests/conftest.py`` says
+  of its own ``directory_link``: that one makes a junction, which asks for no privilege, for the
+  directory links the suite needs. An administrator holds it, and any account does once Developer
+  Mode is on; a test that cannot make its link fails, and that failure is the machine's too.
+
+.. _what-a-change-touches:
+
+What a change has to touch
+--------------------------
+
+A change is done when the suite is green and every place its kind of change names below says it
+too. ``SPEC.md`` binds: the README says that where it summarises and the specification states,
+the specification wins, so a change of behaviour is written there, and
+``tests/test_documentation.py`` holds the two together wherever the table names a test. Where it
+names none, nothing fails if a place is left out, and the table is what remembers it.
+
+A change to what ``CHANGELOG.md``'s preamble calls the tool's public interface - the check
+identifiers, the command names and their options, the json file formats, the ``ddd_generate()``
+and ``ddd_add_component()`` signatures and the names a c template renders from - adds an entry
+under ``## Unreleased`` saying what changed and what the migration costs. A check identifier is
+the one entry of that list a release only ever adds to. The wording of a diagnostic and the
+layout of the generated c are not in it.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 40 46
+
+   * - a change to
+     - touches
+     - and what fails without it
+   * - a check
+     - its entry in ``CHECKS`` (``src/ddd/diagnostics.py``) and the code that files it; its name
+       in ``SPEC.md``, section 4; its row on :doc:`consistency_checks`; the changelog, as its
+       identifier is public
+     - ``test_every_check_has_a_row_on_the_reference_page``,
+       ``test_the_reference_pages_row_is_the_registrys`` and
+       ``test_every_check_is_named_in_the_spec``; and, for an entry among the first of the
+       registry, the listing that page opens on, ``ddd checks`` as it prints it
+       (``test_the_check_reference_opens_on_the_listing_as_ddd_checks_prints_it``)
+   * - a command
+     - its parser in ``_build_parser`` (``src/ddd/cli.py``) and its handler; its name in
+       ``SPEC.md``; its row in the command table of :doc:`command_line_interface`; its name in the
+       set ``tests/test_documentation.py`` holds of the commands; the changelog
+     - ``test_every_command_has_a_row_in_the_command_table``,
+       ``test_the_parser_offers_the_commands_this_suite_knows_about`` and
+       ``test_every_command_is_named_in_the_spec``
+   * - an option of a command
+     - its argument on the command's parser, from which the command line page is rendered; the
+       changelog
+     - nothing, for most: no test names an option of ``check``, say, and the page follows the
+       parser. Three sets of options are named, though: those of ``ddd gui``, on :doc:`gui`
+       (``test_the_guide_lists_every_option_of_ddd_gui_as_its_parser_takes_it``); the keywords of
+       ``ddd_generate``, in ``cmake/Ddd.cmake``, on :doc:`build_integration`
+       (``test_every_option_of_ddd_generate_has_a_row_on_the_page``); and the options only the
+       a2l takes, in ``SPEC.md`` and on the command line page (``TestTheA2lOptions``)
+   * - a key of a description file
+     - its field and its docstring on the model under ``src/ddd/models/``, which are published:
+       ``ddd schema all -o schemas`` writes ``schemas/`` again; its row in ``SPEC.md``; its row in
+       the key table of the file format page, where the page has one; the changelog
+     - ``test_every_committed_schema_is_current``; and, for the key tables of a definition's
+       common attributes, of a component and of a scalar type,
+       ``test_every_common_key_of_a_definition_has_a_row``,
+       ``test_every_key_of_a_component_has_a_row`` and
+       ``test_a_scalar_type_key_is_shown_as_required_when_the_model_requires_it``, which read the
+       models. No test holds the other pages' tables
+   * - a kind of data object
+     - its member of ``ObjectKind`` (``src/ddd/models/objects.py``) with its docstring, which the
+       published schema carries as the member's description; its definition model; ``SPEC.md``;
+       ``schemas/``
+     - ``test_every_object_kind_is_documented``, ``test_every_committed_schema_is_current``,
+       ``test_every_enumerated_value_says_what_it_means`` and
+       ``test_every_kind_of_data_object_documents_its_own_tag``
+   * - a datatype
+     - its member of ``Datatype`` (``src/ddd/models/common.py``), and its spelling in the
+       ``types.py`` of every backend; ``SPEC.md``; ``schemas/``
+     - ``test_every_datatype_is_documented``, ``test_every_datatype_is_spelled_by_every_backend``
+       and ``test_every_committed_schema_is_current``
+   * - a kind of description file
+     - its name in ``FILE_KINDS`` (``src/ddd/loading.py``); its model, a ``FileRoot`` under
+       ``src/ddd/models/``, and its schema in ``schemas/``; the ``file-kind`` row of
+       :doc:`consistency_checks`; every page that counts the kinds in words; its page of
+       :doc:`file_formats/index`; ``SPEC.md``
+     - ``test_the_description_kinds_are_counted_as_the_loader_counts_them``,
+       ``test_the_file_kind_row_names_every_kind`` and
+       ``test_the_file_roots_allow_the_editor_binding``
+   * - an output format, a route, a plan or a screen
+     - the walks below: :ref:`adding-an-output-format`, :ref:`adding-a-route`,
+       :ref:`adding-a-plan` and :ref:`adding-a-screen`
+     - what each walk names
 
 Layers
 ------
@@ -339,6 +478,8 @@ fallback to a built-in set of templates, and there is nothing for the constructo
 to either. The a2l backend takes no such argument at all, since its templates are part of the
 package.
 
+.. _adding-an-output-format:
+
 Adding an output format
 ~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -395,7 +536,8 @@ in ``src/ddd/diagnostics.py`` - an identifier, a default severity and a one line
 - plus the code that adds the finding; the identifier is part of the public interface of the
 tool, since it is what ``-W`` and ``--strict`` address and what a ci job matches on, and
 ``ddd checks`` prints the registry as it stands (see :doc:`consistency checks
-<consistency_checks>`). And a check that cannot be relaxed has to say so: the eight entries
+<consistency_checks>`); what else a new one has to reach is in :ref:`what-a-change-touches`.
+And a check that cannot be relaxed has to say so: the eight entries
 marked ``overridable=False`` are the ones after which nothing further can be said about the
 file, or the project, at all, and every other check has to survive being set to ``ignore``.
 
@@ -467,29 +609,28 @@ the suite compiles with, found beside that ``gcc``. On Windows, for a ``make`` t
 files' times to the whole second, the story sets every file of its tree two seconds back after
 each build under ``make``, all of them alike so that their order holds, rather than wait for
 the clock: what it writes next, and what the build after writes, is newer than all of it. A
-configure and a build cost seconds each, which
-makes that file a third of the suite's runtime, so the classes whose tests ask several
-questions of one tree configure and build it once, in a class-scoped fixture, and each test
-reads one answer out of what it left behind. ``tests/test_hardening.py`` holds one test per defect that once
-reached a customer-facing artefact or verdict - a transposed a2l array, a header that does
-not compile, a legal name rejected, a description file that ended the run with a python
-traceback - grouped by what was at stake rather than by module. ``tests/test_documentation.py``
-asserts that every check identifier, every command, every object kind and every datatype is
-named in ``SPEC.md``, that the reference pages list each check and each command, that the
-README invents no check that is not registered, that every link in the README or the SPEC
-leads to a file that exists, and that every link of the README into the documentation names
-a page built from ``docs/``. And
-``tests/test_transcripts.py`` re-runs the documentation: every ``$ ddd`` command a page runs
-over the shipped examples, and the whole tutorial through ``bash``, has to print the lines the
-page shows beneath it. A page that shows commands and runs none of them fails as well, unless
-each of those commands ends in a comment marking it as an illustration, so that no page can
-quietly leave the harness by naming files the examples do not ship. It is the stronger of the
-two documentation guards - a claim about what the tool prints is checked against what it
-prints - so a reworded diagnostic fails there first. What it does *not* run is counted rather
-than left to be discovered: a page that runs one of its commands has the rest read as
-illustrations, and ``SILENTLY_SHOWN`` in that file records how many such commands each page
-has - 51 of the 174 shown, and six of the eighty-eight runs pinning an exit status. A page
-that gains one fails until somebody writes the new number down.
+configure and a build cost seconds each, which makes that file a third of the suite's runtime,
+so the classes whose tests ask several questions of one tree configure and build it once, in a
+class-scoped fixture, and each test reads one answer out of what it left behind.
+``tests/test_hardening.py`` holds one test per defect that once reached a customer-facing
+artefact or verdict - a transposed a2l array, a header that does not compile, a legal name
+rejected, a description file that ended the run with a python traceback - grouped by what was at
+stake rather than by module. ``tests/test_documentation.py`` asserts that every check
+identifier, every command, every object kind and every datatype is named in ``SPEC.md``, that
+the reference pages list each check and each command, that the README invents no check that is
+not registered, that each link of the README to a file or a directory of this repository, and
+each relative link in the SPEC, points at one that exists, and that every link of the README
+into the documentation names a page built from ``docs/``. And ``tests/test_transcripts.py``
+re-runs the documentation: every ``$ ddd`` command a page runs over the shipped examples, and
+the whole tutorial through ``bash``, has to print the lines the page shows beneath it. A page
+that shows commands and runs none of them fails as well, unless each of those commands ends in
+a comment marking it as an illustration, so that no page can quietly leave the harness by naming
+files the examples do not ship. It is the stronger of the two documentation guards - a claim
+about what the tool prints is checked against what it prints - so a reworded diagnostic fails
+there first. What it does *not* run is counted rather than left to be discovered: a page that
+runs one of its commands has the rest read as illustrations, and ``SILENTLY_SHOWN`` in that file
+records how many such commands each page has, and ``PINNED_EXIT_STATUSES`` how many of the runs
+pin an exit status. A page that gains one fails until somebody writes the new number down.
 
 The ELF fixtures
 ----------------
@@ -542,7 +683,7 @@ Two steps rebuild them, because DDD and the toolchains live in different places:
 
 .. code-block:: text
 
-   $ python docker/build_address_fixtures.py --generate  # on the host: the c, the symbols, the oracle
+   $ python docker/build_address_fixtures.py --generate  # on the host: the c, symbols, oracle
    $ docker compose run --rm address-fixtures  # in docker: the five images and the manifest
 
 ``tests/test_address_fixtures.py`` regenerates the c with the current DDD and fails, naming
@@ -550,6 +691,8 @@ the first command, when DDD has come to generate other c for the project, and, n
 second, when what the images are built from changed without a rebuild. A release needs
 neither: the one line it changes in every generated file, the banner naming DDD's version,
 is read as naming the version the committed files record.
+
+.. _running-the-checks:
 
 Running the checks
 ------------------
@@ -617,12 +760,12 @@ working tree, though, and with it the pages compiled there, if any - except ``gu
 still: an edit made in the browser writes back into the working tree, the file keeping its owner
 and permissions although the service runs as root like every other. ``docker compose up gui``
 builds the image first, from the cache when nothing changed, since the code it serves is the
-image's, and starts it listening beyond
-the container's loopback and publishes the same port number on the
-host's loopback, ``-p 127.0.0.1:8123:8123`` - a different one would misdirect the Host header
-``ddd gui`` checks - so the address it prints opens in a browser there. With Docker's engine inside
-WSL, Windows reaches it through WSL's localhost forwarding, which is on by default. ``gui`` is
-started with ``up`` rather than ``run --rm``, because ``run`` does not publish the port.
+image's, and starts it listening beyond the container's loopback and publishes the same port
+number on the host's loopback, ``-p 127.0.0.1:8123:8123`` - a different one would misdirect the
+Host header ``ddd gui`` checks - so the address it prints opens in a browser there. With Docker's
+engine inside WSL, Windows reaches it through WSL's localhost forwarding, which is on by default.
+``gui`` is started with ``up`` rather than ``run --rm``, because ``run`` does not publish the
+port.
 
 ``gui-screenshots`` runs beside it: ``docker compose run --rm gui-screenshots`` photographs
 every story of ``gui/`` and compares it with its reference image, and ``UPDATE=1 docker
@@ -911,6 +1054,13 @@ reports a warning per diagram - which under ``-W`` is a failure. Both are apt pa
 both are in the image behind ``docker compose run --rm docs``, which carries the python
 requirements above as well and is the way to build the documentation without installing any
 of it.
+
+A machine with a plantuml jar and no ``plantuml`` launcher says so with two environment
+variables, which nothing but ``docs/conf.py`` reads. ``docs/conf.py`` runs
+``"<JAVA>" -jar "<PLANTUML_JAR>"`` when ``PLANTUML_JAR`` names a file, and the ``plantuml``
+launcher on the path otherwise. ``PLANTUML_JAR`` is ``/plantuml.jar`` when it is unset, a file the
+image does not ship, and ``JAVA`` is ``java``: set ``JAVA`` to the interpreter that is to run the
+jar where ``java`` on the path is not that one.
 
 Publishing this documentation
 -----------------------------
@@ -1531,6 +1681,8 @@ its own number, ``?at=`` and ``at``, and both refuse one that is no longer the t
 the stack for the other. The stack lives in the running server and nothing of it is written into
 the project.
 
+.. _adding-a-route:
+
 Adding a route
 ~~~~~~~~~~~~~~
 
@@ -1559,6 +1711,8 @@ client besides. Adding one takes:
 The server needs nothing more: ``ddd.gui.server`` hands every path under ``/api/`` to
 ``Api.handle`` once the request has passed the edge, its body read up to ``EDIT_BODY`` for an edit
 and up to ``MAX_BODY`` for any other.
+
+.. _adding-a-plan:
 
 Adding a plan
 ~~~~~~~~~~~~~
@@ -1633,8 +1787,11 @@ it, the components stating it and whether one of them produces the variable. It 
 field chooses the key and what that field names: the eleven datatypes, the project's
 types, its declared constants, or its axes and measurements, which the navigation index
 records as it reads each declaration's kind. ``GET /api/variable`` answers those beside
-the declarations themselves; ``GET /api/settle`` settles any of the twelve keys of
-``ddd.lsp.edits.PROPAGATED_KEYS`` and is the same endpoint the unit has always used.
+the declarations themselves, ``GET /api/type`` answers the offer of each key of a scalar type,
+and ``GET /api/declarable`` the offer of each key of every kind of object a component may add,
+with no value in play (``ddd.declaration_plans.form_for``); ``GET /api/settle`` settles any of
+the twelve keys of ``ddd.lsp.edits.PROPAGATED_KEYS`` and is the same endpoint the unit has
+always used.
 ``ddd.value_identity.same_value`` decides when two spellings are one value - a conversion
 through the models and an enum by its name, limits as the numbers they resolve to, compared
 exactly as ``definition-mismatch`` compares them and never as the doubles nearest them,
@@ -1645,12 +1802,16 @@ that text - so the panel's values in play, ``definition-mismatch`` and what
 Where a finding leads is answered once, in ``ddd.finding_routes``, from the finding's own check,
 file and pointer, together with the file's own kind and whether it loaded: the variable a
 declaration is about, or the values grid of the object whose producer's ``init`` the finding is
-in; the unit, the constant, the section or the raster named where the finding is filed, or whose
-entry it is in; the type an entry declares; the entry of the project's includes or the whole file
-the finding is about; or the component the finding is filed on - and nothing for a finding with
-nowhere to go, a file that did not load or one of a kind the page has no screen for among them.
-``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit`` and ``GET /api/type`` all carry
-that answer on every finding they list. ``ddd.finding_fixes`` plans
+in; the unit ``unknown-unit`` or ``duplicate-unit`` is filed at, in a component, a type
+or a vocabulary's entry; the constant, the section or the raster named where the
+finding is filed or whose entry it is in; the type an entry declares; the entry of the project's
+includes or the whole file the finding is about; or the component the finding is filed on - and
+nothing for a finding with nowhere to go, a file that did not load or one of a kind the page has
+no screen for among them. ``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit``,
+``GET /api/type``, ``GET /api/constant``, ``GET /api/section``, ``GET /api/raster``,
+``GET /api/values`` and ``GET /api/compare`` all carry that answer on every finding they list -
+``GET /api/compare`` on its candidate's findings alone, since the baseline's carry none.
+``ddd.finding_fixes`` plans
 the fixes a finding carries (``fixes_for``), and two checks have any. A ``missing-id``
 finding's identity is the one fix a finding has nowhere else to offer, from the same walk
 ``ddd.identity.unstamped`` gives ``ddd id`` and the language server's own quick fix, written as
@@ -1744,6 +1905,8 @@ why it draws none. A variable produced in more than one place keeps its button; 
 is refused. The route reads the file once, as ``GET /api/file`` reads it, and draws the rows from
 the text that read judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not
 read, in that route's words.
+
+.. _adding-a-screen:
 
 Adding a screen
 ~~~~~~~~~~~~~~~
@@ -1867,7 +2030,9 @@ runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``
 generates and serves the same way - ``gui/e2e/fixtures.ts``'s own ``vocabularyGui``,
 ``structuresGui``, ``generatedGui`` and ``chainedGui`` - each started with the interpreter
 ``DDD_PYTHON`` names, and ``PLAYWRIGHT_CHANNEL=msedge`` drives the installed Edge on a machine
-without Playwright's own Chromium. ``mapped.spec.ts`` is left out of that run unless
+without Playwright's own Chromium. With ``CI`` set, which GitHub Actions does, both Playwright
+configs - ``playwright.config.ts`` and ``playwright.screenshots.config.ts`` - add the html
+report to the list reporter, without opening it. ``mapped.spec.ts`` is left out of that run unless
 ``DDD_MAPPED_DRIVE`` is set, rather than skipped: its own fixture, ``mappedGui``, copies the demo
 onto a fresh directory of the drive that variable names and serves it there, so a project on a
 mapped drive - named by its network path, as Windows names one - is exercised too. ci's windows
@@ -2045,7 +2210,7 @@ body. The most the generator makes at any density of findings is the chain shape
 ``many`` shape's most is 2,352,764 bytes, at ``--unread 0.375``. Each is held, as the runs' bodies
 are, by the 8,388,608 bytes ``POST /api/edit`` takes (``ddd.gui.server.EDIT_BODY``).
 
-Measured on the Linux development PC over a generated project of 100,000 declarations, each asked
+Measured on the same machine over a generated project of 100,000 declarations, each asked
 halfway through an analysis: the state of a revision just analysed was answered in 0.19 to 0.61 s,
 while the Files tab, which lists every file its patterns reach on disk at each request, and the
 panel of a unit every component states, which reads each file stating it, each took about two

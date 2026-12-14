@@ -9,7 +9,8 @@ From an ELF image
 -----------------
 
 A project that adopts DDD rarely starts from nothing: its variables already exist, in C,
-compiled into an image. ``ddd tool from-elf`` reads a linked ELF image and its DWARF debug
+compiled into an image, and :doc:`adopting` gives the order in which they move onto DDD and
+what DDD cannot state of them. ``ddd tool from-elf`` reads a linked ELF image and its DWARF debug
 information, and prints the DDD declaration of every C variable it is asked for - as far as
 the image states it, and checked by DDD itself before it is printed, the way
 ``ddd check --standalone`` checks a component. It needs an image built with debug information

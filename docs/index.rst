@@ -11,6 +11,7 @@ ASAP2 (a2l) description that measurement and calibration tools read.
    :caption: Using DDD
 
    getting_started
+   adopting
    concept
    file_formats/index
    consistency_checks

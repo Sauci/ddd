@@ -125,7 +125,9 @@ Severity policy
 ---------------
 
 Not every project is at the same point in its life. A project being migrated onto DDD starts
-with descriptions that are incomplete on purpose; a component being developed on its own cannot
+with descriptions that are incomplete on purpose, and :doc:`adopting` says which checks it
+relaxes on the way and what relaxing ``missing-producer`` does to its build; a component being
+developed on its own cannot
 see the components that produce its inputs; a project approaching a release wants the build to
 fail on what was merely a warning last month. Each check therefore carries a default severity
 which the project can change, per run, with ``-W`` (long form ``--severity``), repeatable:

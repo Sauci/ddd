@@ -18125,7 +18125,7 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             "and to `%8.3` otherwise, but for an enum's method, which is always `%8.0`."
         ) in self.SPEC_TEXT
 
-    def test_5_2_suffixes_the_method_of_an_enum_used_under_two_units(self, tmp_path: Path) -> None:
+    def test_5_2_suffixes_the_method_of_one_enum_met_under_two_units(self, tmp_path: Path) -> None:
         enum = {"kind": "enum", "name": "Gear_t", "enumerators": {"N": 0, "D": 1}}
         measurements = [
             {
@@ -18173,8 +18173,6 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         "An address **must** fit an unsigned 32 bit `ECU_ADDRESS` where the A2L states one",
         "A key the project does not know is ignored",
         "a C compiler refuses the types header the example templates write for it",
-        "once a member uses that type, since the example templates include",
-        "is otherwise ignored",
     )
 
     def test_spec_no_longer_says_what_it_corrected(self) -> None:

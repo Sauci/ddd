@@ -2392,8 +2392,10 @@ resolved.
 A dictionary of an older format is read with the defaults of that format: a baseline at
 format 3 or older states no `dimensions`, so shapes compare by value alone, those of a
 structure's members included; one at format 6 or older records no `plugins`, so
-`missing-plugin` cannot fire for it. Adopting a scalar type is not a change of interface,
-because the dictionary records the datatype a type resolves to
+`missing-plugin` cannot fire for it; and one at format 8 or older records no `point_counts`,
+so its curves, maps and axes read as `none`, the layout it described, and each of them the
+candidate resolves to `leading` is `changed-interface`. Adopting a scalar type is not a
+change of interface, because the dictionary records the datatype a type resolves to
 ([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts

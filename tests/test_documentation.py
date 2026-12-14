@@ -17135,6 +17135,22 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
         ) in _between(SPEC, "### 5.3 ", "## 6 Address information")
 
 
+class TestSpecSaysWhatAFormat8BaselineReadsItsTablesAs:
+    """5:M2: 4.1 named the defaults of formats 3 and 6 alone, so a format 8 baseline being
+    ``changed-interface`` at every table a candidate counts could not be foreseen from it. What it
+    says is ``test_point_counts.py``'s ``test_a_format_8_dictionary_reads_back_as_none`` and
+    ``TestCompare``'s ``test_a_format_8_baseline_reads_its_tables_as_none``."""
+
+    def test_4_1_names_format_8s_default_and_what_follows_from_it(self) -> None:
+        said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
+        assert (
+            "one at format 6 or older records no `plugins`, so `missing-plugin` cannot fire for "
+            "it; and one at format 8 or older records no `point_counts`, so its curves, maps and "
+            "axes read as `none`, the layout it described, and each of them the candidate "
+            "resolves to `leading` is `changed-interface`."
+        ) in said
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is

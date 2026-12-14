@@ -713,6 +713,34 @@ class TestCompare:
         assert checks(verdict) == ["changed-interface"]
         assert "point_counts" in messages(verdict)
 
+    def test_a_format_8_baseline_reads_its_tables_as_none(self, tree: Path) -> None:
+        """A format 8 dictionary records no ``point_counts``: its tables read as ``none``, the
+        layout it described, so each one a candidate counts is a changed interface, and the
+        parameter beside it, ``none`` on both sides, is not."""
+        counted, bag = run_analysis(
+            tree,
+            files(
+                axis("AX", 8),
+                declare("local", "K", kind="parameter", init=1),
+                default="leading",
+            ),
+        )
+        assert counted is not None, messages(bag)
+        dumped = counted.model_dump(mode="json")
+        dumped["format"] = 8
+        for entry in dumped["objects"]:
+            del entry["point_counts"]
+        target = tree / "old.json"
+        target.write_text(json.dumps(dumped), encoding="utf-8")
+        old = load_dictionary(target, DiagnosticBag())
+        assert old is not None
+        verdict = DiagnosticBag(SeverityPolicy.from_strings(()))
+        compare(old, counted, verdict)
+        assert checks(verdict) == ["changed-interface"]
+        assert "'AX' is not the same object any more (point_counts: leading != none)" in (
+            messages(verdict)
+        )
+
     def test_an_unchanged_convention_is_not_a_finding(self, tree: Path) -> None:
         old, _ = run_analysis(tree / "old", files(axis("AX", 8), default="leading"))
         new, _ = run_analysis(tree / "new", files(axis("AX", 8), default="leading"))

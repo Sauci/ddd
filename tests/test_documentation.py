@@ -18086,11 +18086,86 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
 
     STALE: ClassVar[tuple[str, ...]] = (
         "and to `%8.3` otherwise. The default is stated on the `COMPU_METHOD`",
+        "| `{component}<rest>.jinja2` |",
+        "Files are written UTF-8 with LF line endings and no byte order mark - the A2L",
     )
 
     def test_spec_no_longer_says_what_it_corrected(self) -> None:
         for phrase in self.STALE:
             assert phrase not in self.SPEC_TEXT, f"SPEC still says: {phrase!r}"
+
+    def _components(self, directory: Path, *names: str) -> Path:
+        """A project of components of one measurement each, and its path."""
+        for name in names:
+            interface = [
+                {
+                    "scope": "local",
+                    "definition": {
+                        "name": f"{name}Value",
+                        "kind": "measurement",
+                        "datatype": "uint8",
+                        "volatile": False,
+                        "conversion": {"kind": "identity"},
+                    },
+                }
+            ]
+            self._write(
+                directory, f"{name}.ddd.json", {"component": {"name": name, "interface": interface}}
+            )
+        includes = [f"{name}.ddd.json" for name in names]
+        return self._write(
+            directory, "p.ddd.json", {"project": {"name": "P", "includes": includes}}
+        )
+
+    def test_5_1_renders_a_template_naming_the_placeholder_anywhere_once_per_component(
+        self, tmp_path: Path
+    ) -> None:
+        project = self._components(tmp_path, "Alpha", "Beta")
+        templates = tmp_path / "templates"
+        templates.mkdir()
+        for name in ("{component}.h", "x_{component}.h", "pre_{component}_post.h"):
+            self._write(templates, f"{name}.jinja2", "/* {{ filename }} */\n")
+        out = tmp_path / "out"
+        arguments = ["generate", "c", str(project), "-t", str(templates), "-o", str(out)]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == 0
+        assert sorted(path.name for path in out.glob("*.h")) == [
+            "Alpha.h",
+            "Beta.h",
+            "pre_Alpha_post.h",
+            "pre_Beta_post.h",
+            "x_Alpha.h",
+            "x_Beta.h",
+        ]
+        assert (
+            "| a name holding `{component}` | one file per component, the component's name "
+            "replacing the placeholder |"
+        ) in self.SPEC_TEXT
+        assert (
+            "The component name replaces every occurrence of the placeholder verbatim, wherever "
+            "in the name it stands, so a component `SensorHub` renders `{component}.h.jinja2` to "
+            "`SensorHub.h` and `x_{component}.h.jinja2` to `x_SensorHub.h`,"
+        ) in self.SPEC_TEXT
+
+    def test_5_1_says_a_template_that_begins_with_a_byte_order_mark_hands_it_on(
+        self, tmp_path: Path
+    ) -> None:
+        project = self._components(tmp_path, "Alpha")
+        templates = tmp_path / "templates"
+        templates.mkdir()
+        (templates / "marked.c.jinja2").write_bytes(b"\xef\xbb\xbfint x;\n")
+        (templates / "plain.c.jinja2").write_bytes(b"int x;\n")
+        out = tmp_path / "out"
+        arguments = ["generate", "c", str(project), "-t", str(templates), "-o", str(out)]
+        assert main([*arguments, "-W", "missing-id=ignore"]) == 0
+        assert (out / "marked.c").read_bytes() == b"\xef\xbb\xbfint x;\n"
+        assert (out / "plain.c").read_bytes() == b"int x;\n"
+        assert (
+            "Files are written UTF-8 with LF line endings and no byte order mark the tool adds - "
+        ) in self.SPEC_TEXT
+        assert (
+            "A template that begins with a byte order mark hands it to the file it renders, the "
+            "tool stripping none."
+        ) in self.SPEC_TEXT
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

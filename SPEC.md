@@ -2462,10 +2462,11 @@ build system can declare its outputs without running the generator first:
 | --- | --- |
 | `<name>.jinja2` | `<name>`, once per project |
 | `_<name>.jinja2` | nothing; a helper the other templates **may** import |
-| `{component}<rest>.jinja2` | one file per component, the component's name replacing the placeholder |
+| a name holding `{component}` | one file per component, the component's name replacing the placeholder |
 
-The component name replaces every occurrence of the placeholder verbatim, so a component
-`SensorHub` renders `{component}.h.jinja2` to `SensorHub.h`, and the case of a generated
+The component name replaces every occurrence of the placeholder verbatim, wherever in the name it
+stands, so a component `SensorHub` renders `{component}.h.jinja2` to `SensorHub.h` and
+`x_{component}.h.jinja2` to `x_SensorHub.h`, and the case of a generated
 file is the case of the component's name. A component's header, `<name>.h`, takes the place
 of a header of the C library or of an external type's wherever the include path finds it
 first, so `name-collision` refuses a component named after either, without regard to case,
@@ -2587,10 +2588,11 @@ as a number: the members of an array of structures run `cell[2]` before `cell[10
 A2L's records and in its `GROUP` alike, and in the dictionary and `ddd list`. Whether two
 paths are the *same* file still follows the platform ([section 3.1](#31-project-description)),
 because that is a property of the file system rather than of the output.
-Files are written UTF-8 with LF line endings and no byte order mark - the A2L of
+Files are written UTF-8 with LF line endings and no byte order mark the tool adds - the A2L of
 [section 5.2](#52-a2l) is the one artefact that carries one, because its own format has no
 other way of stating an encoding - and a rendered file whose content has not changed is left
-untouched, so that a regeneration does not cascade into a rebuild.
+untouched, so that a regeneration does not cascade into a rebuild. A template that begins with a
+byte order mark hands it to the file it renders, the tool stripping none.
 
 Assignment of objects to freely chosen generated `.c`/`.h` files is *planned*.
 

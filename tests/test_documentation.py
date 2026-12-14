@@ -19039,7 +19039,9 @@ class TestTheAdoptionPage:
         for quoted in (self.DEFINITION, self.DECLARATION, UNRESOLVED_GROUP):
             assert f"``{quoted}``" in PAGES[ADOPTING], quoted
         assert "into a final group called ``<unresolved>``" in self.PAGE
-        assert self.run(["templates-dir"], capsys) == (EXIT_OK, [str(example_template_directory())])
+        directory = example_template_directory()
+        assert directory is not None
+        assert self.run(["templates-dir"], capsys) == (EXIT_OK, [directory.as_posix()])
         assert (
             "The run takes them from ``templates``, a copy of the directory ``ddd templates-dir`` "
             "prints:"

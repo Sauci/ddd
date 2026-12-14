@@ -759,8 +759,8 @@ class TestTheCheckReference:
             "The side a finding is about says whether the variable has a leaf: the baseline's "
             "for a removal, a rename and a reused name, the candidate's for an addition.",
             "a variable with leaves says it at each of its leaves' paths.",
-            "its removal, its rename and its reuse of a name are reported there only where it has "
-            "no leaf, the leaves saying them otherwise "
+            "its removal, its rename, its reuse of a name and its addition are reported there "
+            "only where it has no leaf, the leaves saying them otherwise "
             "([section 4.1](#41-comparing-two-deliveries))",
             "a delivery comparison reads the removal, the rename and the reuse of such a "
             "variable from it ([section 4.1](#41-comparing-two-deliveries))",
@@ -13055,9 +13055,10 @@ class TestAnErrorOfTheFirstStageLeavesNoDictionary:
                 "A run has two stages. The first stage reads every file: it follows the "
                 "includes of the project, loads the plugins the descriptions name, validates "
                 "each file against its format and the vocabularies' entries and each extension "
-                "block against the plugin that owns it, and keeps one of the entries that two "
-                "files declare of one name, with the finding for the others. An error there "
-                "stops the second, so that nothing is analysed, no dictionary is resolved and "
+                "block against the plugin that owns it, and keeps one of the entries a name is "
+                "declared under twice, within a file or between files, with the finding for the "
+                "rest. An error there stops the second, so that nothing is analysed, no "
+                "dictionary is resolved and "
                 "`--force` has nothing to write",
                 "left as it was where there is no dictionary to write: an error of the first "
                 "stage ([section 4](#4-consistency-checks)) leaves none. Past that stage "
@@ -15715,12 +15716,16 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
         )
 
     def test_spec_3_7_and_the_types_page_give_the_leaf_cap_its_reason(self) -> None:
-        """The generated c declares an array of structures once: the dictionary and the a2l are
-        what carry an entry for every leaf."""
+        """The generated c declares an array of structures once. The dictionary lists each leaf,
+        the a2l each leaf it is able to describe, a ``bits`` member being none of those. The
+        types page keeps its words, which are part 8's."""
         paragraph = self.said(
             SPEC.split("An array of structures contributes at most 100 000 leaves")[1]
         ).split(" A leaf is one member of one element")[0]
-        assert paragraph == ", because the dictionary and the A2L carry an entry for every leaf."
+        assert paragraph == (
+            ", because the dictionary holds one entry per leaf and the A2L holds one per leaf it "
+            "is able to describe."
+        )
         page = self.said(PAGES["docs/file_formats/types.rst"])
         assert "because the dictionary and the a2l carry an entry for every leaf; a wider" in page
         assert "the a2l and the generated code carry every leaf" not in page
@@ -17178,31 +17183,59 @@ class TestSpecSaysWhatAnInstanceIsAndIsNot:
     """5:M3: SPEC said every rule about a data object holds of an instance, though an instance is
     no row of ``ddd list``, the ``ok:`` line counts that listing's rows, a rename of an instance
     that has leaves is listed at its leaves and 5.2's ``MEASUREMENT`` for every measurement had
-    exceptions. What it says is ``test_cli.py``'s ``ok:`` line and ``test_compare.py``'s rename
-    list."""
+    exceptions. What it says of the rows is ``test_structures.py``'s assertions on
+    ``dictionary.listed``, and ``test_compare.py``'s rename list; what it says of an addition is
+    run below."""
 
     def test_the_concept_row_says_what_an_instance_keeps_and_what_it_does_not(self) -> None:
         row = next(line for line in SPEC.splitlines() if line.startswith("| **instance** | "))
         assert (
             "so the rules this specification states about a data object bind an instance too, "
             "except where its leaves stand in for it. Its `kind` is reported at the instance, but "
-            "its removal, its rename and its reuse of a name are reported there only where it has "
-            "no leaf, the leaves saying them otherwise "
+            "its removal, its rename, its reuse of a name and its addition are reported there "
+            "only where it has no leaf, the leaves saying them otherwise "
             "([section 4.1](#41-comparing-two-deliveries)); "
             "and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf "
             "having none ([section 7](#7-tool-interface))"
         ) in flattened(row)
         assert "an instance with no leaf included" not in row
+        assert (
+            "which [section 3.3.2](#332-naming-a-declared-type) calls a structured object"
+        ) in flattened(row)
+
+    def test_an_instance_with_leaves_is_added_at_its_leaves_alone(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The delivery without ``Inlet`` against the one with it: six leaves are new and the
+        instance is not said."""
+        newer = tmp_path / "newer"
+        older = tmp_path / "older"
+        shutil.copytree(ROOT / "examples" / "structures", newer)
+        shutil.copytree(newer, older)
+        project = json.loads((older / "project.ddd.json").read_text(encoding="utf-8"))
+        project["project"]["includes"].remove("monitoring.ddd.json")
+        (older / "project.ddd.json").write_text(json.dumps(project), encoding="utf-8")
+        sensing = json.loads((older / "sensing.ddd.json").read_text(encoding="utf-8"))
+        interface = sensing["component"]["interface"]
+        interface[:] = [item for item in interface if item["definition"]["name"] != "Inlet"]
+        (older / "sensing.ddd.json").write_text(json.dumps(sensing), encoding="utf-8")
+        assert (
+            main(["compare", str(older / "project.ddd.json"), str(newer / "project.ddd.json")]) == 0
+        )
+        said = capsys.readouterr().err
+        assert "'Inlet.history' is new in StructuredDevice" in said
+        assert "'Inlet' is new" not in said
 
     def test_section_7_names_the_rows_of_the_listing_and_what_the_ok_line_counts(self) -> None:
         said = _between(SPEC, "## 7 Tool interface", "### 7.1 ")
         assert (
             "as a table whose rows, sorted by variable name, are the plain objects and the leaves "
-            "of the instances - an instance has no row of its own - stating the physical reading"
+            "of the instances, the instance itself being unlisted, stating the physical reading"
         ) in said
         assert (
-            "closes with an `ok:` line counting the variables, which are the rows `ddd list` "
-            "gives and so no instance, and the components it found consistent"
+            "closes with an `ok:` line that counts as variables the rows of `ddd list`, which "
+            "hold plain objects and leaves and never an instance, and counts the components it "
+            "found consistent"
         ) in said
         assert "counting the objects and components it found consistent" not in said
 
@@ -17210,9 +17243,61 @@ class TestSpecSaysWhatAnInstanceIsAndIsNot:
         said = _between(SPEC, "### 5.2 A2L", "### 5.3 ")
         assert (
             "`AXIS_PTS` for axes, except for an object that states `export: false`, unless the "
-            "closure below brings it in, an object the build does not hold, and an instance, which "
-            "reaches the file as its leaves."
+            "closure below brings it in, an object the build does not hold, a curve or a map "
+            "whose axis the build leaves out, and an instance, which reaches the file as its "
+            "leaves."
         ) in said
+
+    def test_a_curve_over_an_axis_left_out_of_the_a2l_goes_with_it(self, tmp_path: Path) -> None:
+        """An address map naming ``In`` and ``Cu`` but not ``Ax``, which only a condition holds:
+        the axis is left out, and the curve over it with it."""
+        measurement = {
+            "name": "In",
+            "id": "abcdefghjkma",
+            "kind": "measurement",
+            "description": "the input",
+            "datatype": "uint8",
+            "conversion": {"kind": "identity"},
+            "volatile": False,
+        }
+        axis = {
+            **measurement,
+            "name": "Ax",
+            "id": "abcdefghjkmb",
+            "kind": "axis",
+            "size": 3,
+            "input": "In",
+            "init": [1, 2, 3],
+        }
+        curve = {
+            **measurement,
+            "name": "Cu",
+            "id": "abcdefghjkmc",
+            "kind": "curve",
+            "axis": "Ax",
+        }
+        interface = [
+            {"scope": "output", "definition": measurement},
+            {"scope": "output", "condition": "AX_ON", "definition": axis},
+            {"scope": "output", "definition": curve},
+        ]
+        component = {"component": {"name": "C", "description": "owner", "interface": interface}}
+        project = {"project": {"name": "P", "description": "p", "includes": ["c.ddd.json"]}}
+        for name, text in {"c": component, "project": project}.items():
+            (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        (tmp_path / "map.json").write_text('{"In": 16, "Cu": 32}', encoding="utf-8")
+        arguments = [
+            "generate",
+            "a2l",
+            str(tmp_path / "project.ddd.json"),
+            "-o",
+            str(tmp_path / "o"),
+        ]
+        assert main([*arguments, "--address-map", str(tmp_path / "map.json")]) == EXIT_OK
+        a2l = (tmp_path / "o" / "P.a2l").read_text(encoding="utf-8")
+        assert "/begin MEASUREMENT In " in a2l
+        assert "/begin AXIS_PTS " not in a2l
+        assert "/begin CHARACTERISTIC " not in a2l
 
 
 class TestSpecKeepsToItsTerms:
@@ -17328,9 +17413,12 @@ class TestSpecKeepsToItsTerms:
             line for line in self.SECTION_2.splitlines() if line.startswith("| **variable** | ")
         )
         assert (
-            "`ddd list` has a row for each plain one and for each leaf of an instance, and the "
-            "`ok:` line counts those rows, an instance being no row of its own"
-        ) in row
+            "the C object a data object is generated as, as the image, a build and a calibration "
+            "tool know it, an instance being one; and also, where `ddd list` and its `ok:` line "
+            "speak of variables, each row of that listing: a plain data object or a leaf of an "
+            "instance, an instance being listed by its leaves ([section 7](#7-tool-interface))"
+        ) in flattened(row)
+        assert "where a sentence is about what a declaration states" not in row
 
     def test_a_table_is_not_a_listing_or_a_conversion_table(self) -> None:
         said = flattened(SPEC)
@@ -17408,27 +17496,36 @@ class TestSpecSaysWhatTheOutputsCarryOfANumber:
     """5:M5 and 5:M19: the number a constant states reaches the C with the suffix its range asks
     for and the A2L as its shortest spelling, a header is offered in the order of its spelling, a
     float literal that rounds to zero is a warning of gcc's and not a refusal, and a raster
-    carries the period twice. What is said is run here, as written."""
+    carries the period twice. What is said is run here, as written, but for the gcc sentence,
+    which is held as text: gcc is no part of the suite."""
 
     SPEC_TEXT: ClassVar[str] = flattened(SPEC)
 
     @staticmethod
     def _project(directory: Path) -> Path:
-        constants = {
-            "constants": [
-                {"name": name, "value": value, "description": "a constant"}
-                for name, value in (
-                    ("HALF", 2.50),
-                    ("BIG", 1e3),
-                    ("INTMIN", -2147483648),
-                    ("INTMAX", 2147483647),
-                    ("PASTINT", 2147483648),
-                    ("PASTUINT", 4294967295),
-                    ("SMIN", -9223372036854775808),
-                    ("UMAX", 18446744073709551615),
-                )
-            ]
-        }
+        # Written as text, so that ``1e3`` and ``2.50`` are what the file holds: a number read
+        # into Python and dumped again would be ``1000.0`` and ``2.5`` before the tool saw it.
+        spelled = (
+            ("HALF", "2.50"),
+            ("BIG", "1e3"),
+            ("INTMIN", "-2147483648"),
+            ("PASTINTMIN", "-2147483649"),
+            ("INTMAX", "2147483647"),
+            ("PASTINT", "2147483648"),
+            ("PASTUINT", "4294967295"),
+            ("SMIN", "-9223372036854775808"),
+            ("SMAX", "9223372036854775807"),
+            ("PASTSMAX", "9223372036854775808"),
+            ("UMAX", "18446744073709551615"),
+        )
+        constants = (
+            '{"constants": ['
+            + ", ".join(
+                f'{{"name": "{name}", "value": {value}, "description": "a constant"}}'
+                for name, value in spelled
+            )
+            + "]}"
+        )
         types = {
             "types": [
                 {
@@ -17487,8 +17584,9 @@ class TestSpecSaysWhatTheOutputsCarryOfANumber:
                 "includes": ["k.ddd.json", "t.ddd.json", "c.ddd.json"],
             }
         }
-        for name, text in (("k", constants), ("t", types), ("c", component), ("project", project)):
+        for name, text in (("t", types), ("c", component), ("project", project)):
             (directory / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
+        (directory / "k.ddd.json").write_text(constants, encoding="utf-8")
         return directory / "project.ddd.json"
 
     def test_the_c_gives_a_whole_number_the_suffix_its_range_asks_for(self, tmp_path: Path) -> None:
@@ -17502,10 +17600,13 @@ class TestSpecSaysWhatTheOutputsCarryOfANumber:
             "#define BIG 1000.0 ",
             "#define HALF 2.5 ",
             "#define INTMIN -2147483648 ",
+            "#define PASTINTMIN -2147483649LL ",
             "#define INTMAX 2147483647 ",
             "#define PASTINT 2147483648LL ",
             "#define PASTUINT 4294967295LL ",
             "#define SMIN (-9223372036854775807LL - 1) ",
+            "#define SMAX 9223372036854775807LL ",
+            "#define PASTSMAX 9223372036854775808ULL ",
             "#define UMAX 18446744073709551615ULL ",
         ):
             assert line in header
@@ -17528,15 +17629,19 @@ class TestSpecSaysWhatTheOutputsCarryOfANumber:
             'SYSTEM_CONSTANT "BIG" "1000.0"',
             'SYSTEM_CONSTANT "HALF" "2.5"',
             'SYSTEM_CONSTANT "PASTINT" "2147483648"',
+            'SYSTEM_CONSTANT "PASTINTMIN" "-2147483649"',
+            'SYSTEM_CONSTANT "SMAX" "9223372036854775807"',
+            'SYSTEM_CONSTANT "PASTSMAX" "9223372036854775808"',
             'SYSTEM_CONSTANT "UMAX" "18446744073709551615"',
         ):
             assert line in a2l
         assert (
             "an integral value without a decimal point, but for the value of a "
-            "`SYSTEM_CONSTANT`, which keeps the spelling a constant has "
-            '([section 3.9](#39-constant-vocabulary)): a constant written `1e3` is `"1000.0"` '
-            "there."
+            "`SYSTEM_CONSTANT`, which holds the constant spelled as "
+            "[section 3.9](#39-constant-vocabulary) writes it, a fractional constant keeping its "
+            'decimal point: a constant written `1e3` is `"1000.0"` there.'
         ) in self.SPEC_TEXT
+        assert "keeps the spelling a constant has" not in self.SPEC_TEXT
 
     def test_the_types_header_offers_external_headers_sorted_as_characters(
         self, tmp_path: Path
@@ -17576,9 +17681,9 @@ class TestSpecSaysWhatTheOutputsCarryOfANumber:
         raster = next(entry for entry in dictionary["rasters"] if entry.get("cycle"))
         assert isinstance(raster["cycle_ns"], int)
         assert (
-            "`constants` and `rasters` the declared entries, a raster carrying its period in "
-            "nanoseconds as `cycle_ns` beside the `cycle` as written, which a delivery "
-            "comparison compares by name."
+            "`constants` and `rasters` the declared entries, which a delivery comparison compares "
+            "by name, a raster carrying its period in nanoseconds as `cycle_ns` beside the "
+            "`cycle` as written."
         ) in self.SPEC_TEXT
 
 
@@ -17590,7 +17695,7 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
 
     SPEC_TEXT: ClassVar[str] = flattened(SPEC)
 
-    def test_3_6_says_an_undo_is_held_to_neither_refusal(self) -> None:
+    def test_3_6_lifts_both_refusals_from_an_undo(self) -> None:
         said = _between(SPEC, "### 3.6 Build record", "### 3.7 ")
         assert (
             "refuses a change to any other named by its record, the next configure writing a "
@@ -17605,6 +17710,38 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
         ) in said
         assert "refuses to write into any other" not in said
 
+    def test_an_undo_is_taken_where_the_edit_after_it_is_refused(self, tmp_path: Path) -> None:
+        """3.6's undo sentence, run through the session: a project given to the build is edited,
+        then its record is rewritten as ``collected`` and the next edit is turned away as the
+        build's; asking for the first edit back still succeeds and restores the file."""
+        from conftest import collected_project, component, write_tree
+        from ddd.build_info import BuildInfo, build_info_text
+        from ddd.editing import EditError, FileChange, Operation, fingerprint
+        from ddd.gui.session import GENERATED, Session
+
+        write_tree(tmp_path, {"src/pump.ddd.json": component("Pump")})
+        described = collected_project(tmp_path, tmp_path / "src" / "pump.ddd.json")
+        record = described.parent / "ddd-build.json"
+        collected = record.read_text(encoding="utf-8")
+        given = BuildInfo(project=described.as_posix(), image="fw", origin="given")
+        record.write_text(build_info_text(given), encoding="utf-8")
+        before = described.read_bytes()
+        session = Session(tmp_path)
+        session.open(described)
+
+        def described_as(text: str) -> FileChange:
+            operation = Operation("set", "project.description", json.dumps(text))
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        at, _ = session.edit([described_as("changed")], "the description")
+        record.write_text(collected, encoding="utf-8")
+        assert session.poll()
+        with pytest.raises(EditError) as refused:
+            session.edit([described_as("changed again")], "the description")
+        assert refused.value.code == GENERATED
+        session.undo(at)
+        assert described.read_bytes() == before
+
     def test_7_4_says_the_same_of_an_undo(self) -> None:
         assert (
             "Neither this refusal nor the one under a build tree applies to an undo, which puts "
@@ -17617,9 +17754,28 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
             "The first stage reads every file: it follows the includes of the project, loads the "
             "plugins the descriptions name, validates each file against its format and the "
             "vocabularies' entries and each extension block against the plugin that owns it, and "
-            "keeps one of the entries that two files declare of one name, with the finding for "
-            "the others. An error there stops the second,"
+            "keeps one of the entries a name is declared under twice, within a file or between "
+            "files, with the finding for the rest. An error there stops the second,"
         ) in said
+
+    def test_two_declarations_of_a_name_in_one_file_keep_the_first(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A constant written twice in one file is treated as one written in two files: the first
+        stays and the finding points at it."""
+        (tmp_path / "k.ddd.json").write_text(
+            '{"constants": [{"name": "K", "value": 1, "description": "first"}, '
+            '{"name": "K", "value": 2, "description": "second"}]}',
+            encoding="utf-8",
+        )
+        (tmp_path / "project.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "description": "p", "includes": ["k.ddd.json"]}}),
+            encoding="utf-8",
+        )
+        assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_FINDINGS
+        said = capsys.readouterr().err
+        assert "k.ddd.json#constants[1]: error[duplicate-constant]" in said
+        assert "k.ddd.json#constants[0]: the declaration kept" in said
 
     def test_a_member_that_states_export_false_is_always_skipped(self, tmp_path: Path) -> None:
         """A member naming an A2L keyword draws ``a2l-keyword`` while it is exported and none once
@@ -17691,37 +17847,49 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
         assert "on its own, or a member, is skipped" not in said
 
     def test_name_collision_says_which_pairs_it_does_not_compare(self, tmp_path: Path) -> None:
-        """An enum and an enumerator named like a structure or an external type are not found,
-        as a scalar type's name is held by no file."""
+        """The four pairs, each met by a scalar type of its own kind: an enum and an enumerator
+        named like a structure or an external type pass ``ddd check``, and the types header they
+        come to does not compile under gcc, which is run by hand and not here; a scalar type's
+        name, which no file holds, is no member of a pair. The sentence says *(planned)* and
+        "yet", as 1.1 reads a plain present as binding."""
+        member = {"member": "value", "description": "a member", "datatype": "uint8"}
+        identity = {"kind": "identity"}
         types = {
             "types": [
                 {
                     "type": "struct",
-                    "name": "Alike_t",
+                    "name": name,
                     "description": "a structure",
-                    "members": [
-                        {
-                            "name": "a",
-                            "member": "value",
-                            "description": "a member",
-                            "datatype": "uint8",
-                            "conversion": {"kind": "identity"},
-                        }
-                    ],
-                },
+                    "members": [{"name": "a", "conversion": identity, **member}],
+                }
+                for name in ("S_t", "S2_t")
+            ]
+            + [
+                {"type": "external", "name": name, "description": "hand written", "header": header}
+                for name, header in (("X_t", "x.h"), ("X2_t", "x2.h"))
+            ]
+            + [
                 {
-                    "type": "external",
-                    "name": "Ext_t",
-                    "description": "hand written",
-                    "header": "x.h",
-                },
+                    "type": "scalar",
+                    "name": name,
+                    "description": "a scalar",
+                    "datatype": "uint8",
+                    "conversion": identity,
+                }
+                for name in ("Sc_t", "Sc2_t")
             ]
         }
-        enum = {
-            "kind": "enum",
-            "name": "Alike_t",
-            "enumerators": [{"name": "Ext_t", "value": 0}],
-        }
+
+        def enum(name: str, *enumerators: str) -> dict[str, Any]:
+            listed = [{"name": each, "value": at} for at, each in enumerate(enumerators)]
+            return {"kind": "enum", "name": name, "enumerators": listed}
+
+        enums = (
+            enum("S_t", "p"),  # an enum named like a structure
+            enum("X_t", "q"),  # an enum named like an external type
+            enum("Sc_t", "r"),  # an enum named like a scalar type
+            enum("E_t", "S2_t", "X2_t", "Sc2_t"),  # the three enumerators
+        )
         component = {
             "component": {
                 "name": "C",
@@ -17730,15 +17898,16 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
                     {
                         "scope": "output",
                         "definition": {
-                            "name": "E",
-                            "id": "abcdefghjkmn",
+                            "name": f"V{at}",
+                            "id": f"abcdefghjkm{'abcd'[at]}",
                             "kind": "measurement",
-                            "description": "an enum named like a structure",
+                            "description": "an enum",
                             "datatype": "uint8",
-                            "conversion": enum,
+                            "conversion": conversion,
                             "volatile": False,
                         },
                     }
+                    for at, conversion in enumerate(enums)
                 ],
             }
         }
@@ -17749,13 +17918,12 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
             (tmp_path / f"{name}.ddd.json").write_text(json.dumps(text), encoding="utf-8")
         assert main(["check", str(tmp_path / "project.ddd.json")]) == EXIT_OK
         assert (
-            "Two pairs that share one C namespace in the types header are not compared: an enum "
-            "and a structure or an external type of one name, and an enumerator and a structure "
-            "or an external type of one name. A scalar type's name is held by no generated file, "
-            "so it is a member of neither pair."
+            "Two pairs that share one C namespace in the types header are not compared yet: an "
+            "enum and a structure or an external type of one name, and an enumerator and a "
+            "structure or an external type of one name *(planned)*; a project holding one passes "
+            "this check and its types header does not compile. A scalar type's name is held by "
+            "no generated file, so it is a member of neither pair."
         ) in self.SPEC_TEXT
-        assert "are not compared yet" not in self.SPEC_TEXT
-        assert "of one name *(planned)*" not in self.SPEC_TEXT
 
     def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
         said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
@@ -17768,10 +17936,10 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
     def test_4_1_says_which_spellings_are_the_tools_own_offer(self) -> None:
         said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
         assert (
-            "in an integer datatype `-0` is `0`. The scalar and the array it fills are the "
-            "tool's own offer, and a finding naming them is what the description writes"
+            "in an integer datatype `-0` is `0`. Two spellings are the tool's own offer, the "
+            "scalar that fills a whole array and the text a string's codes spell, and a finding "
+            "naming them is what the description writes"
         ) in said
-        assert "Both spellings" not in said
 
     def test_missing_producer_in_4_1_is_filed_for_a_lost_producer(self) -> None:
         said = _between(SPEC, "### 4.1 Comparing two deliveries", "## 5 Generated artefacts")
@@ -17788,11 +17956,40 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
 class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
     """Section 4.1's prose is wrapped at 100 columns, as the editors that open SPEC are set to,
     so that a sentence cited by its line reads whole in a diff. A table row is exempt, as a table
-    cannot be wrapped."""
+    cannot be wrapped. No line anywhere in SPEC that continues a paragraph or a list item may
+    begin as markup, which would turn the middle of a sentence into a list, a heading, a quote or
+    a table."""
 
     SECTION: ClassVar[str] = SPEC.split("\n### 4.1 Comparing two deliveries\n")[1].split(
         "\n## 5 Generated artefacts\n"
     )[0]
+    MARKUP: ClassVar[re.Pattern[str]] = re.compile(r"(?:[-*+] |\d+\. |#|>|\|)")
+
+    @classmethod
+    def beginning_as_markup(cls, text: str, *, nested: bool = False) -> list[str]:
+        """The lines of ``text`` that continue a paragraph and begin as markup: a line at the
+        left margin, after a line of running text, that begins as a list item, a heading, a
+        quote or a table row; and, with ``nested``, a line indented under an item that begins as
+        markup too, which is where 4.1's lists, that have no list inside them, are read. Read
+        by hand, as no markdown parser is a dependency; a fenced block is left alone."""
+        found: list[str] = []
+        fenced = False
+        previous = ""
+        for line in text.splitlines():
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+            elif not fenced and line.strip():
+                running = (
+                    bool(previous.strip())
+                    and not cls.MARKUP.match(previous)
+                    and not previous.startswith((" ", "`"))
+                )
+                at_margin = line[0] != " " and running and cls.MARKUP.match(line)
+                indented = nested and line[0] == " " and cls.MARKUP.match(line.lstrip())
+                if at_margin or indented:
+                    found.append(line)
+            previous = line
+        return found
 
     def test_no_prose_line_passes_one_hundred_columns(self) -> None:
         long = [
@@ -17802,15 +17999,27 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
         ]
         assert long == []
 
-    def test_no_wrapped_line_begins_as_markup(self) -> None:
-        """A line that begins with ``* ``, ``+ ``, a number and a full stop, ``#`` or ``>`` would
-        turn the middle of a sentence into a list, a heading or a quote, and the only list items
-        are those of a check, ``- `identifier`:``, whose continuation keeps its indent."""
+    def test_no_wrapped_line_of_spec_begins_as_markup(self) -> None:
+        """A line that continues a paragraph and begins with a dash, ``* ``, ``+ ``, a number and
+        a full stop, ``#``, ``>`` or ``|`` is a list, a heading, a quote or a table in the middle
+        of a sentence. A list that follows a paragraph is told by a blank line before it, as the
+        item of a list follows the item before it."""
+        assert self.beginning_as_markup(SPEC) == []
+        assert self.beginning_as_markup(self.SECTION, nested=True) == []
+
+    def test_an_item_of_the_lists_of_4_1_begins_with_its_identifier_and_a_colon(self) -> None:
         for line in self.SECTION.splitlines():
-            stripped = line.lstrip()
-            assert not re.match(r"(?:[*+] |\d+\. |#|>)", stripped), line
-            if stripped.startswith("- "):
-                assert line.startswith("- `"), line
+            if line.startswith("- "):
+                assert re.match(r"- `[a-z0-9-]+`:", line), line
+
+    def test_the_pin_sees_the_lines_it_is_for(self) -> None:
+        """The fault a rewrap brought twice: a dash pair at the head of a continuation line, in
+        a paragraph and in an item of 4.1's lists."""
+        assert self.beginning_as_markup("a sentence that\n- breaks here\n") == ["- breaks here"]
+        broken = "- `id`: a sentence that\n  - `x` breaks here\n"
+        assert self.beginning_as_markup(broken, nested=True) == ["  - `x` breaks here"]
+        assert self.beginning_as_markup("a paragraph\n\n- an item of a list\n") == []
+        assert self.beginning_as_markup("- an item\n- another item\n") == []
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

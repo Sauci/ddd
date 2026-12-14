@@ -3075,8 +3075,11 @@ as it refuses a `--host` it cannot serve; a build directory the first configure 
 yet is left out of the command.
 
 Every command that reports findings can produce machine readable JSON (`--format json`): a
-`diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of `path`,
-`pointer`, `line` and `column`, and `notes` of the same shape, and a `summary` counting by severity.
+`diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` and `notes`,
+and a `summary` counting by severity. A `location` is `null` for a finding that has none, which the
+text report places at `<project>`; otherwise it is `path`, `pointer`, `line` and `column`, the last
+three `null` where they are not known. A note is a `message` and a `location` of that shape, `null`
+for a note that has none, and carries no `check` and no `severity`.
 In plain text, a finding is written `path:line:column#pointer: severity[check]: message`, the pieces
 of the location present as far as they are known and its notes indented beneath it, each one line: a
 control character in either, a line feed or the escape that opens a terminal sequence, is written

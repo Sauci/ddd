@@ -18090,6 +18090,7 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         "those two spellings exactly",
         "The address of a symbol the project carries **must** fit",
         "cross-checking the type of each linked variable against its declaration",
+        "a `location` of `path`, `pointer`, `line` and `column`, and `notes` of the same shape",
         "Files are written UTF-8 with LF line endings and no byte order mark - the A2L",
     )
 
@@ -18315,6 +18316,43 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             }
             missing[label] = "address-missing" in checks
         assert missing == {"whole": False, "prefixed": True}
+
+    def test_7_says_what_a_finding_and_a_note_carry_in_json(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        directory = tmp_path
+        project = self._addressed(directory)
+        self._write(directory, "map.json", {"Other": 1})
+        arguments = ["generate", "a2l", str(project), "-o", str(directory / "out")]
+        assert main([*arguments, "--address-map", str(directory / "map.json")]) == 0
+        capsys.readouterr()
+        assert (
+            main([*arguments, "--address-map", str(directory / "map.json"), "--format", "json"])
+            == 0
+        )
+        found = {
+            finding["check"]: finding
+            for finding in json.loads(capsys.readouterr().out)["diagnostics"]
+        }
+        missing = found["address-missing"]
+        assert set(missing) == {"check", "severity", "message", "location", "notes"}
+        assert set(missing["location"]) == {"path", "pointer", "line", "column"}
+        assert (missing["location"]["pointer"], missing["location"]["line"]) == (None, None)
+        assert missing["location"]["column"] is None
+        (note,) = missing["notes"]
+        assert set(note) == {"message", "location"}
+        assert note["location"] is None
+        assert found["byte-order-defaulted"]["location"] is None
+        said = self.SPEC_TEXT
+        assert (
+            "`message`, a `location` and `notes`, and a `summary` counting by severity. "
+            "A `location` is `null` for a finding that has none, which the text report places "
+            "at `<project>`; otherwise it is `path`, `pointer`, `line` and `column`, the last "
+            "three `null` where they are not known. A note is a `message` and a `location` of "
+            "that shape, `null` for a note that has none, and carries no `check` and no "
+            "`severity`."
+        ) in said
+        assert "and `notes` of the same shape" not in said
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

@@ -18473,6 +18473,13 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             "type that nothing uses."
         ) in self.SPEC_TEXT
 
+    def test_no_link_of_spec_has_its_text_broken_over_a_line(self) -> None:
+        """A link whose text breaks over a line reads as two halves in a diff and in a search of
+        the file for the section it names: the break goes before the link, not inside it."""
+        links = re.findall(r"\[([^\[\]]+)\]\((#[A-Za-z0-9-]+)\)", SPEC)
+        assert len(links) > 100
+        assert [text for text, _ in links if "\n" in text] == []
+
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component

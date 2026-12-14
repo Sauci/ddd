@@ -1802,10 +1802,10 @@ Errors:
   types header, so it rewrites the member where the structure declares it. Two pairs that share one
   C namespace in the types header are not compared yet: an enum and a structure or an external type
   of one name, and an enumerator and a structure or an external type of one name *(planned)*. A
-  project holding one passes this check, and a C compiler refuses the types header the example
-  templates write for it where the name is a structure's, and where it is an external type's only if
-  a member uses the type, the header including no external type that nothing uses. A scalar type's
-  name is held by no generated file, so it is a member of neither pair.
+  project holding one is let through by this check. The shipped types header then fails to compile
+  for it with a structure of that name, and with an external type of that name only if some member
+  is of that type: the example templates leave the header of a type no member is of out of it. A
+  scalar type's name is held by no generated file, so it is a member of neither pair.
 - `file-extension`: a description file is not named `*.ddd.json`.
 - `json-syntax`, `schema`, `file-kind`, `file-not-found`, `include-cycle`: the file tree
   cannot be read. These five, with `include-depth` below and `plugin-not-found` and
@@ -2465,7 +2465,7 @@ build system can declare its outputs without running the generator first:
 | --- | --- |
 | `<name>.jinja2` | `<name>`, once per project |
 | `_<name>.jinja2` | nothing; a helper the other templates **may** import |
-| a name holding `{component}` | one file per component, the component's name replacing the placeholder |
+| any other name holding `{component}` | one file per component, the component's name replacing the placeholder |
 
 The component name replaces every occurrence of the placeholder verbatim, wherever in the name it
 stands, so a component `SensorHub` renders `{component}.h.jinja2` to `SensorHub.h` and
@@ -2591,11 +2591,11 @@ as a number: the members of an array of structures run `cell[2]` before `cell[10
 A2L's records and in its `GROUP` alike, and in the dictionary and `ddd list`. Whether two
 paths are the *same* file still follows the platform ([section 3.1](#31-project-description)),
 because that is a property of the file system rather than of the output.
-Files are written UTF-8 with LF line endings and no byte order mark the tool adds - the A2L of
-[section 5.2](#52-a2l) is the one artefact that carries one, because its own format has no
-other way of stating an encoding - and a rendered file whose content has not changed is left
-untouched, so that a regeneration does not cascade into a rebuild. A template that begins with a
-byte order mark hands it to the file it renders, the tool stripping none.
+Files are written UTF-8 with LF line endings, and the tool gives none a byte order mark but the
+A2L of [section 5.2](#52-a2l), whose own format has no other way of stating an encoding. A rendered
+file whose content has not changed is left untouched, so that a regeneration does not cascade into
+a rebuild. A template that begins with a byte order mark hands it to the file it renders, the tool
+stripping none.
 
 Assignment of objects to freely chosen generated `.c`/`.h` files is *planned*.
 
@@ -2663,8 +2663,8 @@ saying so ([section 6](#6-address-information)) - and holds one `PROJECT` holdin
 is the encoding declaration: ASAP2 1.6.1 section 1.5 says a reader detects the encoding from
 a byte order mark and otherwise reads the file as ISO-8859-1, and the `ENCODING` keyword that
 would say it in words arrives only with 1.7. Without the mark a unit such as `°C`, written UTF-8,
-reaches a tool as `Â°C` or stops its parser; no other artefact carries one
-([section 5.1](#51-c-code)). The `PROJECT` carries a
+reaches a tool as `Â°C` or stops its parser; the A2L alone is given a mark by the tool, and
+a template's own reaches the file it renders ([section 5.1](#51-c-code)). The `PROJECT` carries a
 `HEADER` stating the project description, the project name as `PROJECT_NO` and the
 generator with its version; the `MODULE` carries a `MOD_COMMON` stating the
 byte order and the alignments (1/2/4/8, floats 4/8 by default; with `--image`, the
@@ -2686,12 +2686,13 @@ datatype and storage category, or, for one whose objects resolve `point_counts` 
 `_2`, `_3` appended on a collision, and one `COMPU_VTAB` named `VTAB_<enum>` per enum a record
 refers to. The suffix is added when the generated name collides - two linear conversions in one
 unit, or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
-by an integer and by a float object - and the unsuffixed name goes to the method of the object whose
+by an integer and by a float object, or one enum met under two units - and the
+unsuffixed name goes to the method of the object whose
 record the file writes first: the measurements, then the axes, then the other calibration objects,
 curves and maps among them, the plain objects of each kind in the dictionary's name order and the
 structure members after them. An axis a curve reaches is met as an axis, not as the curve's, so a
 measurement that comes earlier in the file keeps the plain name. An enum is a `TAB_VERB` referring
-to its `COMPU_VTAB`, and its method states the display format `%8.0`. A linear conversion is a
+to its `COMPU_VTAB`. A linear conversion is a
 `RAT_FUNC` whose `COEFFS` state raw as a function of physical, so the stated slope is the inverse of
 `factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function, whose
 `COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC` all
@@ -2897,11 +2898,11 @@ build reads itself - one without debug information, say. A symbol **must** be st
 naming one twice is a usage error rather than the last of the two addresses silently winning. The
 address is a JSON integer, or a string: one that begins with `0x` or `0X` is read as hexadecimal,
 its digits in either case, and any other as decimal, of the ASCII digits `0` to `9` alone, whatever
-whitespace surrounds the string. A sign, a digit separator and a digit of another script are
-refused. An address **must** fit an unsigned 32 bit `ECU_ADDRESS` where the A2L states one for its
-symbol: a map that is not a JSON object, a value that is not one of those spellings, or an address
-outside `0 .. 0xFFFFFFFF` for a symbol the A2L states an address for, is a usage error and nothing
-is written. So is a file that is not UTF-8 text, as one Windows PowerShell's `>` writes is UTF-16,
+whitespace surrounds the string. In a string, a sign, a digit separator and a digit of another
+script are refused. A map that is not a JSON object is a usage error and nothing is written, and so
+is a value that is none of those spellings, under any key, and an address outside
+`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS` is an unsigned 32 bit
+field, and the address **must** fit it. So is a file that is not UTF-8 text, as one Windows PowerShell's `>` writes is UTF-16,
 one nested deeper than the reader takes, and a number of more digits than the interpreter converts
 (4300 by default): each names the file. The address of any other symbol is never formatted into
 anything and is therefore not held to that range: extracting every defined symbol of an image -
@@ -2909,7 +2910,7 @@ which is what [section 7.1](#71-build-system-integration) describes - legitimate
 32 bit field could not hold, and refusing them would make the two-run flow impossible to complete on
 a 64 bit host. The file **may** begin with a byte order mark, as a description file may
 ([section 3](#3-file-formats)): it is written by a build step, and on Windows that is exactly where
-one comes from. A key the project does not know is ignored, and an object the map does not cover
+one comes from. Beyond the spelling of its value, a key the project does not know is ignored, and an object the map does not cover
 keeps address `0x00000000` rather than failing the run: a map extracted from a linker output
 legitimately omits some objects, and `SYMBOL_LINK` names what a downstream tool resolves those it
 cares about by. An object that states a condition, of which the map names neither the object nor any

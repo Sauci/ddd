@@ -21,6 +21,7 @@ import re
 import runpy
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import textwrap
@@ -17477,7 +17478,8 @@ class TestSpecKeepsToItsRequirementWords:
     def test_the_address_maps_range_phrase_is_no_requirement_word(self) -> None:
         said = _between(SPEC, "## 6 Address information", "## 7 Tool interface")
         assert (
-            "`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for, is a usage error" in said
+            "`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS`"
+            in flattened(said)
         )
         assert "**for a symbol the A2L states an address for**" not in said
 
@@ -17920,12 +17922,12 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
         assert (
             "Two pairs that share one C namespace in the types header are not compared yet: an "
             "enum and a structure or an external type of one name, and an enumerator and a "
-            "structure or an external type of one name *(planned)*. A project holding one passes "
-            "this check, and a C compiler refuses the types header the example templates write "
-            "for it where the name is a structure's, and where it is an external type's only if "
-            "a member uses the type, the header including no external type that nothing uses. "
-            "A scalar type's name is held by no generated file, so it is a member of neither "
-            "pair."
+            "structure or an external type of one name *(planned)*. A project holding one is let "
+            "through by this check. The shipped types header then fails to compile for it with a "
+            "structure of that name, and with an external type of that name only if some member "
+            "is of that type: the example templates leave the header of a type no member is of "
+            "out of it. A scalar type's name is held by no generated file, so it is a member "
+            "of neither pair."
         ) in self.SPEC_TEXT
 
     def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
@@ -17966,22 +17968,22 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
     SECTION: ClassVar[str] = SPEC.split("\n### 4.1 Comparing two deliveries\n")[1].split(
         "\n## 5 Generated artefacts\n"
     )[0]
-    MARKUP: ClassVar[re.Pattern[str]] = re.compile(r"(?:[-*+] |\d+\. |#|>|\|)")
+    MARKUP: ClassVar[re.Pattern[str]] = re.compile(r"(?:[-*+] |\d+[.)] |#|>|\|)")
     SENTENCE_END: ClassVar[tuple[str, ...]] = (".", ":", ";", "?", "!")
 
     @classmethod
     def beginning_as_markup(cls, text: str, *, nested: bool = False) -> list[str]:
         """The lines of ``text`` that continue a paragraph and begin as markup: a list item, a
         heading, a quote or a table row that comes straight after a line of running text - one
-        that is no item, heading or row itself, one that opens with a backtick included. At the
-        left margin that is any such line, but after the indented rest of an item that ended its
-        sentence, which is the next item. Indented, it is a list inside the item, which a line
-        ending a sentence or opening a list may be followed by - one ending in a full stop, a
-        colon, a semicolon, a question mark or an exclamation mark - and any other line may not:
-        a dash after one is a dash the wrapping brought to the head of a line. With ``nested``,
-        any indented line that begins as markup is found, which is where 4.1's lists, that have
-        no list inside them, are read. Read by hand, as no markdown parser is a dependency; a
-        fenced block is left alone, and so is the line after one."""
+        that is no item, heading or row itself, one that opens with a backtick included - and is
+        no less indented than that line: a marker further out than the line before it is the next
+        item of a list the wrapped item belongs to. Indented, it is a list inside the item, which
+        a line ending a sentence or opening a list may be followed by - one ending in a full stop,
+        a colon, a semicolon, a question mark or an exclamation mark - and any other line may
+        not: a dash after one is a dash the wrapping brought to the head of a line. With
+        ``nested``, any indented line that begins as markup is found, which is where 4.1's lists,
+        that have no list inside them, are read. Read by hand, as no markdown parser is a
+        dependency; a fenced block is left alone, and so is the line after one."""
         found: list[str] = []
         fenced = False
         previous = ""
@@ -17993,16 +17995,12 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
             if not fenced and line.strip():
                 running = bool(previous.strip()) and not cls.MARKUP.match(previous.lstrip())
                 unfinished = not previous.rstrip().endswith(cls.SENTENCE_END)
-                at_margin = (
-                    line[0] != " "
-                    and running
-                    and (unfinished or not previous.startswith(" "))
-                    and cls.MARKUP.match(line)
-                )
+                shallower = len(line) - len(line.lstrip()) < len(previous) - len(previous.lstrip())
+                at_margin = line[0] != " " and running and not shallower and cls.MARKUP.match(line)
                 indented = (
                     line[0] == " "
                     and cls.MARKUP.match(line.lstrip())
-                    and (nested or (running and unfinished))
+                    and (nested or (running and unfinished and not shallower))
                 )
                 if at_margin or indented:
                     found.append(line)
@@ -18022,7 +18020,13 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
         a full stop, ``#``, ``>`` or ``|`` is a list, a heading, a quote or a table in the middle
         of a sentence. A list that follows a paragraph is told by a blank line before it, as the
         item of a list follows the item before it."""
-        assert self.beginning_as_markup(SPEC) == []
+        said = (
+            "a marker that begins a line of running text: a list item at the margin after a line "
+            "of text, or one indented under the text of an item whose line before it does not end "
+            "in a full stop, a colon, a semicolon, a question mark or an exclamation mark, and "
+            "that is no less indented than that line"
+        )
+        assert self.beginning_as_markup(SPEC) == [], said
         assert self.beginning_as_markup(self.SECTION, nested=True) == []
 
     def test_an_item_of_the_lists_of_4_1_begins_with_its_identifier_and_a_colon(self) -> None:
@@ -18054,6 +18058,12 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
         assert self.beginning_as_markup("- an item that\n  ends here.\n- another item\n") == []
         assert self.beginning_as_markup("```\ncode\n```\n- an item\n") == []
         assert self.beginning_as_markup("- an item\n  - inside it\n  - and another\n") == []
+        assert (
+            self.beginning_as_markup("- first item that runs\n  over two lines\n- second\n") == []
+        )
+        wrapped = "- one\n  - sub-item that runs\n    over two lines\n  - sub-item two\n"
+        assert self.beginning_as_markup(wrapped) == []
+        assert self.beginning_as_markup("a sentence that\n1) breaks here\n") == ["1) breaks here"]
 
 
 class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
@@ -18110,12 +18120,39 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         assert re.search(r'COMPU_METHOD CM_Mode_t "[^"]*"\s+TAB_VERB "%8\.0" ""', a2l)
         assert 'IDENTICAL "%8.3" "V"' in a2l
         assert 'IDENTICAL "%8.0" "V"' in a2l
-        assert (
-            "An enum is a `TAB_VERB` referring to its `COMPU_VTAB`, and its method states the "
-            "display format `%8.0`."
-        ) in self.SPEC_TEXT
+        assert "An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear" in self.SPEC_TEXT
         assert (
             "and to `%8.3` otherwise, but for an enum's method, which is always `%8.0`."
+        ) in self.SPEC_TEXT
+
+    def test_5_2_suffixes_the_method_of_an_enum_used_under_two_units(self, tmp_path: Path) -> None:
+        enum = {"kind": "enum", "name": "Gear_t", "enumerators": {"N": 0, "D": 1}}
+        measurements = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": name,
+                    "kind": "measurement",
+                    "datatype": "uint8",
+                    "volatile": False,
+                    "unit": unit,
+                    "conversion": enum,
+                },
+            }
+            for name, unit in (("A", "V"), ("B", "A"))
+        ]
+        self._write(tmp_path, "c.ddd.json", {"component": {"name": "C", "interface": measurements}})
+        project = self._write(
+            tmp_path, "p.ddd.json", {"project": {"name": "P", "includes": ["c.ddd.json"]}}
+        )
+        out = tmp_path / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out)]
+        assert main([*arguments, "-W", "byte-order-defaulted=ignore"]) == 0
+        a2l = (out / "P.a2l").read_text(encoding="utf-8")
+        assert re.findall(r"/begin COMPU_METHOD (CM_\w+)", a2l) == ["CM_Gear_t", "CM_Gear_t_2"]
+        assert (
+            "by an integer and by a float object, or one enum met under two units - and the "
+            "unsuffixed name goes to the method of the object whose record the file writes first"
         ) in self.SPEC_TEXT
 
     STALE: ClassVar[tuple[str, ...]] = (
@@ -18127,6 +18164,17 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         "a `location` of `path`, `pointer`, `line` and `column`, and `notes` of the same shape",
         "a project holding one passes this check and its types header does not compile",
         "Files are written UTF-8 with LF line endings and no byte order mark - the A2L",
+        "Files are written UTF-8 with LF line endings and no byte order mark the tool adds",
+        "is the one artefact that carries one, because its own format",
+        "no other artefact carries one ([section 5.1]",
+        "`COMPU_VTAB`, and its method states the display format `%8.0`",
+        "| a name holding `{component}` |",
+        "A sign, a digit separator and a digit of another script are refused.",
+        "An address **must** fit an unsigned 32 bit `ECU_ADDRESS` where the A2L states one",
+        "A key the project does not know is ignored",
+        "a C compiler refuses the types header the example templates write for it",
+        "once a member uses that type, since the example templates include",
+        "is otherwise ignored",
     )
 
     def test_spec_no_longer_says_what_it_corrected(self) -> None:
@@ -18162,7 +18210,12 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         project = self._components(tmp_path, "Alpha", "Beta")
         templates = tmp_path / "templates"
         templates.mkdir()
-        for name in ("{component}.h", "x_{component}.h", "pre_{component}_post.h"):
+        for name in (
+            "{component}.h",
+            "x_{component}.h",
+            "pre_{component}_post.h",
+            "_x_{component}.h",
+        ):
             self._write(templates, f"{name}.jinja2", "/* {{ filename }} */\n")
         out = tmp_path / "out"
         arguments = ["generate", "c", str(project), "-t", str(templates), "-o", str(out)]
@@ -18176,8 +18229,8 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             "x_Beta.h",
         ]
         assert (
-            "| a name holding `{component}` | one file per component, the component's name "
-            "replacing the placeholder |"
+            "| any other name holding `{component}` | one file per component, the component's "
+            "name replacing the placeholder |"
         ) in self.SPEC_TEXT
         assert (
             "The component name replaces every occurrence of the placeholder verbatim, wherever "
@@ -18198,8 +18251,19 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         assert main([*arguments, "-W", "missing-id=ignore"]) == 0
         assert (out / "marked.c").read_bytes() == b"\xef\xbb\xbfint x;\n"
         assert (out / "plain.c").read_bytes() == b"int x;\n"
+        generated = ["generate", "a2l", str(project), "-o", str(out)]
         assert (
-            "Files are written UTF-8 with LF line endings and no byte order mark the tool adds - "
+            main([*generated, "-W", "missing-id=ignore", "-W", "byte-order-defaulted=ignore"]) == 0
+        )
+        assert (out / "P.a2l").read_bytes().startswith(b"\xef\xbb\xbf")
+        assert (
+            "Files are written UTF-8 with LF line endings, and the tool gives none a byte order "
+            "mark but the A2L of [section 5.2](#52-a2l), whose own format has no other way of "
+            "stating an encoding."
+        ) in self.SPEC_TEXT
+        assert (
+            "the A2L alone is given a mark by the tool, and a template's own reaches the "
+            "file it renders ([section 5.1](#51-c-code))."
         ) in self.SPEC_TEXT
         assert (
             "A template that begins with a byte order mark hands it to the file it renders, the "
@@ -18276,16 +18340,31 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         directory = tmp_path / "range"
         directory.mkdir()
         assert self._a2l_of(directory, {"Shown": 4294967296, "Hidden": 16})[0] == EXIT_USAGE
+        # A key the project does not know is ignored, but the spelling of its value is not; and
+        # a negative JSON integer is no string, so an address of no symbol the A2L states passes.
+        for at, (other, status) in enumerate(
+            (("+16", EXIT_USAGE), (4294967296, 0), (-1, 0), ("1_6", EXIT_USAGE))
+        ):
+            directory = tmp_path / f"other{at}"
+            directory.mkdir()
+            assert self._a2l_of(directory, {"Shown": 16, "Other": other})[0] == status, other
+        directory = tmp_path / "hidden-negative"
+        directory.mkdir()
+        assert self._a2l_of(directory, {"Shown": 16, "Hidden": -1}) == (0, "0x00000010")
         said = self.SPEC_TEXT
         assert (
             "The address is a JSON integer, or a string: one that begins with `0x` or `0X` is "
             "read as hexadecimal, its digits in either case, and any other as decimal, of the "
-            "ASCII digits `0` to `9` alone, whatever whitespace surrounds the string. A sign, a "
-            "digit separator and a digit of another script are refused."
+            "ASCII digits `0` to `9` alone, whatever whitespace surrounds the string. In a "
+            "string, a sign, a digit separator and a digit of another script are refused. A map "
+            "that is not a JSON object is a usage error and nothing is written, and so is a "
+            "value that is none of those spellings, under any key, and an address outside "
+            "`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS` is "
+            "an unsigned 32 bit field, and the address **must** fit it."
         ) in said
         assert (
-            "An address **must** fit an unsigned 32 bit `ECU_ADDRESS` where the A2L states one "
-            "for its symbol:"
+            "Beyond the spelling of its value, a key the project does not know is ignored, and "
+            "an object"
         ) in said
 
     def test_6_keeps_the_reading_of_ieee_695_planned_and_not_the_comparison(self) -> None:
@@ -18309,8 +18388,10 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """What a toolchain that prefixes C symbols meets: the debug information gives the
-        variable's name as written in C, and the symbol table holds it under another. The image
-        here is a fixture whose symbol table spells one name differently, one character over."""
+        variable's name as written in C, and the symbol table holds it with a ``_`` before it.
+        The image here is a fixture whose string table has the ``_`` where the string before the
+        name ended, and whose symbol starts a byte earlier, so that it is called ``_Aligned_Var``.
+        What the string before it becomes is no name the test reads."""
         from elftools.elf.elffile import ELFFile
 
         image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
@@ -18321,9 +18402,15 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             assert symbols is not None
             strings = elf.get_section(symbols["sh_link"])
             (symbol,) = symbols.get_symbol_by_name("Aligned_Var")
+            index = next(
+                at for at, each in enumerate(symbols.iter_symbols()) if each.name == "Aligned_Var"
+            )
+            entry = symbols["sh_offset"] + index * symbols["sh_entsize"]
             at = strings["sh_offset"] + symbol["st_name"]
-        assert bytes(data[at : at + 11]) == b"Aligned_Var"
-        data[at] = ord("_")
+        assert bytes(data[at - 1 : at + 11]) == b"\x00Aligned_Var"
+        assert struct.unpack_from("<I", data, entry)[0] == symbol["st_name"]
+        data[at - 1] = ord("_")
+        struct.pack_into("<I", data, entry, symbol["st_name"] - 1)
         prefixed = tmp_path / "prefixed.elf"
         prefixed.write_bytes(bytes(data))
         interface = [
@@ -18360,7 +18447,7 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         self._write(directory, "map.json", {"Other": 1})
         arguments = ["generate", "a2l", str(project), "-o", str(directory / "out")]
         assert main([*arguments, "--address-map", str(directory / "map.json")]) == 0
-        capsys.readouterr()
+        assert "<project>: info[byte-order-defaulted]" in capsys.readouterr().err
         assert (
             main([*arguments, "--address-map", str(directory / "map.json"), "--format", "json"])
             == 0
@@ -18467,16 +18554,16 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             assert ('#include "x.h"' in header) is used
             assert ('#include "x2.h"' in header) is used
         assert (
-            "A project holding one passes this check, and a C compiler refuses the types header "
-            "the example templates write for it where the name is a structure's, and where it is "
-            "an external type's only if a member uses the type, the header including no external "
-            "type that nothing uses."
+            "A project holding one is let through by this check. The shipped types header then "
+            "fails to compile for it with a structure of that name, and with an external type of "
+            "that name only if some member is of that type: the example templates leave the header "
+            "of a type no member is of out of it."
         ) in self.SPEC_TEXT
 
     def test_no_link_of_spec_has_its_text_broken_over_a_line(self) -> None:
         """A link whose text breaks over a line reads as two halves in a diff and in a search of
         the file for the section it names: the break goes before the link, not inside it."""
-        links = re.findall(r"\[([^\[\]]+)\]\((#[A-Za-z0-9-]+)\)", SPEC)
+        links = re.findall(r"\[([^\[\]]+)\]\(([^)\s]+)\)", SPEC)
         assert len(links) > 100
         assert [text for text, _ in links if "\n" in text] == []
 

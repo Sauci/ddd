@@ -17785,6 +17785,34 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
         )
 
 
+class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
+    """Section 4.1's prose is wrapped at 100 columns, as the editors that open SPEC are set to,
+    so that a sentence cited by its line reads whole in a diff. A table row is exempt, as a table
+    cannot be wrapped."""
+
+    SECTION: ClassVar[str] = SPEC.split("\n### 4.1 Comparing two deliveries\n")[1].split(
+        "\n## 5 Generated artefacts\n"
+    )[0]
+
+    def test_no_prose_line_passes_one_hundred_columns(self) -> None:
+        long = [
+            line
+            for line in self.SECTION.splitlines()
+            if len(line) > 100 and not line.startswith("|")
+        ]
+        assert long == []
+
+    def test_no_wrapped_line_begins_as_markup(self) -> None:
+        """A line that begins with ``* ``, ``+ ``, a number and a full stop, ``#`` or ``>`` would
+        turn the middle of a sentence into a list, a heading or a quote, and the only list items
+        are those of a check, ``- `identifier`:``, whose continuation keeps its indent."""
+        for line in self.SECTION.splitlines():
+            stripped = line.lstrip()
+            assert not re.match(r"(?:[*+] |\d+\. |#|>)", stripped), line
+            if stripped.startswith("- "):
+                assert line.startswith("- `"), line
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is

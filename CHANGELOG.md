@@ -1174,9 +1174,10 @@ A build of DDD from its sources, and a release of it:
   nothing.  The new check `a2l-keyword`, an error, names every name that reaches the a2l and is one
   of the keywords or enumeration values of ASAP2 1.6.1, by an exact, case sensitive match, so `map`
   is fine; it skips what the a2l keeps out and holds what the closure over references brings in, so
-  an object or a member that states `export: false` for the a2l is skipped unless an exported object
-  names it, an axis under an exported curve or a measurement an exported axis names as its `input`;
-  but the check cannot see which objects a run
+  an object that states `export: false` for the a2l is skipped unless an exported object names it,
+  an axis under an exported curve or a measurement an exported axis names as its `input`, whereas
+  a member stating it is always skipped, as nothing names a member from outside; but the check
+  cannot see which objects a run
   leaves out of the a2l (`condition-left-out`, or the symbols a build compiled out), so a name only
   such a run drops still draws the error, and `-W a2l-keyword=ignore` relaxes it for that run.
   `a2l-unrepresentable`, a warning, now also names a description or a unit past 255 characters, the

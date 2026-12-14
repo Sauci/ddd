@@ -9615,9 +9615,10 @@ class TestWhatTheA2lChecksCannotSee:
     def test_the_release_note_says_it_of_both_checks(self) -> None:
         assert (
             "it skips what the a2l keeps out and holds what the closure over references brings "
-            "in, so an object or a member that states `export: false` for the a2l is skipped "
-            "unless an exported object names it, an axis under an exported curve or a "
-            "measurement an exported axis names as its `input`; but the check cannot see"
+            "in, so an object that states `export: false` for the a2l is skipped unless an "
+            "exported object names it, an axis under an exported curve or a measurement an "
+            "exported axis names as its `input`, whereas a member stating it is always "
+            "skipped, as nothing names a member from outside; but the check cannot see"
         ) in self.RELEASE
         assert (
             "Like the keyword check, it skips what the a2l keeps out and holds what the closure "

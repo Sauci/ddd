@@ -17920,9 +17920,12 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
         assert (
             "Two pairs that share one C namespace in the types header are not compared yet: an "
             "enum and a structure or an external type of one name, and an enumerator and a "
-            "structure or an external type of one name *(planned)*; a project holding one passes "
-            "this check and its types header does not compile. A scalar type's name is held by "
-            "no generated file, so it is a member of neither pair."
+            "structure or an external type of one name *(planned)*. A project holding one passes "
+            "this check, and a C compiler refuses the types header the example templates write "
+            "for it where the name is a structure's, and where it is an external type's only if "
+            "a member uses the type, the header including no external type that nothing uses. "
+            "A scalar type's name is held by no generated file, so it is a member of neither "
+            "pair."
         ) in self.SPEC_TEXT
 
     def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
@@ -17964,28 +17967,43 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
         "\n## 5 Generated artefacts\n"
     )[0]
     MARKUP: ClassVar[re.Pattern[str]] = re.compile(r"(?:[-*+] |\d+\. |#|>|\|)")
+    SENTENCE_END: ClassVar[tuple[str, ...]] = (".", ":", ";", "?", "!")
 
     @classmethod
     def beginning_as_markup(cls, text: str, *, nested: bool = False) -> list[str]:
-        """The lines of ``text`` that continue a paragraph and begin as markup: a line at the
-        left margin, after a line of running text, that begins as a list item, a heading, a
-        quote or a table row; and, with ``nested``, a line indented under an item that begins as
-        markup too, which is where 4.1's lists, that have no list inside them, are read. Read
-        by hand, as no markdown parser is a dependency; a fenced block is left alone."""
+        """The lines of ``text`` that continue a paragraph and begin as markup: a list item, a
+        heading, a quote or a table row that comes straight after a line of running text - one
+        that is no item, heading or row itself, one that opens with a backtick included. At the
+        left margin that is any such line, but after the indented rest of an item that ended its
+        sentence, which is the next item. Indented, it is a list inside the item, which a line
+        ending a sentence or opening a list may be followed by - one ending in a full stop, a
+        colon, a semicolon, a question mark or an exclamation mark - and any other line may not:
+        a dash after one is a dash the wrapping brought to the head of a line. With ``nested``,
+        any indented line that begins as markup is found, which is where 4.1's lists, that have
+        no list inside them, are read. Read by hand, as no markdown parser is a dependency; a
+        fenced block is left alone, and so is the line after one."""
         found: list[str] = []
         fenced = False
         previous = ""
         for line in text.splitlines():
             if line.lstrip().startswith("```"):
                 fenced = not fenced
-            elif not fenced and line.strip():
-                running = (
-                    bool(previous.strip())
-                    and not cls.MARKUP.match(previous)
-                    and not previous.startswith((" ", "`"))
+                previous = ""
+                continue
+            if not fenced and line.strip():
+                running = bool(previous.strip()) and not cls.MARKUP.match(previous.lstrip())
+                unfinished = not previous.rstrip().endswith(cls.SENTENCE_END)
+                at_margin = (
+                    line[0] != " "
+                    and running
+                    and (unfinished or not previous.startswith(" "))
+                    and cls.MARKUP.match(line)
                 )
-                at_margin = line[0] != " " and running and cls.MARKUP.match(line)
-                indented = nested and line[0] == " " and cls.MARKUP.match(line.lstrip())
+                indented = (
+                    line[0] == " "
+                    and cls.MARKUP.match(line.lstrip())
+                    and (nested or (running and unfinished))
+                )
                 if at_margin or indented:
                     found.append(line)
             previous = line
@@ -18020,6 +18038,22 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
         assert self.beginning_as_markup(broken, nested=True) == ["  - `x` breaks here"]
         assert self.beginning_as_markup("a paragraph\n\n- an item of a list\n") == []
         assert self.beginning_as_markup("- an item\n- another item\n") == []
+
+    def test_the_pin_sees_a_dash_that_begins_a_line_inside_an_item_anywhere_in_spec(self) -> None:
+        """The two gaps the first version had: a dash indented under the running text of an item,
+        outside 4.1, which renders a list inside the item; and a dash at the margin under a line
+        of text that opens with a backtick. What follows a sentence's end, a colon or a fenced
+        block, and a list of its own, is left alone."""
+        item = "- the name is neither that of a header nor\n  the bare name of one included from\n"
+        assert self.beginning_as_markup(item + "  - no directory\n") == ["  - no directory"]
+        assert self.beginning_as_markup("`]`, or no character at all\n- is named in the\n") == [
+            "- is named in the"
+        ]
+        assert self.beginning_as_markup("- an item\n  that ends here.\n  - a list\n") == []
+        assert self.beginning_as_markup("- an item\n  that says:\n  - a list\n") == []
+        assert self.beginning_as_markup("- an item that\n  ends here.\n- another item\n") == []
+        assert self.beginning_as_markup("```\ncode\n```\n- an item\n") == []
+        assert self.beginning_as_markup("- an item\n  - inside it\n  - and another\n") == []
 
 
 class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
@@ -18091,6 +18125,7 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         "The address of a symbol the project carries **must** fit",
         "cross-checking the type of each linked variable against its declaration",
         "a `location` of `path`, `pointer`, `line` and `column`, and `notes` of the same shape",
+        "a project holding one passes this check and its types header does not compile",
         "Files are written UTF-8 with LF line endings and no byte order mark - the A2L",
     )
 
@@ -18353,6 +18388,90 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             "`severity`."
         ) in said
         assert "and `notes` of the same shape" not in said
+
+    def test_name_collision_pairs_reach_the_types_header_of_the_example_templates_as_said(
+        self, tmp_path: Path
+    ) -> None:
+        """The two pairs with an external type, as the sentence on them says: such a project
+        passes ``ddd check``, and the example templates include the external type's header
+        only where a member uses the type, so a header of an external type nothing uses is never
+        in the types header and its name is the enum's or the enumerator's alone. gcc, which
+        refuses the header where the include is there, is run by hand and not here."""
+        types: list[dict[str, Any]] = [
+            {"type": "external", "name": name, "description": "hand written", "header": header}
+            for name, header in (("X_t", "x.h"), ("X2_t", "x2.h"))
+        ]
+        enums = (
+            {"kind": "enum", "name": "X_t", "enumerators": [{"name": "q", "value": 0}]},
+            {"kind": "enum", "name": "E_t", "enumerators": [{"name": "X2_t", "value": 0}]},
+        )
+        component = {
+            "component": {
+                "name": "C",
+                "description": "the owner",
+                "interface": [
+                    {
+                        "scope": "output",
+                        "definition": {
+                            "name": f"V{at}",
+                            "id": f"abcdefghjkm{'ab'[at]}",
+                            "kind": "measurement",
+                            "description": "an enum",
+                            "datatype": "uint8",
+                            "conversion": conversion,
+                            "volatile": False,
+                        },
+                    }
+                    for at, conversion in enumerate(enums)
+                ],
+            }
+        }
+        project = {
+            "project": {"name": "P", "description": "p", "includes": ["t.ddd.json", "c.ddd.json"]}
+        }
+        templates = example_template_directory()
+        assert templates is not None
+        for used in (False, True):
+            directory = tmp_path / ("used" if used else "unused")
+            directory.mkdir()
+            held = [
+                *types,
+                *(
+                    [
+                        {
+                            "type": "struct",
+                            "name": "U_t",
+                            "description": "a structure",
+                            "members": [
+                                {
+                                    "name": f"m{at}",
+                                    "member": "value",
+                                    "description": "a member",
+                                    "typename": name,
+                                }
+                                for at, name in enumerate(("X_t", "X2_t"))
+                            ],
+                        }
+                    ]
+                    if used
+                    else []
+                ),
+            ]
+            for name, text in {"t": {"types": held}, "c": component, "project": project}.items():
+                self._write(directory, f"{name}.ddd.json", text)
+            out = directory / "out"
+            assert main(["check", str(directory / "project.ddd.json")]) == EXIT_OK
+            arguments = ["generate", "c", str(directory / "project.ddd.json"), "-t", str(templates)]
+            assert main([*arguments, "-o", str(out)]) == 0
+            header = (out / "ddd_types.h").read_text(encoding="utf-8")
+            assert ('#include "x.h"' in header) is used
+            assert ('#include "x2.h"' in header) is used
+        assert (
+            "A project holding one passes this check, and a C compiler refuses the types header "
+            "the example templates write for it where the name is a structure's, and where it is "
+            "an external type's only if a member uses the type, the header including no external "
+            "type that nothing uses."
+        ) in self.SPEC_TEXT
 
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:

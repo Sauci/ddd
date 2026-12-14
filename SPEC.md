@@ -1799,9 +1799,11 @@ Errors:
   macro with the text it replaces: a constant is emitted as a preprocessor definition in the same
   types header, so it rewrites the member where the structure declares it. Two pairs that share one
   C namespace in the types header are not compared yet: an enum and a structure or an external type
-  of one name, and an enumerator and a structure or an external type of one name *(planned)*; a
-  project holding one passes this check and its types header does not compile. A scalar type's name
-  is held by no generated file, so it is a member of neither pair.
+  of one name, and an enumerator and a structure or an external type of one name *(planned)*. A
+  project holding one passes this check, and a C compiler refuses the types header the example
+  templates write for it where the name is a structure's, and where it is an external type's only if
+  a member uses the type, the header including no external type that nothing uses. A scalar type's
+  name is held by no generated file, so it is a member of neither pair.
 - `file-extension`: a description file is not named `*.ddd.json`.
 - `json-syntax`, `schema`, `file-kind`, `file-not-found`, `include-cycle`: the file tree
   cannot be read. These five, with `include-depth` below and `plugin-not-found` and
@@ -1979,8 +1981,8 @@ Information:
   or the address map with entries names neither the object nor any of its members. The A2L
   then has no record of it, as for a build without the feature. One finding per condition,
   naming the objects it guards, located at the image or the map. A condition cannot be told
-  true or false from here, so what counts is absence, and every other reason an image gives
-  - the variable is only a `static`, its unit built without `-g`, it sits at several
+  true or false from here, so what counts is absence, and every other reason an image gives -
+  the variable is only a `static`, its unit built without `-g`, it sits at several
   addresses, its type lacks a member the declaration names, the linker discarded it and the
   image still shows so, at an address of 0 or all ones or at one no symbol of its name holds -
   is a defect in what the build holds and stays `address-missing`, as does an object that

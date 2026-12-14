@@ -18022,6 +18022,77 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
         assert self.beginning_as_markup("- an item\n- another item\n") == []
 
 
+class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
+    """What 5.1, 5.2, section 6 and section 7's json say that the tool does and an earlier
+    wording went past or fell short of. Each is held to a run, written here, of the tool that
+    does it."""
+
+    SPEC_TEXT: ClassVar[str] = flattened(SPEC)
+
+    @staticmethod
+    def _write(directory: Path, name: str, text: object) -> Path:
+        path = directory / name
+        path.write_text(text if isinstance(text, str) else json.dumps(text), encoding="utf-8")
+        return path
+
+    def _enum_project(self, directory: Path) -> Path:
+        """An enum on a ``uint8``, an integer and a float object under one identity with a unit:
+        the three methods the 5.2 paragraph on the display format tells apart."""
+        measurements = [
+            {
+                "scope": "local",
+                "definition": {
+                    "name": name,
+                    "kind": "measurement",
+                    "datatype": datatype,
+                    "volatile": False,
+                    "conversion": conversion,
+                    **({"unit": "V"} if conversion["kind"] == "identity" else {}),
+                },
+            }
+            for name, datatype, conversion in (
+                (
+                    "E",
+                    "uint8",
+                    {"kind": "enum", "name": "Mode_t", "enumerators": {"OFF": 0, "ON": 1}},
+                ),
+                ("F", "float32", {"kind": "identity"}),
+                ("I", "uint8", {"kind": "identity"}),
+            )
+        ]
+        self._write(
+            directory, "c.ddd.json", {"component": {"name": "C", "interface": measurements}}
+        )
+        return self._write(
+            directory, "p.ddd.json", {"project": {"name": "P", "includes": ["c.ddd.json"]}}
+        )
+
+    def test_5_2_gives_an_enums_method_the_format_it_writes(self, tmp_path: Path) -> None:
+        project = self._enum_project(tmp_path)
+        out = tmp_path / "out"
+        arguments = ["generate", "a2l", str(project), "-o", str(out)]
+        assert main([*arguments, "-W", "byte-order-defaulted=ignore"]) == 0
+        a2l = (out / "P.a2l").read_text(encoding="utf-8")
+        assert re.search(r'COMPU_METHOD CM_Mode_t "[^"]*"\s+TAB_VERB "%8\.0" ""', a2l)
+        assert 'IDENTICAL "%8.3" "V"' in a2l
+        assert 'IDENTICAL "%8.0" "V"' in a2l
+        assert (
+            "An enum is a `TAB_VERB` referring to its `COMPU_VTAB`, and its method states the "
+            "display format `%8.0`."
+        ) in self.SPEC_TEXT
+        assert (
+            "and to `%8.3` otherwise, but for an enum's method, which is always `%8.0`."
+        ) in self.SPEC_TEXT
+
+    STALE: ClassVar[tuple[str, ...]] = (
+        "and to `%8.3` otherwise. The default is stated on the `COMPU_METHOD`",
+    )
+
+    def test_spec_no_longer_says_what_it_corrected(self) -> None:
+        for phrase in self.STALE:
+            assert phrase not in self.SPEC_TEXT, f"SPEC still says: {phrase!r}"
+
+
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component
     read alone, so a declaration one of them drops is ``incomplete-project``. The claim is

@@ -2686,7 +2686,8 @@ record the file writes first: the measurements, then the axes, then the other ca
 curves and maps among them, the plain objects of each kind in the dictionary's name order and the
 structure members after them. An axis a curve reaches is met as an axis, not as the curve's, so a
 measurement that comes earlier in the file keeps the plain name. An enum is a `TAB_VERB` referring
-to its `COMPU_VTAB`. A linear conversion is a `RAT_FUNC` whose `COEFFS` state raw as a function of
+to its `COMPU_VTAB`, and its method states the display format `%8.0`.
+A linear conversion is a `RAT_FUNC` whose `COEFFS` state raw as a function of
 physical, so the stated slope is the inverse of `factor`. That is a choice: ASAP2 1.6.1 asks for
 `LINEAR` for a linear function, whose `COEFFS_LINEAR a b` would state physical as `a` times raw plus
 `b`, and DDD writes `RAT_FUNC` all the same: a file written by an earlier version keeps the type of
@@ -2695,7 +2696,8 @@ and one without a unit gets no method at all: the record says `NO_COMPU_METHOD`.
 description files do not carry is emitted neutrally: resolution and accuracy of a `MEASUREMENT` and
 the `MaxDiff` of a `CHARACTERISTIC` and of an `AXIS_PTS` are 0. The display format defaults to
 `%8.0` for an integer or `boolean` datatype under an identity or under a linear conversion whose
-`factor` and `offset` are whole numbers, and to `%8.3` otherwise. The default is stated on the
+`factor` and `offset` are whole numbers, and to `%8.3` otherwise, but for an enum's method, which
+is always `%8.0`. The default is stated on the
 `COMPU_METHOD`, so an object with no method (`NO_COMPU_METHOD`: an identity without a unit, or a
 string, which has neither ([section 3.4](#34-conversions))) carries no format unless its own
 `format` states one ([section 3.3](#33-data-object-definition)), which is written on the record. An

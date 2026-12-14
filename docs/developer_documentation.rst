@@ -1972,33 +1972,30 @@ MIT.
 Generated projects and the benchmark
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``.venv/bin/python tools/generate_project.py DIRECTORY --declarations N`` writes a project of
-``N`` declarations, rounded down to even components and refused under 120, to measure ``ddd
-gui`` on - large enough to matter in a way nothing under ``examples/`` is, the same bytes for
-the same arguments on every machine. ``--shape`` chooses ``many`` small components (the
-default), ``large`` thirty components sharing every declaration, ``mixed`` half of each, or
-``chain``: components of one output and one input each, every one reading the next one's output
-and the last reading the first's. That is one cycle as long as the project, which the canvas's
-layout breaks into one chain as deep as the project is long. The other shapes keep every reader
-about thirty components from its source, so only a chain gets deep enough for the canvas to be
-laid out in ranks only, which takes about nine hundred components in the layout worker.
-Every output takes an id and a unit its vocabulary lists, and every input reads one stating what
-its producer states, so a project generated with no further option carries no finding at all.
-``--missing-ids`` gives that fraction of outputs no id instead, a ``missing-id`` each; ``--unread``
-turns that fraction of the *inputs* into outputs of their own instead, each leaving two outputs
-unread - itself, and the one it would have read - an ``unused-output`` each: the findings a
-project half-way through a migration carries, at the density asked for.
-``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means wherever
-``docs/superpowers/plans/2026-09-30-gui-large-projects.md`` or the pull request say it, as
-opposed to the clean project the defaults make.
-``--types N`` writes ``N`` structures of ``--members`` members each (ten by default) to a
-``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a ``constants.ddd.json``, both
-included by the project, none by default and so the same bytes as before: the vocabulary of a
-project that mixes a legacy header's constants with many structures, whose names no declaration,
-member or constant shares, so that it adds no finding. The check that compares the constants with
-the members cost the product of the two, which a project of declarations alone cannot show:
-``--declarations 1200 --types 4000 --constants 4000`` is the project the benchmark's ``analysis``
-measure is read on to see it.
+``.venv/bin/python tools/generate_project.py DIRECTORY --declarations N`` writes a project of ``N``
+declarations, rounded down to even components and refused under 120, to measure ``ddd gui`` on -
+large enough to matter in a way nothing under ``examples/`` is, the same bytes for the same
+arguments on every machine. ``--shape`` chooses ``many`` small components (the default), ``large``
+thirty components sharing every declaration, ``mixed`` half of each, or ``chain``: components of one
+output and one input each, every one reading the next one's output and the last reading the first's.
+That is one cycle as long as the project, which the canvas's layout breaks into one chain as deep as
+the project is long. The other shapes keep every reader about thirty components from its source, so
+only a chain gets deep enough for the canvas to be laid out in ranks only, which takes about nine
+hundred components in the layout worker. Every output takes an id and a unit its vocabulary lists,
+and every input reads one stating what its producer states, so a project generated with no further
+option carries no finding at all. ``--missing-ids`` gives that fraction of outputs no id instead, a
+``missing-id`` each; ``--unread`` turns that fraction of the *inputs* into outputs of their own
+instead, each leaving two outputs unread - itself, and the one it would have read - an
+``unused-output`` each: the findings a project half-way through a migration carries, at the density
+asked for. ``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means below, as opposed to the
+clean project the defaults make. ``--types N`` writes ``N`` structures of ``--members`` members each
+(ten by default) to a ``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a
+``constants.ddd.json``, both included by the project, none by default and so the same bytes as
+before: the vocabulary of a project that mixes a legacy header's constants with many structures,
+whose names no declaration, member or constant shares, so that it adds no finding. The check that
+compares the constants with the members cost the product of the two, which a project of declarations
+alone cannot show: ``--declarations 1200 --types 4000 --constants 4000`` is the project the
+benchmark's ``analysis`` measure is read on to see it.
 
 The benchmark measuring ``ddd gui`` on what it makes is in two halves, run by hand and never in
 continuous integration - both are slow, and the machine's own, so a shared or variably loaded runner
@@ -2010,8 +2007,8 @@ the projects under its start directory; the open of a project the start page lis
 is not timed - until the answer and until its first analysis has landed; six of its plain ``GET``
 endpoints - ``/api/state``, ``/graph``, ``/units``, ``/types``, ``/shared`` and ``/files``; the
 Findings tab's first page and one component's own findings; a variable's panel; a unit's panel; the
-plan of a variable declared in the component file holding the most declarations
-(``GET /api/settle``); judging a removal on the Files tab; one analysis; an edit answered and then
+plan of a variable declared in the component file holding the most declarations (``GET
+/api/settle``); judging a removal on the Files tab; one analysis; an edit answered and then
 analysed; and, once that analysis has landed, planning the rename of the unit stated in the most
 files and applying that plan as the page's Apply posts it, undone once its own analysis has landed.
 Then, over a second session polling once a second, as ``ddd gui``'s own does, three requests each
@@ -2020,12 +2017,11 @@ asked halfway through an analysis - by the run's own measure of one - to be answ
 asks while a reader picks a unit), and the edit itself. One answered once its analysis had ended is
 no figure of that, and its row says so in the figure's place, the run going on to the next measure.
 Each row says how many bytes the reply is, and, for a measure posting a body, how many bytes that
-body is, posted as the page posts one. A measure §3 of
-``docs/superpowers/specs/2026-09-30-gui-large-projects-design.md`` holds to a figure is printed with
-it and with whether it met it (``BUDGETS``): the second a tab or a panel has, which every plan is
-held to as what a panel draws before it offers its Apply; the half second an Apply's own change has;
-and the second the page has to answer once a project is opened. A figure over its budget says the
-page cannot meet it, the page's own work coming on top of the server's.
+body is, posted as the page posts one. A measure held to a figure is printed with it and with
+whether it met it (``BUDGETS``): the second a tab or a panel has, which every plan is held to as
+what a panel draws before it offers its Apply; the half second an Apply's own change has; and the
+second the page has to answer once a project is opened. A figure over its budget says the page
+cannot meet it, the page's own work coming on top of the server's.
 
 Run on the Linux development PC over generated projects held in ``/tmp``, a file system kept in
 memory where no write waits for a disk - at 35,000 declarations the ``mixed`` shape, clean and
@@ -2048,25 +2044,34 @@ at ``--unread 0.625`` or ``0.875``, 4,725,352 bytes, where the unit renamed is `
 ``A``; the ``many`` shape's most is 2,352,764 bytes, at ``--unread 0.375``. Each is held, as the
 runs' bodies are, by the 8,388,608 bytes ``POST /api/edit`` takes (``ddd.gui.server.EDIT_BODY``).
 
-The page half needs the pages built first, and a channel
-naming an installed browser: ``cd gui && npm run build && PLAYWRIGHT_CHANNEL=chrome npm run
-bench`` (``playwright test -c playwright.bench.config.ts``) times it the same way a reader would
-meet it, against a running ``ddd gui`` - ``DDD_BENCH_PROJECT`` naming the ``project.ddd.json``
-to start it over and ``DDD_PYTHON`` the interpreter to start it with - timing the page answering
-after opening, the first analysed screen and, apart, the layout worker's own laying out of its
-graph, each tab's own first drawing but the Compare tab's, typing in a panel, scrolling a long
-table, and an Apply until its own change shows and until the findings are current: the heading
-no longer saying they are updating, and the edit's own finding drawn in its component's list.
-Each of those last two starts timing only once that heading already says the page is up to
-date, not while it may still be catching up on an earlier measure's own analysis, and each is
-followed by an Undo that puts the edit back and waits for the same heading before it returns,
-so the project it leaves behind is analysed, not merely restored, for whichever measure runs
-next. Every measure's own row is printed and, where ``DDD_BENCH_OUT`` names a file, appended to it
-too. The server half is checked by a smoke test on a small generated project
-(``tests/test_bench_gui.py``); nothing checks the page half beyond ``gui``'s own type checking
-and linting - nothing runs ``gui/bench/page.bench.ts`` outside ``npm run bench`` itself. The
-generator both halves start from is checked on its own (``tests/test_generate_project.py``). The
-figures either half takes on the sizes and shapes it makes are not kept here, those of the plan
-in the largest file, the rename and the open above aside, but in
-``docs/superpowers/plans/2026-09-30-gui-large-projects.md``'s own *Figures* section, and the
-pull request that carried them.
+Measured on a developer's desktop over a generated project of 100,000 declarations, each asked
+halfway through an analysis: the state of a revision just analysed was answered in 0.19 to 0.61 s,
+while the Files tab, which lists every file its patterns reach on disk at each request, and the
+panel of a unit every component states, which reads each file stating it, each took about two
+seconds; and an analysis took 5.1 to 6.0 s beside a page of findings asked every tenth of a second,
+as scrolling the Findings tab asks them, against 3.8 to 4.5 s alone. Asked the same way on the same
+desktop, over generated projects of 100,000 declarations in the mixed, large and many shapes, clean
+and findings-heavy, each held in memory, a variable's plan was answered in 43 to 493 ms, within the
+second a panel has, and an edit in 121 to 940 ms, past the half second an Apply has to show its
+change in four of the seven runs, at 540 to 940 ms, and in one run at 35,000 declarations, at 547
+ms.
+
+The page half needs the pages built first, and a channel naming an installed browser: ``cd gui &&
+npm run build && PLAYWRIGHT_CHANNEL=chrome npm run bench`` (``playwright test -c
+playwright.bench.config.ts``) times it the same way a reader would meet it, against a running ``ddd
+gui`` - ``DDD_BENCH_PROJECT`` naming the ``project.ddd.json`` to start it over and ``DDD_PYTHON``
+the interpreter to start it with - timing the page answering after opening, the first analysed
+screen and, apart, the layout worker's own laying out of its graph, each tab's own first drawing but
+the Compare tab's, typing in a panel, scrolling a long table, and an Apply until its own change
+shows and until the findings are current: the heading no longer saying they are updating, and the
+edit's own finding drawn in its component's list. Each of those last two starts timing only once
+that heading already says the page is up to date, not while it may still be catching up on an
+earlier measure's own analysis, and each is followed by an Undo that puts the edit back and waits
+for the same heading before it returns, so the project it leaves behind is analysed, not merely
+restored, for whichever measure runs next. Every measure's own row is printed and, where
+``DDD_BENCH_OUT`` names a file, appended to it too. The server half is checked by a smoke test on a
+small generated project (``tests/test_bench_gui.py``); nothing checks the page half beyond ``gui``'s
+own type checking and linting - nothing runs ``gui/bench/page.bench.ts`` outside ``npm run bench``
+itself. The generator both halves start from is checked on its own
+(``tests/test_generate_project.py``). The figures either half takes on the sizes and shapes it makes
+are not kept here, those of the plan in the largest file, the rename and the open above aside.

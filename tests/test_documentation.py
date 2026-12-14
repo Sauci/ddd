@@ -983,10 +983,28 @@ class TestTheCommandPage:
         assert listed is not None
         assert set(re.findall(r"``([a-z]+)``", listed.group(1))) == set(schema_models())
 
+    def test_the_commands_said_to_take_format_json_are_the_ones_that_do(self) -> None:
+        """The command page enumerates them, and counts them in words as well."""
+        expected = commands_with("--format")
+        counted = re.search(
+            r"(\w+) commands understand ``--format json``: ((?:``[a-z-]+``(?:, | and )?)+)",
+            flattened(self.COMMAND_PAGE),
+        )
+        assert counted is not None, "the command page no longer says which commands take it"
+        assert NUMBER_WORDS[counted.group(1).lower()] == len(expected)
+        assert sorted(re.findall(r"``([a-z-]+)``", counted.group(2))) == expected
+
+
+class TestTheGuideToTheValuesGrid:
+    """``docs/gui.rst`` says what the values grid of ``ddd gui`` does with the numbers typed and
+    pasted into it and with its cells: its section on the grid and on how a number is read.
+    Each test reads the guide, whose sentences are held to ``numbers.ts``, ``objectValues.ts``,
+    ``typedCells.ts`` and ``object_values.py``."""
+
     def test_a_table_past_about_10_000_counts_is_said_to_be_set_cell_by_cell(self) -> None:
         """Decision 3.6, as ``client.ts`` refuses such a table (3:I8), and what is refused besides
         it: every plan whose request would outgrow one address."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert (
             "A table past about 10,000 counts is not one ``ddd gui`` takes: one whose counts "
             "outgrow the address a request carries"
@@ -999,8 +1017,8 @@ class TestTheCommandPage:
 
     def test_the_values_grid_is_said_to_refuse_a_whole_number_past_2_53(self) -> None:
         """What ``objectValues.ts`` and ``object_values.py`` do with a number the page's double
-        cannot hold, said where the grid is described."""
-        text = flattened(self.COMMAND_PAGE)
+        cannot hold, said on the guide, where the grid is described."""
+        text = flattened(GUI_GUIDE)
         assert (
             "a cell of an integer datatype refuses a number past 2^53 either side of zero, however "
             "it is spelled, where it is typed or pasted in raw, and a fraction the double would "
@@ -1021,16 +1039,17 @@ class TestTheCommandPage:
             "written in digits or as a float"
         ) in text
         assert (
-            "show a bound past 2^53 in its file's own digits, and read a bound as a cell of the "
-            "datatype the declarations state reads a number: a float's as the double it is, "
-            "written as a float, and any other's refused past 2^53 however it is spelled, and "
-            "wherever the double would send another number than the one typed"
+            "show a bound past 2^53 in its file's own digits and weigh a bound by the datatype "
+            "the declarations state: a float's as the double it is, refused past every double or "
+            "where it rounds to zero in one, and any other's refused past 2^53 however it is "
+            "spelled, and where it has a fraction the page cannot hold exactly"
         ) in text
+        assert "wherever the double would send another number than the one typed" not in text
 
     def test_the_values_grid_is_said_to_write_numbers_as_they_are(self) -> None:
         """What ``numbers.ts`` and ``object_values.py`` write of a number typed, and what Physical
-        shows, said where the grid is described."""
-        text = flattened(self.COMMAND_PAGE)
+        shows, said on the guide, where the grid is described."""
+        text = flattened(GUI_GUIDE)
         assert (
             "A physical value comes to its raw count exactly, worked out on the decimals typed "
             "and the conversion's own: a whole datatype's count is the nearest one, an exact half "
@@ -1072,7 +1091,7 @@ class TestTheCommandPage:
     def test_the_values_grid_is_said_to_read_numbers_by_one_grammar(self) -> None:
         """What ``numbers.ts`` reads a number by, in every field, said where the grid is
         described: decimal notation, the spellings refused, and the one rule for a comma."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert (
             "Every field of the page reads a number the same way, in decimal notation: an "
             "optional sign, digits with an optional fraction or a fraction alone, and an optional "
@@ -1127,7 +1146,7 @@ class TestTheCommandPage:
         """What ``objectValues.ts`` draws of a grid's columns and of a cell the file does not
         state, and what the plan routes answer for a change of nothing, said where the grid is
         described."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert (
             "The grid has a column for each its shape has, and a row for each: a breakpoint only "
             "labels its column"
@@ -1147,7 +1166,7 @@ class TestTheCommandPage:
         """What ``ValuesGridView.tsx`` draws under the grid (``plotDrawn``, ``valuePlot.ts``), said
         where the grid is described: the values the file states, placed by index where the axis
         states fewer breakpoints than the shape, and no picture of a grid stating nothing."""
-        text = flattened(self.COMMAND_PAGE)
+        text = flattened(GUI_GUIDE)
         assert "left undrawn only where there is no grid to begin with" not in text
         assert (
             "or over plain indices where it has no axis, or one stating fewer breakpoints than "
@@ -1161,8 +1180,9 @@ class TestTheCommandPage:
 
     def test_the_values_grid_is_said_to_hold_the_cells_typed_as_one_change(self) -> None:
         """What ``ValuesPage.tsx`` and ``typedCells.ts`` do with cells typed one after another,
-        said where the grid is described: held together, one change, one Apply and one undo."""
-        text = flattened(self.COMMAND_PAGE)
+        said on the guide, where the grid is described: held together, one change, one Apply and
+        one undo."""
+        text = flattened(GUI_GUIDE)
         assert "One cell is changed at a time" not in text
         assert (
             "Cells typed into are held together, each showing what was typed into it, and "
@@ -1203,9 +1223,9 @@ class TestTheCommandPage:
 
     def test_a_header_pasted_is_said_to_be_taken_for_one_and_not_written(self) -> None:
         """What ``objectValues.ts``'s ``pasted`` and ``pasteSentence`` do with a table of the size a
-        header makes (decision 15.1), said where the grid is described: its first row and column
-        are left out unread, and the preview's sentence says so."""
-        text = flattened(self.COMMAND_PAGE)
+        header makes (decision 15.1), said on the guide, where the grid is described: its first
+        row and column are left out unread, and the preview's sentence says so."""
+        text = flattened(GUI_GUIDE)
         assert "caught only by that preview" not in text
         assert (
             "Its header is discarded unread, and the preview's sentence says that the first row "
@@ -1219,10 +1239,10 @@ class TestTheCommandPage:
 
     def test_one_value_pasted_into_a_cell_is_said_to_set_it(self) -> None:
         """What ``objectValues.ts``'s ``pastedValue`` and the grid's cells do with one value pasted
-        (decision 15.2), said where the grid is described: it sets the cell it is pasted into as a
-        cell typed, a scalar's one cell included, anything more is a table, and a paste of no text
-        at all changes nothing (``nothingPasted``)."""
-        text = flattened(self.COMMAND_PAGE)
+        (decision 15.2), said on the guide, where the grid is described: it sets the cell it is
+        pasted into as a cell typed, a scalar's one cell included, anything more is a table, and a
+        paste of no text at all changes nothing (``nothingPasted``)."""
+        text = flattened(GUI_GUIDE)
         assert "nothing is drawn of one point, nor pasted into it" not in text
         assert "nothing is drawn of one point, nor a table pasted into it" in text
         assert (
@@ -1234,17 +1254,6 @@ class TestTheCommandPage:
             "A paste of no text at all - nothing, or an image alone - changes nothing: the cell it "
             "is pasted into keeps what was typed there, as any text field keeps its text."
         ) in text
-
-    def test_the_commands_said_to_take_format_json_are_the_ones_that_do(self) -> None:
-        """The command page enumerates them, and counts them in words as well."""
-        expected = commands_with("--format")
-        counted = re.search(
-            r"(\w+) commands understand ``--format json``: ((?:``[a-z-]+``(?:, | and )?)+)",
-            flattened(self.COMMAND_PAGE),
-        )
-        assert counted is not None, "the command page no longer says which commands take it"
-        assert NUMBER_WORDS[counted.group(1).lower()] == len(expected)
-        assert sorted(re.findall(r"``([a-z-]+)``", counted.group(2))) == expected
 
 
 def generate_options(artefact: str) -> set[str]:
@@ -2632,8 +2641,8 @@ class TestAnExternalTypeIsNotRenamed:
                 "the one the header defining it spells, and that refusal names the image too",
             ),
         ),
-        "docs/command_line_interface.rst": (
-            COMMAND_LINE_INTERFACE,
+        "docs/gui.rst": (
+            GUI_GUIDE,
             (
                 "what a scalar type fixes is changed there, and renaming a type rewrites every "
                 "declaration and member naming it in one edit, but an external type is refused, "
@@ -2665,7 +2674,7 @@ class TestAnExternalTypeIsNotRenamed:
         notes named the one check of a new name alone."""
         for page, stale in (
             (
-                COMMAND_LINE_INTERFACE,
+                GUI_GUIDE,
                 "and renaming one rewrites every declaration and member naming it in one edit.",
             ),
             (
@@ -2680,16 +2689,16 @@ class TestWhatTheSharedTabCountsAsAUse:
     """14:M13 and 10:I10 on the page. The Shared files tab renames a constant through the
     editor's sites, and counts, lists and refuses a removal by a constant's uses: its shapes and
     the conditions spelling it, a constant only a condition spells having read as used by nothing
-    and gone. The command line page says so."""
+    and gone. The guide to ``ddd gui`` says so."""
 
     def test_the_page_says_a_rename_rewrites_the_word_of_a_condition(self) -> None:
         assert (
             "Renaming one rewrites every place naming it in one edit - for a constant every shape "
             "spelling it and its word in every ``condition`` spelling it; for a section"
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
     def test_the_page_says_a_condition_spelling_a_constant_refuses_its_removal(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+        said = flattened(GUI_GUIDE)
         assert (
             "Removing one is refused while anything still names it - a shape or a ``condition`` "
             "spelling it, for a constant; a definition placing data there, for a section;"
@@ -2901,6 +2910,12 @@ class TestTheRecordSaysWhereTheDescriptionCameFrom:
     def test_the_command_line_page_says_it(self) -> None:
         text = flattened(PAGES["docs/command_line_interface.rst"])
         assert "``--origin given``, written into the record, which is then format 2" in text
+        assert "tells the two apart" not in text
+
+    def test_the_guide_to_ddd_gui_says_it(self) -> None:
+        """What ``ddd gui`` does with a description whose record says it was given to the
+        build, and with one whose record does not, read on ``docs/gui.rst``."""
+        text = flattened(GUI_GUIDE)
         assert 'is edited as any other where its record says so, ``"origin": "given"``' in text
         assert "Any other record beside a description makes it a generated one" in text
         assert "stays refused until the build is configured again" in text
@@ -11263,10 +11278,9 @@ class TestOneVerdictOnOnePairWhoeverAsks:
         ) in flat
         assert "and its answer says how many the project has of its own" in flat
 
-    def test_the_command_line_page_no_longer_keeps_the_projects_errors_out_of_the_tab(
-        self,
-    ) -> None:
-        flat = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_no_longer_keeps_the_projects_errors_out_of_the_tab(self) -> None:
+        """What the Compare tab's verdict counts, read on ``docs/gui.rst``."""
+        flat = flattened(GUI_GUIDE)
         assert "Its verdict is the one ``ddd compare`` exits on" in flat
         assert "the project's own errors count in it" in flat
         assert "the answer says how many errors the project has of its own" in flat
@@ -11699,10 +11713,11 @@ class TestWhatThePagesSayOfTheNineSmallerVerdicts:
         )
 
 
-def test_the_command_line_page_says_which_hosts_ddd_gui_takes() -> None:
+def test_the_guide_says_which_hosts_ddd_gui_takes() -> None:
     """``ddd gui --host`` takes ``127.0.0.1``, ``0.0.0.0`` or a name resolving to either, and
-    refuses any other (12:M5, 9:M8), as its ``--help`` says (``tests/test_gui_server.py``)."""
-    flat = flattened(COMMAND_LINE_INTERFACE)
+    refuses any other (12:M5, 9:M8), as its ``--help`` says (``tests/test_gui_server.py``), read
+    on ``docs/gui.rst``, which lists the options."""
+    flat = flattened(GUI_GUIDE)
     assert "``--host 0.0.0.0`` listens beyond this computer for a container" in flat
     assert (
         "``--host`` takes that address, the default ``127.0.0.1`` or a name resolving to either, "
@@ -12330,12 +12345,12 @@ class TestTheFoldersAreFollowed:
 class TestWhatTheTypesTabAndTheRangeFieldsSend:
     """3:I1. A change of a type is asked of the models as the entry would be left, and refused in
     their words where the loader would refuse the file; and the two fields of a range send the
-    digits typed, where they sent the doubles the page read. The command page and the developer
-    page say so."""
+    digits typed, where they sent the doubles the page read. The guide to ``ddd gui`` and the
+    developer page say so."""
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
-        "docs/command_line_interface.rst": (
-            COMMAND_LINE_INTERFACE,
+        "docs/gui.rst": (
+            GUI_GUIDE,
             (
                 "A value the type's entry would not load with - a datatype that is none, a "
                 "maximum below its minimum, a factor of 0 - is refused there before it is planned, "
@@ -12375,29 +12390,29 @@ class TestWhatTheTypesTabAndTheRangeFieldsSend:
 class TestWhereLimitsNobodyStatesAreWritten:
     """3:I2. A reader leaves its limits to the producer, and a settlement of limits that no
     declaration states left them to nobody: the panel said there was nothing to change. The
-    producer states them now, and a variable nobody produces is refused them. The command page
-    says so, on its gui row."""
+    producer states them now, and a variable nobody produces is refused them. The guide to
+    ``ddd gui`` says so."""
 
-    def test_the_command_page_says_the_producer_takes_them(self) -> None:
+    def test_the_guide_says_the_producer_takes_them(self) -> None:
         assert (
             "settles one on every declaration at once. Limits that no declaration states are "
             "written on the producer - on each of two, where two produce the variable - its "
             "readers leaving them to it as ``ddd check`` reads them; a variable no declaration "
             "produces is refused them, since none is the one to state them."
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
 
 class TestATypeAndWhatItFixesAreOneThing:
-    """14:I3. The command page says when the ``typename`` row disagrees, as ``ddd check`` reads
-    the declarations."""
+    """14:I3. The guide to ``ddd gui`` says when the ``typename`` row disagrees, as ``ddd check``
+    reads the declarations."""
 
-    def test_the_command_page_says_the_typename_row_disagrees_between_two_types(self) -> None:
+    def test_the_guide_says_the_typename_row_disagrees_between_two_types(self) -> None:
         assert (
             "A declaration naming a type and one spelling what that type fixes agree, as "
             "``ddd check`` reads them: the ``typename`` row disagrees only where two "
             "declarations name different types, and a unit of no text beside none is no "
             "disagreement."
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
 
 class TestTheLinesCountEachStatementOnce:
@@ -12405,10 +12420,10 @@ class TestTheLinesCountEachStatementOnce:
     line above the Findings tab's table counted it on each, as the Compare tab's did a baseline's:
     their totals were not the commands', and no page said they differ. Every line above a table of
     findings counts each finding once now, the tables still holding it on each file, and the
-    command page says so, on its gui row."""
+    guide to ``ddd gui`` says so."""
 
-    def test_the_command_page_says_a_disagreement_is_counted_once(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_a_disagreement_is_counted_once(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "The Findings and Compare tabs list a disagreement on each file it concerns, as the "
             "component table counts it on each, and the line above each of the three tables "
@@ -12417,29 +12432,29 @@ class TestTheLinesCountEachStatementOnce:
         assert "the line above either table" not in said
 
 
-class TestTheGuiRowSaysWhatThePageIsTold:
+class TestTheGuideSaysWhatThePageIsTold:
     """14:M7, 14:M11, 14:M8. What the page is told of an analysis that raised, of a build record
-    this DDD cannot use, and of an entry repeating a name, which the command page's gui row says
+    this DDD cannot use, and of an entry repeating a name, which the guide to ``ddd gui`` says
     where the terminal and the state say it."""
 
-    def test_the_command_page_says_a_failed_analysis_is_printed_and_carried(self) -> None:
+    def test_the_guide_says_a_failed_analysis_is_printed_and_carried(self) -> None:
         assert (
             "An analysis that raises - a plugin failing while the project is read, say - is "
             "printed in the terminal ``ddd gui`` runs in, ``ddd gui: analysing the project "
             "failed:`` and its reason, and the state the page reads carries the same reason until "
             "an analysis succeeds: the revision before it stands meanwhile, or none, and the next "
             "poll asks for another analysis."
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
-    def test_the_command_page_says_a_refused_record_is_told_in_the_terminal_s_own_line(
+    def test_the_guide_says_a_refused_record_is_told_in_the_terminal_s_own_line(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The line the page quotes is the one the server prints for a record one format past
+        """The line the guide quotes is the one the server prints for a record one format past
         the one this version reads, its path aside: both follow the code."""
         from ddd.build_info import BUILD_INFO_FORMAT
         from ddd.lsp.discovery import load_builds
 
-        said = flattened(COMMAND_LINE_INTERFACE)
+        said = flattened(GUI_GUIDE)
         assert (
             "A build record this DDD cannot use - written by a newer DDD, or naming a check this "
             "one has not got - applies its severities to no analysis: the start page lists it "
@@ -12456,10 +12471,8 @@ class TestTheGuiRowSaysWhatThePageIsTold:
         shown = line.replace(str(record), "/home/you/project/build/ddd/fw/ddd-build.json")
         assert f"``{shown}``" in said
 
-    def test_the_command_page_says_a_repetition_is_listed_and_counted_at_both_places(
-        self,
-    ) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_a_repetition_is_listed_and_counted_at_both_places(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "An entry repeating a name declared before it, which the analysis leaves out, is that "
             "name's: the repetition, filed at the entry and again at the first, is listed on that "
@@ -12473,34 +12486,34 @@ class TestTheGuiRowSaysWhatThePageIsTold:
         ) in said
 
 
-class TestTheGuiRowSaysWhatTheGraphDraws:
+class TestTheGuideSaysWhatTheGraphDraws:
     """14:M10. A description of the project whose text does not parse is drawn on the Graph as the
-    component it may be, named by its file and not loaded, and the command page's gui row says so
+    component it may be, named by its file and not loaded, and the guide to ``ddd gui`` says so
     where it says what the project opens on."""
 
-    def test_the_command_page_says_a_description_that_does_not_parse_is_a_module(self) -> None:
+    def test_the_guide_says_a_description_that_does_not_parse_is_a_module(self) -> None:
         assert (
             "The project opens on a graph of its modules - its components, and each description "
             "of it but its own whose text does not parse, which no reading tells from one, named "
             "by its file and drawn as not loaded - an arrow per pair coloured by the worst "
             "disagreement between them,"
-        ) in flattened(COMMAND_LINE_INTERFACE)
+        ) in flattened(GUI_GUIDE)
 
 
 class TestEveryPageNamesTheProjectOpen:
     """15:I3. The server has one project open at a time, and a page asked which as it loaded or
     opened one, and never again: once another page opened another project, it went on naming the
     first while it drew the second. A page names the project the state it follows is of now, by
-    its description's file until the session, asked again, names it, and the command page's gui
-    row says so where it said the name was kept from then on."""
+    its description's file until the session, asked again, names it, and the guide to ``ddd gui``
+    says so where it said the name was kept from then on."""
 
-    def test_the_command_page_says_every_page_names_the_project_opened_last(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_every_page_names_the_project_opened_last(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "Opening a project answers at once with its name, read from its description as it "
             "stands and kept in the heading until another project is opened, in that page or "
             "another: the server has one project open at a time, and every page names the new one "
-            "from then on, by its description's file until the server has said its name;"
+            "from then on, by its description's file until the server has said its name."
         ) in said
         assert "kept in the heading from then on" not in said
 
@@ -12508,13 +12521,12 @@ class TestEveryPageNamesTheProjectOpen:
 class TestTwoFilesOfOneNameAreToldApartOnThePage:
     """16:M15. Two components of one name in two folders were two rows of one name in the Findings
     tab's File column, one name in a plan's consequence and in the lines a change prints, and the
-    filter and the banner's links led to the findings of both. The command page says that each is
-    named by as much of its path as tells it apart, and that the filter matches the name drawn."""
+    filter and the banner's links led to the findings of both. The guide to ``ddd gui`` says that
+    each is named by as much of its path as tells it apart, and that the filter matches the name
+    drawn."""
 
-    def test_the_command_page_says_where_they_are_told_apart_and_that_the_filter_matches(
-        self,
-    ) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_where_they_are_told_apart_and_that_the_filter_matches(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "a finding, asked of the server, by its check, its words or its file's name as the "
             "File column draws it - by its own name, and by as much of its path as tells it apart "
@@ -12537,13 +12549,13 @@ class TestEveryPageSaysWhatItCannotShow:
     Findings tab said so: the Graph read "no dictionary" over modules with no arrow, naming neither
     file nor cause. Why the last analysis failed and which build records this DDD cannot use were
     in the state and on no page, a first analysis that failed reading as analysing for good. The
-    command page's gui row says that every page of the project says all three under its masthead,
+    guide to ``ddd gui`` says that every page of the project says all three under its masthead,
     and that nothing stands in a tab's place once the first analysis failed. A failed analysis is
-    tried again at each poll, about a second apart, whether a file changed or not: the row says so,
-    while ``ddd gui`` runs, and not that the next change of a file asks for another."""
+    tried again at each poll, about a second apart, whether a file changed or not: the guide says
+    so, while ``ddd gui`` runs, and not that the next change of a file asks for another."""
 
-    def test_the_command_page_says_every_page_says_it_under_the_masthead(self) -> None:
-        said = flattened(COMMAND_LINE_INTERFACE)
+    def test_the_guide_says_every_page_says_it_under_the_masthead(self) -> None:
+        said = flattened(GUI_GUIDE)
         assert (
             "Every page of the open project, a component's among them, says under its masthead "
             "why the last analysis failed, and, while ``ddd gui`` runs, that it tries again about "
@@ -12557,15 +12569,18 @@ class TestEveryPageSaysWhatItCannotShow:
         ) in said
         assert "that the next change of a file it reads asks for another" not in said
 
-    def test_the_command_page_says_nothing_stands_in_a_tab_s_place_once_it_failed(self) -> None:
+    def test_the_guide_says_nothing_stands_in_a_tab_s_place_once_it_failed(self) -> None:
         """15:M1: nor once ``ddd gui`` has stopped before the first analysis landed, which its own
         banner says: no analysis is on its way then."""
-        said = flattened(COMMAND_LINE_INTERFACE)
+        said = flattened(GUI_GUIDE)
         assert (
-            "until the first analysis lands, ``Analysing the project…`` stands where the tab's own "
+            "Until the first analysis lands, ``Analysing the project…`` stands where the tab's own "
             "content goes, and nothing does once one has failed or ``ddd gui`` has stopped, which "
-            "a banner under the masthead says, and every answer needing a revision is refused, in "
-            "the same words - ``the open project has not been analysed yet``."
+            "a banner under the masthead says."
+        ) in said
+        assert (
+            "What needs the analysis is refused before then, saying ``the open project has not "
+            "been analysed yet``."
         ) in said
         assert "stands where the tab's own content goes, until the first analysis lands" not in said
         assert "nothing does once one has failed, which the banner under the masthead" not in said
@@ -12622,8 +12637,8 @@ class TestAPluginChangedUnderDddGui:
                 "While `plugin-changed` stands, the tab counts it",
             ),
         ),
-        "docs/command_line_interface.rst": (
-            COMMAND_LINE_INTERFACE,
+        "docs/gui.rst": (
+            GUI_GUIDE,
             (
                 "the answer says how many errors the project has of its own. While "
                 "``plugin-changed`` stands as an error, as it does by default, it is one of them, "
@@ -12634,8 +12649,7 @@ class TestAPluginChangedUnderDddGui:
                 "with ``plugin-changed`` on its file, an error by default: a module is imported "
                 "once per process, so the server goes on running the old code until it is "
                 "restarted. A module a plugin imports is not watched, and a plugin named as a "
-                "module is not compared, so editing either takes a restart unsaid. Large projects "
-                "stay responsive.",
+                "module is not compared, so editing either takes a restart unsaid.",
             ),
             (
                 "While ``plugin-changed`` stands it is one of them,",
@@ -14711,8 +14725,8 @@ class TestEveryHomeOfTheLimitsRulesSaysThem:
         editor = self.said(EDITOR_INTEGRATION)
         assert "have to stay finite where the declaration states none" in editor
         assert "under a factor of two into a declaration stating no limits" in editor
-        command_line = self.said(COMMAND_LINE_INTERFACE)
-        assert "under a factor of two where the declaration states no limits" in command_line
+        guide = self.said(GUI_GUIDE)
+        assert "under a factor of two where the declaration states no limits" in guide
         developer = self.said(PAGES["docs/developer_documentation.rst"])
         assert "that are not finite on a declaration stating none of its own" in developer
 
@@ -15029,8 +15043,8 @@ class TestEveryHomeOfTheInitRulesSaysThem:
     def test_the_grid_keeps_the_points_of_an_axis_rising(self) -> None:
         """1:M4 in ``ddd gui``: its values grid refuses a change that would leave the points of an
         axis not rising where they rose before it, in ``init-invalid``'s sentence, and mends an
-        axis whose points do not rise a cell at a time."""
-        page = self.said(PAGES["docs/command_line_interface.rst"])
+        axis whose points do not rise a cell at a time, as ``docs/gui.rst`` says."""
+        page = self.said(GUI_GUIDE)
         assert (
             "An axis whose points rise, each above the one before it - a cell the file does not "
             "state counting as the zero the startup code makes of it - keeps them rising where its "

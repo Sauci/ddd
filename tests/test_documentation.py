@@ -16970,8 +16970,11 @@ class TestOnlyTheRootProjectStatesThePointCounts:
             PAGES["docs/file_formats/project.rst"],
             (
                 "The root project states it: a sub-project stating it is refused as ``schema``, "
-                "whatever the root states, since its value would reach every component of the run, "
-                "and the same file read as the root of a run of its own states it there.",
+                "whatever the root states, since its value would reach every component of the "
+                "run. A file that is the root of one run and a sub-project of another is refused "
+                "only in the run that includes it.",
+                "it can be checked and delivered on its own, and it does not need to know who "
+                "includes it, but for leaving ``point_counts`` to the root project.",
             ),
         ),
         "docs/data_dictionary.rst": (
@@ -16990,16 +16993,25 @@ class TestOnlyTheRootProjectStatesThePointCounts:
         ),
     }
 
-    STALE: ClassVar[dict[str, tuple[str, str]]] = {
-        "SPEC.md": (SPEC, '`"none"` when no project file states it'),
+    STALE: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "SPEC.md": (SPEC, ('`"none"` when no project file states it',)),
+        "docs/file_formats/project.rst": (
+            PAGES["docs/file_formats/project.rst"],
+            (
+                "the same file read as the root of a run of its own states it there",
+                "it does not need to know who includes it.",
+            ),
+        ),
         "docs/data_dictionary.rst": (
             PAGES["docs/data_dictionary.rst"],
-            "It may be stated once, on the project",
+            ("It may be stated once, on the project",),
         ),
         "the model's docstring": (
             project_module.Project.model_fields["point_counts"].description or "",
-            "one project file of a tree states it, and a second one stating another value is "
-            "refused",
+            (
+                "one project file of a tree states it, and a second one stating another value is "
+                "refused",
+            ),
         ),
     }
 
@@ -17012,8 +17024,10 @@ class TestOnlyTheRootProjectStatesThePointCounts:
 
     @pytest.mark.parametrize("home", sorted(STALE))
     def test_it_no_longer_lets_any_project_file_state_it(self, home: str) -> None:
-        text, phrase = self.STALE[home]
-        assert phrase not in flattened(text), f"{home} still says: {phrase!r}"
+        text, phrases = self.STALE[home]
+        said = flattened(text)
+        for phrase in phrases:
+            assert phrase not in said, f"{home} still says: {phrase!r}"
 
     def test_the_changelog_names_its_migration_and_the_opening_lists_it(self) -> None:
         said = flattened(UNRELEASED)
@@ -17022,16 +17036,25 @@ class TestOnlyTheRootProjectStatesThePointCounts:
         for claim in (
             "A project another includes that states it is refused as `schema` at its "
             '`point_counts`, "point_counts is stated by the root project, not by one it '
-            'includes", with a note naming the root, whatever the root states;',
+            'includes", with a note naming the root, whatever the root states; `schema` is an '
+            "error no `-W` relaxes.",
             "A file that is the root of one run and a sub-project of another is refused only in "
             "the run that includes it: read as the root, it states the key as before.",
+            "A baseline given to `ddd compare` as descriptions is read and refused the same way, "
+            "while a dictionary dumped before compares as it did.",
             "Migrating costs moving the key to the root project, after which a run whose "
             "sub-project alone stated it lays its tables out as it did;",
-            "a file that is also the root of a run of its own keeps that run's layout by stating "
-            "the key on its components instead.",
+            "a file that is also the root of a run of its own keeps that run's layout under a "
+            "root of its own, a new project file stating the key and including the file, its "
+            "`name` the file's own so that what the run writes keeps its names.",
         ):
             assert claim in entry, f"the entry no longer says: {claim!r}"
-        assert "Nothing to migrate" not in entry
+        for gone in (
+            "Nothing to migrate",
+            "the run keeps the root's default",
+            "by stating the key on its components",
+        ):
+            assert gone not in entry, f"the entry still says: {gone!r}"
         group = said.split("A description, a template and what the tool writes from them:")[1]
         assert (
             '- "A sub-project may not state `point_counts`": the key a sub-project states moves '

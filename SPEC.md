@@ -2802,7 +2802,8 @@ says as `missing-producer` of a candidate whose object lost its producer ([secti
 `point_counts` (`"none"` or `"leading"`, resolved for a curve, a map or an axis, `"none"`
 for every other kind; a table resolved to `"leading"` stores its counts ahead of its values
 ([section 3.3](#33-data-object-definition)), its `shape` and `init` being those of the
-values alone) and `a2l` with `export` resolved to a boolean. An instance records `name`, `id`, `extensions`, `type`,
+values alone) and `a2l` with `export` resolved to a boolean. An instance records `name`, `id`,
+`extensions`, `type`,
 `kind`, `description`, `shape`, `dimensions`, `volatile`, `section`, `raster`, `condition`,
 `owner`, `consumers`, `local` and `a2l`, and is the only record of a variable of a structure
 holding members of external types alone, which has no leaf: a delivery comparison reads the

@@ -71,9 +71,9 @@ The keys
      - Where the project's curves, maps and axes store their point counts by default:
        ``"leading"`` ahead of the data, or ``"none"``. The root project states it: a
        sub-project stating it is refused as ``schema``, whatever the root states, since its
-       value would reach every component of the run, and the same file read as the root of a
-       run of its own states it there. A component's own ``point_counts`` overrides it for
-       what that component defines.
+       value would reach every component of the run. A file that is the root of one run and a
+       sub-project of another is refused only in the run that includes it. A component's own
+       ``point_counts`` overrides it for what that component defines.
 
 The identifier rule is tighter than what a c compiler would accept, and deliberately so:
 ASAP2 1.6.1 limits an identifier to 128 characters, and a name DDD cannot write into the a2l
@@ -192,7 +192,7 @@ The nesting has no effect on the result: the components of a sub-project
 become components of the including project, and are checked against all the others exactly as
 if they had been listed directly. What the sub-project keeps is its own file layout and its
 own relative paths, which is the point - it can be checked and delivered on its own, and it
-does not need to know who includes it.
+does not need to know who includes it, but for leaving ``point_counts`` to the root project.
 
 A file reached twice is loaded once
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

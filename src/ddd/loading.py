@@ -1328,6 +1328,7 @@ class _Loader:
         self._project_blocks: dict[str, tuple[dict[str, Any], Location]] = {}
         self._project_settings: dict[str, BaseModel] = {}
         self._point_counts = PointCounts.NONE
+        self._point_counts_at: Location | None = None
 
     def load(self, path: Path) -> Workspace | None:
         root = resolve_path(path)
@@ -1887,16 +1888,22 @@ class _Loader:
         """One default per run, the root's. A project another includes states none, not even the
         root's own value: its value would decide how every table of the run is laid out, those
         of the components outside it too. Refused like a second plugin settings block, where it
-        is written, naming the root it belongs on; the same file read as the root of a run of
-        its own states it there."""
+        is written; the same file read as the root of a run of its own states it there.
+
+        The note names the root at one key: its own ``point_counts`` where it states one, else
+        its ``name``, which every project file has. The editor and ``ddd gui`` mark a finding
+        again at each place its notes name, and a note at the root's whole ``project`` would
+        mark every line of a root that did nothing wrong."""
         if not stack:
             self._point_counts = value
+            self._point_counts_at = Location(path, "project.point_counts")
             return
+        root = self._point_counts_at or Location(stack[0], "project.name")
         self._bag.add(
             "schema",
             "point_counts is stated by the root project, not by one it includes",
             Location(path, "project.point_counts"),
-            notes=[("the root project", Location(stack[0], "project"))],
+            notes=[("the root project", root)],
         )
 
     def _validate_blocks(self, root: Path) -> None:

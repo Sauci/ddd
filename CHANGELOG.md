@@ -2904,12 +2904,14 @@ A build of DDD from its sources, and a release of it:
   outside the sub-project too.  Only the root project of a run states it now.  A project another
   includes that states it is refused as `schema` at its `point_counts`, "point_counts is stated
   by the root project, not by one it includes", with a note naming the root, whatever the root
-  states; `schema` is an error no `-W` relaxes, and the run keeps the root's default.  A file
-  that is the root of one run and a sub-project of another is refused only in the run that
-  includes it: read as the root, it states the key as before.  Migrating costs moving the key to
-  the root project, after which a run whose sub-project alone stated it lays its tables out as it
-  did; a file that is also the root of a run of its own keeps that run's layout by stating the key
-  on its components instead.
+  states; `schema` is an error no `-W` relaxes.  A file that is the root of one run and a
+  sub-project of another is refused only in the run that includes it: read as the root, it
+  states the key as before.  A baseline given to `ddd compare` as descriptions is read and
+  refused the same way, while a dictionary dumped before compares as it did.  Migrating costs
+  moving the key to the root project, after which a run whose sub-project alone stated it lays
+  its tables out as it did; a file that is also the root of a run of its own keeps that run's
+  layout under a root of its own, a new project file stating the key and including the file,
+  its `name` the file's own so that what the run writes keeps its names.
 
 * **The limits tolerance is one unit in the twelfth significant digit.**  `narrowed-limits`,
   `narrowed-read-limits` and `widened-limits` weigh two ends with a relative tolerance of 1e-11,

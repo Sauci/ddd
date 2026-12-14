@@ -33,14 +33,17 @@ from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedObject
 from ddd.loading import load_workspace
+from ddd.lsp.diagnostics import collect
 from ddd.models import ComponentFile, ObjectKind, PointCounts, ProjectFile, stored_counts
 
 REFUSED = (
     "project.point_counts: error[schema]: point_counts is stated by the root project, not by one "
-    "it includes\n    note: project.ddd.json#project: the root project"
+    "it includes\n    note: project.ddd.json#project.{key}: the root project"
 )
 """How the loader refuses the key in a project another includes, after the file's name: where the
-key is written, the words, and the note naming the root of the run."""
+key is written, the words, and the note at one key of the root of the run - its own
+``point_counts`` where it states one, ``key="point_counts"``, else its ``name``,
+``key="name"``."""
 
 
 def axis(
@@ -96,6 +99,12 @@ class TestTheProjectDefault:
         assert workspace is not None, messages(bag)
         return workspace.point_counts, [finding.render(tree.resolve()) for finding in bag]
 
+    @staticmethod
+    def refused(key: str) -> list[str]:
+        """The one finding of a run whose sub-project states the key, its note at the root's
+        ``key``."""
+        return ["sub.ddd.json#" + REFUSED.format(key=key)]
+
     def test_a_sub_project_may_not_state_the_default(self, tree: Path) -> None:
         """Alone in the run, its value would decide where every table of the run keeps its
         counts, those of the components outside it too: refused where it is written, and the run
@@ -109,7 +118,7 @@ class TestTheProjectDefault:
                 "b.ddd.json": component("B"),
             },
         )
-        assert self.read(tree) == (PointCounts.NONE, [f"sub.ddd.json#{REFUSED}"])
+        assert self.read(tree) == (PointCounts.NONE, self.refused("name"))
 
     def test_a_sub_project_stating_another_value_is_refused(self, tree: Path) -> None:
         write_tree(
@@ -120,7 +129,7 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        assert self.read(tree) == (PointCounts.LEADING, [f"sub.ddd.json#{REFUSED}"])
+        assert self.read(tree) == (PointCounts.LEADING, self.refused("point_counts"))
 
     def test_a_sub_project_stating_the_roots_own_value_is_refused_too(self, tree: Path) -> None:
         write_tree(
@@ -131,7 +140,7 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        assert self.read(tree) == (PointCounts.LEADING, [f"sub.ddd.json#{REFUSED}"])
+        assert self.read(tree) == (PointCounts.LEADING, self.refused("point_counts"))
 
     def test_the_note_names_the_root_however_deep_the_sub_project(self, tree: Path) -> None:
         write_tree(
@@ -143,7 +152,7 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        assert self.read(tree) == (PointCounts.NONE, [f"sub.ddd.json#{REFUSED}"])
+        assert self.read(tree) == (PointCounts.NONE, self.refused("name"))
 
     def test_a_file_states_it_in_a_run_it_is_the_root_of(self, tree: Path) -> None:
         """Refused only where another project includes it: the same file, read as the root of a
@@ -157,7 +166,7 @@ class TestTheProjectDefault:
             },
         )
         assert self.read(tree, "sub.ddd.json") == (PointCounts.LEADING, [])
-        assert self.read(tree) == (PointCounts.NONE, [f"sub.ddd.json#{REFUSED}"])
+        assert self.read(tree) == (PointCounts.NONE, self.refused("name"))
 
     def test_the_refusal_is_an_error_no_override_relaxes(
         self, tree: Path, capsys: pytest.CaptureFixture[str]
@@ -174,6 +183,34 @@ class TestTheProjectDefault:
         assert main(["check", root]) == EXIT_FINDINGS
         assert "sub.ddd.json#project.point_counts: error[schema]: " in capsys.readouterr().err
         assert main(["check", root, "-W", "schema=warning"]) == EXIT_USAGE
+
+    @pytest.mark.parametrize(
+        ("stated", "key"), [({}, "name"), ({"point_counts": "leading"}, "point_counts")]
+    )
+    def test_the_editor_marks_one_key_of_the_root(
+        self, tree: Path, stated: dict[str, str], key: str
+    ) -> None:
+        """The language server publishes a finding again at each place its notes name, and
+        ``ddd gui`` groups findings the same way, so the root carries the refusal too: on its own
+        ``point_counts`` where it states one, else on its ``name``. Over the whole ``project``
+        object it would mark every line of a root that did nothing wrong."""
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "sub.ddd.json", **stated),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        root = (tree / "project.ddd.json").resolve()
+        published = collect([], [root], tree.resolve())[root]
+        (marked,) = [entry for entry in published if entry["code"] == "schema"]
+        assert marked["message"] == (
+            "point_counts is stated by the root project, not by one it includes"
+        )
+        lines = root.read_text(encoding="utf-8").splitlines()
+        line = next(number for number, text in enumerate(lines) if f'"{key}":' in text)
+        assert marked["range"]["start"]["line"] == marked["range"]["end"]["line"] == line
 
 
 class TestTheStoredCounts:

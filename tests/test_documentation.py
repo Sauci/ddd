@@ -21541,3 +21541,506 @@ class TestTheBrowserDddGuiOpens:
             "the command line is split as a POSIX shell splits it, which drops a backslash "
             "outside quotes"
         ) in self.OPTION
+
+
+NOTED_PLUGIN = """
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("noted/ran", "the plugin ran")
+
+
+PLUGIN = Plugin(
+    name="noted",
+    checks=(CheckInfo("noted/ran", Severity.WARNING, "said by every analysis it runs in"),),
+    check=check,
+)
+"""
+"""A plugin that says, in every analysis it runs in, that it ran."""
+
+STOPPED_WHILE_WRITING = """
+import os
+import sys
+from pathlib import Path
+
+from ddd.editing import FileChange, Operation, apply_changes
+from ddd.loading import fingerprint
+
+first, second = (Path(argument) for argument in sys.argv[1:])
+renamed = Path.replace
+
+
+def stopping(self, target):
+    if Path(target) == second:
+        os._exit(3)
+    return renamed(self, target)
+
+
+Path.replace = stopping
+apply_changes(
+    [
+        FileChange(path, fingerprint(path.read_bytes()), (Operation("set", "x", "2"),))
+        for path in (first, second)
+    ]
+)
+"""
+"""An edit of two files whose process stops dead as the second is renamed into place, as a
+``kill`` stops ``ddd gui``: ``os._exit`` runs no ``finally`` and no handler on its way out."""
+
+
+def gui_callers(names: set[str], on: str | None = None) -> set[str]:
+    """Where under ``src/ddd/gui`` a function named one of ``names`` is called - or, ``on``
+    given, a method so named of an object called ``on`` - each as ``module.Class.function``."""
+    found: set[str] = set()
+
+    def called(function: ast.expr) -> bool:
+        if on is None:
+            return (isinstance(function, ast.Name) and function.id in names) or (
+                isinstance(function, ast.Attribute) and function.attr in names
+            )
+        if not isinstance(function, ast.Attribute) or function.attr not in names:
+            return False
+        receiver = function.value
+        return (isinstance(receiver, ast.Name) and receiver.id == on) or (
+            isinstance(receiver, ast.Attribute) and receiver.attr == on
+        )
+
+    def visit(node: ast.AST, scope: tuple[str, ...]) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = scope
+            if isinstance(child, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+                inner = (*scope, child.name)
+            elif isinstance(child, ast.Call) and called(child.func):
+                found.add(".".join(scope))
+            visit(child, inner)
+
+    for path in sorted((ROOT / "src" / "ddd" / "gui").rglob("*.py")):
+        visit(ast.parse(path.read_text(encoding="utf-8")), (path.stem,))
+    return found
+
+
+class TestWhatAProjectMayRelyOnFromDddGui:
+    """4:I9: SPEC 7.4 says what a project may rely on from ``ddd gui`` - what it writes and when,
+    the refusals that keep a change whole, the code it runs and where it listens - and calls the
+    rest a preview, as ``ddd gui`` calls itself; section 7's opening points there rather than say
+    any of it a second time. Each sentence is held to what makes it true: a run of the code, or
+    the tests that ask it."""
+
+    SECTION = flattened(SPEC.partition("\n### 7.4 Browser interface\n")[2])
+    OPENING = flattened(SPEC.partition("\n## 7 Tool interface\n")[2].partition("\n### 7.1 ")[0])
+    UNIT = "component.interface[0].definition.unit"
+
+    HELD: ClassVar[dict[str, str]] = {
+        "test_an_undo_puts_the_files_back_and_analyses_again": "assert b.read_bytes() == before",
+        "test_an_undo_takes_away_the_file_an_adoption_created": "assert not units.exists()",
+        "test_a_failed_write_puts_back_the_files_already_written": '"put back" in str(',
+        "test_a_file_that_cannot_be_put_back_is_named": 'f"could not be put back: {a}"',
+        "test_an_undo_is_refused_before_any_file_is_put_back_when_one_is_read_only_since": (
+            "is read-only, so nothing was put back"
+        ),
+        "test_an_edit_of_its_description_is_refused_and_writes_nothing": (
+            'refused == ("generated", membership(tmp_path))'
+        ),
+        "test_a_file_listed_beside_it_is_refused_naming_it": (
+            'refused == ("generated", lying_under(tmp_path, "units.ddd.json"))'
+        ),
+        "test_a_file_created_beside_it_is_refused_and_offered_beside_a_source_file": (
+            "offered_beside(tmp_path,"
+        ),
+        "test_a_baseline_whose_own_plugin_raises_is_refused_rather_than_thrown": (
+            "failed in its check hook"
+        ),
+        "test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it": '"::1"',
+        "test_beyond_loopback_holds_nothing": 'module._held_beside("0.0.0.0", port) is None',
+    }
+    """Each test a rule of the section rests on beside the runs below, with what it asks: an
+    undo putting back and taking away, a refusal putting back or naming what it could not, an
+    undo refused for a read-only file, a change refused under a generated project's build tree,
+    a baseline's plugins run by a comparison, and the loopback ``[::1]`` held beside
+    ``127.0.0.1``, and nothing beyond it."""
+
+    @staticmethod
+    def pages(tmp_path: Path) -> Path:
+        """Compiled pages for ``run`` to find, which it asks for before it starts anything."""
+        pages = tmp_path / "pages"
+        pages.mkdir()
+        (pages / "index.html").write_text("stand-in", encoding="utf-8")
+        return pages
+
+    def test_it_follows_the_toolbox_and_ends_the_specification(self) -> None:
+        assert spec_headings()[-2:] == [(3, "7.3 Toolbox"), (3, "7.4 Browser interface")]
+        assert spec_toc()[-1] == ("7.4 Browser interface", "74-browser-interface")
+
+    def test_section_7_calls_ddd_gui_a_preview_beyond_it_and_says_none_of_it_again(self) -> None:
+        assert (
+            "(`ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states)"
+        ) in self.OPENING
+        for moved in (
+            "not yet part of this interface",
+            "writes nothing under the build tree",
+            "writes no file that is read-only",
+            "in every file or in none",
+            "being killed while it writes",
+        ):
+            assert moved not in self.OPENING, f"section 7's opening says again: {moved!r}"
+
+    def test_the_rest_is_a_preview_as_ddd_gui_calls_itself(self) -> None:
+        assert (
+            "`ddd gui` edits a project's description files in a browser. This section states "
+            "what a project may rely on from it. The rest - its screens, the API its page asks "
+            "and its options - is a preview, as `ddd gui` calls itself, and changes with the "
+            "package."
+        ) in self.SECTION
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        (gui,) = (choice for choice in commands._choices_actions if choice.dest == "gui")
+        assert (gui.help or "").startswith("preview: ")
+        assert 'f"ddd gui (preview) serving {server.address}"' in inspect.getsource(gui_server.run)
+        assert "preview=True," in inspect.getsource(gui_api.Api._session_body)
+        assert "changes with the package" in flattened(gui_api.__doc__ or "")
+
+    def test_it_writes_only_what_the_reader_applies_or_undoes_in_the_files_own_layout(
+        self,
+    ) -> None:
+        """Two routes write, each through the session's one call of the edit engine for it,
+        the engine ``ddd id --assign`` writes with; the page posts them from one place, the store
+        of its own writes."""
+        assert (
+            "It writes a description file only when the reader applies a change, or undoes one, "
+            "and changes it textually, in its own layout, as `ddd id --assign` writes one "
+            "([section 7](#7-tool-interface))."
+        ) in self.SECTION
+        writing = {
+            (route.method, route.path): route.answer
+            for route in gui_api.ROUTES
+            if route.policy.writes
+        }
+        assert writing == {
+            ("POST", "/api/edit"): gui_api.Api._edit,
+            ("POST", "/api/undo"): gui_api.Api._apply_undo,
+        }
+        assert gui_callers({"edit", "undo"}, on="session") == {
+            "api.Api._edit",
+            "api.Api._apply_undo",
+        }
+        assert gui_callers({"apply_changes", "restore"}) == {
+            "session.Session._edited",
+            "session.Session._undone",
+        }
+        assert "apply_changes(" in inspect.getsource(identity_module.assign)
+        sources = {
+            path.relative_to(GUI_SOURCE).as_posix(): path.read_text(encoding="utf-8")
+            for path in gui_modules()
+        }
+        posting = {
+            name for name, text in sources.items() if re.search(r"\bpost(?:Edit|Undo)\(", text)
+        }
+        assert posting == {"state/writing.ts"}
+        routed = {
+            name for name, text in sources.items() if re.search(r"[\"'`]/api/(?:edit|undo)\b", text)
+        }
+        assert routed == {"api/client.ts"}
+
+    def test_a_change_writes_the_open_projects_descriptions_alone_where_ddd_gui_serves(
+        self, tmp_path: Path
+    ) -> None:
+        """Started in ``work``, on a project elsewhere that includes a description above both
+        and names a plugin: its own directory is written, the file above it and the plugin are
+        not, and a file is created only with the include naming it."""
+        from conftest import component, declare, project, write_tree
+        from ddd.editing import INVALID, EditError, FileChange, Operation
+        from ddd.gui.session import NotInProjectError, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "A change writes only description files of the open project that lie under the "
+            "directory `ddd gui` was started in or the project description's own, and creates "
+            "only a description beside the project description, named in its includes once the "
+            "change is made. An undo puts back the files of the change it undoes, and removes "
+            "those it created."
+        ) in self.SECTION
+        write_tree(
+            tmp_path,
+            {
+                "work/.keep": "",
+                "elsewhere/p.ddd.json": project(
+                    "P", "a.ddd.json", "../above.ddd.json", plugins=["tools/noted.py"]
+                ),
+                "elsewhere/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "elsewhere/tools/noted.py": NOTED_PLUGIN,
+                "above.ddd.json": component("S", declare("input", "Speed", unit="rpm")),
+            },
+        )
+        session = Session(tmp_path / "work")
+        session.open(tmp_path / "elsewhere" / "p.ddd.json")
+        above, plugin = tmp_path / "above.ddd.json", tmp_path / "elsewhere" / "tools" / "noted.py"
+        kept = {path: path.read_bytes() for path in (above, plugin)}
+
+        def unit_of(path: Path) -> FileChange:
+            operation = Operation("set", self.UNIT, '"V"')
+            return FileChange(path, fingerprint(path.read_bytes()), (operation,))
+
+        for path in kept:
+            with pytest.raises(NotInProjectError):
+                session.edit([unit_of(path)], "the unit of Speed")
+        created = tmp_path / "elsewhere" / "units.ddd.json"
+        with pytest.raises(EditError) as refused:
+            session.edit(
+                [FileChange(created, None, (Operation("set", "", '{"units": ["V"]}'),))],
+                "the vocabulary adopted",
+            )
+        assert refused.value.code == INVALID
+        assert not created.exists()
+        assert {path: path.read_bytes() for path in kept} == kept
+        own = tmp_path / "elsewhere" / "a.ddd.json"
+        session.edit([unit_of(own)], "the unit of Speed")
+        assert '"unit": "V"' in own.read_text(encoding="utf-8")
+
+    def test_a_change_is_written_whole_in_each_files_own_layout_or_not_at_all(
+        self, tmp_path: Path
+    ) -> None:
+        """Two files laid out as no serializer lays one out, crlf and tabs, the second kept
+        read-only: the change is refused before either is written or staged, and once the file
+        may be written, it changes the unit and nothing else of either."""
+        from conftest import component, declare, project, write_tree
+        from ddd.editing import UNWRITABLE, EditError, FileChange, Operation
+        from ddd.gui.session import Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "A change, and an undo, is written to every file or to none: a refusal leaves every "
+            "file as it was, or names those it could not put back. Either is refused before any "
+            "file is written where one of its files is read-only, on any system;"
+        ) in self.SECTION
+        write_tree(tmp_path, {"p.ddd.json": project("P", "a.ddd.json", "b.ddd.json")})
+        before = {
+            name: json.dumps(
+                component(name[0].upper(), declare(scope, "Speed", unit="rpm")), indent=2
+            )
+            .replace("  ", "\t")
+            .replace("\n", "\r\n")
+            .encode("utf-8")
+            for name, scope in (("a.ddd.json", "output"), ("b.ddd.json", "input"))
+        }
+        for name, data in before.items():
+            (tmp_path / name).write_bytes(data)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+
+        def changes() -> list[FileChange]:
+            return [
+                FileChange(
+                    tmp_path / name,
+                    fingerprint((tmp_path / name).read_bytes()),
+                    (Operation("set", self.UNIT, '"V"'),),
+                )
+                for name in before
+            ]
+
+        def files() -> dict[str, bytes]:
+            return {name: (tmp_path / name).read_bytes() for name in before}
+
+        kept = tmp_path / "b.ddd.json"
+        kept.chmod(0o444)
+        try:
+            with pytest.raises(EditError) as refused:
+                session.edit(changes(), "the unit of Speed")
+            assert refused.value.code == UNWRITABLE
+            assert files() == before
+            assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+                ["p.ddd.json", *before]
+            )
+        finally:
+            kept.chmod(0o644)
+        session.edit(changes(), "the unit of Speed")
+        assert files() == {name: data.replace(b'"rpm"', b'"V"') for name, data in before.items()}
+
+    def test_a_change_is_refused_under_the_build_tree_a_build_generates_the_project_in(
+        self,
+    ) -> None:
+        """Held by the session's tests of a project a build generates, named in
+        :attr:`HELD`."""
+        assert (
+            "so is a change where one of its files lies under the build tree the open project's "
+            "description is generated in, its build record beside it "
+            "([section 3.6](#36-build-record)), since which files belong to such a project is "
+            "`ddd_add_component`'s to say ([section 7.1](#71-build-system-integration))."
+        ) in self.SECTION
+
+    def test_a_server_killed_while_it_writes_can_leave_part_of_a_change(
+        self, tmp_path: Path
+    ) -> None:
+        """Stopped dead between the two renames, the first file holds the change, the second
+        what it held, and the stage of the second is left beside it."""
+        assert (
+            "Killed while it writes, `ddd gui` has no refusal to put files back with: it can "
+            "leave some of them written, the others as they were, and beside them the files it "
+            "was staging."
+        ) in self.SECTION
+        first, second = tmp_path / "a.ddd.json", tmp_path / "b.ddd.json"
+        for path in (first, second):
+            path.write_bytes(b'{"x": 1}')
+        stopped = subprocess.run(
+            [sys.executable, "-c", STOPPED_WHILE_WRITING, str(first), str(second)],
+            env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        assert stopped.returncode == 3, stopped.stderr
+        assert (first.read_bytes(), second.read_bytes()) == (b'{"x": 2}', b'{"x": 1}')
+        staged = [
+            path.name
+            for path in tmp_path.iterdir()
+            if path.name.endswith(file_names_module.STAGING_SUFFIX)
+        ]
+        assert len(staged) == 1
+        assert staged[0].startswith(f"{second.name}.")
+
+    def test_it_runs_the_plugins_the_project_names_and_refuses_a_change_of_which(
+        self, tmp_path: Path
+    ) -> None:
+        """Opening runs the plugin the project names. A change of its ``plugins`` list, one
+        including a description that names plugins, and one creating such a description are
+        each refused, nothing written."""
+        from conftest import component, project, write_tree
+        from ddd.editing import EditError, FileChange, Operation
+        from ddd.gui.session import PLUGINS, Session
+        from ddd.loading import fingerprint
+
+        assert (
+            "It runs what the project names, as `make` runs what a Makefile names: opening a "
+            "project, and each analysis of it after, runs the plugins its descriptions name "
+            "([section 3.11](#311-plugins)), and comparing it with a baseline runs those the "
+            "baseline's descriptions name."
+        ) in self.SECTION
+        assert (
+            "A change after which the descriptions would name other plugins - a `plugins` list "
+            "changed, a file created naming plugins, or a description naming them brought in or "
+            "dropped through `includes` - is refused before any file is written: that change is "
+            "made in a text editor."
+        ) in self.SECTION
+        write_tree(
+            tmp_path,
+            {
+                "tools/noted.py": NOTED_PLUGIN,
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["tools/noted.py"]),
+                "a.ddd.json": component("A"),
+                "sub.ddd.json": project("Sub", plugins=["tools/noted.py"]),
+            },
+        )
+        described = tmp_path / "p.ddd.json"
+        session = Session(tmp_path)
+        session.open(described)
+        revision = session.revision
+        assert revision is not None
+        assert "noted/ran" in {filed.diagnostic.check for filed in revision.findings}
+        before = {path: path.read_bytes() for path in sorted(tmp_path.glob("*.ddd.json"))}
+        created = tmp_path / "new.ddd.json"
+        named = json.dumps({"project": {"name": "New", "plugins": ["tools/noted.py"]}})
+
+        def of_the_project(pointer: str, raw: str, op: str = "set") -> FileChange:
+            operation = Operation(op, pointer, raw)
+            return FileChange(described, fingerprint(described.read_bytes()), (operation,))
+
+        for edit in (
+            [of_the_project("project.plugins", '["tools/noted.py", "tools/other.py"]')],
+            [of_the_project("project.includes[1]", '"sub.ddd.json"', "insert")],
+            [
+                FileChange(created, None, (Operation("set", "", named),)),
+                of_the_project("project.includes[1]", '"new.ddd.json"', "insert"),
+            ],
+        ):
+            with pytest.raises(EditError) as refused:
+                session.edit(edit, "the plugins")
+            assert refused.value.code == PLUGINS
+        assert {path: path.read_bytes() for path in before} == before
+        assert not created.exists()
+
+    def test_it_listens_on_this_computers_loopback_alone_unless_told_otherwise(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Run as the parser leaves its options, it binds ``127.0.0.1``, at port 0 for the
+        system to pick: stopped there, by a bind refused."""
+        from ddd.gui.server import GuiServer
+        from ddd.gui.session import Session
+
+        assert (
+            "It listens where its options say: by default, `--host 127.0.0.1`, on this "
+            "computer's loopback alone, at the port `--port` names or else one the system picks; "
+            "for `--host 0.0.0.0` on every interface, for a container, and then only at a port "
+            "`--port` fixes."
+        ) in self.SECTION
+        monkeypatch.setattr(Session, "start", lambda self: None)
+        monkeypatch.setattr(Session, "stop", lambda self: None)
+        bound: list[tuple[str, int]] = []
+
+        def binding(self: GuiServer, api: object, static: Path, port: int, host: str) -> None:
+            bound.append((host, port))
+            raise OSError("not bound here")
+
+        monkeypatch.setattr(GuiServer, "__init__", binding)
+        given = _build_parser().parse_args(["gui"])
+        assert (
+            gui_server.run(
+                given.project,
+                given.build_directory,
+                given.port,
+                host=given.host,
+                open_browser=False,
+                static=self.pages(tmp_path),
+            )
+            == EXIT_USAGE
+        )
+        assert bound == [("127.0.0.1", 0)]
+        assert "ddd: cannot serve 127.0.0.1 on port 0: not bound here" in capsys.readouterr().err
+        assert gui_server.SERVED_ON == ("127.0.0.1", "0.0.0.0")
+        assert gui_server.is_loopback("127.0.0.1")
+
+    @pytest.mark.parametrize(
+        ("host", "port", "said"),
+        [
+            ("127.0.0.2", 8123, "and ddd gui listens on 127.0.0.1 alone or on every interface"),
+            ("192.0.2.1", 8123, "and ddd gui listens on 127.0.0.1 alone or on every interface"),
+            ("0.0.0.0", 0, "so give a fixed --port too"),
+        ],
+    )
+    def test_any_other_host_is_refused_before_anything_binds(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        host: str,
+        port: int,
+        said: str,
+    ) -> None:
+        """Another loopback address, an address of a network and every interface at a port the
+        system would pick: each refused before the session is made, let alone a socket bound."""
+        assert (
+            "A `--host` is taken for the address it resolves to, and one resolving to neither is "
+            "refused before anything binds."
+        ) in self.SECTION
+
+        def started(*given: object) -> None:
+            raise AssertionError("the run went on past its refusal")
+
+        monkeypatch.setattr(gui_server, "Session", started)
+        monkeypatch.setattr(gui_server.GuiServer, "__init__", started)
+        pages = self.pages(tmp_path)
+        assert gui_server.run(None, [], port, host=host, open_browser=False, static=pages) == (
+            EXIT_USAGE
+        )
+        assert said in capsys.readouterr().err
+
+    def test_every_test_it_rests_on_is_there_and_asks_it(self) -> None:
+        functions = functions_defined_under_tests()
+        for name, token in self.HELD.items():
+            assert name in functions, f"no test file defines {name} any more"
+            own, _ = functions[name]
+            assert token in own, f"{name} no longer asks {token!r}"

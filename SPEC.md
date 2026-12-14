@@ -39,6 +39,7 @@
     - [7.1 Build system integration](#71-build-system-integration)
     - [7.2 Editor integration](#72-editor-integration)
     - [7.3 Toolbox](#73-toolbox)
+    - [7.4 Browser interface](#74-browser-interface)
 
 ## 1 Introduction
 
@@ -3008,12 +3009,8 @@ build is configured to run DDD (`ddd build-info`,
 project and the same severities; serving the checks to an editor over the Language Server
 Protocol (`ddd lsp`, [section 7.2](#72-editor-integration)); editing a project's description
 files in a browser on the developer's own computer, or, from a container, on its host once a
-fixed port is published there (`ddd gui`, a preview whose options are not yet part of this
-interface, which writes nothing under the build tree a project description is generated in,
-its build record beside it ([section 3.6](#36-build-record)): which files belong to such a
-project is `ddd_add_component`'s to say, [section 7.1](#71-build-system-integration); it
-writes no file that is read-only, on any system, and makes an edit in every file or in none
-against a refusal, though not against being killed while it writes); listing
+fixed port is published there (`ddd gui`, a preview beyond what
+[section 7.4](#74-browser-interface) states); listing
 the available checks
 (`ddd checks`, each with its default severity, the unrelaxable ones marked, the ones that
 need every component of a project marked `(project)` and the ones that grade a delivery
@@ -3799,3 +3796,37 @@ can be read; an image whose code alone has none is read), an image whose DWARF h
 with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both refused
 before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
 `2`.
+
+### 7.4 Browser interface
+
+`ddd gui` edits a project's description files in a browser. This section states what a project
+may rely on from it. The rest - its screens, the API its page asks and its options - is a preview,
+as `ddd gui` calls itself, and changes with the package.
+
+It writes a description file only when the reader applies a change, or undoes one, and changes it
+textually, in its own layout, as `ddd id --assign` writes one ([section 7](#7-tool-interface)). A
+change writes only description files of the open project that lie under the directory `ddd gui`
+was started in or the project description's own, and creates only a description beside the
+project description, named in its includes once the change is made. An undo puts back the files
+of the change it undoes, and removes those it created.
+
+A change, and an undo, is written to every file or to none: a refusal leaves every file as it
+was, or names those it could not put back. Either is refused before any file is written where one
+of its files is read-only, on any system; so is a change where one of its files lies under the
+build tree the open project's description is generated in, its build record beside it
+([section 3.6](#36-build-record)), since which files belong to such a project is
+`ddd_add_component`'s to say ([section 7.1](#71-build-system-integration)). Killed while it
+writes, `ddd gui` has no refusal to put files back with: it can leave some of them written, the
+others as they were, and beside them the files it was staging.
+
+It runs what the project names, as `make` runs what a Makefile names: opening a project, and each
+analysis of it after, runs the plugins its descriptions name ([section 3.11](#311-plugins)), and
+comparing it with a baseline runs those the baseline's descriptions name. A change after which
+the descriptions would name other plugins - a `plugins` list changed, a file created naming
+plugins, or a description naming them brought in or dropped through `includes` - is refused
+before any file is written: that change is made in a text editor.
+
+It listens where its options say: by default, `--host 127.0.0.1`, on this computer's loopback
+alone, at the port `--port` names or else one the system picks; for `--host 0.0.0.0` on every
+interface, for a container, and then only at a port `--port` fixes. A `--host` is taken for the
+address it resolves to, and one resolving to neither is refused before anything binds.

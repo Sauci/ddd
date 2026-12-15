@@ -27,12 +27,39 @@ Windows and Linux - both are exercised by the ci on every change.
 
 .. code-block:: bash
 
-   pip install ddd-tool                              # from an index
-   pip install ./ddd_tool-0.11.0-py3-none-any.whl     # from a delivered wheel, no network
+   pip install ddd-tool                           # from the index
+   pip install ./ddd_tool-0.11.0-py3-none-any.whl  # a delivered wheel; requirements from the index
 
-The second form is the one to use behind a firewall or in an air-gapped build environment: the
-wheel carries everything DDD needs apart from those three, which have to be reachable in some
-form as well. Once the installation succeeded, the tool answers with the release it
+The second form is the one to use when the wheel is handed over rather than published: the
+wheel carries everything DDD needs apart from those three, and pip fetches those from the index
+unless they are installed already or offered to it as local files.
+
+Behind a firewall or in an air-gapped build environment, offer them as files. On a machine
+that reaches an index, download the three requirements, with what they need in turn, into a
+directory, and carry that directory over together with the wheel; there, install from the
+directory alone:
+
+.. code-block:: bash
+
+   pip download -d wheelhouse "pydantic>=2.7,<3" "jinja2>=3.1,<4" "pyelftools>=0.32,<1"
+   pip install --no-index --find-links wheelhouse ./ddd_tool-0.11.0-py3-none-any.whl
+
+``-d`` names the directory the downloads go to, ``--no-index`` has pip ignore the package index
+and look at the ``--find-links`` locations alone, and ``--find-links`` takes a local directory
+and looks in it for wheels and source archives. Download on a machine like the one that will
+install: pydantic depends on ``pydantic-core``, which comes as a compiled wheel for each
+platform and python version, and ``pip download`` picks the one that fits the machine it runs
+on. From another machine, say which one is meant: ``--platform`` takes the platform the wheels
+must be compatible with, ``--python-version`` the python version, and ``--implementation`` and
+``--abi`` the interpreter's implementation and abi. Given any of them, pip also wants
+``--only-binary=:all:``, which has it use no source archive:
+
+.. code-block:: bash
+
+   pip download -d wheelhouse --only-binary=:all: --platform win_amd64 --python-version 3.12 \
+       "pydantic>=2.7,<3" "jinja2>=3.1,<4" "pyelftools>=0.32,<1"
+
+Once the installation succeeded, the tool answers with the release it
 was built from, and that release is what the header of every generated file mentions:
 
 .. code-block:: text

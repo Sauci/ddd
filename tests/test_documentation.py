@@ -2852,6 +2852,86 @@ class TestRunningFromTheSources:
                 assert name in installation, f"the getting started page does not name {name}"
 
 
+class TestInstallingTheWheel:
+    """What the pages say of installing a delivered wheel: that pip still fetches its three
+    requirements from an index, how to install with no index at all, and which requirements a
+    development build's first line installs."""
+
+    @staticmethod
+    def requirements() -> set[str]:
+        """``requirements.txt``, each requirement as the wheel's metadata prints it: its name,
+        and its specifiers in the order a specifier set prints them."""
+        found = set()
+        for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                name, specifiers = re.fullmatch(r"([A-Za-z0-9_.-]+)(.*)", line.strip()).groups()  # type: ignore[union-attr]
+                found.add(name + ",".join(sorted(part.strip() for part in specifiers.split(","))))
+        return found
+
+    @pytest.mark.parametrize("page", ["docs/getting_started.rst", "README.md"])
+    def test_the_wheels_install_line_does_not_promise_no_network(self, page: str) -> None:
+        lines = [line for line in PAGES[page].splitlines() if "pip install ./ddd_tool-" in line]
+        assert len(lines) == 1, lines
+        assert "network" not in lines[0], lines[0]
+        assert "requirements from the index" in lines[0], lines[0]
+
+    def test_the_getting_started_page_says_the_requirements_still_come_from_the_index(
+        self,
+    ) -> None:
+        started = flattened(PAGES["docs/getting_started.rst"])
+        assert (
+            "pip fetches those from the index unless they are installed already or offered to "
+            "it as local files"
+        ) in started
+
+    @staticmethod
+    def recipe() -> list[str]:
+        """The commands of the offline recipe, a continued line joined to the one it continues."""
+        started = PAGES["docs/getting_started.rst"]
+        recipe = started.split("Behind a firewall", 1)[1].split("Once the installation", 1)[0]
+        return re.findall(r"^   (pip .*)$", recipe.replace("\\\n   ", " "), re.M)
+
+    def test_the_recipe_downloads_installs_with_no_index_and_names_the_target(self) -> None:
+        downloads = [command for command in self.recipe() if command.startswith("pip download")]
+        installs = [command for command in self.recipe() if command.startswith("pip install")]
+        assert len(downloads) == 2, downloads
+        assert len(installs) == 1, installs
+        assert "pip install --no-index --find-links wheelhouse ./ddd_tool-" in installs[0]
+        assert all("-d wheelhouse" in command for command in downloads)
+        assert "--only-binary=:all: --platform " in downloads[1], downloads[1]
+        assert "--python-version " in downloads[1], downloads[1]
+        assert "--platform" not in downloads[0], downloads[0]
+
+    def test_the_downloads_name_the_requirements_as_the_file_does(self) -> None:
+        for command in (c for c in self.recipe() if c.startswith("pip download")):
+            named = {
+                re.sub(r"(.+?)>=([^,]+),<(.+)", r"\1<\3,>=\2", requirement)
+                for requirement in re.findall(r'"([^"]+)"', command)
+            }
+            assert named == self.requirements(), command
+
+    def test_the_recipe_says_what_pips_options_do(self) -> None:
+        said = flattened(PAGES["docs/getting_started.rst"])
+        for claim in (
+            "``-d`` names the directory the downloads go to",
+            "``--no-index`` has pip ignore the package index and look at the ``--find-links`` "
+            "locations alone",
+            "``--find-links`` takes a local directory and looks in it for wheels and source "
+            "archives",
+            "``--platform`` takes the platform the wheels must be compatible with",
+            "``--python-version`` the python version",
+            "``--implementation`` and ``--abi`` the interpreter's implementation and abi",
+            "pip also wants ``--only-binary=:all:``, which has it use no source archive",
+        ):
+            assert claim in said, claim
+
+    def test_the_development_builds_first_line_installs_every_requirement(self) -> None:
+        said = PAGES["docs/developer_documentation.rst"]
+        line = re.search(r'^   (pip install "jinja2[^\n]*)$', said, re.M)
+        assert line is not None, "the page no longer gives the development build's first line"
+        assert set(re.findall(r'"([^"]+)"', line.group(1))) == self.requirements()
+
+
 class TestCommandLineHelp:
     """The help strings become markup, so they have to be safe as markup."""
 

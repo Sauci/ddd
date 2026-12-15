@@ -1019,10 +1019,10 @@ The run's summary gives the two commands that install the build, for instance:
 
 .. code-block:: text
 
-   pip install "jinja2<4,>=3.1" "pydantic<3,>=2.7"
-   pip install --no-deps --index-url https://test.pypi.org/simple/ ddd-tool==0.10.1.dev57
+   pip install "jinja2<4,>=3.1" "pydantic<3,>=2.7" "pyelftools<1,>=0.32"
+   pip install --no-deps --index-url https://test.pypi.org/simple/ ddd-tool==0.11.1.dev573
 
-The first installs the runtime dependencies from PyPI; the second installs ddd-tool alone,
+The first installs the three runtime dependencies from PyPI; the second installs ddd-tool alone,
 from TestPyPI. They are two on purpose: given both indexes at once, pip takes each name's
 highest version from either, and anybody can upload a lookalike to TestPyPI. ``dev-publish``
 writes both, and nothing of it is taken from ``dev-build`` unchecked: an output of a job can span

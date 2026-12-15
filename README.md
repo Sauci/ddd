@@ -41,13 +41,14 @@ jinja2 and pyelftools.
 
 ```bash
 pip install ddd-tool                 # from the index
-pip install ./ddd_tool-0.11.0-py3-none-any.whl   # from a delivered wheel, no network
+pip install ./ddd_tool-0.11.0-py3-none-any.whl   # a delivered wheel; requirements from the index
 ddd --version
 ```
 
 The distribution is called `ddd-tool`, the command and the `*.ddd.json` files are `ddd`. The
 [getting started guide](https://sauci.github.io/ddd/latest/getting_started.html) has the rest:
-the development build, running from a source checkout and the examples, and PowerShell.
+installing without a network, the development build, running from a source checkout and the
+examples, and PowerShell.
 
 ## Quick start
 

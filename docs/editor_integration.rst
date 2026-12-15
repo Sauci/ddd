@@ -633,9 +633,9 @@ every case.
   this project cannot be analysed". The project is not analysed from the record.
 * **A file of the project does not load.** A file of the project that does not load - a ``schema``
   error in one - ends the analysis of the project, so a disagreement between two other files of it
-  is not drawn (:ref:`what a schema error ends <editor-a-file-that-does-not-load>`). The one finding
-  is on the file that failed, which need not be the one on screen; VS Code lists it in its Problems
-  view.
+  is not drawn (:ref:`what a schema error ends <editor-a-file-that-does-not-load>`). Its findings
+  are on the file that failed, which need not be the one on screen, and VS Code lists them in its
+  Problems view.
 * **A plugin raises.** A project whose plugin raises is not analysed, and its description is drawn
   with ``plugin-invalid``. Under ``ddd lsp --no-plugins`` every plugin entry is drawn as
   ``plugin-skipped``, a warning, and the checks of a plugin do not run (:ref:`What the server runs

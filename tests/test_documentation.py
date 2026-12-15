@@ -24908,7 +24908,9 @@ class TestWhenADescriptionShowsNoFinding:
             files = {
                 "a.ddd.json": component("A", declare("output", "X", "uint8")),
                 "b.ddd.json": component("B", declare("input", "X", "uint16")),
-                "c.ddd.json": component("C", declare("output", "Y", "uint99")),
+                "c.ddd.json": component(
+                    "C", declare("output", "Y", "uint99"), declare("output", "Z", "uint98")
+                ),
             }
             write_tree(tmp_path, {"p.ddd.json": project("P", *extra), **files})
             written = io.BytesIO()
@@ -24925,7 +24927,7 @@ class TestWhenADescriptionShowsNoFinding:
         assert any("definition-mismatch" in found for found in whole.values())
         broken = codes("a.ddd.json", "b.ddd.json", "c.ddd.json")
         assert not any("definition-mismatch" in found for found in broken.values())
-        assert broken["c.ddd.json"] == ["schema"]
+        assert broken["c.ddd.json"] == ["schema", "schema"]
         said = self.said()
         assert (
             "A file of the project that does not load - a ``schema`` error in one - ends the "
@@ -24933,7 +24935,11 @@ class TestWhenADescriptionShowsNoFinding:
             "drawn"
         ) in said
         assert ".. _editor-a-file-that-does-not-load:\n\nA fix is offered only where" in self.PAGE
-        assert "VS Code lists it in its Problems view" in said
+        assert (
+            "Its findings are on the file that failed, which need not be the one on screen, and "
+            "VS Code lists them in its Problems view"
+        ) in said
+        assert "The one finding" not in said
 
     def test_the_cases_are_a_list_to_go_through_not_every_case(self) -> None:
         said = self.said()

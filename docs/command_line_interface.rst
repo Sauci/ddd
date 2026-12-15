@@ -168,7 +168,9 @@ carrying ``check``, ``default_severity``, ``description``, ``overridable``,
 marks with ``(fixed)``, ``(project)`` and ``(comparison)``. ``ddd sources --format json``
 carries its listing as ``sources``, described with the command further down this page.
 
-The exit code is the same everywhere, which lets a build system treat DDD like a compiler:
+The exit code is the same for every command that does its work and ends, which lets a build
+system treat DDD like a compiler. The two commands that keep running, ``ddd gui`` and
+``ddd lsp``, end as the paragraph after the table says:
 
 .. list-table::
    :header-rows: 1
@@ -216,6 +218,15 @@ The exit code is the same everywhere, which lets a build system treat DDD like a
        killed by ``SIGINT``, and it is distinct from ``1`` and ``2`` so that a script does
        not read a run somebody stopped as a project with errors. The run prints one line,
        ``ddd: interrupted``, and no traceback.
+
+``ddd gui`` serves until it is interrupted, so Ctrl-C is how it normally ends, and it ends at
+``0`` there, without the ``ddd: interrupted`` line. What it refuses before it serves ends at
+``2`` as any usage error does: a ``-b`` that names no directory, a project that names no file,
+a ``--host`` it cannot serve, a port it cannot bind (see :doc:`gui`). ``ddd lsp`` ends when its
+client ends the session, at ``0`` when ``exit`` follows ``shutdown`` or when its input ends, and
+at ``1`` when ``exit`` comes without ``shutdown`` or when what it reads cannot be read as the
+protocol, which it says on one line of standard error (see :doc:`editor_integration`). It
+catches no interrupt: one that reaches it ends the run at ``130``, as for any other command.
 
 A reader that stops reading is not an error either, and it takes nothing of the verdict with
 it. Whether the reader of standard output stops early - ``ddd check project.ddd.json --format
@@ -399,8 +410,8 @@ The commands
        by default, and open the browser on it; :doc:`gui` is its guide. ``-b DIR`` names a build
        directory as for ``ddd lsp``, ``--host`` takes the default ``127.0.0.1``, ``0.0.0.0`` or a
        name resolving to either, and refuses any other, ``--port N`` fixes the port and
-       ``--no-browser`` only prints the address. It serves until interrupted, and its options are not
-       yet part of the stable interface.
+       ``--no-browser`` only prints the address. It serves until interrupted, which ends it at
+       exit code ``0``, and its options are not yet part of the stable interface.
    * - ``ddd build-info FILE -o FILE``
      - record which project description a build runs DDD on, whether it was given to the build
        (``--origin given``, written into the record, which is then format 2) or collected by it

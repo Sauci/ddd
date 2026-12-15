@@ -3122,8 +3122,13 @@ it cannot encode as its escape, `\ud800` for a lone surrogate, so that a finding
 command line quoting one is still said. The exit code distinguishes clean runs (0), findings (1),
 usage errors (2) and a run stopped by the user (130, the code a shell reports for a command killed
 by SIGINT: an interrupt ends the run with `ddd: interrupted` on stderr rather than with a traceback,
-and is not a finding). An `Exception` that no command reports in words ends the run at 2 with one
-line, `ddd: unexpected` and its type, followed by its traceback under `DDD_TRACEBACK` alone
+and is not a finding). The two commands that keep running end otherwise: `ddd gui` serves until it
+is interrupted and ends at 0 there, without that line, and what it refuses before it serves is a
+usage error, 2 ([section 7.4](#74-browser-interface)); `ddd lsp` ends at 0 when `exit` follows
+`shutdown` or its input ends, and at 1 when `exit` comes without `shutdown` or what it reads cannot
+be read as the protocol ([section 7.2](#72-editor-integration)), and an interrupt that reaches it
+ends it at 130, as any command's. An `Exception` that no command reports in words ends the run at 2
+with one line, `ddd: unexpected` and its type, followed by its traceback under `DDD_TRACEBACK` alone
 ([section 3.11](#311-plugins)), rather than at 1, which means findings. A closed pipe is not this
 run's error, and it changes no verdict either: a reader of the tool's standard output that stops
 reading - `ddd schema component | head -1` - or is gone before the first line ends the run at the

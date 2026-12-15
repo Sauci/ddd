@@ -2932,6 +2932,54 @@ class TestInstallingTheWheel:
         assert set(re.findall(r'"([^"]+)"', line.group(1))) == self.requirements()
 
 
+class TestTheTwoCommandsThatKeepRunningEndOtherwise:
+    """The command line page says the exit code is the same for every command that ends of its
+    own accord, and gives the endings of the two that keep running: ``ddd gui``, which serves
+    until it is interrupted, and ``ddd lsp``, which ends with its client's session."""
+
+    PAGE_CLAIMS: ClassVar[tuple[str, ...]] = (
+        "The exit code is the same for every command that does its work and ends",
+        "``ddd gui`` serves until it is interrupted, so Ctrl-C is how it normally ends, and it "
+        "ends at ``0`` there, without the ``ddd: interrupted`` line",
+        "What it refuses before it serves ends at ``2`` as any usage error does",
+        "``ddd lsp`` ends when its client ends the session, at ``0`` when ``exit`` follows "
+        "``shutdown`` or when its input ends, and at ``1`` when ``exit`` comes without "
+        "``shutdown`` or when what it reads cannot be read as the protocol",
+        "one that reaches it ends the run at ``130``, as for any other command",
+        "It serves until interrupted, which ends it at exit code ``0``",
+    )
+    SPEC_CLAIMS: ClassVar[tuple[str, ...]] = (
+        "`ddd gui` serves until it is interrupted and ends at 0 there, without that line, and "
+        "what it refuses before it serves is a usage error, 2 "
+        "([section 7.4](#74-browser-interface))",
+        "`ddd lsp` ends at 0 when `exit` follows `shutdown` or its input ends, and at 1 when "
+        "`exit` comes without `shutdown` or what it reads cannot be read as the protocol "
+        "([section 7.2](#72-editor-integration)), and an interrupt that reaches it ends it at "
+        "130, as any command's",
+    )
+
+    @pytest.mark.parametrize("claim", PAGE_CLAIMS)
+    def test_the_command_page_gives_each_ending(self, claim: str) -> None:
+        assert claim in flattened(PAGES["docs/command_line_interface.rst"])
+
+    @pytest.mark.parametrize("claim", SPEC_CLAIMS)
+    def test_the_specification_gives_each_ending(self, claim: str) -> None:
+        assert claim in flattened(SPEC)
+
+    def test_the_page_links_where_each_command_is_described(self) -> None:
+        said = flattened(PAGES["docs/command_line_interface.rst"])
+        paragraph = said.split("``ddd gui`` serves until it is interrupted, so", 1)[1]
+        paragraph = paragraph.split("A reader that stops reading", 1)[0]
+        assert "(see :doc:`gui`)" in paragraph
+        assert "(see :doc:`editor_integration`)" in paragraph
+
+    def test_what_gui_refuses_before_it_serves_ends_at_2(self, tmp_path: Path) -> None:
+        """The refusals the page names end as the table's ``2``: a build directory that is none,
+        and a project that names no file."""
+        assert main(["gui", "-b", str(tmp_path / "none")]) == 2
+        assert main(["gui", str(tmp_path / "none.ddd.json")]) == 2
+
+
 class TestCommandLineHelp:
     """The help strings become markup, so they have to be safe as markup."""
 

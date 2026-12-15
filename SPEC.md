@@ -3439,7 +3439,7 @@ measurement raster ([section 3.10](#310-measurement-rasters)) from its entry, fr
 that names it or, for a raster, from a component's own default naming it, which rewrites the entry
 and every one of those together, since a rename that reached the entry alone would leave definitions
 naming a section or a raster nothing declares; renaming a unit from any place it is stated or from
-its entry in a units file, which onto a unit that already exists merges the two rather than
+its entry in a units file, which, onto a unit that already exists, merges the two rather than
 refusing the collision; and quick fixes that reconcile one key across the declarations of one
 object, in either direction, including removing a key the others do not have - a declaration
 naming a declared type having every key the type fixes, as the checks read it - which change
@@ -3467,6 +3467,8 @@ project has been read whole and is found broken anew. A project is indexed from 
 a file a `schema` error dropped mid edit declares nothing as far as the index knows: the rename
 would rewrite every other file and leave that one holding the old name, and a fix would offer
 to remove a key "no other declaration has" while the unloaded producer states exactly that key.
+A unit's rename is refused in this second state only while a file of the project did not load at
+all: a file that loaded with an error is in the index, and does not stop it.
 A rename is refused as well, naming the document, while an open document of a project it
 reaches holds what its file on disk does not, since the rename is planned from
 the files and a mention typed and not saved is one it cannot see; and it is refused when it

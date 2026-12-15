@@ -25067,7 +25067,18 @@ class TestWhenADescriptionShowsNoFinding:
 class TestSpecListsWhatTheServerRenamesAndFixes:
     """4:M11. Section 7.2 of the specification lists what the server offers: it renames a memory
     section, a measurement raster and a unit as well as an object, a type and a constant, and an
-    ``unknown-unit`` is offered two fixes. What it says of each is the server's."""
+    ``unknown-unit`` is offered two fixes. What the list says is held here as the page says it; that
+    the server does each is held by running its functions, in ``tests/test_lsp.py``:
+
+    * a section renamed from its entry and from a definition, both ends together:
+      ``TestSectionsAndRasters.test_a_section_is_renameable_from_its_own_entry_and_from_a_use``;
+    * a raster renamed from its entry, a definition and a component's own default:
+      ``TestSectionsAndRasters.test_a_raster_is_renameable_from_its_own_entry_and_from_a_use``;
+    * a unit renamed onto one that exists, the two merged:
+      ``TestServer.test_renaming_onto_a_listed_unit_merges_the_two_spellings``;
+    * the two fixes of an ``unknown-unit``, in ``TestFixingAnUnknownUnit``:
+      ``test_an_unknown_unit_is_offered_the_vocabulary_and_each_close_spelling``.
+    """
 
     SECTION = SPEC.partition("### 7.2 Editor integration")[2].partition("\n### 7.3")[0]
     """Section 7.2; empty where the specification has none."""
@@ -25085,7 +25096,7 @@ class TestSpecListsWhatTheServerRenamesAndFixes:
         ) in said
         assert (
             "renaming a unit from any place it is stated or from its entry in a units file, "
-            "which onto a unit that already exists merges the two rather than refusing the "
+            "which, onto a unit that already exists, merges the two rather than refusing the "
             "collision"
         ) in said
 
@@ -25096,21 +25107,53 @@ class TestSpecListsWhatTheServerRenamesAndFixes:
             "from the unit"
         ) in self.said()
 
-    def test_the_server_renames_from_each_of_those_places(self) -> None:
-        source = (ROOT / "src" / "ddd" / "lsp" / "navigation.py").read_text(encoding="utf-8")
-        kinds = set(re.findall(r'return \("(\w+)", value\)', source))
-        assert {"section", "raster", "unit"} <= kinds
-        navigation = flattened(source)
-        assert "a unit, from any place it is stated or from its entry in a units file" in navigation
-        assert "a raster's uses also include a component's own default" in navigation
+    def test_a_unit_rename_stops_for_a_file_that_did_not_load_and_not_for_one_with_an_error(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import answered, component, declare, project, session, write_tree
+        from ddd.lsp.server import Server
+        from ddd.ranges import Document
 
-    def test_the_server_offers_the_two_fixes_under_the_titles_the_editor_page_quotes(self) -> None:
-        edits = (ROOT / "src" / "ddd" / "lsp" / "edits.py").read_text(encoding="utf-8")
-        assert "f\"Add '{unit}' to the vocabulary\"" in edits
-        assert "f\"Rename '{unit}' to '{close}' everywhere\"" in edits
-        page = flattened(PAGES["docs/editor_integration.rst"])
-        assert "\"Add 'RPM' to the vocabulary\"" in page
-        assert "\"Rename 'RPM' to 'rpm' everywhere\"" in page
+        def answer(other: dict[str, Any]) -> dict[str, Any]:
+            write_tree(
+                tmp_path,
+                {
+                    "p.ddd.json": project("P", "units.ddd.json", "a.ddd.json", "e.ddd.json"),
+                    "units.ddd.json": {"units": ["rpm"]},
+                    "a.ddd.json": component("A", declare("output", "Speed", "uint16", unit="rpm")),
+                    "e.ddd.json": other,
+                },
+            )
+            path = tmp_path / "a.ddd.json"
+            pointer = "component.interface[0].definition.unit"
+            position = Document(path.read_text(encoding="utf-8")).range_of(pointer)["start"]
+            rename = {
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "textDocument/rename",
+                "params": {
+                    "textDocument": {"uri": path.as_uri()},
+                    "position": position,
+                    "newName": "1/min",
+                },
+            }
+            written = io.BytesIO()
+            Server(session(rename), written, root=tmp_path).run()
+            (reply,) = answered(written)
+            return reply
+
+        loaded_with_an_error = component(
+            "E", declare("local", "Kept", extensions={"layout": {"key": 1}})
+        )
+        did_not_load = component("E", declare("output", "Gone", "uint99"))
+        assert "result" in answer(loaded_with_an_error)
+        assert "error" in answer(did_not_load)
+        said = self.said()
+        assert (
+            "A unit's rename is refused in this second state only while a file of the project did "
+            "not load at all: a file that loaded with an error is in the index, and does not stop "
+            "it"
+        ) in said
 
 
 class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:

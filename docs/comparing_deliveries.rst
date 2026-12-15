@@ -380,8 +380,8 @@ The vocabularies an object reaches the outputs through are compared as entries t
 because a change in one of them changes what a reader or a measuring tool is given while every
 object still compares identical to the byte. Every constant reaches the generated header as a
 macro and the a2l as a ``SYSTEM_CONSTANT``, whether or not an object is dimensioned by it, so a
-constant whose value changed is ``changed-interface``, said at the constant, a gain that no
-object uses like any other. An object the constant dimensions says its own shape at the
+constant whose value changed is ``changed-interface``, said at the constant, be it the size of an
+object or a gain that none uses. An object the constant dimensions says its own shape at the
 object as well, because the macro and the size are two facts and neither stands for the other. A
 constant that is gone is ``removed-constant``, an error, because a reader that uses the macro no
 longer builds, and a constant that arrived is ``added-constant``, an information, as an object

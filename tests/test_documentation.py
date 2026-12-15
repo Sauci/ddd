@@ -44,7 +44,7 @@ import verify_symbols
 from packaging.version import Version
 from pydantic import BaseModel, ValidationError
 
-from conftest import DEMO, DESCRIPTION_NAMES
+from conftest import DEMO, DESCRIPTION_NAMES, write_tree
 from ddd import __version__
 from ddd import analysis as analysis_module
 from ddd import compare as compare_module
@@ -849,7 +849,7 @@ class TestTheCheckReference:
             assert "the value of a constant" in flat, name
             assert "event or cycle of a raster" in flat or "event or the cycle of a raster" in flat
         page = flattened(COMPARING_DELIVERIES)
-        assert "said at the constant, a gain that no object uses like any other" in page
+        assert "said at the constant, be it the size of an object or a gain that none uses" in page
         assert "the macro and the size are two facts and neither stands for the other" in page
         assert "A raster that came or went says nothing" in page
         assert "recorded no constants, so against one none is compared" in page
@@ -1686,9 +1686,10 @@ class TestPackaging:
 
         ``npm ci`` refuses a lock file out of step with its manifest's *dependencies*; the
         root package's ``version`` is not part of that comparison, and the lock records it
-        twice - in its header and in the entry for the root package. So a release commit that
-        bumped ``package.json`` and left the lock behind packaged a ``.vsix`` whose lock file
-        said the version before, with a green extension job.
+        twice - in its header and in the entry for the root package. A release commit that bumps
+        ``package.json`` and leaves the lock behind would keep the extension job green, and
+        release a ``.vsix`` out of a tree whose lock file states the old version. The ``.vsix``
+        holds no lock file, so nothing in it would tell.
         """
         lock = json.loads(
             (ROOT / "editors" / "vscode" / "package-lock.json").read_text(encoding="utf-8")
@@ -1990,7 +1991,7 @@ class TestPackaging:
             ),
         }
         for page, phrases in stated.items():
-            text = page.read_text(encoding="utf-8")
+            text = flattened(page.read_text(encoding="utf-8"))
             for phrase in phrases:
                 assert phrase in text, (
                     f"{page.name} no longer states the trust boundary: {phrase!r}"
@@ -9357,6 +9358,11 @@ class TestTheSmallSentencesOfTheTemplatesAndA2lPages:
 
         for name in ("Valve_", "_valve", "_valve_"):
             assert f"``{component_guard(name)}``" in self.TEMPLATES
+        assert (
+            "The guard of any other name is ``DDD_COMPONENT_<NAME>_H``, as ``Controller``'s is."
+        ) in self.TEMPLATES
+        for name in ("Controller", "Valve_Hub"):
+            assert component_guard(name) == f"DDD_COMPONENT_{name.upper()}_H"
         assert "No guard holds a double underscore" in self.TEMPLATES
         assert "``DDD_COMPONENT_VALVE__H``" not in self.TEMPLATES
         assert guard_name("a-", "b") == "A_B_H"
@@ -10561,9 +10567,64 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         assert (
             "Where the text after one of these refusals is not JSON, or nests deeper than the "
             "parser reads, there is no place to point at: the refusal is reported at the file, "
-            "except a whole number past the parser's digits, for which the file is refused as its "
+            "except that of a number refused as `schema`, for which the file is refused as its "
             "text stands - at the line and column where it stops being JSON, or for its nesting."
         ) in self.SPEC_TEXT
+
+    @pytest.mark.parametrize(
+        ("number", "check"),
+        [
+            ("NaN", "json-syntax"),
+            ("1e-400", "json-syntax"),
+            ("1e400", "schema"),
+            (str(2**64), "schema"),
+            ("9" * 5000, "schema"),
+        ],
+        ids=["nan", "read-as-zero", "read-as-infinity", "past-64-bits", "past-the-digits"],
+    )
+    def test_a_number_refused_before_text_that_cannot_be_read_is_said_as_the_two_homes_say(
+        self,
+        number: str,
+        check: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Each as a limit: at the limit where the text after it is json. Where it stops being
+        json, or nests too deeply, a ``json-syntax`` refusal is said of the file, and for a
+        ``schema`` one it is the text that is refused."""
+        definition = {
+            "kind": "measurement",
+            "name": "X",
+            "datatype": "float64",
+            "conversion": {"kind": "identity"},
+            "volatile": False,
+            "limits": {"min": 0, "max": "@@"},
+        }
+        interface = [{"scope": "local", "definition": definition}]
+        whole = json.dumps({"component": {"name": "A", "interface": interface}})
+        whole = whole.replace('"@@"', number)
+        broken = whole[:-1] + ', "x": ]'
+        deep = whole[:-1] + ', "x": ' + "[" * 100_000 + "]" * 100_000 + "}"
+        files = {"whole.ddd.json": whole, "broken.ddd.json": broken, "deep.ddd.json": deep}
+        monkeypatch.chdir(write_tree(tmp_path, files))
+        said = []
+        for name in files:
+            assert main(["check", name]) == EXIT_FINDINGS
+            said.append(capsys.readouterr().err.splitlines()[0])
+        at = f"whole.ddd.json#component.interface[0].definition.limits.max: error[{check}]: "
+        assert said[0].startswith(at)
+        reason = said[0].removeprefix(at)
+        if check == "schema":
+            stops = f"broken.ddd.json:1:{len(broken)}"
+            assert said[1:] == [
+                f"{stops}: error[json-syntax]: Expecting value",
+                f"deep.ddd.json: error[json-syntax]: {loading_module.NESTED_TOO_DEEPLY}",
+            ]
+        else:
+            assert said[1:] == [
+                f"{name}.ddd.json: error[json-syntax]: {reason}" for name in ("broken", "deep")
+            ]
 
     def test_the_file_format_page_says_it(self) -> None:
         page = flattened(PAGES["docs/file_formats/index.rst"])
@@ -26580,6 +26641,71 @@ class TestAnInstanceGoesByTwoOtherNames:
         assert "a structured variable" in CHECKS["changed-interface"].description
         term = next(line for line in SPEC.splitlines() if line.startswith("| **instance** |"))
         assert "calls a structured object" in term
+
+
+class TestTheRowOfALeafSaysWhichOnesTheListAloneShows:
+    """4:M18. The vocabulary's row of *leaf* says where a variable's members appear: in ``ddd
+    list``, in the a2l and in an address map."""
+
+    def test_the_row_says_what_a_run_shows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Three members, one of them a bitfield and one kept out of the a2l: the list shows all
+        three, and the a2l holds the plain one alone, the only one whose address the run asks the
+        map for."""
+        row = PAGES["docs/concept.rst"].split("\n   * - leaf\n")[1].split("\n   * - ")[0]
+        for claim in (
+            "what appears in ``ddd list``, in the a2l and in an address map.",
+            "A ``bits`` member appears in the first alone",
+            "a member that an ``export: false`` keeps out of the a2l needs no address in the map "
+            "either",
+        ):
+            assert claim in flattened(row)
+        raw = {"member": "value", "datatype": "uint16", "conversion": {"kind": "identity"}}
+        members = [
+            {"name": "plain", **raw},
+            {"name": "kept", **raw, "a2l": {"export": False}},
+            {"name": "flag", **raw, "member": "bits", "bits": 3},
+        ]
+        variable = {"kind": "measurement", "name": "V", "typename": "S_t", "volatile": False}
+        interface = [{"scope": "output", "definition": variable}]
+        files = {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["t.ddd.json", "a.ddd.json"]}},
+            "t.ddd.json": {"types": [{"type": "struct", "name": "S_t", "members": members}]},
+            "a.ddd.json": {"component": {"name": "A", "interface": interface}},
+            "map.json": {"Other": 4096},
+        }
+        monkeypatch.chdir(write_tree(tmp_path, files))
+        assert main(["list", "p.ddd.json", "--format", "json"]) == EXIT_OK
+        listed = [entry["name"] for entry in json.loads(capsys.readouterr().out)["variables"]]
+        assert listed == ["V.flag", "V.kept", "V.plain"]
+        a2l = ["generate", "a2l", "p.ddd.json", "-o", ".", "--address-map", "map.json"]
+        assert main(a2l) == EXIT_OK
+        written = (tmp_path / "P.a2l").read_text(encoding="utf-8-sig")
+        assert re.findall(r"/begin MEASUREMENT (\S+)", written) == ["V.plain"]
+        assert "the address map has no entry for 'V.plain';" in capsys.readouterr().err
+
+
+class TestSpecSaysOfMakeAndOfAPullWhatTheirPagesSay:
+    """4:M18. SPEC says why the cmake module stamps its two steps under a Makefile generator, and
+    what a description changed behind the editor does to the findings on screen. A page says each
+    as well."""
+
+    def test_make_goes_by_the_times_of_the_files(self) -> None:
+        assert (
+            "Under a Makefile generator, which decides what to run by the files' times alone, "
+            "each of the two steps"
+        ) in flattened(SPEC)
+        page = flattened(PAGES["docs/build_integration.rst"])
+        assert "Make goes by the files' times alone" in page
+
+    def test_a_pull_that_mends_a_project_clears_its_findings(self) -> None:
+        said = (
+            "a pull that mends a project nobody has open clears its findings, whatever document "
+            "is open."
+        )
+        assert said in flattened(SPEC)
+        assert said in flattened(EDITOR_INTEGRATION)
 
 
 class TestTheFaqsRunsOverAFileUnderAnotherName:

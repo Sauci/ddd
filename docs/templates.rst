@@ -397,7 +397,7 @@ underscores after it: ``DDD_COMPONENTS_TRAILING_VALVE_H`` for ``Valve_``,
 ``_valve_``. No guard holds a double underscore, which C++ reserves wherever it stands: a
 run of underscores inside the name becomes one, which keeps two guards apart because DDD
 refuses a double underscore in a component's name - ``Valve__Hub`` would take the guard of
-``Valve_Hub``. Every other name has the plain form.
+``Valve_Hub``. The guard of any other name is ``DDD_COMPONENT_<NAME>_H``, as ``Controller``'s is.
 
 Each entry of the three lists is a declaration rather than a bare object, because the same
 variable is declared differently in different headers:

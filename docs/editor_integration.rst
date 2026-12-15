@@ -424,17 +424,16 @@ What the server runs
 A project names its :doc:`plugins <plugins>` in its description, and the server runs the
 plugins of every project it reads: the ones the build records name, the ones lying at or
 above an opened file that turn out to include it, and, in the asking, every description file
-it opens at or above that file to find out whether it does:
-a plugin is imported when its project is read, whether or not that project is then analysed.
-Opening a description file in a checked out repository is therefore running the python that
-repository ships, exactly as ``ddd check`` on it would - the difference is that nobody typed
-the command. Open a repository in the editor only when you would run its build. The VS Code
-extension declines a workspace that has not been trusted (VS Code's *Restricted Mode*), so
-the server starts only once you have said so; an editor that launches the server itself has
-to make the same decision. Started as ``ddd lsp --no-plugins``, the server runs none of them:
-no plugin a description names is imported, at any read the server makes, and each entry
-naming one is drawn as ``plugin-skipped``, a warning, its checks not run and its blocks not
-validated.
+it opens at or above that file to find out whether it does: a plugin is imported when its
+project is read, whether or not that project is then analysed. Opening a description file in
+a checked out repository is therefore running the python that repository ships, exactly as
+``ddd check`` on it would - the difference is that nobody typed the command. Open a
+repository in the editor only when you would run its build. The VS Code extension declines a
+workspace that has not been trusted (VS Code's *Restricted Mode*), so the server starts only
+once you have said so; an editor that launches the server itself has to make the same
+decision. Started as ``ddd lsp --no-plugins``, the server runs none of them: no plugin a
+description names is imported, at any read the server makes, and each entry naming one is
+drawn as ``plugin-skipped``, a warning, its checks not run and its blocks not validated.
 
 .. _editor-schema:
 

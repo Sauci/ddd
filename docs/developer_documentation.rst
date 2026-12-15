@@ -2131,8 +2131,8 @@ extension is packaged with, repeat it, and a test each asserts that they agree w
 ``__version__``. ``editors/vscode/package-lock.json`` records it twice more - in its own header
 and in the entry for the root package - and a test asserts that both agree with ``__version__`` as
 well. Nothing else would: what ``npm ci`` compares with the manifest is the *dependencies*, not
-the root package's own version, so a bump that edits only the manifest would package a ``.vsix``
-of the new version beside a lock file still stating the one before. ``cmake/Ddd.cmake`` states
+the root package's own version, so a bump that edits only the manifest would release a ``.vsix``
+of the new version out of a tree whose lock file states the old one. ``cmake/Ddd.cmake`` states
 it as ``DDD_MODULE_VERSION``, because the module refuses a ``ddd`` of another release and so
 has to know its own - a release that bumps the package and not the module refuses itself - and
 a test asserts that too. The other six files spell it out as text and nothing

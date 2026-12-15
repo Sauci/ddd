@@ -237,7 +237,7 @@ written, wherever it stands: no datatype holds it ([section 3.3](#33-data-object
 and none of its digits is read. Nothing else of its file is read either, so the file's other
 findings wait for the next run. Where the text after one of these refusals is not JSON, or nests
 deeper than the parser reads, there is no place to point at: the refusal is reported at the file,
-except a whole number past the parser's digits, for which the file is refused as its text stands -
+except that of a number refused as `schema`, for which the file is refused as its text stands -
 at the line and column where it stops being JSON, or for its nesting.
 A file whose top level is not an object is `file-kind`. Unknown keys are rejected, with one
 exception: a top level `$schema` key **shall** be accepted and ignored, because it is the
@@ -3321,8 +3321,8 @@ file. Until then its `<target>.ddd` checks it as a component. The generation dep
 a template in a subdirectory is never rendered and may be imported or included - and on the
 list of them, which the configure step keeps in the build tree as `<stem>_ddd_templates.txt` and
 rewrites only when it differs, so that a template removed runs the generation, which takes back
-the file it rendered. Under a Makefile generator, which looks at no file again once a step has
-run, each of the two steps - the generation and the A2L's after the link - has a stamp in the
+the file it rendered. Under a Makefile generator, which decides what to run by the files' times
+alone, each of the two steps - the generation and the A2L's after the link - has a stamp in the
 output directory for its one output, touched by every run that succeeds: a run that changed
 nothing leaves the build after it nothing to do, and a file it left as it was compiles nothing
 again. Each file a step of the project may read by its path - the A2L, the dictionary and the
@@ -3634,11 +3634,11 @@ client announced that it takes such a registration while the session runs; a cli
 asked for nothing, and a file changed behind the editor's back is read again at the next open or
 save. A description the client reports changed is checked again where its findings are on screen
 or a check ran from it, whatever is open, and while no document is open whether they are or not:
-with a document of another project open, a pull that mended a project nobody had open left its
-findings on screen as they were. A change of a build record is a change of which projects there are
-and of their severities: the records are searched for again, and the open documents and every file
-whose findings are on screen are checked again under them. A record is never checked as a
-description, nor is any other file the client reports that is not one.
+a pull that mends a project nobody has open clears its findings, whatever document is open. A
+change of a build record is a change of which projects there are and of their severities: the
+records are searched for again, and the open documents and every file whose findings are on screen
+are checked again under them. A record is never checked as a description, nor is any other file the
+client reports that is not one.
 
 A message body the server cannot parse is answered with the protocol's parse or
 invalid-request error and does not stop the server, and a request whose parameters are not

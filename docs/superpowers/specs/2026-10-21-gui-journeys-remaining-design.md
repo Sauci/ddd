@@ -2,8 +2,9 @@
 
 - **Part:** 19c of the GUI work, in milestone 8: the last of end-to-end breadth (part 19). After it
   come the user guide (part 20), the independent review, the pilot, and removing *preview*.
-- **Status:** design approved section by section, and amended while planning by the maintainer's
-  answer of 2026-10-21 (§12); planned in `docs/superpowers/plans/2026-10-21-gui-journeys-remaining.md`
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Approved:** section by section, and amended while planning by the maintainer's answer of
+  2026-10-21 (§12)
 - **Depends on:** part 19b (pull request #82, merged into master as `2bc00da`)
 
 Part 19b split its inventory. It closed the 71 starting rows, and handed the 88 rows its first task

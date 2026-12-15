@@ -1,6 +1,7 @@
 # `ddd generate a2l --image`: addresses straight out of the linked image
 
-Status: design agreed with the maintainer on 2026-10-02, section by section. Not yet planned.
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Agreed:** with the maintainer on 2026-10-02, section by section
 
 ## 1. Goal
 

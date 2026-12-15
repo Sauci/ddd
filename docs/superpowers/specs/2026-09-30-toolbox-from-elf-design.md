@@ -1,8 +1,7 @@
 # Toolbox: from ELF
 
 - **Date:** 2026-09-30
-- **Status:** designed, not implemented; worked on the local branch `feature/toolbox-from-elf`,
-  which is not pushed
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Touches:** the command line, a new ELF/DWARF reader, a new `ddd.toolbox` package, a
   fixture image and the fixtures it builds, packaging, the documentation
 

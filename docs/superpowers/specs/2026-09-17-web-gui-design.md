@@ -1,7 +1,7 @@
 # Web GUI
 
 - **Date:** 2026-09-17
-- **Status:** design approved; milestone 1 to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Touches:** a new `ddd gui` command and `ddd.gui` package, a new edit engine shared with the
   language server and `ddd id`, a new `gui/` frontend project, the CI and publish workflows,
   packaging, the documentation

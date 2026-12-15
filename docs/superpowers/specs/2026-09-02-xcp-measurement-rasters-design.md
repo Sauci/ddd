@@ -1,7 +1,7 @@
 # XCP measurement rasters
 
 - **Date:** 2026-09-02
-- **Status:** implemented and released in 0.7.0
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Touches:** the loader, the models, the analysis, the data dictionary, the a2l backend
 
 ## 1 What this adds

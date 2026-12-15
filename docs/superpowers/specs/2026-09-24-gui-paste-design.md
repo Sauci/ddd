@@ -1,7 +1,7 @@
 # Pasting a table into the values grid
 
 - **Part:** 9 of the GUI work, the second third of milestone 5
-- **Status:** design approved; to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Builds on:** [`2026-09-23-gui-values-design.md`](2026-09-23-gui-values-design.md), shipped as
   part 8
 

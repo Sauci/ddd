@@ -1806,8 +1806,8 @@ Errors:
   for it with a structure of that name, and with an external type of that name wherever that type's
   header is included. The example templates include every header named by an external type that some
   member is of, so the header is included for a member of that type and equally for a member of any
-  other external type naming the same header. A
-  scalar type's name is held by no generated file, so it is a member of neither pair.
+  other external type naming the same header. A scalar type's name is held by no generated file, so
+  it is a member of neither pair.
 - `file-extension`: a description file is not named `*.ddd.json`.
 - `json-syntax`, `schema`, `file-kind`, `file-not-found`, `include-cycle`: the file tree
   cannot be read. These five, with `include-depth` below and `plugin-not-found` and
@@ -2991,10 +2991,9 @@ least:
   addition. It edits the named description files textually - the new key goes right after
   the declaration's `name`, and is staged in a sibling file under a name of its own and
   renamed onto the description, which keeps its mode and, for a symbolic link, is the file
-  the link names, so a run that dies leaves it as it was. A declaration already carrying an
-  identity is
-  left untouched, so running it again changes nothing, an explicit `"id": null` is filled in place,
-  a file that is not a component description is left alone, and a file that is not json as
+  the link names, so a run that dies leaves it as it was. A declaration already carrying an identity
+  is left untouched, so running it again changes nothing, an explicit `"id": null` is filled in
+  place, a file that is not a component description is left alone, and a file that is not json as
   `ddd check` reads it - one that spells a key twice in an object, or holds `NaN`, among them - that
   nests more deeply than a position in it can be located, or that cannot be written back, a
   read-only file among them, is reported while the others are stamped, the run exiting 1, each with

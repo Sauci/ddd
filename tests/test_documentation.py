@@ -25904,3 +25904,151 @@ PLUGIN = Plugin(
             assert said.startswith("ddd: the settings of plugin 'tuning' are invalid: ")
         else:
             assert (status, handed, said) == (EXIT_OK, [case.archived], "")
+
+
+class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
+    """4:M14. ``examples/README.md`` has a row for each directory beside it, which says what the
+    directory shows and links the pages that use it, read off the pages. ``gui/README.md`` says
+    what that directory holds and where the page the package serves is built to, and links the
+    guide, and the sections of the developer page on building and on checking that page. Both
+    link the published site, as the README does, and every link names a page ``docs/`` has."""
+
+    def readme(self, directory: str) -> str:
+        path = ROOT / directory / "README.md"
+        assert path.is_file(), f"{directory}/ has no README"
+        return path.read_text(encoding="utf-8")
+
+    def rows(self) -> dict[str, tuple[str, str]]:
+        """What the table says each directory shows, and its cell of the pages that use it."""
+        rows = re.findall(
+            r"^\| \[`([^`]+)`\]\(\1\) \| (.+) \| (.+) \|$", self.readme("examples"), flags=re.M
+        )
+        assert len(rows) == self.readme("examples").count("\n| [")
+        return {directory: (shown, pages) for directory, shown, pages in rows}
+
+    def linked(self, readme: str) -> dict[str, str]:
+        """The addresses a README defines, by the label its links name each by."""
+        return dict(re.findall(r"^\[([^\]]+)\]: (\S+)$", readme, flags=re.M))
+
+    def test_the_table_holds_each_directory_of_the_examples_once(self) -> None:
+        directories = sorted(path.name for path in (ROOT / "examples").iterdir() if path.is_dir())
+        assert len(directories) > 1
+        assert list(self.rows()) == directories
+        assert self.readme("examples").count("\n| [") == len(directories)
+
+    def test_each_row_links_the_pages_that_use_its_directory(self) -> None:
+        """Every page of ``docs/`` that names the directory, each by its title, and no other."""
+        addresses = self.linked(self.readme("examples"))
+        followed = set()
+        for directory, (_, cell) in self.rows().items():
+            labels = re.findall(r"\[([^\]]+)\]", cell)
+            assert cell == ", ".join(f"[{label}]" for label in labels)
+            pages = []
+            for label in labels:
+                page = addresses[label].removeprefix(f"{DOCS_URL}latest/")
+                source = f"docs/{page.removesuffix('.html')}.rst"
+                assert source in PAGES, f"{label} is linked at {addresses[label]}"
+                assert f"\n{label}\n{'=' * len(label)}" in f"\n{PAGES[source]}", label
+                pages.append(source)
+            assert sorted(pages) == [
+                path
+                for path, text in sorted(PAGES.items())
+                if path.startswith("docs/") and re.search(rf"examples/{directory}\b", text)
+            ], directory
+            followed |= set(labels)
+        assert followed == set(addresses), "the README defines a link no row uses"
+
+    def described(self, directory: str, key: str) -> list[Any]:
+        """What the json files of an example state under a key, one entry for each file that
+        states it: a ``project``, a ``component``, its ``types``, its ``units``."""
+        read = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted((ROOT / "examples" / directory).rglob("*.ddd.json"))
+        ]
+        return [stated[key] for stated in read if key in stated]
+
+    def test_what_a_row_says_its_directory_shows_is_there(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        shows = {directory: shown for directory, (shown, _) in self.rows().items()}
+
+        assert "whose libraries are the components of `demo`" in shows["cmake"]
+        listing = (ROOT / "examples" / "cmake" / "CMakeLists.txt").read_text(encoding="utf-8")
+        demo = self.described("demo", "component")
+        assert 'set(descriptions "${CMAKE_CURRENT_SOURCE_DIR}/../demo")' in listing
+        assert len(re.findall(r"^ddd_add_component\(", listing, flags=re.M)) == len(demo)
+
+        assert "four components, one of them in a project it includes" in shows["demo"]
+        assert len(demo) == 4
+        assert len(self.described("demo", "project")) == 2
+        assert "with every kind of data object" in shows["demo"]
+        assert {
+            declaration["definition"]["kind"]
+            for component in demo
+            for declaration in component["interface"]
+        } == set(ObjectKind)
+
+        assert "a linked image for a Cortex-M4" in shows["firmware"]
+        assert (ROOT / "examples" / "firmware" / "firmware.elf").is_file()
+        assert "built for a Cortex-M4" in flattened(PAGES["docs/toolbox.rst"])
+
+        assert "broken on purpose" in shows["inconsistent"]
+        broken = ROOT / "examples" / "inconsistent" / "project.ddd.json"
+        assert main(["check", str(broken)]) == EXIT_FINDINGS
+        assert "error[" in capsys.readouterr().err
+
+        assert "names the plugin of `plugins` and states its blocks" in shows["layout"]
+        (layout,) = self.described("layout", "project")
+        assert layout["plugins"] == ["../plugins/ddd_layout.py"]
+        assert "layout" in layout["extensions"]
+
+        assert (
+            "`ddd_layout.py`, a plugin with checks, comparison rules and a generated file of its "
+            "own"
+        ) in shows["plugins"]
+        plugin = plugins_module.load_plugin("ddd_layout.py", ROOT / "examples" / "plugins")
+        assert plugin.check and plugin.compare and plugin.backend
+
+        for state in ("release", "v1.3", "work"):
+            assert f"(`{state}`)" in shows["pressure"]
+            assert (ROOT / "examples" / "pressure" / state / "pressure.ddd.json").is_file()
+
+        assert "structured datatypes, and with a type that a c header" in shows["structures"]
+        (types,) = self.described("structures", "types")
+        assert {"struct", "external"} <= {entry["type"] for entry in types}
+
+        assert "`ddd templates-dir` prints where they are" in shows["templates"]
+        assert example_template_directory() == ROOT / "examples" / "templates"
+
+        assert "units, memory sections, constants and measurement rasters" in shows["vocabulary"]
+        for key in ("units", "sections", "constants", "rasters"):
+            assert len(self.described("vocabulary", key)) == 1
+
+    def test_the_readme_of_ddd_gui_s_page_says_what_is_there_and_links_its_pages(self) -> None:
+        readme = self.readme("gui")
+        for directory in ("src", "e2e", "screenshots"):
+            assert f"`{directory}`" in readme
+            assert (ROOT / "gui" / directory).is_dir()
+        assert (
+            "It serves the page built from them, out of `src/ddd/gui/static`, which git does not "
+            "track." in flattened(readme)
+        )
+        config = (ROOT / "gui" / "vite.config.ts").read_text(encoding="utf-8")
+        assert 'outDir: "../src/ddd/gui/static",' in config
+        assert "into ``src/ddd/gui/static/``. git ignores the compiled pages" in (
+            flattened(PAGES[DEVELOPER])
+        )
+        developer = f"{DOCS_URL}latest/developer_documentation.html"
+        assert self.linked(readme) == {
+            "guide": f"{DOCS_URL}latest/gui.html",
+            "building": f"{developer}#building-the-pages",
+            "checking": f"{developer}#checking-the-pages",
+        }
+        assert "[The browser interface][guide]" in readme
+        assert GUI_GUIDE.startswith("The browser interface\n===")
+        for label, title in {
+            "building": "Building the pages",
+            "checking": "Checking the pages",
+        }.items():
+            assert f"[{title}][{label}]" in readme
+            assert f"\n{title}\n{'~' * len(title)}\n" in PAGES[DEVELOPER]

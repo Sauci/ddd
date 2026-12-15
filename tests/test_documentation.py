@@ -529,6 +529,19 @@ class TestTheCheckReference:
         )
         assert check in rows, f"the comparison table lists {sorted(rows)}"
 
+    def test_the_consistency_check_a_comparison_files_is_named_below_the_table(self) -> None:
+        """The table lists the checks that are a comparison's alone. A comparison files one other,
+        and whoever meets it in a report finds it named under the table, as an error."""
+        source = (ROOT / "src" / "ddd" / "compare.py").read_text(encoding="utf-8")
+        filed = {name for name in re.findall(r'"([a-z0-9-]+)"', source) if name in CHECKS}
+        borrowed = sorted(name for name in filed if not CHECKS[name].comparison)
+        below = COMPARING_DELIVERIES.split("\nThe comparison checks\n---")[1]
+        below = below.split("- ``removed-input``\n")[1].split("\n\n")[1]
+        assert re.findall(r"``([a-z0-9-]+)``", below) == borrowed
+        assert "one consistency check besides" in flattened(below)
+        assert [CHECKS[name].default_severity for name in borrowed] == [Severity.ERROR]
+        assert "``missing-producer``, an error:" in flattened(below)
+
     def test_the_spec_lists_each_comparison_id_under_a_heading_of_its_severity(self) -> None:
         """SPEC 4.1 grades by list: errors, warnings, information. A bullet under another
         severity's heading tells its reader the wrong grade, and no other test reads where
@@ -16073,8 +16086,9 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
 
     def test_spec_3_7_and_the_types_page_give_the_leaf_cap_its_reason(self) -> None:
         """The generated c declares an array of structures once. The dictionary lists each leaf,
-        the a2l each leaf it is able to describe, a ``bits`` member being none of those. The
-        types page keeps its words, which are part 8's."""
+        the a2l each leaf it is able to describe, a ``bits`` member being none of those: SPEC says
+        so of the cap, and the types page, which says what a leaf is where it first uses the
+        word."""
         paragraph = self.said(
             SPEC.split("An array of structures contributes at most 100 000 leaves")[1]
         ).split(" A leaf is one member of one element")[0]
@@ -16083,7 +16097,15 @@ class TestEveryHomeOfTheMemberCapsSaysThem:
             "is able to describe."
         )
         page = self.said(PAGES["docs/file_formats/types.rst"])
-        assert "because the dictionary and the a2l carry an entry for every leaf; a wider" in page
+        assert (
+            "because each is an entry of the dictionary, and a record of the a2l too unless the "
+            "a2l cannot describe it, as it cannot a ``bits`` member; a wider structure is"
+        ) in page
+        assert (
+            "A member that holds a value, a ``bits`` one among them, is a *leaf* of every "
+            "structure it sits in, directly or further down, and a member of an external type is "
+            "none."
+        ) in page
         assert "the a2l and the generated code carry every leaf" not in page
 
     def test_the_faq_counts_the_member_in_its_five_places(self) -> None:
@@ -17287,10 +17309,10 @@ class TestEveryHomeSaysWhichTablesThePointCountsCheckCompares:
     def test_the_check_reference_says_it(self) -> None:
         row = CONSISTENCY_CHECKS.split("* - ``point-counts-mismatch``")[1].split("\n   * - ")[0]
         assert (
-            "Only a table and an axis that each have a producer in the run are compared, so a "
-            "component checked alone is not told that a producer it was not shown disagrees with "
-            "it: what it reads from another component resolves to the default because nothing in "
-            "the run states another."
+            "Only a curve or a map and an axis that each have a producer in the run are compared, "
+            "so a component checked alone is not told that a producer it was not shown disagrees "
+            "with it: what it reads from another component resolves to the default because nothing "
+            "in the run states another."
         ) in flattened(row)
 
     def test_the_data_dictionary_page_says_it(self) -> None:
@@ -26459,3 +26481,19 @@ class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
         assert main(["check", project, "-W", f"{relaxed}=ignore"]) == EXIT_FINDINGS
         left = {check: keys for check, keys in self.REFUSED.items() if check != relaxed}
         assert self.refused(capsys.readouterr().err) == left
+
+
+class TestAnInstanceGoesByTwoOtherNames:
+    """A reader meets a variable of a structure type as a *structured variable* on the pages and
+    in what ``ddd checks`` prints, and as a structured object in ``SPEC.md``. The vocabulary's row
+    of *instance* gives both, so that each can be looked up."""
+
+    def test_the_row_gives_the_word_of_the_checks_and_the_word_of_spec(self) -> None:
+        row = PAGES["docs/concept.rst"].split("\n   * - instance\n")[1].split("\n   * - ")[0]
+        assert (
+            "These pages and the checks also say *structured variable* for it, and ``SPEC.md``, "
+            "the specification, *structured object*: the three are one thing."
+        ) in flattened(row)
+        assert "a structured variable" in CHECKS["changed-interface"].description
+        term = next(line for line in SPEC.splitlines() if line.startswith("| **instance** |"))
+        assert "calls a structured object" in term

@@ -272,7 +272,9 @@ question of whether the answer is shared: a unit written on a member says it for
 that structure, and a ``Temperature_t`` says it once for everything in the project that names
 it. The ``a2l`` block sits on the member rather than on the structure because that is the
 granularity the file ends up with - keeping one member out of the a2l, or giving one member a
-display format, is a decision about that member alone. On a member that names a structure the
+display format, is a decision about that member alone. A member that holds a value, a ``bits``
+one among them, is a *leaf* of every structure it sits in, directly or further down, and a member
+of an external type is none. On a member that names a structure the
 block shapes every record below it: ``export: false`` keeps the whole subtree out of the a2l in
 every instance of the type, and nothing deeper brings a leaf back, an inner ``export: true``
 included; ``format`` reaches each leaf below it, but not a string; and a ``display_identifier`` stands for
@@ -666,10 +668,11 @@ rather than one per level, and a declaration naming any of them is dropped exact
 naming a recursive structure is.
 
 A structure carries at most 100 000 leaves, and a variable that is an array of structures the
-same in total - its elements times the leaves of one - because the dictionary and the a2l carry
-an entry for every leaf; a wider structure is ``schema`` at the innermost type already
-over the limit, a wider array is ``schema`` at the ``dimensions`` of the declaration, and both
-are dropped the way a chain too deep is.
+same in total - its elements times the leaves of one - because each is an entry of the
+dictionary, and a record of the a2l too unless the a2l cannot describe it, as it cannot a ``bits``
+member; a wider structure is ``schema`` at the innermost type already over the limit, a wider array
+is ``schema`` at the ``dimensions`` of the declaration, and both are dropped the way a chain too
+deep is.
 
 A member's own shape is held to the caps of a declaration's - at most 64 dimensions and
 10 000 000 elements - counted over the member alone and not over the variables of its

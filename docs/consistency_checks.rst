@@ -838,9 +838,9 @@ it is either a smell or a decision somebody should have taken consciously.
      - warning
      - a curve or a map stores its point counts one way and one of its axes the other. The a2l
        describes each as resolved; the interpolation routine is unlikely to read both. Only a
-       table and an axis that each have a producer in the run are compared, so a component
-       checked alone is not told that a producer it was not shown disagrees with it: what it
-       reads from another component resolves to the default because nothing in the run
+       curve or a map and an axis that each have a producer in the run are compared, so a
+       component checked alone is not told that a producer it was not shown disagrees with it:
+       what it reads from another component resolves to the default because nothing in the run
        states another.
    * - ``reference-left-out``
      - warning
@@ -1236,10 +1236,11 @@ reported where the reference is written rather than at a declaration. Either the
 genuinely shared, in which case ``ComponentA`` declares it as ``output``, or it is not, in which
 case ``ComponentC`` has to do without.
 
-**unused-output.** ``UnusedSignal`` is written and read by nobody. Only a warning, because a
-value may legitimately exist for measurement alone, and because the consumer may be a component
-that is not integrated yet. If it is measurement only, declaring it ``local`` says so and
-removes the warning; if a consumer was forgotten, this is the reminder.
+**unused-output.** ``ComponentA`` writes ``UnusedSignal`` and no component declares it as
+``input``. Only a warning, because a value may legitimately exist for measurement alone, and
+because the consumer may be a component that is not integrated yet. If it is measurement only,
+declaring it ``local`` says so and removes the warning; if a consumer was forgotten, this is the
+reminder.
 
 With all five addressed - ``ComponentB`` reading ``SharedValue`` instead of writing it,
 ``ComponentC`` adopting the producer's datatype and conversion, dropping its read of ``Scratch``

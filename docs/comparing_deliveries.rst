@@ -221,10 +221,10 @@ The comparison checks
 
 Every difference between the two dictionaries is graded by what it costs the people who
 already depend on the baseline. An error means their software is now wrong, whether or not it
-still compiles; a warning means behaviour or tooling changes but no consumer becomes wrong;
-information means the candidate offers something the baseline did not. The identifiers below
-are the same kind of stable identifier as the consistency checks, and ``ddd checks`` prints
-them together with everything else.
+still compiles; a warning means behaviour or tooling changes and no consumer is certain to
+become wrong, though under ``widened-limits`` one can; information means the candidate offers
+something the baseline did not. The identifiers below are the same kind of stable identifier as
+the consistency checks, and ``ddd checks`` prints them together with everything else.
 
 .. list-table::
    :header-rows: 1
@@ -316,6 +316,11 @@ them together with everything else.
      - ``removed-input``
      - an input of a component read alone is gone: the component stops reading it, which harms
        nobody
+
+A comparison reports one consistency check besides, ``missing-producer``, an error: a component of
+the candidate still reads an object that none of its components writes any more. Its row is in
+:doc:`consistency_checks`, and *The baseline's warnings are not findings of this run*, below, says
+which candidates the comparison reports it of.
 
 ``changed-interface`` is one check rather than a dozen because the properties it covers -
 kind, datatype, unit, conversion, shape, the axes an object refers to, whether it is
@@ -810,8 +815,8 @@ appear twice whenever both sides are the same tree, and a clean delivery could b
 because of the state of its predecessor.
 
 Its warnings and infos are therefore collected in a bag of their own and dropped. Here is an
-older working tree - the 1.3 delivery, shipped as ``examples/pressure/v1.3`` - whose
-``ValveDuty`` was read by nobody:
+older working tree - the 1.3 delivery, shipped as ``examples/pressure/v1.3`` - in which no
+component declares ``ValveDuty`` as ``input``:
 
 .. code-block:: text
 

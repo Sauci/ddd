@@ -325,7 +325,8 @@ what a value is *for*, not what it controls.
      - the data object of a declaration naming a *structure* type: one c object whose members
        are data objects in their own right. It is a data object like any other - it has a
        producer, consumers and an ``id`` - and the dictionary records it as its own kind of
-       entry.
+       entry. These pages and the checks also say *structured variable* for it, and ``SPEC.md``,
+       the specification, *structured object*: the three are one thing.
    * - leaf
      - one member of an instance that holds a value, as the dictionary sees it: what appears
        in ``ddd list``, in the a2l and in an address map. A member naming an external type is

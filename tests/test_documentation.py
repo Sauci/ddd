@@ -36,6 +36,7 @@ from typing import Any, ClassVar, Literal, NamedTuple, get_args
 
 import dev_version
 import installed_wheel
+import jinja2
 import jsonschema
 import pytest
 import site_versions
@@ -69,7 +70,7 @@ from ddd.analysis import (
     points_not_rising,
 )
 from ddd.backends import Backend
-from ddd.backends.base import MANIFEST_FORMAT
+from ddd.backends.base import MANIFEST_FORMAT, make_environment
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
     UNRESOLVED_GROUP,
@@ -22729,6 +22730,12 @@ def titled_section(page: str, title: str, rule: str = "-") -> str:
     return re.split(r"\n[^\n]+\n[-~=]{4,}\n", body, maxsplit=1)[0]
 
 
+def section_titles(page: str) -> list[str]:
+    """The titles of a page's sections, in the page's order, without those inside a section."""
+    underlined = re.findall(r"^(\S.*)\n(-+)$", page, flags=re.M)
+    return [title for title, rule in underlined if len(rule) == len(title)]
+
+
 def functions_defined_under_tests() -> dict[str, tuple[str, str]]:
     """Every test function of ``tests/``, by name, with its own source and its class's.
 
@@ -26596,3 +26603,57 @@ class TestTheFaqsRunsOverAFileUnderAnotherName:
             printed = capsys.readouterr()
             assert (printed.out + printed.err).splitlines() == transcript.shown, transcript.where
         assert statuses == [EXIT_FINDINGS, EXIT_OK]
+
+
+class TestTheTemplatesPageOpensWithWhatAProjectDoes:
+    """4:M19. The templates page opens with how a project comes to have templates of its own. The
+    sections that say why, rather than what to do, stand together at its end, and the opening
+    says so."""
+
+    PAGE: ClassVar[str] = PAGES["docs/templates.rst"]
+
+    ARGUED: ClassVar[dict[str, str]] = {
+        "Why the templates belong to the project": "why the project writes the templates",
+        "The a2l file is not templated": "why it writes none for the a2l file",
+        "Why jinja2": "why they are jinja2",
+    }
+    """The sections that say why, in their order, each with what the opening calls it."""
+
+    def test_the_first_section_gets_a_project_started_and_the_last_ones_say_why(self) -> None:
+        """A section added under a title that begins with *Why* belongs with the last ones."""
+        titles = section_titles(self.PAGE)
+        argued = [title for title in titles if title in self.ARGUED or title.startswith("Why ")]
+        assert set(self.ARGUED) <= set(argued)
+        assert titles[0] == "Getting started"
+        assert titles[-len(argued) :] == argued
+
+    def test_the_opening_says_where_the_reasons_are(self) -> None:
+        """It links the first of the sections and names each, in the order they stand in."""
+        opening, _, _ = self.PAGE.partition("\nGetting started\n")
+        first, *_ = self.ARGUED
+        *told, last = self.ARGUED.values()
+        assert (
+            f"The reasons stand at the end of this page, from `{first}`_ on: {', '.join(told)}, "
+            f"and {last}."
+        ) in flattened(opening)
+
+    def test_the_section_on_a_template_being_code_opens_with_the_rule(self) -> None:
+        """What it says of the environment is held to the one the c backend renders in."""
+        section = flattened(titled_section(self.PAGE, "A template directory is code")).strip()
+        assert section.startswith(
+            "A template runs with the privileges of the run that renders it, because the "
+            "environment DDD renders in is an ordinary ``jinja2.Environment`` and not a sandboxed "
+            "one:"
+        )
+        assert type(make_environment(example_template_directory())) is jinja2.Environment
+
+    def test_a_sentence_that_points_at_a_place_points_the_right_way(self) -> None:
+        """The note on the examples' comments says *these examples*, and *Why jinja2* sends its
+        reader back to the section on a mistake in a template."""
+        shown = titled_section(self.PAGE, "The example templates")
+        assert "How these examples comment the generated code is not a recommendation." in shown
+        assert (
+            "Undefined values are strict, which is the subject of a section of its own above."
+        ) in flattened(titled_section(self.PAGE, "Why jinja2"))
+        titles = section_titles(self.PAGE)
+        assert titles.index("A mistake in a template stops the run") < titles.index("Why jinja2")

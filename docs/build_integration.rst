@@ -693,10 +693,10 @@ Options
        are written into the ``plugins`` of the generated project description in this order,
        the schemas are closed over them, and a path among them is a dependency of the
        generation. Refused together with ``PROJECT``, whose file names its own.
-       **Configuring imports them**, as any ``ddd`` command over the project does (see
-       :doc:`plugins`): the module runs when ``cmake`` runs, not only when the build
-       generates. The same is true of the plugins a ``PROJECT`` file names, which the
-       configure-time ``ddd sources`` reads it to find.
+       They are imported, and so run (see :doc:`plugins`), when the build generates. **Where**
+       ``SCHEMA_DIRECTORY`` **is given, each configure imports them too**, in the step that
+       writes the schemas. ``ddd sources`` reads a ``PROJECT`` file at each configure, and that
+       read imports the plugins the file names.
    * - ``NAME <name>``
      - project name, and therefore the name of the a2l file and of the dictionary beside it.
        Defaults to the image name without its extension, with anything that is not a c

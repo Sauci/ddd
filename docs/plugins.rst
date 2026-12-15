@@ -368,18 +368,21 @@ older dump may predate a field the plugin added since - ``model_validate`` fills
 model's default if there is one, and raises otherwise - and what to do about that gap is the
 plugin's own decision, not one the api makes for it.
 
-Naming a plugin runs it. ``ddd check``, ``ddd generate``, ``ddd list``, ``ddd dump``, ``ddd
-sources`` and ``ddd artefacts`` run the plugins of the project they are given, and ``ddd
-compare`` and ``ddd check --baseline`` those of each side given as a description. ``ddd gui``
-runs the plugins of the project it opens and of a description it compares that project with.
-The language server runs those of every project it analyses when a file is opened or saved; the
+Naming a plugin runs it. ``--plugin`` names one too, and the commands that take it,
+``ddd compare``, ``ddd schema``, ``ddd checks`` and ``ddd artefacts``, run that plugin.
+``ddd check``, ``ddd generate``, ``ddd list``, ``ddd dump``, ``ddd sources`` and
+``ddd artefacts`` run the plugins of the project they are given, and ``ddd compare`` and
+``ddd check --baseline`` those of each side given as a description. ``ddd gui`` runs the
+plugins of the project it opens and of a description it compares that project with. The
+language server runs those of every project it reads as files are opened and saved, even where
+it reads one only to find out whether a file is part of it; the
 :doc:`editor page <editor_integration>` says what that means for a repository you did not
 write, and why the server will not run there until you trust the workspace. In a cmake build a
 project's plugins run when the build generates, and already when it is configured where
 ``ddd_generate()`` is given the project's own file (``PROJECT``) or a directory to write the
 schemas into (``SCHEMA_DIRECTORY``); see :doc:`build_integration`.
 
-``ddd id --assign`` and ``ddd build-info``, which analyse nothing, run none, and neither does a
+``ddd id --assign`` and ``ddd build-info`` load no project, and so run none, and neither does a
 run given a component file alone, with ``--standalone`` or without it: a component names no
 plugin. ``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, ``ddd
 sources`` and ``ddd compare``, both sides of a comparison alike, and on ``ddd lsp``, at every

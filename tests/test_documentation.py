@@ -25580,11 +25580,12 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
 
 
 class TestWhichCommandsRunThePluginsAProjectNames:
-    """The plugins page names the commands that run the plugins a project names, and those that
-    run none. Each that ends by itself is run here over a project whose plugin leaves a file
-    beside it when it is imported, and so are a session of ``ddd gui`` and a comparison it
-    makes. The plugins of a project built by cmake run when it is configured only where the
-    module asks the tool to read the project, or hands it the plugins."""
+    """The plugins page names the commands that run the plugins a project names, those that run
+    the one ``--plugin`` names, and those that run none. Each that ends by itself is run here
+    over a project whose plugin leaves a file beside it when it is imported, and so are a session
+    of ``ddd gui``, a comparison it makes and the language server over a file the project does not
+    include. What a cmake build imports is run in ``tests/test_cmake.py``
+    (``TestWhatAConfigureImports``); what the pages say of it is held here."""
 
     PAGE: ClassVar[str] = flattened(PAGES["docs/plugins.rst"])
 
@@ -25609,6 +25610,20 @@ class TestWhichCommandsRunThePluginsAProjectNames:
     )
     """The runs that import the plugin ``p.ddd.json`` names, whichever side of them it is."""
 
+    NAMING: ClassVar[tuple[str, ...]] = (
+        "compare archived.json archived.json --plugin marking.py",
+        "schema component --plugin marking.py",
+        "checks --plugin marking.py",
+        "artefacts --plugin marking.py",
+    )
+    """The runs that import the plugin ``--plugin`` names, given no project that names it."""
+
+    OPENING: ClassVar[str] = (
+        "Naming a plugin runs it. ``--plugin`` names one too, and the commands that take it, "
+        "``ddd compare``, ``ddd schema``, ``ddd checks`` and ``ddd artefacts``, run that plugin. "
+    )
+    """What the page says of the option, before the commands that are given a project."""
+
     NOT_RUNNING: ClassVar[tuple[str, ...]] = (
         "id --assign p.ddd.json",
         "build-info p.ddd.json -o out/ddd-build.json",
@@ -25621,13 +25636,14 @@ class TestWhichCommandsRunThePluginsAProjectNames:
         "artefacts a.ddd.json",
         "compare a.ddd.json a.ddd.json",
     )
-    """The runs that import none: the two commands that analyse nothing, and a component alone."""
+    """The runs that import none: the two commands that load no project, and a component alone."""
 
     OF_NO_PROJECT: ClassVar[set[str]] = {"schema", "checks", "cmake-dir", "templates-dir", "tool"}
-    """The commands the page leaves out, which are given no project."""
+    """The commands given no project: the page names the two that take ``--plugin``, for that."""
 
     def laid_out(self, base: Path) -> Path:
-        """A project naming the plugin, its one component, and the file the plugin leaves."""
+        """A project naming the plugin, its one component, a dump of a project naming none, and
+        the file the plugin leaves."""
         from conftest import component, declare, project, write_tree
 
         (base / "marking.py").write_text(self.MARKING, encoding="utf-8")
@@ -25639,11 +25655,13 @@ class TestWhichCommandsRunThePluginsAProjectNames:
                 "plain.ddd.json": project("P", "a.ddd.json"),
             },
         )
+        dump = ["dump", str(base / "plain.ddd.json"), "-o", str(base / "archived.json")]
+        assert main(dump) == EXIT_OK
         return base / "imported"
 
     @pytest.mark.parametrize(
         ("arguments", "imports"),
-        [*((run, True) for run in RUNNING), *((run, False) for run in NOT_RUNNING)],
+        [*((run, True) for run in (*RUNNING, *NAMING)), *((run, False) for run in NOT_RUNNING)],
     )
     def test_a_command_runs_them_or_not_as_the_page_says(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arguments: str, imports: bool
@@ -25660,19 +25678,17 @@ class TestWhichCommandsRunThePluginsAProjectNames:
             "compare`` and ``ddd check --baseline`` those of each side given as a description.",
             "``ddd gui`` runs the plugins of the project it opens and of a description it "
             "compares that project with.",
-            "The language server runs those of every project it analyses when a file is opened "
-            "or saved;",
-            "``ddd id --assign`` and ``ddd build-info``, which analyse nothing, run none, and "
+            "The language server runs those of every project it reads as files are opened and "
+            "saved, even where it reads one only to find out whether a file is part of it;",
+            "``ddd id --assign`` and ``ddd build-info`` load no project, and so run none, and "
             "neither does a run given a component file alone, with ``--standalone`` or without "
             "it: a component names no plugin.",
         ):
             assert said in self.PAGE, said
         assert "That is true of every ``ddd`` command on the project" not in self.PAGE
-        paragraphs = self.PAGE[
-            self.PAGE.index("Naming a plugin runs it.") : self.PAGE.index(
-                "The templates a run renders from are code in the same sense"
-            )
-        ]
+        paragraphs = self.PAGE.partition(self.OPENING)[2].partition(
+            "The templates a run renders from are code in the same sense"
+        )[0]
         named = set(re.findall(r"``ddd ([a-z-]+)", paragraphs))
         commands = next(
             action
@@ -25700,39 +25716,58 @@ class TestWhichCommandsRunThePluginsAProjectNames:
         gui_session.Session(other).open(other / "p.ddd.json")
         assert imported.exists()
 
-    def test_a_configure_runs_them_where_the_module_reads_the_project_or_writes_the_schemas(
-        self,
+    def test_the_page_opens_with_the_commands_that_take_a_plugin_by_option(self) -> None:
+        assert self.OPENING in self.PAGE
+        taking = commands_with("--plugin")
+        assert sorted(re.findall(r"``ddd ([a-z-]+)``", self.OPENING)) == taking
+        assert sorted(run.split()[0] for run in self.NAMING) == taking
+
+    def test_the_language_server_runs_those_of_a_project_the_opened_file_is_no_part_of(
+        self, tmp_path: Path
     ) -> None:
+        """It reads the project to find that out, and analyses the file alone."""
+        from conftest import component, declare, sent, write_tree
+        from ddd.lsp.server import Server
+
+        imported = self.laid_out(tmp_path)
+        write_tree(tmp_path, {"b.ddd.json": component("B", declare("local", "Y"))})
+        written = io.BytesIO()
+        Server(io.BytesIO(), written, root=tmp_path).refresh(tmp_path / "b.ddd.json")
+        assert imported.exists()
+        assert [
+            message["params"]["uri"]
+            for message in sent(written)
+            if message.get("method") == "textDocument/publishDiagnostics"
+        ] == [(tmp_path / "b.ddd.json").as_uri()]
+
+    def test_the_specification_names_the_two_commands_that_load_no_project(self) -> None:
+        assert (
+            "Naming a plugin runs its module: with each command that loads the project, and in "
+            "the language server whenever a file of the project is opened or saved, and whenever "
+            "the server reads the project description to find out whether it includes an opened "
+            "file ([section 7.2](#72-editor-integration)). `ddd id --assign` and `ddd build-info` "
+            "load no project, so neither runs a plugin."
+        ) in flattened(SPEC)
+
+    def test_the_pages_say_which_calls_of_the_cmake_module_run_them_at_a_configure(self) -> None:
+        """What ``TestWhatAConfigureImports`` finds in ``tests/test_cmake.py``."""
         assert (
             "In a cmake build a project's plugins run when the build generates, and already when "
             "it is configured where ``ddd_generate()`` is given the project's own file "
             "(``PROJECT``) or a directory to write the schemas into (``SCHEMA_DIRECTORY``); see "
             ":doc:`build_integration`."
         ) in self.PAGE
-        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
-        started = r'execute_process\(COMMAND "\$\{DDD_EXECUTABLE\}" ([\w-]+)'
-        assert sorted(re.findall(started, module)) == [
-            "--version",
-            "build-info",
-            "schema",
-            "sources",
-        ]
-        generate = module.split("\nfunction(ddd_generate ", 1)[1].split("\nendfunction()", 1)[0]
-        for call, guard in (
-            ("_ddd_project_sources(", "arg_PROJECT"),
-            ("_ddd_write_schemas(", "arg_SCHEMA_DIRECTORY"),
-        ):
-            assert module.count(f"    {call}") == generate.count(call) == 1, call
-            conditions: list[str] = []
-            for line in generate[: generate.index(call)].splitlines():
-                word, _, rest = line.strip().partition("(")
-                if word == "if":
-                    conditions.append(rest.removesuffix(")"))
-                elif word in {"else", "elseif"}:
-                    conditions[-1] = f"not {conditions[-1]}"
-                elif word == "endif":
-                    conditions.pop()
-            assert conditions == [guard], call
+        (row,) = re.findall(
+            r"^   \* - ``PLUGINS <spec>\.\.\.``\n((?:     .+\n)+)",
+            PAGES["docs/build_integration.rst"],
+            flags=re.M,
+        )
+        assert (
+            "They are imported, and so run (see :doc:`plugins`), when the build generates. "
+            "**Where** ``SCHEMA_DIRECTORY`` **is given, each configure imports them too**, in the "
+            "step that writes the schemas. ``ddd sources`` reads a ``PROJECT`` file at each "
+            "configure, and that read imports the plugins the file names."
+        ) in flattened(row)
 
 
 class TestTheModelsThePageSaysAnArchiveFailsOrDiffersUnder:

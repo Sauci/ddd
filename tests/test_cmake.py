@@ -2483,6 +2483,72 @@ ddd_generate(img
         assert "PLUGINS cannot be given together with PROJECT" in run.stderr
 
 
+MARKING = """from pathlib import Path
+
+from ddd.plugins import Plugin
+
+Path(__file__).with_name("imported").touch()
+PLUGIN = Plugin(name="marking")
+"""
+"""A plugin whose module leaves a file beside it each time it is imported."""
+
+
+class TestWhatAConfigureImports:
+    """Importing a plugin runs it, so the plugins page and the ``PLUGINS`` row of the build page
+    say which calls of ``ddd_generate()`` do so when the build is configured, before anything is
+    built. ``PLUGINS`` alone does not: the generation is the first to import them. Beside
+    ``SCHEMA_DIRECTORY`` the step that writes the schemas does, and so does the ``ddd sources``
+    that reads a ``PROJECT``, at each configure.
+
+    One tree makes the three calls, each for an image of its own naming a plugin of its own, so
+    that one configure answers for all three; it is configured twice, the build page saying
+    *each*. No image has a component, and the one target built compiles nothing.
+    ``NO_PROPAGATE_HEADERS`` is what the module asks of every call where a build has several
+    images, whatever they import.
+    """
+
+    def test_a_call_that_writes_the_schemas_or_names_a_project_does(self, tmp_path: Path) -> None:
+        calls = {
+            "alone": 'PLUGINS "alone/marking.py"',
+            "schemas": 'PLUGINS "schemas/marking.py" '
+            'SCHEMA_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/written"',
+            "given": 'PROJECT "given/project.ddd.json"',
+        }
+        for image in calls:
+            (tmp_path / image).mkdir()
+            (tmp_path / image / "marking.py").write_text(MARKING, encoding="utf-8")
+        described = {"project": {"name": "Given", "includes": [], "plugins": ["marking.py"]}}
+        (tmp_path / "given" / "project.ddd.json").write_text(json.dumps(described), "utf-8")
+        (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        (tmp_path / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.30)\n"
+            "project(Marked LANGUAGES C)\n"
+            f'list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")\n'
+            "include(Ddd)\n"
+            + "".join(
+                f"add_executable({image} main.c)\n"
+                f'ddd_generate({image} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}" {call} '
+                "NO_PROPAGATE_HEADERS)\n"
+                for image, call in calls.items()
+            ),
+            encoding="utf-8",
+        )
+
+        def imported() -> set[str]:
+            """The images whose plugin was imported since the last look, which takes the files
+            away."""
+            left = {image for image in calls if (tmp_path / image / "imported").exists()}
+            for image in left:
+                (tmp_path / image / "imported").unlink()
+            return left
+
+        for _ in range(2):
+            configure(tmp_path, tmp_path / "build")
+            assert imported() == {"schemas", "given"}
+        build(tmp_path / "build", "alone_ddd_generation")
+        assert "alone" in imported()
+
+
 def cxx_compiler() -> list[str]:
     """``-DCMAKE_CXX_COMPILER=g++`` beside the gcc :func:`compiler` names, where it names one."""
     if shutil.which("cl") is None and (gcc := shutil.which("gcc")):

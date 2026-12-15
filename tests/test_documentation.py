@@ -24678,12 +24678,15 @@ class TestTheEditorsThatStartTheServerThemselves:
         # Elisp reads the string itself first: its doubled backslash is the regexp's one, and
         # the regexp's end of string is its own spelling.
         elisp_regex = elisp.group(1).replace("\\\\", "\\").replace("\\'", "$")
+        # Neovim anchors a pattern of ``vim.filetype.add`` at both ends, and matches one with no
+        # ``/`` against the file's name alone (``match_pattern``, ``runtime/lua/vim/filetype.lua``
+        # at v0.11.0): so the whole of the tail has to match.
         for name in ("a.ddd.json", "dir/b.ddd.json", "c.d.ddd.json"):
-            assert re.fullmatch(regex, name), name
+            assert re.fullmatch(regex, PurePosixPath(name).name), name
             assert fnmatch.fnmatch(name, glob), name
             assert re.search(elisp_regex, name), name
         for name in ("package.json", "a.ddd.json.bak", "ddd.json", "a.dddxjson"):
-            assert not re.fullmatch(regex, name), name
+            assert not re.fullmatch(regex, PurePosixPath(name).name), name
             assert not fnmatch.fnmatch(name, glob), name
             assert not re.search(elisp_regex, name), name
 
@@ -24691,8 +24694,13 @@ class TestTheEditorsThatStartTheServerThemselves:
         lua = self.lua()
         assert "= 'ddd' } })" in lua and "filetypes = { 'ddd' }" in lua
         assert "vim.lsp.config['ddd']" in lua and "vim.lsp.enable('ddd')" in lua
+        assert (
+            "vim.api.nvim_create_autocmd('FileType', { pattern = 'ddd', command = 'setlocal "
+            "syntax=json' })"
+        ) in lua
         toml = self.toml()
         assert toml["language"][0]["name"] == "ddd"
+        assert "grammar" not in toml["language"][0]
         assert toml["language"][0]["language-servers"] == ["ddd"] == list(toml["language-server"])
         elisp = self.elisp()
         assert "(define-derived-mode ddd-mode js-json-mode" in elisp
@@ -24743,8 +24751,15 @@ class TestTheEditorsThatStartTheServerThemselves:
     def test_each_configuration_names_the_release_it_was_written_for(self) -> None:
         said = flattened(self.SECTION)
         assert "**Neovim**, written for 0.11, the release that added ``vim.lsp.config``" in said
-        assert "**Helix**, in ``languages.toml``, written for 23.10 and later" in said
+        assert "**Helix**, in ``languages.toml``, written for 24.03 and later" in said
         assert "**Emacs**, in the init file, written for Emacs 29, the first to include" in said
+
+    def test_what_each_editor_does_with_the_colours_is_said(self) -> None:
+        said = flattened(self.SECTION)
+        assert "Neovim 0.11 ships no json parser for treesitter, so the autocommand gives" in said
+        assert "the ``register`` line serves only where a json parser is installed" in said
+        assert "Globs are checked against the full path before the extensions" in said
+        assert "It is not coloured under it" in said
 
     def test_the_paragraph_before_the_section_points_at_it(self) -> None:
         page = PAGES["docs/editor_integration.rst"]
@@ -24873,10 +24888,13 @@ class TestWhenADescriptionShowsNoFinding:
         assert 'new LanguageClient(SECTION, "DDD", server, options)' in source
         said = self.said()
         assert "* **VS Code:** the **DDD** output channel" in said
+        assert "``:log lsp``" not in said
         for command in (
-            "``:log lsp``",
+            "``:checkhealth vim.lsp``",
+            "``vim.lsp.get_log_path()``",
             "``vim.lsp.log.set_level('trace')``",
             "``:log-open``",
+            "only when started with ``hx -v``",
             "``M-x eglot-events-buffer``",
             "``M-x eglot-stderr-buffer``",
         ):

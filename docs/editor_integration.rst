@@ -529,14 +529,16 @@ file. The patterns are written for lower case names; the server and the extensio
 other case of ``.ddd.json`` as a description.
 
 **Neovim**, written for 0.11, the release that added ``vim.lsp.config`` and ``vim.lsp.enable``.
-The second line keeps the json parser's highlighting for the new filetype where the treesitter
-highlighting is on, and ``root_markers`` makes the directory holding ``.git`` the workspace folder,
-which is where the build directories are searched:
+Neovim 0.11 ships no json parser for treesitter, so the autocommand gives the new filetype the json
+syntax; the ``register`` line serves only where a json parser is installed, and then keeps its
+highlighting. ``root_markers`` makes the directory holding ``.git`` the workspace folder, which is
+where the build directories are searched:
 
 .. code-block:: lua
 
    vim.filetype.add({ pattern = { ['.*%.ddd%.json'] = 'ddd' } })
    vim.treesitter.language.register('json', 'ddd')
+   vim.api.nvim_create_autocmd('FileType', { pattern = 'ddd', command = 'setlocal syntax=json' })
 
    vim.lsp.config['ddd'] = {
      cmd = { 'ddd', 'lsp' },
@@ -545,10 +547,12 @@ which is where the build directories are searched:
    }
    vim.lsp.enable('ddd')
 
-**Helix**, in ``languages.toml``, written for 23.10 and later, whose language servers are tables
-named ``language-server.NAME`` that a language lists in ``language-servers``. A glob in
-``file-types`` is checked before the extensions, so a description is read as this language and not
-as json; ``grammar`` parses it with the json grammar:
+**Helix**, in ``languages.toml``, written for 24.03 and later, which read a ``glob`` in
+``file-types`` and whose language servers are tables named ``language-server.NAME`` that a language
+lists in ``language-servers``. Globs are checked against the full path before the extensions are
+looked at, so a description is read as this language and not as json. It is not coloured under it:
+Helix keeps the highlight queries of a language in a directory named for the language, and none is
+shipped for ``ddd``:
 
 .. code-block:: toml
 
@@ -561,7 +565,6 @@ as json; ``grammar`` parses it with the json grammar:
    scope = "source.ddd"
    file-types = [{ glob = "*.ddd.json" }]
    language-servers = ["ddd"]
-   grammar = "json"
 
 **Emacs**, in the init file, written for Emacs 29, the first to include eglot. The major mode is
 the json one under another name, so that the server's entry in ``eglot-server-programs`` and the
@@ -624,13 +627,17 @@ withholds - as log messages, and a trace of a failed request to its standard err
 shows either is its own:
 
 * **VS Code:** the **DDD** output channel, which is the name the extension gives its client.
-* **Neovim:** ``:log lsp`` opens the log of the client, and ``vim.lsp.log.set_level('trace')``
-  makes it record every message the client exchanges with the server, the server's log messages
-  among them. Neovim's documentation asks for the level to be put back once the looking is done,
-  as a trace slows the editor down.
-* **Helix:** ``:log-open`` opens Helix's log file.
+* **Neovim:** the report of ``:checkhealth vim.lsp`` gives the path of the client's log, which
+  ``vim.lsp.get_log_path()`` also returns, and the file is opened as any other.
+  ``vim.lsp.log.set_level('trace')`` makes the client record every message it exchanges with the
+  server, the server's log messages among them. Neovim's documentation asks for the level to be put
+  back once the looking is done, as a trace slows the editor down.
+* **Helix:** ``:log-open`` opens Helix's log file. Helix records the server's log messages there at
+  the info level only, which it writes only when started with ``hx -v``: without it the file holds
+  the server's standard error and none of its log messages - not the lines about the records, and
+  not the one saying that no record was found.
 * **Emacs:** ``M-x eglot-events-buffer`` shows the messages exchanged with the server, its log
   messages among them, and ``M-x eglot-stderr-buffer`` its standard error.
 
-The commands are those of the releases the configurations above were written for: Neovim 0.11,
-Helix 23.10 and later, and Emacs 29.
+The commands are those of the releases the configurations above were written for: Neovim 0.11, Helix
+24.03 and later, and Emacs 29.

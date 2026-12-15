@@ -2980,6 +2980,54 @@ class TestTheTwoCommandsThatKeepRunningEndOtherwise:
         assert main(["gui", str(tmp_path / "none.ddd.json")]) == 2
 
 
+class TestTheBuildPageServesABuildWithoutCMake:
+    """The build page opens on the two integrations shipped and says that a build CMake does not
+    drive is served too, by a section whose makefile ``tests/test_cmake.py`` runs."""
+
+    PAGE = flattened(PAGES["docs/build_integration.rst"])
+
+    @classmethod
+    def section(cls) -> str:
+        """The section ``Without CMake``, up to the one after it."""
+        return cls.PAGE.split("Without CMake ------------- ", 1)[1].split(" docker ------ ", 1)[0]
+
+    def test_the_opening_names_the_section(self) -> None:
+        assert (
+            "A build that CMake does not drive runs the commands itself, and :ref:`its section "
+            "<build-without-cmake>` gives a makefile that does."
+        ) in self.PAGE
+        assert ".. _build-without-cmake:" in PAGES["docs/build_integration.rst"]
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "``ddd sources`` lists the files the generation is made from",
+            "``ddd generate c`` renders the definitions and the headers",
+            "compiled as objects and linked into the image, never archived in a static library",
+            "``ddd generate a2l --image`` writes the a2l out of the linked image",
+            "``ddd build-info`` writes the ``ddd-build.json`` that the language server reads",
+            "It is written for GNU make, and for ``mingw32-make`` on Windows",
+            "The a2l step needs a linked ELF image whose DWARF describes the variables",
+            "a toolchain that links PE, as MinGW's does, has the step stop on the image",
+            "The makefile has the limits the module's own steps had before they were stamped",
+            "the generation then runs at each ``make`` until an edit changes one",
+            "delete ``build/gen/ddd_globals.c``, the file the rule names",
+        ],
+    )
+    def test_the_section_says(self, claim: str) -> None:
+        assert claim in self.section()
+
+    @pytest.mark.parametrize(
+        ("page", "link"),
+        [
+            ("docs/concept.rst", ":ref:`make <build-without-cmake>`"),
+            ("docs/command_line_interface.rst", "a makefile (see :ref:`build-without-cmake`)"),
+        ],
+    )
+    def test_the_pages_that_name_make_link_the_section(self, page: str, link: str) -> None:
+        assert link in flattened(PAGES[page])
+
+
 class TestCommandLineHelp:
     """The help strings become markup, so they have to be safe as markup."""
 

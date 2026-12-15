@@ -3,11 +3,12 @@ Command line interface
 
 DDD is a plain command line tool: it reads json files, writes files or a report, and exits,
 and everything a build or a delivery needs from it happens in one such run. That is what
-makes it usable from wherever the build already lives - a makefile, a cmake project (see
-:doc:`build_integration`), a batch file on an engineer's machine, or a ci job that never sees
-a terminal. Two commands do not exit: ``ddd lsp``, the language server an editor keeps running
-(see :doc:`editor_integration`), and ``ddd gui``, the preview of a browser interface, which
-serves until it is interrupted. Two files are left behind for the tool's own use: the
+makes it usable from wherever the build already lives - a makefile (see
+:ref:`build-without-cmake`), a cmake project (see :doc:`build_integration`), a batch file on an
+engineer's machine, or a ci job that never sees a terminal. Two commands do not exit: ``ddd lsp``,
+the language server an editor keeps running (see :doc:`editor_integration`), and ``ddd gui``, the
+preview of a browser interface, which serves until it is interrupted. Two files are left behind
+for the tool's own use: the
 ``.ddd-manifest.json`` that ``ddd generate`` keeps in its output directory, the record of the
 files it wrote there, by which the next run takes back those it no longer writes (see
 :ref:`what-a-run-owns`), and the ``ddd-build.json`` that ``ddd build-info`` writes for the

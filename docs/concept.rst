@@ -462,9 +462,9 @@ silently accepting it.
 Position in the build process
 -----------------------------
 
-DDD is a command line tool, so that it can be driven from make, from CMake, from a batch file
-or from a ci job, and it runs **twice per build**. Understanding why there are two runs
-explains most of what the build system integration does.
+DDD is a command line tool, so that it can be driven from :ref:`make <build-without-cmake>`, from
+CMake, from a batch file or from a ci job, and it runs **twice per build**. Understanding why
+there are two runs explains most of what the build system integration does.
 
 The first run happens before anything is compiled. It reads the project description, follows
 the includes, resolves the declarations of all components into one data dictionary, runs the

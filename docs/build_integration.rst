@@ -6,7 +6,9 @@ same way the compiler is. The generated globals have to be regenerated whenever 
 changes its declarations, the check has to fail the build rather than a review, and the a2l
 that goes out with an image has to be the one generated from the components that image
 actually links. Two integrations are shipped for that: a cmake module that turns the whole
-workflow into two calls, and a docker image that proves the generated c really compiles.
+workflow into two calls, and a docker image that proves the generated c really compiles. A
+build that CMake does not drive runs the commands itself, and :ref:`its section
+<build-without-cmake>` gives a makefile that does.
 
 cmake
 -----
@@ -951,6 +953,115 @@ project runs into first: a 64 bit image is based above 4 GB, and no a2l can desc
 entry for a symbol DDD does not know is neither weighed that way nor written anywhere, so
 listing the whole image does no harm; those entries are named in the note under
 ``address-missing``, where a stale or renamed symbol is read beside the object it belongs to.
+
+.. _build-without-cmake:
+
+Without CMake
+-------------
+
+A build that CMake does not drive - a makefile, an IDE's own project, a CMake older than the
+module asks for - runs the commands itself, and needs nothing of the module for it. What the
+module does with them, a build of its own does in the same order (the commands are those of
+:doc:`command_line_interface`, *The commands* and *The sources of a project*):
+
+#. ``ddd sources`` lists the files the generation is made from: the project description, every
+   file it includes and the module of every plugin it names. A rule that generates takes the
+   list as its inputs, since the components are named by the project and never on the command
+   line.
+#. ``ddd generate c`` renders the definitions and the headers, and ``ddd check`` is part of it;
+   a ``check`` target of its own gives a ci job the verdict alone.
+#. The ``.c`` files DDD wrote are compiled as objects and linked into the image, never
+   archived in a static library, which would leave out the definitions nothing references.
+   Every component includes the header written for it and finds it on one include path, the
+   generation's output directory; the directory of a vendor header that an external type names
+   is the build's to add, as the one of ``examples/demo`` is here.
+#. ``ddd generate a2l --image`` writes the a2l out of the linked image, once it is linked.
+#. ``ddd build-info`` writes the ``ddd-build.json`` that the language server reads, beside the
+   generated files, so that an editor reports what the build reports (see *What the build tells
+   an editor*).
+
+The makefile below builds ``examples/cmake``'s own sources - ``main.c`` and ``components/*.c`` -
+against ``examples/demo`` and ``examples/templates``, as the cmake example does, and is the one
+the test suite runs: ``make`` generates, compiles, links and writes the a2l, a second ``make``
+has nothing to do, and one after an edit of a description generates again and compiles what
+the change reaches. It is written for GNU make, and for ``mingw32-make`` on Windows, and sits
+beside ``main.c``, where ``../demo`` and ``../templates`` are the ``examples`` directories of
+the same names:
+
+.. code-block:: text
+
+   # GNU make, or mingw32-make on Windows. Run in this directory: make
+   # A recipe line starts with > here, since this page cannot carry the tab make asks for.
+   .RECIPEPREFIX = >
+   DDD       ?= ddd
+   CC        = gcc
+   PROJECT   := ../demo/demo.ddd.json
+   TEMPLATES := ../templates
+   GEN       := build/gen
+   IMAGE     := build/firmware.elf
+   SOURCES   := main.c $(wildcard components/*.c)
+   OBJECTS   := $(addprefix build/,$(notdir $(SOURCES:.c=.o))) build/ddd_globals.o
+   CFLAGS    += -g -std=c11 -Wall -Wextra -Wpedantic -Werror -I$(GEN) -I../demo/include -MMD -MP
+   vpath %.c components
+
+   # What the generation is made from: the project, every file it includes, and the templates.
+   INPUTS := $(shell $(DDD) sources $(PROJECT)) $(wildcard $(TEMPLATES)/*.jinja2)
+
+   all: $(GEN)/DemoDevice.a2l $(GEN)/ddd-build.json
+
+   check:
+   > $(DDD) check $(PROJECT)
+
+   # The first run: the definitions and the headers, before anything is compiled.
+   $(GEN)/ddd_globals.c: $(INPUTS)
+   > $(DDD) generate c $(PROJECT) -o $(GEN) -t $(TEMPLATES)
+
+   # The generated sources are compiled as objects and linked, never archived: a library would
+   # leave out the definitions nothing references, which a calibration tool reads all the same.
+   build/%.o: %.c | $(GEN)/ddd_globals.c
+   > $(CC) $(CFLAGS) -c $< -o $@
+
+   build/ddd_globals.o: $(GEN)/ddd_globals.c
+   > $(CC) $(CFLAGS) -c $< -o $@
+
+   $(IMAGE): $(OBJECTS)
+   > $(CC) $(OBJECTS) -o $@
+
+   # The second run: the addresses are the linked image's, so the a2l is written after the link.
+   $(GEN)/DemoDevice.a2l: $(IMAGE) $(INPUTS)
+   > $(DDD) generate a2l $(PROJECT) -o $(GEN) --image $(IMAGE)
+
+   # What the editor's language server reads to apply the build's severities.
+   $(GEN)/ddd-build.json: $(PROJECT) | $(GEN)/ddd_globals.c
+   > $(DDD) build-info $(PROJECT) -o $@ --origin given --image firmware.elf
+
+   -include $(OBJECTS:.o=.d)
+   .PHONY: all check
+
+The recipe lines start with ``>``, which ``.RECIPEPREFIX`` makes the prefix of a recipe: the tab
+that make asks for does not survive a page. ``DDD`` and ``CC`` are the commands run, and
+``INPUTS`` is where ``ddd sources`` comes in, with its paths written with forward slashes on
+Windows as well, as the command page says (see :doc:`command_line_interface`, *The sources of a
+project*). ``-MMD -MP`` has the compiler write the headers each object read, so that a generated
+header that changes recompiles the objects that include it and no others, and the first
+generation precedes every compilation through the bar in the pattern rule, which orders without
+asking for a rebuild.
+
+The a2l step needs a linked ELF image whose DWARF describes the variables, as it does under
+``ADDRESSES_FROM_IMAGE`` (see *The a2l's addresses*): the ``-g`` in ``CFLAGS`` is that, and a
+toolchain that links PE, as MinGW's does, has the step stop on the image with the reader's
+own words, after the link. A position independent image, a Linux gcc's default, states offsets
+from where it loads, which DDD notes at ``info``.
+
+The makefile has the limits the module's own steps had before they were stamped. A description
+edit that changes nothing DDD writes leaves every output as it was, since a file whose content
+would not change is not written again, and the generation then runs at each ``make`` until an
+edit changes one; the module touches a stamp to end that (see *The targets it creates*). A
+generated file deleted by hand, ``ddd_types.h`` or a header, is not written again until the
+generation runs for another reason, and ``make`` stops on the compiler's message that it is
+missing: delete ``build/gen/ddd_globals.c``, the file the rule names, and the next ``make``
+writes them all again. Nothing here names a plugin's files: ``ddd generate all`` writes them
+beside the rest, under names of the plugin's own.
 
 docker
 ------

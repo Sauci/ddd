@@ -4240,3 +4240,158 @@ def test_the_module_reads_a_description_s_name_as_the_tool_does(tmp_path: Path) 
         name: "TRUE" if named_as_a_description(PurePosixPath(name).name) else "FALSE"
         for name in DESCRIPTION_NAMES
     }
+
+
+MAKEFILE_OPENING = "# GNU make, or mingw32-make on Windows."
+"""The first line of the build page's makefile, by which :func:`documented_block` finds it."""
+
+
+@dataclass(frozen=True)
+class MakeRun:
+    """One run of the page's makefile: what it printed, and whether it succeeded."""
+
+    code: int
+    output: str
+
+
+class TestTheMakefileOnTheBuildPage:
+    """The section for a build make drives gives a makefile, and this runs it rather than reads it.
+
+    The block is read out of the page, written into a copy of the cmake example's sources beside
+    the description and template directories, and run with the make and the compiler the rest of
+    this module builds with: GNU make and gcc on linux, ``mingw32-make`` and MinGW's gcc on
+    windows. What each host gets is asserted: the image's own story everywhere - the first build
+    generates, compiles and links, a second has nothing to do, an edit of a description
+    generates again and compiles what the change reaches - and the a2l where the toolchain links
+    ELF, as linux's does, or the step after the link refusing the image in the reader's words
+    where it links PE, as MinGW's does. A test that skipped would report success without having
+    run.
+    """
+
+    IMAGE = "build/firmware.elf"
+
+    @staticmethod
+    def project(tmp_path: Path) -> Path:
+        """The example's own sources and the page's makefile, beside the demo's descriptions and
+        the templates, which the makefile reaches by ``../demo`` and ``../templates``."""
+        source = tmp_path / "example"
+        shutil.copytree(EXAMPLES / "cmake", source)
+        (source / "CMakeLists.txt").unlink()
+        shutil.copytree(EXAMPLES / "demo", tmp_path / "demo")
+        shutil.copytree(TEMPLATES, tmp_path / "templates")
+        (source / "Makefile").write_text(documented_block(MAKEFILE_OPENING), encoding="utf-8")
+        return source
+
+    @staticmethod
+    def make(source: Path, *goals: str) -> MakeRun:
+        """One make in ``source``, then the tree set back, so that what is edited or written next
+        is newer to the second on a host whose make compares no finer."""
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1"}
+        run = subprocess.run(
+            [make_program(), f"DDD={DDD}", *goals],
+            cwd=source,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        set_back(source.parent)
+        return MakeRun(run.returncode, run.stdout + run.stderr)
+
+    @staticmethod
+    def edit_a_description(source: Path) -> None:
+        """A change the generated c carries: a variable's description, written into its header."""
+        description = source.parent / "demo" / "components" / "controller.ddd.json"
+        text = description.read_text(encoding="utf-8")
+        phrase = "Measurement used as the input quantity of AxisA"
+        assert phrase in text, "the demo's controller no longer has that description"
+        description.write_text(text.replace(phrase, "Measurement used as the input of AxisA"))
+
+    @staticmethod
+    def a2l(source: Path) -> Path:
+        return source / "build" / "gen" / "DemoDevice.a2l"
+
+    def test_the_gcc_it_compiles_with_is_on_the_path(self) -> None:
+        assert shutil.which("gcc"), "the makefile on the page compiles with gcc"
+
+    def test_the_first_build_generates_compiles_and_links(self, tmp_path: Path) -> None:
+        source = self.project(tmp_path)
+        run = self.make(source, self.IMAGE)
+        assert run.code == 0, run.output
+        assert "generate c " in run.output, run.output
+        for name in ("main", "controller", "event_logger", "sensor_hub", "user_interface"):
+            assert f"-o build/{name}.o" in run.output, run.output
+        assert "-o build/ddd_globals.o" in run.output, run.output
+        assert f"-o {self.IMAGE}" in run.output, run.output
+        generated = source / "build" / "gen"
+        assert (generated / "ddd_globals.c").is_file()
+        assert (generated / "Controller.h").is_file()
+        assert (source / self.IMAGE).is_file()
+
+    def test_a_second_build_has_nothing_to_do(self, tmp_path: Path) -> None:
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        again = self.make(source, self.IMAGE)
+        assert again.code == 0, again.output
+        assert "generate" not in again.output, again.output
+        assert " -c " not in again.output, again.output
+        assert f"-o {self.IMAGE}" not in again.output, again.output
+
+    def test_an_edit_of_a_description_generates_again_and_compiles_what_it_reaches(
+        self, tmp_path: Path
+    ) -> None:
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        self.edit_a_description(source)
+        run = self.make(source, self.IMAGE)
+        assert run.code == 0, run.output
+        assert "generate c " in run.output, run.output
+        assert "-c components/controller.c " in run.output, run.output
+        assert f"-o {self.IMAGE}" in run.output, run.output
+        assert "components/sensor_hub.c" not in run.output, "its header did not change"
+        again = self.make(source, self.IMAGE)
+        assert "generate" not in again.output and " -c " not in again.output, again.output
+
+    def test_the_a2l_is_written_out_of_the_image_where_it_is_elf_and_refused_where_it_is_pe(
+        self, tmp_path: Path
+    ) -> None:
+        source = self.project(tmp_path)
+        run = self.make(source)
+        if run.code == 0:
+            assert "generate a2l " in run.output, run.output
+            assert self.a2l(source).is_file()
+            assert (source / "build" / "gen" / "ddd-build.json").is_file()
+            again = self.make(source)
+            assert "generate" not in again.output and " -c " not in again.output, again.output
+            self.edit_a_description(source)
+            edited = self.make(source)
+            assert edited.code == 0, edited.output
+            assert "generate a2l " in edited.output, edited.output
+        else:
+            assert NOT_ELF in run.output, run.output
+            assert not self.a2l(source).exists()
+
+    def test_the_check_target_checks_the_project(self, tmp_path: Path) -> None:
+        source = self.project(tmp_path)
+        run = self.make(source, "check")
+        assert run.code == 0, run.output
+        assert "consistent" in run.output, run.output
+
+    def test_no_recipe_line_asks_the_shell_for_anything_but_a_program_and_its_arguments(
+        self,
+    ) -> None:
+        """The lines run under ``/bin/sh`` on linux and under whatever shell ``mingw32-make``
+        takes on windows, which no one can run from here: each is one of the tools the page
+        names - ``$(DDD)``, ``$(CC)`` - and its arguments, with no shell syntax in them. They
+        start with ``>``, the makefile's ``.RECIPEPREFIX``: the page cannot carry a tab."""
+        recipes = [
+            line.removeprefix(">").strip()
+            for line in documented_block(MAKEFILE_OPENING).splitlines()
+            if line.startswith(">")
+        ]
+        assert ".RECIPEPREFIX = >" in documented_block(MAKEFILE_OPENING).splitlines()
+        assert len(recipes) == 7, recipes
+        for line in recipes:
+            assert line.split(" ", 1)[0] in {"$(DDD)", "$(CC)"}, line
+            bare = re.sub(r"\$[(@<][A-Za-z]*\)?", "", line)
+            assert not re.search(r"[&|;<>`'\"*?~\\]|\s\$\s", bare), line

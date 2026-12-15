@@ -524,7 +524,7 @@ generated in a linux container are byte for byte identical - which matters as so
 generated code is compared across machines or checked in. The one exception is not a
 template's to make: the a2l, which no template renders, opens with a byte order mark, because
 its own format has no other way of stating an encoding
-(:doc:`generated_artefacts`).
+(:doc:`a2l`).
 
 A file whose content has not changed is left untouched rather than rewritten, so its
 timestamp does not move and the compilation of everything that includes it is not triggered
@@ -586,7 +586,7 @@ developers, so your project decides how it reads; the a2l file is read by a prog
 standard decides. What the standard leaves to the target - the ``A2ML``, an ``EPK``, a
 ``MEMORY_SEGMENT`` - is a text file of the project's own, pasted at the head of the module by
 ``--a2l-module-fragment``; see :ref:`the a2l's module fragment <a2l-module-fragment>`. See
-:doc:`generated artefacts <generated_artefacts>` for what the a2l backend produces.
+:doc:`the a2l file <a2l>` for what the a2l backend produces.
 
 Why jinja2
 ----------

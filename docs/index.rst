@@ -16,9 +16,8 @@ Each line is one kind of reader, with the pages that serve them in the order to 
   :doc:`build_integration`, then :doc:`command_line_interface`.
 * **Adopting DDD on existing code:** :doc:`adopting`, then :doc:`toolbox` and
   :doc:`build_integration`.
-* **Reading the a2l from the calibration side:** :doc:`generated_artefacts`, then
-  :doc:`file_formats/index` for what a description says about each object, and :doc:`acronyms`
-  for its keywords.
+* **Reading the a2l from the calibration side:** :doc:`a2l`, then :doc:`file_formats/index` for
+  what a description says about each object, and :doc:`acronyms` for its keywords.
 * **Comparing deliveries:** :doc:`comparing_deliveries`, then :doc:`command_line_interface`.
 * **Editing in an editor:** :doc:`editor_integration`.
 * **Editing in the browser:** :doc:`gui`, then :doc:`gui_security`.
@@ -38,6 +37,7 @@ Each line is one kind of reader, with the pages that serve them in the order to 
    comparing_deliveries
    plugins
    generated_artefacts
+   a2l
    templates
    command_line_interface
    toolbox

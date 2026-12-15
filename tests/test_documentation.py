@@ -163,6 +163,8 @@ ADOPTING = "docs/adopting.rst"
 """The how-to for a project that already has code, by its path among the pages (4:I2)."""
 DEVELOPER = "docs/developer_documentation.rst"
 """The page for whoever changes DDD, by its path among the pages (4:I6, 4:M16)."""
+A2L_PAGE = "docs/a2l.rst"
+"""The page of the a2l file, by its path among the pages (4:M19)."""
 PAGES = {
     page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8")
     for page in sorted((ROOT / "docs").rglob("*.rst"))
@@ -489,7 +491,7 @@ class TestTheInputMismatchHomes:
         assert "input-mismatch" in bullet
 
     def test_the_a2l_page_says_the_two_conversions_are_expected_to_agree(self) -> None:
-        text = self.plain(PAGES["docs/generated_artefacts.rst"])
+        text = self.plain(PAGES[A2L_PAGE])
         paragraph = text.split("an axis and the measurement named by its input")[1][:600]
         assert "lead to the same result" in paragraph
         assert "input-mismatch" in paragraph
@@ -3970,7 +3972,7 @@ class TestTheDictionaryPage:
         assert without_descriptions(shown) == without_descriptions(expected)
 
 
-class TestTheArtefactsPage:
+class TestTheA2lPage:
     """The page shows the head of the demo's a2l, which the demo writes with no address source,
     so the lines it shows under the generator's comment are the ones the file has."""
 
@@ -3978,7 +3980,7 @@ class TestTheArtefactsPage:
         output = tmp_path / "gen"
         assert main(["generate", "a2l", str(DEMO), "-o", str(output)]) == EXIT_OK
         written = (output / "DemoDevice.a2l").read_text(encoding="utf-8").splitlines()
-        page = PAGES["docs/generated_artefacts.rst"]
+        page = PAGES[A2L_PAGE]
         shown = page.split("   /* DemoDevice.a2l - generated from 'DemoDevice'", 1)[1].splitlines()
         assert [line.strip() for line in shown[1:4]] == written[1:4]
 
@@ -4119,7 +4121,7 @@ class TestWhatThePagesSayOfSymbolLink:
             "record of a member names a path no linker map can answer."
         ) in page
 
-    def test_the_types_and_artefacts_pages_say_it(self) -> None:
+    def test_the_types_and_a2l_pages_say_it(self) -> None:
         types = flattened(PAGES["docs/file_formats/types.rst"])
         assert (
             "the member's path at offset ``0``, which names no symbol a linker map holds. With "
@@ -4127,7 +4129,7 @@ class TestWhatThePagesSayOfSymbolLink:
             "from it in bytes"
         ) in types
         assert "The offset in ``SYMBOL_LINK`` is ``0`` and means it" not in types
-        page = flattened(PAGES["docs/generated_artefacts.rst"])
+        page = flattened(PAGES[A2L_PAGE])
         assert (
             "a structure member names the variable and its own offset when ``--image`` placed "
             "it, and its path at offset 0 before the link or with a map, which is a path no "
@@ -4167,7 +4169,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
         ) in page
         assert "are caught here, in the c that was compiled" not in page
 
-    def test_the_specification_and_the_artefacts_page_name_the_declaration_half(self) -> None:
+    def test_the_specification_and_the_a2l_page_name_the_declaration_half(self) -> None:
         spec = flattened(SPEC)
         assert (
             "A unit's declaration of a variable it does not define, a consumer's `extern`, is "
@@ -4175,7 +4177,7 @@ class TestWhatThePagesSayTheImageIsHeldTo:
             "information records it, which gcc's does for a variable a unit reads and "
             "clang's does not."
         ) in spec
-        page = flattened(PAGES["docs/generated_artefacts.rst"])
+        page = flattened(PAGES[A2L_PAGE])
         assert (
             "A consumer's ``extern`` that leaves out a qualifier of its kind is a warning too, "
             "where the compiler records the declaration in the debug information, "
@@ -9300,12 +9302,12 @@ class TestWhatIsDetectedAndWhatIsNot:
         assert "The example writes nothing for any other kind of conversion" in self.TEMPLATES
 
 
-class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
+class TestTheSmallSentencesOfTheTemplatesAndA2lPages:
     """What the pages say of the literals, the sections, the include guard, the linear
     conversion and the compu method names, each held to the code that does it."""
 
     TEMPLATES = flattened(PAGES["docs/templates.rst"])
-    ARTEFACTS = flattened(PAGES["docs/generated_artefacts.rst"])
+    A2L = flattened(PAGES[A2L_PAGE])
     DICTIONARY = flattened(PAGES["docs/data_dictionary.rst"])
     SPEC_TEXT = flattened(SPEC)
 
@@ -9379,7 +9381,7 @@ class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
         ) in self.TEMPLATES
         assert "renames the macros in the two lines of the ``scale`` macro" in self.TEMPLATES
 
-    @pytest.mark.parametrize("text", ["SPEC_TEXT", "ARTEFACTS"])
+    @pytest.mark.parametrize("text", ["SPEC_TEXT", "A2L"])
     def test_the_linear_conversion_is_said_to_be_a_choice_against_the_standard(
         self, text: str
     ) -> None:
@@ -9392,7 +9394,7 @@ class TestTheSmallSentencesOfTheTemplateAndArtefactsPages:
         assert "keeps the type of its methods" in page
         assert "a choice" in page
 
-    @pytest.mark.parametrize("text", ["SPEC_TEXT", "ARTEFACTS"])
+    @pytest.mark.parametrize("text", ["SPEC_TEXT", "A2L"])
     def test_the_unsuffixed_name_is_said_to_go_to_the_first_record_of_the_file(
         self, text: str
     ) -> None:
@@ -9640,7 +9642,7 @@ ILLUSTRATIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ('volatile uint16_t Speed;            /* measurement, "volatile": true  */',),
     ),
     # A declaration of c, for the order of its indices.
-    (ARTEFACTS_PAGE, ("uint8_t Table[2][3];",)),
+    (A2L_PAGE, ("uint8_t Table[2][3];",)),
     # Hand-written c reading the members of a structure, checked against what the example
     # project declares by ``TestTheCThePagesShowBesideTheGeneratedFiles``.
     ("docs/file_formats/types.rst", ('#include "Monitoring.h"',)),
@@ -22461,7 +22463,6 @@ class TestFromTheA2lToACalibrationTool:
 
     RASTERS = "docs/file_formats/rasters.rst"
     SECTIONS = "docs/file_formats/sections.rst"
-    ARTEFACTS = "docs/generated_artefacts.rst"
     TYPES = "docs/file_formats/types.rst"
 
     FRAGMENT = (
@@ -22584,7 +22585,7 @@ class TestFromTheA2lToACalibrationTool:
             assert promise not in page, promise
 
     def test_the_fragment_section_says_what_was_tried_with_a_tool(self) -> None:
-        page = flattened(PAGES[self.ARTEFACTS])
+        page = flattened(PAGES[A2L_PAGE])
         assert (
             "A project with named constants therefore cannot carry an ``EPK`` or a "
             "``MEMORY_SEGMENT`` through the fragment."
@@ -22711,7 +22712,7 @@ class TestFromTheA2lToACalibrationTool:
             "stating ``export: false`` when an exported object names it (:doc:`types "
             "<file_formats/types>`).",
         ):
-            assert claim in flattened(PAGES[self.ARTEFACTS]), claim
+            assert claim in flattened(PAGES[A2L_PAGE]), claim
         assert (
             "A member kept out of the a2l by ``export: false``, or below a member that is, is "
             "held for none of them."
@@ -24432,7 +24433,7 @@ class TestTheIndexLinksOnlyPagesTheBuildWrites:
         assert linked == ["genindex", "search"], linked
 
     def test_each_page_its_toctrees_list_is_a_page_of_the_site(self) -> None:
-        entries = re.findall(r"^   ([a-z_/]+)$", self.INDEX, flags=re.MULTILINE)
+        entries = re.findall(r"^   ([a-z0-9_/]+)$", self.INDEX, flags=re.MULTILINE)
         assert entries, "the index lists no page"
         for entry in entries:
             assert (ROOT / "docs" / f"{entry}.rst").is_file(), f"no page {entry}"
@@ -24454,7 +24455,7 @@ class TestTheSiteTellsAReaderWhereToGo:
     @classmethod
     def listed(cls) -> set[str]:
         """The pages the index page's toctrees list."""
-        return set(re.findall(r"^   ([a-z_/]+)$", cls.INDEX, flags=re.MULTILINE))
+        return set(re.findall(r"^   ([a-z0-9_/]+)$", cls.INDEX, flags=re.MULTILINE))
 
     def test_the_paths_stand_between_the_opening_and_the_first_toctree_in_no_section(self) -> None:
         opening, rest = self.INDEX.split(".. rubric:: Where to start\n", 1)
@@ -24538,8 +24539,7 @@ class TestTheSiteTellsAReaderWhereToGo:
             "Only given ``ADDRESSES_FROM_IMAGE`` or ``ADDRESS_MAP`` does the module write" in build
         )
         assert "and which write the a2l after the link" not in build
-        generated = (ROOT / "docs" / "generated_artefacts.rst").read_text(encoding="utf-8")
-        assert ".. _a2l-addresses:\n\nAddresses\n~~~~" in generated
+        assert ".. _a2l-addresses:\n\nAddresses\n----" in PAGES[A2L_PAGE]
 
 
 class TestTheCThePagesShowBesideTheGeneratedFiles:
@@ -26657,3 +26657,85 @@ class TestTheTemplatesPageOpensWithWhatAProjectDoes:
         ) in flattened(titled_section(self.PAGE, "Why jinja2"))
         titles = section_titles(self.PAGE)
         assert titles.index("A mistake in a template stops the run") < titles.index("Why jinja2")
+
+
+class TestTheA2lFileHasAPageOfItsOwn:
+    """4:M19. The a2l has a reader of its own, and a page for that reader. The page of the
+    generated artefacts keeps a section titled *a2l*, so that an address ending in that anchor
+    leads on. The index sends whoever reads the a2l to the new page."""
+
+    ARTEFACTS: ClassVar[str] = PAGES["docs/generated_artefacts.rst"]
+    INDEX: ClassVar[str] = PAGES["docs/index.rst"]
+
+    def test_the_old_page_keeps_a_section_that_leads_to_the_new_one(self) -> None:
+        section = titled_section(self.ARTEFACTS, "a2l")
+        assert ":doc:`a2l`" in section
+        assert section_titles(self.ARTEFACTS)[-1] == "a2l"
+        assert "/begin " not in self.ARTEFACTS, "a record of the a2l is shown on the old page"
+
+    def test_the_labels_other_pages_link_stand_on_the_new_page(self) -> None:
+        for label, title in {
+            "a2l-addresses": "Addresses",
+            "a2l-module-fragment": "What the a2l leaves to the project",
+        }.items():
+            standing = [page for page, text in PAGES.items() if f".. _{label}:\n" in text]
+            assert standing == [A2L_PAGE], label
+            assert f"\n.. _{label}:\n\n{title}\n{'-' * len(title)}\n" in PAGES[A2L_PAGE]
+
+    def test_the_index_s_line_for_the_a2l_s_reader_opens_with_the_page(self) -> None:
+        _, _, line = self.INDEX.partition("\n* **Reading the a2l from the calibration side:** ")
+        assert line.startswith(":doc:`a2l`, then ")
+        assert "\n   generated_artefacts\n   a2l\n" in self.INDEX
+
+    def test_the_page_says_whose_it_is_and_where_its_example_is_introduced(self) -> None:
+        opening = flattened(PAGES[A2L_PAGE].split("\n.. code-block::", 1)[0])
+        assert "for whoever reads that file from the calibration side" in opening
+        assert (
+            ":doc:`generated_artefacts` has the c code, and what holds for every file a run "
+            "writes. It also introduces the example, the demonstration project in "
+            "``examples/demo``;"
+        ) in opening
+        assert "the output of the demonstration project shipped in ``examples/demo``" in (
+            flattened(self.ARTEFACTS)
+        )
+
+    def test_the_rule_on_const_and_volatile_stands_before_what_was_measured(self) -> None:
+        """What each qualifier says, that the project picks, and only then the compilers' output."""
+        section = flattened(
+            titled_section(
+                self.ARTEFACTS,
+                "Calibration data is const, and volatile when a tool tunes it",
+                rule="~",
+            )
+        )
+        places = [
+            section.index(said)
+            for said in (
+                "is data the software reads and never writes, and it is generated ``const``",
+                "that is the question ``volatile`` answers.",
+                "DDD states no preference between the two answers",
+                "Where a calibration parameter lives is the project's to decide",
+                "Compiled with the gcc 12.2.0",
+            )
+        ]
+        assert places == sorted(places)
+
+    def test_the_developer_page_counts_the_files_that_spell_the_version(self) -> None:
+        """A release walks the files that section names. Every page that shows the tool's name
+        beside the version of a release, or the name of a wheel, is one of them; a development
+        build's version is shown as an example and moves with no release."""
+        spelling = re.compile(r"\bddd(?: |_tool-)\d+\.\d+\.\d+(?![\d.]*dev)")
+        quoting = {page for page, text in PAGES.items() if spelling.search(text)}
+        assert A2L_PAGE in quoting
+        said = flattened(PAGES[DEVELOPER])
+        assert (
+            "**The version is spelled in eleven files, and a test holds five of them together.**"
+        ) in said
+        _, found, rest = said.partition("The other six files spell it out as text")
+        assert found and len(quoting) == NUMBER_WORDS["six"]
+        listed, found, _ = rest.partition("Bumping the version means walking all eleven")
+        assert found and NUMBER_WORDS["eleven"] == NUMBER_WORDS["five"] + len(quoting)
+        for page in quoting:
+            name = "``README.md``" if page == "README.md" else f":doc:`{Path(page).stem}`"
+            assert name in listed, page
+        assert "in the eleven files listed above" in said

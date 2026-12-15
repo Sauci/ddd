@@ -17,7 +17,7 @@ The table says what each directory shows, and links pages that use it.
 | [`pressure`](pressure) | three states of one project, to compare: the delivery that went out (`release`), an older one (`v1.3`) and the next one (`work`) | [Comparing deliveries] |
 | [`structures`](structures) | a project with structured datatypes, and with a type that a c header defines | [Type description], [Developer documentation] |
 | [`templates`](templates) | the c templates DDD ships for a project to copy; `ddd templates-dir` prints where they are | [Templates], [Generated artefacts], [Getting started], [Concept], [Variable definition], [Consistency checks], [Command line interface], [Build integration], [FAQ] |
-| [`vocabulary`](vocabulary) | a project that declares its units, memory sections, constants and measurement rasters, each in a file of its own | [Unit vocabulary], [Memory sections], [Constant vocabulary], [Measurement rasters], [Component description], [Consistency checks], [Generated artefacts], [Developer documentation] |
+| [`vocabulary`](vocabulary) | a project that declares its units, memory sections, constants and measurement rasters, each in a file of its own | [Unit vocabulary], [Memory sections], [Constant vocabulary], [Measurement rasters], [Component description], [Consistency checks], [The a2l file], [Developer documentation] |
 
 [Build integration]: https://sauci.github.io/ddd/latest/build_integration.html
 [Command line interface]: https://sauci.github.io/ddd/latest/command_line_interface.html
@@ -39,6 +39,7 @@ The table says what each directory shows, and links pages that use it.
 [Plugins]: https://sauci.github.io/ddd/latest/plugins.html
 [Project description]: https://sauci.github.io/ddd/latest/file_formats/project.html
 [Templates]: https://sauci.github.io/ddd/latest/templates.html
+[The a2l file]: https://sauci.github.io/ddd/latest/a2l.html
 [The browser interface]: https://sauci.github.io/ddd/latest/gui.html
 [The toolbox]: https://sauci.github.io/ddd/latest/toolbox.html
 [Type description]: https://sauci.github.io/ddd/latest/file_formats/types.html

@@ -1278,7 +1278,7 @@ description links the documentation anywhere else or nothing of it, or that name
 long as Documentation takes after it - longer, for a release waiting on a re-run - the
 release's page links pages that are not served yet.
 
-**The version is spelled in ten files, and a test holds five of them together.**
+**The version is spelled in eleven files, and a test holds five of them together.**
 ``src/ddd/__init__.py`` is where it lives: ``docs/conf.py`` imports ``__version__`` rather than
 restating it, and the banner of every generated file carries it from there. ``pyproject.toml``,
 which the release tag is checked against, and ``editors/vscode/package.json``, which the
@@ -1290,12 +1290,12 @@ the root package's own version, so a bump that edits only the manifest would pac
 of the new version beside a lock file still stating the one before. ``cmake/Ddd.cmake`` states
 it as ``DDD_MODULE_VERSION``, because the module refuses a ``ddd`` of another release and so
 has to know its own - a release that bumps the package and not the module refuses itself - and
-a test asserts that too. The other five files spell it out as text and nothing
+a test asserts that too. The other six files spell it out as text and nothing
 derives it for them: the wheel file name in ``README.md`` and in :doc:`getting_started`, the two
 ``ddd --version`` transcripts of that page - only the first of which the transcript test re-runs,
 since the second carries a trailing comment and is shown rather than run - and the banner of a
-generated file quoted in :doc:`getting_started`, :doc:`generated_artefacts`,
-:doc:`faq` and :doc:`templates`. Bumping the version means walking all ten in the release
+generated file quoted in :doc:`getting_started`, :doc:`generated_artefacts`, :doc:`a2l`,
+:doc:`faq` and :doc:`templates`. Bumping the version means walking all eleven in the release
 commit.
 
 The publishing jobs name a deployment environment - ``pypi`` and ``testpypi`` in
@@ -1333,7 +1333,7 @@ In order, each step waiting for the one before it:
    all of them but the development builds again on the release's commit and uploads nothing
    until they pass, so what would fail there fails here first, where it costs a pull request
    rather than a release to delete and create again.
-#. **Bump the version** in a commit of its own, on a branch, in the ten files listed above, and
+#. **Bump the version** in a commit of its own, on a branch, in the eleven files listed above, and
    in no other commit: ``master`` states the release's version from the moment that commit
    lands.
 #. **Write the notes** in that commit: ``## Unreleased`` in ``CHANGELOG.md`` becomes

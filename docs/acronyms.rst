@@ -163,10 +163,10 @@ Acronyms and abbreviations
 a2l keywords
 ------------
 
-These are the keywords that appear in the files DDD generates, and therefore in the
-:doc:`generated artefacts </generated_artefacts>` chapter and in the :doc:`faq </faq>`. They
-are listed here in the order in which they build on each other rather than alphabetically, so
-that the table can be read as a description of one file.
+These are the keywords that appear in the files DDD generates, and therefore in the chapter on
+:doc:`the a2l file </a2l>` and in the :doc:`faq </faq>`. They are listed here in the order in
+which they build on each other rather than alphabetically, so that the table can be read as a
+description of one file.
 
 .. list-table::
    :header-rows: 1

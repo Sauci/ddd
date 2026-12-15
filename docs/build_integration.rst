@@ -878,8 +878,8 @@ Where the address map comes from
 ``ADDRESS_MAP`` names a file; writing it is the project's step. DDD ships no extractor and
 runs no toolchain tool of its own, and the generation before the link reads no build output at
 all, which is what lets it run before anything has been compiled; with a map, reading the
-linked image is left to the build. What it needs is the json :doc:`generated_artefacts`
-describes, one flat object of symbol to address; where that comes from is the project's
+linked image is left to the build. What it needs is the json described under
+:ref:`a2l-addresses`, one flat object of symbol to address; where that comes from is the project's
 business, so a toolchain without ``nm`` costs nothing but the recipe below.
 
 The step belongs after the link, so it is a ``POST_BUILD`` command on the image, writing into

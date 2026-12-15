@@ -217,7 +217,7 @@ The a2l kept by hand
 
 DDD writes the a2l from the descriptions. A variable becomes one record named after it,
 ``MEASUREMENT VehicleSpeed`` here, and a structured variable one record for each of its leaves,
-named by its access path (:doc:`generated_artefacts`). DDD reads nothing of the a2l a project
+named by its access path (:doc:`a2l`). DDD reads nothing of the a2l a project
 kept by hand: no command imports its records, merges them into the file DDD writes or compares
 the two, and ``ddd compare`` takes a dictionary or a description on either side. What the old
 file says of the target rather than of the variables - the ``A2ML``, the module's ``IF_DATA``,

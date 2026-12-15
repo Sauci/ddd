@@ -83,7 +83,7 @@ The documentation, one page for each question:
 | every consistency check, and how to relax one | [Consistency checks](https://sauci.github.io/ddd/latest/consistency_checks.html) |
 | whether a delivery can replace the last one | [Comparing deliveries](https://sauci.github.io/ddd/latest/comparing_deliveries.html) |
 | extending the checks and the generators in python | [Plugins](https://sauci.github.io/ddd/latest/plugins.html) |
-| the c and a2l files DDD writes | [Generated artefacts](https://sauci.github.io/ddd/latest/generated_artefacts.html) and [Templates](https://sauci.github.io/ddd/latest/templates.html) |
+| the c and a2l files DDD writes | [Generated artefacts](https://sauci.github.io/ddd/latest/generated_artefacts.html), [The a2l file](https://sauci.github.io/ddd/latest/a2l.html) and [Templates](https://sauci.github.io/ddd/latest/templates.html) |
 | every command and its options | [Command line interface](https://sauci.github.io/ddd/latest/command_line_interface.html) and [The toolbox](https://sauci.github.io/ddd/latest/toolbox.html) |
 | the CMake functions, and compiling the generated code | [Build integration](https://sauci.github.io/ddd/latest/build_integration.html) |
 | checking while you type: `ddd lsp`, the VS Code extension and `$schema` | [Editor integration](https://sauci.github.io/ddd/latest/editor_integration.html) |

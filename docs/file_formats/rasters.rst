@@ -27,7 +27,7 @@ event channel name and carries far more. A longer name is not shortened, because
 shortened to the same eight would collide in a calibration tool rather than here, where the
 author can still do something about it. The a2l DDD writes refers to an event by its channel
 number and not by this name; the module level ``DAQ`` list that gives the channels their names
-comes from whatever configures the stack (see :doc:`/generated_artefacts`). ``event`` is the
+comes from whatever configures the stack (see :doc:`/a2l`). ``event`` is the
 event channel number the target's XCP configuration assigned, 0 to 65535 and distinct across
 the project. ``cycle`` is the period, spelled the way an XCP event period is carried: a count
 from 1 to 255 times a decade from 1 ns to 1 s - ``100us``, ``10ms``, ``1s``, ``1500us`` rather

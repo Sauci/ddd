@@ -84,15 +84,15 @@ checked under both, and one mistake in it is drawn once: two images reporting th
 finding in the same words are not two mistakes. Where their severities differ they are
 saying two different things, and both are published.
 
-The server asks the editor to watch every description file and every build record of the
-workspace, once the editor has said it is initialized, where its client takes such a
-registration while the session runs, as VS Code's does; a client that does not is asked for
-nothing, and a file changed behind it is read again at the next open or save. A description
-changing is checked again where its findings are on screen or a check ran from it, whatever is
-open, and while none is open whether they are or not: with a document of another project open, a pull that mended a
-project nobody had open left its findings on screen as they were. A build record changing is a
-change of which projects there are and of their severities: the open documents and every file
-whose findings are on screen are checked again under the records as they now read.
+The server asks the editor to watch every description file and every build record of the workspace,
+once the editor has said it is initialized, where its client takes such a registration while the
+session runs, as VS Code's does; a client that does not is asked for nothing, and a file changed
+behind it is read again at the next open or save. A description changing is checked again where its
+findings are on screen or a check ran from it, whatever is open, and while none is open whether they
+are or not: with a document of another project open, a pull that mended a project nobody had open
+left its findings on screen as they were. A build record changing is a change of which projects
+there are and of their severities: the open documents and every file whose findings are on screen
+are checked again under the records as they now read.
 
 Everything the server publishes, answers and edits is spelled the way the client spelled the
 document it opened, and resolved for every file it never opened. An editor matches a
@@ -125,6 +125,33 @@ a type's own entry, or a ``typename`` on a structure member inside a
 :doc:`types file <file_formats/types>` - hovers as the type: a structure and its members, a
 scalar type's storage and conversion, an external type and the header that defines it.
 
+The editor draws that markdown. Over ``CurveA``, the curve of the Controller component of
+``examples/demo``, the server answers with this, which has what the paragraph names: the shape
+the curve took from its axis, the limits its datatype and conversion derive, and the initial
+values as a sparkline:
+
+.. code-block:: text
+
+   **CurveA** — curve, `uint16`
+
+   Calibratable curve over AxisA
+
+   Local to **Controller**.
+
+   | | |
+   |---|---|
+   | unit | `ms` |
+   | limits | 0 .. 655.35 — the full range of the datatype |
+   | conversion | `linear(factor=0.01, offset=0)` |
+   | shape | `[6]` |
+   | axis | `AxisA` — 0 .. 8000 Hz |
+   | volatile | no |
+
+   ```text
+   █▄▃▂▁▁
+   6.5 .. 12 ms
+   ```
+
 **Go to definition and find references.** From anywhere in a declaration - or from an
 ``axis``, ``x_axis``, ``y_axis`` or ``input`` reference - go to definition lands on the
 declaration that *writes* the object, in whichever component that is, and find references
@@ -133,68 +160,63 @@ back, from a dimension spelled as a constant name to the entry that declares it 
 constants file, or inside the component that publishes it - and back to every shape that
 spells it, and from an ``includes`` entry to the files it matches, wildcards included.
 
-**Rename.** ``F2`` on a variable renames it in every declaration and in every reference that
-names it, across as many files as that takes once the server knows the project holding
-them - a ``local`` variable needs none. A declared type is renamed the same way, from
-the ``name`` of its entry or from any ``typename`` spelling it, in the file declaring it and
-in every definition and structure member naming it; a declared constant from its entry or from
-any dimension or axis ``size`` spelling it, in its entry, in every one of those and in every
-``condition`` spelling it as a word, where that word alone is rewritten: ``#if`` reads a name
-nothing defines as 0, so a condition left spelling the old name would compile its object out
-with every check clean. For those three, a name c reserves, one that is not a usable identifier,
-or one a project it reaches already uses - for another object, an enum, an enumerator, a type or
-a declared constant - is refused with the reason before anything is written, since a rename writes
-into several files at once, and an unusable name is otherwise noticed a build later. A name already
-in use is refused because a rename that silently merges two objects compiles, links, and shares
-storage nobody intended to share; a type may not take the spelling of a base datatype
-either, which the loader would refuse. An external type is not renamed at all, from its entry or
-from any ``typename``: its name is the one the header defining it spells, which no edit of a
-description reaches, so a rename would leave that header defining the old name and stop the build
-at its first compile. It is refused, naming the header, wherever a project the rename reaches
-declares the type so. A constant is refused the name of a structure's
-member too, which the header's definition of the constant would replace where the structure
-declares it; a variable, a type or an enum may take one. A scalar type's name is refused to a
-variable, a constant or a type by DDD's own rule, which keeps a project's types in one
-namespace with its variables and its constants - no generated file holds it, so c's namespace is
-not the reason given. A memory section is renamed from its entry in a
-:doc:`sections file <file_formats/sections>`, or from the ``section`` key of any definition
-placing its data there, and both ends are rewritten together: a rename reaching the entry
-alone would leave every one of those definitions naming a section nothing declares. A
-measurement raster is renamed the same way, from its entry in a
-:doc:`rasters file <file_formats/rasters>`, from the ``raster`` key of any definition
-measured in it, or from a component's own ``raster`` default naming it for everything it
-produces, and every one of those is rewritten together too: a rename reaching the entry
-alone would leave the definitions, or the default, naming a raster nothing declares. One no
-file declares - what ``unknown-section`` reports - is renamed at its uses alone, so that the
-definitions naming it go on agreeing with each other; what ``unknown-raster`` reports is
-renamed the same way, at every definition and every component default naming it, so that
-those go on agreeing with each other too. None of the refusals above is about either: a
-section's name is a linker string spliced into an attribute rather than a c identifier
-emitted as one - letters, digits, ``.``, ``_`` and ``$``, and no length limit - so a leading
-dot is an ordinary spelling, and a section may be spelled exactly as a variable is, sharing
-no namespace with it; a raster's name is the short name of its XCP event rather than a c
-identifier either - printable ASCII with no space, eight characters at most - and it may be
-spelled exactly as a variable is too, sharing no namespace with it. What is refused is a
-name those characters do not spell, and one a project it reaches already declares as a
-section: the format permits two, reporting them as ``duplicate-section``, but each carries
-its own ``access`` and ``alignment``, and a rename that merged them would move data into
-memory with different properties. A raster answers the same way: a name outside its own
-alphabet, or one a project it reaches already declares as a raster, is refused - the format
-permits two there as well, reporting them as ``duplicate-raster``, but each carries its own
-``event`` and ``cycle``, and a rename that merged them would sample one signal on another's
-channel. A unit is renamed from any place it is stated, or from its entry in a units file;
-renaming onto a unit that already exists merges the two instead of refusing the collision, as
-a variable's rename would. It is refused, naming the file, while a file of a project it reaches
-does not load at all, and for no lesser error of a file - a unit listed twice, reported as
-``duplicate-unit``, does not stop it, because renaming may be how such a mistake is fixed. A file
-that no longer holds the unit where the project was read - an open document with unsaved changes
-that moved or respelled it, or a closed file changed on disk since - refuses it as well, naming
-the file. Only
-the characters between the quotes are replaced - in a ``condition``, the constant's own word,
-never a longer identifier holding it - and the new name is written there as json spells it,
-escaping the quote or the backslash a raster's name may hold, so formatting survives and free
-text is left alone. A ``description`` that mentions the old name still mentions it, because
-rewriting prose by substring is how a rename tool starts corrupting files.
+**Rename.** ``F2`` on a variable renames it in every declaration and in every reference that names
+it, across as many files as that takes once the server knows the project holding them - a ``local``
+variable needs none. A declared type is renamed the same way, from the ``name`` of its entry or from
+any ``typename`` spelling it, in the file declaring it and in every definition and structure member
+naming it; a declared constant from its entry or from any dimension or axis ``size`` spelling it, in
+its entry, in every one of those and in every ``condition`` spelling it as a word, where that word
+alone is rewritten: ``#if`` reads a name nothing defines as 0, so a condition left spelling the old
+name would compile its object out with every check clean. For those three, a name c reserves, one
+that is not a usable identifier, or one a project it reaches already uses - for another object, an
+enum, an enumerator, a type or a declared constant - is refused with the reason before anything is
+written, since a rename writes into several files at once, and an unusable name is otherwise noticed
+a build later. A name already in use is refused because a rename that silently merges two objects
+compiles, links, and shares storage nobody intended to share; a type may not take the spelling of a
+base datatype either, which the loader would refuse. An external type is not renamed at all, from
+its entry or from any ``typename``: its name is the one the header defining it spells, which no edit
+of a description reaches, so a rename would leave that header defining the old name and stop the
+build at its first compile. It is refused, naming the header, wherever a project the rename reaches
+declares the type so. A constant is refused the name of a structure's member too, which the header's
+definition of the constant would replace where the structure declares it; a variable, a type or an
+enum may take one. A scalar type's name is refused to a variable, a constant or a type by DDD's own
+rule, which keeps a project's types in one namespace with its variables and its constants - no
+generated file holds it, so c's namespace is not the reason given. A memory section is renamed from
+its entry in a :doc:`sections file <file_formats/sections>`, or from the ``section`` key of any
+definition placing its data there, and both ends are rewritten together: a rename reaching the entry
+alone would leave every one of those definitions naming a section nothing declares. A measurement
+raster is renamed the same way, from its entry in a :doc:`rasters file <file_formats/rasters>`, from
+the ``raster`` key of any definition measured in it, or from a component's own ``raster`` default
+naming it for everything it produces, and every one of those is rewritten together too: a rename
+reaching the entry alone would leave the definitions, or the default, naming a raster nothing
+declares. One no file declares - what ``unknown-section`` reports - is renamed at its uses alone, so
+that the definitions naming it go on agreeing with each other; what ``unknown-raster`` reports is
+renamed the same way, at every definition and every component default naming it, so that those go on
+agreeing with each other too. None of the refusals above is about either: a section's name is a
+linker string spliced into an attribute rather than a c identifier emitted as one - letters, digits,
+``.``, ``_`` and ``$``, and no length limit - so a leading dot is an ordinary spelling, and a
+section may be spelled exactly as a variable is, sharing no namespace with it; a raster's name is
+the short name of its XCP event rather than a c identifier either - printable ASCII with no space,
+eight characters at most - and it may be spelled exactly as a variable is too, sharing no namespace
+with it. What is refused is a name those characters do not spell, and one a project it reaches
+already declares as a section: the format permits two, reporting them as ``duplicate-section``, but
+each carries its own ``access`` and ``alignment``, and a rename that merged them would move data
+into memory with different properties. A raster answers the same way: a name outside its own
+alphabet, or one a project it reaches already declares as a raster, is refused - the format permits
+two there as well, reporting them as ``duplicate-raster``, but each carries its own ``event`` and
+``cycle``, and a rename that merged them would sample one signal on another's channel. A unit is
+renamed from any place it is stated, or from its entry in a units file; renaming onto a unit that
+already exists merges the two instead of refusing the collision, as a variable's rename would. It is
+refused, naming the file, while a file of a project it reaches does not load at all, and for no
+lesser error of a file - a unit listed twice, reported as ``duplicate-unit``, does not stop it,
+because renaming may be how such a mistake is fixed. A file that no longer holds the unit where the
+project was read - an open document with unsaved changes that moved or respelled it, or a closed
+file changed on disk since - refuses it as well, naming the file. Only the characters between the
+quotes are replaced - in a ``condition``, the constant's own word, never a longer identifier holding
+it - and the new name is written there as json spells it, escaping the quote or the backslash a
+raster's name may hold, so formatting survives and free text is left alone. A ``description`` that
+mentions the old name still mentions it, because rewriting prose by substring is how a rename tool
+starts corrupting files.
 
 A variable's, a type's, a constant's, a section's or a raster's rename is also refused - naming
 the file, and before anything is written - and a quick fix below is not offered, while the
@@ -253,31 +275,31 @@ An edit reaching two files or more, a rename's or a quick fix's, is sent marked
 can then leave a file out of the edit, which applies it in part, by the reader's choice; a client
 that announced only one of the two is sent the edit unmarked, and applies it at once.
 
-**Quick fixes.** They change descriptions: the code of the components that read the variable is
-not touched, and the title of each fix reconciling a ``definition-mismatch`` says so, as the one
-a finding of ``ddd gui`` carries does. On a key the declarations of one object have to agree on -
-a ``unit``, a ``conversion``, a ``datatype`` - a ``definition-mismatch`` offers every way of
-reconciling it, since two declarations disagree just as much when one says nothing, and which way
-to settle it is yours: take the producing component's value, spread this one to the others, or, when
+**Quick fixes.** They change descriptions: the code of the components that read the variable is not
+touched, and the title of each fix reconciling a ``definition-mismatch`` says so, as the one a
+finding of ``ddd gui`` carries does. On a key the declarations of one object have to agree on - a
+``unit``, a ``conversion``, a ``datatype`` - a ``definition-mismatch`` offers every way of
+reconciling it, since two declarations disagree just as much when one says nothing, and which way to
+settle it is yours: take the producing component's value, spread this one to the others, or, when
 nobody else states the key, remove it. ``limits`` are the exception to the last: a declaration that
-leaves them out defers to the one that states them, which the checker counts as agreement,
-so only two stated ranges that differ are offered a fix. A declaration naming a declared type is
-an exception of its own: the type fixes its ``datatype``, ``unit``, ``conversion`` and
-``limits``, which may not be stated beside the ``typename``, so none of them is offered to it,
-and spreading one of them to the other declarations leaves it out. It states them all the same,
-as the checker reads it: the producing component's value is the one its type states, where it
-names one, and no key is offered for removal while a type one of the declarations names states
-it, since that declaration would go on stating it and the removal would settle nothing. Neither
-taking a value nor spreading one writes to a declaration that already means it, however
-differently spelled: a conversion written over four lines and the same conversion written on one
-are one value, as the checks have always counted them. The value is copied as source text rather
-than re-serialised, so the project's formatting survives the fix. A declaration that never mentioned
-the key gets it inserted, on one line or its own depending on how that file is written. The fixes
-are listed by which component owns the variable: a component that reads it is offered the producer's
-value first, and the producer its own, sent out. The first is marked as the preferred fix, the one
-the editor's automatic fix applies, only where it goes the owner's way: where that way is not
-offered, none is marked, rather than the other way round, and none is where two components write
-the variable, or none does, which leaves it no owner.
+leaves them out defers to the one that states them, which the checker counts as agreement, so only
+two stated ranges that differ are offered a fix. A declaration naming a declared type is an
+exception of its own: the type fixes its ``datatype``, ``unit``, ``conversion`` and ``limits``,
+which may not be stated beside the ``typename``, so none of them is offered to it, and spreading one
+of them to the other declarations leaves it out. It states them all the same, as the checker reads
+it: the producing component's value is the one its type states, where it names one, and no key is
+offered for removal while a type one of the declarations names states it, since that declaration
+would go on stating it and the removal would settle nothing. Neither taking a value nor spreading
+one writes to a declaration that already means it, however differently spelled: a conversion written
+over four lines and the same conversion written on one are one value, as the checks have always
+counted them. The value is copied as source text rather than re-serialised, so the project's
+formatting survives the fix. A declaration that never mentioned the key gets it inserted on a line
+of its own where the declaration is written one member per line, and on the line already there where
+it is written on one. The fixes are listed by which component owns the variable: a component that
+reads it is offered the producer's value first, and the producer its own, sent out. The first is
+marked as the preferred fix, the one the editor's automatic fix applies, only where it goes the
+owner's way: where that way is not offered, none is marked, rather than the other way round, and
+none is where two components write the variable, or none does, which leaves it no owner.
 
 A fix is offered only where every file it writes still loads, as far as the declaration and the
 type it names can say. Some rules hold between keys, and the models say them: an enumeration needs

@@ -20154,8 +20154,9 @@ class TestWhatTheReadmeAloneSaidIsSaidAtItsHome:
             "disagree just as much when one says nothing, and which way to settle it is yours: "
             "take the producing component's value, spread this one to the others, or, when nobody "
             "else states the key, remove it. ``limits`` are the exception to the last:",
-            "A declaration that never mentioned the key gets it inserted, on one line or its own "
-            "depending on how that file is written.",
+            "A declaration that never mentioned the key gets it inserted on a line of its own "
+            "where the declaration is written one member per line, and on the line already there "
+            "where it is written on one.",
             # how a file is bound to its schema
             "Binding a file to its schema ---------------------------- A key DDD does not know is "
             "rejected (see :doc:`file_formats/index`), with one deliberate exception: a top level "
@@ -24933,3 +24934,80 @@ class TestSpecListsWhatTheServerRenamesAndFixes:
         page = flattened(PAGES["docs/editor_integration.rst"])
         assert "\"Add 'RPM' to the vocabulary\"" in page
         assert "\"Rename 'RPM' to 'rpm' everywhere\"" in page
+
+
+class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
+    """4:I10, left by the cut of the README. The hover paragraph has a picture of one, computed
+    by the server's own code; a quick fix inserts a key as its declaration is written; and the
+    page's lines stay within its width."""
+
+    PAGE = PAGES["docs/editor_integration.rst"]
+
+    def shown(self) -> str:
+        """The text block that follows the sentence naming the hovered object, unindented."""
+        after = self.PAGE.partition("the server answers with this")[2]
+        block = after.partition(".. code-block:: text\n\n")[2]
+        lines = []
+        for line in block.splitlines():
+            if line and not line.startswith("   "):
+                break
+            lines.append(line[3:])
+        return "\n".join(lines).rstrip("\n")
+
+    def test_the_picture_is_the_hover_the_server_computes_for_the_object_it_names(self) -> None:
+        from ddd.analysis import analyze
+        from ddd.diagnostics import DiagnosticBag
+        from ddd.loading import load_workspace
+        from ddd.lsp.hover import describe
+
+        workspace = load_workspace(DEMO, DiagnosticBag())
+        assert workspace is not None
+        dictionary = analyze(workspace, DiagnosticBag())
+        computed = describe(dictionary, "CurveA")
+        assert computed is not None
+        assert self.shown() == computed
+        before = flattened(self.PAGE.partition("the server answers with this")[0])
+        assert (
+            "Over ``CurveA``, the curve of the Controller component of ``examples/demo``," in before
+        )
+        entry = dictionary.by_name["CurveA"]
+        assert entry.kind.value == "curve" and "| axis | `AxisA`" in computed
+
+    def test_a_key_is_inserted_as_the_declaration_receiving_it_is_written(self) -> None:
+        from ddd.editing import Operation, edit_text
+
+        text = '{\n  "a": {"name": "A"},\n  "b": {\n    "name": "B"\n  }\n}\n'
+        one = edit_text(text, [Operation("set", "a.unit", '"x"')])
+        assert '  "a": {"name": "A", "unit": "x"},\n' in one
+        several = edit_text(text, [Operation("set", "b.unit", '"x"')])
+        assert '    "name": "B",\n    "unit": "x"\n' in several
+        said = flattened(self.PAGE)
+        assert (
+            "gets it inserted on a line of its own where the declaration is written one member "
+            "per line, and on the line already there where it is written on one"
+        ) in said
+        assert "on one line or its own depending on how that file is written" not in said
+
+    def test_no_line_of_the_page_runs_past_its_width(self) -> None:
+        long = [
+            number for number, line in enumerate(self.PAGE.splitlines(), start=1) if len(line) > 100
+        ]
+        assert not long, f"lines past 100 columns: {long}"
+
+    @pytest.mark.parametrize(
+        "opening",
+        [
+            "The server asks the editor to watch every description file",
+            "**Rename.** ``F2`` on a variable",
+            "**Quick fixes.** They change descriptions",
+        ],
+    )
+    def test_a_paragraph_that_was_left_short_of_its_wrap_is_wrapped_to_the_width(
+        self, opening: str
+    ) -> None:
+        paragraph = self.PAGE.partition(opening)[2]
+        paragraph = opening + paragraph.partition("\n\n")[0]
+        flat = " ".join(paragraph.split())
+        assert paragraph == textwrap.fill(
+            flat, width=100, break_long_words=False, break_on_hyphens=False
+        )

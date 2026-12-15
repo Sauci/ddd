@@ -291,6 +291,20 @@ def commands() -> list[str]:
     return sorted(action.choices)
 
 
+def tool_commands() -> list[str]:
+    """The tools ``ddd tool`` actually offers, reached for the way :func:`commands` reaches for
+    the commands, one level further down."""
+    parser = _build_parser()
+    action = next(
+        action for action in parser._actions if isinstance(action, argparse._SubParsersAction)
+    )
+    tool = action.choices["tool"]
+    tools = next(
+        action for action in tool._actions if isinstance(action, argparse._SubParsersAction)
+    )
+    return sorted(tools.choices)
+
+
 class TestChecks:
     @pytest.mark.parametrize("check", sorted(CHECKS))
     def test_every_check_is_named_in_the_spec(self, check: str) -> None:
@@ -18577,6 +18591,29 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
         .split("\n\n")
     )
 
+    # The first words of each sentence of the paragraph below the list, each sentence saying
+    # something of several commands at once.
+    BELOW_THE_LIST: ClassVar[tuple[str, ...]] = (
+        "Beside the command line, the package publishes a pre-commit hook",
+        "The root handed to a command is a project or a single component file",
+        "Given a project root, `--standalone` holds the same checks back project-wide",
+    )
+
+    @classmethod
+    def items(cls) -> list[tuple[str, str]]:
+        """The items of the list, flattened, each with what heads it: the command, ``tool``
+        and the tool's name for a tool of the toolbox, or the version flag. Each item is wrapped
+        under its own head, so that the list holds items and nothing else."""
+        found = []
+        for item in re.split(r"\n(?=- )", cls.OPENING[1]):
+            span = re.match(r"- `ddd ([^`]+)`[,:] ", item)
+            assert span is not None, item
+            assert all(line.startswith("  ") for line in item.splitlines()[1:]), item
+            words = span[1].split()
+            head = " ".join(words[:2]) if words[0] == "tool" else words[0]
+            found.append((head, flattened(item)))
+        return found
+
     def test_the_lead_in_opens_the_list(self) -> None:
         assert flattened(self.OPENING[0]) == (
             "DDD is a command line tool, so that it can be driven from make, batch and CI jobs. "
@@ -18584,15 +18621,71 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
         )
 
     def test_each_command_heads_an_item_of_its_own(self) -> None:
-        """An item to each command the parser offers and one to the version flag, each wrapped
-        under its own head, so that the list holds items and nothing else."""
-        heads = []
-        for item in re.split(r"\n(?=- )", self.OPENING[1]):
-            head = re.match(r"- `ddd (--version|[a-z-]+)[^`]*`[,:] ", item)
-            assert head is not None, item
-            assert all(line.startswith("  ") for line in item.splitlines()[1:]), item
-            heads.append(head[1])
-        assert sorted(heads) == sorted([*commands(), "--version"])
+        """An item to each command the parser offers, to each tool its toolbox offers and to the
+        version flag: a tool heads its item with its own name, so that a second tool needs an
+        item of its own and a tool renamed in the parser leaves its old item failing here."""
+        expected = [
+            *(command for command in commands() if command != "tool"),
+            *(f"tool {name}" for name in tool_commands()),
+            "--version",
+        ]
+        assert sorted(head for head, _ in self.items()) == sorted(expected)
+
+    def test_the_paragraph_below_the_list_holds_its_three_sentences_and_no_more(self) -> None:
+        """A rule that holds for one command is read in that command's item. The paragraph below
+        the list says what several commands share, and grows only by a decision to put a shared
+        rule there, made by naming its first words in ``BELOW_THE_LIST``."""
+        paragraph = flattened(self.OPENING[2])
+        sentences = [part + "." for part in paragraph.removesuffix(".").split(". ")]
+        beginnings = [
+            next((start for start in self.BELOW_THE_LIST if sentence.startswith(start)), sentence)
+            for sentence in sentences
+        ]
+        assert beginnings == list(self.BELOW_THE_LIST), (
+            "below the list stands only what several commands share: a rule of one command goes "
+            "in its item, and a shared rule joins this paragraph only on purpose, its first words "
+            "then added to BELOW_THE_LIST"
+        )
+
+    @pytest.mark.parametrize(
+        ("command", "rule"),
+        [
+            pytest.param(
+                "id",
+                "It edits the named description files textually - the new key goes right after",
+                id="id-writing",
+            ),
+            pytest.param(
+                "id",
+                "An argument naming no file but holding one of `*`, `?` and `[` is read as a "
+                "pattern",
+                id="id-pattern",
+            ),
+            pytest.param(
+                "generate",
+                "`--dictionary FILE`, a path relative to the working directory, which writes the "
+                "resolved dictionary",
+                id="generate-dictionary",
+            ),
+            pytest.param(
+                "generate",
+                "a path an artefact of the run is written to is refused, as is one the run read",
+                id="generate-dictionary-refused",
+            ),
+            pytest.param(
+                "dump",
+                "`dump` prints one and `dump -o` writes one whatever the analysis reported",
+                id="dump-o",
+            ),
+        ],
+    )
+    def test_a_rule_of_one_command_stands_in_that_commands_item(
+        self, command: str, rule: str
+    ) -> None:
+        """The rules the old opening sentence held for one command, each read in that command's
+        item and in no other, so that a rule taken from its item fails here, and not only where
+        another pin happens to read across it."""
+        assert [head for head, item in self.items() if rule in item] == [command]
 
     @pytest.mark.parametrize(
         ("command", "piece", "lacking"),

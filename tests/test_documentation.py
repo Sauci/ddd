@@ -24087,7 +24087,8 @@ class TestTheSiteTellsAReaderWhereToGo:
             for label in re.findall(r"^\.\. _([^:]+):$", page, flags=re.MULTILINE)
         }
         linked = re.findall(r"<([a-z0-9-]+)>`", flat)
-        assert len(linked) == 2, linked
+        assert len(linked) == 3, linked
+        assert "a2l-addresses" in linked, linked
         assert set(linked) <= labels, f"labels no page defines: {set(linked) - labels}"
 
     def test_the_a2l_is_said_to_carry_the_image_s_addresses_only_on_the_option_that_asks(
@@ -24105,6 +24106,14 @@ class TestTheSiteTellsAReaderWhereToGo:
             assert "after the link" in text, text
         assert "takes its addresses from that image" not in close
         assert "the addresses of the linked image" not in build
+        assert "``0x00000000`` in every record" in close
+        assert "under ``ASAP2_VERSION``" in close
+        assert (
+            "Only given ``ADDRESSES_FROM_IMAGE`` or ``ADDRESS_MAP`` does the module write" in build
+        )
+        assert "and which write the a2l after the link" not in build
+        generated = (ROOT / "docs" / "generated_artefacts.rst").read_text(encoding="utf-8")
+        assert ".. _a2l-addresses:\n\nAddresses\n~~~~" in generated
 
 
 class TestTheCThePagesShowBesideTheGeneratedFiles:

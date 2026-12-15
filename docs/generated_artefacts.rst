@@ -1282,6 +1282,8 @@ three groups; that is intentional, since the engineer looking at ``SensorHub`` w
 the values it consumes as well as the ones it produces. A component that exports no object at
 all produces no group rather than an empty one.
 
+.. _a2l-addresses:
+
 Addresses
 ~~~~~~~~~
 

@@ -641,8 +641,9 @@ compiles those sources together with the generated ``ddd_globals.c``, which defi
 variable, and links them into the image. The a2l carries that image's addresses only when the
 build is told to read them: with ``ADDRESSES_FROM_IMAGE`` (``ddd generate a2l --image`` on the
 command line) it is written after the link, out of the image, and with ``ADDRESS_MAP`` after the
-link too, out of a map the project extracts from the image. What it holds otherwise, and how
-each option is set, is on :ref:`the build page <build-a2l-addresses>`.
+link too, out of a map the project extracts from the image. With neither it holds
+``0x00000000`` in every record, and says so under ``ASAP2_VERSION`` (:ref:`the a2l's addresses
+<a2l-addresses>`); how each option is set is on :ref:`the build page <build-a2l-addresses>`.
 
 Where to go next
 ----------------
@@ -670,9 +671,9 @@ predecessor, and ``ddd dump`` for the resolved data dictionary itself.
 
 :doc:`build_integration` is the step this page stopped short of: ``ddd_add_component()`` and
 ``ddd_generate()`` in a CMake project, which run the checks and the generation as part of the
-build and hand every component the headers it may include, and which write the a2l after the
-link, with the addresses of the image under ``ADDRESSES_FROM_IMAGE`` or of a map under
-``ADDRESS_MAP``.
+build and hand every component the headers it may include. Only given ``ADDRESSES_FROM_IMAGE``
+or ``ADDRESS_MAP`` does the module write the a2l after the link, with the addresses of the image
+or of a map.
 
 :doc:`editor_integration` brings the checks into an editor: ``ddd lsp``, a language server that
 reports the findings of the whole project over the key each is about, and the VS Code extension

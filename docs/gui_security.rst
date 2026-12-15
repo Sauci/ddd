@@ -11,8 +11,11 @@ What the reader does
 
 Each of these links the part of this page that says why.
 
-* Paste the address ``ddd gui`` prints into the browser's own address bar
-  :ref:`rather than click it <gui-security-token>`.
+* Open ``ddd gui`` in :ref:`a browser it protects <gui-security-browsers>`: Chrome 76,
+  Firefox 90 or Safari 16.4, or a later release of one of them.
+* To open the page by hand - ``ddd gui`` opens a browser on it unless it is given
+  ``--no-browser`` or listens beyond this computer - paste the address it prints into the
+  browser's own address bar :ref:`rather than click it <gui-security-token>`.
 * Open the page from that address, which :ref:`signs it in <gui-security-localhost>`, rather
   than from :ref:`a link someone else wrote <gui-security-links>`.
 * In a container, publish the port
@@ -131,6 +134,8 @@ What it trusts
 The table of every route, below, marks which ones may run a project's or a baseline's
 plugins: opening a project, comparing against one, an edit or an undo - each re-analysed
 afterwards - and a plan whose judgement re-analyses the project with its includes changed.
+
+.. _gui-security-browsers:
 
 The browsers it protects
 ------------------------

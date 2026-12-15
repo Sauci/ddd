@@ -1,7 +1,10 @@
 # Examples
 
-Each directory here is an example the documentation uses. The table says what each one shows, and
-links the pages that use it.
+Each directory here is an example the documentation uses. Begin with [`demo`](demo), a whole project
+in which the checks find nothing, then look at [`inconsistent`](inconsistent) to see what they
+report.
+
+The table says what each directory shows, and links pages that use it.
 
 | Directory | What it shows | Pages that use it |
 | --- | --- | --- |

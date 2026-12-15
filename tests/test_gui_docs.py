@@ -1,9 +1,19 @@
-"""The security page's table of routes, held against the server's own route table."""
+"""The security page's table of routes, held against the server's own route table, and the sizes
+it states, against the server's own limits."""
 
+import re
 from pathlib import Path
 
+from ddd.file_names import CREATED_NAME_MAX, NAME_MAX, STAGING_SUFFIX, STAGING_TOKEN_DIGITS
 from ddd.gui.api import ROUTES
-from ddd.gui.server import EDIT_BODY
+from ddd.gui.depth import (
+    FILE_DEPTH,
+    MAX_DEPTH,
+    OBJECT_BLOCK_DEPTH,
+    PROJECT_BLOCK_DEPTH,
+    SERIALIZED_DEPTH,
+)
+from ddd.gui.server import EDIT_BODY, IDLE_SECONDS, LINGER_SECONDS, MAX_BODY, OPEN_BODY
 
 PAGE = Path(__file__).parents[1] / "docs" / "gui_security.rst"
 
@@ -258,6 +268,69 @@ def test_the_page_says_how_much_an_edit_may_post_once_it_has_shown_the_token() -
     assert (
         "but only once it has shown the token and this server's own origin: refused before "
         "that, it is read and drained as any other ``POST`` is."
+    ) in _prose()
+
+
+def _in_words(number: float) -> str:
+    """A number the page spells out. One that moves to a number with no word here is given in
+    digits, which the page does not hold either."""
+    return {2: "two", 8: "eight", 30: "thirty"}.get(number, str(number))
+
+
+def test_the_page_says_how_long_a_request_is_waited_for_and_how_much_one_may_promise() -> None:
+    """The limits of the server itself, an edit's aside."""
+    prose = _prose()
+    idle = _in_words(IDLE_SECONDS)
+    assert f"is closed unanswered when its connection has been idle {idle} seconds.)" in prose
+    assert f"follows an answer already given, unlike the {idle} seconds above" in prose
+    assert f"and one promising more than {MAX_BODY:,} bytes ``413``" in prose
+    assert (
+        f"until the client closes, {_in_words(LINGER_SECONDS)} seconds pass, or {MAX_BODY:,} "
+        "bytes are read, whichever is first"
+    ) in prose
+    assert (
+        "``POST /open``, which anyone who reaches the port may send without the token, takes at "
+        f"most {OPEN_BODY:,} bytes"
+    ) in prose
+
+
+def test_the_page_says_how_deep_json_may_nest() -> None:
+    """What is asked of the server, and what it answers: a file, and a plugin's block."""
+    prose = _prose()
+    assert f"so is json nested more than {MAX_DEPTH} levels deep" in prose
+    assert f"An answer carrying json nested more than {SERIALIZED_DEPTH} levels deep" in prose
+    assert f"{SERIALIZED_DEPTH} levels are the most its serializer writes on Windows" in prose
+    files = re.findall(r"a file nested more than (\d+) levels deep", prose)
+    assert set(files) == {str(FILE_DEPTH)}
+    assert (
+        f"an extension block nested more than {OBJECT_BLOCK_DEPTH} levels deep, or "
+        f"{PROJECT_BLOCK_DEPTH} among the project's own settings."
+    ) in prose
+
+
+def test_the_page_says_how_long_the_name_of_a_new_file_may_be() -> None:
+    """The longest, and what keeps it under the file system's own: the name of its stage."""
+    prose = _prose()
+    assert f"where the name is longer than {CREATED_NAME_MAX} bytes" in prose
+    assert (
+        f"the file is staged under its name, a dot, {_in_words(STAGING_TOKEN_DIGITS)} hexadecimal "
+        f"digits of its own and ``{STAGING_SUFFIX}`` first, ext4 takes a name of at most "
+        f"{NAME_MAX} bytes and NTFS one of at most {NAME_MAX} UTF-16 units, which a name of "
+        f"{NAME_MAX} bytes never exceeds"
+    ) in prose
+
+
+def test_the_page_says_what_the_standard_library_refuses_itself() -> None:
+    """Its sizes are no constant of DDD's. ``TestTheStandardLibrarysLimits`` of
+    ``tests/test_gui_server.py`` meets them on a server that runs: the two lines in
+    ``test_a_request_line_of_more_than_65536_bytes_is_answered_414`` and
+    ``test_a_header_line_of_more_than_65536_bytes_is_answered_431``, and the headers in
+    ``test_a_request_of_100_headers_is_answered_431`` and
+    ``test_a_request_of_99_headers_is_read``."""
+    assert (
+        "a request line over 65,536 bytes answers ``414``, and a header line over 65,536 bytes, "
+        "or a request carrying 100 header lines or more - the blank line that ends them counted "
+        "- answers ``431``; ninety-nine is the most ``ddd gui`` ever reads."
     ) in _prose()
 
 

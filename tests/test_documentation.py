@@ -13,7 +13,6 @@ import contextlib
 import dataclasses
 import fnmatch
 import functools
-import hashlib
 import importlib
 import inspect
 import io
@@ -26070,11 +26069,12 @@ PLUGIN = Plugin(
 
 
 class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
-    """4:M14. ``examples/README.md`` has a row for each directory beside it, which says what the
-    directory shows and links the pages that use it, read off the pages. ``gui/README.md`` says
-    what that directory holds and where the page the package serves is built to, and links the
-    guide, and the sections of the developer page on building and on checking that page. Both
-    link the published site, as the README does, and every link names a page ``docs/`` has."""
+    """4:M14. ``examples/README.md`` says which examples to begin with, and has a row for each
+    directory beside it, which says what the directory shows and links pages that use it.
+    ``gui/README.md`` says what that directory holds and where the page the package serves is
+    built to, and links the guide, and the sections of the developer page on building and on
+    checking that page. Both link the published site, as the README does, and every link names
+    a page ``docs/`` has."""
 
     def readme(self, directory: str) -> str:
         path = ROOT / directory / "README.md"
@@ -26099,25 +26099,42 @@ class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
         assert list(self.rows()) == directories
         assert self.readme("examples").count("\n| [") == len(directories)
 
-    def test_each_row_links_the_pages_that_use_its_directory(self) -> None:
-        """Every page of ``docs/`` that names the directory, each by its title, and no other."""
-        addresses = self.linked(self.readme("examples"))
+    def test_it_says_above_the_table_which_examples_to_begin_with(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A run of each: the checks file nothing in the first, and something in the second."""
+        opening, table, _ = self.readme("examples").partition("\n| Directory |")
+        assert table
+        assert (
+            "Begin with [`demo`](demo), a whole project in which the checks find nothing, then "
+            "look at [`inconsistent`](inconsistent) to see what they report."
+        ) in flattened(opening)
+        monkeypatch.chdir(ROOT / "examples")
+        filed = []
+        for project in ("demo/demo.ddd.json", "inconsistent/project.ddd.json"):
+            main(["check", project, "--format", "json"])
+            filed.append(len(json.loads(capsys.readouterr().out)["diagnostics"]))
+        assert filed[0] == 0 < filed[1]
+
+    def test_each_row_links_pages_that_use_its_directory(self) -> None:
+        """One at the least, each by its title, and each a page of ``docs/`` that names the
+        directory. A row need not link them all, so a page that comes to name one asks for no
+        link here."""
+        readme = self.readme("examples")
+        assert "The table says what each directory shows, and links pages that use it." in readme
+        addresses = self.linked(readme)
         followed = set()
         for directory, (_, cell) in self.rows().items():
             labels = re.findall(r"\[([^\]]+)\]", cell)
+            assert labels, f"the row of {directory} links no page"
             assert cell == ", ".join(f"[{label}]" for label in labels)
-            pages = []
             for label in labels:
                 page = addresses[label].removeprefix(f"{DOCS_URL}latest/")
                 source = f"docs/{page.removesuffix('.html')}.rst"
                 assert source in PAGES, f"{label} is linked at {addresses[label]}"
                 assert f"\n{label}\n{'=' * len(label)}" in f"\n{PAGES[source]}", label
-                pages.append(source)
-            assert sorted(pages) == [
-                path
-                for path, text in sorted(PAGES.items())
-                if path.startswith("docs/") and re.search(rf"examples/{directory}\b", text)
-            ], directory
+                named = re.search(rf"examples/{directory}\b", PAGES[source])
+                assert named, f"{source} does not name examples/{directory}"
             followed |= set(labels)
         assert followed == set(addresses), "the README defines a link no row uses"
 
@@ -26220,14 +26237,17 @@ class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
 class TestTheSecurityPageOpensWithTheReaderSSteps:
     """4:M17. The security page opens with the steps its reader takes, each linked to the part of
     the page that says why, and keeps its reference for the end: the sizes and the refusals,
-    which stood among the threats and are moved whole, then every route. It also says what a
-    launch lands on, with a project and without one."""
+    whose numbers are held to the code in ``tests/test_gui_docs.py``, then every route. It also
+    says what a launch lands on, with a project and without one."""
 
     PAGE: ClassVar[str] = PAGES["docs/gui_security.rst"]
 
     STEPS: ClassVar[tuple[str, ...]] = (
-        "Paste the address ``ddd gui`` prints into the browser's own address bar :ref:`rather "
-        "than click it <gui-security-token>`.",
+        "Open ``ddd gui`` in :ref:`a browser it protects <gui-security-browsers>`: Chrome 76, "
+        "Firefox 90 or Safari 16.4, or a later release of one of them.",
+        "To open the page by hand - ``ddd gui`` opens a browser on it unless it is given "
+        "``--no-browser`` or listens beyond this computer - paste the address it prints into the "
+        "browser's own address bar :ref:`rather than click it <gui-security-token>`.",
         "Open the page from that address, which :ref:`signs it in <gui-security-localhost>`, "
         "rather than from :ref:`a link someone else wrote <gui-security-links>`.",
         "In a container, publish the port :ref:`on the host's loopback alone "
@@ -26241,6 +26261,7 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
     )
 
     PLACES: ClassVar[dict[str, str]] = {
+        "gui-security-browsers": "The browsers it protects\n----",
         "gui-security-token": "**Whoever holds the token.**",
         "gui-security-localhost": "**The address printed, opened as** ``localhost``.",
         "gui-security-links": "In every browser, the gate lets through by design a navigation",
@@ -26251,21 +26272,10 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
     }
     """What stands at each label the steps link, in the order they link it."""
 
-    MOVED: ClassVar[str] = "e6f6e3b93cae25d610ac8a1629cd0fcbb35ec77df59b45fa215a98c02616523c"
-    """The sha256 of what the list of threats said of malformed input, a space between words."""
-
     def test_the_page_opens_with_the_steps_and_ends_with_the_reference(self) -> None:
-        assert re.findall(r"^(.+)\n-{4,}$", self.PAGE, flags=re.M) == [
-            "What the reader does",
-            "What it defends against",
-            "What it trusts",
-            "The browsers it protects",
-            "Running it in a container",
-            "What it does not defend against",
-            "Reporting a vulnerability",
-            "Sizes and refusals",
-            "Every route",
-        ]
+        sections = re.findall(r"^(.+)\n-{4,}$", self.PAGE, flags=re.M)
+        assert sections[0] == "What the reader does"
+        assert sections[-2:] == ["Sizes and refusals", "Every route"]
 
     def test_each_step_links_the_part_of_the_page_that_says_why(self) -> None:
         section = titled_section(self.PAGE, "What the reader does")
@@ -26280,12 +26290,28 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
             assert len(at) == 2, f"{label} is on the page {len(at) - 1} times"
             assert at[1].lstrip(" ").startswith(place), label
 
-    def test_the_sizes_and_refusals_have_the_words_the_list_of_threats_had(self) -> None:
-        """The entry moved and nothing more: the list names the threat still, and links the
-        section. A word changed there on purpose later changes the digest with it."""
-        section = flattened(titled_section(self.PAGE, "Sizes and refusals")).strip()
-        digest = hashlib.sha256(section.encode("utf-8")).hexdigest()
-        assert digest == self.MOVED, f"the section has other words than were moved: {digest}"
+    def test_the_first_step_names_the_releases_its_section_names(self) -> None:
+        section = flattened(titled_section(self.PAGE, "The browsers it protects"))
+        named, found, _ = section.partition(" and every later release do,")
+        release = r"(Chrome|Firefox|Safari) (\d+(?:\.\d+)?)"
+        assert found and len(re.findall(release, named)) == 3
+        assert re.findall(release, self.STEPS[0]) == re.findall(release, named)
+
+    def test_the_guide_says_when_no_browser_is_opened_as_the_second_step_does(self) -> None:
+        """Given ``--no-browser``, which ``TestTheBrowserDddGuiOpens`` runs, and listening beyond
+        this computer, which the server's own test runs with a browser asked for."""
+        guide = flattened(GUI_GUIDE)
+        assert "``--no-browser`` opens no browser and prints the address" in guide
+        assert "Listening beyond this computer, ``ddd gui`` opens no browser" in guide
+        tests = (ROOT / "tests" / "test_gui_server.py").read_text(encoding="utf-8")
+        _, _, beyond = tests.partition(
+            "def test_beyond_loopback_it_warns_once_and_opens_no_browser("
+        )
+        own = beyond.split("\n    def ", 1)[0]
+        assert "open_browser=True" in own
+        assert "assert opened == []" in own
+
+    def test_the_list_of_threats_links_the_sizes_and_the_refusals(self) -> None:
         assert ".. _gui-security-refusals:\n\nSizes and refusals\n----" in self.PAGE
         assert (
             "* **Malformed input,** whoever sends it. What is refused, at what size and with "

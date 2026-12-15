@@ -25187,6 +25187,7 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
         assert computed is not None
         assert self.shown() == computed
         before = flattened(self.PAGE.partition("the server answers with this")[0])
+        assert "The server answers a hover in markdown, and the editor draws it." in before
         assert (
             "Over ``CurveA``, the curve of the Controller component of ``examples/demo``," in before
         )
@@ -25217,7 +25218,9 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
     @pytest.mark.parametrize(
         "opening",
         [
+            "The command is not meant to be run by hand",
             "The server asks the editor to watch every description file",
+            "The server answers a hover in markdown",
             "**Rename.** ``F2`` on a variable",
             "**Quick fixes.** They change descriptions",
         ],
@@ -25225,9 +25228,42 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
     def test_a_paragraph_that_was_left_short_of_its_wrap_is_wrapped_to_the_width(
         self, opening: str
     ) -> None:
-        paragraph = self.PAGE.partition(opening)[2]
-        paragraph = opening + paragraph.partition("\n\n")[0]
-        flat = " ".join(paragraph.split())
-        assert paragraph == textwrap.fill(
-            flat, width=100, break_long_words=False, break_on_hyphens=False
-        )
+        assert opening in self.PAGE, "the page no longer opens the paragraph this holds"
+        paragraph = opening + self.PAGE.partition(opening)[2].partition("\n\n")[0]
+        assert paragraph == self.filled(paragraph)
+
+    @staticmethod
+    def filled(block: str) -> str:
+        """A paragraph, or a list of bullets, wrapped as the page wraps: a line takes the next
+        word wherever it fits within 100 columns."""
+
+        def fill(text: str, first: str = "", rest: str = "") -> str:
+            return textwrap.fill(
+                " ".join(text.split()),
+                width=100,
+                initial_indent=first,
+                subsequent_indent=rest,
+                break_long_words=False,
+                break_on_hyphens=False,
+            )
+
+        if block.startswith("* "):
+            return "\n".join(fill(item, "* ", "  ") for item in ("\n" + block).split("\n* ")[1:])
+        return fill(block)
+
+    def test_the_paragraphs_of_the_two_sections_the_part_added_are_wrapped_to_the_width(
+        self,
+    ) -> None:
+        added = self.PAGE.partition(".. _editor-other-editors:")[2]
+        assert "Where the server's log is" in added, "the sections this holds are gone"
+        prose = [
+            block
+            for block in added.split("\n\n")
+            if block.strip()
+            and not block.startswith((".. ", "   "))
+            and "\n---" not in block
+            and "\n~~~" not in block
+        ]
+        assert len(prose) > 8
+        short = [block[:50] for block in prose if block != self.filled(block)]
+        assert not short, f"paragraphs not wrapped to the width: {short}"

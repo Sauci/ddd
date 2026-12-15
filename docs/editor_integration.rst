@@ -37,13 +37,13 @@ wrong.
                            checks do not run and its blocks are not validated; at
                            every read the server makes
 
-The command is not meant to be run by hand: it speaks the Language Server Protocol on stdin
-and stdout and expects an editor on the other end. A plugin's ``print`` is bound to standard
-error, so it never lands on the wire, but a child process of its own or a write to descriptor 1
-is not, and corrupts the stream between two messages (:doc:`plugins`). Editors that launch
-language servers themselves - Neovim, Helix, Emacs - need only the command, and to be told which
-files to hand it: :ref:`their section <editor-other-editors>` gives each one's configuration.
-VS Code needs the extension described in :ref:`its own section <editor-vscode>`.
+The command is not meant to be run by hand: it speaks the Language Server Protocol on stdin and
+stdout and expects an editor on the other end. A plugin's ``print`` is bound to standard error, so
+it never lands on the wire, but a child process of its own or a write to descriptor 1 is not, and
+corrupts the stream between two messages (:doc:`plugins`). Editors that launch language servers
+themselves - Neovim, Helix, Emacs - need only the command, and to be told which files to hand it:
+:ref:`their section <editor-other-editors>` gives each one's configuration. VS Code needs the
+extension described in :ref:`its own section <editor-vscode>`.
 
 A request the server fails on, through a defect of its own rather than anything in the files,
 is answered with the protocol's internal error, and the session goes on with every finding on
@@ -127,10 +127,10 @@ a type's own entry, or a ``typename`` on a structure member inside a
 :doc:`types file <file_formats/types>` - hovers as the type: a structure and its members, a
 scalar type's storage and conversion, an external type and the header that defines it.
 
-The editor draws that markdown. Over ``CurveA``, the curve of the Controller component of
-``examples/demo``, the server answers with this, which has what the paragraph names: the shape
-the curve took from its axis, the limits its datatype and conversion derive, and the initial
-values as a sparkline:
+The server answers a hover in markdown, and the editor draws it. Over ``CurveA``, the curve of the
+Controller component of ``examples/demo``, the server answers with this, which has what the
+paragraph names: the shape the curve took from its axis, the limits its datatype and conversion
+derive, and the initial values as a sparkline:
 
 .. code-block:: text
 
@@ -522,15 +522,14 @@ Editors that start the server themselves
 -----------------------------------------
 
 Whichever the editor, it has to be told two things. The command is ``ddd lsp``, with ``-b DIR``
-after it where the build directory has none of the names the server searches by itself
-(``build``, ``out`` and ``cmake-build-*``): the directories the VS Code setting
-``ddd.buildDirectories`` passes. And the files to send it are those named ``*.ddd.json``, and no
-others. The server checks any document it is sent as a description, so a ``package.json`` it is
-handed is answered with two errors, ``file-extension`` and ``file-kind``. The extension sends only
-the descriptions, and each configuration below does the same by giving that name pattern a
-filetype, a language or a major mode of its own, rather than attaching the server to every json
-file. The patterns are written for lower case names; the server and the extension also read any
-other case of ``.ddd.json`` as a description.
+after it where the build directory has none of the names the server searches by itself (``build``,
+``out`` and ``cmake-build-*``): the directories the VS Code setting ``ddd.buildDirectories`` passes.
+And the files to send it are those named ``*.ddd.json``, and no others. The server checks any
+document it is sent as a description, so a ``package.json`` it is handed is answered with two
+errors, ``file-extension`` and ``file-kind``. The extension sends only the descriptions, and each
+configuration below does the same by giving that name pattern a filetype, a language or a major mode
+of its own, rather than attaching the server to every json file. The patterns are written for lower
+case names; the server and the extension also read any other case of ``.ddd.json`` as a description.
 
 **Neovim**, written for 0.11, the release that added ``vim.lsp.config`` and ``vim.lsp.enable``.
 Neovim 0.11 ships no json parser for treesitter, so the autocommand gives the new filetype the json
@@ -570,9 +569,9 @@ shipped for ``ddd``:
    file-types = [{ glob = "*.ddd.json" }]
    language-servers = ["ddd"]
 
-**Emacs**, in the init file, written for Emacs 29, the first to include eglot. The major mode is
-the json one under another name, so that the server's entry in ``eglot-server-programs`` and the
-start of eglot name that mode alone:
+**Emacs**, in the init file, written for Emacs 29, the first to include eglot. The major mode is the
+json one under another name, so that the server's entry in ``eglot-server-programs`` and the start
+of eglot name that mode alone:
 
 .. code-block:: elisp
 

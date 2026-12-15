@@ -10604,14 +10604,14 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         ):
             assert claim in page, claim
 
-    def test_the_data_contracts_page_shows_where_an_infinity_is_refused(
+    def test_the_file_format_page_shows_where_an_infinity_is_refused(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """The page's transcript is an illustration, which the transcripts do not run: run here,
         over a file holding ``Infinity`` as a limit, as its comment says."""
-        page = PAGES["docs/data_contracts.rst"]
+        page = PAGES["docs/file_formats/index.rst"]
         assert "so the loader refuses them explicitly, where they are written, before" in (
-            flattened(page)
+            flattened(PAGES["docs/data_contracts.rst"])
         )
         shown = next(line.strip() for line in page.splitlines() if "infinity.ddd.json#" in line)
         declaration = {
@@ -10803,13 +10803,13 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
                 "datatype holds.",
             ),
             (
-                "docs/data_contracts.rst",
+                "docs/file_formats/index.rst",
                 "Every number DDD reads - a limit, an initial value, a conversion factor or "
                 "offset, a number in a plugin's ``extensions`` block - is refused if it is "
                 "infinite or NaN.",
             ),
             (
-                "docs/data_contracts.rst",
+                "docs/file_formats/index.rst",
                 "A literal such as ``1e400``, whose exponent puts it past every double, is json, "
                 "and python's reader takes it for infinity: it is refused where it is written all "
                 "the same, as ``schema``. No model of DDD reads an "
@@ -26802,3 +26802,67 @@ class TestTheDeveloperPageKeepsPublishingForItsEnd:
         assert ran == ["pytest", "ruff check .", "ruff format --check .", "mypy"]
         for command in ran:
             assert f"   python -m {command.replace(' --check', '')}" in listed, command
+
+
+class TestThePagesSayWhereTheSchemasAre:
+    """4:M19. The reference pages leave a model's json schema out, since it repeats that of every
+    model nested in it, and say where the schemas are: ``ddd schema`` prints them and
+    ``schemas/`` holds them. Unknown keys, what the reading of the json refuses and how the
+    schemas are published have one home, the page of the file formats, which the contracts page
+    links for each."""
+
+    CONTRACTS: ClassVar[str] = PAGES["docs/data_contracts.rst"]
+    FORMATS: ClassVar[str] = PAGES["docs/file_formats/index.rst"]
+
+    def test_no_page_says_a_json_schema_is_shown_on_it(self) -> None:
+        settings = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+        shown = re.findall(r"^autodoc_pydantic_model_show_json = (\w+)$", settings, flags=re.M)
+        assert shown == ["False"]
+        for page, text in PAGES.items():
+            said = re.search(r"schema (?:is )?shown (?:below|here|with)", flattened(text))
+            assert said is None, f"{page} says: {said and said.group(0)}"
+
+    def test_a_link_into_the_repository_s_tree_names_a_directory_that_exists(self) -> None:
+        tree = re.compile(r"https://github\.com/Sauci/ddd/tree/master/([\w./-]+)")
+        linked = {page: tree.findall(text) for page, text in PAGES.items()}
+        assert linked["docs/data_contracts.rst"] == ["schemas"]
+        for page, directories in linked.items():
+            for directory in directories:
+                assert (ROOT / directory).is_dir(), f"{page} links {directory}"
+
+    def test_each_model_s_schema_stands_where_the_reference_says(self) -> None:
+        """``DataObject`` is what the six kinds of data object share. No file nests it, and the
+        schema of each kind holds every key of it."""
+        said = flattened(self.CONTRACTS)
+        assert (
+            "In the schema ``ddd schema`` prints for a kind of file, each model nested in that "
+            "file stands under its own name in ``$defs``."
+        ) in said
+        nested = {name for kind in published_kinds() for name in published(kind).get("$defs", {})}
+        files = {model.__name__ for model in schema_models().values()}
+        assert set(exported_models()) - nested - files == {"DataObject"}
+        assert (
+            "the schema of each, in the ``$defs`` of ``ddd schema component``, is nevertheless "
+            "the complete document a declaration of that kind is validated against."
+        ) in said
+        kinds = published("component")["$defs"]
+        shared = {field.alias or name for name, field in DataObject.model_fields.items()}
+        for kind in ("Measurement", "Parameter", "ValueBlock", "Axis", "Curve", "Map"):
+            assert shared <= set(kinds[kind]["properties"]), kind
+
+    @pytest.mark.parametrize(
+        ("title", "label", "home"),
+        [
+            ("Unknown fields are rejected", "unknown-keys", "Unknown keys are rejected"),
+            ("Numbers must be finite", "strict-json", "The json is read strictly"),
+            ("Publishing the schemas", "published-schemas", "The schema is published"),
+        ],
+    )
+    def test_the_contracts_page_sends_a_writer_of_files_to_the_formats_page(
+        self, title: str, label: str, home: str
+    ) -> None:
+        """What a writer needs of each is told once. The contracts page keeps one paragraph."""
+        said = titled_section(self.CONTRACTS, title).strip()
+        assert f":ref:`{label}`" in said
+        assert "\n\n" not in said, f"{title} tells again what the formats page tells"
+        assert f"\n.. _{label}:\n\n{home}\n{'-' * len(home)}\n" in self.FORMATS

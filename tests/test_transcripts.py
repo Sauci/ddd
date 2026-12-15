@@ -431,7 +431,7 @@ SILENTLY_SHOWN: dict[str, int] = {
     "docs/file_formats/project.rst": 6,
     "docs/file_formats/types.rst": 14,
 }
-"""How many ``$ ddd`` commands each page shows that nothing here re-runs: 49 of 179.
+"""How many ``$ ddd`` commands each page shows that nothing here re-runs: 49 of 178.
 
 A ledger rather than a rule. The convention is that a page which runs one of its commands
 has the rest read as illustrations, which is what keeps a page free to show a command whose

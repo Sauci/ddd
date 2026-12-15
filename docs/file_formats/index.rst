@@ -60,16 +60,20 @@ the message, because the usual cause is a file that was never meant for DDD at a
    neither.ddd.json: error[file-kind]: missing top level key, one of 'project', 'component', 'types', 'units', 'sections', 'constants', 'rasters' (found: components, version)
    1 error
 
+.. _unknown-keys:
+
 Unknown keys are rejected
 -------------------------
 
 Every object in every description file is closed: a key DDD does not know is an error, not
 something quietly ignored. The reason is that the alternative fails silently and in the worst
 possible way. A misspelled ``definiton`` leaves a declaration without the definition it was
-meant to carry, and a misspelled ``limits`` puts the full range of the datatype into the a2l
-and lets a calibration engineer enter a value the software cannot handle - both from a file
-that looked perfectly correct in review. Closing the objects turns every one of those into a
-finding that names the offending key and points at it:
+meant to carry. A ``dimension`` instead of ``dimensions`` does not produce a smaller array, it
+produces a scalar, and neither the generated code nor the a2l would ever hint at why. A
+misspelled ``limits`` puts the full range of the datatype into the a2l and lets a calibration
+engineer enter a value the software cannot handle. Each comes from a file that looked perfectly
+correct in review. Closing the objects turns every one of those into a finding that
+names the offending key and points at it:
 
 .. code-block:: text
 
@@ -103,6 +107,11 @@ whether it may fold a calibration constant into the code that reads it.
    half-read file to draw conclusions from. The full list is on the
    :doc:`consistency checks </consistency_checks>` page.
 
+.. _strict-json:
+
+The json is read strictly
+-------------------------
+
 The json itself is read strictly as well. ``NaN``, ``Infinity`` and ``-Infinity``, which
 python's json reader would otherwise accept, are refused where they are written: none of them
 is json, and none of them survives the trip to an output, since there is no c literal and no
@@ -126,6 +135,30 @@ json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, 
 no utf-8 at all: it is refused, naming the file, and a command that writes a file, such
 as ``ddd dump``, writes it with ``-o`` instead. A second mark after it is no json, and
 is refused at the start of the file.
+
+Every number DDD reads - a limit, an initial value, a conversion factor or offset, a number
+in a plugin's ``extensions`` block - is refused if it is infinite or NaN. The finding points at
+the number:
+
+.. code-block:: text
+
+   $ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
+   infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
+   1 error
+
+A literal such as ``1e400``, whose exponent puts it past every double, is json, and python's
+reader takes it for infinity: it is refused where it is written all the same, as ``schema``. No
+model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
+before the plugin's model does, which would take infinity as a ``float`` and leave the
+dictionary to write it as ``null``. A whole number in a block is held to 64 bits as well, as
+every integer a description states is.
+
+Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and
+only then as a float, because the range of a 64 bit datatype does not survive a float, and a
+limit rendered as 18446744073709551616 - one more than ``uint64`` can hold - is a value the
+calibration tool would refuse.
+
+.. _published-schemas:
 
 The schema is published
 -----------------------
@@ -153,6 +186,9 @@ validate the files without running DDD at all:
 
    $ ddd schema project -o project.schema.json
    wrote project.schema.json
+
+A schema written out with ``-o`` keeps the line endings exactly as generated, so one checked in
+from Windows does not differ from the same schema checked in from linux.
 
 The first seven describe the files you write; ``dictionary`` describes what DDD makes of them and
 is documented with the :doc:`data dictionary </data_dictionary>`. The closed objects described

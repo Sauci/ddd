@@ -81,8 +81,10 @@ autodoc_member_order = "bysource"
 autodoc_typehints = "description"
 
 # The file formats are pydantic models, so the reference pages are generated from the
-# contract itself: a field that changes cannot leave its documentation behind.
-autodoc_pydantic_model_show_json = True
+# contract itself: a field that changes cannot leave its documentation behind. The json schema
+# of a model is left out, since it repeats that of every model nested in it: ``ddd schema``
+# prints the schemas, and ``schemas/`` holds them.
+autodoc_pydantic_model_show_json = False
 
 autodoc_pydantic_model_erdantic_figure = True
 autodoc_pydantic_model_erdantic_figure_collapsed = False

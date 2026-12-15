@@ -17925,9 +17925,8 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
             "structure or an external type of one name *(planned)*. A project holding one is let "
             "through by this check. The shipped types header then fails to compile for it with a "
             "structure of that name, and with an external type of that name only if some member "
-            "is of that type: the example templates leave the header of a type no member is of "
-            "out of it. A scalar type's name is held by no generated file, so it is a member "
-            "of neither pair."
+            "is of that type, since only then do the example templates include its header. A "
+            "scalar type's name is held by no generated file, so it is a member of neither pair."
         ) in self.SPEC_TEXT
 
     def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
@@ -18554,8 +18553,8 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         assert (
             "A project holding one is let through by this check. The shipped types header then "
             "fails to compile for it with a structure of that name, and with an external type of "
-            "that name only if some member is of that type: the example templates leave the header "
-            "of a type no member is of out of it."
+            "that name only if some member is of that type, since only then do the example "
+            "templates include its header."
         ) in self.SPEC_TEXT
 
     def test_no_link_of_spec_has_its_text_broken_over_a_line(self) -> None:

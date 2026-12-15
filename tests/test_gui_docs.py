@@ -225,13 +225,6 @@ def test_the_page_says_such_a_navigation_lands_signed_in_on_its_last_address() -
     )
 
 
-def test_the_page_says_a_cookie_rode_the_two_navigations_a_browser_begins_itself() -> None:
-    assert (
-        "The two a browser begins itself landed so when the token was a cookie as well: a "
-        "``SameSite=Strict`` cookie rode them." in _prose()
-    )
-
-
 def test_the_page_says_which_requests_need_the_origin_and_what_an_undo_s_preview_changes() -> None:
     """What holds since an undo's preview takes off the stack an edit its refusal says the disk
     moved past (16:M23): a write or an open needs this server's own origin as json, and the

@@ -12,12 +12,13 @@ What the reader does
 Each of these links the part of this page that says why.
 
 * Open ``ddd gui`` in :ref:`a browser it protects <gui-security-browsers>`: Chrome 76,
-  Firefox 90 or Safari 16.4, or a later release of one of them.
+  Edge 79, Firefox 90 or Safari 16.4, or a later release of one of them.
 * To open the page by hand - ``ddd gui`` opens a browser on it unless it is given
   ``--no-browser`` or listens beyond this computer - paste the address it prints into the
   browser's own address bar :ref:`rather than click it <gui-security-token>`.
-* Open the page from that address, which :ref:`signs it in <gui-security-localhost>`, rather
-  than from :ref:`a link someone else wrote <gui-security-links>`.
+* Open ``ddd gui``'s pages from the address it prints, which
+  :ref:`signs the browser in <gui-security-localhost>`, or from the page itself, rather than
+  from :ref:`a link someone else wrote <gui-security-links>`.
 * In a container, publish the port
   :ref:`on the host's loopback alone <gui-security-container>`.
 * Give ``ddd gui`` :ref:`a browser profile of its own <gui-security-same-port>`, above all
@@ -60,7 +61,7 @@ What it defends against
 
 * **Any other local process or user that reaches the port without the token.** Past the
   check above, every request to the API still needs the token as ``Authorization: Bearer``,
-  which no cookie carries any more, and one that writes a file of the open project, or opens a
+  which no cookie carries, and one that writes a file of the open project, or opens a
   project, needs this server's own ``Origin`` and a json body besides. ``GET /api/undo``, an
   undo's preview, writes nothing and needs the token alone, but takes the edit it previews off
   the undo stack where a file of that edit is gone or holds other bytes than it left: an edit no
@@ -141,8 +142,8 @@ The browsers it protects
 ------------------------
 
 The gate above - the check of ``Sec-Fetch-Site`` and ``Origin`` - depends on the browser
-sending ``Sec-Fetch-Site``. Chrome 76, Firefox 90, Safari 16.4 and every later release do,
-on every request; the last of them, Safari 16.4, shipped in March 2023.
+sending ``Sec-Fetch-Site``. Chrome 76, Edge 79, Firefox 90, Safari 16.4 and every later
+release do, on every request; the last of them, Safari 16.4, shipped in March 2023.
 
 An older browser sends neither header on a plain request - a navigation, or a request
 with no ``Origin``, such as an image - so the gate lets it through. Sent to the API, it
@@ -165,10 +166,9 @@ In every browser, the gate lets through by design a navigation marked
 address typed, or chosen from a bookmark - and for one a redirect continues from such a
 beginning, whatever site the address typed or chosen was; an older browser marks such a
 navigation with nothing. Either way it lands, signed in, on the page its last address names,
-just as above. The two a browser begins itself landed so when the token was a cookie as
-well: a ``SameSite=Strict`` cookie rode them. Open ``ddd gui``'s pages from the address it
-prints, or from the page itself, rather than from a link someone else wrote, or an address
-that sends the browser on to it.
+just as above. Open ``ddd gui``'s pages from the address it prints, or from the page
+itself, rather than from a link someone else wrote, or an address that sends the browser
+on to it.
 
 .. _gui-security-container:
 

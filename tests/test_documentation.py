@@ -13591,7 +13591,7 @@ class TestARunThatRunsNoPlugin:
                 "makes - a build's project, a description read to find out whether it includes an "
                 "opened file, the opened file itself - and publishes each entry naming one as "
                 "`plugin-skipped` ([section 3.11](#311-plugins)).",
-                "the server runs the plugins of every project it analyses "
+                "the server runs the plugins of every project it reads "
                 "([section 3.11](#311-plugins)), so opening a repository is running its python, "
                 "and that is a decision the reader makes, not the extension. A server started with "
                 "`--no-plugins` runs none of them.",
@@ -22733,29 +22733,38 @@ def functions_defined_under_tests() -> dict[str, tuple[str, str]]:
     """Every test function of ``tests/``, by name, with its own source and its class's.
 
     Decorators count as the function's source, since a test parametrized over a registry says
-    so there. A name defined twice keeps its last definition: the pages cite names that are
-    unique, and a test below says so.
+    so there, and not as the class's, which begins at the word ``class``. A name defined twice
+    keeps its last definition: the pages cite names that are unique, and a test below says so.
     """
     found: dict[str, tuple[str, str]] = {}
     for path in sorted((ROOT / "tests").glob("test_*.py")):
         source = path.read_text(encoding="utf-8")
         tree = ast.parse(source)
+        # One split serves all the file defines: a split for each reads the whole file again.
+        lines = source.splitlines()
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef):
-                owner = ast.get_source_segment(source, node) or ""
+                owner = _from_the_class_line(lines, node)
                 for member in node.body:
                     if isinstance(member, ast.FunctionDef):
-                        found[member.name] = (_with_decorators(source, member), owner)
+                        found[member.name] = (_with_decorators(lines, member), owner)
         for node in tree.body:
             if isinstance(node, ast.FunctionDef):
-                found[node.name] = (_with_decorators(source, node), "")
+                found[node.name] = (_with_decorators(lines, node), "")
     return found
 
 
-def _with_decorators(source: str, node: ast.FunctionDef) -> str:
+def _from_the_class_line(lines: list[str], node: ast.ClassDef) -> str:
+    """What ``ast.get_source_segment`` gives of a class, with no split of the file for each:
+    from the word ``class`` to the end of its last statement, which ast counts in bytes."""
+    *before, last = lines[node.lineno - 1 : node.end_lineno]
+    text = "\n".join([*before, last.encode("utf-8")[: node.end_col_offset].decode("utf-8")])
+    return text[node.col_offset :]
+
+
+def _with_decorators(lines: list[str], node: ast.FunctionDef) -> str:
     first = min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)])
-    lines = source.splitlines()[first - 1 : node.end_lineno]
-    return "\n".join(lines)
+    return "\n".join(lines[first - 1 : node.end_lineno])
 
 
 class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
@@ -26317,12 +26326,13 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
 
     STEPS: ClassVar[tuple[str, ...]] = (
         "Open ``ddd gui`` in :ref:`a browser it protects <gui-security-browsers>`: Chrome 76, "
-        "Firefox 90 or Safari 16.4, or a later release of one of them.",
+        "Edge 79, Firefox 90 or Safari 16.4, or a later release of one of them.",
         "To open the page by hand - ``ddd gui`` opens a browser on it unless it is given "
         "``--no-browser`` or listens beyond this computer - paste the address it prints into the "
         "browser's own address bar :ref:`rather than click it <gui-security-token>`.",
-        "Open the page from that address, which :ref:`signs it in <gui-security-localhost>`, "
-        "rather than from :ref:`a link someone else wrote <gui-security-links>`.",
+        "Open ``ddd gui``'s pages from the address it prints, which :ref:`signs the browser in "
+        "<gui-security-localhost>`, or from the page itself, rather than from :ref:`a link "
+        "someone else wrote <gui-security-links>`.",
         "In a container, publish the port :ref:`on the host's loopback alone "
         "<gui-security-container>`.",
         "Give ``ddd gui`` :ref:`a browser profile of its own <gui-security-same-port>`, above all "
@@ -26366,8 +26376,8 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
     def test_the_first_step_names_the_releases_its_section_names(self) -> None:
         section = flattened(titled_section(self.PAGE, "The browsers it protects"))
         named, found, _ = section.partition(" and every later release do,")
-        release = r"(Chrome|Firefox|Safari) (\d+(?:\.\d+)?)"
-        assert found and len(re.findall(release, named)) == 3
+        release = r"(Chrome|Edge|Firefox|Safari) (\d+(?:\.\d+)?)"
+        assert found and len(re.findall(release, named)) == 4
         assert re.findall(release, self.STEPS[0]) == re.findall(release, named)
 
     def test_the_guide_says_when_no_browser_is_opened_as_the_second_step_does(self) -> None:

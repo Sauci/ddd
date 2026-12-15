@@ -422,7 +422,7 @@ What the server runs
 --------------------
 
 A project names its :doc:`plugins <plugins>` in its description, and the server runs the
-plugins of every project it analyses: the ones the build records name, the ones lying at or
+plugins of every project it reads: the ones the build records name, the ones lying at or
 above an opened file that turn out to include it, and, in the asking, every description file
 it opens at or above that file to find out whether it does:
 a plugin is imported when its project is read, whether or not that project is then analysed.

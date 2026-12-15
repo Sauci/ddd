@@ -532,16 +532,16 @@ of its own, rather than attaching the server to every json file. The patterns ar
 case names; the server and the extension also read any other case of ``.ddd.json`` as a description.
 
 **Neovim**, written for 0.11, the release that added ``vim.lsp.config`` and ``vim.lsp.enable``.
-Neovim 0.11 ships no json parser for treesitter, so the autocommand gives the new filetype the json
-syntax; the ``register`` line serves only where a json parser is installed, and then keeps its
-highlighting. ``root_markers`` makes the directory holding ``.git`` the workspace folder, which is
-where the build directories are searched:
+Neovim 0.11 ships no json parser for treesitter, so the new filetype has no colours of its own: the
+syntax file given after the block gives it json's, and the ``register`` line lets treesitter
+highlight a description as json where a json parser is installed and treesitter's highlighting is
+started for the buffer. ``root_markers`` makes the directory holding ``.git`` the workspace folder,
+which is where the build directories are searched:
 
 .. code-block:: lua
 
    vim.filetype.add({ pattern = { ['.*%.ddd%.json'] = 'ddd' } })
    vim.treesitter.language.register('json', 'ddd')
-   vim.api.nvim_create_autocmd('FileType', { pattern = 'ddd', command = 'setlocal syntax=json' })
 
    vim.lsp.config['ddd'] = {
      cmd = { 'ddd', 'lsp' },
@@ -549,6 +549,14 @@ where the build directories are searched:
      root_markers = { '.git' },
    }
    vim.lsp.enable('ddd')
+
+The syntax file is ``syntax/ddd.vim`` in the directory that holds ``init.lua``, which is
+``stdpath('config')``. It has one line, the same one Neovim's own ``jsonc`` syntax loads json's
+with:
+
+.. code-block:: vim
+
+   runtime! syntax/json.vim
 
 **Helix**, in ``languages.toml``, written for 24.03 and later, which read a ``glob`` in
 ``file-types`` and whose language servers are tables named ``language-server.NAME`` that a language

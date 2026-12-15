@@ -24694,10 +24694,7 @@ class TestTheEditorsThatStartTheServerThemselves:
         lua = self.lua()
         assert "= 'ddd' } })" in lua and "filetypes = { 'ddd' }" in lua
         assert "vim.lsp.config['ddd']" in lua and "vim.lsp.enable('ddd')" in lua
-        assert (
-            "vim.api.nvim_create_autocmd('FileType', { pattern = 'ddd', command = 'setlocal "
-            "syntax=json' })"
-        ) in lua
+        assert "nvim_create_autocmd" not in lua and "syntax=" not in lua
         toml = self.toml()
         assert toml["language"][0]["name"] == "ddd"
         assert "grammar" not in toml["language"][0]
@@ -24754,10 +24751,29 @@ class TestTheEditorsThatStartTheServerThemselves:
         assert "**Helix**, in ``languages.toml``, written for 24.03 and later" in said
         assert "**Emacs**, in the init file, written for Emacs 29, the first to include" in said
 
+    def test_neovim_gets_the_syntax_of_json_from_a_file_named_for_the_filetype(self) -> None:
+        """The filetype's syntax is the file ``syntax/<filetype>.vim`` that loads json's, as
+        Neovim's own ``jsonc`` does (``runtime/syntax/jsonc.vim`` at v0.11.0), in the directory
+        that holds ``init.lua``; a ``FileType`` autocommand setting ``syntax`` is undone by the
+        one Neovim's own ``syntax.vim`` adds after it."""
+        filetype = re.search(r"\] = '(\w+)' \}", self.lua())
+        assert filetype is not None
+        blocks = code_blocks("docs/editor_integration.rst", "vim")
+        assert blocks == [["runtime! syntax/json.vim"]]
+        said = flattened(self.SECTION)
+        assert (
+            f"The syntax file is ``syntax/{filetype.group(1)}.vim`` in the directory that holds "
+            "``init.lua``, which is ``stdpath('config')``"
+        ) in said
+
     def test_what_each_editor_does_with_the_colours_is_said(self) -> None:
         said = flattened(self.SECTION)
-        assert "Neovim 0.11 ships no json parser for treesitter, so the autocommand gives" in said
-        assert "the ``register`` line serves only where a json parser is installed" in said
+        assert "Neovim 0.11 ships no json parser for treesitter, so the new filetype has no" in said
+        assert (
+            "the syntax file given after the block gives it json's, and the ``register`` line "
+            "lets treesitter highlight a description as json where a json parser is installed "
+            "and treesitter's highlighting is started for the buffer"
+        ) in said
         assert "Globs are checked against the full path before the extensions" in said
         assert "It is not coloured under it" in said
 

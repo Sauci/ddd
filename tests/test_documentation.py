@@ -24021,7 +24021,7 @@ class TestTheSiteTellsAReaderWhereToGo:
     @classmethod
     def roles(cls) -> list[str]:
         """The lines of the index page's section on where each kind of reader starts."""
-        section = cls.INDEX.split("Where to start\n==============\n", 1)[1]
+        section = cls.INDEX.split(".. rubric:: Where to start\n", 1)[1]
         text = section.split(".. toctree::", 1)[0]
         return re.split(r"^\* ", text, flags=re.MULTILINE)[1:]
 
@@ -24030,11 +24030,15 @@ class TestTheSiteTellsAReaderWhereToGo:
         """The pages the index page's toctrees list."""
         return set(re.findall(r"^   ([a-z_/]+)$", cls.INDEX, flags=re.MULTILINE))
 
-    def test_the_paths_come_between_the_two_toctrees(self) -> None:
-        opening = self.INDEX.split("Where to start", 1)[0]
-        assert opening.count(".. toctree::") == 1
-        assert ":caption: Using DDD" in opening
-        assert ":caption: Reference" in self.INDEX.split("Where to start", 1)[1]
+    def test_the_paths_stand_between_the_opening_and_the_first_toctree_in_no_section(self) -> None:
+        opening, rest = self.INDEX.split(".. rubric:: Where to start\n", 1)
+        assert opening.startswith("DDD documentation\n=================\n")
+        assert ".. toctree::" not in opening
+        assert rest.index("* **Describing a component:**") < rest.index(".. toctree::")
+        assert ":caption: Using DDD" in rest
+        assert ":caption: Reference" in rest
+        titles = re.findall(r"^(.+)\n[=~-]{4,}$", self.INDEX, flags=re.MULTILINE)
+        assert titles == ["DDD documentation", "Indices and tables"], titles
 
     def test_each_role_links_pages_that_exist_and_stand_in_a_toctree(self) -> None:
         roles = self.roles()

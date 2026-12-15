@@ -1803,8 +1803,10 @@ Errors:
   C namespace in the types header are not compared yet: an enum and a structure or an external type
   of one name, and an enumerator and a structure or an external type of one name *(planned)*. A
   project holding one is let through by this check. The shipped types header then fails to compile
-  for it with a structure of that name, and with an external type of that name only if some member
-  is of that type, since only then do the example templates include its header. A
+  for it with a structure of that name, and with an external type of that name wherever that type's
+  header is included. The example templates include every header named by an external type that some
+  member is of, so the header is included for a member of that type and equally for a member of any
+  other external type naming the same header. A
   scalar type's name is held by no generated file, so it is a member of neither pair.
 - `file-extension`: a description file is not named `*.ddd.json`.
 - `json-syntax`, `schema`, `file-kind`, `file-not-found`, `include-cycle`: the file tree

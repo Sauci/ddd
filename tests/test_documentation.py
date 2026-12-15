@@ -17938,9 +17938,11 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections3And4:
             "enum and a structure or an external type of one name, and an enumerator and a "
             "structure or an external type of one name *(planned)*. A project holding one is let "
             "through by this check. The shipped types header then fails to compile for it with a "
-            "structure of that name, and with an external type of that name only if some member "
-            "is of that type, since only then do the example templates include its header. A "
-            "scalar type's name is held by no generated file, so it is a member of neither pair."
+            "structure of that name, and with an external type of that name wherever that type's "
+            "header is included. The example templates include every header named by an external "
+            "type that some member is of, so the header is included for a member of that type and "
+            "equally for a member of any other external type naming the same header. A scalar "
+            "type's name is held by no generated file, so it is a member of neither pair."
         ) in self.SPEC_TEXT
 
     def test_4_1_does_not_say_no_consumer_becomes_wrong_above_widened_limits(self) -> None:
@@ -18491,13 +18493,14 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         self, tmp_path: Path
     ) -> None:
         """The two pairs with an external type, as the sentence on them says: such a project
-        passes ``ddd check``, and the example templates include the external type's header
-        only where a member uses the type, so a header of an external type nothing uses is never
-        in the types header and its name is the enum's or the enumerator's alone. gcc, which
-        refuses the header where the include is there, is run by hand and not here."""
+        passes ``ddd check``, and the example templates include a header once a member's type is
+        an external one naming it - the type that shares its name with the enum or the
+        enumerator, or another type naming the same header - and leave it out where no member's
+        type names it, the name then being the enum's or the enumerator's alone. gcc, which
+        refuses the types header where such an include is there, is run by hand and not here."""
         types: list[dict[str, Any]] = [
             {"type": "external", "name": name, "description": "hand written", "header": header}
-            for name, header in (("X_t", "x.h"), ("X2_t", "x2.h"))
+            for name, header in (("X_t", "x.h"), ("X2_t", "x2.h"), ("Y_t", "x.h"), ("Y2_t", "x2.h"))
         ]
         enums = (
             {"kind": "enum", "name": "X_t", "enumerators": [{"name": "q", "value": 0}]},
@@ -18529,8 +18532,16 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
         }
         templates = example_template_directory()
         assert templates is not None
-        for used in (False, True):
-            directory = tmp_path / ("used" if used else "unused")
+        # The types the members are of, and the headers the types header includes for them:
+        # none, those of the two types named like the enum and the enumerator, and those of two
+        # other types naming the same two headers.
+        cases: dict[str, tuple[tuple[str, ...], set[str]]] = {
+            "unused": ((), set()),
+            "used": (("X_t", "X2_t"), {"x.h", "x2.h"}),
+            "shared": (("Y_t", "Y2_t"), {"x.h", "x2.h"}),
+        }
+        for case, (typenames, included) in cases.items():
+            directory = tmp_path / case
             directory.mkdir()
             held = [
                 *types,
@@ -18547,11 +18558,11 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
                                     "description": "a member",
                                     "typename": name,
                                 }
-                                for at, name in enumerate(("X_t", "X2_t"))
+                                for at, name in enumerate(typenames)
                             ],
                         }
                     ]
-                    if used
+                    if typenames
                     else []
                 ),
             ]
@@ -18562,13 +18573,14 @@ class TestSpecSaysWhatThePlanLeftOpenOfSections5And6:
             arguments = ["generate", "c", str(directory / "project.ddd.json"), "-t", str(templates)]
             assert main([*arguments, "-o", str(out)]) == 0
             header = (out / "ddd_types.h").read_text(encoding="utf-8")
-            assert ('#include "x.h"' in header) is used
-            assert ('#include "x2.h"' in header) is used
+            assert {name for name in ("x.h", "x2.h") if f'#include "{name}"' in header} == included
         assert (
             "A project holding one is let through by this check. The shipped types header then "
             "fails to compile for it with a structure of that name, and with an external type of "
-            "that name only if some member is of that type, since only then do the example "
-            "templates include its header."
+            "that name wherever that type's header is included. The example templates include "
+            "every header named by an external type that some member is of, so the header is "
+            "included for a member of that type and equally for a member of any other external "
+            "type naming the same header."
         ) in self.SPEC_TEXT
 
     def test_no_link_of_spec_has_its_text_broken_over_a_line(self) -> None:

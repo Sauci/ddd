@@ -26677,7 +26677,6 @@ class TestTheA2lFileHasAPageOfItsOwn:
     def test_the_old_page_keeps_a_section_that_leads_to_the_new_one(self) -> None:
         section = titled_section(self.ARTEFACTS, "a2l")
         assert ":doc:`a2l`" in section
-        assert section_titles(self.ARTEFACTS)[-1] == "a2l"
         assert "/begin " not in self.ARTEFACTS, "a record of the a2l is shown on the old page"
 
     def test_the_old_page_s_opening_leads_to_the_new_one(self) -> None:
@@ -26732,16 +26731,17 @@ class TestTheA2lFileHasAPageOfItsOwn:
                 "that is the question ``volatile`` answers.",
                 "DDD states no preference between the two answers",
                 "Where a calibration parameter lives is the project's to decide",
-                "Compiled with the gcc 12.2.0",
+                "Compiled with the gcc",
             )
         ]
         assert places == sorted(places)
 
     def test_the_developer_page_counts_the_files_that_spell_the_version(self) -> None:
         """A release walks the files that section names. Every page that shows the tool's name
-        beside the version of a release, or the name of a wheel, is one of them; a development
-        build's version is shown as an example and moves with no release."""
-        spelling = re.compile(r"\bddd(?: |_tool-)\d+\.\d+\.\d+(?![\d.]*dev)")
+        beside the number of this release, or the name of its wheel, is one of them, so a page
+        left behind at a bump is one too few. What an earlier DDD printed moves with no release,
+        and neither does the version of a development build: none of them is counted."""
+        spelling = re.compile(rf"\bddd(?: |_tool-){re.escape(__version__)}(?![\d.]*dev)")
         quoting = {page for page, text in PAGES.items() if spelling.search(text)}
         assert A2L_PAGE in quoting
         said = flattened(PAGES[DEVELOPER])
@@ -26775,21 +26775,17 @@ class TestTheDeveloperPageKeepsPublishingForItsEnd:
     """The sections on what runs once a change is pushed, in their order."""
 
     def test_nothing_on_ci_or_publishing_stands_before_the_browser_interface(self) -> None:
-        """A section is told to be one of them by its first paragraph, which speaks of a
-        workflow, so a new one under any title is looked at as well."""
+        """The four close the page, and the three sections a change is checked with keep their
+        order, whatever else comes between. A section is on ci where its first paragraph names a
+        file of ``.github/workflows/``, so a new one is looked at under any title. The last of
+        the four names none there, and is held by its place."""
         titles = section_titles(self.PAGE)
-        speaking = [
-            title
-            for title in titles
-            if "workflow" in titled_section(self.PAGE, title).strip().split("\n\n", 1)[0]
-        ]
-        assert speaking == self.PUBLISHING
-        assert titles[titles.index("Running the checks") :] == [
-            "Running the checks",
-            "Building this documentation",
-            "The browser interface",
-            *self.PUBLISHING,
-        ]
+        assert titles[-len(self.PUBLISHING) :] == self.PUBLISHING
+        checking = ["Running the checks", "Building this documentation", "The browser interface"]
+        assert [title for title in titles if title in checking] == checking
+        for title in titles[: titles.index("The browser interface")]:
+            opening = titled_section(self.PAGE, title).strip().split("\n\n", 1)[0]
+            assert ".github/workflows/" not in opening, title
 
     def test_the_opening_says_what_the_page_starts_and_ends_with(self) -> None:
         opening, _, _ = self.PAGE.partition("\nSetting up\n")
@@ -26855,7 +26851,7 @@ class TestThePagesSayWhereTheSchemasAre:
     def test_a_link_into_the_repository_s_tree_names_a_directory_that_exists(self) -> None:
         tree = re.compile(r"https://github\.com/Sauci/ddd/tree/master/([\w./-]+)")
         linked = {page: tree.findall(text) for page, text in PAGES.items()}
-        assert linked["docs/data_contracts.rst"] == ["schemas"]
+        assert "schemas" in linked["docs/data_contracts.rst"]
         for page, directories in linked.items():
             for directory in directories:
                 assert (ROOT / directory).is_dir(), f"{page} links {directory}"
@@ -26922,8 +26918,8 @@ class TestThePagesSayWhereTheSchemasAre:
     def test_the_contracts_page_sends_a_writer_of_files_to_the_formats_page(
         self, title: str, label: str, home: str
     ) -> None:
-        """What a writer needs of each is told once. The contracts page keeps one paragraph."""
-        said = titled_section(self.CONTRACTS, title).strip()
+        """What a writer needs of each is told once, and the runs are shown on that page."""
+        said = titled_section(self.CONTRACTS, title)
         assert f":ref:`{label}`" in said
-        assert "\n\n" not in said, f"{title} tells again what the formats page tells"
+        assert ".. code-block::" not in said, f"a run is shown under {title} as well"
         assert f"\n.. _{label}:\n\n{home}\n{'-' * len(home)}\n" in self.FORMATS

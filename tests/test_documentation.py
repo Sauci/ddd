@@ -3083,13 +3083,11 @@ class TestTheFaqSaysWhatToDoAfterAnUpgrade:
         assert faq.count(heading) == 1, "the FAQ no longer has the entry"
         return faq.split(heading, 1)[1]
 
-    def test_it_is_the_last_entry_and_follows_the_one_about_regenerating(self) -> None:
-        faq = PAGES["docs/faq.rst"]
-        questions = re.findall(r"^(\S.*\?)\n-+$", faq, re.M)
-        assert questions[-2:] == [
-            "Why does regenerating not retrigger my build?",
-            "What do I do after upgrading DDD?",
-        ]
+    def test_it_comes_after_the_entry_it_points_back_to(self) -> None:
+        """The last step points back to the entry on regenerating, which has to be above it."""
+        questions = re.findall(r"^(\S.*\?)\n-+$", PAGES["docs/faq.rst"], re.M)
+        regenerating = questions.index("Why does regenerating not retrigger my build?")
+        assert questions.index("What do I do after upgrading DDD?") > regenerating
 
     def test_the_steps_come_in_the_order_a_reader_takes_them(self) -> None:
         steps = re.findall(r"^#\. \*\*(.+?)\*\*", self.entry(), re.M)
@@ -3102,6 +3100,11 @@ class TestTheFaqSaysWhatToDoAfterAnUpgrade:
             "Reinstall the editor extension.",
             "Expect the generated files to be written again.",
         ]
+
+    def test_it_links_the_labels_of_the_build_page_that_exist(self) -> None:
+        build = PAGES["docs/build_integration.rst"]
+        for label in re.findall(r":ref:`[^`<]*<([^>]+)>`", self.entry()):
+            assert f".. _{label}:\n" in build, label
 
     def test_it_links_each_page_it_names(self) -> None:
         linked = re.findall(r":doc:`([^`]+)`", self.entry())
@@ -3129,6 +3132,12 @@ class TestTheFaqSaysWhatToDoAfterAnUpgrade:
             "The extension and the python package share a version number",
             "run **DDD: Restart Language Server**",
             "A banner that prints the version, as the example templates' does",
+            "has the module of the installed release already",
+            "That is the cmake module's build, whose generation depends on the tool's executable",
+            "the makefile of :ref:`the section for one <build-without-cmake>` has no rule that "
+            "names the tool, so a new release leaves its generated files alone until an input "
+            "is edited or ``build/gen/ddd_globals.c`` is removed",
+            "(see :ref:`what that makefile costs <build-without-cmake-costs>`)",
         ],
     )
     def test_it_says(self, claim: str) -> None:

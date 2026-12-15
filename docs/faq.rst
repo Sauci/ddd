@@ -841,8 +841,8 @@ upgrade across several releases reads all of theirs. Then, in this order:
    (see :doc:`getting_started`).
 #. **Give a cmake build the module of the same release.** The module refuses a tool of another
    release than its own, and names both, so a build that finds it with ``ddd cmake-dir`` has the
-   installed one's already, and a project that copied ``Ddd.cmake`` into its tree takes the new
-   copy from ``ddd cmake-dir`` (see :doc:`build_integration`).
+   module of the installed release already, and a project that copied ``Ddd.cmake`` into its
+   tree takes the new copy from ``ddd cmake-dir`` (see :doc:`build_integration`).
 #. **Compare the project's copy of the templates with the release's.** Nothing refers back to
    the copy that was taken, so nothing tells a project what a newer release added to the
    examples. Compare the project's directory with what ``ddd templates-dir`` of the new release
@@ -863,4 +863,9 @@ upgrade across several releases reads all of theirs. Then, in this order:
    :doc:`editor_integration`).
 #. **Expect the generated files to be written again.** A banner that prints the version, as
    the example templates' does, changes every generated file with it, and the build that follows
-   compiles them all (see *Why does regenerating not retrigger my build?* above).
+   compiles them all (see *Why does regenerating not retrigger my build?* above). That is the
+   cmake module's build, whose generation depends on the tool's executable. A build of your own
+   decides it for itself: the makefile of :ref:`the section for one <build-without-cmake>` has no
+   rule that names the tool, so a new release leaves its generated files alone until an input is
+   edited or ``build/gen/ddd_globals.c`` is removed (see :ref:`what that makefile costs
+   <build-without-cmake-costs>`).

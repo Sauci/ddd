@@ -1064,6 +1064,8 @@ toolchain that links PE, as MinGW's does, has the step stop after the link, on t
 reader's own words, as it does for any image that is not ELF. A position independent image, a Linux
 gcc's default, states offsets from where it loads, which DDD notes at ``info``.
 
+.. _build-without-cmake-costs:
+
 The makefile is looser than the module, whose stamps end each cost below (see *The targets it
 creates*). DDD writes no file whose content would not change, so a step runs at each ``make`` for as
 long as the target of its rule is older than what the step reads. ``generate c`` is such a step

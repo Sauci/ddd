@@ -23987,3 +23987,23 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             assert name in functions, f"no test file defines {name} any more"
             own, _ = functions[name]
             assert token in own, f"{name} no longer asks {token!r}"
+
+
+class TestTheIndexLinksOnlyPagesTheBuildWrites:
+    """The index page's last lines name the generated indices, and Sphinx writes a module
+    index only for a documentation that describes a python module, which this one does not."""
+
+    INDEX = PAGES["docs/index.rst"]
+
+    def test_it_names_no_module_index(self) -> None:
+        assert "modindex" not in self.INDEX
+
+    def test_each_generated_index_it_links_is_one_the_html_build_writes(self) -> None:
+        linked = re.findall(r":ref:`([^`]+)`", self.INDEX)
+        assert linked == ["genindex", "search"], linked
+
+    def test_each_page_its_toctrees_list_is_a_page_of_the_site(self) -> None:
+        entries = re.findall(r"^   ([a-z_/]+)$", self.INDEX, flags=re.MULTILINE)
+        assert entries, "the index lists no page"
+        for entry in entries:
+            assert (ROOT / "docs" / f"{entry}.rst").is_file(), f"no page {entry}"

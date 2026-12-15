@@ -2902,6 +2902,44 @@ class TestInstallingTheWheel:
         assert "--python-version " in downloads[1], downloads[1]
         assert "--platform" not in downloads[0], downloads[0]
 
+    @staticmethod
+    def pips_help(command: str) -> str:
+        """What ``pip <command> --help`` prints, which asks nothing of any index."""
+        done = subprocess.run(
+            [sys.executable, "-m", "pip", command, "--help"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=120,
+        )
+        return done.stdout
+
+    def test_every_option_the_recipe_names_is_one_pip_has(self) -> None:
+        """The options come out of the page - the commands and the prose that says what they do -
+        and each is looked up in the help of the pip that runs the suite."""
+        started = PAGES["docs/getting_started.rst"]
+        recipe = started.split("Behind a firewall", 1)[1].split("Once the installation", 1)[0]
+        named: dict[str, set[str]] = {"download": set(), "install": set()}
+        for command in self.recipe():
+            subcommand = command.split()[1]
+            named[subcommand] |= set(re.findall(r"(?<=\s)(--?[A-Za-z][\w-]*)", command))
+        prose = set(re.findall(r"``(--[a-z][\w-]*)", recipe))
+        assert {"-d", "--no-index", "--find-links", "--platform"} <= (
+            named["download"] | named["install"]
+        ), named
+        assert {"--implementation", "--abi"} <= prose, prose
+        helps = {name: self.pips_help(name) for name in named}
+        for subcommand, options in named.items():
+            for option in sorted(options):
+                assert re.search(rf"(?<![\w-]){re.escape(option)}(?![\w-])", helps[subcommand]), (
+                    f"pip {subcommand} has no {option}"
+                )
+        for option in sorted(prose):
+            assert any(
+                re.search(rf"(?<![\w-]){re.escape(option)}(?![\w-])", text)
+                for text in helps.values()
+            ), f"pip has no {option}"
+
     def test_the_downloads_name_the_requirements_as_the_file_does(self) -> None:
         for command in (c for c in self.recipe() if c.startswith("pip download")):
             named = {

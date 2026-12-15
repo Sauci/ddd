@@ -9265,6 +9265,9 @@ ILLUSTRATIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     # A declaration of c, for the order of its indices.
     (ARTEFACTS_PAGE, ("uint8_t Table[2][3];",)),
+    # Hand-written c reading the members of a structure, checked against what the example
+    # project declares by ``TestTheCThePagesShowBesideTheGeneratedFiles``.
+    ("docs/file_formats/types.rst", ('#include "Monitoring.h"',)),
 )
 """The blocks of c a page shows that are not a run's output, each with why."""
 
@@ -24082,3 +24085,111 @@ class TestTheSiteTellsAReaderWhereToGo:
         linked = re.findall(r"<([a-z0-9-]+)>`", flat)
         assert len(linked) == 2, linked
         assert set(linked) <= labels, f"labels no page defines: {set(linked) - labels}"
+
+
+class TestTheCThePagesShowBesideTheGeneratedFiles:
+    """The build page lists the c of one component of its example, and the types page the c that
+    reads a structure's members; both are held to the files they are about."""
+
+    BUILD = PAGES["docs/build_integration.rst"]
+    TYPES = PAGES["docs/file_formats/types.rst"]
+    EXAMPLE_SOURCE = ROOT / "examples" / "cmake" / "components" / "controller.c"
+    INCLUDE = ".. literalinclude:: ../examples/cmake/components/controller.c"
+    STRUCTURES = ROOT / "examples" / "structures"
+
+    def section(self) -> str:
+        """The prose the build page puts under the listing of the example's own c."""
+        heading = "The c beside the generated files\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n"
+        text = self.BUILD.split(heading, 1)[1]
+        return text.split("What the template directory decides\n", 1)[0]
+
+    def test_the_build_page_includes_the_source_the_example_builds_by_literalinclude(self) -> None:
+        assert self.BUILD.count(self.INCLUDE) == 1
+        assert self.EXAMPLE_SOURCE.is_file()
+        assert "add_library(controller STATIC components/controller.c)" in self.BUILD
+        listing = (ROOT / "examples" / "cmake" / "CMakeLists.txt").read_text(encoding="utf-8")
+        assert "add_library(controller STATIC components/controller.c)" in listing
+
+    def test_it_stands_after_the_listing_that_builds_it_in_a_section_of_its_own(self) -> None:
+        listing = self.BUILD.index("add_library(controller STATIC components/controller.c)")
+        assert listing < self.BUILD.index(self.INCLUDE)
+        assert ".. _build-example-c:\n\nThe c beside the generated files\n" in self.BUILD
+        assert self.INCLUDE in self.section()
+
+    def test_the_prose_names_what_the_source_reads_and_writes_and_nothing_else(self) -> None:
+        prose = self.section().split(":caption: examples/cmake/components/controller.c", 1)[1]
+        named = set(re.findall(r"``([A-Za-z_]\w*)``", prose))
+        description = json.loads(
+            (ROOT / "examples" / "demo" / "components" / "controller.ddd.json").read_text(
+                encoding="utf-8"
+            )
+        )["component"]["interface"]
+        declared = {entry["definition"]["name"]: entry["definition"] for entry in description}
+        enumerators = {
+            enumerator["name"]
+            for definition in declared.values()
+            if definition.get("conversion", {}).get("kind") == "enum"
+            for enumerator in definition["conversion"]["enumerators"]
+        }
+        source = self.EXAMPLE_SOURCE.read_text(encoding="utf-8")
+        used = set(re.findall(r"\b[A-Za-z_]\w*\b", source)) & (set(declared) | enumerators)
+        assert used == named, (used, named)
+        assert {declared[name]["kind"] for name in named if name in declared} >= {
+            "map",
+            "curve",
+            "axis",
+            "parameter",
+        }
+        scopes = {entry["definition"]["name"]: entry["scope"] for entry in description}
+        assert {scopes[name] for name in named if name in scopes} >= {"input", "output"}
+        assert named & enumerators == {"STATE_ACTIVE"}
+
+    def snippet(self) -> list[str]:
+        """The hand-written c the types page shows reading the members of ``Inlet``."""
+        blocks = [
+            block
+            for block in c_blocks("docs/file_formats/types.rst")
+            if block[0] == '#include "Monitoring.h"'
+        ]
+        assert len(blocks) == 1, blocks
+        return blocks[0]
+
+    def test_the_member_snippet_names_only_what_the_structures_example_declares(self) -> None:
+        def load(name: str) -> dict[str, Any]:
+            return json.loads((self.STRUCTURES / name).read_text(encoding="utf-8"))
+
+        types = {entry["name"]: entry for entry in load("types.ddd.json")["types"]}
+        monitoring = load("monitoring.ddd.json")["component"]
+        assert f'#include "{monitoring["name"]}.h"' == self.snippet()[0]
+        inlet = next(
+            entry["definition"]
+            for entry in monitoring["interface"]
+            if entry["definition"]["name"] == "Inlet"
+        )
+        text = "\n".join(self.snippet())
+        paths = re.findall(r"\bInlet(?:\.\w+)+", text)
+        assert len(paths) >= 3, paths
+        kinds: list[str] = []
+        for path in paths:
+            structure = types[inlet["typename"]]
+            for member in path.split(".")[1:]:
+                found = next(m for m in structure["members"] if m["name"] == member)
+                kinds.append(found["member"])
+                structure = types.get(found.get("typename", ""), {})
+        assert "bits" in kinds, "the snippet reads no bitfield"
+        assert any(path.startswith("Inlet.latest.") for path in paths)
+        assert any(path.startswith("Inlet.status.") for path in paths)
+        enumerators = {
+            enumerator["name"]
+            for entry in types.values()
+            for member in entry.get("members", [])
+            if member.get("conversion", {}).get("kind") == "enum"
+            for enumerator in member["conversion"]["enumerators"]
+        }
+        constants = set(re.findall(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b", text))
+        assert constants == {"MODE_RUNNING"}
+        assert constants <= enumerators
+
+    def test_the_tutorial_links_the_section_that_lists_the_example_s_c(self) -> None:
+        close = PAGES["docs/getting_started.rst"].split("Where to go next", 1)[0]
+        assert "<build-example-c>" in flattened(close)

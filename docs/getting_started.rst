@@ -636,7 +636,7 @@ same descriptions or a way of hooking this loop into a build system.
 What comes after the generated files is the project's own c. A component's source includes its
 generated header - ``#include "Controller.h"`` - and names the variables in it as it names any
 others; that include is the whole of its contact with DDD, and :ref:`the build page
-<build-generating-an-image>` builds an example whose components do exactly that. The build then
+<build-example-c>` lists a component of its example that does exactly that. The build then
 compiles those sources together with the generated ``ddd_globals.c``, which defines every
 variable, and links them into the image. The a2l takes its addresses from that image:
 ``ddd generate a2l --image`` reads where the linker put each variable, so the same descriptions

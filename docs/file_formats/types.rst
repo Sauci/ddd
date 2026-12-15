@@ -504,6 +504,23 @@ the declaration rather than to the members:
    /** What the calibration tool may change about the inlet sensor */
    DDD_RETAIN const volatile SensorCal_t InletCal;
 
+A component that reads ``Inlet`` names a member as any c source names the member of a
+structure, by the access path that is also the name of its leaf. This source is written by hand,
+not generated. It reads a member of ``latest`` and, of ``status``, a bitfield and an enumerator
+of the conversion of ``mode``; it builds against what ``examples/structures`` generates:
+
+.. code-block:: c
+
+   #include "Monitoring.h"
+
+   uint16_t monitoring_reading(void)
+   {
+       if (Inlet.status.ready && Inlet.status.mode == MODE_RUNNING) {
+           return Inlet.latest.value;
+       }
+       return (uint16_t)Inlet.status.faultCount;
+   }
+
 Flattened into the a2l
 ~~~~~~~~~~~~~~~~~~~~~~
 

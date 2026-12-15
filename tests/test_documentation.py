@@ -24134,7 +24134,9 @@ class TestTheCThePagesShowBesideTheGeneratedFiles:
 
     def test_the_prose_names_what_the_source_reads_and_writes_and_nothing_else(self) -> None:
         prose = self.section().split(":caption: examples/cmake/components/controller.c", 1)[1]
-        named = set(re.findall(r"``([A-Za-z_]\w*)``", prose))
+        named = set(re.findall(r"``([A-Za-z_]\w*)``", prose)) - {"controller_step"}
+        assert "defines one function of its own,\n``controller_step``" in prose
+        assert "void controller_step(void)\n{" in self.EXAMPLE_SOURCE.read_text(encoding="utf-8")
         description = json.loads(
             (ROOT / "examples" / "demo" / "components" / "controller.ddd.json").read_text(
                 encoding="utf-8"
@@ -24159,6 +24161,14 @@ class TestTheCThePagesShowBesideTheGeneratedFiles:
         scopes = {entry["definition"]["name"]: entry["scope"] for entry in description}
         assert {scopes[name] for name in named if name in scopes} >= {"input", "output"}
         assert named & enumerators == {"STATE_ACTIVE"}
+
+    def test_the_section_opens_on_the_file_and_gives_no_reason_for_its_own_place(self) -> None:
+        opening = self.section().split(self.INCLUDE, 1)[0]
+        assert opening.startswith("\nBelow is ``controller.c``") or opening.startswith(
+            "Below is ``controller.c``"
+        ), opening
+        assert "tests" not in opening
+        assert "section of its own" not in opening
 
     def snippet(self) -> list[str]:
         """The hand-written c the types page shows reading the members of ``Inlet``."""

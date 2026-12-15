@@ -239,24 +239,21 @@ generated from can be read afterwards, and checked, dumped or compared like any 
 The c beside the generated files
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The listing above says which source belongs to which component and shows none of them. One is
-shown here, in a section of its own: the paragraphs before it go on about what the module hands
-the components, and a source set into them would cut that off. It is ``controller.c``, the very
-file the example builds and the tests of this module compile, so it is c that builds against the
-headers ``ddd_generate()`` writes:
+Below is ``controller.c``, one of the sources of the example above. The example builds it with
+the headers ``ddd_generate()`` generates for it:
 
 .. literalinclude:: ../examples/cmake/components/controller.c
    :language: c
    :caption: examples/cmake/components/controller.c
 
-It includes ``Controller.h`` and nothing else, and declares no variable: every name in it comes
-from that header. It reads an input, ``ValueA``, and writes the outputs ``ValueE``, ``ValueF``
-and ``StateA``. It writes the local ``ValueH`` from a cell of a map, ``MapA``, an element of a
-curve, ``CurveA``, an element of an axis, ``AxisA``, and a parameter, ``ParameterA``. The
-constant ``STATE_ACTIVE`` is an enumerator of the conversion of ``StateA``: it comes from
-``ddd_types.h``, which ``Controller.h`` includes, so the component needs no header of its own
-for it. The variables hold raw values, whose conversions are what the a2l tells a calibration
-tool, and this source applies none of them.
+It includes ``Controller.h`` and nothing else, and defines one function of its own,
+``controller_step``. Each variable it uses, and the enum constant, comes from that header. It reads
+an input, ``ValueA``, and writes the outputs ``ValueE``, ``ValueF`` and ``StateA``. It writes the
+local ``ValueH`` from a cell of a map, ``MapA``, an element of a curve, ``CurveA``, an element of an
+axis, ``AxisA``, and a parameter, ``ParameterA``. The constant ``STATE_ACTIVE`` is an enumerator of
+the conversion of ``StateA``: it comes from ``ddd_types.h``, which ``Controller.h`` includes, so the
+component needs no header of its own for it. The variables hold raw values, whose conversions are
+what the a2l tells a calibration tool, and this source applies none of them.
 
 What the template directory decides
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

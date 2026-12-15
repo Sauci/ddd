@@ -13,6 +13,7 @@ import contextlib
 import dataclasses
 import fnmatch
 import functools
+import hashlib
 import importlib
 import inspect
 import io
@@ -26052,3 +26053,95 @@ class TestTheExamplesAndThePageOfDddGuiHaveAReadme:
         }.items():
             assert f"[{title}][{label}]" in readme
             assert f"\n{title}\n{'~' * len(title)}\n" in PAGES[DEVELOPER]
+
+
+class TestTheSecurityPageOpensWithTheReaderSSteps:
+    """4:M17. The security page opens with the steps its reader takes, each linked to the part of
+    the page that says why, and keeps its reference for the end: the sizes and the refusals,
+    which stood among the threats and are moved whole, then every route. It also says what a
+    launch lands on, with a project and without one."""
+
+    PAGE: ClassVar[str] = PAGES["docs/gui_security.rst"]
+
+    STEPS: ClassVar[tuple[str, ...]] = (
+        "Paste the address ``ddd gui`` prints into the browser's own address bar :ref:`rather "
+        "than click it <gui-security-token>`.",
+        "Open the page from that address, which :ref:`signs it in <gui-security-localhost>`, "
+        "rather than from :ref:`a link someone else wrote <gui-security-links>`.",
+        "In a container, publish the port :ref:`on the host's loopback alone "
+        "<gui-security-container>`.",
+        "Give ``ddd gui`` :ref:`a browser profile of its own <gui-security-same-port>`, above all "
+        "with a fixed ``--port``.",
+        "Restart ``ddd gui`` if its terminal says that :ref:`a launch code was presented again "
+        "<gui-security-launch>` and the browser it opened is signed out.",
+        "Expect :ref:`the plugins a project names <gui-security-project>` to run when it is "
+        "opened or compared against.",
+    )
+
+    PLACES: ClassVar[dict[str, str]] = {
+        "gui-security-token": "**Whoever holds the token.**",
+        "gui-security-localhost": "**The address printed, opened as** ``localhost``.",
+        "gui-security-links": "In every browser, the gate lets through by design a navigation",
+        "gui-security-container": "Running it in a container\n----",
+        "gui-security-same-port": "**A server that used the same port before.**",
+        "gui-security-launch": "**The moment of launch.**",
+        "gui-security-project": "**The project the reader opens, and its plugins.**",
+    }
+    """What stands at each label the steps link, in the order they link it."""
+
+    MOVED: ClassVar[str] = "e6f6e3b93cae25d610ac8a1629cd0fcbb35ec77df59b45fa215a98c02616523c"
+    """The sha256 of what the list of threats said of malformed input, a space between words."""
+
+    def test_the_page_opens_with_the_steps_and_ends_with_the_reference(self) -> None:
+        assert re.findall(r"^(.+)\n-{4,}$", self.PAGE, flags=re.M) == [
+            "What the reader does",
+            "What it defends against",
+            "What it trusts",
+            "The browsers it protects",
+            "Running it in a container",
+            "What it does not defend against",
+            "Reporting a vulnerability",
+            "Sizes and refusals",
+            "Every route",
+        ]
+
+    def test_each_step_links_the_part_of_the_page_that_says_why(self) -> None:
+        section = titled_section(self.PAGE, "What the reader does")
+        steps = [flattened(step).strip() for step in re.split(r"^\* ", section, flags=re.M)[1:]]
+        assert steps == list(self.STEPS)
+        for step in steps:
+            assert re.search(r":ref:`[^`<]+ <[a-z-]+>`", step), step
+        linked = re.findall(r":ref:`[^`<]+ <([a-z-]+)>`", " ".join(steps))
+        assert linked == list(self.PLACES)
+        for label, place in self.PLACES.items():
+            at = self.PAGE.split(f".. _{label}:\n\n")
+            assert len(at) == 2, f"{label} is on the page {len(at) - 1} times"
+            assert at[1].lstrip(" ").startswith(place), label
+
+    def test_the_sizes_and_refusals_have_the_words_the_list_of_threats_had(self) -> None:
+        """The entry moved and nothing more: the list names the threat still, and links the
+        section. A word changed there on purpose later changes the digest with it."""
+        section = flattened(titled_section(self.PAGE, "Sizes and refusals")).strip()
+        digest = hashlib.sha256(section.encode("utf-8")).hexdigest()
+        assert digest == self.MOVED, f"the section has other words than were moved: {digest}"
+        assert ".. _gui-security-refusals:\n\nSizes and refusals\n----" in self.PAGE
+        assert (
+            "* **Malformed input,** whoever sends it. What is refused, at what size and with "
+            "which status, is under :ref:`gui-security-refusals`, near the end of this page."
+        ) in flattened(titled_section(self.PAGE, "What it defends against"))
+
+    def test_a_lost_launch_is_told_from_the_page_each_launch_lands_on(self, tmp_path: Path) -> None:
+        """The project's page where ``ddd gui`` was given a project, and the start page where it
+        was given none: the server then names none, and the page, once signed in, goes to the
+        address of its start page."""
+        assert (
+            "the reader's own browser shows it is signed out instead of landing on the project, "
+            "or on the start page when ``ddd gui`` was given none, and presenting that same code "
+            "again prints one line on the terminal."
+        ) in flattened(self.PAGE)
+        started = gui_api.Api(gui_session.Session(tmp_path))
+        assert started.handle("GET", "/api/session", {}, None).body["project"] is None
+        signing_in = (GUI_SOURCE / "api" / "signIn.ts").read_text(encoding="utf-8")
+        assert 'return session.project === null ? "/" : "/project";' in signing_in
+        addresses = (GUI_SOURCE / "lib" / "route.ts").read_text(encoding="utf-8")
+        assert 'case "start":\n      return "/";' in addresses

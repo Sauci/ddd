@@ -368,19 +368,26 @@ older dump may predate a field the plugin added since - ``model_validate`` fills
 model's default if there is one, and raises otherwise - and what to do about that gap is the
 plugin's own decision, not one the api makes for it.
 
-Naming a plugin runs it. That is true of every ``ddd`` command on the project, and of the
-language server, which runs the plugins of every project it analyses when a file is opened
-or saved; the :doc:`editor page <editor_integration>` says what that means for a repository
-you did not write, and why the server will not run there until you trust the workspace. It
-is true of the cmake integration too: ``ddd_generate()`` runs ``ddd`` at configure time, so
-the plugins a project names are imported when CMake runs, not only when the generation does
-(see :doc:`build_integration`). Only ``--no-plugins`` runs none, on ``ddd check``, ``ddd
-list``, ``ddd dump``, ``ddd sources`` and ``ddd compare``, both sides of a comparison alike, and
-on ``ddd lsp``, at every read the server makes: no module a description names is imported,
-each entry naming one is reported as
-``plugin-skipped``, a warning, and its blocks are carried into the dictionary as written,
-neither validated nor reported as ``unknown-extension``. ``ddd generate``, ``ddd artefacts``
-and ``ddd gui`` do not take it, each running what the project names as a build does.
+Naming a plugin runs it. ``ddd check``, ``ddd generate``, ``ddd list``, ``ddd dump``, ``ddd
+sources`` and ``ddd artefacts`` run the plugins of the project they are given, and ``ddd
+compare`` and ``ddd check --baseline`` those of each side given as a description. ``ddd gui``
+runs the plugins of the project it opens and of a description it compares that project with.
+The language server runs those of every project it analyses when a file is opened or saved; the
+:doc:`editor page <editor_integration>` says what that means for a repository you did not
+write, and why the server will not run there until you trust the workspace. In a cmake build a
+project's plugins run when the build generates, and already when it is configured where
+``ddd_generate()`` is given the project's own file (``PROJECT``) or a directory to write the
+schemas into (``SCHEMA_DIRECTORY``); see :doc:`build_integration`.
+
+``ddd id --assign`` and ``ddd build-info``, which analyse nothing, run none, and neither does a
+run given a component file alone, with ``--standalone`` or without it: a component names no
+plugin. ``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, ``ddd
+sources`` and ``ddd compare``, both sides of a comparison alike, and on ``ddd lsp``, at every
+read the server makes: no module a description names is imported, each entry naming one is
+reported as ``plugin-skipped``, a warning, and its blocks are carried into the dictionary as
+written, neither validated nor reported as ``unknown-extension``. ``ddd generate``, ``ddd
+artefacts`` and ``ddd gui`` do not take it, each running what the project names as a build
+does.
 
 The templates a run renders from are code in the same sense, and easier to overlook because
 a template looks like data: they are jinja2, rendered in an ordinary unsandboxed
@@ -420,11 +427,11 @@ dump does not read back as its block did is handed its settings in full over a p
 fails or differs wherever its dump is read: in a hook reading a block from the dictionary, and
 in the settings of an archived dictionary. One that cannot validate its own dump fails there,
 the settings of an archive a usage error naming the plugin: one requiring a field its dump
-leaves out (``Field(exclude=True)``), one with a ``strict`` enum or date, which the dump
-writes as a string, one whose serializer changes the shape of a value, and one whose validator
-refuses what it hands back. One whose dump validates into another value - its validator
-changes what it is given, and takes what it handed back - reads a value nobody stated, and
-fails nothing.
+leaves out (``Field(exclude=True)``), one with a ``strict`` enum or date, which the dump writes
+as a string, one whose serializer writes what its field refuses, such as a list joined into one
+string, and one whose validator refuses what it hands back. One whose dump validates into
+another value - its validator changes what it is given and takes what it handed back, or its
+serializer rounds a number - reads a value nobody stated, and fails nothing.
 
 The editor
 ----------

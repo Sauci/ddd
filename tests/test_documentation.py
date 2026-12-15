@@ -104,7 +104,7 @@ from ddd.gui import depth as gui_depth
 from ddd.gui import queries as gui_queries
 from ddd.gui import server as gui_server
 from ddd.gui import session as gui_session
-from ddd.gui.compare import Compared, _own_errors
+from ddd.gui.compare import Compared, _own_errors, compared
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.ir import DataDictionary, ResolvedMember
@@ -13260,11 +13260,12 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
                 "One that cannot validate its own dump fails there, the settings of an archive a "
                 "usage error naming the plugin: one requiring a field its dump leaves out "
                 "(``Field(exclude=True)``), one with a ``strict`` enum or date, which the dump "
-                "writes as a string, one whose serializer changes the shape of a value, and one "
-                "whose validator refuses what it hands back.",
+                "writes as a string, one whose serializer writes what its field refuses, such as "
+                "a list joined into one string, and one whose validator refuses what it hands "
+                "back.",
                 "One whose dump validates into another value - its validator changes what it is "
-                "given, and takes what it handed back - reads a value nobody stated, and fails "
-                "nothing.",
+                "given and takes what it handed back, or its serializer rounds a number - reads a "
+                "value nobody stated, and fails nothing.",
             ),
             (
                 "what it is given, a ``strict``",
@@ -13275,6 +13276,7 @@ class TestAHookIsHandedTheSettingsTheProjectStates:
                 "``settings`` is validated from the block the project states;",
                 "one whose validator does not hand back what it is given fails nothing",
                 "and a hook that assigns to it has changed it for the hooks after it",
+                "one whose serializer changes the shape of a value",
             ),
         ),
     }
@@ -13632,7 +13634,7 @@ class TestARunThatRunsNoPlugin:
                 "While a plugin the run names was skipped (``--no-plugins``), which checks it "
                 "registers is not known, and an override naming a plugin's check is accepted "
                 "unverified.",
-                "Only ``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, "
+                "``--no-plugins`` runs none, on ``ddd check``, ``ddd list``, ``ddd dump``, "
                 "``ddd sources`` and ``ddd compare``, both sides of a comparison alike, and on "
                 "``ddd lsp``, at every read the server makes: no module a description names is "
                 "imported, each entry naming one is reported as "
@@ -13663,6 +13665,7 @@ class TestARunThatRunsNoPlugin:
             "Where one was skipped, a block naming no loaded plugin",
         ),
         "docs/consistency_checks.rst": ("Where one was skipped, a block naming no loaded plugin",),
+        "docs/plugins.rst": ("Only ``--no-plugins`` runs none",),
     }
     """What a page said of the switch before it said it as above."""
 
@@ -25573,3 +25576,331 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
         for entry in self.ENTRIES:
             assert entry in self.PREAMBLE, entry
             assert entry not in paragraph, f"the README repeats the list's {entry}"
+
+
+class TestWhichCommandsRunThePluginsAProjectNames:
+    """The plugins page names the commands that run the plugins a project names, and those that
+    run none. Each that ends by itself is run here over a project whose plugin leaves a file
+    beside it when it is imported, and so are a session of ``ddd gui`` and a comparison it
+    makes. The plugins of a project built by cmake run when it is configured only where the
+    module asks the tool to read the project, or hands it the plugins."""
+
+    PAGE: ClassVar[str] = flattened(PAGES["docs/plugins.rst"])
+
+    MARKING: ClassVar[str] = (
+        "from pathlib import Path\n\n"
+        "from ddd.plugins import Plugin\n\n"
+        'Path(__file__).with_name("imported").touch()\n'
+        'PLUGIN = Plugin(name="marking")\n'
+    )
+
+    RUNNING: ClassVar[tuple[str, ...]] = (
+        "check p.ddd.json",
+        "generate a2l p.ddd.json -o out",
+        "list p.ddd.json",
+        "dump p.ddd.json",
+        "sources p.ddd.json",
+        "artefacts p.ddd.json",
+        "check p.ddd.json --standalone",
+        "compare p.ddd.json a.ddd.json",
+        "compare a.ddd.json p.ddd.json",
+        "check a.ddd.json --standalone --baseline p.ddd.json",
+    )
+    """The runs that import the plugin ``p.ddd.json`` names, whichever side of them it is."""
+
+    NOT_RUNNING: ClassVar[tuple[str, ...]] = (
+        "id --assign p.ddd.json",
+        "build-info p.ddd.json -o out/ddd-build.json",
+        "check a.ddd.json",
+        "check a.ddd.json --standalone",
+        "generate a2l a.ddd.json -o out",
+        "list a.ddd.json",
+        "dump a.ddd.json",
+        "sources a.ddd.json",
+        "artefacts a.ddd.json",
+        "compare a.ddd.json a.ddd.json",
+    )
+    """The runs that import none: the two commands that analyse nothing, and a component alone."""
+
+    OF_NO_PROJECT: ClassVar[set[str]] = {"schema", "checks", "cmake-dir", "templates-dir", "tool"}
+    """The commands the page leaves out, which are given no project."""
+
+    def laid_out(self, base: Path) -> Path:
+        """A project naming the plugin, its one component, and the file the plugin leaves."""
+        from conftest import component, declare, project, write_tree
+
+        (base / "marking.py").write_text(self.MARKING, encoding="utf-8")
+        write_tree(
+            base,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["marking.py"]),
+                "a.ddd.json": component("A", declare("local", "X", id="aaaaaaaaaaaa")),
+                "plain.ddd.json": project("P", "a.ddd.json"),
+            },
+        )
+        return base / "imported"
+
+    @pytest.mark.parametrize(
+        ("arguments", "imports"),
+        [*((run, True) for run in RUNNING), *((run, False) for run in NOT_RUNNING)],
+    )
+    def test_a_command_runs_them_or_not_as_the_page_says(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arguments: str, imports: bool
+    ) -> None:
+        imported = self.laid_out(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        assert main(arguments.split()) == EXIT_OK
+        assert imported.exists() is imports
+
+    def test_the_page_names_every_command_that_is_given_a_project(self) -> None:
+        for said in (
+            "``ddd check``, ``ddd generate``, ``ddd list``, ``ddd dump``, ``ddd sources`` and "
+            "``ddd artefacts`` run the plugins of the project they are given, and ``ddd "
+            "compare`` and ``ddd check --baseline`` those of each side given as a description.",
+            "``ddd gui`` runs the plugins of the project it opens and of a description it "
+            "compares that project with.",
+            "The language server runs those of every project it analyses when a file is opened "
+            "or saved;",
+            "``ddd id --assign`` and ``ddd build-info``, which analyse nothing, run none, and "
+            "neither does a run given a component file alone, with ``--standalone`` or without "
+            "it: a component names no plugin.",
+        ):
+            assert said in self.PAGE, said
+        assert "That is true of every ``ddd`` command on the project" not in self.PAGE
+        paragraphs = self.PAGE[
+            self.PAGE.index("Naming a plugin runs it.") : self.PAGE.index(
+                "The templates a run renders from are code in the same sense"
+            )
+        ]
+        named = set(re.findall(r"``ddd ([a-z-]+)", paragraphs))
+        commands = next(
+            action
+            for action in _build_parser()._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        assert named | self.OF_NO_PROJECT == set(commands.choices)
+        assert not named & self.OF_NO_PROJECT
+
+    def test_the_browser_interface_runs_those_of_what_it_opens_and_compares(
+        self, tmp_path: Path
+    ) -> None:
+        imported = self.laid_out(tmp_path)
+        session = gui_session.Session(tmp_path)
+        session.open(tmp_path / "plain.ddd.json")
+        assert session.revision is not None
+        assert not imported.exists()
+        compared(session.revision, tmp_path / "p.ddd.json", tmp_path, {})
+        assert imported.exists()
+        imported.unlink()
+        # A plugin is imported once in a process: the one of another tree is another module.
+        other = tmp_path / "other"
+        other.mkdir()
+        imported = self.laid_out(other)
+        gui_session.Session(other).open(other / "p.ddd.json")
+        assert imported.exists()
+
+    def test_a_configure_runs_them_where_the_module_reads_the_project_or_writes_the_schemas(
+        self,
+    ) -> None:
+        assert (
+            "In a cmake build a project's plugins run when the build generates, and already when "
+            "it is configured where ``ddd_generate()`` is given the project's own file "
+            "(``PROJECT``) or a directory to write the schemas into (``SCHEMA_DIRECTORY``); see "
+            ":doc:`build_integration`."
+        ) in self.PAGE
+        module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
+        started = r'execute_process\(COMMAND "\$\{DDD_EXECUTABLE\}" ([\w-]+)'
+        assert sorted(re.findall(started, module)) == [
+            "--version",
+            "build-info",
+            "schema",
+            "sources",
+        ]
+        generate = module.split("\nfunction(ddd_generate ", 1)[1].split("\nendfunction()", 1)[0]
+        for call, guard in (
+            ("_ddd_project_sources(", "arg_PROJECT"),
+            ("_ddd_write_schemas(", "arg_SCHEMA_DIRECTORY"),
+        ):
+            assert module.count(f"    {call}") == generate.count(call) == 1, call
+            conditions: list[str] = []
+            for line in generate[: generate.index(call)].splitlines():
+                word, _, rest = line.strip().partition("(")
+                if word == "if":
+                    conditions.append(rest.removesuffix(")"))
+                elif word in {"else", "elseif"}:
+                    conditions[-1] = f"not {conditions[-1]}"
+                elif word == "endif":
+                    conditions.pop()
+            assert conditions == [guard], call
+
+
+class TestTheModelsThePageSaysAnArchiveFailsOrDiffersUnder:
+    """The plugins page gives the models whose dump does not read back as their block did: the
+    ones an archive of which is the plugin's usage error, and the ones it hands another value.
+    Each is run here as the settings of a plugin: over the project that states them, where a
+    hook is handed them in full, and over two dumps of it, where they are validated from the
+    block the dump carries. A serializer alone is no such model: one that writes a whole number
+    as text, which its field reads, hands back what was stated."""
+
+    PLUGIN: ClassVar[str] = """
+import datetime
+import enum
+
+from pydantic import BaseModel, Field, field_serializer, field_validator
+
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, CompareContext, Plugin
+
+
+class Colour(enum.Enum):
+    RED = "red"
+
+
+class S(BaseModel):
+    {model}
+
+
+def handed(context: CheckContext | CompareContext) -> None:
+    context.bag.add("tuning/handed", repr(context.settings))
+
+
+PLUGIN = Plugin(
+    name="tuning",
+    project_model=S,
+    checks=(CheckInfo("tuning/handed", Severity.INFO, "the settings a hook was handed"),),
+    check=handed,
+    compare=handed,
+)
+"""
+
+    class Case(NamedTuple):
+        said: str
+        """What the page says of the model."""
+
+        model: str
+        stated: dict[str, Any]
+        handed: str
+        """The settings a hook over the project is handed."""
+
+        archived: str | None
+        """The settings a hook over two dumps is handed, ``None`` where they are refused."""
+
+    CASES: ClassVar[dict[str, Case]] = {
+        "a field the dump leaves out": Case(
+            "one requiring a field its dump leaves out (``Field(exclude=True)``)",
+            "a: int = Field(exclude=True)",
+            {"a": 3},
+            "S(a=3)",
+            None,
+        ),
+        "a strict enum": Case(
+            "one with a ``strict`` enum or date, which the dump writes as a string",
+            "colour: Colour = Field(default=Colour.RED, strict=True)",
+            {},
+            "S(colour=<Colour.RED: 'red'>)",
+            None,
+        ),
+        "a strict date": Case(
+            "one with a ``strict`` enum or date, which the dump writes as a string",
+            "since: datetime.date = Field(default=datetime.date(2020, 1, 1), strict=True)",
+            {},
+            "S(since=datetime.date(2020, 1, 1))",
+            None,
+        ),
+        "a list joined into one string": Case(
+            "one whose serializer writes what its field refuses, such as a list joined into one "
+            "string",
+            "keys: list[int]\n\n"
+            '    @field_serializer("keys")\n'
+            "    def joined(self, keys: list[int]) -> str:\n"
+            '        return ",".join(str(key) for key in keys)',
+            {"keys": [1, 2]},
+            "S(keys=[1, 2])",
+            None,
+        ),
+        "a validator refusing what it hands back": Case(
+            "and one whose validator refuses what it hands back.",
+            "keys: list[str]\n\n"
+            '    @field_validator("keys", mode="before")\n'
+            "    @classmethod\n"
+            "    def split(cls, value: object) -> list[str]:\n"
+            "        if not isinstance(value, str):\n"
+            '            raise ValueError("the keys are one string")\n'
+            '        return value.split(",")',
+            {"keys": "a,b"},
+            "S(keys=['a', 'b'])",
+            None,
+        ),
+        "a validator doubling what it is given": Case(
+            "its validator changes what it is given and takes what it handed back",
+            "a: int\n\n"
+            '    @field_validator("a")\n'
+            "    @classmethod\n"
+            "    def twice(cls, value: int) -> int:\n"
+            "        return value * 2",
+            {"a": 5},
+            "S(a=10)",
+            "S(a=20)",
+        ),
+        "a serializer rounding a number": Case(
+            "or its serializer rounds a number - reads a value nobody stated, and fails nothing.",
+            "a: float\n\n"
+            '    @field_serializer("a")\n'
+            "    def rounded(self, a: float) -> float:\n"
+            "        return round(a, 1)",
+            {"a": 1.26},
+            "S(a=1.26)",
+            "S(a=1.3)",
+        ),
+        "a serializer writing a whole number as text": Case(
+            "",
+            'a: int\n\n    @field_serializer("a")\n'
+            "    def written(self, a: int) -> str:\n"
+            "        return str(a)",
+            {"a": 5},
+            "S(a=5)",
+            "S(a=5)",
+        ),
+    }
+    """Each example of the page, and last the serializer it does not give, whose dump reads back."""
+
+    @pytest.mark.parametrize("name", list(CASES))
+    def test_the_model_reads_its_own_dump_as_the_page_says(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        name: str,
+    ) -> None:
+        from conftest import component, declare, project, write_tree
+
+        case = self.CASES[name]
+        assert case.said in flattened(PAGES["docs/plugins.rst"])
+        source = self.PLUGIN.replace("{model}", case.model)
+        (tmp_path / "tuning.py").write_text(source, encoding="utf-8")
+        stated = {"tuning": case.stated}
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", plugins=["tuning.py"], extensions=stated),
+                "a.ddd.json": component("A", declare("local", "X", id="aaaaaaaaaaaa")),
+            },
+        )
+        monkeypatch.chdir(tmp_path)
+
+        def run(*arguments: str) -> tuple[int, list[str], str]:
+            """The exit status, the settings a hook said it was handed, and standard error."""
+            status = main([*arguments, "--format", "json"])
+            printed = capsys.readouterr()
+            filed = json.loads(printed.out)["diagnostics"] if printed.out else []
+            return status, [finding["message"] for finding in filed], printed.err
+
+        assert run("check", "p.ddd.json") == (EXIT_OK, [case.handed], "")
+        assert main(["dump", "p.ddd.json", "-o", "dump.json"]) == EXIT_OK
+        capsys.readouterr()
+        status, handed, said = run("compare", "dump.json", "dump.json", "--plugin", "tuning.py")
+        if case.archived is None:
+            assert status == EXIT_USAGE
+            assert said.startswith("ddd: the settings of plugin 'tuning' are invalid: ")
+        else:
+            assert (status, handed, said) == (EXIT_OK, [case.archived], "")

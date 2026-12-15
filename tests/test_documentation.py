@@ -3008,10 +3008,28 @@ class TestTheBuildPageServesABuildWithoutCMake:
             "``ddd build-info`` writes the ``ddd-build.json`` that the language server reads",
             "It is written for GNU make, and for ``mingw32-make`` on Windows",
             "The a2l step needs a linked ELF image whose DWARF describes the variables",
-            "a toolchain that links PE, as MinGW's does, has the step stop on the image",
-            "The makefile has the limits the module's own steps had before they were stamped",
-            "the generation then runs at each ``make`` until an edit changes one",
-            "delete ``build/gen/ddd_globals.c``, the file the rule names",
+            "has the step stop after the link, on the image, in the ELF reader's own words",
+            "a member that no other object references",
+            "``.NOTPARALLEL:`` has make run one rule at a time whatever ``-j`` asks for",
+            "The headers the generation writes are the outputs of no rule",
+            "as GNU make reads it from 3.82 on",
+            "leave the ``.RECIPEPREFIX`` line out and put a tab where each ``>`` stands",
+            "the ``make`` after a build from scratch has nothing to do",
+            "The makefile is looser than the module, whose stamps end each cost below",
+            "DDD writes no file whose content would not change, so a step runs at each ``make`` "
+            "for as long as the target of its rule is older than what the step reads",
+            "it runs at each ``make`` until the generation rewrites ``ddd_globals.c``",
+            "it runs at each ``make`` until the a2l changes",
+            "a description file dropped from the project, which leaves nothing newer than the "
+            "outputs",
+            "a template in a subdirectory of the template directory, which the module collects "
+            "recursively and ``wildcard`` does not",
+            "a new release of DDD, since no rule names the tool",
+            "Removing ``build/gen/ddd_globals.c``, the file the rule names, has the next "
+            "``make`` start over",
+            "delete ``build/gen/ddd-build.json`` after changing the options its line passes",
+            "``ddd generate c`` writes no plugin's artefact",
+            "a rule that reads such a file comes after the generation",
         ],
     )
     def test_the_section_says(self, claim: str) -> None:

@@ -8,11 +8,10 @@ and what each kind of change has to touch.
 
 DDD is a front end and a set of backends with one contract between them. The front end
 reads the description files, resolves the project and reports every disagreement it finds;
-each backend turns the resolved result into files of one output format. The front end never
-mentions c or a2l, and a backend never touches the loader or the checks. That is not a style
-preference: a code generator whose layers leak becomes a generator in which nobody can
-change the c output without wondering what it does to the a2l, and in which a rule about
-ownership ends up being re-implemented, slightly differently, in a jinja template.
+each backend turns the resolved result into files of one output format. The front end imports
+no backend, and a backend imports neither the loader, nor the analysis, nor another backend. So
+the c output can be changed without a thought for the a2l, and a rule about ownership is
+written once, in the analysis, rather than again, slightly differently, in a template.
 
 Setting up
 ----------
@@ -599,13 +598,12 @@ run:
    branch = true
 
 The reasoning is that a line nobody executes is a line nobody has ever seen behave - and in
-a code generator, an unexercised branch means an output nobody has ever looked at. The two
-consequences are worth stating plainly, because they change how the gate is met. The gate is
-what found the dead code this project used to carry, in the shape of unused properties on
-the analysis and contract types; the fix was deleting them, not writing tests for them. And
-the paths that only a coverage run reaches - unreadable files, malformed json, relaxed
-severities, odd float literals - are collected in ``tests/test_edge_cases.py`` rather than
-being scattered through the suite that describes behaviour.
+a code generator, an unexercised branch means an output nobody has ever looked at. Two
+things follow for whoever meets the gate. Code that nothing in DDD reaches, such as a property
+no caller reads, is deleted rather than given a test. And the paths that only a coverage run
+points at - unreadable files, malformed json, a malformed ``-W``, odd float literals - have
+their tests in ``tests/test_edge_cases.py`` rather than scattered through the suite that
+describes behaviour, so that it stays plain what the gate alone guards.
 
 Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
 against a table of layers, and ``tests/test_backends.py`` holds the rules beside it, as
@@ -733,23 +731,20 @@ reached`` before exiting 0, which reads as a failure and is not one.
 Nothing in the suite skips, and a test in ``tests/test_documentation.py`` holds it to that:
 no ``pytest.skip``, ``skipif``, ``importorskip`` or ``xfail`` anywhere under ``tests/``. A
 test that skips reports success without having run, so what it covers is covered on somebody
-else's machine and nowhere else. Two places used to do it. Validating the examples against
-the committed schemas needed ``jsonschema``, and skipped everywhere except on the machine of
-whoever happened to have it installed; it is a development dependency instead. A case about a
-second spelling of an output directory made a directory junction, which is a windows feature,
-and skipped on the ubuntu cells of the matrix - so the page said every cell ran everything
-while a third of them ran that one nowhere. A platform makes the *spelling* of such a path
-differ, not the behaviour under test, so ``tests/conftest.py`` offers ``directory_link``: a
-junction on Windows, a symbolic link elsewhere, and a path whose ``resolve()`` is another path
-on both.
+else's machine and nowhere else. Two rules keep it so. A package a test needs is a development
+dependency, as ``jsonschema`` is, which validates the examples against the committed schemas.
+And a case needing something each platform makes in its own way gets it from a helper that
+makes it on each: the platform changes the *spelling* of a second path to a directory, not the
+behaviour under test, so ``tests/conftest.py`` offers ``directory_link``, a junction on Windows
+and a symbolic link elsewhere, a path whose ``resolve()`` is another path on both.
 
-The same file carries the positive controls under the guards that read the pages with a
-regex. A guard looping over what a pattern found passes when it found nothing, which is how
-the count of the checks whose severity is fixed went stale: the sentence it counts was
-reworded, the pattern stopped matching, and the suite stayed green. So each such guard has a
-test beside it asserting that the pattern still recognises something - and the two transcript
-tests, which are parametrized over sets computed at import, have one too, because pytest
-answers a parametrize over nothing with a skip rather than a failure.
+``tests/test_documentation.py`` also carries the positive controls under the guards that read
+the pages with a regex. A guard looping over what a pattern found passes when it found nothing,
+so a sentence reworded until the pattern misses it would leave the suite green and the sentence
+unheld. So each such guard has a test beside it asserting that the pattern still recognises
+something - and the two transcript tests, which are parametrized over sets computed at import,
+have one too, because pytest answers a parametrize over nothing with a skip rather than a
+failure.
 
 The repository also ships a small linux image, which is what the generated c code is
 actually compiled with - a generator whose output no compiler has ever accepted is a
@@ -879,8 +874,7 @@ commit, which is not redundant: a release can be cut from a commit this workflow
 an upload to an index is permanent. It calls ``ci.yml`` as a reusable workflow
 (``workflow_call``) rather than keeping a copy of its jobs, so the two cannot drift, and builds
 nothing for upload until every job of it has passed - the six cells of the suite, the lint, the
-image, the extension, the three legs of the browser interface and its screenshots. It used to
-run the python suite again on one of the six cells, and none of the page's own gates. A run
+image, the extension, the three legs of the browser interface and its screenshots. A run
 called so is given Publish's ``github`` context - its event, its tag and its commit, and its
 name and run id, which is how the workflow tells Publish's run from one of its own - and only
 the inputs Publish passes, which are none, so the journeys run once each and nothing is skipped
@@ -1148,12 +1142,11 @@ would be the one publishing the *current* release.
 
 A build produces one version and the site is all of them, so the versions that are not being
 built have to come from somewhere: the ``gh-pages`` branch holds them. The branch is the site
-rather than an archive of it - Pages is configured to serve it, so the push at the end of the
-job is the publish, and there is no second copy to disagree with. It used to be one of two
-publishes, the branch and an artifact handed to ``deploy-pages``, and the two parted twice
-without a red step anywhere; the run now ends by reading the page it published back from the
-site, and fails if it is not served within five minutes. The branch is created by the first
-deployment; there is nothing to set up in the repository.
+rather than an archive of it - Pages is configured to serve it, so the job's push is the
+publish, and there is no second copy to disagree with. A push that lands does not say that the
+site serves it, so the run ends by reading back from the site what it published, the version's
+page and the index of versions naming it, and fails if the two are not served within five
+minutes. The first deployment creates the branch, so nobody has to.
 
 The menu cannot be baked into a page at build time, or a version released today would be
 missing from the menu of every page built before it - which is the menu somebody reading an
@@ -1272,9 +1265,7 @@ run publishes - the tag's on a release, ``pyproject.toml``'s on a dry run from a
 the wheel's metadata and the module's ``DDD_MODULE_VERSION`` have to state as well; ``ddd
 templates-dir`` a directory holding exactly the templates the wheel carries; ``ddd cmake-dir``
 one whose ``Ddd.cmake`` is the wheel's; and ``ddd gui``, started, the wheel's ``index.html`` at
-the address it prints. Only then is the wheel handed to the jobs that upload it. The one look
-the release took at its artefact used to be a listing of the wheel for ``index.html``, and it
-was never installed.
+the address it prints. Only then is the wheel handed to the jobs that upload it.
 
 **A release's page on the index links its own documentation.** The README is the description
 PyPI shows for a release, and in the tree its links into the documentation point into
@@ -1416,13 +1407,12 @@ ddd-<version>.vsix`` or through **Install from VSIX...** in the Extensions view.
 The job runs after the tag check rather than beside it, because it names the file it uploads
 after the tag; a test pins that ordering.
 
-**It is deliberately not published to the Visual Studio Marketplace.** A step that would have
-done so existed until 0.6.0 and never once worked: the marketplace has no equivalent of
-trusted publishing, so it needed a personal access token from an Azure DevOps organisation
-owning a ``sauci`` publisher, and neither the organisation nor the publisher was ever
-created. It failed on every release it ran on while the rest of the pipeline reported success
-around it, and four pages meanwhile told a customer to search the Extensions view for an item
-that answered 404.
+**It is deliberately not published to the Visual Studio Marketplace.** The marketplace has no
+equivalent of trusted publishing, so a step publishing there needs a personal access token from
+an Azure DevOps organisation owning a ``sauci`` publisher, and neither the organisation nor the
+publisher has been created. So four pages - the README, the extension's own,
+:doc:`editor_integration` and this one - lead a reader to the release's asset, and none to a
+search of the Extensions view, which does not list it.
 
 Publishing there again is a decision with a prerequisite, not a step to restore. The
 publisher is created once at https://marketplace.visualstudio.com/manage against an Azure
@@ -1841,10 +1831,10 @@ readers - and none where that direction does not exist, as where the variable ha
 producer (``reconciliations``, with ``owned=True``), nor one that cannot reach every declaration
 or would change none: the variable's panel settles the key the other way, or to any value.
 ``GET /api/fix`` previews every fix of a finding, as ``GET /api/settle`` previews a settlement.
-``ddd.lsp.edits.settle`` itself now compares what a value means rather than its own text,
-the same ``ddd.value_identity.same_value`` the panel's values in play already read - which
-is why ``ddd gui`` no longer narrows a settlement of its own: ``ddd.variables.narrowed`` is
-gone, the rule read from ``ddd.lsp.edits.settle`` alone now.
+``ddd.lsp.edits.settle`` compares what a value means rather than its text, by the same
+``ddd.value_identity.same_value`` that groups the panel's values in play, so a declaration that
+already means what is being settled is left as it is. The rule is there alone, for ``ddd gui``
+and the language server alike.
 
 The types a project declares are read by ``ddd.project_types`` and changed by
 ``ddd.type_plans``, the pair ``ddd.project_units`` and ``ddd.lsp.units`` already make for
@@ -2173,12 +2163,12 @@ instead, each leaving two outputs unread - itself, and the one it would have rea
 asked for. ``--missing-ids 1 --unread 0.5`` is what "findings-heavy" means below, as opposed to the
 clean project the defaults make. ``--types N`` writes ``N`` structures of ``--members`` members each
 (ten by default) to a ``types.ddd.json``, and ``--constants N`` writes ``N`` constants to a
-``constants.ddd.json``, both included by the project, none by default and so the same bytes as
-before: the vocabulary of a project that mixes a legacy header's constants with many structures,
-whose names no declaration, member or constant shares, so that it adds no finding. The check that
-compares the constants with the members cost the product of the two, which a project of declarations
-alone cannot show: ``--declarations 1200 --types 4000 --constants 4000`` is the project the
-benchmark's ``analysis`` measure is read on to see it.
+``constants.ddd.json``, both included by the project and neither written by default: the
+vocabulary of a project that mixes a legacy header's constants with many structures, whose names
+no declaration, member or constant shares, so that it adds no finding. The benchmark's
+``analysis`` measure is read on the project ``--declarations 1200 --types 4000 --constants 4000``
+makes, to see that the check comparing the constants with the members does not cost the product
+of the two: a project of declarations alone has neither, and could not show it.
 
 The benchmark measuring ``ddd gui`` on what it makes is in two halves, run by hand and never in
 continuous integration - both are slow, and the machine's own, so a shared or variably loaded runner

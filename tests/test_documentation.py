@@ -8322,8 +8322,8 @@ class TestWhatPublishRunsBeforeItUploads:
             "keeping a copy of its jobs, so the two cannot drift",
             "what the build waits for": "builds nothing for upload until every job of it has "
             "passed",
-            "what it ran before": "It used to run the python suite again on one of the six "
-            "cells, and none of the page's own gates",
+            "which jobs those are": "the six cells of the suite, the lint, the image, the "
+            "extension, the three legs of the browser interface and its screenshots",
             "what a called run is given": "A run called so is given Publish's ``github`` context",
             "its inputs": "only the inputs Publish passes, which are none, so the journeys run "
             "once each and nothing is skipped as in a hunt",
@@ -8351,8 +8351,8 @@ class TestWhatPublishRunsBeforeItUploads:
             "the wheel carries; ``ddd cmake-dir`` one whose ``Ddd.cmake`` is the wheel's",
             "the page": "``ddd gui``, started, the wheel's ``index.html`` at the address it prints",
             "only then": "Only then is the wheel handed to the jobs that upload it.",
-            "what it was": "used to be a listing of the wheel for ``index.html``, and it was "
-            "never installed",
+            "how it is run": "``tools/installed_wheel.py`` runs the installed ``ddd`` in an "
+            "empty directory",
         }
         missing = [what for what, claim in claims.items() if claim not in said]
         assert not missing, f"the developer page no longer says {missing}"

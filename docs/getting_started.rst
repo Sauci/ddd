@@ -633,6 +633,16 @@ Put ``sint16`` back and the project is clean again. That loop - describe, check,
 the whole daily workflow; everything else DDD offers is either a different question about the
 same descriptions or a way of hooking this loop into a build system.
 
+What comes after the generated files is the project's own c. A component's source includes its
+generated header - ``#include "Controller.h"`` - and names the variables in it as it names any
+others; that include is the whole of its contact with DDD, and :ref:`the build page
+<build-generating-an-image>` builds an example whose components do exactly that. The build then
+compiles those sources together with the generated ``ddd_globals.c``, which defines every
+variable, and links them into the image. The a2l takes its addresses from that image:
+``ddd generate a2l --image`` reads where the linker put each variable, so the same descriptions
+that produced the headers say where the calibration tool finds the values (see :ref:`the a2l's
+addresses <build-a2l-addresses>`).
+
 Where to go next
 ----------------
 
@@ -656,3 +666,16 @@ page only mentioned in passing: ``--address-map``, the ``-W`` severity
 overrides, the machine readable ``--format json`` output for a ci job, and the commands that
 answer questions ``check`` does not - ``ddd compare`` for whether a delivery may replace its
 predecessor, and ``ddd dump`` for the resolved data dictionary itself.
+
+:doc:`build_integration` is the step this page stopped short of: ``ddd_add_component()`` and
+``ddd_generate()`` in a CMake project, which run the checks and the generation as part of the
+build, hand every component the headers it may include, and write the a2l with the addresses
+of the linked image.
+
+:doc:`editor_integration` brings the checks into an editor: ``ddd lsp``, a language server that
+reports the findings of the whole project over the key each is about, and the VS Code extension
+that starts it.
+
+:doc:`gui` is the guide to ``ddd gui``, the browser interface: the project drawn as a graph of
+its modules, its findings listed, and a change to the description files made on the page, with
+the files it writes named before they are written.

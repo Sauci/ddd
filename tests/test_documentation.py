@@ -24007,3 +24007,78 @@ class TestTheIndexLinksOnlyPagesTheBuildWrites:
         assert entries, "the index lists no page"
         for entry in entries:
             assert (ROOT / "docs" / f"{entry}.rst").is_file(), f"no page {entry}"
+
+
+class TestTheSiteTellsAReaderWhereToGo:
+    """The index page's paths by role, and the tutorial's close and its "Where to go next"."""
+
+    INDEX = PAGES["docs/index.rst"]
+    TUTORIAL = PAGES["docs/getting_started.rst"]
+
+    @classmethod
+    def roles(cls) -> list[str]:
+        """The lines of the index page's section on where each kind of reader starts."""
+        section = cls.INDEX.split("Where to start\n==============\n", 1)[1]
+        text = section.split(".. toctree::", 1)[0]
+        return re.split(r"^\* ", text, flags=re.MULTILINE)[1:]
+
+    @classmethod
+    def listed(cls) -> set[str]:
+        """The pages the index page's toctrees list."""
+        return set(re.findall(r"^   ([a-z_/]+)$", cls.INDEX, flags=re.MULTILINE))
+
+    def test_the_paths_come_between_the_two_toctrees(self) -> None:
+        opening = self.INDEX.split("Where to start", 1)[0]
+        assert opening.count(".. toctree::") == 1
+        assert ":caption: Using DDD" in opening
+        assert ":caption: Reference" in self.INDEX.split("Where to start", 1)[1]
+
+    def test_each_role_links_pages_that_exist_and_stand_in_a_toctree(self) -> None:
+        roles = self.roles()
+        assert len(roles) >= 6, roles
+        for role in roles:
+            targets = re.findall(r":doc:`([^`]+)`", role)
+            assert targets, f"a role names no page: {role!r}"
+            assert len(targets) == len(set(targets)), f"a role names a page twice: {role!r}"
+            for target in targets:
+                assert (ROOT / "docs" / f"{target}.rst").is_file(), f"no page {target}"
+                assert target in self.listed(), f"{target} is in no toctree of the index"
+
+    def test_the_tutorial_leads_every_role_that_starts_with_a_description_or_a_build(self) -> None:
+        by_role = {role.split(":**", 1)[0].lstrip("*"): role for role in self.roles()}
+        assert ":doc:`getting_started`" in by_role["Describing a component"]
+        assert ":doc:`getting_started`" in by_role["Wiring DDD into a build"]
+        assert ":doc:`adopting`" in by_role["Adopting DDD on existing code"]
+
+    def test_where_to_go_next_keeps_its_four_pages_and_adds_three_after_them(
+        self,
+    ) -> None:
+        section = self.TUTORIAL.split("Where to go next\n----------------\n", 1)[1]
+        opened = re.findall(r"^:doc:`([^`]+)`", section, flags=re.MULTILINE)
+        assert opened == [
+            "concept",
+            "templates",
+            "file_formats/index",
+            "command_line_interface",
+            "build_integration",
+            "editor_integration",
+            "gui",
+        ]
+
+    def test_the_tutorial_says_what_comes_after_the_generated_files_and_links_each_step(
+        self,
+    ) -> None:
+        close = self.TUTORIAL.split("Where to go next", 1)[0].split("Put ``sint16`` back", 1)[1]
+        flat = flattened(close)
+        assert '``#include "Controller.h"``' in flat, "the project's c includes the header"
+        assert "the generated ``ddd_globals.c``" in flat, "the build compiles both"
+        assert "links them into the image" in flat
+        assert "``ddd generate a2l --image``" in flat, "the a2l takes its addresses from the image"
+        labels = {
+            label
+            for page in PAGES.values()
+            for label in re.findall(r"^\.\. _([^:]+):$", page, flags=re.MULTILINE)
+        }
+        linked = re.findall(r"<([a-z0-9-]+)>`", flat)
+        assert len(linked) == 2, linked
+        assert set(linked) <= labels, f"labels no page defines: {set(linked) - labels}"

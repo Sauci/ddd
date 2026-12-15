@@ -125,6 +125,8 @@ Neither does a file the build has yet to write into the build tree; the first bu
 it there configures again by itself and reads its kind (see *The targets it creates* below),
 so a vocabulary the build writes is checked in context from then on.
 
+.. _build-generating-an-image:
+
 Generating an image
 ~~~~~~~~~~~~~~~~~~~
 
@@ -774,6 +776,8 @@ step with a fatal error. Such a project gives ``NO_PROPAGATE_HEADERS`` to **both
 the wanted ``<stem>_ddd_headers`` into each component explicitly - opting out of only one of
 the two would leave the same ambiguity in place, because the automatic set still reaches every
 registered component rather than only the ones that image links.
+
+.. _build-a2l-addresses:
 
 The a2l's addresses
 ~~~~~~~~~~~~~~~~~~~

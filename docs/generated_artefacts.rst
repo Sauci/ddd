@@ -497,13 +497,10 @@ the image writes ``false`` and keeps its data in flash, where the ``const`` alon
 Both are ordinary, and DDD renders what the description says.
 
 .. note::
-   Because the key is required and has no default, a description written before it existed
-   gains it on every definition of every kind. There is no phase-in: an omitted ``volatile``
-   is reported by the ``schema`` check, one of the eight whose severity ``-W`` refuses to
-   relax, so ``-W schema=warning`` does not buy a project the time to migrate one component
-   at a time. Templates need no change at all, because no template spells a qualifier out:
-   ``.definition`` and ``.declaration()`` compose it, and a template that lays a declaration
-   out itself reads the two booleans behind it, as :doc:`templates` describes.
+   A definition that leaves ``volatile`` out is refused as ``schema`` and does not load (see
+   :doc:`consistency_checks`). No template has to spell a qualifier out: ``.definition`` and
+   ``.declaration()`` compose both, and a template that lays a declaration out itself reads the
+   two booleans behind them, as :doc:`templates` describes.
 
 .. warning::
    ``const volatile`` propagates into the hand-written code that reads the object. Passing a
@@ -638,16 +635,7 @@ and what ``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` wri
 What a run owns
 ~~~~~~~~~~~~~~~
 
-A run writes what it renders, and what it renders follows from the descriptions - so a
-component that leaves a project simply stops being rendered. Its header used to stay where
-the last run had put it, on the include path of every component, and a translation unit went
-on compiling against the interface of a component the project no longer contains. The build
-did not clean that up either: the cmake module declares the per-component files of the
-components an image links, under the names it reads when the build is configured, and the
-file of a component that has left is one nothing declares any more (see
-:doc:`build_integration`).
-
-So ``ddd generate`` owns its output directory. It records the files it wrote there in
+``ddd generate`` owns its output directory. It records the files it wrote there in
 ``.ddd-manifest.json`` beside them, and the next run removes the recorded files it no longer
 writes, saying so:
 
@@ -659,7 +647,15 @@ writes, saying so:
    ...
    removed     build/gen/EventLogger.h
 
-Two rules bound what that can reach. **Only files DDD itself wrote are ever removed**: a file
+A header left behind would do harm. What a run writes follows from the descriptions, so the
+header of a component that leaves the project is written no more, and as long as it stayed there,
+on the include path of every component, a translation unit would go on compiling against the
+interface of a component the project no longer contains. The build cannot take it away: the cmake
+module declares the per-component files of the components an image links, under the names it
+reads when the build is configured, and the file of a component that has left is one nothing
+declares any more (see :doc:`build_integration`).
+
+Two rules bound what a run can remove. **Only files DDD itself wrote are ever removed**: a file
 the manifest does not name - a header checked in beside the generated ones, a note, an object
 file of an earlier build - is not DDD's, and stays however stale it looks. The manifest also
 records a digest of the bytes each file was written with, and a file it names that no longer
@@ -935,7 +931,7 @@ describes the target's XCP implementation rather than its data, and comes from w
 configures the stack. It is a ``DEFAULT_EVENT_LIST`` rather than a fixed one, so the raster
 is the event a calibration tool preselects and not the only one it will accept. A
 measurement that resolves to no raster - and every measurement of a project that declares
-none - carries no ``IF_DATA`` block at all, exactly as before rasters existed.
+none - carries no ``IF_DATA`` block at all.
 
 Conversions, and why ``COEFFS`` looks inverted
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

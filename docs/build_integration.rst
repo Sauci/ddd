@@ -425,14 +425,13 @@ this file is written. A severity that names no known check is refused here, whic
 deliberate choice to fail the configure step where the typo is rather than the build step
 where it would land.
 
-The file is not named ``*.ddd.json``: that extension means "a DDD description file", the
-``file-extension`` check enforces it, and this is a document *about* a project rather than one.
+The record is a document *about* a project rather than a description of one, so it is not named
+``*.ddd.json``, as every :doc:`description file <file_formats/index>` is.
 
-The build watches whether it is there, all the same. It and the collected project description
-are what the configure writes into the output directory, and no step of the build writes
-them again, so a deleted output directory stopped a Ninja build on the description, missing
-and with no rule to make it, until somebody configured by hand. A build that finds the record
-gone now configures again first, which writes both back, and then generates the rest.
+A build that finds the record gone, as after the output directory was deleted, configures again
+first, and then generates the rest. The record and the collected project description are what the
+configure writes into that directory, and no step of the build writes either, so it takes a
+configure to bring them back.
 
 The targets it creates
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -774,20 +773,18 @@ Options
      - do not hand ``<stem>_ddd_headers``, and the compile usage it carries, to the
        registered components.
 
-A keyword given no value is a fatal error naming it, in both calls. ``ADDRESS_MAP
-${DDD_MAP}`` with ``DDD_MAP`` unset or empty - the ordinary CMake mistake - reads to
-``cmake_parse_arguments()`` exactly like a keyword nobody gave, so it used to be dropped in
-silence: the a2l came out with every address ``0x00000000``, no map was seeded and none was a
-dependency, and the map below was never read.  ``PROJECT`` without a value fell into
-the collected mode and generated out of the link graph instead of out of the file the caller
-meant.
-The quoted form, ``ADDRESS_MAP "${DDD_MAP}"``, which every recipe on this page writes, is
-refused the same way: a keyword followed by an empty argument has no value either, from CMake
-3.20 on. So is an empty argument among a keyword's values, wherever it is, in either call and
-for every keyword taking several: ``SEVERITY "unused-output=info" "${RAISE}"`` with ``RAISE``
-mistyped would otherwise drop out of the list without a word and leave the policy weaker than
-the call says. The error names the keyword, saying that it was given an empty value among its
-values.
+A keyword given no value is a fatal error naming it, in both calls. ``ADDRESS_MAP ${DDD_MAP}``
+with ``DDD_MAP`` unset or empty, the ordinary CMake mistake, is one, and so is the quoted form
+every recipe on this page writes, ``ADDRESS_MAP "${DDD_MAP}"``, from CMake 3.20 on, the oldest
+release the module takes. Without the error either would read as a keyword nobody gave: the a2l
+would be written before the link, with every address ``0x00000000``, and ``PROJECT`` would
+generate out of the link graph instead of out of the file the caller meant.
+
+An empty argument among a keyword's values is refused as well, wherever it is, in either call
+and for every keyword taking several: ``SEVERITY "unused-output=info" "${RAISE}"`` with
+``RAISE`` mistyped would otherwise drop out of the list without a word and leave the policy
+weaker than the call says. The error names the keyword, and says whether it was given no value
+or an empty value among its values.
 
 ``NO_PROPAGATE_HEADERS`` is the option a project building **several** images from the same
 components cannot avoid. A component's interface header is generated for one link closure, so

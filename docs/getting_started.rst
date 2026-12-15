@@ -163,10 +163,8 @@ checked or generated without it - and for one handed to ``ddd_generate`` as ``PR
 collected project names its plugins with ``PLUGINS`` instead.
 
 .. note::
-   Every file DDD reads must be named ``*.ddd.json``. In a repository already full of json,
-   that double extension says at a glance which files belong to DDD, and it lets a build
-   script, an editor or a linter match them with one pattern. A description file with another
-   name is reported under the ``file-extension`` check.
+   Every description file must be named ``*.ddd.json``: one with another name is reported
+   under the ``file-extension`` check. The first answer of :doc:`the FAQ <faq>` says why.
 
 The component that produces
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

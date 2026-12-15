@@ -439,9 +439,9 @@ object nobody says anything about is exported. Two consumers can never conflict 
 there is no finding for a disagreement, and the verdict does not depend on which components an
 image happens to link.
 
-This is also what makes the key safe to leave out. A dictionary written before the key existed,
-or handed over by a third party with no ``a2l`` block at all, exports its objects the way it
-always did rather than quietly emptying the a2l file.
+This is also what makes the key safe to leave out: a description with no ``a2l`` block at all,
+such as a third party may hand over, exports its objects rather than quietly emptying the a2l
+file.
 
 .. warning::
    ``export: false`` on an **axis** that a curve or a map refers to is overruled. The

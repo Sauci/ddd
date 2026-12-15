@@ -332,8 +332,8 @@ would let a description file put arbitrary preprocessor directives - an ``#undef
 ``#include``, a redefinition of a macro from a different component - inside the guarded region
 of a file that team never sees. A comment marker would close the trailing
 ``#endif /* ... */`` early and leave whatever followed it as live code. A backslash at the end
-splices the line the generator writes next into the ``#if`` itself, so ``defined(FEAT_X) \``
-turned the declaration below it into part of the condition, and the compiler stopped there.
+would splice the line the generator writes next into the ``#if`` itself: the declaration below
+``defined(FEAT_X) \`` would be part of the condition, and the compiler would stop there.
 ``??/`` is the same backslash to a compiler that reads trigraphs, as one does under
 ``-std=c11``, which replaces it before it joins any lines.
 None of them is something the author of one component should be able to do to everybody

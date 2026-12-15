@@ -26333,3 +26333,129 @@ class TestTheSecurityPageOpensWithTheReaderSSteps:
         assert 'return session.project === null ? "/" : "/project";' in signing_in
         addresses = (GUI_SOURCE / "lib" / "route.ts").read_text(encoding="utf-8")
         assert 'case "start":\n      return "/";' in addresses
+
+
+class TestTheNamingRuleOpensTheFormatsPage:
+    """4:M18. Whoever opens the page of the file formats reads the rule on a description's name
+    first, and then the check that reports a break of it. What the name is for is told once, in
+    the FAQ's first answer: the formats page and the tutorial, which state the rule, link it."""
+
+    STATING: ClassVar[dict[str, tuple[str, str]]] = {
+        "docs/file_formats/index.rst": (
+            "has to be named ``*.ddd.json``",
+            "the first answer of :doc:`the FAQ </faq>`",
+        ),
+        "docs/getting_started.rst": (
+            "must be named ``*.ddd.json``",
+            "The first answer of :doc:`the FAQ <faq>`",
+        ),
+    }
+    """Each page stating the rule beside the FAQ: the rule, and the link to the reason."""
+
+    @staticmethod
+    def paragraphs(page: str) -> list[str]:
+        return [flattened(text).strip() for text in re.split(r"\n\s*\n", PAGES[page])]
+
+    def test_the_page_opens_with_the_rule_and_the_check_that_reports_a_break_of_it(self) -> None:
+        title, opening, *_ = self.paragraphs("docs/file_formats/index.rst")
+        assert title.startswith("File formats ===")
+        rule, reported = opening.split(". ")[:2]
+        assert "has to be named ``*.ddd.json``" in rule
+        assert "is reported under the ``file-extension`` check" in reported
+
+    @pytest.mark.parametrize("page", sorted(STATING))
+    def test_a_page_stating_the_rule_links_the_reason(self, page: str) -> None:
+        rule, link = self.STATING[page]
+        stating = [text for text in self.paragraphs(page) if rule in text]
+        assert len(stating) == 1, f"{page} states the rule {len(stating)} times"
+        assert link in stating[0]
+
+    def test_one_answer_names_everyone_who_tells_a_description_by_its_name(self) -> None:
+        """The reason is who reads the name - a build script, a linter, an editor, a person - and
+        a second paragraph naming them would be a second telling to keep in step."""
+        told_by = [
+            page
+            for page in PAGES
+            for text in self.paragraphs(page)
+            if all(reader in text for reader in ("build script", "linter", "editor"))
+        ]
+        assert told_by == ["docs/faq.rst"]
+        first = PAGES["docs/faq.rst"].split("\n---", 2)[1]
+        assert "Because a description file has to be recognisable without being opened." in first
+
+
+class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
+    """4:M18. A reader that states a key of the producer's is refused under one of four checks,
+    and the key decides which. The check reference says that lowering ``consumer-storage`` leaves
+    the three others standing; a run shows as much of each of the four."""
+
+    REFUSED: ClassVar[dict[str, list[str]]] = {
+        "consumer-storage": ["init", "section"],
+        "consumer-raster": ["raster"],
+        "consumer-identity": ["id"],
+        "consumer-extension": ["extensions"],
+    }
+    """The keys each of the four refuses a reader."""
+
+    def claims(self, directory: Path) -> str:
+        """A project whose reader states every key the four refuse it, beside its producer."""
+        shared = _measurement(name="Speed", datatype="uint16")
+        claimed = {
+            "init": 3,
+            "section": ".bss.fast",
+            "raster": "10ms",
+            "id": "7h3c9a2kmnpr",
+            "extensions": {"layout": {"key": 1, "version": 1}},
+        }
+        written: dict[str, dict[str, Any]] = {
+            "writer": interface("Writer", ("output", {**shared, "id": "7h3c9a2kmnpq"})),
+            "reader": interface("Reader", ("input", {**shared, **claimed})),
+            "rasters": {"rasters": [{"raster": "10ms", "event": 1}]},
+            "sections": {
+                "sections": [{"section": ".bss.fast", "access": "read-write", "alignment": 4}]
+            },
+        }
+        for name, document in written.items():
+            (directory / f"{name}.ddd.json").write_text(json.dumps(document), encoding="utf-8")
+        shutil.copy(ROOT / "examples" / "plugins" / "ddd_layout.py", directory)
+        project = {
+            "name": "Claims",
+            "plugins": ["ddd_layout.py"],
+            "includes": [f"{name}.ddd.json" for name in written],
+        }
+        path = directory / "project.ddd.json"
+        path.write_text(json.dumps({"project": project}), encoding="utf-8")
+        return str(path)
+
+    @staticmethod
+    def refused(output: str) -> dict[str, list[str]]:
+        """The keys a run reports as errors under a check on a reader's keys, by the check."""
+        found: dict[str, list[str]] = {}
+        for key, check in re.findall(r"\.definition\.(\w+): error\[(consumer-\w+)\]", output):
+            found.setdefault(check, []).append(key)
+        return {check: sorted(keys) for check, keys in found.items()}
+
+    def test_the_row_says_it_of_the_three_rows_below_it(self) -> None:
+        row = CONSISTENCY_CHECKS.split("* - ``consumer-storage``")[1].split("\n   * - ")[0]
+        assert (
+            "This one and the three below are relaxed one by one: lowering it leaves a reader's "
+            "raster, ``id`` and ``extensions`` refused."
+        ) in flattened(row)
+        rows = re.findall(r"^   \* - ``([a-z-]+)``$", CONSISTENCY_CHECKS, flags=re.M)
+        at = rows.index("consumer-storage")
+        assert rows[at : at + 4] == list(self.REFUSED)
+
+    def test_a_reader_stating_every_key_is_refused_under_each(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["check", self.claims(tmp_path)]) == EXIT_FINDINGS
+        assert self.refused(capsys.readouterr().err) == self.REFUSED
+
+    @pytest.mark.parametrize("relaxed", sorted(REFUSED))
+    def test_relaxing_one_leaves_the_three_others(
+        self, relaxed: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        project = self.claims(tmp_path)
+        assert main(["check", project, "-W", f"{relaxed}=ignore"]) == EXIT_FINDINGS
+        left = {check: keys for check, keys in self.REFUSED.items() if check != relaxed}
+        assert self.refused(capsys.readouterr().err) == left

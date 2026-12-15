@@ -1,15 +1,9 @@
 File formats
 ============
 
-Everything DDD reads is json, and every file it reads has to be named ``*.ddd.json``. Plain
-json says nothing about who owns a file: a repository of any size already contains
-``package.json``, ``compile_commands.json``, launch configurations and test fixtures, and a
-description that hides among them is a description nobody finds. The double extension makes a
-DDD file recognisable at a glance to a human, and matchable with a single pattern by a build
-script, an editor or a linter - which is also how a project collects its components in the
-first place, since ``"includes": ["components/*.ddd.json"]`` only works if the naming is a
-rule rather than a habit. A file with any other name is reported under the ``file-extension``
-check:
+Every description file DDD reads is json and has to be named ``*.ddd.json``, in upper or lower
+case, for the reason the first answer of :doc:`the FAQ </faq>` gives. One with any other name
+is reported under the ``file-extension`` check:
 
 .. code-block:: text
 

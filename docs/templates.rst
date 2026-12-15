@@ -270,8 +270,8 @@ The model
        a leading digit is prefixed, and ``_H`` is appended.
        Offered rather than imposed - a template that has its own convention writes it out.
    * - ``model.options``
-     - What the command line let the caller decide, which for the c backend is nothing:
-       everything that used to be an option is now a property of the template you write.
+     - The options of the c backend, of which there are none: what the generated c looks like
+       is a property of the template you write.
 
 The two groupings answer two different questions, which is why both exist. ``model.groups``
 is about *ownership* and drives the file that allocates the memory; ``model.headers`` is

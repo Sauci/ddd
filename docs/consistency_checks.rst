@@ -614,29 +614,26 @@ or an a2l file that does not do what the description says - or that does not com
        component that only reads it is claiming storage it does not own - which is a
        different thing from the disagreements above, and is reported where the claim is
        written rather than where it is overruled. Relaxable, so a project migrating existing
-       descriptions can lower it while the ``init`` and ``section`` keys are removed.
+       descriptions can lower it while the ``init`` and ``section`` keys are removed. This one
+       and the three below are relaxed one by one: lowering it leaves a reader's raster, ``id``
+       and ``extensions`` refused.
    * - ``consumer-raster``
      - error
      - an ``input`` declaration states a measurement raster (see the
        :doc:`rasters file <file_formats/rasters>`). Which event updates a variable is
        decided by the component that produces it, exactly as ``init`` and ``section`` are,
-       so a reader stating one is claiming an authority it does not have. Kept a separate
-       identifier from ``consumer-storage``, whose published description says storage,
-       which a raster is not.
+       so a reader stating one is claiming an authority it does not have.
    * - ``consumer-identity``
      - error
      - an ``input`` declaration states an ``id``. Which earlier delivery a variable continues
        is decided by the component that produces it, exactly as ``init`` and ``section`` are,
-       so a reader stating one is claiming an identity it does not have. Kept a separate
-       identifier from ``consumer-storage``, whose published description says storage, which
-       an identity is not.
+       so a reader stating one is claiming an identity it does not have.
    * - ``consumer-extension``
      - error
      - an ``input`` declaration states an ``extensions`` block. What a plugin knows about a
        variable is decided by the component that produces it, exactly as ``init``,
        ``section`` and ``id`` are, so a reader stating a block is claiming something it does
-       not own. Kept a separate identifier from ``consumer-storage``, whose published
-       description says storage, which a block is not.
+       not own.
    * - ``multiple-producers``
      - error
      - a variable is declared ``output`` by more than one component. Exactly one component owns
@@ -1140,23 +1137,17 @@ the check names the value that is going to be used:
 A consumer that merely leaves the ``a2l`` block or one of its keys out is not asking for
 anything and is not reported; only two stated values can disagree.
 
-Two other properties used to be settled this way, and left in opposite directions.
+A consumer stating ``init`` is refused as ``consumer-storage``, where the claim is written.
+Reading a variable gives a component no say in what the variable starts as, so its ``init`` is
+not a losing opinion but a claim over storage it does not own.
 
-``init`` is not a losing opinion but a claim over storage the component does not own: reading
-a variable gives it no say in what the variable starts as. A consumer stating one is refused
-outright, as ``consumer-storage``, where the claim is written rather than where it is
-overruled.
-
-``volatile`` went the other way and became interface. It reaches every consumer's own header
-as a type qualifier - ``extern volatile uint16_t ValueA`` - and that is what tells that
-component's code not to cache the value and not to expect two reads to agree. Every
-declaration of the variable therefore has to say the same thing, and a disagreement is a
-``definition-mismatch`` error. There is no leaving it out, either: unlike ``limits``, which
-DDD derives when a declaration omits them, there is nothing here to derive, so the key is
-required on every definition of every kind and a definition without it does not load at all.
-That is reported as ``schema``, one of the eight checks whose severity cannot be relaxed,
-which is why a project adopting this version of DDD adds the key everywhere in one go rather
-than phasing it in.
+Two declarations that state ``volatile`` differently are a ``definition-mismatch`` error. The
+qualifier reaches every consumer's own header - ``extern volatile uint16_t ValueA`` - and that
+is what tells that component's code not to cache the value and not to expect two reads to
+agree. The key is required on every definition of every kind: unlike ``limits``, which DDD
+derives when a declaration omits them, there is nothing here to derive. A definition without it
+does not load, and is reported as ``schema``, one of the eight checks whose severity no ``-W``
+can change.
 
 ``export`` is not compared at all. Which signals a calibration engineer needs to see is not the
 producer's to decide alone, so any component may ask for an object to reach the a2l and asking

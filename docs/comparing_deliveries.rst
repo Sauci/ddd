@@ -624,7 +624,7 @@ information as well, since nothing that worked against the baseline can be distu
 object it never knew about.
 
 The last line names the two **files**, not the two projects, because two deliveries of one
-project share its name and naming the projects would print the same word twice.
+project share its name.
 
 An object that nobody read
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -591,8 +591,8 @@ the kind is the variable's and every leaf of one variable has it:
 Checks over the types
 ---------------------
 
-Four findings are specific to these files, and two that already existed now reach type names as
-well. All six are errors.
+Four of the checks below are about types alone, and ``reserved-identifier`` and
+``name-collision`` hold the names of variables and enums as well. All six are errors by default.
 
 .. list-table::
    :header-rows: 1

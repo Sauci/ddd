@@ -24750,3 +24750,137 @@ class TestTheEditorsThatStartTheServerThemselves:
         assert ".. _editor-other-editors:\n\nEditors that start the server themselves" in page
         assert ":ref:`their section <editor-other-editors>`" in flattened(page)
         assert "\n.. _editor-vscode:\n\nVS Code\n-------\n" in page
+
+
+class TestWhenADescriptionShowsNoFinding:
+    """4:M10. The section that goes through what to look at when a description shows nothing:
+    each reason is the code's - the extension's trust capability, its start and its message, the
+    checks held back for a file read alone, the reasons a record is skipped, the plugins - and
+    the log it sends the reader to is the one the server writes to."""
+
+    PAGE = PAGES["docs/editor_integration.rst"]
+    SECTION = PAGE.partition("When a description shows no finding\n-----")[2]
+    """The section, to the end of the page; empty where the page has none."""
+
+    def said(self) -> str:
+        return flattened(self.SECTION)
+
+    def logged(self, root: Path, opened: Path | None = None) -> list[str]:
+        from conftest import sent
+        from ddd.lsp.server import Server
+
+        writer = io.BytesIO()
+        Server(io.BytesIO(), writer, root=root).refresh(opened or root / "p.ddd.json")
+        return [
+            message["params"]["message"]
+            for message in sent(writer)
+            if message.get("method") == "window/logMessage"
+        ]
+
+    def test_the_extension_declines_an_untrusted_workspace_and_starts_on_a_description(
+        self,
+    ) -> None:
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        assert manifest["capabilities"]["untrustedWorkspaces"]["supported"] is False
+        source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+        assert "wanted(vscode.workspace.textDocuments, holdsADescription)" in source
+        said = self.said()
+        assert "VS Code runs it only in a trusted workspace, and declines *Restricted Mode*" in said
+        assert "starts the server once a description is open or the workspace holds one" in said
+
+    def test_the_message_it_names_is_the_one_the_extension_shows(self) -> None:
+        source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+        assert "set 'ddd.executable' to its full path" in source
+        assert "message naming ``ddd.executable``" in self.said()
+        assert (
+            "ddd.executable"
+            in json.loads((EXTENSION / "package.json").read_text())["contributes"]["configuration"][
+                "properties"
+            ]
+        )
+
+    def test_a_file_is_sent_only_when_it_is_a_json_description_read_from_a_file(self) -> None:
+        source = (EXTENSION / "src" / "config.ts").read_text(encoding="utf-8")
+        assert 'const SUFFIX = ".ddd.json"' in source
+        assert 'scheme: "file"' in source and 'language: "json"' in source
+        assert "Its name has to end in ``.ddd.json``" in self.said()
+        assert "a json document read from a file" in self.said()
+
+    def test_the_checks_held_back_for_a_file_read_alone_are_counted_as_the_checks_say(self) -> None:
+        counted = project_wide_counts(self.SECTION)
+        assert [spelled_number(word) for word in counted] == [len(project_wide_checks())]
+
+    def test_the_server_says_in_its_log_that_it_found_no_record(self, tmp_path: Path) -> None:
+        from conftest import project, write_tree
+
+        write_tree(tmp_path, {"p.ddd.json": project("P")})
+        lines = self.logged(tmp_path)
+        assert [line.partition(":")[0] for line in lines] == ["no ddd-build.json found"]
+        assert "Where the server found no record at all it says so in its log" in self.said()
+        assert option_help("lsp", "-b")
+        assert "``ddd.buildDirectories``" in self.said()
+        assert extension_setting("ddd.buildDirectories")
+
+    @pytest.mark.parametrize(
+        ("record", "reason"),
+        [
+            ({"format": 99}, "by a newer DDD"),
+            ({"severity": ["no-such-check=ignore"]}, "unknown check 'no-such-check'"),
+            ({"project": "p.ddd.json"}, "is a relative path"),
+        ],
+        ids=["newer", "unknown-check", "relative"],
+    )
+    def test_each_record_the_page_says_is_skipped_is_said_in_the_log(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        record: dict[str, Any],
+        reason: str,
+    ) -> None:
+        from conftest import build_record, project, write_tree
+
+        write_tree(tmp_path, {"p.ddd.json": project("P")})
+        build_record(tmp_path, tmp_path / "p.ddd.json", **record)
+        monkeypatch.chdir(tmp_path)
+        lines = self.logged(tmp_path)
+        assert len(lines) == 1
+        assert reason in lines[0]
+        assert "this record is ignored, so the project it names is not analysed" in lines[0]
+
+    def test_the_page_names_the_three_reasons_a_record_is_skipped(self) -> None:
+        said = self.said()
+        assert (
+            "A build record written by a newer DDD, one naming a check this release lacks, and "
+            "one naming its project by a relative path are skipped, and the server gives the "
+            "reason in its log"
+        ) in said
+
+    def test_the_plugin_findings_it_names_are_the_ones_the_loader_reports(self) -> None:
+        loader = (ROOT / "src" / "ddd" / "loading.py").read_text(encoding="utf-8")
+        assert '"plugin-skipped"' in loader and '"plugin-invalid"' in loader
+        assert "plugin-skipped" in option_help("lsp", "--no-plugins")
+        said = self.said()
+        assert "its description is drawn with ``plugin-invalid``" in said
+        assert "every plugin entry is drawn as ``plugin-skipped``, a warning" in said
+
+    def test_the_log_is_the_one_the_server_writes_and_the_channel_the_extension_names(
+        self,
+    ) -> None:
+        server = (ROOT / "src" / "ddd" / "lsp" / "server.py").read_text(encoding="utf-8")
+        assert 'notification("window/logMessage", {"type": 3, "message": message})' in server
+        source = (EXTENSION / "src" / "extension.ts").read_text(encoding="utf-8")
+        assert 'new LanguageClient(SECTION, "DDD", server, options)' in source
+        said = self.said()
+        assert "* **VS Code:** the **DDD** output channel" in said
+        for command in (
+            "``:log lsp``",
+            "``vim.lsp.log.set_level('trace')``",
+            "``:log-open``",
+            "``M-x eglot-events-buffer``",
+            "``M-x eglot-stderr-buffer``",
+        ):
+            assert command in said
+
+    def test_the_sentence_on_the_records_a_search_finds_points_at_the_log(self) -> None:
+        assert ".. _editor-server-log:\n\nWhere the server's log is\n" in self.PAGE
+        assert "(:ref:`where each editor shows them <editor-server-log>`)" in flattened(self.PAGE)

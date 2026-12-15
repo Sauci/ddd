@@ -324,6 +324,8 @@ the unit, over every image it reaches, and is not offered where that rename is r
 is added only where every image planning it adds it to the same file, since an image holding both
 files would list it twice.
 
+.. _editor-project-of-a-file:
+
 Which project a file belongs to
 -------------------------------
 
@@ -335,24 +337,23 @@ three stages:
 
 * **Build records.** The directories named with ``-b`` are searched recursively for
   ``ddd-build.json``; unconfigured, the conventional directories ``build``, ``out`` and
-  ``cmake-build-*`` under each workspace folder are. A relative ``-b`` path is read against
-  each workspace folder, which is what makes a bare ``build`` mean the one beside the sources
-  of each, a folder added later included, and against the directory the server was started in
-  only while the editor names no folder. A file claimed by several builds is checked under
-  each of them and the findings are published together - a component linked into two images is
-  in two projects, and the answer to which one the reader cares about is both. Each record is
-  counted under the path it resolves to, and once however many folders reach it, so a link
-  inside a build tree does not turn one record into a record per way of spelling it.
-  The records a search discovers are announced as log messages, and a record written by a
-  newer DDD, that names a check this version of DDD has not got, or that names its project by
-  a relative path, which a build never writes, is skipped and the reason announced with it -
-  skipped in silence, a record nothing can use looks exactly like a workspace nobody ever
-  configured a build in. A file that is not a build record at all is skipped without a word:
-  a build wrote it, and nobody fixes it in an editor. A record whose
-  severities name a *plugin's* check that no plugin of the project registers, or change the
-  severity of one its plugin registers as fixed, is reported as a
-  ``plugin-invalid`` finding on the project file, which is what ``ddd check`` refuses the
-  same ``-W`` for.
+  ``cmake-build-*`` under each workspace folder are. A relative ``-b`` path is read against each
+  workspace folder, which is what makes a bare ``build`` mean the one beside the sources of each, a
+  folder added later included, and against the directory the server was started in only while the
+  editor names no folder. A file claimed by several builds is checked under each of them and the
+  findings are published together - a component linked into two images is in two projects, and the
+  answer to which one the reader cares about is both. Each record is counted under the path it
+  resolves to, and once however many folders reach it, so a link inside a build tree does not turn
+  one record into a record per way of spelling it. The records a search discovers are announced as
+  log messages (:ref:`where each editor shows them <editor-server-log>`), and a record written by a
+  newer DDD, that names a check this version of DDD has not got, or that names its project by a
+  relative path, which a build never writes, is skipped and the reason announced with it - skipped
+  in silence, a record nothing can use looks exactly like a workspace nobody ever configured a build
+  in. A file that is not a build record at all is skipped without a word: a build wrote it, and
+  nobody fixes it in an editor. A record whose severities name a *plugin's* check that no plugin of
+  the project registers, or change the severity of one its plugin registers as fixed, is reported as
+  a ``plugin-invalid`` finding on the project file, which is what ``ddd check`` refuses the same
+  ``-W`` for.
 * **A containing project.** A file no build record claims is looked for in a containing
   project instead: the server walks from the file's directory up to the workspace folder
   holding it and checks the file under the project descriptions of the outermost directory
@@ -388,6 +389,8 @@ and removes afterwards, which the server says it follows: a folder added is sear
 named from the start, its build records found and the open documents checked again; a folder
 removed is answered as if it had never been named - what was published under it alone is
 withdrawn, and an open document under it is checked as one outside every folder.
+
+.. _editor-what-the-server-runs:
 
 What the server runs
 --------------------
@@ -553,3 +556,59 @@ start of eglot name that mode alone:
 For a build directory the server does not search by itself, put ``-b`` and the directory after
 ``lsp`` in the command: ``'-b', 'out/ci'`` in the Lua list, ``"-b", "out/ci"`` in the ``args`` of
 Helix, ``"-b" "out/ci"`` in the list of Emacs.
+
+.. _editor-nothing-drawn:
+
+When a description shows no finding
+-----------------------------------
+
+A description with nothing drawn on it, where a finding was expected, is one of the cases below.
+They are in the order to look at them.
+
+* **The server is not running.** VS Code runs it only in a trusted workspace, and declines
+  *Restricted Mode* (:ref:`What the server runs <editor-what-the-server-runs>`); in a trusted one it
+  starts the server once a description is open or the workspace holds one, so a json file of
+  another name starts nothing. Where ``ddd`` cannot be started it shows a message naming
+  ``ddd.executable``, the setting to give the full path of the command (:ref:`VS Code
+  <editor-vscode>`). The other editors show a start that failed in their own way. Neovim's
+  ``:checkhealth vim.lsp`` says whether the server is attached to the buffer; Helix's ``hx
+  --health`` is its check of the language support of the installed release, and its log, below,
+  is where a server that did not start is looked for; in Emacs the events and stderr buffers,
+  below, are where to look.
+* **The file is not sent.** Its name has to end in ``.ddd.json``, as each configuration above and
+  the extension's selector have it: the server is handed no other file, and a file it is not handed
+  is checked by nothing. In VS Code the document is also a json document read from a file.
+* **The file is checked alone.** Where no build record claims it and no description above it
+  includes it, a file is checked on its own, and the nine checks that need the whole project are
+  held back, so a finding of one of them is not drawn (:ref:`Which project a file belongs to
+  <editor-project-of-a-file>`). Where the server found no record at all it says so in its log. A
+  build directory under another name is named with ``-b``, or with ``ddd.buildDirectories`` in VS
+  Code.
+* **A record was skipped.** A build record written by a newer DDD, one naming a check this release
+  lacks, and one naming its project by a relative path are skipped, and the server gives the
+  reason in its log; the project it names is not analysed from it.
+* **A plugin raises.** A project whose plugin raises is not analysed, and its description is
+  drawn with ``plugin-invalid``. Under ``ddd lsp --no-plugins`` every plugin entry is drawn as
+  ``plugin-skipped``, a warning, and the checks of a plugin do not run
+  (:ref:`What the server runs <editor-what-the-server-runs>`).
+
+.. _editor-server-log:
+
+Where the server's log is
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The server writes what it announces - the records it found, the ones it skipped and why, a fix it
+withholds - as log messages, and a trace of a failed request to its standard error. Where an editor
+shows either is its own:
+
+* **VS Code:** the **DDD** output channel, which is the name the extension gives its client.
+* **Neovim:** ``:log lsp`` opens the log of the client, and ``vim.lsp.log.set_level('trace')``
+  makes it record every message the client exchanges with the server, the server's log messages
+  among them. Neovim's documentation asks for the level to be put back once the looking is done,
+  as a trace slows the editor down.
+* **Helix:** ``:log-open`` opens Helix's log file.
+* **Emacs:** ``M-x eglot-events-buffer`` shows the messages exchanged with the server, its log
+  messages among them, and ``M-x eglot-stderr-buffer`` its standard error.
+
+The commands are those of the releases the configurations above were written for: Neovim 0.11,
+Helix 23.10 and later, and Emacs 29.

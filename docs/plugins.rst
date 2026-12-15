@@ -153,7 +153,10 @@ The hooks
 ~~~~~~~~~
 
 Each hook receives one context object rather than positional arguments, so that a field can
-be added without breaking a plugin written against the previous version.
+be added without breaking a plugin written against the previous version. Any other change to
+what a plugin imports, is handed or gives back comes with an entry in the `changelog
+<https://github.com/Sauci/ddd/blob/master/CHANGELOG.md>`_ that says what the migration costs;
+the head of that file lists what this holds for.
 
 .. list-table::
    :header-rows: 1

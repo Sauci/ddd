@@ -26,11 +26,9 @@ at. This README is the short version.
 
 `ddd --version` prints the release, and [CHANGELOG.md](https://github.com/Sauci/ddd/blob/master/CHANGELOG.md) says what changed in
 it - including what a migration costs, since a minor release may still change the file format
-while the major version is `0`. The check identifiers, the command names and their options,
-the json file formats - the description files and, beside them, the address map, the dumped
-dictionary, the `--renames` file and `ddd-build.json` - the `ddd_generate()` and
-`ddd_add_component()` signatures and the names a c template renders from are the tool's
-public interface; the generated a2l is ASAP2 1.6.1.
+while the major version is `0`. The tool's public interface is listed at the
+[head of that file](https://github.com/Sauci/ddd/blob/master/CHANGELOG.md#changelog); the
+generated a2l is ASAP2 1.6.1.
 Licence terms are in [LICENSE](https://github.com/Sauci/ddd/blob/master/LICENSE), and problems belong in the
 [issue tracker](https://github.com/Sauci/ddd/issues).
 

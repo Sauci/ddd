@@ -6,13 +6,34 @@ change the file formats, and this file says how.
 
 The check identifiers, the command names and their options, the json file formats - the
 description files and, beside them, the address map, the dumped dictionary, the `--renames`
-file and the `ddd-build.json` - the `ddd_generate()` and `ddd_add_component()` signatures and
-the names a c template renders from are the tool's public interface, and a release that
-changes one of them says here what the migration costs.  Anything else - the layout of the
-generated c, the wording of a diagnostic - is not, and the templates a project provides are
-its own.  A check identifier is the one entry of that list a release only ever adds to: a
-name a project has written into a severity override does not change once it has been
-published, as the specification requires ([section 4](SPEC.md#4-consistency-checks)).
+file and the `ddd-build.json` - the plugin api, the `ddd_generate()` and
+`ddd_add_component()` signatures and the names a c template renders from are the tool's
+public interface, and a release that changes one of them says here what the migration costs.
+Anything else - the layout of the generated c, the wording of a diagnostic - is not, and the
+templates a project provides are its own.  A check identifier is the one entry of that list a
+release only ever adds to: a name a project has written into a severity override does not
+change once it has been published, as the specification requires
+([section 4](SPEC.md#4-consistency-checks)).
+
+The options of `ddd gui` are set apart from those of the other commands: they are a preview,
+as its screens and the api its page asks are, and can change from one release to the next.
+[Section 7.4](SPEC.md#74-browser-interface) says what a project may rely on from it.
+
+The plugin api is what a plugin ([section 3.11](SPEC.md#311-plugins)) imports, is handed and
+gives back, as the [plugins page](https://sauci.github.io/ddd/latest/plugins.html) teaches it
+and the worked example, `examples/plugins/ddd_layout.py`, uses it:
+
+  - it imports `Plugin`, `CheckContext`, `CompareContext` and `GenerateContext` from
+    `ddd.plugins`; `CheckInfo`, `Severity` and `Location` from `ddd.diagnostics`; `Backend`
+    and `GeneratedFile` from `ddd.backends`; `DataDictionary` and the records it holds, such
+    as `ResolvedObject`, from `ddd.ir`; and `conversion_identity` from `ddd.models`;
+  - its hooks are handed contexts with the fields that page lists, among them the `bag`, for
+    its `add`, and a dictionary, whose fields are the keys of the dumped one;
+  - it gives back its `PLUGIN`, with the fields of a `Plugin`, the hooks among them, and what
+    its `backend` hook returns, with the `name` and the `generate` of a `Backend`.
+
+A field added to a context breaks no plugin, and need not be said here.  Every other name a
+plugin could import from `ddd` is DDD's own.
 
 ## Unreleased
 

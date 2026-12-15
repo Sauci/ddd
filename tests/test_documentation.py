@@ -13,6 +13,7 @@ import contextlib
 import dataclasses
 import fnmatch
 import functools
+import importlib
 import inspect
 import io
 import itertools
@@ -49,8 +50,10 @@ from ddd import compare as compare_module
 from ddd import diagnostics as diagnostics_module
 from ddd import file_names as file_names_module
 from ddd import identity as identity_module
+from ddd import ir as ir_module
 from ddd import loading as loading_module
 from ddd import object_values as object_values_module
+from ddd import plugins as plugins_module
 from ddd import pointers as pointers_module
 from ddd import project_units as project_units_module
 from ddd import type_plans as type_plans_module
@@ -65,6 +68,7 @@ from ddd.analysis import (
     _range_held,
     points_not_rising,
 )
+from ddd.backends import Backend
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
 from ddd.backends.c.model import (
@@ -25398,3 +25402,174 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
         listed = {variable["name"] for variable in listing["variables"]}
         assert declared - listed == {"PressureTrend"}
         assert listing["diagnostics"] == []
+
+
+class TestThePluginApiIsInTheListOfThePublicInterface:
+    """4:M13, decision 4.4. The plugin api is public, and the changelog's preamble, the one home
+    of the list of the tool's public interface, says so and says what the api is: the names a
+    plugin imports, what its hooks are handed and what it gives back. Each is held to the code
+    it names, and to what the plugins page and the worked example use, so that neither leans on
+    a name the list leaves out. The preamble sets the options of ``ddd gui`` apart, as the
+    specification does, and the README links the list and repeats no entry of it."""
+
+    PREAMBLE = flattened(CHANGELOG.split("\n## ", 1)[0])
+    PAGE: ClassVar[str] = "docs/plugins.rst"
+    EXAMPLE: ClassVar[str] = "examples/plugins/ddd_layout.py"
+    IMPORTED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "ddd.plugins": ("Plugin", "CheckContext", "CompareContext", "GenerateContext"),
+        "ddd.diagnostics": ("CheckInfo", "Severity", "Location"),
+        "ddd.backends": ("Backend", "GeneratedFile"),
+        "ddd.models": ("conversion_identity",),
+    }
+    """What the preamble says a plugin imports, beside the dictionary and its records."""
+
+    ENTRIES: ClassVar[tuple[str, ...]] = (
+        "check identifiers",
+        "command names",
+        "json file formats",
+        "address map",
+        "`--renames`",
+        "`ddd-build.json`",
+        "`ddd_generate()`",
+        "`ddd_add_component()`",
+        "c template",
+        "plugin api",
+    )
+    """The entries of the list, each as the preamble writes it and the README must not."""
+
+    def records(self) -> set[str]:
+        """The classes of the dictionary its own page documents, the dictionary's among them."""
+        page = PAGES["docs/data_dictionary.rst"]
+        return set(re.findall(r"^\.\. autopydantic_model:: ddd\.ir\.(\w+)$", page, flags=re.M))
+
+    def test_the_list_names_the_api(self) -> None:
+        assert (
+            "the plugin api, the `ddd_generate()` and `ddd_add_component()` signatures and the "
+            "names a c template renders from are the tool's public interface, and a release that "
+            "changes one of them says here what the migration costs."
+        ) in self.PREAMBLE
+        assert (
+            "The plugin api is what a plugin ([section 3.11](SPEC.md#311-plugins)) imports, is "
+            f"handed and gives back, as the [plugins page]({DOCS_URL}latest/plugins.html) teaches "
+            f"it and the worked example, `{self.EXAMPLE}`, uses it:"
+        ) in self.PREAMBLE
+        assert "\n### 3.11 Plugins\n" in SPEC
+        assert self.PAGE in PAGES
+        assert (ROOT / self.EXAMPLE).is_file()
+
+    def test_each_name_a_plugin_imports_is_the_module_s_it_is_given_with(self) -> None:
+        for module, names in self.IMPORTED.items():
+            *others, last = (f"`{name}`" for name in names)
+            listed = f"{', '.join(others)} and {last}" if others else last
+            assert f"{listed} from `{module}`" in self.PREAMBLE, module
+            missing = [name for name in names if not hasattr(importlib.import_module(module), name)]
+            assert not missing, f"{module} has no {missing}"
+        assert (
+            "`DataDictionary` and the records it holds, such as `ResolvedObject`, from `ddd.ir`"
+        ) in self.PREAMBLE
+        assert {"DataDictionary", "ResolvedObject"} < self.records()
+
+    def test_the_page_s_plugin_and_the_example_import_no_name_beside_those(self) -> None:
+        shown = ["\n".join(block) for block in code_blocks(self.PAGE, "python")]
+        example = (ROOT / self.EXAMPLE).read_text(encoding="utf-8")
+        imported = {
+            (node.module, name.name)
+            for source in (*shown, example)
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ImportFrom) and str(node.module).split(".")[0] == "ddd"
+            for name in node.names
+        }
+        listed = {(module, name) for module, names in self.IMPORTED.items() for name in names}
+        listed |= {("ddd.ir", record) for record in self.records()}
+        assert ("ddd.plugins", "Plugin") in imported
+        assert not imported - listed, "a plugin is shown to import what the list leaves out"
+
+    def test_a_hook_is_handed_the_fields_the_page_lists(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The page's table names each field of each context, the bag has an ``add``, and the
+        fields of the dictionary and of its records are the keys of the one ``ddd dump``
+        writes."""
+        assert (
+            "its hooks are handed contexts with the fields that page lists, among them the `bag`, "
+            "for its `add`, and a dictionary, whose fields are the keys of the dumped one;"
+        ) in self.PREAMBLE
+        listed = dict(
+            re.findall(r"^   \* - ``(\w+Context)``\n((?:     .+\n)+)", PAGES[self.PAGE], flags=re.M)
+        )
+        contexts = [name for name in self.IMPORTED["ddd.plugins"] if name != "Plugin"]
+        assert list(listed) == contexts
+        for name in contexts:
+            fields = [field.name for field in dataclasses.fields(getattr(plugins_module, name))]
+            unnamed = [field for field in fields if f"``{field}" not in listed[name]]
+            assert not unnamed, f"the page's table lists no {unnamed} of {name}"
+        assert callable(diagnostics_module.DiagnosticBag.add)
+        monkeypatch.chdir(ROOT)
+        assert main(["dump", "examples/demo/demo.ddd.json"]) == EXIT_OK
+        dumped = json.loads(capsys.readouterr().out)
+        assert set(dumped) == set(DataDictionary.model_fields)
+        records = {"objects": "ResolvedObject", "instances": "ResolvedInstance"}
+        for key, record in records.items():
+            assert record in self.records()
+            assert set(dumped[key][0]) == set(getattr(ir_module, record).model_fields), record
+
+    def test_a_plugin_gives_back_what_the_page_s_gives(self) -> None:
+        """The page's own ``PLUGIN`` states every field a ``Plugin`` has, and a backend is what
+        the protocol says: a name, and a ``generate``."""
+        assert (
+            "it gives back its `PLUGIN`, with the fields of a `Plugin`, the hooks among them, and "
+            "what its `backend` hook returns, with the `name` and the `generate` of a `Backend`."
+        ) in self.PREAMBLE
+        (shown,) = (
+            block for block in code_blocks(self.PAGE, "python") if "PLUGIN = Plugin(" in block
+        )
+        (made,) = (
+            node.value
+            for node in ast.parse("\n".join(shown)).body
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+        )
+        stated = {keyword.arg for keyword in made.keywords}
+        assert stated == {field.name for field in dataclasses.fields(plugins_module.Plugin)}
+        assert {"check", "compare", "backend"} < stated
+        assert set(Backend.__annotations__) == {"name"}
+        assert callable(Backend.generate)
+
+    def test_a_context_s_new_field_is_the_one_change_that_comes_with_no_migration(self) -> None:
+        assert (
+            "A field added to a context breaks no plugin, and need not be said here. Every other "
+            "name a plugin could import from `ddd` is DDD's own."
+        ) in self.PREAMBLE
+        assert (
+            "so that a field can be added without breaking a plugin written against the previous "
+            "version. Any other change to what a plugin imports, is handed or gives back comes "
+            "with an entry in the `changelog <https://github.com/Sauci/ddd/blob/master/"
+            "CHANGELOG.md>`_ that says what the migration costs; the head of that file lists what "
+            "this holds for."
+        ) in flattened(PAGES[self.PAGE])
+
+    def test_the_options_of_ddd_gui_are_set_apart(self) -> None:
+        assert (
+            "The options of `ddd gui` are set apart from those of the other commands: they are a "
+            "preview, as its screens and the api its page asks are, and can change from one "
+            "release to the next. [Section 7.4](SPEC.md#74-browser-interface) says what a project "
+            "may rely on from it."
+        ) in self.PREAMBLE
+        section = flattened(SPEC.split("\n### 7.4 Browser interface\n", 1)[1])
+        assert (
+            "This section states what a project may rely on from it. The rest - its screens, the "
+            "API its page asks and its options - is a preview"
+        ) in section
+
+    def test_the_readme_links_the_list_and_repeats_no_entry_of_it(self) -> None:
+        (paragraph,) = (
+            flattened(block) for block in README.split("\n\n") if "prints the release, and" in block
+        )
+        assert (
+            "The tool's public interface is listed at the [head of that file]"
+            "(https://github.com/Sauci/ddd/blob/master/CHANGELOG.md#changelog); the generated a2l "
+            "is ASAP2 1.6.1."
+        ) in paragraph
+        assert CHANGELOG.startswith("# Changelog\n")
+        for entry in self.ENTRIES:
+            assert entry in self.PREAMBLE, entry
+            assert entry not in paragraph, f"the README repeats the list's {entry}"

@@ -25289,3 +25289,112 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
         assert len(prose) > 8
         short = [block[:50] for block in prose if block != self.filled(block)]
         assert not short, f"paragraphs not wrapped to the width: {short}"
+
+
+class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
+    """4:M4. A component read on its own is checked with ``--standalone``, the policy the check
+    reference gives for one: the component page shows that run over each component it checks
+    alone, and writes no override out by hand. Every run it shows is held to what ``ddd check``
+    prints, and the page says what the flag holds back, how one check is asked for again, where
+    all of them are named and what ``ddd generate``, which has no such flag, takes instead."""
+
+    PAGE: ClassVar[str] = "docs/file_formats/component.rst"
+    REFERENCE: ClassVar[str] = "docs/consistency_checks.rst"
+    TITLE: ClassVar[str] = "Checking a component on its own"
+    LABEL: ClassVar[str] = "checks-a-component-on-its-own"
+    CONTROLLER: ClassVar[str] = "examples/demo/components/controller.ddd.json"
+    PUMP: ClassVar[str] = "examples/vocabulary/pump.ddd.json"
+
+    def section(self) -> str:
+        return titled_section(PAGES[self.PAGE], self.TITLE)
+
+    def shown(self) -> dict[str, list[str]]:
+        """The runs the section shows, in its order: each command, and the lines under it."""
+        runs: dict[str, list[str]] = {}
+        for line in re.findall(r"^   (.+)$", self.section(), flags=re.M):
+            if line.startswith("$ "):
+                runs[line.removeprefix("$ ")] = []
+            else:
+                runs[list(runs)[-1]].append(line)
+        return runs
+
+    def test_the_section_checks_a_component_with_the_flag_and_writes_no_override(self) -> None:
+        assert list(self.shown()) == [
+            f"ddd check {self.CONTROLLER} --standalone",
+            f"ddd check {self.PUMP}",
+            f"ddd check {self.PUMP} --standalone",
+        ]
+
+    def test_each_run_prints_what_the_section_shows(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.chdir(ROOT)
+        for command, lines in self.shown().items():
+            main(command.split()[1:])
+            printed = capsys.readouterr()
+            assert lines == (printed.out + printed.err).splitlines(), command
+
+    def test_the_section_says_what_the_flag_holds_back_and_how_one_is_asked_for_again(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The two checks it names are among those the flag holds back, the one it asks for again
+        is then the only one filed, and of the references the flag holds back those to what the
+        file does not declare, and goes on checking those between the objects it does."""
+        said = flattened(self.section())
+        assert (
+            "The inputs of that component have no producer in such a run, by definition, and its "
+            "outputs have no reader, so check it with ``--standalone``:"
+        ) in said
+        assert (
+            "The flag holds back the checks that need every component of a project, "
+            "``missing-producer`` and ``unused-output`` among them, and a ``-W`` naming one of "
+            "them on the same run asks for it back: ``--standalone -W unused-output=warning`` "
+            "lists the outputs nobody reads."
+        ) in said
+        assert {"missing-producer", "unused-output"} < set(project_wide_checks())
+        monkeypatch.chdir(ROOT)
+        again = ["check", self.CONTROLLER, "--standalone", "-W", "unused-output=warning"]
+        assert main([*again, "--format", "json"]) == EXIT_OK
+        filed = json.loads(capsys.readouterr().out)["diagnostics"]
+        assert {finding["check"] for finding in filed} == {"unused-output"}
+        assert "the references between the curves, maps and axes the file declares" in said
+        assert CHECKS["unknown-reference"].needs_every_component
+        assert not CHECKS["reference-kind"].needs_every_component
+
+    def test_the_section_says_what_ddd_generate_takes_instead(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert (
+            "``ddd generate`` has no such flag: run it over a component with a ``-W`` for each of "
+            "these checks that would stop it, such as ``-W missing-producer=ignore``."
+        ) in flattened(self.section())
+        assert commands_with("--standalone") == ["check", "dump", "list"]
+        monkeypatch.chdir(ROOT)
+        generate = ["generate", "a2l", self.CONTROLLER, "-o", str(tmp_path / "gen")]
+        assert main(generate) == EXIT_FINDINGS
+        assert main([*generate, "-W", "missing-producer=ignore"]) == EXIT_OK
+
+    def test_the_section_links_the_one_that_names_them_all(self) -> None:
+        linked = f":ref:`The check reference <{self.LABEL}>` names them all."
+        assert linked in flattened(self.section())
+        rule = "~" * len(self.TITLE)
+        assert f"\n.. _{self.LABEL}:\n\n{self.TITLE}\n{rule}\n" in PAGES[self.REFERENCE]
+
+    def test_the_variable_the_pump_s_run_does_not_count_is_the_one_the_section_names(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        said = flattened(self.section())
+        assert (
+            "The pump's fourth variable, ``PressureTrend``, is dimensioned by the shared size, "
+            "which the file does not declare: its declaration is left out of the dictionary, and "
+            "``--standalone`` does not say so."
+        ) in said
+        pump = json.loads((ROOT / self.PUMP).read_text(encoding="utf-8"))["component"]
+        declared = {entry["definition"]["name"] for entry in pump["interface"]}
+        assert len(declared) == 4
+        monkeypatch.chdir(ROOT)
+        assert main(["list", self.PUMP, "--standalone", "--format", "json"]) == EXIT_OK
+        listing = json.loads(capsys.readouterr().out)
+        listed = {variable["name"] for variable in listing["variables"]}
+        assert declared - listed == {"PressureTrend"}
+        assert listing["diagnostics"] == []

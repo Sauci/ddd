@@ -190,6 +190,8 @@ which it loaded to analyse it. Where a plugin the run names was skipped (``--no-
 which checks it registers is not known, and an override naming a plugin's check is accepted
 unverified.
 
+.. _checks-a-component-on-its-own:
+
 Checking a component on its own
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

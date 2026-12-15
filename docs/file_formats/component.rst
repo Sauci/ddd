@@ -491,25 +491,23 @@ Checking a component on its own
 
 ``ddd check`` and ``ddd generate`` accept a component file directly, which is what lets a team
 check its own description before integrating it into a project. The inputs of that component
-have no producer in such a run, by definition, so silence the check that would otherwise
-dominate the output:
+have no producer in such a run, by definition, and its outputs have no reader, so check it with
+``--standalone``:
 
 .. code-block:: text
 
-   $ ddd check examples/demo/components/controller.ddd.json -W missing-producer=ignore
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
-   6 warnings
+   $ ddd check examples/demo/components/controller.ddd.json --standalone
+   ok: 14 variables in 1 component are consistent
 
-``unused-output`` is the mirror image of the same situation and can be silenced the same way;
-it is a warning, so the run still exits zero. Everything else applies unchanged: the schema,
-the reserved identifiers, the references between curves, maps and axes, the initial values
-against the datatypes and against the shapes. What cannot be checked this way is precisely
-what the project is for - whether the other components agree.
+The flag holds back the checks that need every component of a project, ``missing-producer`` and
+``unused-output`` among them, and a ``-W`` naming one of them on the same run asks for it back:
+``--standalone -W unused-output=warning`` lists the outputs nobody reads. :ref:`The check
+reference <checks-a-component-on-its-own>` names them all. Everything else applies unchanged:
+the schema, the reserved identifiers, the references between the curves, maps and axes the file
+declares, the initial values against the datatypes and against the shapes. What cannot be
+checked this way is precisely what the project is for - whether the other components agree.
+``ddd generate`` has no such flag: run it over a component with a ``-W`` for each of these
+checks that would stop it, such as ``-W missing-producer=ignore``.
 
 The types and constants the component declares inline resolve in such a run, which is the
 practical payoff of the co-location: a self-contained library file answers ``ddd check`` and
@@ -528,6 +526,9 @@ leans on the project only for its sections, its rasters and one shared size:
    examples/vocabulary/pump.ddd.json#component.raster: error[unknown-raster]: component 'Pump' measures in '10ms', which is not a raster any file of this project declares
    6 errors
 
-   $ ddd check examples/vocabulary/pump.ddd.json -W unknown-section=ignore -W unknown-constant=ignore -W unknown-raster=ignore
-   examples/vocabulary/pump.ddd.json#component.interface[2].definition.dimensions[0]: info[incomplete-project]: the declaration of 'PressureTrend' by component 'Pump' is not in the data dictionary: the unknown-constant that says why is not reported, so nothing reading the dictionary - the listing, the dump, every backend - carries it either
-   1 info
+   $ ddd check examples/vocabulary/pump.ddd.json --standalone
+   ok: 3 variables in 1 component are consistent
+
+The pump's fourth variable, ``PressureTrend``, is dimensioned by the shared size, which the
+file does not declare: its declaration is left out of the dictionary, and ``--standalone`` does
+not say so.

@@ -2987,7 +2987,7 @@ least:
   exit code rather than on the file appearing.
 - `ddd id --assign FILE...`: writing an identity into every producing declaration that has none, so
   that a later `ddd compare` reports a rename as a rename rather than a removal and an unrelated
-  addition. It edits the named description files textually, as `ddd gui` writes an edit - the new
+  addition. It edits the named description files textually - the new
   key goes right after the declaration's `name`, and is staged in a sibling file under a name of its
   own and renamed onto the description, which keeps its mode and, for a symbolic link, is the file
   the link names, so a run that dies leaves it as it was. A declaration that already carries one is

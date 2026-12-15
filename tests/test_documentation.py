@@ -18622,6 +18622,25 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
         assert main([command]) == EXIT_USAGE
         assert "not part of this installation" in capsys.readouterr().err
 
+    def test_ddd_id_says_how_it_writes_and_7_4_points_there_for_ddd_gui(self) -> None:
+        """How ``ddd id --assign`` writes is said in its item alone, which names no other writer;
+        7.4 says ``ddd gui`` writes the same way and points at section 7 for it, so a reader who
+        starts at either ends at the facts."""
+        (item,) = (
+            flattened(item)
+            for item in re.split(r"\n(?=- )", self.OPENING[1])
+            if item.startswith("- `ddd id ")
+        )
+        assert (
+            "It edits the named description files textually - the new key goes right after the "
+            "declaration's `name`, and is staged in a sibling file under a name of its own and "
+            "renamed onto the description, which keeps its mode and, for a symbolic link, is the "
+            "file the link names, so a run that dies leaves it as it was."
+        ) in item
+        assert "`ddd gui`" not in item
+        browser = flattened(SPEC.partition("\n### 7.4 Browser interface\n")[2])
+        assert "as `ddd id --assign` writes one ([section 7](#7-tool-interface))" in browser
+
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component

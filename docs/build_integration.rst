@@ -993,6 +993,7 @@ the same names:
    # GNU make, or mingw32-make on Windows. Run in this directory: make
    # A recipe line starts with > here, since this page cannot carry the tab make asks for.
    .RECIPEPREFIX = >
+   .NOTPARALLEL:
    DDD       ?= ddd
    CC        = gcc
    PROJECT   := ../demo/demo.ddd.json
@@ -1046,6 +1047,13 @@ project*). ``-MMD -MP`` has the compiler write the headers each object read, so 
 header that changes recompiles the objects that include it and no others, and the first
 generation precedes every compilation through the bar in the pattern rule, which orders without
 asking for a rebuild.
+
+``.NOTPARALLEL:`` has make run one rule at a time whatever ``-j`` asks for. The headers the
+generation writes are the outputs of no rule, so under ``-j`` make looks at a header's time
+before the generation has finished, leaves an object whose header has just changed as it was, and
+the image links the stale object; that is the late look the cmake section counts as a cost under
+Ninja (see *The targets it creates*). The makefile gives up what compiling side by side would
+save a large build, and every build gets the objects its headers ask for.
 
 The a2l step needs a linked ELF image whose DWARF describes the variables, as it does under
 ``ADDRESSES_FROM_IMAGE`` (see *The a2l's addresses*): the ``-g`` in ``CFLAGS`` is that, and a

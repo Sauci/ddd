@@ -4352,6 +4352,23 @@ class TestTheMakefileOnTheBuildPage:
         again = self.make(source, self.IMAGE)
         assert "generate" not in again.output and " -c " not in again.output, again.output
 
+    def test_a_parallel_make_compiles_every_object_whose_header_changed(
+        self, tmp_path: Path
+    ) -> None:
+        """The headers the generation writes are no rule's outputs, so a make that runs rules
+        side by side looks at one before the generation has finished: after an edit it
+        compiled the globals alone and linked the stale objects of the components. The page's
+        makefile runs its rules one at a time, and the build after the edit is whole."""
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        self.edit_a_description(source)
+        run = self.make(source, "-j4", self.IMAGE)
+        assert run.code == 0, run.output
+        for name in ("controller", "event_logger", "user_interface", "ddd_globals"):
+            assert f"-o build/{name}.o" in run.output, run.output
+        again = self.make(source, self.IMAGE)
+        assert " -c " not in again.output, "the build left an object for the next one"
+
     def test_the_a2l_is_written_out_of_the_image_where_it_is_elf_and_refused_where_it_is_pe(
         self, tmp_path: Path
     ) -> None:

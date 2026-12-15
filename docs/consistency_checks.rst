@@ -412,13 +412,13 @@ or an a2l file that does not do what the description says - or that does not com
        like ``unit16``.
    * - ``duplicate-unit``
      - error
-     - a unit is declared more than once, in one file or across files. The vocabulary is a set of spellings, so a
-       second entry is either a copy that will drift or a disagreement about the description,
-       and neither is worth keeping quiet.
+     - a unit is declared more than once, in one file or across files. The vocabulary is a set of
+       spellings, so a second entry is either a copy that will drift or a disagreement about the
+       description, and neither is worth keeping quiet.
    * - ``duplicate-section``
      - error
-     - a memory section is declared more than once, in one file or across files: either a copy that will drift or
-       a disagreement about its properties, and neither is worth keeping quiet.
+     - a memory section is declared more than once, in one file or across files: either a copy that
+       will drift or a disagreement about its properties, and neither is worth keeping quiet.
    * - ``duplicate-constant``
      - error
      - a constant is declared more than once, in one file or across files (see the
@@ -812,19 +812,19 @@ it is either a smell or a decision somebody should have taken consciously.
        The limits are those of table 5 of ASAP2 1.6.1: a string, which is a description of an
        object, a member, a component or the project (written on ``PROJECT``, ``HEADER`` and
        ``MODULE``), a unit (237 characters at most under an identity conversion, whose
-       method describes itself as ``physical value in`` and the unit), or the ``SYMBOL_LINK`` of a record before the image names the
-       variable, is at most 255 characters (``MAX_STRING``); a record's name is at most 1024
-       (``MAX_IDENT``); and a part of that name is at most 128 (``MAX_PARTIAL_IDENT``), an
-       array index counted within it, so an array of structures named with the full 128
-       characters passes it. The file is written whole. A string or the name of a member is the finding of the
-       file that states it, once. It fires for what the descriptions send to the a2l: it skips what
-       the a2l keeps out and holds what the closure over references brings in, so an object kept
-       out of the a2l on its own is skipped unless an exported object names it, an axis under an
-       exported curve or a measurement an exported axis names as its ``input``, while a member
-       that states ``export: false`` is always skipped, since nothing names a member from
-       outside. It reads neither the image nor the map, so an object a run drops because its
-       build holds none of it (``condition-left-out``) is reported all the same, and stops a
-       ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
+       method describes itself as ``physical value in`` and the unit), or the ``SYMBOL_LINK`` of a
+       record before the image names the variable, is at most 255 characters (``MAX_STRING``); a
+       record's name is at most 1024 (``MAX_IDENT``); and a part of that name is at most 128
+       (``MAX_PARTIAL_IDENT``), an array index counted within it, so an array of structures named
+       with the full 128 characters passes it. The file is written whole. A string or the name of a
+       member is the finding of the file that states it, once. It fires for what the descriptions
+       send to the a2l: it skips what the a2l keeps out and holds what the closure over references
+       brings in, so an object kept out of the a2l on its own is skipped unless an exported object
+       names it, an axis under an exported curve or a measurement an exported axis names as its
+       ``input``, while a member that states ``export: false`` is always skipped, since nothing
+       names a member from outside. It reads neither the image nor the map, so an object a run drops
+       because its build holds none of it (``condition-left-out``) is reported all the same, and
+       stops a ``--strict`` run; ``-W a2l-unrepresentable=ignore`` relaxes it for that run.
    * - ``input-mismatch``
      - warning
      - an axis and the measurement its ``input`` names state different units. The a2l writes both
@@ -881,7 +881,8 @@ it is either a smell or a decision somebody should have taken consciously.
        and the finding names the unit: a header that leaves out ``volatile`` lets that unit's
        compiler read the variable once, and one that adds ``const`` leaves two declarations
        of an object c leaves undefined; every difference is judged as the definition's is.
-       Only declarations the image's debug information states are seen, which gcc writes for a variable a unit reads and clang does not.
+       Only declarations the image's debug information states are seen, which gcc writes for a
+       variable a unit reads and clang does not.
 
 Information
 ~~~~~~~~~~~
@@ -985,23 +986,27 @@ registry can be read in one place.
        bitfield's width, the type a structured variable names, or the members of that structure
        in order, each with what it holds and its dimensions, nested and external ones included,
        an external one by its header too, save a member added at the end of it when the variable
-       is no array, or volatile turned on for an object a component reads or an output of a component read alone. Turned on, ``volatile`` is the interface of an object a reader was
-       compiled against: a reader built without the qualifier reaches it through an lvalue that
-       is not volatile, which C leaves undefined, and the finding is not repeated as
-       ``changed-storage``. Scaling compares an enum by its name and
-       its ordered enumerators, whose descriptions are documentation and are not compared.
+       is no array, or volatile turned on for an object a component reads or an output of a
+       component read alone. Turned on, ``volatile`` is the interface of an object a reader was
+       compiled against: a reader built without the qualifier reaches it through an lvalue that is
+       not volatile, which C leaves undefined, and the finding is not repeated as
+       ``changed-storage``. Scaling compares an enum by its name and its ordered enumerators, whose
+       descriptions are documentation and are not compared.
    * - ``renamed-read-object``
      - error
-     - an object of the baseline that a component read, or an output of a component read alone, is offered under a different name. A reader may be a binary compiled against
-       the baseline's headers, and it looks for a spelling that is gone. A structured variable's rename is said under each leaf's path,
-       and each leaf answers for its variable's readers. ``-W renamed-object`` relaxes the
-       warning an unread object's rename is, and does not reach this error.
+     - an object of the baseline that a component read, or an output of a component read alone, is
+       offered under a different name. A reader may be a binary compiled against the baseline's
+       headers, and it looks for a spelling that is gone. A structured variable's rename is said
+       under each leaf's path, and each leaf answers for its variable's readers.
+       ``-W renamed-object`` relaxes the warning an unread object's rename is, and does not reach
+       this error.
    * - ``narrowed-condition``
      - error
-     - the preprocessor condition of an object a component reads, or of any output of a component read alone, was added or replaced, so a reader compiled against the baseline does not
-       link in a build where the new condition is false. DDD cannot weigh one condition against another and takes a replacement as the
-       builds the object is present in changing. A ``-W changed-condition`` relaxation does not
-       reach it.
+     - the preprocessor condition of an object a component reads, or of any output of a component
+       read alone, was added or replaced, so a reader compiled against the baseline does not link in
+       a build where the new condition is false. DDD cannot weigh one condition against another and
+       takes a replacement as the builds the object is present in changing. A
+       ``-W changed-condition`` relaxation does not reach it.
    * - ``reused-name``
      - error
      - a name of the baseline now belongs to a different object: the object that carried it
@@ -1016,8 +1021,8 @@ registry can be read in one place.
    * - ``renamed-object``
      - warning
      - an object of the baseline is offered under a different name and no component read it;
-       its ``id`` is what says so. The interface comparison still runs across the pair, and ``--renames`` writes the
-       old and the new spelling out, for migrating datasets and recordings.
+       its ``id`` is what says so. The interface comparison still runs across the pair, and
+       ``--renames`` writes the old and the new spelling out, for migrating datasets and recordings.
    * - ``removed-unused-object``
      - warning
      - an object of the baseline is gone that no component read - a calibration dataset or an
@@ -1053,9 +1058,9 @@ registry can be read in one place.
        instead.
    * - ``widened-limits``
      - warning
-     - the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got wider, so a reader sized for the range of the baseline may meet a value it
-       was not written for. The ends are weighed
-       as ``narrowed-limits`` weighs them.
+     - the physical limits of a measurement a component reads, or of an output measurement of a
+       component read alone, got wider, so a reader sized for the range of the baseline may meet a
+       value it was not written for. The ends are weighed as ``narrowed-limits`` weighs them.
    * - ``changed-owner``
      - warning
      - another component produces the object now.
@@ -1087,7 +1092,9 @@ registry can be read in one place.
        can be disturbed by.
    * - ``narrowed-read-limits``
      - info
-     - the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for.
+     - the physical limits of a measurement a component reads, or of an output measurement of a
+       component read alone, got tighter: a reader still gets values inside the range it was written
+       for.
    * - ``removed-input``
      - info
      - an input of a component read alone is gone: the component stops reading it, which harms

@@ -198,23 +198,26 @@ The comparison itself reports ``renamed-object`` for each pair it finds this way
 ordinary interface comparison still runs across the pair, so a rename that also changed the
 object is no longer invisible. The rename's pair of ids runs the other way from the removals':
 ``renamed-object`` keeps the plain id for the unread rename, since a relaxation of it that a
-project already gives must not reach the rename of an object a component reads. And where a spelling freed by a rename has been claimed by a
-different object in the same delivery, it reports ``reused-name`` instead - the failure that
-binds an old dataset to new storage without anything about the delivery looking broken.
+project already gives must not reach the rename of an object a component reads. And where a spelling
+freed by a rename has been claimed by a different object in the same delivery, it reports
+``reused-name`` instead - the failure that binds an old dataset to new storage without anything
+about the delivery looking broken.
 
 A structured variable renamed with its ``id`` kept is each leaf's ``renamed-object``, or
-``renamed-read-object`` where a component reads the variable, and nothing more for the display identifiers a member composes, ``V.J.b`` becoming ``W.J.b``, since the
-instance's name at their head is the rename told again; an identifier that changed in any other
-way, or one a leaf's own member states, is still ``changed-a2l``.
+``renamed-read-object`` where a component reads the variable, and nothing more for the display
+identifiers a member composes, ``V.J.b`` becoming ``W.J.b``, since the instance's name at their head
+is the rename told again; an identifier that changed in any other way, or one a leaf's own member
+states, is still ``changed-a2l``.
 
 A structured variable of a structure that holds members of external types alone, at any depth,
-has no leaf, because DDD cannot see into storage its own types do not describe, and so nothing says its removal, its
-rename or its reuse: the variable is reported as an object is, at the variable. Dropped, it is
-``removed-object`` where a component read it and ``removed-unused-object`` where none did, and a
-baseline that is a component file read alone grades it by its scope, as it does an object; renamed
-with its ``id`` kept, it is ``renamed-read-object`` or ``renamed-object``, and ``renames.json``
-lists it under its own id; another ``id`` under its name is ``reused-name``; and one that arrived
-is ``added-object``. A variable that has leaves is not said a second time at the variable.
+has no leaf, because DDD cannot see into storage its own types do not describe, and so nothing says
+its removal, its rename or its reuse: the variable is reported as an object is, at the variable.
+Dropped, it is ``removed-object`` where a component read it and ``removed-unused-object`` where none
+did, and a baseline that is a component file read alone grades it by its scope, as it does an
+object; renamed with its ``id`` kept, it is ``renamed-read-object`` or ``renamed-object``, and
+``renames.json`` lists it under its own id; another ``id`` under its name is ``reused-name``; and
+one that arrived is ``added-object``. A variable that has leaves is not said a second time at the
+variable.
 
 The comparison checks
 ---------------------
@@ -245,17 +248,20 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
        bitfield's width, the type a structured variable names, or the members of that structure
        in order, each with what it holds and its dimensions, nested and external ones included,
        an external one by its header too, save a member added at the end of it when the variable
-       is no array, or volatile turned on for an object a component reads or an output of a component read alone
+       is no array, or volatile turned on for an object a component reads or an output of a
+       component read alone
    * - error
      - ``renamed-read-object``
-     - an object of the baseline that a component read, or an output of a component read alone, is offered under a different name, so a reader compiled against the baseline
-       looks for a spelling that is gone; its ``id`` says so. A ``-W renamed-object`` relaxation does not
-       reach it
+     - an object of the baseline that a component read, or an output of a component read alone, is
+       offered under a different name, so a reader compiled against the baseline looks for a
+       spelling that is gone; its ``id`` says so. A ``-W renamed-object`` relaxation does not reach
+       it
    * - error
      - ``narrowed-condition``
-     - the preprocessor condition of an object a component reads, or of any output of a component read alone, was added or replaced, so a reader compiled against the baseline does not
-       link in a build where the new condition is false; a ``-W changed-condition``
-       relaxation does not reach it
+     - the preprocessor condition of an object a component reads, or of any output of a component
+       read alone, was added or replaced, so a reader compiled against the baseline does not link in
+       a build where the new condition is false; a ``-W changed-condition`` relaxation does not
+       reach it
    * - error
      - ``reused-name``
      - a name of the baseline now names a different object
@@ -273,7 +279,8 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
    * - warning
      - ``changed-storage``
      - the initial value, volatility, memory section or measurement raster of an object changed,
-       or the event or cycle of a raster; volatile turned on for an object a component reads or an output of a component read alone is changed-interface instead
+       or the event or cycle of a raster; volatile turned on for an object a component reads or an
+       output of a component read alone is changed-interface instead
    * - warning
      - ``narrowed-limits``
      - the physical limits of an object got tighter, so calibrated data may not fit; on a
@@ -281,8 +288,9 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
        ``widened-limits`` or ``narrowed-read-limits`` instead
    * - warning
      - ``widened-limits``
-     - the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got wider, so a reader sized for the baseline's range may meet a value it was
-       not written for
+     - the physical limits of a measurement a component reads, or of an output measurement of a
+       component read alone, got wider, so a reader sized for the baseline's range may meet a value
+       it was not written for
    * - warning
      - ``changed-owner``
      - another component produces the object now
@@ -311,7 +319,9 @@ the consistency checks, and ``ddd checks`` prints them together with everything 
      - the candidate declares a constant the baseline did not
    * - info
      - ``narrowed-read-limits``
-     - the physical limits of a measurement a component reads, or of an output measurement of a component read alone, got tighter: a reader still gets values inside the range it was written for
+     - the physical limits of a measurement a component reads, or of an output measurement of a
+       component read alone, got tighter: a reader still gets values inside the range it was written
+       for
    * - info
      - ``removed-input``
      - an input of a component read alone is gone: the component stops reading it, which harms
@@ -347,24 +357,23 @@ value every reader takes out of the word, and widened it moves every member afte
 structured variable's layout is read from the dictionary's ``types``: the members of its
 structure in order, a nested structure expanded into its own members whatever it is called,
 an external member by its type's name, its header and its dimensions, and every dimension by
-its spelling and its value. A member inserted, removed, renamed or swapped with another leaves such a
-reader reading a member other than the one it was built to read, while every member the two
-deliveries share still compares identical to the byte - same path, same datatype, same
-conversion, same limits - and so may a nested structure that grew or was rearranged, a nested
-array that changed size, or an external member of another type, header or dimension. Each is
-reported once, at every variable whose layout it changed, naming the structure and where the
-two layouts part; a structure in no variable's layout changes nothing anybody reads, and is
-not compared. One change alone keeps every member where a reader of the previous delivery looks
-for it: a member added after every member of the structure of a single variable, which is
-the addition of its leaves and no more. Added to the structure of an array of structures, it
-moves every element after the first, and added to a structure nested in another, it is that
-structure grown, so neither is an addition alone. And a structured variable is compared as a
-variable, not only through its members: its ``type`` is what every consumer's header
-declares, so renaming ``Sensor_t`` to ``Sensor2_t`` with the members untouched is a changed
-interface, while a structure nested in it is reached through the member that holds it, so
-renaming that one with its layout kept changes nothing. Its ``kind`` is the variable's as well:
-a measurement turned into a parameter is one edit of one declaration, and the declaration in
-every reader's header gains a ``const``, so it is one ``changed-interface`` at the variable and
+its spelling and its value. A member inserted, removed, renamed or swapped with another leaves such
+a reader reading a member other than the one it was built to read, while every member the two
+deliveries share still compares identical to the byte - same path, same datatype, same conversion,
+same limits - and so may a nested structure that grew or was rearranged, a nested array that changed
+size, or an external member of another type, header or dimension. Each is reported once, at every
+variable whose layout it changed, naming the structure and where the two layouts part; a structure
+in no variable's layout changes nothing anybody reads, and is not compared. One change alone keeps
+every member where a reader of the previous delivery looks for it: a member added after every member
+of the structure of a single variable, which is the addition of its leaves and no more. Added to the
+structure of an array of structures, it moves every element after the first, and added to a
+structure nested in another, it is that structure grown, so neither is an addition alone. And a
+structured variable is compared as a variable, not only through its members: its ``type`` is what
+every consumer's header declares, so renaming ``Sensor_t`` to ``Sensor2_t`` with the members
+untouched is a changed interface, while a structure nested in it is reached through the member that
+holds it, so renaming that one with its layout kept changes nothing. Its ``kind`` is the variable's
+as well: a measurement turned into a parameter is one edit of one declaration, and the declaration
+in every reader's header gains a ``const``, so it is one ``changed-interface`` at the variable and
 not one per member, a structure of external members included.
 
 The vocabularies an object reaches the outputs through are compared as entries too, by name,
@@ -377,16 +386,17 @@ object as well, because the macro and the size are two facts and neither stands 
 constant that is gone is ``removed-constant``, an error, because a reader that uses the macro no
 longer builds, and a constant that arrived is ``added-constant``, an information, as an object
 that arrived is. A constant that was renamed is two findings, ``removed-constant`` for the old name
-and ``added-constant`` for the new one, because a constant has no ``id`` to pair a rename by. A baseline archived before dictionary format 4 recorded no
-constants, so against one none is compared. A raster whose event number or cycle changed is ``changed-storage``, said at the
-raster: every ``IF_DATA`` that names it carries the event, and it is the event a measuring tool
-receives the value in. The cycle compares as the period it resolves to, so ``10ms`` respelled
-``10000us`` is no change. A raster that came or went says nothing, because an object that names it
-says its own change of raster. The header of an external type is part of the layout above: the
-generated header includes it, so a member of the same type from another header is another
-definition to a reader compiled against the first, and it is the variable's one
-``changed-interface``. The sections a project declares are not yet compared, because the data
-dictionary does not carry them; a change of a section's access or alignment waits for it to.
+and ``added-constant`` for the new one, because a constant has no ``id`` to pair a rename by. A
+baseline archived before dictionary format 4 recorded no constants, so against one none is compared.
+A raster whose event number or cycle changed is ``changed-storage``, said at the raster: every
+``IF_DATA`` that names it carries the event, and it is the event a measuring tool receives the value
+in. The cycle compares as the period it resolves to, so ``10ms`` respelled ``10000us`` is no change.
+A raster that came or went says nothing, because an object that names it says its own change of
+raster. The header of an external type is part of the layout above: the generated header includes
+it, so a member of the same type from another header is another definition to a reader compiled
+against the first, and it is the variable's one ``changed-interface``. The sections a project
+declares are not yet compared, because the data dictionary does not carry them; a change of a
+section's access or alignment waits for it to.
 
 A reader may be a binary compiled against the previous headers, and two edits cost it more
 than they cost the people who keep an object nobody reads. Turning ``volatile`` on is a
@@ -411,27 +421,27 @@ the readers. A condition going away puts the object in every build and stays
 ``-W changed-condition=ignore`` relaxes the warning only, and does not reach this error.
 
 ``changed-storage`` covers the four properties of an object that change how it behaves rather than
-what it means, and the event and cycle of a raster: the initial value, ``volatile``, the memory ``section`` and the measurement
-``raster``; a variable that moved from the 100 ms event to the 1 ms one changes the a2l a
-calibration engineer works with while invalidating nobody's code. An initial value compares
-as the bytes it produces and not as it was spelled - DDD offers ``7`` on a ``uint8[4]`` and
-``[7, 7, 7, 7]`` as two spellings of one array, and a string's text as the character codes it
-stands for - so a delivery that respells one without moving a byte still replaces its
-predecessor. A scalar is the array it fills only when every element of the array holds it, so
-two tables that differ in any element - a square map and its transpose - are two initial
-values, and the finding names the first index they part at, in the order c lays the elements
-out. ``-0.0`` is not ``0.0``, since the sign bit is a stored byte, and changing one into the
-other is a change of the initial value; in an integer datatype ``-0`` is ``0``. An object stating
-no initial value stores zeros, so adding ``0``, ``[0, 0]`` or ``""`` to one that had none moves no
-byte and is no change, in either direction. Where two of them do differ, the finding spells both the way the file spells
-them, cut short past a few elements when the array is long, and names the first index they
-part at. On a structured variable those three properties are the variable's own, its members
-having no volatility, section or raster of their own, and are reported at the variable, once,
-as its producer and its condition are; what a member answers for is its own datatype,
-meaning, shape, bit width and a2l entry. A member's own change is reported at every path that
-reaches it - an edit of one member of a structure that two arrays of a thousand hold is told at
-each element - and the paths are in the order ``ddd list`` gives them, an index counted as a number,
-``[2]`` before ``[10]``, as are the removals, the additions and the entries of ``renames.json``.
+what it means, and the event and cycle of a raster: the initial value, ``volatile``, the memory
+``section`` and the measurement ``raster``; a variable that moved from the 100 ms event to the 1 ms
+one changes the a2l a calibration engineer works with while invalidating nobody's code. An initial
+value compares as the bytes it produces and not as it was spelled - DDD offers ``7`` on a
+``uint8[4]`` and ``[7, 7, 7, 7]`` as two spellings of one array, and a string's text as the
+character codes it stands for - so a delivery that respells one without moving a byte still replaces
+its predecessor. A scalar is the array it fills only when every element of the array holds it, so
+two tables that differ in any element - a square map and its transpose - are two initial values, and
+the finding names the first index they part at, in the order c lays the elements out. ``-0.0`` is
+not ``0.0``, since the sign bit is a stored byte, and changing one into the other is a change of the
+initial value; in an integer datatype ``-0`` is ``0``. An object stating no initial value stores
+zeros, so adding ``0``, ``[0, 0]`` or ``""`` to one that had none moves no byte and is no change, in
+either direction. Where two of them do differ, the finding spells both the way the file spells them,
+cut short past a few elements when the array is long, and names the first index they part at. On a
+structured variable those three properties are the variable's own, its members having no volatility,
+section or raster of their own, and are reported at the variable, once, as its producer and its
+condition are; what a member answers for is its own datatype, meaning, shape, bit width and a2l
+entry. A member's own change is reported at every path that reaches it - an edit of one member of a
+structure that two arrays of a thousand hold is told at each element - and the paths are in the
+order ``ddd list`` gives them, an index counted as a number, ``[2]`` before ``[10]``, as are the
+removals, the additions and the entries of ``renames.json``.
 
 ``changed-a2l`` covers the export flag, the display format and the display identifier, which
 move labels around in a calibration tool without touching the software.
@@ -440,13 +450,13 @@ move labels around in a calibration tool without touching the software.
 and a disagreement is a ``definition-mismatch`` error - see :doc:`consistency_checks`. The
 difference is who is left describing the object wrongly. Inside one project two components are
 compiled together against one address, so one of them is compiled against an assumption that
-does not hold. Between two deliveries there is only one answer at a time, but a reader may be a binary
-compiled against the previous headers and never regenerated, which is why turning
-``volatile`` on is an error for an object a component reads, as above; what changed for an
-object nobody reads is how it behaves. On a calibration object, ``volatile`` losing
-its ``true`` is more than a change of behaviour in the abstract: the compiler is then entitled
-to fold the value it was built with into the code that reads it, so the parameter keeps its
-address and its a2l entry but stops being tunable while the software runs.
+does not hold. Between two deliveries there is only one answer at a time, but a reader may be a
+binary compiled against the previous headers and never regenerated, which is why turning
+``volatile`` on is an error for an object a component reads, as above; what changed for an object
+nobody reads is how it behaves. On a calibration object, ``volatile`` losing its ``true`` is more
+than a change of behaviour in the abstract: the compiler is then entitled to fold the value it was
+built with into the code that reads it, so the parameter keeps its address and its a2l entry but
+stops being tunable while the software runs.
 
 Two removals are distinguished because they cost different things. An object that a component
 read cannot simply disappear: the baseline names the components that read it, so DDD knows
@@ -892,22 +902,22 @@ A dictionary dumped from a project that failed holds what the analysis left it: 
 1 on an input nobody produces and writes the file. Given as the candidate, an object that lost its
 producer while a component still reads it is ``missing-producer``, an error, as ``ddd check`` says
 of the same description, and so it cannot replace the baseline that had a producer for it; it is
-said in place of that pair's ``changed-owner``, being the one fact, and ``-W missing-producer=ignore``
-relaxes it as it relaxes the check. An object with no producer on both sides is no change the
-comparison makes - two dumps of one component read alone hold its inputs so, and the dictionary
-carries no mark of which a dump is - and an input that arrived with no producer is an
-``added-object`` and no more. A candidate given as a description has it said by its analysis, with no
-``changed-owner`` beside it. The one exception is the floor of ``ddd check --standalone``, which
-silences that analysis for what a component read alone was never shown and does not reach a producer
-the baseline had: the comparison then says it, once, as an error whatever the floor says, which is
-what makes a component that turns an output into an input fail that gate, and a project's own
-``-W missing-producer=ignore`` still silences it.
+said in place of that pair's ``changed-owner``, being the one fact, and
+``-W missing-producer=ignore`` relaxes it as it relaxes the check. An object with no producer on
+both sides is no change the comparison makes - two dumps of one component read alone hold its inputs
+so, and the dictionary carries no mark of which a dump is - and an input that arrived with no
+producer is an ``added-object`` and no more. A candidate given as a description has it said by its
+analysis, with no ``changed-owner`` beside it. The one exception is the floor of
+``ddd check --standalone``, which silences that analysis for what a component read alone was never
+shown and does not reach a producer the baseline had: the comparison then says it, once, as an error
+whatever the floor says, which is what makes a component that turns an output into an input fail
+that gate, and a project's own ``-W missing-producer=ignore`` still silences it.
 
 One pair gets one verdict, whoever asks. ``ddd compare``, ``ddd check --baseline`` and the Compare
 tab of ``ddd gui`` ask the same function, and the delivery cannot replace the baseline when any
 finding of the run is an error, whether it is the candidate's own, one carried over from the
-baseline, or the comparison's. The tab counts the open project's own errors in its verdict as the commands do,
-and its answer says how many the project has of its own.
+baseline, or the comparison's. The tab counts the open project's own errors in its verdict as the
+commands do, and its answer says how many the project has of its own.
 
 In a build pipeline
 -------------------
@@ -932,8 +942,9 @@ widening is acceptable but wants the new objects out of its build log can say so
    pressure.ddd.json cannot replace PressureLoop-1.4.0.json
 
 A pipeline that treats the comparison as a release gate rather than as a report runs it with
-``--strict``, which turns every warning into an error, so that a widened measurement, a narrowed limit of calibration data, a changed
-owner or a moved a2l entry also has to be acknowledged before the delivery goes out.
+``--strict``, which turns every warning into an error, so that a widened measurement, a narrowed
+limit of calibration data, a changed owner or a moved a2l entry also has to be acknowledged before
+the delivery goes out.
 
 The remaining piece is discipline about the archive itself. The dump has to be produced from
 the same sources that produced the binary, stored with it, and named after the release, so

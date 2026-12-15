@@ -5,7 +5,9 @@ The browser interface
 by default, and opens the browser on it. It reads the project as ``ddd check`` does, draws it as
 a graph of its modules, lists its findings, and writes a change made on the page into the
 description files when the change's own button is pressed, having said first which files it writes.
-It is a preview: its options are not yet part of the stable interface.
+It is a preview: its options are not yet part of the stable interface. Section 7.4 of
+`SPEC.md <https://github.com/Sauci/ddd/blob/master/SPEC.md#74-browser-interface>`_ says what a
+project may rely on from it.
 
 This page names everything as the screen names it: a button, a tab, a field or a heading as
 :guilabel:`Show changes`, and a sentence the page or the server says as
@@ -172,8 +174,8 @@ The :guilabel:`Table` tab lists the components, each with its errors and its war
 opens the component's page. Its table lists the component's declarations, by :guilabel:`Scope`,
 :guilabel:`Name`, :guilabel:`Kind`, :guilabel:`Type`, :guilabel:`Shape`, :guilabel:`Unit` and
 :guilabel:`Findings`. A unit opens the variable's panel with its unit selected; a shape the page can
-draw as a grid opens the declaration's values, on a page of its own with a way back, :guilabel:`Back
-to Controller` . Which shapes offer it is in :ref:`gui-guide-values-offered`.
+draw as a grid opens the declaration's values, on a page of its own with a way back,
+:guilabel:`Back to Controller`. Which shapes offer it is in :ref:`gui-guide-values-offered`.
 
 .. figure:: ../gui/screenshots/references/components--componenttableview--every-column.png
    :alt: A component's table of eight declarations, with the columns Scope, Name, Kind, Type,
@@ -390,8 +392,9 @@ stands until the project has been analysed again. :ref:`gui-guide-waiting` has w
 while the project is analysed again, and which plans wait for it.
 
 Two changes are never made here. One that would change which plugins the descriptions name is
-refused: that change is made in a text editor. And nothing is written under the build tree of a
-project a build generates, which :ref:`gui-guide-generated` describes.
+refused: that change is made in a text editor. And no change is written under the build tree of a
+project a build generates, which :ref:`gui-guide-generated` describes. Neither holds for an undo,
+which puts the files of its change back as they were before it.
 
 Working beside an editor and a build
 ------------------------------------
@@ -444,7 +447,7 @@ What it cannot do
 * Repair a file whose text does not parse, which the page names as not loaded: that is done in
   an editor.
 * Change which plugins the descriptions name, or write under the build tree of a generated
-  project.
+  project, an undo aside.
 * Take a large table whole. A table past about 10,000 counts is not one ``ddd gui`` takes: one whose
   counts outgrow the address a request carries - past about 8,000 counts of five digits each - is
   refused as it is pasted, before anything is asked of the server, in a sentence naming the object
@@ -469,12 +472,15 @@ What the Graph draws
 
 The project opens on a graph of its modules - its components, and each description of it but its own
 whose text does not parse, which no reading tells from one, named by its file and drawn as not
-loaded - an arrow per pair coloured by the worst disagreement between them, laid out in a worker
-rather than on the page's own thread, falling back to ranks alone when the layout overflows its own
-stack on a chain too long for it - ``Laid out in ranks only: the project is too large for the full
-layout.`` - with the component table, a Units tab - listing the project's units and maintaining its
-vocabulary - a Findings tab of every finding, worst first, and a Compare tab asking whether the open
-project can replace a baseline delivery the reader names, one tab away.
+loaded - an arrow per pair coloured by the worst disagreement between them, with the component
+table, a Units tab - listing the project's units and maintaining its vocabulary - a Findings tab of
+every finding, worst first, and a Compare tab asking whether the open project can replace a baseline
+delivery the reader names, one tab away.
+
+``Laying the project out…`` stands in the graph's place until it is first drawn, the rest of the
+page in use meanwhile. Where the components read one another in a chain too long for the full
+layout, the graph is laid out in ranks alone, and the page says so: ``Laid out in ranks only: the
+project is too large for the full layout.``
 
 .. _gui-guide-settling:
 
@@ -538,9 +544,9 @@ A component's page also holds the description of that component's own declaratio
 in the variable's panel, as a text field: a description is the declaration's and not a key the
 declarations share, two components describing one variable in their own words.
 
-It is planned, previewed, applied and undone as any key the panel writes is - one ``set`` at the
-declaration's ``description``, in its file alone - and emptying the field takes the key away, the
-default being the empty text.
+A change of it is planned, previewed, applied and undone as that of any key the panel writes, and is
+made in that declaration's file alone; emptying the field takes the key away, the default being the
+empty text.
 
 The panel of the project screen, where no component is in view, offers none.
 
@@ -549,27 +555,23 @@ The panel of the project screen, where no component is in view, offers none.
 A component's table, and the values it leads to
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A component's table is the rows ``GET /api/component`` answers for its file, one for each
-declaration of its interface, each worked out by the code that already answers it: its Shape column
-spells the shape - the dimensions, each as the Types tab spells a member's, the kind's own word for
-a curve, a map or an axis, ``scalar`` for a number of no dimensions, which is a declaration stating
-its own datatype or naming a scalar type - and its Unit column reads the unit the declaration means,
-its own or the one a type it names fixes, as its panel does.
+A component's table has a row for each declaration of its interface. Its Shape column spells the
+shape - the dimensions, each as the Types tab spells a member's, the kind's own word for a curve, a
+map or an axis, ``scalar`` for a number of no dimensions, which is a declaration stating its own
+datatype or naming a scalar type - and its Unit column reads the unit the declaration means, its own
+or the one a type it names fixes, as its panel does.
 
-The Shape text is a button to the declaration's page wherever the server draws a grid of it, and
-plain text where it refuses one.
+The Shape text is a button to the declaration's page where its values make a grid that has a cell to
+draw, and plain text where they do not.
 
 The page shows its values as a grid, laid against its axes' breakpoints or plain indices and named
 with the axis on each edge, in physical or in raw by a toggle.
 
 A scalar, a number of no dimensions, reads ``scalar`` there and opens the same page as a grid of one
 cell, its ``init``: the cell reads 3200 in raw and 800 in physical for ``ParameterA`` of
-``examples/demo``, a value typed into it is one ``set`` at the declaration's own ``init`` - added,
-and shown as a line of the preview, where the file states none - and nothing is drawn of one point,
-nor a table pasted into it.
-
-The button is offered where the server's values route answers the declaration with a grid that has a
-cell to draw, and the table asks it.
+``examples/demo``, a value typed into it changes the declaration's own ``init`` alone - added, and
+shown as a line of the preview, where the file states none - and nothing is drawn of one point, nor
+a table pasted into it.
 
 A declaration a file initialises with text, whether a number of no dimensions or a block of them,
 has no cell for a value, and nor has a declaration of no shape initialised with a list: the Shape
@@ -590,17 +592,16 @@ A declaration naming a type is offered the page as soon as the table is read, th
 not waited for: a scalar naming a scalar type reads ``scalar`` and a value block naming it keeps its
 dimensions.
 
-No button is offered either where the server refuses the grid: a declaration naming a structure or
-an external type, whose values are its members' or the target's, a shape of more than two
-dimensions, or a curve, a map or an axis naming a structure.
+No button is offered either where the values make no grid: a declaration naming a structure or an
+external type, whose values are its members' or the target's, a shape of more than two dimensions,
+or a curve, a map or an axis naming a structure.
 
 A row whose shape the table cannot read has no button either, the shape being its label.
 
-Asked for the values of a name the project does declare and holds no grid of - a structured
-variable, whose values are its members', or an object the analysis dropped, or a curve over an axis
-it dropped - ``GET /api/values`` is refused ``invalid`` and says why, naming the finding that
-dropped it, and never that the project declares no such name, which it says only of a name nothing
-declares.
+The values page of a name the project declares and has no grid for says why: a structured variable's
+values are its members', and an object the analysis dropped, or a curve over an axis it dropped, is
+left out by a finding, which the page quotes. Only of a name nothing declares does it say that the
+project declares no such name.
 
 .. _gui-guide-values:
 
@@ -661,8 +662,8 @@ with an optional fraction or a fraction alone, and an optional exponent, the whi
 ignored.
 
 A number written in hexadecimal, binary or octal, ``Infinity``, ``NaN`` and digits parted by
-underscores are refused in one sentence, the same in every field, and nothing is asked of the server
-for them - but a size and a dimension, which may name a constant, read ``Infinity`` and ``NaN`` as
+underscores are refused in one sentence, the same in every field, and no change is planned from
+them - but a size and a dimension, which may name a constant, read ``Infinity`` and ``NaN`` as
 names, as they read any name.
 
 A comma is a decimal point where it cannot group thousands - after a first group of 0 or of more
@@ -707,12 +708,12 @@ float32 it rounds to, so C's ``3.4028235e38`` is FLT_MAX's own double.
 
 A physical value comes to its raw count exactly, worked out on the decimals typed and the
 conversion's own: a whole datatype's count is the nearest one, an exact half going to the even
-count, either side of zero, as ``round_physical`` rounds; a float's is the float its datatype stores
-nearest, spelled as briefly as it reads back, so 0.3 at a factor of 0.1 is 3.
+count, either side of zero; a float's is the float its datatype stores nearest, spelled as briefly
+as it reads back, so 0.3 at a factor of 0.1 is 3.
 
 FLT_MAX, either side of zero, is its own double, 3.4028234663852886e+38, planned so and shown so in
-raw: its briefest spelling, 3.4028235e+38, is a double past it, which the server and ``ddd check``
-refuse a ``float32``.
+raw: its briefest spelling, 3.4028235e+38, is a double past it, which ``ddd check`` refuses a
+``float32``.
 
 A float's value is written as a float, its whole numbers too, and a boolean's as ``true`` or
 ``false``.
@@ -728,8 +729,7 @@ A grid holding a whole number past 2^53, among its values or its axis's breakpoi
 in a ``uint64`` or ``sint64``, says it cannot show it rather than draw another number.
 
 A ``uint64`` or ``sint64`` value that large is set in the file; from the page neither takes a whole
-number at 2^53 or past it, as a value or as a limit, however it is written - the server refuses a
-bound at or past 2^53 for either, written in digits or as a float.
+number at 2^53 or past it, as a value or as a limit, whether it is written in digits or as a float.
 
 The two fields a variable's or a type's range is typed into, :guilabel:`Min` and :guilabel:`Max`,
 show a bound past 2^53 in its file's own digits and weigh a bound by the datatype the declarations
@@ -747,10 +747,10 @@ A value the type's entry would not load with - a datatype that is none, a maximu
 a factor of 0 - is refused there before it is planned, in the words ``ddd check`` files it in, since
 a types file that does not load takes every type it declares with it.
 
-A type saved since the analysis, and still json, is answered as it is saved until the next analysis
+A type saved since the analysis, and still json, is shown as it is saved until the next analysis
 files what is wrong with it: a member without its ``name``, or whose ``bits`` is no integer, is
-listed with the keys that read and the others empty, and an external's header that is no text is
-none, where the panel would otherwise be an internal error.
+listed with the keys that read and the others empty, and a ``header`` that is no text is left off an
+external type's panel.
 
 A type ``ddd check`` refuses already is not refused again for it: a change that leaves that refusal
 as it was is planned, the value a row holds among them, and so is one that mends it.
@@ -802,8 +802,8 @@ read at all, since one of those may be the file the new one would be a second of
 A section is declared with both an access and an alignment, the format defaulting neither: an entry
 missing one is an entry whose file would not load.
 
-What each may say is the model's rule rather than the interface's, and a refusal names it - the
-access is one of two words, the alignment a power of two written as a whole number.
+What each may say is the file format's rule, and a refusal names it - the access is one of two
+words, the alignment a power of two written as a whole number.
 
 A raster is declared with an event alone, the format defaulting its cycle and its description both:
 a raster whose cycle is left unstated is not cyclic - crank synchronous, on change, on demand - a
@@ -849,47 +849,42 @@ order - a pattern's own row followed immediately by every file it matched, inden
 each named as the description spells it, or, for one of a pattern's files, by its path relative to
 the project's own directory, or by its base name where it lies outside that directory.
 
-A file an ``includes`` entry names by a plain path that no file answers is listed in ``State.files``
-as a file of no kind that did not load, and the description holding the entry, which parsed and
-matched its shape, as one that did: a refusal naming the files that did not load names the missing
-file, never the description, and the finding stays filed at the entry, in the description.
+A file that an ``includes`` entry names by a plain path, and that is not there, counts as a file
+that did not load, and the description holding the entry, which parsed and matched its shape, as one
+that did: a refusal naming the files that did not load names the missing file, never the
+description, and the finding stays filed at the entry, in the description.
 
 An entry that is a pattern naming several files does not say which of them could not be read, and
 its error stays the description's.
 
-A row's Kind is read off the same ``State.files`` every other tab reads, and its Findings column
-counts what is filed on its file there, and on an entry's own row what is filed on the entry itself
-as well: a pattern's own row adds up every file it matched, and a row naming nothing has only its
-entry's.
+A row's Kind is its file's, and its Findings column counts what is filed on that file, and on an
+entry's own row what is filed on the entry itself as well: a pattern's own row adds up every file it
+matched, and a row naming nothing has only its entry's.
 
-Its State is read off ``State.files`` where the row's file is there - blank for a file that loaded,
-``did not load`` for one that did not - and off the entry where it is not: blank for a pattern's own
-row, ``names no file`` for an entry naming nothing at all, a plain path to no file or a pattern
-matching none, and ``not read by the last analysis`` for a file an entry names that the revision the
-page holds has not read.
+Its State is blank for a file that loaded and for the row of a pattern that matched a file,
+``did not load`` for a file that did not, ``names no file`` for an entry naming nothing at all, a
+plain path to no file or a pattern matching none, and ``not read by the last analysis`` for a file
+an entry names that the last analysis did not read.
 
-Among the causes of that last: the root's own schema failing before its includes are read, a
-plugin's model raising while the project is read, a pattern matching a file created since, or an
-entry the description gained since: the row a New file or an Add makes is drawn once the edit
-answers, from the plan applied, before the tab's own next list of its entries carries it, and reads
-``not read by the last analysis`` until the analysis after it, which is what the next list of
-entries then reads instead.
+Among the causes of that last: the project description breaking its own schema, so that its includes
+are not read, a plugin failing while the project is read, a pattern matching a file created since,
+or an entry the description gained since. The row a New file or an Add makes shows as soon as the
+change is written, and reads ``not read by the last analysis`` until the project has been analysed
+again, save where a sub-project brought the file in already.
 
-The rows of the entries a Remove takes out go the same way, once the edit answers and before the
-next list of entries leaves them out too; a pattern keeping the file in keeps its own row, and the
-file's beneath it.
+The rows of the entries a Remove takes out go as soon as the change is written; a pattern keeping
+the file in keeps its own row, and the file's beneath it.
 
 New file, Add a file and Remove are its three actions, the first two above the table and the third
 opened by selecting a row.
 
 New file takes a kind - ``component``, ``types``, ``units``, ``constants``, ``sections`` or
-``rasters``, offered as ``GET /api/files`` sends the list, the page keeping no copy of its own - and
-a name, creating the file beside the project description, written in the newline and the indentation
-the description is written in, and adding it to the includes in the same edit: a vocabulary file
-declares nothing and a component takes a second name of its own, while a units file is the
-exception, listing every unit the project states where no file of its tree is a units file already,
-so the one click cannot fail a passing project with ``unknown-unit`` at once, and created empty
-where a sub-project's own units file has opted the whole tree in already.
+``rasters`` - and a name, creating the file beside the project description, written in the newline
+and the indentation the description is written in, and adding it to the includes in the same edit: a
+vocabulary file declares nothing and a component takes a second name of its own, while a units file
+is the exception, listing every unit the project states where no file of its tree is a units file
+already, so the one click cannot fail a passing project with ``unknown-unit`` at once, and created
+empty where a sub-project's own units file has opted the whole tree in already.
 
 Add a file takes a path, written from the project description's own directory or absolute, appended
 to the includes with ``/`` for every separator and relative to that directory, since an entry naming
@@ -914,7 +909,7 @@ An allowed removal a pattern still keeps in the project all the same says so, na
 What the Files tab's actions refuse
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Each is refused in the server's own words.
+Each refusal below is quoted as the page shows it.
 
 New file is refused for:
 
@@ -1051,12 +1046,15 @@ image links, and writes it again at every configure: an entry added or taken out
 undone then, and a file created beside it would no longer be included, and be deleted with the build
 tree.
 
-So nothing is written under its build tree: the description, a file beside it and every other file
-of that tree are refused, in a sentence saying where the project's membership is decided. A new file
-refused there is offered a place instead, and nothing is written. The refusal names the first
-description the build collects from outside the build tree, under the directory ``ddd gui`` was
-started in, that has a ``CMakeLists.txt`` beside it - or, where none has, the source tree - and the
-``ddd_add_component`` line that registers the file, to add to the ``CMakeLists.txt`` beside it.
+So no change is written under its build tree: one of the description, of a file beside it or of any
+other file of that tree is refused, in a sentence saying where the project's membership is decided.
+An undo may still write there: a change made before the build wrote its record beside the
+description is undone as any other, its files put back as they were before it.
+
+A new file refused there is offered a place instead, and nothing is written. The refusal names the
+first description the build collects from outside the build tree, under the directory ``ddd gui``
+was started in, that has a ``CMakeLists.txt`` beside it - or, where none has, the source tree - and
+the ``ddd_add_component`` line that registers the file, to add to the ``CMakeLists.txt`` beside it.
 
 A project given to ``ddd_generate()`` with ``PROJECT`` is edited as any other where its record says
 so, ``"origin": "given"``, whether the record lies in the build tree or, where ``OUTPUT_DIRECTORY``
@@ -1069,7 +1067,7 @@ does, where the source tree that cache was configured from lies at or under it, 
 cannot be read or does not say which source tree it was configured from. An in-source build is the
 case where the source tree lies at or under it.
 
-The files refused, and what the server says of them:
+The changes refused, and the words the page gives for each:
 
 * New file, Add a file, Remove, adopting a unit vocabulary, a first constants, sections or rasters
   file, and any change of a file lying under the tree are each refused: ``Fw.ddd.json is generated
@@ -1117,7 +1115,7 @@ A pattern of ``includes`` is watched in each directory it expands in, and a ``**
 directory it walks, hidden ones among them: at a project's root, as in ``**/*.ddd.json``, it watches
 the checkout's ``.git``, its ``node_modules`` and its build trees, so committing, checking out,
 installing a package or building there asks for an analysis - no plan or edit is refused for it -
-and every directory under that root is looked at each time the server looks for changes on disk, as
+and every directory under that root is looked at each time ``ddd gui`` looks for changes on disk, as
 each file an analysis reads is.
 
 A plugin named by its path that changed since the server imported it is reported with
@@ -1130,18 +1128,17 @@ and a plugin named as a module is not compared, so editing either takes a restar
 While an analysis runs, and a plan that waits for one
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-An edit is answered once its files are written, before it is analysed, and the change shows where it
-was made; its findings follow once the project has been analysed again, the heading saying
-``Updating the findings…`` until then, and every panel listing findings saying so too, in its own
-place.
+A change shows where it was made as soon as its files are written, before the project is analysed
+again; its findings follow once it has been, the heading saying ``Updating the findings…`` until
+then, and every panel listing findings saying so too, in its own place.
 
-A request answered while an analysis runs shares one interpreter with it.
+The page goes on answering while an analysis runs, more slowly where the project is large.
 
-A plan that would change a file an edit wrote since the revision it is judged against was analysed
-is refused until that edit's own analysis has landed, naming the file - ``an edit that wrote
-pump.ddd.json has not been analysed yet, so this change can be planned once it has`` - and so is a
-plan refused for a place that moved, below, where it reads a file such an edit wrote, whichever file
-the place is in, rather than refused ``stale``.
+A plan that would change a file an earlier change wrote is refused until the project has been
+analysed with that change, naming the file - ``an edit that wrote pump.ddd.json has not been
+analysed yet, so this change can be planned once it has`` - and so is a plan refused for a place
+that moved, below, where it reads a file such a change wrote, whichever file the place is in, rather
+than refused ``stale``.
 
 Renaming, describing or taking out a unit, changing or renaming a type, changing, renaming or taking
 out a constant, a section or a raster, setting an object's values, reading a variable into a
@@ -1153,17 +1150,17 @@ until the project is analysed again`` - rather than made where another now stand
 
 While a file of the project did not load, a plan that renames a type, a constant, a section, a
 raster or a unit, takes out a constant, a section, a raster, a unit or a declaration, or settles a
-key on every declaration of a variable, is refused ``unreadable``, naming each file that did not,
-two of one name by as much of their paths as tells them apart - ``b.ddd.json did not load, so
-renaming 'Speed_t' could not reach every place that names it`` - rather than made over the files
-that did, which would leave the old name in the one that did not, or take out what it still names.
+key on every declaration of a variable, is refused, naming each file that did not, two of one name
+by as much of their paths as tells them apart - ``b.ddd.json did not load, so renaming 'Speed_t'
+could not reach every place that names it`` - rather than made over the files that did, which would
+leave the old name in the one that did not, or take out what it still names.
 
 So is a plan that declares an object, or reads a variable, as an output or a local, which a file
 that did not load may produce or declare already; and one that writes into the file that did not
 load, whatever its scope, is refused naming that file alone - ``b.ddd.json did not load, so what it
 declares is unknown and nothing can be declared in it``.
 
-One that declares or reads an input into a file that loaded is answered.
+One that declares or reads an input into a file that loaded is not refused for that.
 
 A plan for a name only such a file declares says what its panel says, that no file that loaded
 declares it and which did not load, and not that no file declares it.
@@ -1173,9 +1170,9 @@ declares it and which did not load, and not that no file declares it.
 Long tables and filters
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-A panel's own plan request goes out at once the first time a field asks for one; typed text asks
-again only after a pause in the reader's typing; a pick from a list, or Enter, always goes out at
-once, first time or later.
+What a field's change would write is worked out at once the first time the field changes; text typed
+after that waits for a pause in the reader's typing; a pick from a list, or Enter, never waits,
+first time or later.
 
 The Findings tab asks for its findings a page at a time as the reader scrolls it, rather than every
 one at once, and every long table - the component table, the Types, Units, Shared files, Files and
@@ -1184,10 +1181,10 @@ only the rows in view, in a box of its own.
 
 The component table, a component's own declarations, a unit's own places and the Findings tab each
 take a filter, which leaves the rows holding the text typed, whatever its case - a component by its
-name or its file, a declaration by its name, a place by its name or its file's, and a finding, asked
-of the server, by its check, its words or its file's name as the File column draws it - by its own
-name, and by as much of its path as tells it apart from another file of that name - and says how
-many rows it leaves of how many.
+name or its file, a declaration by its name, a place by its name or its file's, and a finding by its
+check, its words or its file's name as the File column draws it - by its own name, and by as much of
+its path as tells it apart from another file of that name - and says how many rows it leaves of how
+many.
 
 A text that is a whole name the File column draws leaves that file's findings, and of every other
 file only those whose check or words hold it, where part of a name is found wherever it stands.
@@ -1198,17 +1195,17 @@ A failed analysis, an unusable build record, a stopped server
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 An analysis that raises - a plugin failing while the project is read, say - is printed in the
-terminal ``ddd gui`` runs in, ``ddd gui: analysing the project failed:`` and its reason, and the
-state the page reads carries the same reason until an analysis succeeds: the revision before it
-stands meanwhile, or none, and the next poll asks for another analysis.
+terminal ``ddd gui`` runs in, ``ddd gui: analysing the project failed:`` and its reason, and every
+page of the open project gives the same reason until an analysis succeeds: the last analysis that
+finished stands meanwhile, or none, and another is tried about every second.
 
 A build record this DDD cannot use - written by a newer DDD, or naming a check this one has not
 got - applies its severities to no analysis: the start page lists it with its reason, as the
-language server logs one, the state the page reads carries it beside the open project's revision,
-and the terminal is told of it once, and again whenever its reason changes - ``ddd gui:
+language server logs one, every page of the open project names it under its masthead, and the
+terminal is told of it once, and again whenever its reason changes - ``ddd gui:
 /home/you/project/build/ddd/fw/ddd-build.json: written in format 3 by a newer DDD, and this one
 understands up to format 2; this record is ignored, so its severities apply to no analysis``.
 
-The server stopping is reported only once an ask that failed outright - its connection refused or
-reset, never a slow answer alone, which nothing here times out - is asked again and fails the same
-way, not after the first failure by itself.
+The page says that ``ddd gui`` has stopped once two tries in a row to reach it have failed outright,
+the connection refused or reset, and not after the first by itself. A slow answer is never taken for
+a stop: nothing here times out.

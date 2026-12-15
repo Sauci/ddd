@@ -1082,9 +1082,14 @@ class TestTheGuideToTheValuesGrid:
         assert "or one at 2^53 in a ``uint64`` or ``sint64``, says it cannot show it" in text
         assert (
             "from the page neither takes a whole number at 2^53 or past it, as a value or as a "
-            "limit, however it is written - the server refuses a bound at or past 2^53 for either, "
-            "written in digits or as a float"
+            "limit, whether it is written in digits or as a float"
         ) in text
+        # The server's own refusal of either is the developer's to know.
+        assert (
+            "A whole number the page sends at or past 2^53 may be one it rounded, so a 64 bit "
+            "integer is refused it here too, as a value (``_acceptable``) and as a limit "
+            "(``limits_refusal``)."
+        ) in flattened(PAGES[DEVELOPER])
         assert (
             "show a bound past 2^53 in its file's own digits and weigh a bound by the datatype "
             "the declarations state: a float's as the double it is, refused past every double or "
@@ -1100,8 +1105,13 @@ class TestTheGuideToTheValuesGrid:
         assert (
             "A physical value comes to its raw count exactly, worked out on the decimals typed "
             "and the conversion's own: a whole datatype's count is the nearest one, an exact half "
-            "going to the even count, either side of zero, as ``round_physical`` rounds"
+            "going to the even count, either side of zero;"
         ) in text
+        # Which function of DDD's it rounds as is the developer's to know.
+        assert (
+            "an exact half going to the even count, as ``ddd.models.round_physical`` rounds the "
+            "digit it keeps."
+        ) in flattened(PAGES[DEVELOPER])
         assert (
             "a float's is the float its datatype stores nearest, spelled as briefly as it reads "
             "back, so 0.3 at a factor of 0.1 is 3"
@@ -1111,7 +1121,7 @@ class TestTheGuideToTheValuesGrid:
         assert (
             "FLT_MAX, either side of zero, is its own double, 3.4028234663852886e+38, planned so "
             "and shown so in raw: its briefest spelling, 3.4028235e+38, is a double past it, which "
-            "the server and ``ddd check`` refuse a ``float32``"
+            "``ddd check`` refuses a ``float32``"
         ) in text
         assert (
             "A float's value is written as a float, its whole numbers too, and a boolean's as "
@@ -1147,8 +1157,8 @@ class TestTheGuideToTheValuesGrid:
         assert (
             "A number written in hexadecimal, binary or octal, ``Infinity``, ``NaN`` and digits "
             "parted by underscores are refused in one sentence, the same in every field, and "
-            "nothing is asked of the server for them - but a size and a dimension, which may name "
-            "a constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
+            "no change is planned from them - but a size and a dimension, which may name a "
+            "constant, read ``Infinity`` and ``NaN`` as names, as they read any name"
         ) in text
         # Fix round 1, M7: a first group of more than three digits named; M1: values read
         # together decided by commas grouping thousands as by a decimal comma, a block showing both
@@ -12827,15 +12837,15 @@ class TestTheLinesCountEachStatementOnce:
 class TestTheGuideSaysWhatThePageIsTold:
     """14:M7, 14:M11, 14:M8. What the page is told of an analysis that raised, of a build record
     this DDD cannot use, and of an entry repeating a name, which the guide to ``ddd gui`` says
-    where the terminal and the state say it."""
+    where the terminal and the page say it."""
 
     def test_the_guide_says_a_failed_analysis_is_printed_and_carried(self) -> None:
         assert (
             "An analysis that raises - a plugin failing while the project is read, say - is "
             "printed in the terminal ``ddd gui`` runs in, ``ddd gui: analysing the project "
-            "failed:`` and its reason, and the state the page reads carries the same reason until "
-            "an analysis succeeds: the revision before it stands meanwhile, or none, and the next "
-            "poll asks for another analysis."
+            "failed:`` and its reason, and every page of the open project gives the same reason "
+            "until an analysis succeeds: the last analysis that finished stands meanwhile, or "
+            "none, and another is tried about every second."
         ) in flattened(GUI_GUIDE)
 
     def test_the_guide_says_a_refused_record_is_told_in_the_terminal_s_own_line(
@@ -12850,9 +12860,9 @@ class TestTheGuideSaysWhatThePageIsTold:
         assert (
             "A build record this DDD cannot use - written by a newer DDD, or naming a check this "
             "one has not got - applies its severities to no analysis: the start page lists it "
-            "with its reason, as the language server logs one, the state the page reads carries "
-            "it beside the open project's revision, and the terminal is told of it once, and "
-            "again whenever its reason changes"
+            "with its reason, as the language server logs one, every page of the open project "
+            "names it under its masthead, and the terminal is told of it once, and again whenever "
+            "its reason changes"
         ) in said
         record = tmp_path / "ddd-build.json"
         record.write_text(json.dumps({"format": BUILD_INFO_FORMAT + 1}), encoding="utf-8")
@@ -12920,9 +12930,9 @@ class TestTwoFilesOfOneNameAreToldApartOnThePage:
     def test_the_guide_says_where_they_are_told_apart_and_that_the_filter_matches(self) -> None:
         said = flattened(GUI_GUIDE)
         assert (
-            "a finding, asked of the server, by its check, its words or its file's name as the "
-            "File column draws it - by its own name, and by as much of its path as tells it apart "
-            "from another file of that name - and says how many rows it leaves of how many."
+            "a finding by its check, its words or its file's name as the File column draws it - by "
+            "its own name, and by as much of its path as tells it apart from another file of that "
+            "name - and says how many rows it leaves of how many."
         ) in said
         assert (
             "A text that is a whole name the File column draws leaves that file's findings, and of "
@@ -23874,6 +23884,20 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             "74-browser-interface",
         )
 
+    def test_the_guide_sends_a_reader_to_it(self) -> None:
+        """The guide calls the options of ``ddd gui`` a preview and links this section for what a
+        project may rely on: the link names its number, and leads to its heading."""
+        linked = re.search(
+            r"its options are not yet part of the stable interface\. Section ([\d.]+) of `SPEC\.md "
+            r"<https://github\.com/Sauci/ddd/blob/master/SPEC\.md#([\w-]+)>`_ says what a project "
+            r"may rely on from it\.",
+            flattened(GUI_GUIDE),
+        )
+        assert linked is not None
+        number, anchor = linked.groups()
+        assert anchor == anchor_of(f"{number} Browser interface")
+        assert (3, f"{number} Browser interface") in spec_headings()
+
     def test_section_7_calls_ddd_gui_a_preview_beyond_it_and_says_none_of_it_again(self) -> None:
         assert (
             "- `ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states: "
@@ -24181,7 +24205,7 @@ class TestWhatAProjectMayRelyOnFromDddGui:
     ) -> None:
         """Changed before the record beside it said a build generates it, the project
         description is put back by the undo once the record says so, where a change of it is
-        refused."""
+        refused; the guide to ``ddd gui`` says so where it says no change is written there."""
         from conftest import collected_project, component, write_tree
         from ddd.editing import EditError, FileChange, Operation
         from ddd.gui.session import GENERATED, Session
@@ -24191,6 +24215,11 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             "Neither this refusal nor the one under a build tree applies to an undo, which puts "
             "the files of its change back as that change found them."
         ) in self.SECTION
+        assert (
+            "An undo may still write there: a change made before the build wrote its record "
+            "beside the description is undone as any other, its files put back as they were "
+            "before it."
+        ) in flattened(GUI_GUIDE)
         write_tree(tmp_path, {"src/pump.ddd.json": component("Pump")})
         described = collected_project(tmp_path, tmp_path / "src" / "pump.ddd.json")
         record = described.parent / "ddd-build.json"
@@ -24217,7 +24246,8 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         self, tmp_path: Path
     ) -> None:
         """Taken out while the description it names named no plugin, an include is put back by
-        the undo once that description names one, where a change bringing it back is refused."""
+        the undo once that description names one, where a change bringing it back is refused; the
+        guide to ``ddd gui`` says so where it names the two changes it never makes."""
         from conftest import component, project, write_tree
         from ddd.editing import EditError, FileChange, Operation
         from ddd.gui.session import PLUGINS, Session
@@ -24227,6 +24257,10 @@ class TestWhatAProjectMayRelyOnFromDddGui:
             "Neither this refusal nor the one under a build tree applies to an undo, which puts "
             "the files of its change back as that change found them."
         ) in self.SECTION
+        assert (
+            "Neither holds for an undo, which puts the files of its change back as they were "
+            "before it."
+        ) in flattened(GUI_GUIDE)
         write_tree(
             tmp_path,
             {

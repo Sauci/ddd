@@ -1540,10 +1540,11 @@ page to tell apart and whose sentence is the one it shows.
 
 The api answers from the session, ``ddd.gui.session.Session``, which holds the open project. A
 ``Revision`` is one analysis of it, numbered and never changed once made, holding among the rest
-the files the analysis read, each with a fingerprint of its bytes, its findings, what it resolved
-the project to, and the navigation index of the project's names. The analysis is the language
-server's own, run one at a time on a thread of the session's, and the edits that land while one
-runs are analysed together by the next; another thread looks at the size and the time of last
+the files the analysis read, each with a fingerprint of its bytes, its findings, the build records
+it could not use, what it resolved the project to, and the navigation index of the project's
+names. The analysis is the language server's own, run one at a time on a thread of the session's,
+which shares one interpreter with the requests answered meanwhile, and the edits that land while
+one runs are analysed together by the next; another thread looks at the size and the time of last
 change of each file every second, and asks for an analysis when either has changed
 (``Session.poll``). A route that answers from the project takes its newest revision
 (``Session.current``), and is refused ``no-project`` while none is open and ``analysing`` until its
@@ -1859,7 +1860,9 @@ refuses already is planned a change leaving that refusal as it was, and one mend
 component may add a declaration of a variable the project already declares or of a new
 object of one of the six kinds, and its three verbs take a file, a name and a scope to
 read one; a file, a scope and a definition to declare one; and a file and a name to
-remove one. A variable another component declares ``local`` is not one it may read:
+remove one. A fourth, ``describe_declaration``, sets or takes away the ``description`` of
+that file's own declaration and of no other, two components describing one variable in
+their own words. A variable another component declares ``local`` is not one it may read:
 ``Index.producers`` counts a local among the producers of a name, so ``scopes_for`` asks the
 scope each declaration states instead and answers none, ``declarable`` leaves the name out,
 and ``read_object`` refuses it in any scope, since a declaration beside a local is the
@@ -1890,7 +1893,14 @@ curve, whose ``init`` sits on a line of its own, and one line per row for a map,
 rather than drawn a dimension short, a grid being rows of cells and nothing deeper; and
 a name that is not produced by exactly one declaration answers its grid read-only,
 because the values and the owner are the analysis's own
-producer's and ``Index.producers`` need not name that same declaration first.
+producer's and ``Index.producers`` need not name that same declaration first. A name the
+project declares and has no grid for is refused ``invalid`` by ``GET /api/values``, in a
+sentence saying why (``no_grid_because``), and only one nothing declares ``not-found``. The
+raw count a physical value comes to is the page's to work out, exactly, in
+``gui/src/lib/numbers.ts`` (``rawCount``), an exact half going to the even count, as
+``ddd.models.round_physical`` rounds the digit it keeps. A whole number the page sends at or
+past 2^53 may be one it rounded, so a 64 bit integer is refused it here too, as a value
+(``_acceptable``) and as a limit (``limits_refusal``).
 
 ``ddd.component_table`` reads the rows ``GET /api/component`` answers for a component's
 table, one for each declaration of its interface. One field of a row is put together there:
@@ -1913,6 +1923,18 @@ why it draws none. A variable produced in more than one place keeps its button; 
 is refused. The route reads the file once, as ``GET /api/file`` reads it, and draws the rows from
 the text that read judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not
 read, in that route's words.
+
+``ddd.file_plans`` reads the entries the Files tab lists, the project description's own
+``includes``, by the loader's rule (``included_entries``), and plans the tab's three changes of
+them. ``GET /api/files`` reads them afresh at every request, a pattern expanded on the disk as it
+stands, because no revision yet holds a file new to one. It answers the files each entry names, and
+how many findings are filed on the entry itself. What the analysis made of a file - its kind,
+whether it loaded, its findings - is in ``State.files``, where a plain path to no file stands as
+one of kind ``unknown`` that did not load, and the tab joins the two on the path (``rowsOf``, in
+``gui/src/lib/files.ts``). The answer also carries the kinds New file creates (``CREATABLE``), so
+that the page keeps no list of its own. The tab asks for its entries again while the edit it has
+just written is being analysed, and until they show the change it draws that change from the plan
+it applied (``filesHoldOf``, in ``gui/src/lib/filesHold.ts``).
 
 .. _adding-a-screen:
 

@@ -2686,13 +2686,12 @@ datatype and storage category, or, for one whose objects resolve `point_counts` 
 `_2`, `_3` appended on a collision, and one `COMPU_VTAB` named `VTAB_<enum>` per enum a record
 refers to. The suffix is added when the generated name collides - two linear conversions in one
 unit, or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
-by an integer and by a float object, or one enum met under two units - and the
-unsuffixed name goes to the method of the object whose
-record the file writes first: the measurements, then the axes, then the other calibration objects,
-curves and maps among them, the plain objects of each kind in the dictionary's name order and the
-structure members after them. An axis a curve reaches is met as an axis, not as the curve's, so a
-measurement that comes earlier in the file keeps the plain name. An enum is a `TAB_VERB` referring
-to its `COMPU_VTAB`. A linear conversion is a
+by an integer and by a float object, or one enum met under two units - and the unsuffixed name goes
+to the method of the object whose record the file writes first: the measurements, then the axes,
+then the other calibration objects, curves and maps among them, the plain objects of each kind in
+the dictionary's name order and the structure members after them. An axis a curve reaches is met
+as an axis, not as the curve's, so a measurement that comes earlier in the file keeps the plain
+name. An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear conversion is a
 `RAT_FUNC` whose `COEFFS` state raw as a function of physical, so the stated slope is the inverse of
 `factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function, whose
 `COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC` all
@@ -2979,17 +2978,17 @@ least:
   dictionary and a dry run of `ddd generate all` reports them.
 - `ddd dump`: writing out the data dictionary itself, to stdout or, with `-o`, into a file written
   the way `generate` writes an artefact - the same bytes on every platform, left untouched when its
-  content would not change - and left as it was where there is no dictionary to write: an error of
-  the first stage ([section 4](#4-consistency-checks)) leaves none. Past that stage findings do not
-  hold the dictionary back: `dump` prints one and `dump -o` writes one whatever the analysis
-  reported, errors included, which is where it parts from `generate`
+  content would not change - and left as it was where there is no dictionary to write:
+  an error of the first stage ([section 4](#4-consistency-checks)) leaves none. Past that
+  stage findings do not hold the dictionary back: `dump` prints one and `dump -o` writes one
+  whatever the analysis reported, errors included, which is where it parts from `generate`
   ([section 5](#5-generated-artefacts)), and a build archiving a delivery therefore gates on the
   exit code rather than on the file appearing.
 - `ddd id --assign FILE...`: writing an identity into every producing declaration that has none, so
   that a later `ddd compare` reports a rename as a rename rather than a removal and an unrelated
-  addition. It edits the named description files textually - the new
-  key goes right after the declaration's `name`, and is staged in a sibling file under a name of its
-  own and renamed onto the description, which keeps its mode and, for a symbolic link, is the file
+  addition. It edits the named description files textually - the new key goes right after
+  the declaration's `name`, and is staged in a sibling file under a name of its own and
+  renamed onto the description, which keeps its mode and, for a symbolic link, is the file
   the link names, so a run that dies leaves it as it was. A declaration that already carries one is
   left untouched, so running it again changes nothing, an explicit `"id": null` is filled in place,
   a file that is not a component description is left alone, and a file that is not json as
@@ -3043,14 +3042,14 @@ least:
   as declarations ([section 7.3](#73-toolbox)).
 - `ddd --version`: printing its own version.
 
-Beside the command
-line, the package publishes a pre-commit hook, `ddd-id`, that runs `ddd id --assign` on the staged
-description files. The root handed to a command is a project or a single component file; a component
-alone is checked, listed and dumped with every check unless `--standalone` is given to `ddd check`,
-`ddd list` or `ddd dump`, which holds back the nine checks that need every component of a project,
-and every plugin check registered as needing one ([section 4](#4-consistency-checks)), the same set
-the editor holds back ([section 7.2](#72-editor-integration)); an explicit `-W` on the same run
-still wins. Given a project root, `--standalone` holds the same checks back project-wide, which is
+Beside the command line, the package publishes a pre-commit hook, `ddd-id`, that runs
+`ddd id --assign` on the staged description files. The root handed to a command is a project
+or a single component file; a component alone is checked, listed and dumped with every check
+unless `--standalone` is given to `ddd check`, `ddd list` or `ddd dump`, which holds back
+the nine checks that need every component of a project, and every plugin check registered
+as needing one ([section 4](#4-consistency-checks)), the same set the editor holds back
+([section 7.2](#72-editor-integration)); an explicit `-W` on the same run still wins.
+Given a project root, `--standalone` holds the same checks back project-wide, which is
 rarely wanted, and a declaration one of them drops is `incomplete-project` all the same, the run
 having been handed every file the project lists ([section 4](#4-consistency-checks)).
 

@@ -338,6 +338,25 @@ what a value is *for*, not what it controls.
      - the resolved result: every object with its owner, its consumers, its shape and its
        limits worked out. It is the contract between the checking front end and the output
        backends, and DDD publishes it - see :doc:`data_dictionary`.
+   * - plan
+     - what ``ddd gui`` works out before it writes anything: the files a change would write, and
+       the lines it would remove from each and add to it. A panel says in one line which files the
+       change writes, :guilabel:`Show changes` shows the lines, and nothing is written until the
+       plan's button is pressed. See :doc:`gui`.
+   * - revision
+     - one analysis of the open project in ``ddd gui``: the files as that analysis read them and
+       the findings and the dictionary it made of them. The project is analysed again once a
+       change is written and when a file changes on disk, and each analysis is a new revision, of
+       which the newest is the one a page shows. See :doc:`gui`.
+   * - stale
+     - what a plan is refused as when the file no longer holds, at the place the plan points at,
+       what the newest revision found there - because it was saved from elsewhere since, say.
+       Nothing is written, and the plan can be made again once the project has been analysed
+       again. See :doc:`gui`.
+   * - Apply
+     - the label of the button that writes a plan, with the number of files it writes in it:
+       :guilabel:`Apply to 1 file`, :guilabel:`Apply to 2 files`. A panel may give the button its
+       own word for its change instead. One undo puts back what one Apply wrote. See :doc:`gui`.
 
 
 scope

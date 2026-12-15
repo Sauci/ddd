@@ -101,6 +101,10 @@ Acronyms and abbreviations
      - JavaScript Object Notation, the format of every file DDD reads: the project and
        component descriptions, the address map, the archived
        dictionary used as a comparison baseline, and the machine readable diagnostics.
+   * - LSP
+     - Language Server Protocol, the protocol an editor speaks to a language server. ``ddd lsp`` is
+       DDD's: it runs the loader and the analysis that ``ddd check`` runs, and sends the findings
+       to the editor over the key each is about. See :doc:`editor integration <editor_integration>`.
    * - MCD-2 MC
      - Measurement, Calibration and Diagnostics, part 2, Measurement and Calibration: the
        formal ASAM name of the format everybody calls a2l.

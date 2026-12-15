@@ -1387,7 +1387,7 @@ class TestTheDocumentationSite:
         Seventeen terms the pages use were missing from it at once, which is how a page-sized
         table grows: each is added where the writer happened to be reading.
         """
-        acronyms = PAGES["docs/acronyms.rst"].split("a2l keywords", 1)[0]
+        acronyms = PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[0]
         terms = re.findall(r"^   \* - (.+)$", acronyms, flags=re.MULTILINE)[1:]
         assert terms == sorted(terms, key=str.lower), f"the acronyms table is out of order: {terms}"
 
@@ -24193,3 +24193,50 @@ class TestTheCThePagesShowBesideTheGeneratedFiles:
     def test_the_tutorial_links_the_section_that_lists_the_example_s_c(self) -> None:
         close = PAGES["docs/getting_started.rst"].split("Where to go next", 1)[0]
         assert "<build-example-c>" in flattened(close)
+
+
+class TestTheGlossaryHasTheWordsTheGuideUses:
+    """``LSP`` is a row of the acronyms table, and the words ``ddd gui`` and its refusals use are
+    rows of the concept page's vocabulary, each sending the reader to the guide."""
+
+    ACRONYMS = PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[0]
+    CONCEPT = PAGES["docs/concept.rst"]
+
+    @staticmethod
+    def rows(text: str) -> dict[str, str]:
+        """The rows of the first list table in ``text``, each term to its flattened meaning."""
+        cells = re.split(r"^   \* - ", text, flags=re.MULTILINE)[1:]
+        pairs = [cell.split("\n     - ", 1) for cell in cells]
+        return {term: flattened(meaning) for term, meaning in pairs}
+
+    def vocabulary(self) -> dict[str, str]:
+        section = self.CONCEPT.split("Vocabulary\n----------\n", 1)[1].split("\nscope\n-----", 1)[0]
+        return self.rows(section)
+
+    def test_lsp_is_a_row_of_the_acronyms_table_that_says_what_ddd_lsp_is(self) -> None:
+        meaning = self.rows(self.ACRONYMS)["LSP"]
+        assert meaning.startswith("Language Server Protocol")
+        assert "``ddd lsp``" in meaning
+        assert ":doc:`editor integration <editor_integration>`" in meaning
+        assert (ROOT / "docs" / "editor_integration.rst").is_file()
+
+    @pytest.mark.parametrize("word", ["plan", "revision", "stale", "Apply"])
+    def test_each_word_the_gui_uses_is_a_row_of_the_vocabulary_pointing_at_the_guide(
+        self, word: str
+    ) -> None:
+        assert ":doc:`gui`" in self.vocabulary()[word]
+
+    def test_apply_is_the_buttons_label_as_the_guide_writes_it(self) -> None:
+        meaning = self.vocabulary()["Apply"]
+        assert ":guilabel:`Apply to 1 file`" in meaning
+        assert "Apply to 1 file" in GUI_GUIDE
+        assert "Apply to {changes.length} file" in (
+            ROOT / "gui" / "src" / "components" / "VariablePanelView.tsx"
+        ).read_text(encoding="utf-8")
+
+    def test_stale_is_the_refusal_code_the_server_answers(self) -> None:
+        from ddd.editing import STALE
+
+        assert STALE == "stale"
+        assert "refused ``stale``" in GUI_GUIDE
+        assert self.vocabulary()["stale"].startswith("what a plan is refused as")

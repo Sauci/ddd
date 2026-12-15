@@ -54,6 +54,8 @@ output channel.
 What the server offers
 ----------------------
 
+.. _editor-diagnostics:
+
 **Diagnostics.** The findings of the :doc:`consistency checks <consistency_checks>`, reported
 on open, on save, and when a description file or a build record changes on disk - a build
 writes them and a branch switch rewrites them all, and neither is something a document event
@@ -300,6 +302,8 @@ reads it is offered the producer's value first, and the producer its own, sent o
 marked as the preferred fix, the one the editor's automatic fix applies, only where it goes the
 owner's way: where that way is not offered, none is marked, rather than the other way round, and
 none is where two components write the variable, or none does, which leaves it no owner.
+
+.. _editor-a-file-that-does-not-load:
 
 A fix is offered only where every file it writes still loads, as far as the declaration and the
 type it names can say. Some rules hold between keys, and the models say them: an enumeration needs
@@ -587,22 +591,27 @@ Helix, ``"-b" "out/ci"`` in the list of Emacs.
 When a description shows no finding
 -----------------------------------
 
-A description with nothing drawn on it, where a finding was expected, is one of the cases below.
-They are in the order to look at them.
+A description with nothing drawn on it, where a finding was expected, may be any of the cases below,
+which are in the order to look at them. They are the usual ones, and the list does not claim to hold
+every case.
 
+* **A change is not saved.** The server checks each file as it is on disk, at an open and at a save,
+  and never while the reader types, so a finding about text not yet saved is drawn at the save
+  (:ref:`Diagnostics <editor-diagnostics>`).
 * **The server is not running.** VS Code runs it only in a trusted workspace, and declines
   *Restricted Mode* (:ref:`What the server runs <editor-what-the-server-runs>`); in a trusted one it
-  starts the server once a description is open or the workspace holds one, so a json file of
-  another name starts nothing. Where ``ddd`` cannot be started it shows a message naming
-  ``ddd.executable``, the setting to give the full path of the command (:ref:`VS Code
-  <editor-vscode>`). The other editors show a start that failed in their own way. Neovim's
-  ``:checkhealth vim.lsp`` says whether the server is attached to the buffer; Helix's ``hx
-  --health`` is its check of the language support of the installed release, and its log, below,
-  is where a server that did not start is looked for; in Emacs the events and stderr buffers,
-  below, are where to look.
+  starts the server once a description is open or the workspace holds one, so a json file of another
+  name starts nothing. Where ``ddd`` cannot be started it shows a message naming ``ddd.executable``,
+  the setting to give the full path of the command (:ref:`VS Code <editor-vscode>`). The other
+  editors show a start that failed in their own way. Neovim's ``:checkhealth vim.lsp`` says whether
+  the server is attached to the buffer; Helix's ``hx --health`` is its check of the language support
+  of the installed release, and its log, below, is where a server that did not start is looked for;
+  in Emacs the events and stderr buffers, below, are where to look.
 * **The file is not sent.** Its name has to end in ``.ddd.json``, as each configuration above and
-  the extension's selector have it: the server is handed no other file, and a file it is not handed
-  is checked by nothing. In VS Code the document is also a json document read from a file.
+  the extension's selector have it: a file of another name is not sent to the server when it is
+  opened, so opening it starts no check of it. A project's analysis does check every file its
+  ``includes`` list, open or not and whatever it is called, and draws one with the wrong suffix with
+  ``file-extension``. In VS Code the document is also a json document read from a file.
 * **The file is checked alone.** Where no build record claims it and no description above it
   includes it, a file is checked on its own, and the nine checks that need the whole project are
   held back, so a finding of one of them is not drawn (:ref:`Which project a file belongs to
@@ -610,12 +619,20 @@ They are in the order to look at them.
   build directory under another name is named with ``-b``, or with ``ddd.buildDirectories`` in VS
   Code.
 * **A record was skipped.** A build record written by a newer DDD, one naming a check this release
-  lacks, and one naming its project by a relative path are skipped, and the server gives the
-  reason in its log; the project it names is not analysed from it.
-* **A plugin raises.** A project whose plugin raises is not analysed, and its description is
-  drawn with ``plugin-invalid``. Under ``ddd lsp --no-plugins`` every plugin entry is drawn as
-  ``plugin-skipped``, a warning, and the checks of a plugin do not run
-  (:ref:`What the server runs <editor-what-the-server-runs>`).
+  lacks, one naming its project by a relative path, and one whose project file is missing from the
+  disk - as when a build inside a container wrote the project's path there - are skipped, and the
+  server gives the reason in its log: the first three end in "this record is ignored, so the project
+  it names is not analysed", and the last names the image and the project and says "no such file, so
+  this project cannot be analysed". The project is not analysed from the record.
+* **A file of the project does not load.** A file of the project that does not load - a ``schema``
+  error in one - ends the analysis of the project, so a disagreement between two other files of it
+  is not drawn (:ref:`what a schema error ends <editor-a-file-that-does-not-load>`). The one finding
+  is on the file that failed, which need not be the one on screen; VS Code lists it in its Problems
+  view.
+* **A plugin raises.** A project whose plugin raises is not analysed, and its description is drawn
+  with ``plugin-invalid``. Under ``ddd lsp --no-plugins`` every plugin entry is drawn as
+  ``plugin-skipped``, a warning, and the checks of a plugin do not run (:ref:`What the server runs
+  <editor-what-the-server-runs>`).
 
 .. _editor-server-log:
 

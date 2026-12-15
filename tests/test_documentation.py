@@ -24793,6 +24793,150 @@ class TestWhenADescriptionShowsNoFinding:
             if message.get("method") == "window/logMessage"
         ]
 
+    def test_nothing_is_checked_while_the_reader_types(self, tmp_path: Path) -> None:
+        """The first case: a change not saved is checked at the save, so a ``didChange`` draws
+        nothing the open did not."""
+        from conftest import component, declare, framed, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "X")),
+            },
+        )
+        opened = tmp_path / "a.ddd.json"
+        document = {"uri": opened.as_uri(), "languageId": "json", "version": 1}
+        text = opened.read_text(encoding="utf-8")
+        start = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"workspaceFolders": [{"uri": tmp_path.as_uri()}]},
+        }
+        end = [
+            {"jsonrpc": "2.0", "id": 2, "method": "shutdown"},
+            {"jsonrpc": "2.0", "method": "exit"},
+        ]
+        opening = {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {"textDocument": {**document, "text": text}},
+        }
+        typing = {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": {"uri": document["uri"], "version": 2},
+                "contentChanges": [{"text": text.replace('"X"', '"Y"')}],
+            },
+        }
+
+        def drawn(*messages: dict[str, Any]) -> list[Any]:
+            written = io.BytesIO()
+            assert Server(framed(start, *messages, *end), written, root=tmp_path).run() == 0
+            return [
+                message["params"]
+                for message in sent(written)
+                if message.get("method") == "textDocument/publishDiagnostics"
+            ]
+
+        assert drawn(opening, typing) == drawn(opening) != []
+        said = self.said()
+        assert (
+            "The server checks each file as it is on disk, at an open and at a save, and never "
+            "while the reader types, so a finding about text not yet saved is drawn at the save"
+        ) in said
+        assert "(:ref:`Diagnostics <editor-diagnostics>`)" in said
+        assert ".. _editor-diagnostics:\n\n**Diagnostics.**" in self.PAGE
+
+    def test_a_file_named_wrongly_is_checked_through_its_project_with_file_extension(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import component, declare, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.json"),
+                "a.ddd.json": component("A", declare("output", "X")),
+                "b.json": component("B", declare("input", "X")),
+            },
+        )
+        written = io.BytesIO()
+        Server(io.BytesIO(), written, root=tmp_path).refresh(tmp_path / "p.ddd.json")
+        by_file = {
+            message["params"]["uri"]: [d["code"] for d in message["params"]["diagnostics"]]
+            for message in sent(written)
+            if message.get("method") == "textDocument/publishDiagnostics"
+        }
+        assert "file-extension" in by_file[(tmp_path / "b.json").as_uri()]
+        said = self.said()
+        assert (
+            "a file of another name is not sent to the server when it is opened, so opening it "
+            "starts no check of it. A project's analysis does check every file its ``includes`` "
+            "list, open or not and whatever it is called, and draws one with the wrong suffix "
+            "with ``file-extension``"
+        ) in said
+        assert "is checked by nothing" not in said
+
+    def test_a_file_that_does_not_load_ends_the_analysis_of_its_project(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import component, declare, project, sent, write_tree
+        from ddd.lsp.server import Server
+
+        def codes(*extra: str) -> dict[str, list[str]]:
+            files = {
+                "a.ddd.json": component("A", declare("output", "X", "uint8")),
+                "b.ddd.json": component("B", declare("input", "X", "uint16")),
+                "c.ddd.json": component("C", declare("output", "Y", "uint99")),
+            }
+            write_tree(tmp_path, {"p.ddd.json": project("P", *extra), **files})
+            written = io.BytesIO()
+            Server(io.BytesIO(), written, root=tmp_path).refresh(tmp_path / "p.ddd.json")
+            return {
+                message["params"]["uri"].rpartition("/")[2]: [
+                    d["code"] for d in message["params"]["diagnostics"]
+                ]
+                for message in sent(written)
+                if message.get("method") == "textDocument/publishDiagnostics"
+            }
+
+        whole = codes("a.ddd.json", "b.ddd.json")
+        assert any("definition-mismatch" in found for found in whole.values())
+        broken = codes("a.ddd.json", "b.ddd.json", "c.ddd.json")
+        assert not any("definition-mismatch" in found for found in broken.values())
+        assert broken["c.ddd.json"] == ["schema"]
+        said = self.said()
+        assert (
+            "A file of the project that does not load - a ``schema`` error in one - ends the "
+            "analysis of the project, so a disagreement between two other files of it is not "
+            "drawn"
+        ) in said
+        assert ".. _editor-a-file-that-does-not-load:\n\nA fix is offered only where" in self.PAGE
+        assert "VS Code lists it in its Problems view" in said
+
+    def test_the_cases_are_a_list_to_go_through_not_every_case(self) -> None:
+        said = self.said()
+        assert "which are in the order to look at them" in said
+        assert "the list does not claim to hold every case" in said
+        order = [
+            said.index(f"**{case}.**")
+            for case in (
+                "A change is not saved",
+                "The server is not running",
+                "The file is not sent",
+                "The file is checked alone",
+                "A record was skipped",
+                "A file of the project does not load",
+                "A plugin raises",
+            )
+        ]
+        assert order == sorted(order)
+
     def test_the_extension_declines_an_untrusted_workspace_and_starts_on_a_description(
         self,
     ) -> None:
@@ -24838,13 +24982,18 @@ class TestWhenADescriptionShowsNoFinding:
         assert extension_setting("ddd.buildDirectories")
 
     @pytest.mark.parametrize(
-        ("record", "reason"),
+        ("record", "reason", "ending"),
         [
-            ({"format": 99}, "by a newer DDD"),
-            ({"severity": ["no-such-check=ignore"]}, "unknown check 'no-such-check'"),
-            ({"project": "p.ddd.json"}, "is a relative path"),
+            ({"format": 99}, "by a newer DDD", "this record is ignored"),
+            (
+                {"severity": ["no-such-check=ignore"]},
+                "unknown check 'no-such-check'",
+                "this record is ignored",
+            ),
+            ({"project": "p.ddd.json"}, "is a relative path", "this record is ignored"),
+            ({"project": "GONE"}, "firmware.elf: ", "no such file, so this project cannot be"),
         ],
-        ids=["newer", "unknown-check", "relative"],
+        ids=["newer", "unknown-check", "relative", "missing-project"],
     )
     def test_each_record_the_page_says_is_skipped_is_said_in_the_log(
         self,
@@ -24852,23 +25001,33 @@ class TestWhenADescriptionShowsNoFinding:
         monkeypatch: pytest.MonkeyPatch,
         record: dict[str, Any],
         reason: str,
+        ending: str,
     ) -> None:
         from conftest import build_record, project, write_tree
 
         write_tree(tmp_path, {"p.ddd.json": project("P")})
+        if record.get("project") == "GONE":
+            record = {"project": (tmp_path / "gone.ddd.json").as_posix()}
         build_record(tmp_path, tmp_path / "p.ddd.json", **record)
         monkeypatch.chdir(tmp_path)
         lines = self.logged(tmp_path)
         assert len(lines) == 1
         assert reason in lines[0]
-        assert "this record is ignored, so the project it names is not analysed" in lines[0]
+        assert ending in lines[0]
+        if "ignored" in ending:
+            assert "this record is ignored, so the project it names is not analysed" in lines[0]
+        else:
+            assert lines[0].endswith("  <- no such file, so this project cannot be analysed")
 
-    def test_the_page_names_the_three_reasons_a_record_is_skipped(self) -> None:
+    def test_the_page_names_the_four_reasons_a_record_is_skipped(self) -> None:
         said = self.said()
         assert (
-            "A build record written by a newer DDD, one naming a check this release lacks, and "
-            "one naming its project by a relative path are skipped, and the server gives the "
-            "reason in its log"
+            "A build record written by a newer DDD, one naming a check this release lacks, one "
+            "naming its project by a relative path, and one whose project file is missing from "
+            "the disk - as when a build inside a container wrote the project's path there - are "
+            'skipped, and the server gives the reason in its log: the first three end in "this '
+            'record is ignored, so the project it names is not analysed", and the last names the '
+            'image and the project and says "no such file, so this project cannot be analysed"'
         ) in said
 
     def test_the_plugin_findings_it_names_are_the_ones_the_loader_reports(self) -> None:

@@ -638,10 +638,11 @@ generated header - ``#include "Controller.h"`` - and names the variables in it a
 others; that include is the whole of its contact with DDD, and :ref:`the build page
 <build-example-c>` lists a component of its example that does exactly that. The build then
 compiles those sources together with the generated ``ddd_globals.c``, which defines every
-variable, and links them into the image. The a2l takes its addresses from that image:
-``ddd generate a2l --image`` reads where the linker put each variable, so the same descriptions
-that produced the headers say where the calibration tool finds the values (see :ref:`the a2l's
-addresses <build-a2l-addresses>`).
+variable, and links them into the image. The a2l carries that image's addresses only when the
+build is told to read them: with ``ADDRESSES_FROM_IMAGE`` (``ddd generate a2l --image`` on the
+command line) it is written after the link, out of the image, and with ``ADDRESS_MAP`` after the
+link too, out of a map the project extracts from the image. What it holds otherwise, and how
+each option is set, is on :ref:`the build page <build-a2l-addresses>`.
 
 Where to go next
 ----------------
@@ -669,8 +670,9 @@ predecessor, and ``ddd dump`` for the resolved data dictionary itself.
 
 :doc:`build_integration` is the step this page stopped short of: ``ddd_add_component()`` and
 ``ddd_generate()`` in a CMake project, which run the checks and the generation as part of the
-build, hand every component the headers it may include, and write the a2l with the addresses
-of the linked image.
+build and hand every component the headers it may include, and which write the a2l after the
+link, with the addresses of the image under ``ADDRESSES_FROM_IMAGE`` or of a map under
+``ADDRESS_MAP``.
 
 :doc:`editor_integration` brings the checks into an editor: ``ddd lsp``, a language server that
 reports the findings of the whole project over the key each is about, and the VS Code extension

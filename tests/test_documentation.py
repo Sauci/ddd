@@ -24086,6 +24086,22 @@ class TestTheSiteTellsAReaderWhereToGo:
         assert len(linked) == 2, linked
         assert set(linked) <= labels, f"labels no page defines: {set(linked) - labels}"
 
+    def test_the_a2l_is_said_to_carry_the_image_s_addresses_only_on_the_option_that_asks(
+        self,
+    ) -> None:
+        close = flattened(self.TUTORIAL.split("Where to go next", 1)[0]).split(
+            "What comes after the generated files", 1
+        )[1]
+        build = flattened(
+            self.TUTORIAL.split("Where to go next", 1)[1].split(":doc:`build_integration`", 1)[1]
+        ).split(":doc:`editor_integration`", 1)[0]
+        for text in (close, build):
+            assert "``ADDRESSES_FROM_IMAGE``" in text, text
+            assert "``ADDRESS_MAP``" in text, text
+            assert "after the link" in text, text
+        assert "takes its addresses from that image" not in close
+        assert "the addresses of the linked image" not in build
+
 
 class TestTheCThePagesShowBesideTheGeneratedFiles:
     """The build page lists the c of one component of its example, and the types page the c that

@@ -3434,13 +3434,21 @@ uses, whether for another object, an enum, an enumerator, a type or a constant, 
 rename that silently merges two objects compiles, links, and shares storage nobody intended
 to share, and refused for an external type that a project it reaches declares, since its name is
 the one the header defining it spells and a rename of the descriptions would leave that header
-defining the old one; and quick fixes that reconcile one key across the declarations of one
+defining the old one; renaming a memory section ([section 3.5](#35-memory-placement)) or a
+measurement raster ([section 3.10](#310-measurement-rasters)) from its entry, from any definition
+that names it or, for a raster, from a component's own default naming it, which rewrites the entry
+and every one of those together, since a rename that reached the entry alone would leave definitions
+naming a section or a raster nothing declares; renaming a unit from any place it is stated or from
+its entry in a units file, which onto a unit that already exists merges the two rather than
+refusing the collision; and quick fixes that reconcile one key across the declarations of one
 object, in either direction, including removing a key the others do not have - a declaration
 naming a declared type having every key the type fixes, as the checks read it - which change
 descriptions and never the code of the components that read the variable, and none of which is
-offered where writing it would leave a file the loader refuses; and, on a `missing-id`, a fix
+offered where writing it would leave a file the loader refuses; on a `missing-id`, a fix
 that gives the declaration an identity, writing what `ddd id --assign` would write and offered
-only where that finding is reported.
+only where that finding is reported; and, on an `unknown-unit`, a fix that adds the spelling to the
+vocabulary, and one for each close spelling that renames the unit to it, which is the rename `F2`
+makes from the unit.
 
 A rename is also refused, naming the file, and a quick fix is not offered, in two states where
 the project the edit would be computed from is not the project on disk: while an open document

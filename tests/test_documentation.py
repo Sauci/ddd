@@ -2656,7 +2656,7 @@ class TestAnExternalTypeIsNotRenamed:
                 "storage nobody intended to share, and refused for an external type that a "
                 "project it reaches declares, since its name is the one the header defining it "
                 "spells and a rename of the descriptions would leave that header defining the old "
-                "one; and quick fixes",
+                "one;",
             ),
         ),
         "docs/editor_integration.rst": (
@@ -24884,3 +24884,52 @@ class TestWhenADescriptionShowsNoFinding:
     def test_the_sentence_on_the_records_a_search_finds_points_at_the_log(self) -> None:
         assert ".. _editor-server-log:\n\nWhere the server's log is\n" in self.PAGE
         assert "(:ref:`where each editor shows them <editor-server-log>`)" in flattened(self.PAGE)
+
+
+class TestSpecListsWhatTheServerRenamesAndFixes:
+    """4:M11. Section 7.2 of the specification lists what the server offers: it renames a memory
+    section, a measurement raster and a unit as well as an object, a type and a constant, and an
+    ``unknown-unit`` is offered two fixes. What it says of each is the server's."""
+
+    SECTION = SPEC.partition("### 7.2 Editor integration")[2].partition("\n### 7.3")[0]
+    """Section 7.2; empty where the specification has none."""
+
+    def said(self) -> str:
+        return flattened(self.SECTION)
+
+    def test_it_names_the_three_renames_the_list_lacked(self) -> None:
+        said = self.said()
+        assert (
+            "renaming a memory section ([section 3.5](#35-memory-placement)) or a measurement "
+            "raster ([section 3.10](#310-measurement-rasters)) from its entry, from any "
+            "definition that names it or, for a raster, from a component's own default naming it, "
+            "which rewrites the entry and every one of those together"
+        ) in said
+        assert (
+            "renaming a unit from any place it is stated or from its entry in a units file, "
+            "which onto a unit that already exists merges the two rather than refusing the "
+            "collision"
+        ) in said
+
+    def test_it_names_both_fixes_of_an_unknown_unit(self) -> None:
+        assert (
+            "on an `unknown-unit`, a fix that adds the spelling to the vocabulary, and one for "
+            "each close spelling that renames the unit to it, which is the rename `F2` makes "
+            "from the unit"
+        ) in self.said()
+
+    def test_the_server_renames_from_each_of_those_places(self) -> None:
+        source = (ROOT / "src" / "ddd" / "lsp" / "navigation.py").read_text(encoding="utf-8")
+        kinds = set(re.findall(r'return \("(\w+)", value\)', source))
+        assert {"section", "raster", "unit"} <= kinds
+        navigation = flattened(source)
+        assert "a unit, from any place it is stated or from its entry in a units file" in navigation
+        assert "a raster's uses also include a component's own default" in navigation
+
+    def test_the_server_offers_the_two_fixes_under_the_titles_the_editor_page_quotes(self) -> None:
+        edits = (ROOT / "src" / "ddd" / "lsp" / "edits.py").read_text(encoding="utf-8")
+        assert "f\"Add '{unit}' to the vocabulary\"" in edits
+        assert "f\"Rename '{unit}' to '{close}' everywhere\"" in edits
+        page = flattened(PAGES["docs/editor_integration.rst"])
+        assert "\"Add 'RPM' to the vocabulary\"" in page
+        assert "\"Rename 'RPM' to 'rpm' everywhere\"" in page

@@ -1723,7 +1723,10 @@ class TestPackaging:
         would have done it failed on both releases that ran it, and the publisher it needs
         lives in an Azure DevOps organisation nobody set up. Four pages nonetheless told a
         customer to search the Extensions view and linked an item page that answers 404.
-        The release asset is what actually exists, and it is what they now name.
+        The release asset is what actually exists, and it is what they now name. The developer
+        page lists the pages that say how to install it, and its sentence is read here: each
+        page it lists names the file, and no other page does but the acronyms', whose entry
+        says what the file is.
         """
         manifest = json.loads(
             (ROOT / "editors" / "vscode" / "package.json").read_text(encoding="utf-8")
@@ -1733,28 +1736,41 @@ class TestPackaging:
         # prerequisite of publishing there, which is guidance for a maintainer rather than an
         # install instruction pointed at a customer.
         item = f"items?itemName={manifest['publisher']}.{manifest['name']}"
-        pages = [
-            ROOT / "editors" / "vscode" / "README.md",
-            ROOT / "docs" / "editor_integration.rst",
-            ROOT / "docs" / "developer_documentation.rst",
-        ]
-        for page in pages:
-            text = page.read_text(encoding="utf-8")
+        pages = {
+            "the extension's own README": ("editors/vscode/README.md", "ddd-<version>.vsix"),
+            ":doc:`editor_integration`": ("docs/editor_integration.rst", "ddd-<version>.vsix"),
+            ":doc:`faq`": ("docs/faq.rst", "``.vsix`` of the same release"),
+            "this one": (DEVELOPER, "ddd-<version>.vsix"),
+        }
+        told = re.search(
+            r"So the (\w+) pages that say how to install it - (.+?) and ([^,]+?) - lead a reader "
+            r"to the release's asset",
+            flattened(PAGES[DEVELOPER]),
+        )
+        assert told is not None, "the developer page no longer lists the pages on installing it"
+        assert [*told.group(2).split(", "), told.group(3)] == list(pages)
+        assert NUMBER_WORDS[told.group(1)] == len(pages)
+        for page, file in pages.values():
+            text = (ROOT / page).read_text(encoding="utf-8")
             assert item not in text, (
-                f"{page.name} still sends a customer to the marketplace item page, which "
+                f"{page} still sends a customer to the marketplace item page, which "
                 f"has no extension on it and no workflow putting one there"
             )
-            assert "ddd-<version>.vsix" in text, (
-                f"{page.name} does not name the .vsix on the release, which is the only "
+            assert file in flattened(text), (
+                f"{page} does not name the .vsix on the release, which is the only "
                 f"way the extension can be installed"
             )
+        naming = {page for page, text in PAGES.items() if ".vsix" in text}
+        assert naming - {"docs/acronyms.rst"} == {
+            page for page, _ in pages.values() if page in PAGES
+        }, "a page names the .vsix that the developer page does not list"
 
     def test_a_release_does_not_publish_the_extension_to_the_marketplace(self) -> None:
         """The decision, pinned where re-adding it would have to argue with something.
 
         The step existed, needed a ``VSCE_PAT`` nobody had, and failed on every release it
         ran on while the rest of the pipeline reported success around it. Restoring it means
-        creating the publisher first - and, before that, putting the three pages above back.
+        creating the publisher first - and, before that, putting the four pages above back.
         """
         assert "vsce" not in PUBLISH_WORKFLOW, (
             "the release publishes the extension to the marketplace again, but nothing "
@@ -26485,10 +26501,12 @@ class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
         return str(path)
 
     @staticmethod
-    def refused(output: str) -> dict[str, list[str]]:
-        """The keys a run reports as errors under a check on a reader's keys, by the check."""
+    def reported(output: str, severity: str) -> dict[str, list[str]]:
+        """The keys a run reports at one severity under a check on a reader's keys, by the
+        check."""
         found: dict[str, list[str]] = {}
-        for key, check in re.findall(r"\.definition\.(\w+): error\[(consumer-\w+)\]", output):
+        finding = rf"\.definition\.(\w+): {severity}\[(consumer-\w+)\]"
+        for key, check in re.findall(finding, output):
             found.setdefault(check, []).append(key)
         return {check: sorted(keys) for check, keys in found.items()}
 
@@ -26506,16 +26524,22 @@ class TestEachCheckOnAReadersKeysIsRelaxedOnItsOwn:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         assert main(["check", self.claims(tmp_path)]) == EXIT_FINDINGS
-        assert self.refused(capsys.readouterr().err) == self.REFUSED
+        assert self.reported(capsys.readouterr().err, "error") == self.REFUSED
 
+    @pytest.mark.parametrize("severity", ["warning", "ignore"])
     @pytest.mark.parametrize("relaxed", sorted(REFUSED))
     def test_relaxing_one_leaves_the_three_others(
-        self, relaxed: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self, relaxed: str, severity: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """At either grade a project lowers one to: ``warning`` goes on saying the keys of the
+        one lowered, ``ignore`` says none of them, and the three others are errors as before."""
         project = self.claims(tmp_path)
-        assert main(["check", project, "-W", f"{relaxed}=ignore"]) == EXIT_FINDINGS
+        assert main(["check", project, "-W", f"{relaxed}={severity}"]) == EXIT_FINDINGS
+        output = capsys.readouterr().err
         left = {check: keys for check, keys in self.REFUSED.items() if check != relaxed}
-        assert self.refused(capsys.readouterr().err) == left
+        assert self.reported(output, "error") == left
+        lowered = {relaxed: self.REFUSED[relaxed]} if severity == "warning" else {}
+        assert self.reported(output, "warning") == lowered
 
 
 class TestAnInstanceGoesByTwoOtherNames:

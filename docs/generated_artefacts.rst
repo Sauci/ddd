@@ -499,8 +499,8 @@ Both are ordinary, and DDD renders what the description says.
 .. note::
    A definition that leaves ``volatile`` out is refused as ``schema`` and does not load (see
    :doc:`consistency_checks`). No template has to spell a qualifier out: ``.definition`` and
-   ``.declaration()`` compose both, and a template that lays a declaration out itself reads the
-   two booleans behind them, as :doc:`templates` describes.
+   ``.declaration()`` compose ``const`` and ``volatile``, and a template that lays a
+   declaration out itself reads the two booleans behind them, as :doc:`templates` describes.
 
 .. warning::
    ``const volatile`` propagates into the hand-written code that reads the object. Passing a

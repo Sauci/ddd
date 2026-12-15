@@ -273,24 +273,24 @@ that structure, and a ``Temperature_t`` says it once for everything in the proje
 it. The ``a2l`` block sits on the member rather than on the structure because that is the
 granularity the file ends up with - keeping one member out of the a2l, or giving one member a
 display format, is a decision about that member alone. A member that holds a value, a ``bits``
-one among them, is a *leaf* of every structure it sits in, directly or further down, and a member
-of an external type is none. On a member that names a structure the
-block shapes every record below it: ``export: false`` keeps the whole subtree out of the a2l in
-every instance of the type, and nothing deeper brings a leaf back, an inner ``export: true``
-included; ``format`` reaches each leaf below it, but not a string; and a ``display_identifier`` stands for
-that member's own segment of the path of each record below it, so ``V[1].j.b`` with ``j`` displayed
-``J`` is displayed ``V[1].J.b``, and the identifiers of several members compose:
-``V.J[0].Inner.x`` for ``j`` displayed ``J`` and ``n`` below it ``Inner``. A deeper member that states
-its own ``format`` wins for its own subtree. A leaf's own ``display_identifier``, on a member that
-names no structure, is written as stated and not composed into a path, so the elements of an array of
-structures share it. Each identifier a member states is held as a name is, at the member that states
-it: ``a2l-keyword`` for a keyword, and ``a2l-unrepresentable`` past ``MAX_PARTIAL_IDENT``, or, for the
-composed identifier, past ``MAX_IDENT``. A member kept out of the a2l by ``export: false``, or
-below a member that is, is held for none of them. Two members displayed alike give records
-alike, and DDD does not warn of it, as it does not of two leaves so displayed. A member
-under a string conversion, its
-own or its type's, is a ``value`` member of exactly one dimension, and states no unit, limits
-or format, as a definition would not.
+one among them, is a *leaf* of every structure it sits in, directly or further down, and a
+member of an external type is none. On a member that names a structure the ``a2l`` block shapes
+every record below it: ``export: false`` keeps the whole subtree out of the a2l in every
+instance of the type, and nothing deeper brings a leaf back, an inner ``export: true``
+included; ``format`` reaches each leaf below it, but not a string; and a ``display_identifier``
+stands for that member's own segment of the path of each record below it, so ``V[1].j.b`` with
+``j`` displayed ``J`` is displayed ``V[1].J.b``, and the identifiers of several members
+compose: ``V.J[0].Inner.x`` for ``j`` displayed ``J`` and ``n`` below it ``Inner``. A deeper
+member that states its own ``format`` wins for its own subtree. A leaf's own
+``display_identifier``, on a member that names no structure, is written as stated and not
+composed into a path, so the elements of an array of structures share it. Each identifier a
+member states is held as a name is, at the member that states it: ``a2l-keyword`` for a
+keyword, and ``a2l-unrepresentable`` past ``MAX_PARTIAL_IDENT``, or, for the composed
+identifier, past ``MAX_IDENT``. A member kept out of the a2l by ``export: false``, or below a
+member that is, is held for none of them. Two members displayed alike give records alike, and
+DDD does not warn of it, as it does not of two leaves so displayed. A member under a string
+conversion, its own or its type's, is a ``value`` member of exactly one dimension, and states
+no unit, limits or format, as a definition would not.
 
 What a member does not say
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

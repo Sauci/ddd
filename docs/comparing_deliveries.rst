@@ -225,8 +225,8 @@ The comparison checks
 Every difference between the two dictionaries is graded by what it costs the people who
 already depend on the baseline. An error means their software is now wrong, whether or not it
 still compiles; a warning means behaviour or tooling changes and no consumer is certain to
-become wrong, though under ``widened-limits`` one can; information means the candidate offers
-something the baseline did not. The identifiers below are the same kind of stable identifier as
+become wrong, though under ``widened-limits`` one can; information means a change that harms
+nobody relying on the baseline. The identifiers below are the same kind of stable identifier as
 the consistency checks, and ``ddd checks`` prints them together with everything else.
 
 .. list-table::

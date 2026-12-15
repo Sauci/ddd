@@ -329,8 +329,9 @@ what a value is *for*, not what it controls.
        the specification, *structured object*: the three are one thing.
    * - leaf
      - one member of an instance that holds a value, as the dictionary sees it: what appears
-       in ``ddd list``, in the a2l and in an address map. A member naming an external type is
-       opaque storage and is no leaf.
+       in ``ddd list``, in the a2l and in an address map, except that a ``bits`` member appears
+       in the first alone: C takes no address of a bitfield (see :doc:`file_formats/types`). A
+       member naming an external type is opaque storage and is no leaf.
    * - access path
      - the c expression that reads a member of an instance - ``Inlet.latest``, or
        ``Inlet[2].raw`` for an element of an array of them - which is the name a leaf carries

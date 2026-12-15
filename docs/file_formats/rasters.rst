@@ -19,23 +19,21 @@ guess which task moves the signal.
      ]
    }
 
-``raster`` is the name a definition refers to: one word of printable ASCII, eight characters
-at most, and a longer one is refused. An a2l has a field eight bytes wide for the short name of
-an event, which is where the limit and the spelling rule both come from: eight characters
-outside ASCII would be more than eight bytes. It is not a protocol limit: XCP itself
-length-prefixes an event channel name and carries far more. A longer name is not shortened,
-because two names shortened to the same eight would collide in a calibration tool rather than
-here, where the author can still do something about it. The a2l DDD writes refers to an event
-by its channel number and not by this name; the module level ``DAQ`` list that gives the
-channels their names comes from whatever configures the stack (see
-:doc:`/generated_artefacts`).
-``event`` is the event channel number the target's XCP configuration assigned, 0 to 65535 and
-distinct across the project. ``cycle`` is the period, spelled the way an XCP event period is
-carried: a count from 1 to 255 times a decade from 1 ns to 1 s - ``100us``, ``10ms``, ``1s``,
-``1500us`` rather than ``1.5ms``, ``2s`` but not ``300s``, and ``255ms`` but not ``256ms``.
-It is optional: an event with no period is not cyclic, which is what a crank synchronous or
-an on-change raster is, and that is a description rather than an omission. ``description`` is
-free text.
+``raster`` is the name a definition refers to: one word of printable ASCII, eight characters at
+most, and a longer one is refused. An a2l has a field eight bytes wide for the short name of an
+event, which is where the limit and the spelling rule both come from: eight characters outside
+ASCII would be more than eight bytes. It is not a protocol limit: XCP itself length-prefixes an
+event channel name and carries far more. A longer name is not shortened, because two names
+shortened to the same eight would collide in a calibration tool rather than here, where the
+author can still do something about it. The a2l DDD writes refers to an event by its channel
+number and not by this name; the module level ``DAQ`` list that gives the channels their names
+comes from whatever configures the stack (see :doc:`/generated_artefacts`). ``event`` is the
+event channel number the target's XCP configuration assigned, 0 to 65535 and distinct across
+the project. ``cycle`` is the period, spelled the way an XCP event period is carried: a count
+from 1 to 255 times a decade from 1 ns to 1 s - ``100us``, ``10ms``, ``1s``, ``1500us`` rather
+than ``1.5ms``, ``2s`` but not ``300s``, and ``255ms`` but not ``256ms``. It is optional: an
+event with no period is not cyclic, which is what a crank synchronous or an on-change raster
+is, and that is a description rather than an omission. ``description`` is free text.
 
 The file is project wide, listed in the ``includes`` of a project like any other description;
 ``ddd schema rasters`` prints its published contract. A file that declares no raster loads,

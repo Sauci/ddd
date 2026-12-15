@@ -1408,9 +1408,9 @@ after the tag; a test pins that ordering.
 **It is deliberately not published to the Visual Studio Marketplace.** The marketplace has no
 equivalent of trusted publishing, so a step publishing there needs a personal access token from
 an Azure DevOps organisation owning a ``sauci`` publisher, and neither the organisation nor the
-publisher has been created. So four pages - the README, the extension's own,
-:doc:`editor_integration` and this one - lead a reader to the release's asset, and none to a
-search of the Extensions view, which does not list it.
+publisher has been created. So the four pages that say how to install it - the extension's own
+README, :doc:`editor_integration`, :doc:`faq` and this one - lead a reader to the release's
+asset, and none to a search of the Extensions view, which does not list it.
 
 Publishing there has a prerequisite, which a maintainer creates first: the publisher, once, at
 https://marketplace.visualstudio.com/manage, against an Azure DevOps organisation. Its id has to be

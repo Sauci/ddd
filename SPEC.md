@@ -2991,7 +2991,8 @@ least:
   addition. It edits the named description files textually - the new key goes right after
   the declaration's `name`, and is staged in a sibling file under a name of its own and
   renamed onto the description, which keeps its mode and, for a symbolic link, is the file
-  the link names, so a run that dies leaves it as it was. A declaration that already carries one is
+  the link names, so a run that dies leaves it as it was. A declaration already carrying an
+  identity is
   left untouched, so running it again changes nothing, an explicit `"id": null` is filled in place,
   a file that is not a component description is left alone, and a file that is not json as
   `ddd check` reads it - one that spells a key twice in an object, or holds `NaN`, among them - that

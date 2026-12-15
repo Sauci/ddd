@@ -18745,6 +18745,17 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
         browser = flattened(SPEC.partition("\n### 7.4 Browser interface\n")[2])
         assert "as `ddd id --assign` writes one ([section 7](#7-tool-interface))" in browser
 
+    def test_ddd_id_names_the_identity_a_declaration_already_carries(self) -> None:
+        """The sentence on a declaration ``ddd id --assign`` leaves as it is names what the
+        declaration carries, so that its reader does not reach back past the sentence on how the
+        files are written for the identity the item opens with."""
+        item = dict(self.items())["id"]
+        assert (
+            "A declaration already carrying an identity is left untouched, so running it again "
+            "changes nothing"
+        ) in item
+        assert "already carries one" not in item
+
 
 class TestEveryHomeSaysAProjectRootUnderStandaloneKeepsTheTrace:
     """7:M4: a project root under ``--standalone`` keeps the nine held back and is no component

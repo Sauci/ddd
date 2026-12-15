@@ -26497,3 +26497,33 @@ class TestAnInstanceGoesByTwoOtherNames:
         assert "a structured variable" in CHECKS["changed-interface"].description
         term = next(line for line in SPEC.splitlines() if line.startswith("| **instance** |"))
         assert "calls a structured object" in term
+
+
+class TestTheFaqsRunsOverAFileUnderAnotherName:
+    """The FAQ's first answer runs ``ddd check`` twice over a file named ``sensor_hub.json``: it
+    is refused for its name, and read on once that check is relaxed. The file is the demo's
+    sensor hub, copied, as the answer says. The copy and both runs are made here, and each run
+    prints every line the page shows."""
+
+    SHIPPED = "examples/demo/components/sensor_hub.ddd.json"
+
+    def test_each_run_prints_what_the_page_shows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from test_transcripts import transcripts
+
+        page = ROOT / "docs" / "faq.rst"
+        shown = [t for t in transcripts(page) if "sensor_hub.json" in t.command]
+        assert len(shown) == 2, [t.command for t in shown]
+        assert all(t.illustrative for t in shown)
+        first = flattened(PAGES["docs/faq.rst"].split("\n---", 2)[1])
+        assert f"``sensor_hub.json`` here is a copy of the demo's ``{self.SHIPPED}``:" in first
+        shutil.copy(ROOT / self.SHIPPED, tmp_path / "sensor_hub.json")
+        monkeypatch.chdir(tmp_path)
+        statuses = []
+        for transcript in shown:
+            command = shlex.split(transcript.command.split(" #", 1)[0])
+            statuses.append(main(command[1:]))
+            printed = capsys.readouterr()
+            assert (printed.out + printed.err).splitlines() == transcript.shown, transcript.where
+        assert statuses == [EXIT_FINDINGS, EXIT_OK]

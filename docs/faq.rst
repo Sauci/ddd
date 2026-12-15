@@ -21,11 +21,12 @@ a single pattern, and it is the same pattern a project uses to collect its membe
 ``"includes": ["components/*.ddd.json"]`` picks up every component of a directory and nothing
 else, which is only safe because nothing else can be a description file.
 
-A file with any other name is reported as ``file-extension``, an error by default:
+A file with any other name is reported as ``file-extension``, an error by default.
+``sensor_hub.json`` here is a copy of the demo's ``examples/demo/components/sensor_hub.ddd.json``:
 
 .. code-block:: text
 
-   $ ddd check sensor_hub.json
+   $ ddd check sensor_hub.json  # the demo's sensor hub, copied under that name
    sensor_hub.json: error[file-extension]: 'sensor_hub.json' is a DDD description file and has to be named '*.ddd.json'
    1 error
 
@@ -34,7 +35,7 @@ continues into the interface checks as usual:
 
 .. code-block:: text
 
-   $ ddd check sensor_hub.json -W file-extension=warning
+   $ ddd check sensor_hub.json -W file-extension=warning  # the same file
    sensor_hub.json: warning[file-extension]: 'sensor_hub.json' is a DDD description file and has to be named '*.ddd.json'
    sensor_hub.json#component.interface[0]: warning[unused-output]: 'ValueA' is written by component 'SensorHub' but declared as input by nobody
    sensor_hub.json#component.interface[1]: warning[unused-output]: 'ValueB' is written by component 'SensorHub' but declared as input by nobody

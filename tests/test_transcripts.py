@@ -424,14 +424,14 @@ def never_run(page: Path) -> list[Transcript]:
 SILENTLY_SHOWN: dict[str, int] = {
     "docs/consistency_checks.rst": 3,
     "docs/data_dictionary.rst": 1,
-    "docs/faq.rst": 14,
+    "docs/faq.rst": 12,
     "docs/file_formats/component.rst": 7,
     "docs/file_formats/index.rst": 5,
     "docs/file_formats/project.rst": 6,
     "docs/file_formats/types.rst": 14,
     "docs/generated_artefacts.rst": 1,
 }
-"""How many ``$ ddd`` commands each page shows that nothing here re-runs: 51 of 174.
+"""How many ``$ ddd`` commands each page shows that nothing here re-runs: 49 of 179.
 
 A ledger rather than a rule. The convention is that a page which runs one of its commands
 has the rest read as illustrations, which is what keeps a page free to show a command whose

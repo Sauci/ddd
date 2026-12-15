@@ -399,7 +399,7 @@ imports counted, and follows the same rule; it is empty today. ``tests/test_laye
 imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
 ``ddd.gui``, which every test of the core would otherwise pay for.
 
-``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` now holds
+``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` holds
 more strictly, together with the rules that are not about imports. It parses the layered
 modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under
 ``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` -
@@ -837,14 +837,13 @@ differences as ``screenshots-diff``.
 
 ``container`` builds the image behind ``docker compose``, checks that the package installed in
 it carries the pages of ``ddd gui`` and that neither node nor npm reached it, and runs the
-``generate`` service in it. Nothing built the image for a long time, and it is the local
-equivalent of every other job here: a ``COPY`` of a directory removed three releases earlier
-failed the build on its first line, and every service with it, while ci stayed green - ci
-installs the package itself and never came near the image.
-The service run after it is the other half of what broke then: the image built, and the
-service exited with a usage error from an option set two releases old. The five other services
-are not run here; what they exercise is either covered by a job above or, for ``compile``, the
-run a contributor does locally. The pages are asked for with ``python -I``, which leaves out
+``generate`` service in it. No other job comes near the image, ci installing the package
+itself, so one that no longer builds, a ``COPY`` in its ``Dockerfile`` naming a directory that
+is gone, would fail every service run in it and leave ci green. An image that builds can still
+hold a service that exits with a usage error, over an option ``ddd`` no longer takes, which is
+why one is run. The image's other services are not run here; what they exercise is covered by
+another job, of this workflow or the documentation's, or, for ``compile``, is the run a
+contributor does locally. The pages are asked for with ``python -I``, which leaves out
 the working tree a service puts first on the path: a clean checkout has no compiled pages, so
 without it the check would read the checkout rather than the image.
 
@@ -854,11 +853,10 @@ without it the check would read the checkout rather than the image.
 
 The suite runs across a matrix of ubuntu and windows on python 3.12, 3.13 and 3.14, which is
 the six combinations the classifiers in ``pyproject.toml`` advertise: Windows and Linux, and not
-macOS, which no cell runs. That is not thoroughness for its own sake: a path handling defect
-that only appeared on linux has already reached a user of this project, having passed the whole
-suite on windows first. A test in ``tests/test_documentation.py`` keeps the matrix and those
-classifiers in agreement, so advertising a new interpreter or a new system without testing it
-fails.
+macOS, which no cell runs. That is not thoroughness for its own sake: a defect in how a path is
+handled can pass the whole suite on one system and show on the other alone. A test in
+``tests/test_documentation.py`` keeps the matrix and those classifiers in agreement, so
+advertising a new interpreter or a new system without testing it fails.
 
 The two python jobs install the project with ``pip install -e ".[dev]"`` rather than running
 it out of ``src`` - the extension job installs ``pip install -e .``, since what it needs is a
@@ -1079,10 +1077,10 @@ serves that branch directly; nothing else authenticates, and no deployment envir
 involved.
 
 A release's documentation waits for Publish, because a release can be one Publish refuses -
-its tag names a version ``pyproject.toml`` does not - or one whose tests or build fail. While
-both workflows started on the release itself, neither waiting for the other, such a release
-was published on the site all the same, and became the version its root redirects to, though
-PyPI never received it. So the release starts no documentation run. Publish's run completing
+its tag names a version ``pyproject.toml`` does not - or one whose tests or build fail. Were both
+workflows started on the release itself, neither waiting for the other, such a release would be
+published on the site all the same, and become the version its root redirects to, though PyPI
+never received it. So the release starts no documentation run. Publish's run completing
 starts one, which builds and deploys only if Publish's run was a release's and succeeded -
 from the commit the release's tag names, and under the tag. A release tagged on a commit older
 than this arrangement - a fix on a line branched before it - is the exception: GitHub runs a
@@ -1109,8 +1107,8 @@ and created again, as :ref:`the steps of a release <the-steps-of-a-release>` say
 A release's run is alone in a concurrency group of its own, so a push to ``master`` cannot
 cancel it. GitHub keeps one run going and one waiting in a group, and cancels the waiting one
 when another arrives: ``master``'s runs share a group, where that costs nothing, since the
-newer push builds everything the older one would have, but a release's run waiting there was
-cancelled by the next merge, with nothing red and no directory for the release. A dispatch on
+newer push builds everything the older one would have, but a release's run waiting there would
+be cancelled by the next merge, with nothing red and no directory for the release. A dispatch on
 another branch naming no tag waits in ``master``'s group as well, and deploys nothing, so when
 it replaces ``master``'s waiting run, ``latest`` stays a push behind until the next push. A
 release's deploy and ``master``'s can therefore run at once, and neither takes the branch to be
@@ -1165,9 +1163,9 @@ out of that choice until ``v0.10.0`` follows it. Before the first release there 
 else to land on, so the root points at ``latest``.
 
 That rule is ``tools/site_versions.py``, which the deploy job runs, rather than a heredoc
-inside the workflow: ``tests/test_documentation.py`` pins the orderings it produces - the
-candidate, the release it leads to, and a hotfix on the older line published after it - which
-is what nothing could do while it was a workflow step.
+inside the workflow, where no test could call it: ``tests/test_documentation.py`` pins the
+orderings it produces - the candidate, the release it leads to, and a hotfix on the older line
+published after it.
 
 The workflow installs graphviz and plantuml from apt, so publishing needs nothing but a stock
 runner: there is no prepared image to keep in step with the sources. Only html is built. A pdf
@@ -1286,10 +1284,10 @@ restating it, and the banner of every generated file carries it from there. ``py
 which the release tag is checked against, and ``editors/vscode/package.json``, which the
 extension is packaged with, repeat it, and a test each asserts that they agree with
 ``__version__``. ``editors/vscode/package-lock.json`` records it twice more - in its own header
-and in the entry for the root package - and a test now asserts that both agree with
-``__version__`` as well. Nothing else would: what ``npm ci`` compares with the manifest is the
-*dependencies*, not the root package's own version, so a bump that edits only the manifest
-packaged a ``.vsix`` whose lock file still said the version before. ``cmake/Ddd.cmake`` states
+and in the entry for the root package - and a test asserts that both agree with ``__version__`` as
+well. Nothing else would: what ``npm ci`` compares with the manifest is the *dependencies*, not
+the root package's own version, so a bump that edits only the manifest would package a ``.vsix``
+of the new version beside a lock file still stating the one before. ``cmake/Ddd.cmake`` states
 it as ``DDD_MODULE_VERSION``, because the module refuses a ``ddd`` of another release and so
 has to know its own - a release that bumps the package and not the module refuses itself - and
 a test asserts that too. The other five files spell it out as text and nothing
@@ -1414,16 +1412,15 @@ publisher has been created. So four pages - the README, the extension's own,
 :doc:`editor_integration` and this one - lead a reader to the release's asset, and none to a
 search of the Extensions view, which does not list it.
 
-Publishing there again is a decision with a prerequisite, not a step to restore. The
-publisher is created once at https://marketplace.visualstudio.com/manage against an Azure
-DevOps organisation; its id has to be the ``publisher`` field of
-``editors/vscode/package.json``, which is what makes the extension ``sauci.ddd``. The token
-is a personal access token scoped *Marketplace* → *Manage*, issued against *All accessible
-organizations* rather than a single one - a token scoped to one authenticates and is then
-refused when it publishes, which reads as a wrong password rather than a wrong scope. It
-expires within a year, and the failure lands on a release that has already uploaded to PyPI.
-Whoever takes that on puts the install instructions back on the four pages at the same time;
-a test refuses the two halves separately.
+Publishing there has a prerequisite, which a maintainer creates first: the publisher, once, at
+https://marketplace.visualstudio.com/manage, against an Azure DevOps organisation. Its id has to be
+the ``publisher`` field of ``editors/vscode/package.json``, which is what makes the extension
+``sauci.ddd``. The token is a personal access token scoped *Marketplace* → *Manage*, issued against
+*All accessible organizations* rather than a single one - a token scoped to one authenticates and
+is then refused when it publishes, which reads as a wrong password rather than a wrong scope. It
+expires within a year, and the failure would land on a release PyPI may already hold. Whoever
+takes that on puts the install instructions onto the pages named above in the same change; a
+test refuses the two halves separately.
 
 The browser interface
 ---------------------
@@ -1592,12 +1589,11 @@ analysis is wanted or under way and until the state's revision includes the page
 (``updatingOf``, in ``gui/src/lib/updating.ts``). How the engine writes the files, and puts them
 back, is the rest of this part.
 
-The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
-creates its file, one ``set`` of the whole document at the root pointer, and is refused as
-``stale`` if the file exists by the time the edit is made. It is staged and renamed into
-place like any other write, and taken away again if a later file of the same edit fails. The
-session of ``ddd gui`` accepts such a change only beside the open project's description, and
-only when the same edit's change to that description leaves the new file among its
+A change whose ``fingerprint`` is ``null`` creates its file, one ``set`` of the whole document at
+the root pointer, and is refused as ``stale`` if the file exists by the time the edit is made. It
+is staged and renamed into place like any other write, and taken away again if a later file of the
+same edit fails. The session of ``ddd gui`` accepts such a change only beside the open project's
+description, and only when the same edit's change to that description leaves the new file among its
 ``includes``; any other is refused as ``invalid`` before anything is written. Where a build
 generates that description - the ``ddd-build.json`` beside it naming it, as ``ddd_generate()``
 leaves one without ``PROJECT`` - it accepts none, nor any change of the description or of
@@ -1636,16 +1632,16 @@ one the system says this process may not write, as it does for a file of another
 a read-only mount. On Windows that question reads the read-only flag and nothing else,
 ``os.access`` leaving a file's permissions unasked: a file they forbid this process, or one on a
 share that keeps no such flag, passes it, and the edit is refused when that file's stage cannot
-replace it, once its retries are spent, with every file renamed before it put back. Windows
-refused the rename of a stage that had taken a read-only file's access, after its second of
-retries, and left that stage beside the file; Linux, where a rename asks the permission of the
-folder and not of the file, wrote the file through and kept it read-only. A stage that is to
+replace it, once its retries are spent, with every file renamed before it put back. Left to
+the rename, the two systems would differ: Windows refuses to rename a stage over a read-only
+file, after a second of retries, and Linux, where a rename asks the permission of the folder
+and not of the file, would write the file through and keep it read-only. A stage that is to
 take a file's access is created ``0600``, for its owner alone, and a stage a write refused is
 made writable before it is taken away, Windows not deleting a read-only file.
 
 An edit stages every one of its files before it renames any. The stages are written and
 closed, then synced together - on up to ``SYNC_WORKERS`` threads, a sync waiting for the disk
-and a disk taking many at once, where one after the other cost milliseconds a file - and only
+and a disk taking many at once, where one after the other would cost milliseconds a file - and only
 then renamed, one file after the other, each given its file's access and its file looked at
 once more right before. A sync the file system has none to offer, ``EINVAL`` or ``ENOTSUP``,
 is let by, and any other error refuses the write; one that fails refuses the edit before any
@@ -1796,8 +1792,7 @@ records as it reads each declaration's kind. ``GET /api/variable`` answers those
 the declarations themselves, ``GET /api/type`` answers the offer of each key of a scalar type,
 and ``GET /api/declarable`` the offer of each key of every kind of object a component may add,
 with no value in play (``ddd.declaration_plans.form_for``); ``GET /api/settle`` settles any of
-the twelve keys of ``ddd.lsp.edits.PROPAGATED_KEYS`` and is the same endpoint the unit has
-always used.
+the twelve keys of ``ddd.lsp.edits.PROPAGATED_KEYS``, the unit among them.
 ``ddd.value_identity.same_value`` decides when two spellings are one value - a conversion
 through the models and an enum by its name, limits as the numbers they resolve to, compared
 exactly as ``definition-mismatch`` compares them and never as the doubles nearest them,
@@ -1905,8 +1900,8 @@ past 2^53 may be one it rounded, so a 64 bit integer is refused it here too, as 
 ``ddd.component_table`` reads the rows ``GET /api/component`` answers for a component's
 table, one for each declaration of its interface. One field of a row is put together there:
 the shape text - the declaration's dimensions joined by a multiplication sign, the kind's own
-word for an axis, a curve or a map, or ``scalar`` for a number. Its rule moved there from the
-page's table, and the module is its one home. Every other field is asked of the code that
+word for an axis, a curve or a map, or ``scalar`` for a number. The module is the one home of its
+rule, and the page's table draws the text as it comes. Every other field is asked of the code that
 already answers it. Each declaration is read as a variable's panel reads one
 (``ddd.variables.declared_at``), and its unit is what it says of ``unit`` there - its own, or
 the one the type it names fixes. Its dimensions are spelled as the Types tab spells a member's

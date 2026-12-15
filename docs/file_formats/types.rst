@@ -194,9 +194,9 @@ Scalar types
      - ``min`` and ``max`` in physical units, derived from the datatype and the conversion when
        left out.
 
-A scalar type is agreement by naming rather than by copying. Three components consuming an
-engine speed each used to write out the datatype, the unit, the scaling and the limits, and
-DDD's job was to notice when one of the three was wrong. If all three say ``Speed_t`` instead,
+A scalar type is agreement by naming rather than by copying. Without one, three components
+consuming an engine speed each write out the datatype, the unit, the scaling and the limits,
+and DDD's job is to notice when one of the three is wrong. If all three say ``Speed_t`` instead,
 there is nothing left for them to disagree about - which is a check turned into a construction,
 and the reason the four keys above are exactly the ones a scalar type fixes. It is also a
 check given up: with one description there is no second one for ``ddd check`` to find
@@ -447,8 +447,8 @@ A variable of a declared type
 -----------------------------
 
 A component declares a structured variable by naming the structure: ``typename`` where a plain
-declaration states its ``datatype``, and everything else about the declaration is what it
-always was - the scope, the kind, the description, ``volatile``:
+declaration states its ``datatype``, and the scope, the kind, the description and ``volatile``
+as in any other declaration:
 
 .. code-block:: json
 
@@ -626,8 +626,8 @@ Four of the checks below are about types alone, and ``reserved-identifier`` and
      - a type name is a c keyword, is declared by one of the headers the generated code
        includes, starts with two underscores or with one underscore and a capital letter, or
        holds a double underscore, which DDD keeps for the names it generates. A structure
-       becomes a typedef in ``ddd_types.h``, at file scope, so the rule that already applied to
-       variable and enum names applies to it unchanged: a name starting with an underscore, or
+       becomes a typedef in ``ddd_types.h``, at file scope, so the rule on the names of
+       variables and enums applies to it unchanged: a name starting with an underscore, or
        a name of the C library such as ``time``, is refused too. A scalar type is no typedef,
        so it is held to the rest alone. An external type's name is refused only as a keyword,
        its header declaring it.

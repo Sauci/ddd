@@ -380,8 +380,8 @@ The vocabularies an object reaches the outputs through are compared as entries t
 because a change in one of them changes what a reader or a measuring tool is given while every
 object still compares identical to the byte. Every constant reaches the generated header as a
 macro and the a2l as a ``SYSTEM_CONSTANT``, whether or not an object is dimensioned by it, so a
-constant whose value changed is ``changed-interface``, said at the constant; a gain used by no
-object is the case that was silent. An object the constant dimensions says its own shape at the
+constant whose value changed is ``changed-interface``, said at the constant, a gain that no
+object uses like any other. An object the constant dimensions says its own shape at the
 object as well, because the macro and the size are two facts and neither stands for the other. A
 constant that is gone is ``removed-constant``, an error, because a reader that uses the macro no
 longer builds, and a constant that arrived is ``added-constant``, an information, as an object
@@ -846,9 +846,9 @@ one project carry one project name - and, as here, one file name too, so where t
 names are the same it spells the paths out as they were typed.
 
 This run's ``-W`` reaches it in one direction only. A promotion does not:
-``-W unused-output=error`` is a run asking to be told about *its own* unread outputs, and applied
-to the baseline as well it promoted the ``ValveDuty`` above into an error about a delivery
-that went out long ago, carried it over and refused a verdict. ``--strict`` does not reach it
+``-W unused-output=error`` is a run asking to be told about *its own* unread outputs, and applied to
+the baseline as well it would promote the ``ValveDuty`` above into an error about a delivery that
+went out long ago, carry it over and make the verdict a refusal. ``--strict`` does not reach it
 either. A relaxation does: ``-W missing-producer=ignore`` is a project deciding it can live with
 an input nobody produces, and that is as true of the trunk it is compared against as of the working
 tree, so a project that builds with it can compare its branch against its trunk, as
@@ -888,11 +888,11 @@ made, the errors are reported beside it and the verdict is a refusal, whether th
 dump or a description.
 A candidate given as a description is analysed all the same, and all its
 findings and its renames are reported - a broken baseline withholds nothing of the candidate's,
-as ``ddd check --baseline`` never withheld it. A baseline that could not be read at all, as in the
-missing-file example above, is carried over in the same way, but has no dictionary to compare
-with: no verdict is printed and no renames file is written, while the candidate's own findings are
-still reported. A promotion of this run does not make one of them an error, and a ``-W`` that
-relaxes the check relaxes it. The one exception is the ``plugin-skipped`` of a run given
+under ``ddd check --baseline`` as under ``ddd compare``. A baseline that could not be read at all,
+as in the missing-file example above, is carried over in the same way, but has no dictionary to
+compare with: no verdict is printed and no renames file is written, while the candidate's own
+findings are still reported. A promotion of this run does not make one of them an error, and a
+``-W`` that relaxes the check relaxes it. The one exception is the ``plugin-skipped`` of a run given
 ``--no-plugins``, carried and prefixed alike but graded as the run grades its own findings,
 since that the baseline's plugin did not run is the run's doing. A baseline that is to be
 compared against has to be one that checks clean of errors on its own, under the project's own

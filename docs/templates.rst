@@ -398,8 +398,8 @@ readers are C++ renames the macros in the two lines of the ``scale`` macro of
 ``_macros.jinja2`` that spell them. The example
 writes nothing for any other kind of conversion: an ``identity`` and a ``string`` have no
 scale, and the ``typedef enum`` of an ``enum`` is already in the types header. A project whose
-templates were copied before this one keeps the headers it had, and gains the macros by
-copying the two lines and the macro of ``_macros.jinja2``.
+copied templates do not write the macros gains them by copying the two lines and the macro of
+``_macros.jinja2``.
 
 A component header
 ~~~~~~~~~~~~~~~~~~
@@ -422,7 +422,7 @@ underscores after it: ``DDD_COMPONENTS_TRAILING_VALVE_H`` for ``Valve_``,
 ``_valve_``. No guard holds a double underscore, which C++ reserves wherever it stands: a
 run of underscores inside the name becomes one, which keeps two guards apart because DDD
 refuses a double underscore in a component's name - ``Valve__Hub`` would take the guard of
-``Valve_Hub``. Every other name keeps the guard it had.
+``Valve_Hub``. Every other name has the plain form.
 
 Each entry of the three lists is a declaration rather than a bare object, because the same
 variable is declared differently in different headers:

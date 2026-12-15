@@ -92,8 +92,8 @@ variable carries one raster for the whole object, and every member inherits it.
 A reference is spelled the way a declaration is - printable ASCII, no space, eight characters
 at most - so ``"raster": ""`` or a name too long for the a2l field is refused where it is
 written rather than reported as ``unknown-raster``, which would send the reader looking for a
-declaration no rasters file could have carried. A ``section`` reference has always been held
-to its declaration's spelling the same way.
+declaration no rasters file could have carried. A ``section`` reference is held to its
+declaration's spelling the same way.
 
 A measurement that names no raster, whose component names none either, is described in the a2l
 with no preselected event, so a project can state its rasters one component at a time.

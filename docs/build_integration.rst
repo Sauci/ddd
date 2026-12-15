@@ -301,9 +301,10 @@ calling ``ddd_generate()`` has to have C enabled by the time it is done - by
 ``project(<name> LANGUAGES C CXX)``, by an ``enable_language(C)`` in a directory above it
 before it is added, or by one in it, before or after the call - since the object library
 compiling those files is built there. One that has not is refused, naming the ``.c`` files, the
-directory and the two ways to enable it: ``project(<name> LANGUAGES CXX)`` was left to CMake,
-which cannot tell the linker language of that library and names it alone, and C enabled in a
-sibling directory alone stopped CMake on a variable of its own that the directory lacks.
+directory and the two ways to enable it. CMake's own errors would name none of them: after
+``project(<name> LANGUAGES CXX)`` it cannot tell the linker language of that library and names
+it alone, and with C enabled in a sibling directory alone it stops on a variable of its own
+that the directory lacks.
 
 Collection follows the link graph
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -568,10 +569,10 @@ once that directory is done, on a target the image linked in time, naming it as 
 late.
 
 Declaring the headers is what makes the build after a change right under Ninja, which looks at
-the files a build reads before it runs anything: a header no step declares was looked at
-before the generation rewrote it, so the build after a datatype change compiled the components
-reading it against the old header and linked them with the new globals, and only the build
-after that one compiled them again. A declared header is looked at again once the generation
+the files a build reads before it runs anything. It would look at a header no step declares
+before the generation rewrites it, so the build after a datatype change would keep the components
+reading it compiled against the old header and link them with the new globals, and only the build
+after that one would compile them again. A declared header is looked at again once the generation
 has run, and since an unchanged file is left untouched, the components whose header changed
 are recompiled and no others.
 
@@ -588,15 +589,16 @@ leaves the dictionary as it was, and reaches the component a build late all the 
 Makefile generator the build after either is right. A clean leaves a plugin's files,
 ``ninja -t clean`` and ``make clean`` alike.
 
-A Makefile generator is supported as well, and looks at no file again once a step has run. A
-run that changed nothing left the first file of the generation older than the description
-that ran it, so every build after ran the whole analysis again, and CMake touched every other
-file of the step after each run - ``ddd_types.h`` among them, which every component header
-includes, so every component compiled again. Under a Makefile generator each of the module's
-two steps - the generation, and the a2l's after the link - has a stamp in the output directory
-for its one output, ``ddd-generation.stamp`` and ``ddd-a2l.stamp``, touched by every run that
-succeeds: a run that changed nothing leaves the build after it nothing to do, and the
-components whose header changed are recompiled and no others, as under Ninja.
+A Makefile generator is supported as well. Under one, each of the module's two steps - the
+generation, and the a2l's after the link - has a stamp in the output directory for its one
+output, ``ddd-generation.stamp`` and ``ddd-a2l.stamp``, touched by every run that succeeds: a
+run that changed nothing leaves the build after it nothing to do, and the components whose
+header changed are recompiled and no others, as under Ninja. Make goes by the files' times
+alone, so without the stamps a run that changed nothing would leave the first file of the
+generation older than the description that ran it, and every build after would run the whole
+analysis again; and a run that changed that file would have CMake touch every other file of the
+step - ``ddd_types.h`` among them, which every component header includes - so that every
+component would compile again.
 
 Make knows a file only as the output of a rule, so each file a step of the project may read by
 its path - the a2l, the dictionary and the files the template names give away - is the output of
@@ -610,17 +612,16 @@ rule there either: a step reading one depends on ``<stem>_ddd_generation``
 
 A file deleted from the output directory by hand is not written again under make until the
 step runs for another reason - an edit, a clean - and every build reading the file stops on it
-until then: ``ddd_types.h``, ``ddd_globals.h``, the definitions, the dictionary and the a2l
-here, as a ``{component}`` header did before. Delete ``ddd-generation.stamp``, or
-``ddd-a2l.stamp``, beside it, or run ``make clean``, and the next build writes it again. A
-deleted output directory is noticed without either (see *What the build tells an editor*
-above).
+until then: ``ddd_types.h``, ``ddd_globals.h``, a ``{component}`` header, the definitions, the
+dictionary and the a2l alike. Delete ``ddd-generation.stamp``, or ``ddd-a2l.stamp``, beside it,
+or run ``make clean``, and the next build writes it again. A deleted output directory is
+noticed without either (see *What the build tells an editor* above).
 
 The names are read at configure time, so a component renamed in its description needs a
 reconfigure: until then its header is not declared under the new name, so under Ninja the
 generation runs at every build for the header of the old one, which it no longer writes, and a
-change of the new one reaches the components reading it a build late, as an undeclared header
-did (above). With ``PROJECT`` the configure runs again by itself, every file of the project
+change of the new one reaches the components reading it a build late, as an undeclared header's
+does (above). With ``PROJECT`` the configure runs again by itself, every file of the project
 being one of its dependencies. A registered description whose json does not parse when the
 build is configured names no component, and is a dependency of the configure until it does, so
 the build after its repair configures again. One generated into the build tree later names its
@@ -736,7 +737,7 @@ Options
        image's debug information, so that one build gives the complete a2l: the run before the
        link leaves the a2l out, as ``NO_A2L`` does, and ``<stem>_ddd_a2l``, built by default,
        writes it after the link - again whenever the image relinks or a description changes,
-       and never otherwise. ``DDD_A2L`` names it as before, and ``STRICT``,
+       and never otherwise. ``DDD_A2L`` names it here too, and ``STRICT``,
        ``SEVERITY`` and ``BYTE_ORDER`` apply to it. The image has to be ELF with DWARF, built
        with ``-g`` and without ``-flto``. Refused together with ``ADDRESS_MAP`` or ``NO_A2L``.
    * - ``BYTE_ORDER little|big``
@@ -927,10 +928,10 @@ before the link leaves the a2l out, and ``<stem>_ddd_a2l``, built by default, ru
 generate a2l --address-map`` once the image is linked. A ``POST_BUILD`` command runs as part of
 the link, before anything that depends on the image, so the step reads the map this very link
 extracted, and the first build of a clean tree gives the a2l of the image it linked. Read
-before the link, the map was the one the link before had extracted: the a2l held the addresses
-of the image before this one, every one of them 0 on a first build, and under ``STRICT`` an
-object new to a description, which that map could not name, stopped every build before the
-link that would have named it. The step runs again whenever the image relinks, the map changes
+before the link, the map would be the one the link before had extracted: the a2l would hold the
+addresses of the image before this one, every one of them 0 on a first build, and under ``STRICT``
+an object new to a description, which that map could not name, would stop every build before the
+link that would name it. The step runs again whenever the image relinks, the map changes
 or a description does - a map written by hand, or by a step that does not run as part of the
 link, has to be written before it runs - and it writes the a2l into the directory the
 generation before the link wrote, taking none of its files back (:ref:`what-a-run-owns`). The

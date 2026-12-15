@@ -846,7 +846,7 @@ class TestTheCheckReference:
             assert "the value of a constant" in flat, name
             assert "event or cycle of a raster" in flat or "event or the cycle of a raster" in flat
         page = flattened(COMPARING_DELIVERIES)
-        assert "a gain used by no object is the case that was silent" in page
+        assert "said at the constant, a gain that no object uses like any other" in page
         assert "the macro and the size are two facts and neither stands for the other" in page
         assert "A raster that came or went says nothing" in page
         assert "recorded no constants, so against one none is compared" in page
@@ -6324,7 +6324,7 @@ class TestPublishedDocumentation:
 
     def test_the_page_says_a_release_s_documentation_waits_for_publish(self) -> None:
         """20:I3 where a maintainer reads it: what deploys, why a release waits for Publish
-        and what not waiting cost, what starts a release's run and what it builds, what a
+        and what not waiting would cost, what starts a release's run and what it builds, what a
         failed Publish costs, which release is published by hand and what that run checks and
         cannot, and what writes a version's directory."""
         said = self.publishing_this_documentation()
@@ -6332,7 +6332,8 @@ class TestPublishedDocumentation:
             "what deploys": "deploys on a push to ``master`` and for a release - the release "
             "once ``publish.yml`` has published it",
             "why a release waits": "a release can be one Publish refuses",
-            "what not waiting cost": "became the version its root redirects to",
+            "what not waiting would cost": "such a release would be published on the site all "
+            "the same, and become the version its root redirects to",
             "what a release starts": "the release starts no documentation run",
             "when a release's run goes on": "builds and deploys only if Publish's run was a "
             "release's and succeeded",
@@ -6511,7 +6512,7 @@ class TestPublishedDocumentation:
 
     def test_the_page_says_a_push_to_master_cannot_cancel_a_release_s_run(self) -> None:
         """20:M5 where a maintainer reads it, beside what a release's documentation does: what
-        GitHub does with a group's waiting run, what that cost a release, what holds now, and
+        holds, what GitHub does with a group's waiting run, what that would cost a release, and
         what two deploys at once do."""
         said = self.publishing_this_documentation()
         claims = {
@@ -6519,8 +6520,8 @@ class TestPublishedDocumentation:
             "to ``master`` cannot cancel it.",
             "what GitHub does": "cancels the waiting one when another arrives",
             "why master's may queue": "``master``'s runs share a group, where that costs nothing",
-            "what queueing cost a release": "a release's run waiting there was cancelled by the "
-            "next merge",
+            "what queueing would cost a release": "a release's run waiting there would be "
+            "cancelled by the next merge",
             "what a dispatch off master costs": "A dispatch on another branch naming no tag waits "
             "in ``master``'s group as well, and deploys nothing, so when it replaces ``master``'s "
             "waiting run, ``latest`` stays a push behind until the next push",
@@ -14929,7 +14930,7 @@ def _reserved_identifier_homes() -> dict[str, tuple[str, tuple[re.Pattern[str], 
                 _FILE_SCOPE_UNDERSCORE,
                 _C_LIBRARY,
                 _DDDS_OWN,
-                re.compile(r"already applied to variable and enum names applies to it unchanged"),
+                re.compile(r"the rule on the names of variables and enums applies to it unchanged"),
                 re.compile(r"A scalar type is no typedef, so it is held to the rest alone"),
                 _EXTERNAL_KEYWORD,
             ),

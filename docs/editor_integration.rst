@@ -91,10 +91,10 @@ once the editor has said it is initialized, where its client takes such a regist
 session runs, as VS Code's does; a client that does not is asked for nothing, and a file changed
 behind it is read again at the next open or save. A description changing is checked again where its
 findings are on screen or a check ran from it, whatever is open, and while none is open whether they
-are or not: with a document of another project open, a pull that mended a project nobody had open
-left its findings on screen as they were. A build record changing is a change of which projects
-there are and of their severities: the open documents and every file whose findings are on screen
-are checked again under the records as they now read.
+are or not: a pull that mends a project nobody has open clears its findings, whatever document is
+open. A build record changing is a change of which projects there are and of their severities: the
+open documents and every file whose findings are on screen are checked again under the records as
+they now read.
 
 Everything the server publishes, answers and edits is spelled the way the client spelled the
 document it opened, and resolved for every file it never opened. An editor matches a
@@ -293,15 +293,15 @@ it: the producing component's value is the one its type states, where it names o
 offered for removal while a type one of the declarations names states it, since that declaration
 would go on stating it and the removal would settle nothing. Neither taking a value nor spreading
 one writes to a declaration that already means it, however differently spelled: a conversion written
-over four lines and the same conversion written on one are one value, as the checks have always
-counted them. The value is copied as source text rather than re-serialised, so the project's
-formatting survives the fix. A declaration that never mentioned the key gets it inserted on a line
-of its own where the declaration is written one member per line, and on the line already there where
-it is written on one. The fixes are listed by which component owns the variable: a component that
-reads it is offered the producer's value first, and the producer its own, sent out. The first is
-marked as the preferred fix, the one the editor's automatic fix applies, only where it goes the
-owner's way: where that way is not offered, none is marked, rather than the other way round, and
-none is where two components write the variable, or none does, which leaves it no owner.
+over four lines and the same conversion written on one are one value, as the checks count them. The
+value is copied as source text rather than re-serialised, so the project's formatting survives the
+fix. A declaration that never mentioned the key gets it inserted on a line of its own where the
+declaration is written one member per line, and on the line already there where it is written on
+one. The fixes are listed by which component owns the variable: a component that reads it is offered
+the producer's value first, and the producer its own, sent out. The first is marked as the preferred
+fix, the one the editor's automatic fix applies, only where it goes the owner's way: where that way
+is not offered, none is marked, rather than the other way round, and none is where two components
+write the variable, or none does, which leaves it no owner.
 
 .. _editor-a-file-that-does-not-load:
 

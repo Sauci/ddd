@@ -25302,7 +25302,8 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
     reference gives for one: the component page shows that run over each component it checks
     alone, and writes no override out by hand. Every run it shows is held to what ``ddd check``
     prints, and the page says what the flag holds back, how one check is asked for again, where
-    all of them are named and what ``ddd generate``, which has no such flag, takes instead."""
+    all of them are named and what ``ddd generate``, which has no such flag, takes instead and
+    leaves out."""
 
     PAGE: ClassVar[str] = "docs/file_formats/component.rst"
     REFERENCE: ClassVar[str] = "docs/consistency_checks.rst"
@@ -25371,14 +25372,49 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         assert (
-            "``ddd generate`` has no such flag: run it over a component with a ``-W`` for each of "
-            "these checks that would stop it, such as ``-W missing-producer=ignore``."
+            "``ddd generate`` has no such flag. To generate from a component, ignore with ``-W`` "
+            "each check that stops the run and that ``--standalone`` would hold back: for the "
+            "controller, ``-W missing-producer=ignore`` is enough."
         ) in flattened(self.section())
         assert commands_with("--standalone") == ["check", "dump", "list"]
         monkeypatch.chdir(ROOT)
         generate = ["generate", "a2l", self.CONTROLLER, "-o", str(tmp_path / "gen")]
         assert main(generate) == EXIT_FINDINGS
         assert main([*generate, "-W", "missing-producer=ignore"]) == EXIT_OK
+
+    def test_a_generation_leaves_out_what_an_ignored_check_drops_and_says_so(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Over the pump. The checks to ignore are read off ``ddd check``: each error it files is
+        of one the flag holds back, and with those ignored the run writes every file, a variable
+        short."""
+        assert (
+            "A declaration dropped by a check ignored this way is in none of the files written, "
+            "and the run says so on an ``incomplete-project`` line."
+        ) in flattened(self.section())
+        monkeypatch.chdir(ROOT)
+        assert main(["check", self.PUMP, "--format", "json"]) == EXIT_FINDINGS
+        filed = json.loads(capsys.readouterr().out)["diagnostics"]
+        stopping = {finding["check"] for finding in filed if finding["severity"] == "error"}
+        assert stopping <= set(project_wide_checks())
+        output = tmp_path / "gen"
+        generate = ["generate", "all", self.PUMP, "-t", "examples/templates", "-o", str(output)]
+        assert main(generate) == EXIT_FINDINGS
+        assert not output.exists()
+        capsys.readouterr()
+        ignored = [word for check in sorted(stopping) for word in ("-W", f"{check}=ignore")]
+        assert main([*generate, *ignored]) == EXIT_OK
+        (said,) = (
+            line for line in capsys.readouterr().err.splitlines() if "[incomplete-project]" in line
+        )
+        assert "info[incomplete-project]: the declaration of 'PressureTrend' by" in said
+        written = {path.name: path.read_text(encoding="utf-8") for path in output.iterdir()}
+        assert {"Pump.h", "Pump.a2l", "ddd_globals.c"} <= set(written)
+        assert "TorqueLimit" in written["Pump.h"]
+        assert not [name for name, text in written.items() if "PressureTrend" in text]
 
     def test_the_section_links_the_one_that_names_them_all(self) -> None:
         linked = f":ref:`The check reference <{self.LABEL}>` names them all."
@@ -25389,11 +25425,13 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
     def test_the_variable_the_pump_s_run_does_not_count_is_the_one_the_section_names(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
+        """The flag alone is silent of it, and the check asked for again names it."""
         said = flattened(self.section())
         assert (
-            "The pump's fourth variable, ``PressureTrend``, is dimensioned by the shared size, "
-            "which the file does not declare: its declaration is left out of the dictionary, and "
-            "``--standalone`` does not say so."
+            "That run counts three of the file's four variables. It leaves out "
+            "``PressureTrend``, which is dimensioned by the shared size: the file does not declare "
+            "that size, so the declaration is dropped from the dictionary. ``--standalone`` alone "
+            "does not say so; the same run with ``-W unknown-constant=warning`` names the variable."
         ) in said
         pump = json.loads((ROOT / self.PUMP).read_text(encoding="utf-8"))["component"]
         declared = {entry["definition"]["name"] for entry in pump["interface"]}
@@ -25404,6 +25442,61 @@ class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
         listed = {variable["name"] for variable in listing["variables"]}
         assert declared - listed == {"PressureTrend"}
         assert listing["diagnostics"] == []
+        again = ["check", self.PUMP, "--standalone", "-W", "unknown-constant=warning"]
+        assert main([*again, "--format", "json"]) == EXIT_OK
+        (finding,) = json.loads(capsys.readouterr().out)["diagnostics"]
+        assert (finding["check"], finding["severity"]) == ("unknown-constant", "warning")
+        assert finding["message"].startswith("'PressureTrend' is dimensioned by 'TREND_SAMPLES'")
+
+
+class TestTheFaqAndTheArtefactsPageOnAComponentAlone:
+    """4:M4. Two more pages speak of a component read on its own. The FAQ says which references
+    between objects are still checked there: those to an object of the file, for its kind. The
+    note of the artefacts page says that the check comes before a generation, which is relaxed
+    as well."""
+
+    CONTROLLER: ClassVar[str] = "examples/demo/components/controller.ddd.json"
+
+    def test_the_faq_says_which_references_are_still_checked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A curve over an axis no file declares, then one over a measurement of its own file."""
+        from conftest import component, declare, write_tree
+
+        assert (
+            "a reference to an object of the file that is of the wrong kind, such as a curve "
+            "whose axis is a measurement. A reference to an object the file does not declare is "
+            "held back too, since another component may declare it. This is the check worth "
+            "running in the component's own pipeline"
+        ) in flattened(PAGES["docs/faq.rst"])
+        monkeypatch.chdir(tmp_path)
+        for axis, status, filed in (
+            ("Elsewhere", EXIT_OK, []),
+            ("Level", EXIT_FINDINGS, ["reference-kind"]),
+        ):
+            level = declare("local", "Level", id="aaaaaaaaaaaa")
+            ratio = declare("local", "Ratio", kind="curve", axis=axis, id="bbbbbbbbbbbb")
+            write_tree(tmp_path, {"a.ddd.json": component("A", level, ratio)})
+            assert main(["check", "a.ddd.json", "--standalone", "--format", "json"]) == status
+            found = json.loads(capsys.readouterr().out)["diagnostics"]
+            assert [finding["check"] for finding in found] == filed, axis
+
+    def test_the_note_says_to_relax_the_generation_after_the_check_as_well(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert (
+            "Check it with ``ddd check --standalone`` first. ``ddd generate`` takes no such flag, "
+            "so relax ``missing-producer`` for it as well, with ``-W missing-producer=ignore``: "
+            "the components producing the inputs are by definition not part of the file."
+        ) in flattened(PAGES["docs/generated_artefacts.rst"])
+        monkeypatch.chdir(ROOT)
+        assert main(["check", self.CONTROLLER, "--standalone"]) == EXIT_OK
+        output = tmp_path / "gen"
+        generate = ["generate", "all", self.CONTROLLER, "-t", "examples/templates"]
+        assert main([*generate, "-o", str(output)]) == EXIT_FINDINGS
+        assert not output.exists()
+        assert main([*generate, "-o", str(output), "-W", "missing-producer=ignore"]) == EXIT_OK
+        assert {"Controller.h", "Controller.a2l"} <= {path.name for path in output.iterdir()}
 
 
 class TestThePluginApiIsInTheListOfThePublicInterface:

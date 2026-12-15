@@ -85,11 +85,12 @@ a file that is not there. Holding those back is what makes the result meaningful
 
 What remains is everything a component can get wrong on its own: reserved and colliding
 identifiers, initial values that do not fit their datatype, limits outside the range the
-datatype can represent, references to axes that do not exist or are of the wrong
-kind. That is the check worth running in the component's own
-pipeline, and the cmake integration wires exactly this invocation, ``ddd check --standalone``,
-into the ``<target>.ddd`` target it creates for every registered component (see
-:doc:`build integration </build_integration>`).
+datatype can represent, a reference to an object of the file that is of the wrong kind, such
+as a curve whose axis is a measurement. A reference to an object the file does not declare is
+held back too, since another component may declare it. This is the check worth running in the
+component's own pipeline, and the cmake integration wires exactly this invocation,
+``ddd check --standalone``, into the ``<target>.ddd`` target it creates for every registered
+component (see :doc:`build integration </build_integration>`).
 
 What is the difference between ``ddd check`` and ``ddd compare``?
 -----------------------------------------------------------------

@@ -506,8 +506,11 @@ reference <checks-a-component-on-its-own>` names them all. Everything else appli
 the schema, the reserved identifiers, the references between the curves, maps and axes the file
 declares, the initial values against the datatypes and against the shapes. What cannot be
 checked this way is precisely what the project is for - whether the other components agree.
-``ddd generate`` has no such flag: run it over a component with a ``-W`` for each of these
-checks that would stop it, such as ``-W missing-producer=ignore``.
+
+``ddd generate`` has no such flag. To generate from a component, ignore with ``-W`` each check
+that stops the run and that ``--standalone`` would hold back: for the controller,
+``-W missing-producer=ignore`` is enough. A declaration dropped by a check ignored this way is
+in none of the files written, and the run says so on an ``incomplete-project`` line.
 
 The types and constants the component declares inline resolve in such a run, which is the
 practical payoff of the co-location: a self-contained library file answers ``ddd check`` and
@@ -529,6 +532,7 @@ leans on the project only for its sections, its rasters and one shared size:
    $ ddd check examples/vocabulary/pump.ddd.json --standalone
    ok: 3 variables in 1 component are consistent
 
-The pump's fourth variable, ``PressureTrend``, is dimensioned by the shared size, which the
-file does not declare: its declaration is left out of the dictionary, and ``--standalone`` does
-not say so.
+That run counts three of the file's four variables. It leaves out ``PressureTrend``, which is
+dimensioned by the shared size: the file does not declare that size, so the declaration is
+dropped from the dictionary. ``--standalone`` alone does not say so; the same run with
+``-W unknown-constant=warning`` names the variable.

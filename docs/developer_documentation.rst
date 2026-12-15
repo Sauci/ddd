@@ -4,7 +4,8 @@ Developer documentation
 This page is for whoever has to change DDD rather than use it: to set a checkout up and run its
 suite, to add an output format, to add a check, or to understand why the code is arranged the
 way it is before moving something in it. It starts with what a first change needs: the set-up,
-and what each kind of change has to touch.
+and what each kind of change has to touch. It ends with what happens once a change is pushed:
+what ci runs, and how the documentation, a release and the editor extension are published.
 
 DDD is a front end and a set of backends with one contract between them. The front end
 reads the description files, resolves the project and reports every disagreement it finds;
@@ -797,245 +798,6 @@ sketch: the set a project starts from is the set a compiler has accepted. ``TEMP
 the service at any other directory, so a project can put its own templates through the same
 treatment.
 
-.. _continuous-integration:
-
-Continuous integration
-----------------------
-
-``.github/workflows/ci.yml`` runs the commands above - the suite with its coverage gate,
-``ruff`` twice and ``mypy`` - on every push to ``master`` and every pull request, in two jobs,
-``test`` and ``lint``, and six more the commands above do not cover. ``extension`` installs node
-and the package, runs ``npm ci``, ``npm test`` and ``npm run package`` in ``editors/vscode``, and
-uploads the ``.vsix`` it produced. Its tests start a real language server, which is why it
-installs the python package as well as compiling typescript, and packaging the extension there
-proves that the artefact a customer is handed can be produced at all.
-
-``gui`` builds and tests the browser interface, on three legs: ubuntu with Playwright's own
-Chromium, windows with the same Chromium, and windows with the windows runner's own Edge, driven
-through ``PLAYWRIGHT_CHANNEL=msedge``, which needs no download. Each leg installs the package and
-node, generates the TypeScript types in ``gui/src/generated`` from the json schema of the server's
-contract (``npm run schemas``, which asks the installed package's ``ddd.gui.contract.api_schema``
-for it), runs Biome, the type check and Vitest with its coverage gate, compiles the pages, and
-drives them against a real ``ddd gui`` with Playwright. On the ubuntu leg of the workflow's own
-runs it then stamps a development version into its checkout, as ``dev-build`` stamps its own,
-builds the wheel and the sdist with the pages it compiled, checks that the wheel carries them the
-way the release build checks its own, and uploads both as ``ddd-tool-<commit>``: what installs a
-branch without node, under a version that says it is a build of that commit and not a release. The
-release build still compiles the pages again, into the wheel it publishes - an artifact expires,
-and needs a GitHub account to reach.
-
-A manual run of the workflow (``workflow_dispatch``) takes a ``repeat`` input, one by default;
-above that it is a hunt, and only these three legs run, each journey repeated that many times
-(``--repeat-each``) while every other job is skipped.
-
-``gui-screenshots`` photographs every story of ``gui/`` and compares each with its reference
-image, committed in ``gui/screenshots/references`` beside the spec that photographs them, in
-Playwright's own Linux image, of the version ``gui/package.json`` pins, which is the one place
-those images are made: a look that changes by accident fails here, and one changed on purpose
-arrives with its new references in the same pull request. A run of it that fails uploads the
-differences as ``screenshots-diff``.
-
-``container`` builds the image behind ``docker compose``, checks that the package installed in
-it carries the pages of ``ddd gui`` and that neither node nor npm reached it, and runs the
-``generate`` service in it. No other job comes near the image, ci installing the package
-itself, so one that no longer builds, a ``COPY`` in its ``Dockerfile`` naming a directory that
-is gone, would fail every service run in it and leave ci green. An image that builds can still
-hold a service that exits with a usage error, over an option ``ddd`` no longer takes, which is
-why one is run. The image's other services are not run here; what they exercise is covered by
-another job, of this workflow or the documentation's, or, for ``compile``, is the run a
-contributor does locally. The pages are asked for with ``python -I``, which leaves out
-the working tree a service puts first on the path: a clean checkout has no compiled pages, so
-without it the check would read the checkout rather than the image.
-
-``dev-build`` and ``dev-publish`` put a development build of the last commit of every push to
-``master``, and of every push to this repository's own pull requests, on TestPyPI, as
-:ref:`development-builds` below describes.
-
-The suite runs across a matrix of ubuntu and windows on python 3.12, 3.13 and 3.14, which is
-the six combinations the classifiers in ``pyproject.toml`` advertise: Windows and Linux, and not
-macOS, which no cell runs. That is not thoroughness for its own sake: a defect in how a path is
-handled can pass the whole suite on one system and show on the other alone. A test in
-``tests/test_documentation.py`` keeps the matrix and those classifiers in agreement, so
-advertising a new interpreter or a new system without testing it fails.
-
-The two python jobs install the project with ``pip install -e ".[dev]"`` rather than running
-it out of ``src`` - the extension job installs ``pip install -e .``, since what it needs is a
-``ddd`` on the path to launch. That is deliberate too, and it is the cheapest check in the
-file: it exercises the packaging metadata, which the tests themselves never touch, so a
-dependency list that no longer builds fails here rather than for whoever installs the
-distribution.
-
-Style and types are checked once rather than per platform, since neither varies by platform.
-
-``publish.yml`` runs this whole workflow again before it builds a release, on the release's own
-commit, which is not redundant: a release can be cut from a commit this workflow never saw, and
-an upload to an index is permanent. It calls ``ci.yml`` as a reusable workflow
-(``workflow_call``) rather than keeping a copy of its jobs, so the two cannot drift, and builds
-nothing for upload until every job of it has passed - the six cells of the suite, the lint, the
-image, the extension, the three legs of the browser interface and its screenshots. A run
-called so is given Publish's ``github`` context - its event, its tag and its commit, and its
-name and run id, which is how the workflow tells Publish's run from one of its own - and only
-the inputs Publish passes, which are none, so the journeys run once each and nothing is skipped
-as in a hunt. Three things differ there: the concurrency group is Publish's run's own, so that
-no push or dispatch cancels a release's gates, nor has its own cancelled by them; the ``gui``
-job builds no wheel, Publish building, installing and checking the one it ships; and
-``dev-build`` and ``dev-publish``, which run on a push or a pull request alone, never run for a
-release. The call allows ``id-token: write``, which ``dev-publish`` asks for: a called
-workflow's jobs can only lower the permissions they are given, and GitHub checks what each asks
-for as the run starts, whatever its ``if:``. ``dev-publish`` cannot run in Publish's run, and
-every other job of it is held to reading by the workflow's own ``permissions``.
-
-A release waits on every job of ``ci.yml``, then, its windows cells and its journeys included,
-and its documentation waits on the release. When one of them fails - a journey that fails only
-now and then, say - *Re-run failed jobs* on Publish's run runs that job again, on the release's
-commit, and with it every job that depends on it: the build, its checks and the uploads, none
-of which had run. The jobs that passed keep their results.
-
-Nothing in the toolchain moves on its own. Every ``uses:`` is pinned by a major tag, the
-extension's and the browser interface's lock files pin their dependencies exactly, and
-``ruff`` and ``mypy`` are capped to a minor in ``requirements-dev.txt`` - those two are gates
-rather than libraries, so a release of either fails the lint job on the day it is published
-rather than on the day somebody upgrades it. ``sphinx`` is pinned to one release in
-``requirements-docs.txt`` for the same reason: the documentation is built with ``-W``, so a
-sphinx that warns about anything new fails the documentation's build, and on the wrong day
-that build is a release's. So is every tool a release is built and checked with: ``build`` and
-``twine`` in ``requirements-release.txt``, which ``publish.yml`` installs them from,
-``hatchling`` and ``hatch-requirements-txt`` in the ``[build-system]`` table of
-``pyproject.toml``, and ``@vscode/vsce`` in the scripts of ``editors/vscode/package.json``.
-What proposes the moves instead is ``.github/dependabot.yml``, weekly, for the actions, the
-requirements files, the extension and the browser interface: a bump then arrives as a pull
-request that ci has already run, which is the difference between upgrading a tool and
-discovering on a release day that one has moved on without you. Dependabot may not reach the
-backend, since its documentation says nothing of ``[build-system]`` - its first weekly run shows
-whether it does - and cannot reach vsce, since a version written into an ``npx`` command is no
-dependency it reads: vsce is moved by hand, and the backend may have to be. A test holds every
-action to one version across the three workflows, both caps to being caps, and sphinx and the
-release's tools each to one version.
-
-.. _development-builds:
-
-Development builds
-~~~~~~~~~~~~~~~~~~
-
-The last commit of every push to ``master``, and of every push to one of this repository's own
-pull requests, is published to `TestPyPI <https://test.pypi.org/project/ddd-tool/>`_ as a
-development build, so that such a commit installs with ``pip install`` - its compiled pages
-included, and no Node.js anywhere - without the GitHub account an artifact needs, and after the
-artifact has expired; TestPyPI is itself pruned now and then, though, so a development build is
-no archive. A commit that was not the last of its push has no build of its own. A run in which
-any other job fails publishes nothing, and neither does one that a newer push cancels before its
-upload has begun; a ``dev-publish`` that fails once its upload has begun leaves on TestPyPI
-whatever it had uploaded.
-
-``dev-build`` waits for every other job of the run - ``test``, ``lint``, ``container``,
-``extension``, ``gui`` and ``gui-screenshots`` - so that a commit any of them fails is never a
-build anybody is pointed at; a test holds a job added to ``ci.yml`` to joining the list, and
-another holds this one to it. It checks the commit out - a pull request's own head, not the
-merge ``gui`` tests it as - and fails at once, with an error saying to merge ``master`` into the
-branch, when that head has no ``tools/dev_version.py``: a pull request whose branch was cut
-before development builds existed. It then stamps the development version into the checkout,
-compiles the pages and builds the wheel and the sdist as the release build does, type check
-included, and checks that the wheel carries the pages. ``dev-publish`` uploads what it built,
-and writes the run's summary. They are two jobs for the reason ``publish.yml`` builds a release
-in one job and uploads it in another: ``npm ci`` runs the install scripts of every package the
-pages depend on, and a build runs whatever its backend is, so none of that runs in the job that
-can ask for a token to publish with. That job checks nothing out, and takes nothing it is handed
-on trust: the version has to be this run's; ``dist/`` has to hold that version's wheel and sdist
-and nothing else - a file left there for a later run's version would otherwise be uploaded under
-it, and that run's own upload refused; and the wheel has to name this run's commit and declare
-requirements an install line can print as they are. All of it is checked before the upload.
-
-**The version is the next patch, as a development release numbered by the run.** After 0.10.0,
-run 57 publishes ``0.10.1.dev57``. After a release candidate it is the next candidate's: after
-``0.11.0rc1``, run 57 publishes ``0.11.0rc2.dev57``, which sorts after the candidate and before
-both of what can follow it, ``0.11.0rc2`` and ``0.11.0``. The commit cannot be part of the
-version: PEP 440 refuses
-``0.10.0-<sha>``, and PyPI and TestPyPI both refuse a local label such as ``0.10.0+g<sha>``. The
-build's metadata carries it instead, as the ``Commit`` link of the project, and the run's
-summary maps the version to it. The base is the next patch because ``0.10.0.dev57`` would sort
-before 0.10.0 itself, beneath the release every such commit came after. The run number grows
-across every branch, so every run publishes a version of its own; a re-run keeps its number,
-and turns ``skip-existing`` on. That is on for any second attempt, not only one where
-``dev-publish`` itself had already failed: a first attempt that fails in a job ``dev-build``
-waits for never reaches ``dev-publish`` at all, and the re-run that finally does reach it is on
-``skip-existing`` as well - so it passes over a file already there under that version even
-though it is trying to upload it for the first time. A first attempt skips nothing: a file
-already on TestPyPI under its version came from another run, and the upload fails on it rather
-than passing over it with a summary naming somebody else's build. So a first attempt whose
-upload is refused because the file exists means investigate before re-running - not with
-*Re-run failed jobs*, not with *Re-run all jobs*, and not by re-running ``dev-publish`` alone:
-any second attempt would pass over the file and write a summary naming it as its own build.
-Find out why the number was reused instead.
-Renaming ``ci.yml`` is one way: it restarts the run numbers - and its registration below names
-the file - so its uploads are refused until the numbers, or the next release, move past the
-versions already published.
-
-``tools/dev_version.py`` writes that version into the checkout of the job running it, and
-nothing it rewrites is committed. It writes it into the three places the installed package
-compares at run time: ``pyproject.toml``; ``src/ddd/__init__.py``, so that ``ddd --version``
-prints ``ddd 0.10.1.dev57``, in the format it always has; and ``cmake/Ddd.cmake``, whose
-``DDD_MODULE_VERSION`` the module compares with that output by exact string, refusing a tool of
-any other release. Nothing compares the other spellings, listed under
-:ref:`publishing-a-release`, at run time: the extension's manifest and lock file reach no
-installed package, and the rest is prose - the README's included, which the wheel carries as
-its description. The script refuses a version it cannot number after: an alpha or a beta, and a
-development, post or local release, none of which a commit of ``master`` states. A run whose
-commit states one fails ``dev-build``, and the ubuntu leg of ``gui``, which stamps the wheel it
-uploads the same way. A release candidate it numbers, so its stamp fails no job on one. The
-extension's manifest states the version too, held equal to ``__version__`` by a test, and
-``0.12.0rc1`` is no semver version, which semver would spell ``0.12.0-rc.1``: npm installs a
-manifest of that version as it is, but whether vsce packages one is untried, so a candidate
-stated on ``master`` may still fail the ``extension`` job, in ci's own runs and in Publish's,
-before anything is uploaded. ``tests/test_documentation.py`` holds the script to all of this,
-and runs the checks ``dev-publish`` makes.
-
-**Every wheel ci builds is stamped so, and no other.** ``dev-build``'s is, and so is the one the
-``gui`` job uploads as ``ddd-tool-<commit>``, with ``dev-build``'s run number, and naming the
-commit it was built from - for a pull request, the merge ``gui`` tests, where ``dev-build``
-builds the head. Each is numbered after the version its own commit states: the two are one on a
-push, and on a pull request they part only where its head and the merge it is tested as state two
-versions - a branch cut before a release's commit, say - and not on the release's own pull
-request, whose head and merge both state the release. A wheel built anywhere else, by
-``python -m build`` in a checkout, carries the version its ``pyproject.toml`` states, and
-``master`` states the last release's until the next release commit: built between releases, such
-a wheel holds every commit since that release and says it is that release - to
-``ddd --version``, to the banner of every file it generates, to the module's handshake and to
-pip - and its metadata names no commit. Only the release's own build, from its tag, is the
-release.
-
-The run's summary gives the two commands that install the build, for instance:
-
-.. code-block:: text
-
-   pip install "jinja2<4,>=3.1" "pydantic<3,>=2.7" "pyelftools<1,>=0.32"
-   pip install --no-deps --index-url https://test.pypi.org/simple/ ddd-tool==0.11.1.dev573
-
-The first installs the three runtime dependencies from PyPI; the second installs ddd-tool alone,
-from TestPyPI. They are two on purpose: given both indexes at once, pip takes each name's
-highest version from either, and anybody can upload a lookalike to TestPyPI. ``dev-publish``
-writes both, and nothing of it is taken from ``dev-build`` unchecked: an output of a job can span
-lines, and the build could have handed over one that closes the code fence and prints an
-install line of its own. The first line is read off the ``Requires-Dist`` of the checked
-wheel, by the runner's own python reading the workflow's own lines, and held to quoted
-requirements of letters, digits and the signs a specifier needs - so a runtime requirement with
-an environment marker, whose strings need quotes, would be refused until the pattern is widened
-for it. The second is written from the version the job checked.
-
-**The publisher is a third registration.** The upload authenticates with trusted publishing,
-as a release does, so TestPyPI has to know this workflow as well as ``publish.yml``. Register,
-on ``test.pypi.org``, project ``ddd-tool``, owner ``Sauci``, repository ``ddd``, workflow
-``ci.yml`` and environment ``testpypi-dev``, which GitHub creates the first time the job names
-it. Leave that environment without a deployment branch policy, since a pull request's run
-publishes from it as well as a push to ``master``. Until the registration exists the upload
-fails with ``invalid-publisher`` and every job before it passes; once it does, re-running the
-run publishes it, as it does for a release.
-
-Only this repository's runs publish. A pull request from a fork is given no token to publish
-with, and a fork's own push to its ``master`` has no publisher, so both skip the two jobs rather
-than failing at the upload; a dispatch publishes nothing either. Within the repository,
-``testpypi-dev`` is anybody's who can push a branch, as every environment here is:
-:ref:`publishing-a-release` says what that means for pypi.org, and what closes it.
-
 Building this documentation
 ---------------------------
 
@@ -1065,362 +827,6 @@ variables, which nothing but ``docs/conf.py`` reads. ``docs/conf.py`` runs
 launcher on the path otherwise. ``PLANTUML_JAR`` is ``/plantuml.jar`` when it is unset, a file the
 image does not ship, and ``JAVA`` is ``java``: set ``JAVA`` to the interpreter that is to run the
 jar where ``java`` on the path is not that one.
-
-Publishing this documentation
------------------------------
-
-``.github/workflows/docs.yml`` builds the html and publishes it to
-`GitHub Pages <https://sauci.github.io/ddd/>`_. It runs on every pull request, and deploys on
-a push to ``master`` and for a release - the release once ``publish.yml`` has published it.
-The deployment is a push to the ``gh-pages`` branch with the workflow's own token, and Pages
-serves that branch directly; nothing else authenticates, and no deployment environment is
-involved.
-
-A release's documentation waits for Publish, because a release can be one Publish refuses -
-its tag names a version ``pyproject.toml`` does not - or one whose tests or build fail. Were both
-workflows started on the release itself, neither waiting for the other, such a release would be
-published on the site all the same, and become the version its root redirects to, though PyPI
-never received it. So the release starts no documentation run. Publish's run completing
-starts one, which builds and deploys only if Publish's run was a release's and succeeded -
-from the commit the release's tag names, and under the tag. A release tagged on a commit older
-than this arrangement - a fix on a line branched before it - is the exception: GitHub runs a
-release's workflows from its tag, so that commit's own ``docs.yml`` still publishes it on the
-release event, whatever Publish then does, and once Publish succeeds this one publishes it
-again.
-
-A release Publish failed is published when a re-run of that Publish run passes, with *Re-run
-failed jobs*, which runs again only the jobs that failed. *Re-run all jobs* cannot pass once the
-release is on PyPI: it runs the upload again, an index accepts a file name once and for ever,
-and ``publish.yml`` asks for no ``skip-existing``, so every such attempt fails the same way. A
-release pypi.org holds whose Publish no re-run can finish - what failed is in the tagged commit,
-which every re-run builds again, or every attempt left would repeat the upload - is published
-by hand: run *Documentation* from ``master`` with the release's tag as ``tag``. That run builds
-the commit the tag names, refuses a tag that is not ``v`` followed by the version
-``pyproject.toml`` states at that commit, as Publish does, and refuses, before anything is
-built, a version pypi.org holds no file of, read off the index's json. What it cannot check is
-what a release's run reads besides, Publish's success, every job of it: there is no such run to
-read, so a release whose ``.vsix`` was never attached is published all the same. A release that
-never reached pypi.org is not published by hand, which would put the documentation of a version
-pip cannot install on the site, crowned stable were it the newest: it is deleted with its tag
-and created again, as :ref:`the steps of a release <the-steps-of-a-release>` say.
-
-A release's run is alone in a concurrency group of its own, so a push to ``master`` cannot
-cancel it. GitHub keeps one run going and one waiting in a group, and cancels the waiting one
-when another arrives: ``master``'s runs share a group, where that costs nothing, since the
-newer push builds everything the older one would have, but a release's run waiting there would
-be cancelled by the next merge, with nothing red and no directory for the release. A dispatch on
-another branch naming no tag waits in ``master``'s group as well, and deploys nothing, so when
-it replaces ``master``'s waiting run, ``latest`` stays a push behind until the next push. A
-release's deploy and ``master``'s can therefore run at once, and neither takes the branch to be
-where it found it: a push refused because ``gh-pages`` moved takes the branch as it now stands,
-puts its own directory back on it, rewrites the index from that, and pushes again.
-
-The site keeps one directory per version, and a menu in the bottom left corner of every page
-switches between them:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Directory
-     - Written by
-     - Rewritten
-   * - ``latest``
-     - a push to ``master``
-     - every push
-   * - ``v0.5.0``, ``v0.6.0``, ...
-     - that release, once Publish has published it
-     - only by a re-run of that release's run, or by a dispatch naming its tag
-
-Old documentation describes old code, so nothing rebuilds a released version but a re-run of
-that release's run, or a dispatch naming its tag, which builds the tag's commit with what its
-requirements allow that day and replaces the directory whole, so that a dispatch naming the
-wrong tag rewrites that release's documentation. That is not only a saving: a tag from two
-years ago would have to keep building under the sphinx of the day, and the run that failed
-would be the one publishing the *current* release.
-
-A build produces one version and the site is all of them, so the versions that are not being
-built have to come from somewhere: the ``gh-pages`` branch holds them. The branch is the site
-rather than an archive of it - Pages is configured to serve it, so the job's push is the
-publish, and there is no second copy to disagree with. A push that lands does not say that the
-site serves it, so the run ends by reading back from the site what it published, the version's
-page and the index of versions naming it, and fails if the two are not served within five
-minutes. The first deployment creates the branch, so nobody has to.
-
-The menu cannot be baked into a page at build time, or a version released today would be
-missing from the menu of every page built before it - which is the menu somebody reading an
-old page is looking at. So ``docs/_templates/versions.html`` renders an empty menu and
-``docs/_static/js/versions.js`` fills it in on load from ``versions.json`` at the root of the
-site, which the workflow rewrites from what is on disk on every deployment. A build with no
-such file above it - a local one, a pull request one - shows no menu at all, which is honest:
-there is nothing to switch to.
-
-The root of the site redirects to the newest release rather than to ``latest``. Somebody
-arriving without a version in the url wants the documentation of what they can install, not
-``master``'s account of features that are not released yet - and not a release candidate
-either: the newest *release* is the newest tag whose version carries nothing after the
-numbers, so ``v0.10.0rc1`` is published, listed in the menu under its own version, and left
-out of that choice until ``v0.10.0`` follows it. Before the first release there is nothing
-else to land on, so the root points at ``latest``.
-
-That rule is ``tools/site_versions.py``, which the deploy job runs, rather than a heredoc
-inside the workflow, where no test could call it: ``tests/test_documentation.py`` pins the
-orderings it produces - the candidate, the release it leads to, and a hotfix on the older line
-published after it.
-
-The workflow installs graphviz and plantuml from apt, so publishing needs nothing but a stock
-runner: there is no prepared image to keep in step with the sources. Only html is built. A pdf
-would want a LaTeX distribution, roughly a gigabyte of packages, and nothing asks for one -
-``docs/conf.py`` still carries the LaTeX settings, so ``sphinx-build -M latexpdf docs output``
-produces one for whoever does.
-
-Two things are worth knowing before the first run.
-
-**Pages has to be pointed at the branch by hand, once.** In *Settings* → *Pages*, set
-*Source* to *Deploy from a branch* and choose ``gh-pages`` at its root. The workflow pushes
-the branch whether or not anything serves it, so with the setting missing the push succeeds
-and the *Read back what was published* step fails five minutes later, naming that setting.
-There is nothing to change in the repository to fix it: correct the setting and re-run.
-
-**A pull request builds but never deploys.** The deploy job names the branch it publishes and
-the Publish run it waits for, rather than resting on the event alone, because a pull request
-from a fork proposes arbitrary content: without that condition, opening one would be enough to
-publish somebody else's revision as the product's documentation. The Publish run has to have
-been a release's, too, since a workflow called Publish in a pull request from a fork completes
-as well.
-
-.. _publishing-a-release:
-
-Publishing a release
---------------------
-
-``.github/workflows/publish.yml`` builds, checks and uploads the distribution. It never
-holds an API token: the upload authenticates with `trusted publishing
-<https://docs.pypi.org/trusted-publishers/>`_, where GitHub mints a short lived OIDC token
-and the index decides whether the claims in it match a publisher somebody registered.
-
-Two things follow from that, and both have bitten this project.
-
-**The two indices are separate registrations.** TestPyPI and PyPI are different services with
-different accounts and different publisher configurations. A publisher registered on
-``pypi.org`` has no effect whatsoever on ``test.pypi.org``, even though the pages look
-identical. The workflow uploads to whichever the job names, so each needs its own:
-
-.. list-table::
-   :header-rows: 1
-
-   * - field
-     - ``test.pypi.org`` registration
-     - ``pypi.org`` registration
-   * - PyPI project name
-     - ``ddd-tool``
-     - ``ddd-tool``
-   * - owner
-     - ``Sauci``
-     - ``Sauci``
-   * - repository
-     - ``ddd``
-     - ``ddd``
-   * - workflow name
-     - ``publish.yml``
-     - ``publish.yml``
-   * - environment name
-     - ``testpypi``
-     - ``pypi``
-
-The environment name is the field most easily got wrong, because it is the GitHub
-*deployment environment* of the job rather than anything about the index: the job publishing
-to TestPyPI declares ``environment: name: testpypi``, so the registration has to say
-``testpypi`` too.
-
-Until the project exists on an index, its registration is a **pending** publisher, which is
-also what creates the project on first upload. Note what the page itself warns: a pending
-publisher does not reserve the name, so anybody may take it first. Once the project exists
-the registration becomes an ordinary publisher, and a project that already exists needs the
-publisher configured *on the project* rather than as a pending one.
-
-**The configuration is read at upload time, not at commit time.** A run that failed with
-``invalid-publisher`` will succeed on a plain re-run once the registration is corrected -
-there is nothing to change in the repository and no new commit to push.
-
-A ``workflow_dispatch`` run with ``target: testpypi`` is the dry run; publishing to PyPI
-happens on a published GitHub release tagged ``v<version>``, and the build refuses to go on
-unless that tag is exactly ``v`` followed by the version in ``pyproject.toml``. The prefix is
-checked rather than stripped, because the documentation site publishes a release under a
-directory named after its tag and lists only the ones beginning with ``v``.
-
-A dispatch with ``target: pypi`` runs only from a ``v*`` tag, and is checked against
-``pyproject.toml`` there exactly as a release is. On any other ref the job is skipped: the
-same run started on a branch would have built whatever that branch's ``pyproject.toml`` said
-and uploaded it under no tag, with no ``.vsix`` and no documentation directory - and an index
-accepts a file name once and for ever, so the only way back is the next version number.
-
-**Nothing is uploaded until the wheel has been installed and run.** Every job of ``ci.yml`` has
-passed on the release's commit first, as :ref:`continuous integration <continuous-integration>`
-says. The build then installs the wheel it built into a fresh virtual environment, its
-dependencies from the index, and ``tools/installed_wheel.py`` runs the installed ``ddd`` in an
-empty directory, holding what it answers to the wheel itself: ``ddd --version`` the version the
-run publishes - the tag's on a release, ``pyproject.toml``'s on a dry run from a branch - which
-the wheel's metadata and the module's ``DDD_MODULE_VERSION`` have to state as well; ``ddd
-templates-dir`` a directory holding exactly the templates the wheel carries; ``ddd cmake-dir``
-one whose ``Ddd.cmake`` is the wheel's; and ``ddd gui``, started, the wheel's ``index.html`` at
-the address it prints. Only then is the wheel handed to the jobs that upload it.
-
-**A release's page on the index links its own documentation.** The README is the description
-PyPI shows for a release, and in the tree its links into the documentation point into
-``latest/``, which follows ``master``: the right pages for the tree, and for a reader of the
-release, pages of what it may not have. So the build points each of them at ``v<version>/``, of
-the version ``pyproject.toml`` states, the link to the root of the site among them, and with them
-``pyproject.toml``'s ``Documentation`` url, which the index shows beside the description, in its
-checkout and before ``python -m build`` reads the two; nothing of that is committed. The
-installed check then refuses a wheel whose ``Documentation`` url is not that directory, whose
-description links the documentation anywhere else or nothing of it, or that names no
-``Documentation`` url at all. That directory is written once Publish has succeeded, so for as
-long as Documentation takes after it - longer, for a release waiting on a re-run - the
-release's page links pages that are not served yet.
-
-**The version is spelled in eleven files, and a test holds five of them together.**
-``src/ddd/__init__.py`` is where it lives: ``docs/conf.py`` imports ``__version__`` rather than
-restating it, and the banner of every generated file carries it from there. ``pyproject.toml``,
-which the release tag is checked against, and ``editors/vscode/package.json``, which the
-extension is packaged with, repeat it, and a test each asserts that they agree with
-``__version__``. ``editors/vscode/package-lock.json`` records it twice more - in its own header
-and in the entry for the root package - and a test asserts that both agree with ``__version__`` as
-well. Nothing else would: what ``npm ci`` compares with the manifest is the *dependencies*, not
-the root package's own version, so a bump that edits only the manifest would package a ``.vsix``
-of the new version beside a lock file still stating the one before. ``cmake/Ddd.cmake`` states
-it as ``DDD_MODULE_VERSION``, because the module refuses a ``ddd`` of another release and so
-has to know its own - a release that bumps the package and not the module refuses itself - and
-a test asserts that too. The other six files spell it out as text and nothing
-derives it for them: the wheel file name in ``README.md`` and in :doc:`getting_started`, the two
-``ddd --version`` transcripts of that page - only the first of which the transcript test re-runs,
-since the second carries a trailing comment and is shown rather than run - and the banner of a
-generated file quoted in :doc:`getting_started`, :doc:`generated_artefacts`, :doc:`a2l`,
-:doc:`faq` and :doc:`templates`. Bumping the version means walking all eleven in the release
-commit.
-
-The publishing jobs name a deployment environment - ``pypi`` and ``testpypi`` in
-``publish.yml``, ``testpypi-dev`` in ``ci.yml``. As this repository stands, none carries a
-deployment branch policy and none has a protection rule, so nothing in the settings decides
-which ref may publish: the workflow does, and a workflow is whatever the ref it runs from says.
-A pull request from one of this repository's branches runs that branch's own ``ci.yml``, and a
-dispatch runs the dispatched branch's own ``publish.yml`` - where the condition keeping
-``publish-pypi`` to a release or a ``v*`` tag lives, so a branch that edits it out publishes to
-pypi.org. Anybody who can push a branch here can therefore publish to TestPyPI through
-``testpypi-dev`` or ``testpypi``, and to pypi.org through ``pypi``. The development builds add no
-route to pypi.org: the token ``ci.yml`` is given names ``ci.yml``, and the publisher on
-``pypi.org`` names ``publish.yml`` and ``pypi`` alone. What stands between a pushed branch and
-pypi.org is the ``pypi`` environment's protection, and today there is none.
-
-That protection is the maintainer's to set, in *Settings* → *Environments* → ``pypi``: a
-required reviewer, who approves every deployment to it, or a deployment rule limited to ``v*``
-tags, under *Selected branches and tags*. Against somebody who can push a branch it is the only
-lock, not a second one - the workflow's condition is theirs to edit. A tag rule stops a branch
-but not a pushed tag, unless a tag ruleset also restricts who may create ``v*`` tags; a required
-reviewer stops both. An environment restricted to the default branch instead is the whole of
-what a release is not - a release runs from its tag - and rejects the release after a green
-build, with *not allowed to deploy ... due to environment protection rules*.
-
-.. _the-steps-of-a-release:
-
-The steps of a release
-~~~~~~~~~~~~~~~~~~~~~~
-
-In order, each step waiting for the one before it:
-
-#. **Merge** into ``master`` everything the release is to carry, each change through its pull
-   request.
-#. **Wait for ci** on ``master``'s newest commit, every job of ``ci.yml`` passing. Publish runs
-   all of them but the development builds again on the release's commit and uploads nothing
-   until they pass, so what would fail there fails here first, where it costs a pull request
-   rather than a release to delete and create again.
-#. **Bump the version** in a commit of its own, on a branch, in the eleven files listed above, and
-   in no other commit: ``master`` states the release's version from the moment that commit
-   lands.
-#. **Write the notes** in that commit: ``## Unreleased`` in ``CHANGELOG.md`` becomes
-   ``## <version>``, and that section is the release's notes. Merge the commit through its pull
-   request, and wait for ci on ``master`` once more: the commit it runs on is the one the tag
-   names.
-#. **Rehearse the release**, optionally, before it is created: dispatch *Publish* from
-   ``master`` with ``target: testpypi``, the dry run above. It is the one rehearsal of the
-   release path before a tag exists. On the commit the tag will name, it runs ``ci`` through the
-   call, then ``build`` - the pages, the description's links pointed at ``v<version>/``, the
-   wheel and the sdist, ``twine check`` and the installed check - and uploads to TestPyPI alone,
-   which spends the version there and nowhere else: a second rehearsal of that version is refused
-   at its upload, and pypi.org is untouched. It shows GitHub starting Publish with the call - the
-   permissions the call grants, checked as the run starts, and ``build`` waiting on ``ci`` with
-   the development builds skipped - and the build's checks passing on a runner. It does not show
-   the tag check, which a dispatch from a branch skips, the ``.vsix``, which ``extension``
-   attaches to a release alone, the upload to pypi.org and the ``pypi`` environment's
-   protection, or *Documentation*, which publishes nothing for a dry run.
-#. **Create the release** on GitHub, on that commit, with a new tag ``v<version>`` - ``v`` and
-   the version ``pyproject.toml`` states, exactly, or Publish refuses it - and the notes of
-   ``## <version>``, and publish it.
-#. **Publish runs**, on the tag's commit, in this order: ``ci``, every job of ``ci.yml`` but the
-   development builds; then ``build``, which compiles the pages, points the description's links
-   into the documentation, and the ``Documentation`` url, at ``v<version>/``, builds the wheel
-   and the sdist, checks that the wheel carries the pages and that the tag is the version, runs
-   ``twine check``, and installs the wheel into a fresh environment and checks the
-   installation; then, each waiting for ``build``, ``extension``, which attaches
-   ``ddd-<version>.vsix`` to the release, and ``publish-pypi``, which uploads the wheel and the
-   sdist to pypi.org. Where the ``pypi`` environment has a required reviewer, as the protection
-   above describes, ``publish-pypi`` waits for that reviewer's approval before it uploads, and
-   Publish's run, and so the documentation, waits with it.
-#. **Documentation publishes** once Publish's run has succeeded - every job of it, the
-   ``.vsix``'s included: a run of ``docs.yml`` builds the commit the tag names, publishes it
-   under ``v<version>``, lists it in the menu of every page, and reads it back from the site.
-   The root of the site lands on it if it is the newest release, which a release candidate
-   never is.
-#. **Check** what was published: the version on pypi.org, whose page links ``v<version>/`` of
-   the documentation; ``ddd-<version>.vsix`` on the release; ``v<version>`` in the menu of the
-   site; and, in a fresh environment, ``pip install ddd-tool==<version>`` installing a ``ddd``
-   whose ``--version`` answers ``ddd <version>``.
-#. **When a job fails**, what to do depends on whether anything has reached pypi.org. Until
-   ``publish-pypi`` has uploaded, nothing has - whether a gate failed, the build, one of its
-   checks, or the upload itself, refused before it began, as for ``invalid-publisher`` until the
-   registration is corrected: *Re-run failed jobs* on Publish's run, for a failure that comes and
-   goes or one corrected outside the tree; for one in the tagged commit, delete the release and
-   its tag, fix ``master``, and create the release again, its version unchanged, since pypi.org
-   does not hold it. A tag Publish refused is remade so too. Once a file is on pypi.org no run of
-   the upload passes again, an index taking a file name once: *Re-run failed jobs* runs again
-   only what failed and what waits for it, so it serves a failed ``extension`` beside an upload
-   that passed, and *Re-run all jobs* cannot pass. A release on pypi.org that no re-run can
-   finish has its documentation published by hand: *Documentation*, run from ``master`` with
-   the release's tag as ``tag``, which refuses a version pypi.org holds no file of. A run of
-   *Documentation* that fails on its own is re-run as it is. A file no re-run can upload - the
-   wheel on pypi.org and the sdist refused, say - waits for the next version: every route here
-   uploads the whole of ``dist``, and an index takes a file that landed once.
-#. **Leave master's version** as the release's: nothing is bumped after a release. ``master``
-   states it until the next release commit, and its development builds number themselves after
-   it: ``<next patch>.dev<run>`` after a release, and after a release candidate the next
-   candidate's, ``0.12.0rc2.dev<run>`` after ``0.12.0rc1``.
-
-Delivering the editor extension
--------------------------------
-
-The same workflow packages ``editors/vscode`` and attaches the ``ddd-<version>.vsix`` to the
-release. That asset is the whole of how the extension is delivered: a permanent url needing
-no account and no network policy exception, installed with ``code --install-extension
-ddd-<version>.vsix`` or through **Install from VSIX...** in the Extensions view.
-
-The job runs after the tag check rather than beside it, because it names the file it uploads
-after the tag; a test pins that ordering.
-
-**It is deliberately not published to the Visual Studio Marketplace.** The marketplace has no
-equivalent of trusted publishing, so a step publishing there needs a personal access token from
-an Azure DevOps organisation owning a ``sauci`` publisher, and neither the organisation nor the
-publisher has been created. So the four pages that say how to install it - the extension's own
-README, :doc:`editor_integration`, :doc:`faq` and this one - lead a reader to the release's
-asset, and none to a search of the Extensions view, which does not list it.
-
-Publishing there has a prerequisite, which a maintainer creates first: the publisher, once, at
-https://marketplace.visualstudio.com/manage, against an Azure DevOps organisation. Its id has to be
-the ``publisher`` field of ``editors/vscode/package.json``, which is what makes the extension
-``sauci.ddd``. The token is a personal access token scoped *Marketplace* → *Manage*, issued against
-*All accessible organizations* rather than a single one - a token scoped to one authenticates and
-is then refused when it publishes, which reads as a wrong password rather than a wrong scope. It
-expires within a year, and the failure would land on a release PyPI may already hold. Whoever
-takes that on puts the install instructions onto the pages named above in the same change; a
-test refuses the two halves separately.
 
 The browser interface
 ---------------------
@@ -2263,3 +1669,599 @@ small generated project (``tests/test_bench_gui.py``); nothing checks the page h
 own type checking and linting - nothing runs ``gui/bench/page.bench.ts`` outside ``npm run bench``
 itself. The generator both halves start from is checked on its own
 (``tests/test_generate_project.py``). Only the figures above are kept here.
+
+.. _continuous-integration:
+
+Continuous integration
+----------------------
+
+``.github/workflows/ci.yml`` runs the commands listed under :ref:`running-the-checks` - the
+suite with its coverage gate, ``ruff`` twice and ``mypy`` - on every push to ``master`` and
+every pull request, in two jobs, ``test`` and ``lint``, and six more those commands do not
+cover. ``extension`` installs node and the package, runs ``npm ci``, ``npm test`` and
+``npm run package`` in ``editors/vscode``, and uploads the ``.vsix`` it produced. Its tests
+start a real language server, which is why it installs the python package as well as compiling
+typescript, and packaging the extension there proves that the artefact a customer is handed can
+be produced at all.
+
+``gui`` builds and tests the browser interface, on three legs: ubuntu with Playwright's own
+Chromium, windows with the same Chromium, and windows with the windows runner's own Edge, driven
+through ``PLAYWRIGHT_CHANNEL=msedge``, which needs no download. Each leg installs the package and
+node, generates the TypeScript types in ``gui/src/generated`` from the json schema of the server's
+contract (``npm run schemas``, which asks the installed package's ``ddd.gui.contract.api_schema``
+for it), runs Biome, the type check and Vitest with its coverage gate, compiles the pages, and
+drives them against a real ``ddd gui`` with Playwright. On the ubuntu leg of the workflow's own
+runs it then stamps a development version into its checkout, as ``dev-build`` stamps its own,
+builds the wheel and the sdist with the pages it compiled, checks that the wheel carries them the
+way the release build checks its own, and uploads both as ``ddd-tool-<commit>``: what installs a
+branch without node, under a version that says it is a build of that commit and not a release. The
+release build still compiles the pages again, into the wheel it publishes - an artifact expires,
+and needs a GitHub account to reach.
+
+A manual run of the workflow (``workflow_dispatch``) takes a ``repeat`` input, one by default;
+above that it is a hunt, and only these three legs run, each journey repeated that many times
+(``--repeat-each``) while every other job is skipped.
+
+``gui-screenshots`` photographs every story of ``gui/`` and compares each with its reference
+image, committed in ``gui/screenshots/references`` beside the spec that photographs them, in
+Playwright's own Linux image, of the version ``gui/package.json`` pins, which is the one place
+those images are made: a look that changes by accident fails here, and one changed on purpose
+arrives with its new references in the same pull request. A run of it that fails uploads the
+differences as ``screenshots-diff``.
+
+``container`` builds the image behind ``docker compose``, checks that the package installed in
+it carries the pages of ``ddd gui`` and that neither node nor npm reached it, and runs the
+``generate`` service in it. No other job comes near the image, ci installing the package
+itself, so one that no longer builds, a ``COPY`` in its ``Dockerfile`` naming a directory that
+is gone, would fail every service run in it and leave ci green. An image that builds can still
+hold a service that exits with a usage error, over an option ``ddd`` no longer takes, which is
+why one is run. The image's other services are not run here; what they exercise is covered by
+another job, of this workflow or the documentation's, or, for ``compile``, is the run a
+contributor does locally. The pages are asked for with ``python -I``, which leaves out
+the working tree a service puts first on the path: a clean checkout has no compiled pages, so
+without it the check would read the checkout rather than the image.
+
+``dev-build`` and ``dev-publish`` put a development build of the last commit of every push to
+``master``, and of every push to this repository's own pull requests, on TestPyPI, as
+:ref:`development-builds` below describes.
+
+The suite runs across a matrix of ubuntu and windows on python 3.12, 3.13 and 3.14, which is
+the six combinations the classifiers in ``pyproject.toml`` advertise: Windows and Linux, and not
+macOS, which no cell runs. That is not thoroughness for its own sake: a defect in how a path is
+handled can pass the whole suite on one system and show on the other alone. A test in
+``tests/test_documentation.py`` keeps the matrix and those classifiers in agreement, so
+advertising a new interpreter or a new system without testing it fails.
+
+The two python jobs install the project with ``pip install -e ".[dev]"`` rather than running
+it out of ``src`` - the extension job installs ``pip install -e .``, since what it needs is a
+``ddd`` on the path to launch. That is deliberate too, and it is the cheapest check in the
+file: it exercises the packaging metadata, which the tests themselves never touch, so a
+dependency list that no longer builds fails here rather than for whoever installs the
+distribution.
+
+Style and types are checked once rather than per platform, since neither varies by platform.
+
+``publish.yml`` runs this whole workflow again before it builds a release, on the release's own
+commit, which is not redundant: a release can be cut from a commit this workflow never saw, and
+an upload to an index is permanent. It calls ``ci.yml`` as a reusable workflow
+(``workflow_call``) rather than keeping a copy of its jobs, so the two cannot drift, and builds
+nothing for upload until every job of it has passed - the six cells of the suite, the lint, the
+image, the extension, the three legs of the browser interface and its screenshots. A run
+called so is given Publish's ``github`` context - its event, its tag and its commit, and its
+name and run id, which is how the workflow tells Publish's run from one of its own - and only
+the inputs Publish passes, which are none, so the journeys run once each and nothing is skipped
+as in a hunt. Three things differ there: the concurrency group is Publish's run's own, so that
+no push or dispatch cancels a release's gates, nor has its own cancelled by them; the ``gui``
+job builds no wheel, Publish building, installing and checking the one it ships; and
+``dev-build`` and ``dev-publish``, which run on a push or a pull request alone, never run for a
+release. The call allows ``id-token: write``, which ``dev-publish`` asks for: a called
+workflow's jobs can only lower the permissions they are given, and GitHub checks what each asks
+for as the run starts, whatever its ``if:``. ``dev-publish`` cannot run in Publish's run, and
+every other job of it is held to reading by the workflow's own ``permissions``.
+
+A release waits on every job of ``ci.yml``, then, its windows cells and its journeys included,
+and its documentation waits on the release. When one of them fails - a journey that fails only
+now and then, say - *Re-run failed jobs* on Publish's run runs that job again, on the release's
+commit, and with it every job that depends on it: the build, its checks and the uploads, none
+of which had run. The jobs that passed keep their results.
+
+Nothing in the toolchain moves on its own. Every ``uses:`` is pinned by a major tag, the
+extension's and the browser interface's lock files pin their dependencies exactly, and
+``ruff`` and ``mypy`` are capped to a minor in ``requirements-dev.txt`` - those two are gates
+rather than libraries, so a release of either fails the lint job on the day it is published
+rather than on the day somebody upgrades it. ``sphinx`` is pinned to one release in
+``requirements-docs.txt`` for the same reason: the documentation is built with ``-W``, so a
+sphinx that warns about anything new fails the documentation's build, and on the wrong day
+that build is a release's. So is every tool a release is built and checked with: ``build`` and
+``twine`` in ``requirements-release.txt``, which ``publish.yml`` installs them from,
+``hatchling`` and ``hatch-requirements-txt`` in the ``[build-system]`` table of
+``pyproject.toml``, and ``@vscode/vsce`` in the scripts of ``editors/vscode/package.json``.
+What proposes the moves instead is ``.github/dependabot.yml``, weekly, for the actions, the
+requirements files, the extension and the browser interface: a bump then arrives as a pull
+request that ci has already run, which is the difference between upgrading a tool and
+discovering on a release day that one has moved on without you. Dependabot may not reach the
+backend, since its documentation says nothing of ``[build-system]`` - its first weekly run shows
+whether it does - and cannot reach vsce, since a version written into an ``npx`` command is no
+dependency it reads: vsce is moved by hand, and the backend may have to be. A test holds every
+action to one version across the three workflows, both caps to being caps, and sphinx and the
+release's tools each to one version.
+
+.. _development-builds:
+
+Development builds
+~~~~~~~~~~~~~~~~~~
+
+The last commit of every push to ``master``, and of every push to one of this repository's own
+pull requests, is published to `TestPyPI <https://test.pypi.org/project/ddd-tool/>`_ as a
+development build, so that such a commit installs with ``pip install`` - its compiled pages
+included, and no Node.js anywhere - without the GitHub account an artifact needs, and after the
+artifact has expired; TestPyPI is itself pruned now and then, though, so a development build is
+no archive. A commit that was not the last of its push has no build of its own. A run in which
+any other job fails publishes nothing, and neither does one that a newer push cancels before its
+upload has begun; a ``dev-publish`` that fails once its upload has begun leaves on TestPyPI
+whatever it had uploaded.
+
+``dev-build`` waits for every other job of the run - ``test``, ``lint``, ``container``,
+``extension``, ``gui`` and ``gui-screenshots`` - so that a commit any of them fails is never a
+build anybody is pointed at; a test holds a job added to ``ci.yml`` to joining the list, and
+another holds this one to it. It checks the commit out - a pull request's own head, not the
+merge ``gui`` tests it as - and fails at once, with an error saying to merge ``master`` into the
+branch, when that head has no ``tools/dev_version.py``: a pull request whose branch was cut
+before development builds existed. It then stamps the development version into the checkout,
+compiles the pages and builds the wheel and the sdist as the release build does, type check
+included, and checks that the wheel carries the pages. ``dev-publish`` uploads what it built,
+and writes the run's summary. They are two jobs for the reason ``publish.yml`` builds a release
+in one job and uploads it in another: ``npm ci`` runs the install scripts of every package the
+pages depend on, and a build runs whatever its backend is, so none of that runs in the job that
+can ask for a token to publish with. That job checks nothing out, and takes nothing it is handed
+on trust: the version has to be this run's; ``dist/`` has to hold that version's wheel and sdist
+and nothing else - a file left there for a later run's version would otherwise be uploaded under
+it, and that run's own upload refused; and the wheel has to name this run's commit and declare
+requirements an install line can print as they are. All of it is checked before the upload.
+
+**The version is the next patch, as a development release numbered by the run.** After 0.10.0,
+run 57 publishes ``0.10.1.dev57``. After a release candidate it is the next candidate's: after
+``0.11.0rc1``, run 57 publishes ``0.11.0rc2.dev57``, which sorts after the candidate and before
+both of what can follow it, ``0.11.0rc2`` and ``0.11.0``. The commit cannot be part of the
+version: PEP 440 refuses
+``0.10.0-<sha>``, and PyPI and TestPyPI both refuse a local label such as ``0.10.0+g<sha>``. The
+build's metadata carries it instead, as the ``Commit`` link of the project, and the run's
+summary maps the version to it. The base is the next patch because ``0.10.0.dev57`` would sort
+before 0.10.0 itself, beneath the release every such commit came after. The run number grows
+across every branch, so every run publishes a version of its own; a re-run keeps its number,
+and turns ``skip-existing`` on. That is on for any second attempt, not only one where
+``dev-publish`` itself had already failed: a first attempt that fails in a job ``dev-build``
+waits for never reaches ``dev-publish`` at all, and the re-run that finally does reach it is on
+``skip-existing`` as well - so it passes over a file already there under that version even
+though it is trying to upload it for the first time. A first attempt skips nothing: a file
+already on TestPyPI under its version came from another run, and the upload fails on it rather
+than passing over it with a summary naming somebody else's build. So a first attempt whose
+upload is refused because the file exists means investigate before re-running - not with
+*Re-run failed jobs*, not with *Re-run all jobs*, and not by re-running ``dev-publish`` alone:
+any second attempt would pass over the file and write a summary naming it as its own build.
+Find out why the number was reused instead.
+Renaming ``ci.yml`` is one way: it restarts the run numbers - and its registration below names
+the file - so its uploads are refused until the numbers, or the next release, move past the
+versions already published.
+
+``tools/dev_version.py`` writes that version into the checkout of the job running it, and
+nothing it rewrites is committed. It writes it into the three places the installed package
+compares at run time: ``pyproject.toml``; ``src/ddd/__init__.py``, so that ``ddd --version``
+prints ``ddd 0.10.1.dev57``, in the format it always has; and ``cmake/Ddd.cmake``, whose
+``DDD_MODULE_VERSION`` the module compares with that output by exact string, refusing a tool of
+any other release. Nothing compares the other spellings, listed under
+:ref:`publishing-a-release`, at run time: the extension's manifest and lock file reach no
+installed package, and the rest is prose - the README's included, which the wheel carries as
+its description. The script refuses a version it cannot number after: an alpha or a beta, and a
+development, post or local release, none of which a commit of ``master`` states. A run whose
+commit states one fails ``dev-build``, and the ubuntu leg of ``gui``, which stamps the wheel it
+uploads the same way. A release candidate it numbers, so its stamp fails no job on one. The
+extension's manifest states the version too, held equal to ``__version__`` by a test, and
+``0.12.0rc1`` is no semver version, which semver would spell ``0.12.0-rc.1``: npm installs a
+manifest of that version as it is, but whether vsce packages one is untried, so a candidate
+stated on ``master`` may still fail the ``extension`` job, in ci's own runs and in Publish's,
+before anything is uploaded. ``tests/test_documentation.py`` holds the script to all of this,
+and runs the checks ``dev-publish`` makes.
+
+**Every wheel ci builds is stamped so, and no other.** ``dev-build``'s is, and so is the one the
+``gui`` job uploads as ``ddd-tool-<commit>``, with ``dev-build``'s run number, and naming the
+commit it was built from - for a pull request, the merge ``gui`` tests, where ``dev-build``
+builds the head. Each is numbered after the version its own commit states: the two are one on a
+push, and on a pull request they part only where its head and the merge it is tested as state two
+versions - a branch cut before a release's commit, say - and not on the release's own pull
+request, whose head and merge both state the release. A wheel built anywhere else, by
+``python -m build`` in a checkout, carries the version its ``pyproject.toml`` states, and
+``master`` states the last release's until the next release commit: built between releases, such
+a wheel holds every commit since that release and says it is that release - to
+``ddd --version``, to the banner of every file it generates, to the module's handshake and to
+pip - and its metadata names no commit. Only the release's own build, from its tag, is the
+release.
+
+The run's summary gives the two commands that install the build, for instance:
+
+.. code-block:: text
+
+   pip install "jinja2<4,>=3.1" "pydantic<3,>=2.7" "pyelftools<1,>=0.32"
+   pip install --no-deps --index-url https://test.pypi.org/simple/ ddd-tool==0.11.1.dev573
+
+The first installs the three runtime dependencies from PyPI; the second installs ddd-tool alone,
+from TestPyPI. They are two on purpose: given both indexes at once, pip takes each name's
+highest version from either, and anybody can upload a lookalike to TestPyPI. ``dev-publish``
+writes both, and nothing of it is taken from ``dev-build`` unchecked: an output of a job can span
+lines, and the build could have handed over one that closes the code fence and prints an
+install line of its own. The first line is read off the ``Requires-Dist`` of the checked
+wheel, by the runner's own python reading the workflow's own lines, and held to quoted
+requirements of letters, digits and the signs a specifier needs - so a runtime requirement with
+an environment marker, whose strings need quotes, would be refused until the pattern is widened
+for it. The second is written from the version the job checked.
+
+**The publisher is a third registration.** The upload authenticates with trusted publishing,
+as a release does, so TestPyPI has to know this workflow as well as ``publish.yml``. Register,
+on ``test.pypi.org``, project ``ddd-tool``, owner ``Sauci``, repository ``ddd``, workflow
+``ci.yml`` and environment ``testpypi-dev``, which GitHub creates the first time the job names
+it. Leave that environment without a deployment branch policy, since a pull request's run
+publishes from it as well as a push to ``master``. Until the registration exists the upload
+fails with ``invalid-publisher`` and every job before it passes; once it does, re-running the
+run publishes it, as it does for a release.
+
+Only this repository's runs publish. A pull request from a fork is given no token to publish
+with, and a fork's own push to its ``master`` has no publisher, so both skip the two jobs rather
+than failing at the upload; a dispatch publishes nothing either. Within the repository,
+``testpypi-dev`` is anybody's who can push a branch, as every environment here is:
+:ref:`publishing-a-release` says what that means for pypi.org, and what closes it.
+
+Publishing this documentation
+-----------------------------
+
+``.github/workflows/docs.yml`` builds the html and publishes it to
+`GitHub Pages <https://sauci.github.io/ddd/>`_. It runs on every pull request, and deploys on
+a push to ``master`` and for a release - the release once ``publish.yml`` has published it.
+The deployment is a push to the ``gh-pages`` branch with the workflow's own token, and Pages
+serves that branch directly; nothing else authenticates, and no deployment environment is
+involved.
+
+A release's documentation waits for Publish, because a release can be one Publish refuses -
+its tag names a version ``pyproject.toml`` does not - or one whose tests or build fail. Were both
+workflows started on the release itself, neither waiting for the other, such a release would be
+published on the site all the same, and become the version its root redirects to, though PyPI
+never received it. So the release starts no documentation run. Publish's run completing
+starts one, which builds and deploys only if Publish's run was a release's and succeeded -
+from the commit the release's tag names, and under the tag. A release tagged on a commit older
+than this arrangement - a fix on a line branched before it - is the exception: GitHub runs a
+release's workflows from its tag, so that commit's own ``docs.yml`` still publishes it on the
+release event, whatever Publish then does, and once Publish succeeds this one publishes it
+again.
+
+A release Publish failed is published when a re-run of that Publish run passes, with *Re-run
+failed jobs*, which runs again only the jobs that failed. *Re-run all jobs* cannot pass once the
+release is on PyPI: it runs the upload again, an index accepts a file name once and for ever,
+and ``publish.yml`` asks for no ``skip-existing``, so every such attempt fails the same way. A
+release pypi.org holds whose Publish no re-run can finish - what failed is in the tagged commit,
+which every re-run builds again, or every attempt left would repeat the upload - is published
+by hand: run *Documentation* from ``master`` with the release's tag as ``tag``. That run builds
+the commit the tag names, refuses a tag that is not ``v`` followed by the version
+``pyproject.toml`` states at that commit, as Publish does, and refuses, before anything is
+built, a version pypi.org holds no file of, read off the index's json. What it cannot check is
+what a release's run reads besides, Publish's success, every job of it: there is no such run to
+read, so a release whose ``.vsix`` was never attached is published all the same. A release that
+never reached pypi.org is not published by hand, which would put the documentation of a version
+pip cannot install on the site, crowned stable were it the newest: it is deleted with its tag
+and created again, as :ref:`the steps of a release <the-steps-of-a-release>` say.
+
+A release's run is alone in a concurrency group of its own, so a push to ``master`` cannot
+cancel it. GitHub keeps one run going and one waiting in a group, and cancels the waiting one
+when another arrives: ``master``'s runs share a group, where that costs nothing, since the
+newer push builds everything the older one would have, but a release's run waiting there would
+be cancelled by the next merge, with nothing red and no directory for the release. A dispatch on
+another branch naming no tag waits in ``master``'s group as well, and deploys nothing, so when
+it replaces ``master``'s waiting run, ``latest`` stays a push behind until the next push. A
+release's deploy and ``master``'s can therefore run at once, and neither takes the branch to be
+where it found it: a push refused because ``gh-pages`` moved takes the branch as it now stands,
+puts its own directory back on it, rewrites the index from that, and pushes again.
+
+The site keeps one directory per version, and a menu in the bottom left corner of every page
+switches between them:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Directory
+     - Written by
+     - Rewritten
+   * - ``latest``
+     - a push to ``master``
+     - every push
+   * - ``v0.5.0``, ``v0.6.0``, ...
+     - that release, once Publish has published it
+     - only by a re-run of that release's run, or by a dispatch naming its tag
+
+Old documentation describes old code, so nothing rebuilds a released version but a re-run of
+that release's run, or a dispatch naming its tag, which builds the tag's commit with what its
+requirements allow that day and replaces the directory whole, so that a dispatch naming the
+wrong tag rewrites that release's documentation. That is not only a saving: a tag from two
+years ago would have to keep building under the sphinx of the day, and the run that failed
+would be the one publishing the *current* release.
+
+A build produces one version and the site is all of them, so the versions that are not being
+built have to come from somewhere: the ``gh-pages`` branch holds them. The branch is the site
+rather than an archive of it - Pages is configured to serve it, so the job's push is the
+publish, and there is no second copy to disagree with. A push that lands does not say that the
+site serves it, so the run ends by reading back from the site what it published, the version's
+page and the index of versions naming it, and fails if the two are not served within five
+minutes. The first deployment creates the branch, so nobody has to.
+
+The menu cannot be baked into a page at build time, or a version released today would be
+missing from the menu of every page built before it - which is the menu somebody reading an
+old page is looking at. So ``docs/_templates/versions.html`` renders an empty menu and
+``docs/_static/js/versions.js`` fills it in on load from ``versions.json`` at the root of the
+site, which the workflow rewrites from what is on disk on every deployment. A build with no
+such file above it - a local one, a pull request one - shows no menu at all, which is honest:
+there is nothing to switch to.
+
+The root of the site redirects to the newest release rather than to ``latest``. Somebody
+arriving without a version in the url wants the documentation of what they can install, not
+``master``'s account of features that are not released yet - and not a release candidate
+either: the newest *release* is the newest tag whose version carries nothing after the
+numbers, so ``v0.10.0rc1`` is published, listed in the menu under its own version, and left
+out of that choice until ``v0.10.0`` follows it. Before the first release there is nothing
+else to land on, so the root points at ``latest``.
+
+That rule is ``tools/site_versions.py``, which the deploy job runs, rather than a heredoc
+inside the workflow, where no test could call it: ``tests/test_documentation.py`` pins the
+orderings it produces - the candidate, the release it leads to, and a hotfix on the older line
+published after it.
+
+The workflow installs graphviz and plantuml from apt, so publishing needs nothing but a stock
+runner: there is no prepared image to keep in step with the sources. Only html is built. A pdf
+would want a LaTeX distribution, roughly a gigabyte of packages, and nothing asks for one -
+``docs/conf.py`` still carries the LaTeX settings, so ``sphinx-build -M latexpdf docs output``
+produces one for whoever does.
+
+Two things are worth knowing before the first run.
+
+**Pages has to be pointed at the branch by hand, once.** In *Settings* → *Pages*, set
+*Source* to *Deploy from a branch* and choose ``gh-pages`` at its root. The workflow pushes
+the branch whether or not anything serves it, so with the setting missing the push succeeds
+and the *Read back what was published* step fails five minutes later, naming that setting.
+There is nothing to change in the repository to fix it: correct the setting and re-run.
+
+**A pull request builds but never deploys.** The deploy job names the branch it publishes and
+the Publish run it waits for, rather than resting on the event alone, because a pull request
+from a fork proposes arbitrary content: without that condition, opening one would be enough to
+publish somebody else's revision as the product's documentation. The Publish run has to have
+been a release's, too, since a workflow called Publish in a pull request from a fork completes
+as well.
+
+.. _publishing-a-release:
+
+Publishing a release
+--------------------
+
+``.github/workflows/publish.yml`` builds, checks and uploads the distribution. It never
+holds an API token: the upload authenticates with `trusted publishing
+<https://docs.pypi.org/trusted-publishers/>`_, where GitHub mints a short lived OIDC token
+and the index decides whether the claims in it match a publisher somebody registered.
+
+Two things follow from that, and both have bitten this project.
+
+**The two indices are separate registrations.** TestPyPI and PyPI are different services with
+different accounts and different publisher configurations. A publisher registered on
+``pypi.org`` has no effect whatsoever on ``test.pypi.org``, even though the pages look
+identical. The workflow uploads to whichever the job names, so each needs its own:
+
+.. list-table::
+   :header-rows: 1
+
+   * - field
+     - ``test.pypi.org`` registration
+     - ``pypi.org`` registration
+   * - PyPI project name
+     - ``ddd-tool``
+     - ``ddd-tool``
+   * - owner
+     - ``Sauci``
+     - ``Sauci``
+   * - repository
+     - ``ddd``
+     - ``ddd``
+   * - workflow name
+     - ``publish.yml``
+     - ``publish.yml``
+   * - environment name
+     - ``testpypi``
+     - ``pypi``
+
+The environment name is the field most easily got wrong, because it is the GitHub
+*deployment environment* of the job rather than anything about the index: the job publishing
+to TestPyPI declares ``environment: name: testpypi``, so the registration has to say
+``testpypi`` too.
+
+Until the project exists on an index, its registration is a **pending** publisher, which is
+also what creates the project on first upload. Note what the page itself warns: a pending
+publisher does not reserve the name, so anybody may take it first. Once the project exists
+the registration becomes an ordinary publisher, and a project that already exists needs the
+publisher configured *on the project* rather than as a pending one.
+
+**The configuration is read at upload time, not at commit time.** A run that failed with
+``invalid-publisher`` will succeed on a plain re-run once the registration is corrected -
+there is nothing to change in the repository and no new commit to push.
+
+A ``workflow_dispatch`` run with ``target: testpypi`` is the dry run; publishing to PyPI
+happens on a published GitHub release tagged ``v<version>``, and the build refuses to go on
+unless that tag is exactly ``v`` followed by the version in ``pyproject.toml``. The prefix is
+checked rather than stripped, because the documentation site publishes a release under a
+directory named after its tag and lists only the ones beginning with ``v``.
+
+A dispatch with ``target: pypi`` runs only from a ``v*`` tag, and is checked against
+``pyproject.toml`` there exactly as a release is. On any other ref the job is skipped: the
+same run started on a branch would have built whatever that branch's ``pyproject.toml`` said
+and uploaded it under no tag, with no ``.vsix`` and no documentation directory - and an index
+accepts a file name once and for ever, so the only way back is the next version number.
+
+**Nothing is uploaded until the wheel has been installed and run.** Every job of ``ci.yml`` has
+passed on the release's commit first, as :ref:`continuous integration <continuous-integration>`
+says. The build then installs the wheel it built into a fresh virtual environment, its
+dependencies from the index, and ``tools/installed_wheel.py`` runs the installed ``ddd`` in an
+empty directory, holding what it answers to the wheel itself: ``ddd --version`` the version the
+run publishes - the tag's on a release, ``pyproject.toml``'s on a dry run from a branch - which
+the wheel's metadata and the module's ``DDD_MODULE_VERSION`` have to state as well; ``ddd
+templates-dir`` a directory holding exactly the templates the wheel carries; ``ddd cmake-dir``
+one whose ``Ddd.cmake`` is the wheel's; and ``ddd gui``, started, the wheel's ``index.html`` at
+the address it prints. Only then is the wheel handed to the jobs that upload it.
+
+**A release's page on the index links its own documentation.** The README is the description
+PyPI shows for a release, and in the tree its links into the documentation point into
+``latest/``, which follows ``master``: the right pages for the tree, and for a reader of the
+release, pages of what it may not have. So the build points each of them at ``v<version>/``, of
+the version ``pyproject.toml`` states, the link to the root of the site among them, and with them
+``pyproject.toml``'s ``Documentation`` url, which the index shows beside the description, in its
+checkout and before ``python -m build`` reads the two; nothing of that is committed. The
+installed check then refuses a wheel whose ``Documentation`` url is not that directory, whose
+description links the documentation anywhere else or nothing of it, or that names no
+``Documentation`` url at all. That directory is written once Publish has succeeded, so for as
+long as Documentation takes after it - longer, for a release waiting on a re-run - the
+release's page links pages that are not served yet.
+
+**The version is spelled in eleven files, and a test holds five of them together.**
+``src/ddd/__init__.py`` is where it lives: ``docs/conf.py`` imports ``__version__`` rather than
+restating it, and the banner of every generated file carries it from there. ``pyproject.toml``,
+which the release tag is checked against, and ``editors/vscode/package.json``, which the
+extension is packaged with, repeat it, and a test each asserts that they agree with
+``__version__``. ``editors/vscode/package-lock.json`` records it twice more - in its own header
+and in the entry for the root package - and a test asserts that both agree with ``__version__`` as
+well. Nothing else would: what ``npm ci`` compares with the manifest is the *dependencies*, not
+the root package's own version, so a bump that edits only the manifest would package a ``.vsix``
+of the new version beside a lock file still stating the one before. ``cmake/Ddd.cmake`` states
+it as ``DDD_MODULE_VERSION``, because the module refuses a ``ddd`` of another release and so
+has to know its own - a release that bumps the package and not the module refuses itself - and
+a test asserts that too. The other six files spell it out as text and nothing
+derives it for them: the wheel file name in ``README.md`` and in :doc:`getting_started`, the two
+``ddd --version`` transcripts of that page - only the first of which the transcript test re-runs,
+since the second carries a trailing comment and is shown rather than run - and the banner of a
+generated file quoted in :doc:`getting_started`, :doc:`generated_artefacts`, :doc:`a2l`,
+:doc:`faq` and :doc:`templates`. Bumping the version means walking all eleven in the release
+commit.
+
+The publishing jobs name a deployment environment - ``pypi`` and ``testpypi`` in
+``publish.yml``, ``testpypi-dev`` in ``ci.yml``. As this repository stands, none carries a
+deployment branch policy and none has a protection rule, so nothing in the settings decides
+which ref may publish: the workflow does, and a workflow is whatever the ref it runs from says.
+A pull request from one of this repository's branches runs that branch's own ``ci.yml``, and a
+dispatch runs the dispatched branch's own ``publish.yml`` - where the condition keeping
+``publish-pypi`` to a release or a ``v*`` tag lives, so a branch that edits it out publishes to
+pypi.org. Anybody who can push a branch here can therefore publish to TestPyPI through
+``testpypi-dev`` or ``testpypi``, and to pypi.org through ``pypi``. The development builds add no
+route to pypi.org: the token ``ci.yml`` is given names ``ci.yml``, and the publisher on
+``pypi.org`` names ``publish.yml`` and ``pypi`` alone. What stands between a pushed branch and
+pypi.org is the ``pypi`` environment's protection, and today there is none.
+
+That protection is the maintainer's to set, in *Settings* → *Environments* → ``pypi``: a
+required reviewer, who approves every deployment to it, or a deployment rule limited to ``v*``
+tags, under *Selected branches and tags*. Against somebody who can push a branch it is the only
+lock, not a second one - the workflow's condition is theirs to edit. A tag rule stops a branch
+but not a pushed tag, unless a tag ruleset also restricts who may create ``v*`` tags; a required
+reviewer stops both. An environment restricted to the default branch instead is the whole of
+what a release is not - a release runs from its tag - and rejects the release after a green
+build, with *not allowed to deploy ... due to environment protection rules*.
+
+.. _the-steps-of-a-release:
+
+The steps of a release
+~~~~~~~~~~~~~~~~~~~~~~
+
+In order, each step waiting for the one before it:
+
+#. **Merge** into ``master`` everything the release is to carry, each change through its pull
+   request.
+#. **Wait for ci** on ``master``'s newest commit, every job of ``ci.yml`` passing. Publish runs
+   all of them but the development builds again on the release's commit and uploads nothing
+   until they pass, so what would fail there fails here first, where it costs a pull request
+   rather than a release to delete and create again.
+#. **Bump the version** in a commit of its own, on a branch, in the eleven files listed above, and
+   in no other commit: ``master`` states the release's version from the moment that commit
+   lands.
+#. **Write the notes** in that commit: ``## Unreleased`` in ``CHANGELOG.md`` becomes
+   ``## <version>``, and that section is the release's notes. Merge the commit through its pull
+   request, and wait for ci on ``master`` once more: the commit it runs on is the one the tag
+   names.
+#. **Rehearse the release**, optionally, before it is created: dispatch *Publish* from
+   ``master`` with ``target: testpypi``, the dry run above. It is the one rehearsal of the
+   release path before a tag exists. On the commit the tag will name, it runs ``ci`` through the
+   call, then ``build`` - the pages, the description's links pointed at ``v<version>/``, the
+   wheel and the sdist, ``twine check`` and the installed check - and uploads to TestPyPI alone,
+   which spends the version there and nowhere else: a second rehearsal of that version is refused
+   at its upload, and pypi.org is untouched. It shows GitHub starting Publish with the call - the
+   permissions the call grants, checked as the run starts, and ``build`` waiting on ``ci`` with
+   the development builds skipped - and the build's checks passing on a runner. It does not show
+   the tag check, which a dispatch from a branch skips, the ``.vsix``, which ``extension``
+   attaches to a release alone, the upload to pypi.org and the ``pypi`` environment's
+   protection, or *Documentation*, which publishes nothing for a dry run.
+#. **Create the release** on GitHub, on that commit, with a new tag ``v<version>`` - ``v`` and
+   the version ``pyproject.toml`` states, exactly, or Publish refuses it - and the notes of
+   ``## <version>``, and publish it.
+#. **Publish runs**, on the tag's commit, in this order: ``ci``, every job of ``ci.yml`` but the
+   development builds; then ``build``, which compiles the pages, points the description's links
+   into the documentation, and the ``Documentation`` url, at ``v<version>/``, builds the wheel
+   and the sdist, checks that the wheel carries the pages and that the tag is the version, runs
+   ``twine check``, and installs the wheel into a fresh environment and checks the
+   installation; then, each waiting for ``build``, ``extension``, which attaches
+   ``ddd-<version>.vsix`` to the release, and ``publish-pypi``, which uploads the wheel and the
+   sdist to pypi.org. Where the ``pypi`` environment has a required reviewer, as the protection
+   above describes, ``publish-pypi`` waits for that reviewer's approval before it uploads, and
+   Publish's run, and so the documentation, waits with it.
+#. **Documentation publishes** once Publish's run has succeeded - every job of it, the
+   ``.vsix``'s included: a run of ``docs.yml`` builds the commit the tag names, publishes it
+   under ``v<version>``, lists it in the menu of every page, and reads it back from the site.
+   The root of the site lands on it if it is the newest release, which a release candidate
+   never is.
+#. **Check** what was published: the version on pypi.org, whose page links ``v<version>/`` of
+   the documentation; ``ddd-<version>.vsix`` on the release; ``v<version>`` in the menu of the
+   site; and, in a fresh environment, ``pip install ddd-tool==<version>`` installing a ``ddd``
+   whose ``--version`` answers ``ddd <version>``.
+#. **When a job fails**, what to do depends on whether anything has reached pypi.org. Until
+   ``publish-pypi`` has uploaded, nothing has - whether a gate failed, the build, one of its
+   checks, or the upload itself, refused before it began, as for ``invalid-publisher`` until the
+   registration is corrected: *Re-run failed jobs* on Publish's run, for a failure that comes and
+   goes or one corrected outside the tree; for one in the tagged commit, delete the release and
+   its tag, fix ``master``, and create the release again, its version unchanged, since pypi.org
+   does not hold it. A tag Publish refused is remade so too. Once a file is on pypi.org no run of
+   the upload passes again, an index taking a file name once: *Re-run failed jobs* runs again
+   only what failed and what waits for it, so it serves a failed ``extension`` beside an upload
+   that passed, and *Re-run all jobs* cannot pass. A release on pypi.org that no re-run can
+   finish has its documentation published by hand: *Documentation*, run from ``master`` with
+   the release's tag as ``tag``, which refuses a version pypi.org holds no file of. A run of
+   *Documentation* that fails on its own is re-run as it is. A file no re-run can upload - the
+   wheel on pypi.org and the sdist refused, say - waits for the next version: every route here
+   uploads the whole of ``dist``, and an index takes a file that landed once.
+#. **Leave master's version** as the release's: nothing is bumped after a release. ``master``
+   states it until the next release commit, and its development builds number themselves after
+   it: ``<next patch>.dev<run>`` after a release, and after a release candidate the next
+   candidate's, ``0.12.0rc2.dev<run>`` after ``0.12.0rc1``.
+
+Delivering the editor extension
+-------------------------------
+
+The same workflow packages ``editors/vscode`` and attaches the ``ddd-<version>.vsix`` to the
+release. That asset is the whole of how the extension is delivered: a permanent url needing
+no account and no network policy exception, installed with ``code --install-extension
+ddd-<version>.vsix`` or through **Install from VSIX...** in the Extensions view.
+
+The job runs after the tag check rather than beside it, because it names the file it uploads
+after the tag; a test pins that ordering.
+
+**It is deliberately not published to the Visual Studio Marketplace.** The marketplace has no
+equivalent of trusted publishing, so a step publishing there needs a personal access token from
+an Azure DevOps organisation owning a ``sauci`` publisher, and neither the organisation nor the
+publisher has been created. So the four pages that say how to install it - the extension's own
+README, :doc:`editor_integration`, :doc:`faq` and this one - lead a reader to the release's
+asset, and none to a search of the Extensions view, which does not list it.
+
+Publishing there has a prerequisite, which a maintainer creates first: the publisher, once, at
+https://marketplace.visualstudio.com/manage, against an Azure DevOps organisation. Its id has to be
+the ``publisher`` field of ``editors/vscode/package.json``, which is what makes the extension
+``sauci.ddd``. The token is a personal access token scoped *Marketplace* → *Manage*, issued against
+*All accessible organizations* rather than a single one - a token scoped to one authenticates and
+is then refused when it publishes, which reads as a wrong password rather than a wrong scope. It
+expires within a year, and the failure would land on a release PyPI may already hold. Whoever
+takes that on puts the install instructions onto the pages named above in the same change; a
+test refuses the two halves separately.

@@ -26739,3 +26739,66 @@ class TestTheA2lFileHasAPageOfItsOwn:
             name = "``README.md``" if page == "README.md" else f":doc:`{Path(page).stem}`"
             assert name in listed, page
         assert "in the eleven files listed above" in said
+
+
+class TestTheDeveloperPageKeepsPublishingForItsEnd:
+    """4:M19. A change needs the set-up, what it touches, the checks, the documentation's build
+    and, where it is one to ``ddd gui``, the section on the browser interface. The developer page
+    has all of that before anything on what ci runs or on how a release is published, and its
+    opening says what it starts and what it ends with."""
+
+    PAGE: ClassVar[str] = PAGES[DEVELOPER]
+
+    PUBLISHING: ClassVar[list[str]] = [
+        "Continuous integration",
+        "Publishing this documentation",
+        "Publishing a release",
+        "Delivering the editor extension",
+    ]
+    """The sections on what runs once a change is pushed, in their order."""
+
+    def test_nothing_on_ci_or_publishing_stands_before_the_browser_interface(self) -> None:
+        """A section is told to be one of them by its first paragraph, which speaks of a
+        workflow, so a new one under any title is looked at as well."""
+        titles = section_titles(self.PAGE)
+        speaking = [
+            title
+            for title in titles
+            if "workflow" in titled_section(self.PAGE, title).strip().split("\n\n", 1)[0]
+        ]
+        assert speaking == self.PUBLISHING
+        assert titles[titles.index("Running the checks") :] == [
+            "Running the checks",
+            "Building this documentation",
+            "The browser interface",
+            *self.PUBLISHING,
+        ]
+
+    def test_the_opening_says_what_the_page_starts_and_ends_with(self) -> None:
+        opening, _, _ = self.PAGE.partition("\nSetting up\n")
+        assert (
+            "It starts with what a first change needs: the set-up, and what each kind of change "
+            "has to touch. It ends with what happens once a change is pushed: what ci runs, and "
+            "how the documentation, a release and the editor extension are published."
+        ) in flattened(opening)
+        assert section_titles(self.PAGE)[:2] == ["Setting up", "What a change has to touch"]
+
+    def test_the_section_on_ci_names_the_one_that_lists_its_commands(self) -> None:
+        """The commands stand sections ahead of it, so it links them and points at nothing. They
+        are the ones its two jobs run."""
+        said = flattened(titled_section(self.PAGE, "Continuous integration")).strip()
+        assert said.startswith(
+            "``.github/workflows/ci.yml`` runs the commands listed under "
+            ":ref:`running-the-checks` - the suite with its coverage gate, ``ruff`` twice and "
+            "``mypy`` -"
+        )
+        assert "\n.. _running-the-checks:\n\nRunning the checks\n" in self.PAGE
+        listed = titled_section(self.PAGE, "Running the checks")
+        ran = re.findall(
+            r"^      - run: ((?:pytest|ruff|mypy).*)$",
+            job(CI_WORKFLOW, "test") + job(CI_WORKFLOW, "lint"),
+            flags=re.M,
+        )
+        assert ran == ["pytest", "ruff check .", "ruff format --check .", "mypy"]
+        for command in ran:
+            assert f"   python -m {command.replace(' --check', '')}" in listed, command

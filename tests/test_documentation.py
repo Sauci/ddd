@@ -2941,7 +2941,11 @@ class TestTheTwoCommandsThatKeepRunningEndOtherwise:
         "The exit code is the same for every command that does its work and ends",
         "``ddd gui`` serves until it is interrupted, so Ctrl-C is how it normally ends, and it "
         "ends at ``0`` there, without the ``ddd: interrupted`` line",
+        "an interrupt while it opens its project, before it serves, ends the run at ``130`` with "
+        "that line, as it ends every command",
         "What it refuses before it serves ends at ``2`` as any usage error does",
+        "``ddd lsp``, end otherwise, as the paragraph after the table says. The codes of the "
+        "others are:",
         "``ddd lsp`` ends when its client ends the session, at ``0`` when ``exit`` follows "
         "``shutdown`` or when its input ends, and at ``1`` when ``exit`` comes without "
         "``shutdown`` or when what it reads cannot be read as the protocol",
@@ -2949,13 +2953,14 @@ class TestTheTwoCommandsThatKeepRunningEndOtherwise:
         "It serves until interrupted, which ends it at exit code ``0``",
     )
     SPEC_CLAIMS: ClassVar[tuple[str, ...]] = (
-        "`ddd gui` serves until it is interrupted and ends at 0 there, without that line, and "
-        "what it refuses before it serves is a usage error, 2 "
-        "([section 7.4](#74-browser-interface))",
+        "`ddd gui` serves until it is interrupted and ends at 0 there, without that line, though "
+        "an interrupt while it opens its project, before it serves, ends it at 130 with that "
+        "line, as it ends every other command, and what it refuses before it serves is a usage "
+        "error, 2 ([section 7.4](#74-browser-interface))",
         "`ddd lsp` ends at 0 when `exit` follows `shutdown` or its input ends, and at 1 when "
         "`exit` comes without `shutdown` or what it reads cannot be read as the protocol "
         "([section 7.2](#72-editor-integration)), and an interrupt that reaches it ends it at "
-        "130, as any command's",
+        "130, as it ends every other command",
     )
 
     @pytest.mark.parametrize("claim", PAGE_CLAIMS)
@@ -2972,6 +2977,27 @@ class TestTheTwoCommandsThatKeepRunningEndOtherwise:
         paragraph = paragraph.split("A reader that stops reading", 1)[0]
         assert "(see :doc:`gui`)" in paragraph
         assert "(see :doc:`editor_integration`)" in paragraph
+
+    def test_an_interrupt_while_gui_opens_its_project_ends_at_130(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What ``ddd gui`` does before it serves is outside the suppressed interrupt: while the
+        session opens the project, Ctrl-C ends the run as it ends every command."""
+        pages = tmp_path / "pages"
+        pages.mkdir()
+        (pages / "index.html").write_text("", encoding="utf-8")
+        project = tmp_path / "project.ddd.json"
+        project.write_text("{}", encoding="utf-8")
+
+        def interrupted(self: gui_session.Session, path: Path) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(gui_server, "static_directory", lambda: pages)
+        monkeypatch.setattr(gui_session.Session, "start", lambda self: None)
+        monkeypatch.setattr(gui_session.Session, "stop", lambda self: None)
+        monkeypatch.setattr(gui_session.Session, "open", interrupted)
+        assert main(["gui", str(project), "--no-browser"]) == 130
+        assert "ddd: interrupted" in capsys.readouterr().err
 
     def test_what_gui_refuses_before_it_serves_ends_at_2(self, tmp_path: Path) -> None:
         """The refusals the page names end as the table's ``2``: a build directory that is none,

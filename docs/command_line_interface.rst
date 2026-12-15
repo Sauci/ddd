@@ -171,7 +171,7 @@ carries its listing as ``sources``, described with the command further down this
 
 The exit code is the same for every command that does its work and ends, which lets a build
 system treat DDD like a compiler. The two commands that keep running, ``ddd gui`` and
-``ddd lsp``, end as the paragraph after the table says:
+``ddd lsp``, end otherwise, as the paragraph after the table says. The codes of the others are:
 
 .. list-table::
    :header-rows: 1
@@ -220,14 +220,15 @@ system treat DDD like a compiler. The two commands that keep running, ``ddd gui`
        not read a run somebody stopped as a project with errors. The run prints one line,
        ``ddd: interrupted``, and no traceback.
 
-``ddd gui`` serves until it is interrupted, so Ctrl-C is how it normally ends, and it ends at
-``0`` there, without the ``ddd: interrupted`` line. What it refuses before it serves ends at
-``2`` as any usage error does: a ``-b`` that names no directory, a project that names no file,
-a ``--host`` it cannot serve, a port it cannot bind (see :doc:`gui`). ``ddd lsp`` ends when its
-client ends the session, at ``0`` when ``exit`` follows ``shutdown`` or when its input ends, and
+``ddd gui`` serves until it is interrupted, so Ctrl-C is how it normally ends, and it ends at ``0``
+there, without the ``ddd: interrupted`` line; an interrupt while it opens its project, before it
+serves, ends the run at ``130`` with that line, as it ends every command. What it refuses before it
+serves ends at ``2`` as any usage error does: a ``-b`` that names no directory, a project that names
+no file, a ``--host`` it cannot serve, a port it cannot bind (see :doc:`gui`). ``ddd lsp`` ends when
+its client ends the session, at ``0`` when ``exit`` follows ``shutdown`` or when its input ends, and
 at ``1`` when ``exit`` comes without ``shutdown`` or when what it reads cannot be read as the
-protocol, which it says on one line of standard error (see :doc:`editor_integration`). It
-catches no interrupt: one that reaches it ends the run at ``130``, as for any other command.
+protocol, which it says on one line of standard error (see :doc:`editor_integration`). It catches no
+interrupt: one that reaches it ends the run at ``130``, as for any other command.
 
 A reader that stops reading is not an error either, and it takes nothing of the verdict with
 it. Whether the reader of standard output stops early - ``ddd check project.ddd.json --format

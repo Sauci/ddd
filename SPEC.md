@@ -2950,9 +2950,9 @@ least:
   plugin the project names that provides one, in one run, or the name of such a plugin for its
   artefact alone, each carrying only the options of what it produces - a plugin's artefact takes the
   output directory, `--dry-run`, `--force` and the severity and format options, and none of the
-  built-in artefacts' own; `a2l` and `all` take `--byte-order`, one source of the addresses,
+  built-in artefacts' own. `a2l` and `all` take `--byte-order`, one source of the addresses,
   `--image` or `--address-map` ([section 6](#6-address-information)), and `--a2l-module-fragment`
-  ([section 5.2](#52-a2l)), each refused with `--without a2l`; `all` additionally takes a repeatable
+  ([section 5.2](#52-a2l)), each refused with `--without a2l`. `all` additionally takes a repeatable
   `--without c|a2l`, which leaves that built-in artefact out of the run while still producing the
   plugins'. What it subtracts it subtracts entirely: the options of an artefact left out are refused
   rather than accepted and ignored, the one it needs is asked for only if it stayed, and a run left
@@ -2974,8 +2974,8 @@ least:
   with a backend in the order the project names them, a plugin without a backend being named in a
   note instead - in JSON the listing is `artefacts`, one `{name, kind}` per entry with `kind` either
   `built-in` or `plugin`, and the note is `plugins_without_artefact` - its block being part of what
-  the `c` templates render; given `--plugin` instead of a project it answers for those plugins
-  beside the two built-in artefacts, and given neither it lists the built-in artefacts alone; what
+  the `c` templates render. Given `--plugin` instead of a project it answers for those plugins
+  beside the two built-in artefacts, and given neither it lists the built-in artefacts alone. What
   each artefact writes is not among them, since a plugin's file names follow from the resolved
   dictionary and a dry run of `ddd generate all` reports them.
 - `ddd dump`: writing out the data dictionary itself, to stdout or, with `-o`, into a file written
@@ -3011,16 +3011,16 @@ least:
   `ddd_<kind>.schema.json`; `--plugin` closing the extension blocks over the named plugins' models.
 - `ddd sources`: listing the description files a project is built out of, one absolute POSIX path
   per line, sorted by code point of that spelling as the matches of an `includes` entry are, which
-  lets a build system re-run its configure step when one changes; in JSON the paths are a `sources`
-  list beside the findings, and in text the findings follow the listing on stderr the same way; the
+  lets a build system re-run its configure step when one changes. In JSON the paths are a `sources`
+  list beside the findings, and in text the findings follow the listing on stderr the same way. The
   plugin modules the project names ([section 3.11](#311-plugins)) are among them, each by the file
   it was imported from, and every `.py` file of one that is a package, so that an edited plugin
-  re-runs the generation as an edited component does; a plugin named by a `.py` path is listed
+  re-runs the generation as an edited component does. A plugin named by a `.py` path is listed
   whether or not it imports, as a missing include is, and so is one named as a module, by the file
-  the finder locates for it; under `--no-plugins`, one named as a module is listed only where its
-  name holds no dot, since the finder imports the packages above a dotted name to locate it; a
+  the finder locates for it. Under `--no-plugins`, one named as a module is listed only where its
+  name holds no dot, since the finder imports the packages above a dotted name to locate it. A
   plugin that does not import or whose model raises is a `plugin-invalid` finding beside the listing
-  (a missing one, `plugin-not-found`), so that the edit repairing it is heard of; `-W` and
+  (a missing one, `plugin-not-found`), so that the edit repairing it is heard of. `-W` and
   `--strict` grade those findings as they grade `check`'s, so that a check a build relaxed is not
   reported by it, and change neither the listing nor the exit code.
 - `ddd build-info`: recording how a build is configured to run DDD

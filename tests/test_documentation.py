@@ -13196,8 +13196,8 @@ class TestARunThatRunsNoPlugin:
                 "blocks were not validated: reported once for each entry of a `plugins` list, at "
                 "the entry. A read that skipped one carries a block naming no loaded plugin into "
                 "the dictionary as written rather than reporting it as `unknown-extension`.",
-                "under `--no-plugins`, one named as a module is listed only where its name holds "
-                "no dot, since the finder imports the packages above a dotted name to locate it;",
+                "Under `--no-plugins`, one named as a module is listed only where its name holds "
+                "no dot, since the finder imports the packages above a dotted name to locate it.",
                 "`ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` "
                 "take `--no-plugins`, which imports none of the plugins a project names and "
                 "reports each as `plugin-skipped` ([section 3.11](#311-plugins)), on both sides of "

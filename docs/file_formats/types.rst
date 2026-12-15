@@ -504,10 +504,11 @@ the declaration rather than to the members:
    /** What the calibration tool may change about the inlet sensor */
    DDD_RETAIN const volatile SensorCal_t InletCal;
 
-A component that reads ``Inlet`` names a member as any c source names the member of a
-structure, by the access path that is also the name of its leaf. This source is written by hand,
-not generated. It reads a member of ``latest`` and, of ``status``, a bitfield and an enumerator
-of the conversion of ``mode``; it builds against what ``examples/structures`` generates:
+A source reaches each member by its access path, as ``Inlet.latest.value`` does below, and the
+a2l names the leaf by the same path (see *Flattened into the a2l* below). This source is written by
+hand, not generated. It reads a member of ``latest`` and, of ``status``, a bitfield and an
+enumerator of the conversion of ``mode``; it builds against what ``examples/structures``
+generates:
 
 .. code-block:: c
 

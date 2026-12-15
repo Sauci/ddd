@@ -24220,6 +24220,19 @@ class TestTheCThePagesShowBesideTheGeneratedFiles:
         assert constants == {"MODE_RUNNING"}
         assert constants <= enumerators
 
+    def test_the_sentence_before_the_snippet_says_a_source_reaches_a_member_by_its_path(
+        self,
+    ) -> None:
+        before = flattened(
+            self.TYPES.split('.. code-block:: c\n\n   #include "Monitoring.h"', 1)[0]
+        )
+        sentence = before.rsplit("DDD_RETAIN const volatile SensorCal_t InletCal;", 1)[1]
+        assert "reaches each member by its access path, as ``Inlet.latest.value`` does" in sentence
+        assert "Inlet.latest.value" in "\n".join(self.snippet())
+        flattening = flattened(self.TYPES.split("Flattened into the a2l\n~~~", 1)[1])
+        assert "named by the c expression that reads that member" in flattening
+        assert "the a2l names the leaf by the same path" in sentence
+
     def test_the_tutorial_links_the_section_that_lists_the_example_s_c(self) -> None:
         close = PAGES["docs/getting_started.rst"].split("Where to go next", 1)[0]
         assert "<build-example-c>" in flattened(close)
@@ -24247,6 +24260,7 @@ class TestTheGlossaryHasTheWordsTheGuideUses:
         meaning = self.rows(self.ACRONYMS)["LSP"]
         assert meaning.startswith("Language Server Protocol")
         assert "``ddd lsp``" in meaning
+        assert "reports the findings, and the editor draws each over the key it is about" in meaning
         assert ":doc:`editor integration <editor_integration>`" in meaning
         assert (ROOT / "docs" / "editor_integration.rst").is_file()
 

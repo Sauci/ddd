@@ -3028,6 +3028,69 @@ class TestTheBuildPageServesABuildWithoutCMake:
         assert link in flattened(PAGES[page])
 
 
+class TestTheFaqSaysWhatToDoAfterAnUpgrade:
+    """The entry on upgrading DDD gives the steps in the order a reader takes them, and each
+    names the page that says it in full."""
+
+    @staticmethod
+    def entry() -> str:
+        faq = PAGES["docs/faq.rst"]
+        heading = "What do I do after upgrading DDD?\n---------------------------------\n"
+        assert faq.count(heading) == 1, "the FAQ no longer has the entry"
+        return faq.split(heading, 1)[1]
+
+    def test_it_is_the_last_entry_and_follows_the_one_about_regenerating(self) -> None:
+        faq = PAGES["docs/faq.rst"]
+        questions = re.findall(r"^(\S.*\?)\n-+$", faq, re.M)
+        assert questions[-2:] == [
+            "Why does regenerating not retrigger my build?",
+            "What do I do after upgrading DDD?",
+        ]
+
+    def test_the_steps_come_in_the_order_a_reader_takes_them(self) -> None:
+        steps = re.findall(r"^#\. \*\*(.+?)\*\*", self.entry(), re.M)
+        assert steps == [
+            "Install it, and ask it which release it is.",
+            "Give a cmake build the module of the same release.",
+            "Compare the project's copy of the templates with the release's.",
+            "Check the project.",
+            "Write committed schemas again.",
+            "Reinstall the editor extension.",
+            "Expect the generated files to be written again.",
+        ]
+
+    def test_it_links_each_page_it_names(self) -> None:
+        linked = re.findall(r":doc:`([^`]+)`", self.entry())
+        assert sorted(set(linked)) == [
+            "build_integration",
+            "consistency_checks",
+            "editor_integration",
+            "getting_started",
+            "templates",
+        ]
+        for page in set(linked):
+            assert f"docs/{page}.rst" in PAGES or (ROOT / "docs" / f"{page}.rst").is_file(), page
+
+    @pytest.mark.parametrize(
+        "claim",
+        [
+            "each release's entry in the `changelog",
+            "``pip install -U ddd-tool`` replaces the package in place",
+            "The module refuses a tool of another release than its own, and names both",
+            '``diff -r templates "$(ddd templates-dir)"``',
+            "Nothing refers back to the copy that was taken",
+            "the ``section`` attribute that the example ``ddd_globals.c.jinja2`` writes",
+            "a check identifier a severity override names is never taken away",
+            "``ddd schema all -o schemas`` is run again",
+            "The extension and the python package share a version number",
+            "run **DDD: Restart Language Server**",
+            "A banner that prints the version, as the example templates' does",
+        ],
+    )
+    def test_it_says(self, claim: str) -> None:
+        assert claim in flattened(self.entry())
+
+
 class TestCommandLineHelp:
     """The help strings become markup, so they have to be safe as markup."""
 

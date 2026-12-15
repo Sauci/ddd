@@ -828,3 +828,39 @@ out what a change would do to the generated tree before letting it happen.
    tool, so a banner that prints it - as the example templates do - makes an upgrade rewrite
    the whole generated tree and retrigger the build. Both are deliberate: a new template and a
    new generator are changes to the sources of the image.
+
+What do I do after upgrading DDD?
+---------------------------------
+
+Read what the release asks of a project first: each release's entry in the `changelog
+<https://github.com/Sauci/ddd/blob/master/CHANGELOG.md>`_ says what its changes cost, and an
+upgrade across several releases reads all of theirs. Then, in this order:
+
+#. **Install it, and ask it which release it is.** ``pip install -U ddd-tool`` replaces the
+   package in place, and ``ddd --version`` answers with the release the commands that follow run
+   (see :doc:`getting_started`).
+#. **Give a cmake build the module of the same release.** The module refuses a tool of another
+   release than its own, and names both, so a build that finds it with ``ddd cmake-dir`` has the
+   installed one's already, and a project that copied ``Ddd.cmake`` into its tree takes the new
+   copy from ``ddd cmake-dir`` (see :doc:`build_integration`).
+#. **Compare the project's copy of the templates with the release's.** Nothing refers back to
+   the copy that was taken, so nothing tells a project what a newer release added to the
+   examples. Compare the project's directory with what ``ddd templates-dir`` of the new release
+   holds - ``diff -r templates "$(ddd templates-dir)"``, for instance - and carry over what the
+   project wants. A copy taken before a release added a feature renders none of it: the
+   ``section`` attribute that the example ``ddd_globals.c.jinja2`` writes, for one, is the
+   template's, so a copy that predates it places no variable in its section (see
+   :doc:`templates`).
+#. **Check the project.** ``ddd check`` runs the checks of the new release, which may report what
+   the old one did not; a check identifier a severity override names is never taken away, and
+   ``ddd checks`` lists what the release has (see :doc:`consistency_checks`).
+#. **Write committed schemas again.** A schema describes the DDD that wrote it, so ``ddd schema
+   all -o schemas`` is run again for the ones kept in the repository, and the ones a build writes
+   with ``SCHEMA_DIRECTORY`` are rewritten when it is configured (see :doc:`editor_integration`).
+#. **Reinstall the editor extension.** The extension and the python package share a version
+   number, and the extension does not update by itself when the package does: install the
+   ``.vsix`` of the same release and run **DDD: Restart Language Server** (see
+   :doc:`editor_integration`).
+#. **Expect the generated files to be written again.** A banner that prints the version, as
+   the example templates' does, changes every generated file with it, and the build that follows
+   compiles them all (see *Why does regenerating not retrigger my build?* above).

@@ -25,10 +25,12 @@ and the worked example, `examples/plugins/ddd_layout.py`, uses it:
 
   - it imports `Plugin`, `CheckContext`, `CompareContext` and `GenerateContext` from
     `ddd.plugins`; `CheckInfo`, `Severity` and `Location` from `ddd.diagnostics`; `Backend`
-    and `GeneratedFile` from `ddd.backends`; `DataDictionary` and the records it holds, such
-    as `ResolvedObject`, from `ddd.ir`; and `conversion_identity` from `ddd.models`;
+    and `GeneratedFile` from `ddd.backends`; `DataDictionary`, and the records `ddd.ir`
+    defines for it, such as `ResolvedObject`, from that module; and `conversion_identity` and
+    `IdentityConversion` from `ddd.models`;
   - its hooks are handed contexts with the fields that page lists, among them the `bag`, for
-    its `add`, and a dictionary, whose fields are the keys of the dumped one;
+    its `add`, and a dictionary, whose fields are the keys of the dumped one; a conversion in
+    it also has a `to_physical` and a `describe`;
   - it gives back its `PLUGIN`, with the fields of a `Plugin`, the hooks among them, and what
     its `backend` hook returns, with the `name` and the `generate` of a `Backend`.
 

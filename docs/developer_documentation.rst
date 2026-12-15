@@ -83,12 +83,8 @@ there; ``tests/test_documentation.py`` holds the specification and the implement
 wherever the table names a test. Where it names none, nothing fails if a place is left out, and
 the table is what remembers it.
 
-A change to what ``CHANGELOG.md``'s preamble calls the tool's public interface - the check
-identifiers, the command names and their options, the json file formats, the ``ddd_generate()``
-and ``ddd_add_component()`` signatures and the names a c template renders from - adds an entry
-under ``## Unreleased`` saying what changed and what the migration costs. A check identifier is
-the one entry of that list a release only ever adds to. The wording of a diagnostic and the
-layout of the generated c are not in it.
+A change to what the preamble of ``CHANGELOG.md`` lists as the tool's public interface adds an
+entry under ``## Unreleased``, saying what changed and what the migration costs.
 
 .. list-table::
    :header-rows: 1

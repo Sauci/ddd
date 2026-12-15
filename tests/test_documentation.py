@@ -33,7 +33,7 @@ import zipfile
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
-from typing import Any, ClassVar, Literal, NamedTuple
+from typing import Any, ClassVar, Literal, NamedTuple, get_args
 
 import dev_version
 import installed_wheel
@@ -23003,18 +23003,16 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
             'specification wins", and ``SPEC.md`` is the specification'
         ) in said
         assert "holds the specification and the implementation together" in said
-        preamble = flattened(CHANGELOG.split("\n## Unreleased", 1)[0]).replace("`", "").lower()
-        text = said.replace("`", "").lower()
-        for phrase in (
-            "the check identifiers, the command names and their options, the json file formats",
-            "the ddd_generate() and ddd_add_component() signatures and the names a c template "
-            "renders from",
-            "a check identifier is the one entry of that list a release only ever adds to",
-        ):
-            assert phrase in preamble, phrase
-            assert phrase in text, phrase
-        assert "an entry under ``## Unreleased``" in said
-        assert "what the migration costs" in said
+        (asked,) = (block for block in self.TOUCHES.split("\n\n") if "## Unreleased" in block)
+        assert flattened(asked) == (
+            "A change to what the preamble of ``CHANGELOG.md`` lists as the tool's public "
+            "interface adds an entry under ``## Unreleased``, saying what changed and what the "
+            "migration costs."
+        ), "the list of the public interface has one home, the preamble"
+        assert (
+            "are the tool's public interface, and a release that changes one of them says here "
+            "what the migration costs."
+        ) in flattened(CHANGELOG.split("\n## ", 1)[0])
 
 
 class TestTheNotesTheEarlierPartsLeftForTheDeveloperPage:
@@ -25423,7 +25421,7 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
         "ddd.plugins": ("Plugin", "CheckContext", "CompareContext", "GenerateContext"),
         "ddd.diagnostics": ("CheckInfo", "Severity", "Location"),
         "ddd.backends": ("Backend", "GeneratedFile"),
-        "ddd.models": ("conversion_identity",),
+        "ddd.models": ("conversion_identity", "IdentityConversion"),
     }
     """What the preamble says a plugin imports, beside the dictionary and its records."""
 
@@ -25445,6 +25443,16 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
         """The classes of the dictionary its own page documents, the dictionary's among them."""
         page = PAGES["docs/data_dictionary.rst"]
         return set(re.findall(r"^\.\. autopydantic_model:: ddd\.ir\.(\w+)$", page, flags=re.M))
+
+    def opening(self, cell: str) -> set[str]:
+        """The fields a row of the page's table lists: what each of its clauses opens with, one
+        literal or two joined by ``and``."""
+        named: set[str] = set()
+        for clause in flattened(cell).strip().removeprefix("- ").split("; "):
+            literals = re.match(r"``[^`]+``(?: and ``[^`]+``)*", clause)
+            assert literals is not None, f"a clause that opens with no field: {clause}"
+            named |= set(re.findall(r"``(\w+)", literals.group()))
+        return named
 
     def test_the_list_names_the_api(self) -> None:
         assert (
@@ -25469,9 +25477,35 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
             missing = [name for name in names if not hasattr(importlib.import_module(module), name)]
             assert not missing, f"{module} has no {missing}"
         assert (
-            "`DataDictionary` and the records it holds, such as `ResolvedObject`, from `ddd.ir`"
+            "`DataDictionary`, and the records `ddd.ir` defines for it, such as `ResolvedObject`, "
+            "from that module;"
         ) in self.PREAMBLE
         assert {"DataDictionary", "ResolvedObject"} < self.records()
+        assert self.records() == {
+            name
+            for name, value in vars(ir_module).items()
+            if inspect.isclass(value) and value.__module__ == "ddd.ir" and name[0] != "_"
+        }
+
+    def test_each_name_the_entry_on_the_models_says_stays_is_in_the_list(self) -> None:
+        """The entry on what ``ddd.models`` no longer exports tells the author of a plugin which
+        names stay, and the list is where a release says what stays. A conversion's two methods
+        are every conversion's."""
+        (entry,) = (
+            flattened(entry)
+            for entry in re.split(r"\n(?=\* )", CHANGELOG)
+            if entry.startswith("* **`ddd.models` no longer exports the conversion interface")
+        )
+        staying = re.search(r"((?:`\w+`(?:, | and ))+`\w+`) stay\.", entry)
+        assert staying is not None, "the entry no longer says which names stay"
+        names = re.findall(r"`(\w+)`", staying.group(1))
+        assert names == ["conversion_identity", "IdentityConversion", "to_physical", "describe"]
+        api = self.PREAMBLE.partition("The plugin api is what a plugin")[2]
+        assert not [name for name in names if f"`{name}`" not in api]
+        conversions = get_args(get_args(conversion_module.Conversion)[0])
+        assert conversion_module.IdentityConversion in conversions
+        for conversion in conversions:
+            assert callable(conversion.to_physical) and callable(conversion.describe), conversion
 
     def test_the_page_s_plugin_and_the_example_import_no_name_beside_those(self) -> None:
         shown = ["\n".join(block) for block in code_blocks(self.PAGE, "python")]
@@ -25491,12 +25525,13 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
     def test_a_hook_is_handed_the_fields_the_page_lists(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The page's table names each field of each context, the bag has an ``add``, and the
-        fields of the dictionary and of its records are the keys of the one ``ddd dump``
-        writes."""
+        """The page's table names each field of each context and no other, the bag has an
+        ``add``, and the fields of the dictionary and of its records are the keys of the one
+        ``ddd dump`` writes."""
         assert (
             "its hooks are handed contexts with the fields that page lists, among them the `bag`, "
-            "for its `add`, and a dictionary, whose fields are the keys of the dumped one;"
+            "for its `add`, and a dictionary, whose fields are the keys of the dumped one; a "
+            "conversion in it also has a `to_physical` and a `describe`;"
         ) in self.PREAMBLE
         listed = dict(
             re.findall(r"^   \* - ``(\w+Context)``\n((?:     .+\n)+)", PAGES[self.PAGE], flags=re.M)
@@ -25504,9 +25539,8 @@ class TestThePluginApiIsInTheListOfThePublicInterface:
         contexts = [name for name in self.IMPORTED["ddd.plugins"] if name != "Plugin"]
         assert list(listed) == contexts
         for name in contexts:
-            fields = [field.name for field in dataclasses.fields(getattr(plugins_module, name))]
-            unnamed = [field for field in fields if f"``{field}" not in listed[name]]
-            assert not unnamed, f"the page's table lists no {unnamed} of {name}"
+            fields = {field.name for field in dataclasses.fields(getattr(plugins_module, name))}
+            assert self.opening(listed[name]) == fields, name
         assert callable(diagnostics_module.DiagnosticBag.add)
         monkeypatch.chdir(ROOT)
         assert main(["dump", "examples/demo/demo.ddd.json"]) == EXIT_OK

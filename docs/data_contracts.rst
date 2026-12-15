@@ -105,8 +105,8 @@ Unknown fields are rejected
 
 Every model refuses keys it does not know, and a document naming none of the seven
 description kinds at its top level, or several of them at once, is refused rather than guessed
-at. :ref:`unknown-keys`, under :doc:`file formats <file_formats/index>`, says what a key ignored
-in silence would cost, and shows what a run prints instead.
+at. The section :ref:`unknown-keys`, under :doc:`file formats <file_formats/index>`, says what a
+key ignored in silence would cost, and shows what a run prints instead.
 
 Identifiers are constrained
 ---------------------------
@@ -137,7 +137,7 @@ Numbers must be finite
 
 Every number DDD reads is refused if it is infinite or NaN. Python's json reader accepts
 ``NaN``, ``Infinity`` and ``-Infinity`` even though json itself does not, so the loader refuses
-them explicitly, where they are written, before pydantic ever sees the document.
+them explicitly, where they are written, before pydantic ever sees the document. The section
 :ref:`strict-json`, under :doc:`file formats <file_formats/index>`, has the reasons, what becomes
 of a literal such as ``1e400`` and of a number in a plugin's ``extensions`` block, and how a
 whole number is kept whole.
@@ -159,7 +159,7 @@ Publishing the schemas
 Because the contracts are pydantic models, their json schema is derived mechanically -
 including the field documentation and the rejection of unknown properties. ``ddd schema``
 prints it, and the files of `schemas/ <https://github.com/Sauci/ddd/tree/master/schemas>`_ hold
-what it prints, one for each kind of file and one for the data dictionary.
+what it prints, one for each kind of file and one for the data dictionary. The section
 :ref:`published-schemas`, under :doc:`file formats <file_formats/index>`, has the command for
 each, and says what a schema carries and where it and the loader differ.
 

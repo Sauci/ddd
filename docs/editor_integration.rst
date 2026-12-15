@@ -436,6 +436,8 @@ no plugin a description names is imported, at any read the server makes, and eac
 naming one is drawn as ``plugin-skipped``, a warning, its checks not run and its blocks not
 validated.
 
+.. _editor-schema:
+
 Binding a file to its schema
 ----------------------------
 

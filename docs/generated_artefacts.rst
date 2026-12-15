@@ -7,10 +7,11 @@ would produce code that compiles and links and is nevertheless wrong; ``--force`
 that refusal where the checks ran - a file that cannot be read or does not fit its format
 leaves no dictionary to hand over - for the case where somebody needs to look at the output
 of a project that is still being assembled. What comes out is c code - the definition of every
-global variable and the declarations each component is allowed to see - and the a2l description that
-measurement and calibration tools read. The two backends never see each other: the c backend does
-not know that a2l exists, the a2l backend does not know what a ``uint16_t`` is called, and both
-consume the same :doc:`data dictionary </data_dictionary>`.
+global variable and the declarations each component is allowed to see - and the a2l description
+that measurement and calibration tools read, the subject of a page of its own, :doc:`a2l`. The
+two backends never see each other: the c backend does not know that a2l exists, the a2l backend
+does not know what a ``uint16_t`` is called, and both consume the same
+:doc:`data dictionary </data_dictionary>`.
 
 The two artefacts are not produced the same way, and that asymmetry is deliberate. How many c
 files there are, what they are called, which comment marker documents a variable and which
@@ -100,7 +101,7 @@ Five templates live there, and four of them produce a file:
        declared object and a duplicate definition elsewhere fails at link time. A project
        that declares no object at all - an image whose components are not registered yet -
        gets a file carrying one typedef and no storage, because ISO C forbids a translation
-       unit with nothing in it and the warning set below treats that as an error.
+       unit with nothing in it, which ``-Wpedantic`` with ``-Werror`` makes an error.
    * - ``{component}.h.jinja2``
      - One header per component - ``Controller.h``, ``SensorHub.h``, ``UserInterface.h`` and
        ``EventLogger.h`` for the demo - carrying the objects that component declared and
@@ -506,15 +507,15 @@ version was measured: confirm it once on the toolchain a project ships with.
    ``const volatile`` propagates into the hand-written code that reads the object. Passing a
    ``const volatile`` array to a helper declared to take a plain ``const`` pointer is
    ``error: passing argument 1 of 'sum' discards 'volatile' qualifier
-   [-Werror=discarded-qualifiers]``, and casting the qualifier away is refused in turn by
-   ``-Wcast-qual``, which the flag set above includes, so such a helper has to be re-typed
-   rather than worked around. The qualifier also buys freshness at the price of coherence:
-   the compiler has to re-read the object at every mention, so a set of parameters read at
-   several points of one control step can straddle a calibration write and be half old and
-   half new, and at ``-O3`` a loop over a ``const volatile`` gain is not vectorised at all.
+   [-Werror=discarded-qualifiers]``, and casting the qualifier away is refused in turn where
+   ``-Wcast-qual`` is on, so such a helper has to be re-typed rather than worked around. The
+   qualifier also buys freshness at the price of coherence: the compiler has to re-read the
+   object at every mention, so a set of parameters read at several points of one control
+   step can straddle a calibration write and be half old and half new, and at ``-O3`` a loop
+   over a ``const volatile`` gain is not vectorised at all.
 
 Regeneration is stable
-~~~~~~~~~~~~~~~~~~~~~~
+----------------------
 
 Nothing DDD hands a template varies from run to run: there is no time stamp, no host name and
 no user name anywhere in the data model, so a project can write a banner that names the
@@ -633,7 +634,7 @@ and what ``ddd dump -o``, ``ddd build-info -o`` and ``ddd tool from-elf -o`` wri
 .. _what-a-run-owns:
 
 What a run owns
-~~~~~~~~~~~~~~~
+---------------
 
 ``ddd generate`` owns its output directory. It records the files it wrote there in
 ``.ddd-manifest.json`` beside them, and the next run removes the recorded files it no longer

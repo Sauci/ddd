@@ -39,9 +39,11 @@ seven kinds: a file whose top level key is ``project`` is a
 :doc:`unit vocabulary <units>`, ``sections`` declares its
 :doc:`memory sections <sections>`, ``constants`` its
 :doc:`constant vocabulary <constants>`, and ``rasters`` its
-:doc:`measurement rasters <rasters>`. Nothing else appears at that level, and a file has
-to carry exactly one of them. They are named here in the order the tool itself lists them,
-which is the order the ``file-kind`` message below prints.
+:doc:`measurement rasters <rasters>`. A file has to carry exactly one of the seven. The one
+other key that may stand at that level is ``$schema``, by which an editor finds the schema of
+the file: DDD takes it there and ignores it (see :ref:`editor-schema`). The seven are named
+here in the order the tool itself lists them, which is the order the ``file-kind`` message
+below prints.
 
 Detecting the kind from the content rather than from the path is what lets ``includes`` name
 components and sub-projects in the same list, and what lets ``ddd check`` be pointed at either
@@ -72,8 +74,8 @@ meant to carry. A ``dimension`` instead of ``dimensions`` does not produce a sma
 produces a scalar, and neither the generated code nor the a2l would ever hint at why. A
 misspelled ``limits`` puts the full range of the datatype into the a2l and lets a calibration
 engineer enter a value the software cannot handle. Each comes from a file that looked perfectly
-correct in review. Closing the objects turns every one of those into a finding that
-names the offending key and points at it:
+correct in review. Closing the objects turns every one of those into a finding that names the
+offending key and points at it:
 
 .. code-block:: text
 
@@ -112,33 +114,13 @@ whether it may fold a calibration constant into the code that reads it.
 The json is read strictly
 -------------------------
 
-The json itself is read strictly as well. ``NaN``, ``Infinity`` and ``-Infinity``, which
-python's json reader would otherwise accept, are refused where they are written: none of them
-is json, and none of them survives the trip to an output, since there is no c literal and no
-a2l number for either. NaN is worse than merely unrepresentable, because every comparison
-against it is false, so a NaN limit would pass every range check in silence instead of failing
-one. A number no double has the bits for, such as ``1e-400``, is refused where it is written,
-naming it, for a related reason: python would read it as zero before the rule that a non-zero
-initial value which its storage rounds to zero is ``init-invalid`` could see it. An object that
-spells one key twice is refused at that key, since json would keep the last spelling in silence
-where a reader sees the first. A string holding one half of a surrogate pair without the other,
-an escape such as ``\ud83d`` alone, is refused where it is written as well, and a key holding
-one is named at the object holding it: python's reader keeps the half, and no utf-8 text holds
-it, so no file, report or answer DDD writes could carry it. A whole number of more digits than
-python converts, 4300 by default, is ``schema`` where it is written, since no datatype holds it,
-and nothing else of its file is read. Where the text after one of these is itself not json, or
-nests too deeply to read, there is no place to point at, and the refusal is said of the file;
-for such a whole number it is the text that is refused then, where it stops being json, or for
-its nesting. A UTF-8 byte order mark in front of the file is accepted, on the other hand,
-since it is what several Windows editors put there and the file is otherwise perfectly good
-json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, and the file is
-no utf-8 at all: it is refused, naming the file, and a command that writes a file, such
-as ``ddd dump``, writes it with ``-o`` instead. A second mark after it is no json, and
-is refused at the start of the file.
-
-Every number DDD reads - a limit, an initial value, a conversion factor or offset, a number
-in a plugin's ``extensions`` block - is refused if it is infinite or NaN. The finding points at
-the number:
+``NaN``, ``Infinity`` and ``-Infinity``, which python's json reader would otherwise accept, are
+refused where they are written: none of them is json, and none of them survives the trip to an
+output, since there is no c literal and no a2l number for either. NaN is worse than merely
+unrepresentable, because every comparison against it is false, so a NaN limit would pass every
+range check in silence instead of failing one. The rule holds for every number DDD reads - a
+limit, an initial value, a conversion factor or offset, a number in a plugin's ``extensions``
+block - and the finding points at the number:
 
 .. code-block:: text
 
@@ -147,16 +129,37 @@ the number:
    1 error
 
 A literal such as ``1e400``, whose exponent puts it past every double, is json, and python's
-reader takes it for infinity: it is refused where it is written all the same, as ``schema``. No
-model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
-before the plugin's model does, which would take infinity as a ``float`` and leave the
-dictionary to write it as ``null``. A whole number in a block is held to 64 bits as well, as
-every integer a description states is.
+reader takes it for infinity: it is refused where it is written all the same, as ``schema``. A
+number no double has the bits for, such as ``1e-400``, is refused where it is written, naming it,
+for a related reason: python would read it as zero before the rule that a non-zero initial value
+which its storage rounds to zero is ``init-invalid`` could see it.
 
-Whole numbers are kept whole for a related reason: a number is read as an ``int`` first and
-only then as a float, because the range of a 64 bit datatype does not survive a float, and a
-limit rendered as 18446744073709551616 - one more than ``uint64`` can hold - is a value the
-calibration tool would refuse.
+No model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
+before the plugin's model does, which would take infinity as a ``float`` and leave the dictionary
+to write it as ``null``. A whole number in a block is held to 64 bits as well, as every integer a
+description states is.
+
+Whole numbers are kept whole: a number is read as an ``int`` first and only then as a float,
+because the range of a 64 bit datatype does not survive a float, and a limit rendered as
+18446744073709551616 - one more than ``uint64`` can hold - is a value the calibration tool would
+refuse. A whole number of more digits than python converts, 4300 by default, is ``schema`` where
+it is written, since no datatype holds it, and nothing else of its file is read.
+
+An object that spells one key twice is refused at that key, since json would keep the last
+spelling in silence where a reader sees the first. A string holding one half of a surrogate pair
+without the other, an escape such as ``\ud83d`` alone, is refused where it is written as well, and
+a key holding one is named at the object holding it: python's reader keeps the half, and no utf-8
+text holds it, so no file, report or answer DDD writes could carry it.
+
+Where the text after one of these refusals is itself not json, or nests too deeply to read, there
+is no place to point at, and the refusal is said of the file; for a number refused as ``schema``
+it is the text that is refused then, where it stops being json, or for its nesting.
+
+A UTF-8 byte order mark in front of the file is accepted, on the other hand, since it is what
+several Windows editors put there and the file is otherwise perfectly good json. A second mark
+after it is no json, and is refused at the start of the file. What Windows PowerShell 5.1's ``>``
+puts there is another mark, UTF-16's, and the file is no utf-8 at all: it is refused, naming the
+file, and a command that writes a file, such as ``ddd dump``, writes it with ``-o`` instead.
 
 .. _published-schemas:
 

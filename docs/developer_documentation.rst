@@ -5,7 +5,8 @@ This page is for whoever has to change DDD rather than use it: to set a checkout
 suite, to add an output format, to add a check, or to understand why the code is arranged the
 way it is before moving something in it. It starts with what a first change needs: the set-up,
 and what each kind of change has to touch. It ends with what happens once a change is pushed:
-what ci runs, and how the documentation, a release and the editor extension are published.
+what ci runs, how the documentation and a release are published, and how the editor extension is
+delivered.
 
 DDD is a front end and a set of backends with one contract between them. The front end
 reads the description files, resolves the project and reports every disagreement it finds;
@@ -814,12 +815,12 @@ that no longer resolves fails the build instead of quietly disappearing from the
 
 Two programs have to be on the path as well, and each fails visibly rather than silently
 dropping a figure: ``dot`` from graphviz draws the entity relationship diagram of every model
-on the :doc:`file format pages <file_formats/index>`, and ``plantuml`` draws the ``.. uml::``
-diagrams. Without a plantuml installation, ``docs/conf.py`` still names one, so the build
-reports a warning per diagram - which under ``-W`` is a failure. Both are apt packages, and
-both are in the image behind ``docker compose run --rm docs``, which carries the python
-requirements above as well and is the way to build the documentation without installing any
-of it.
+on the pages of the :doc:`data contracts <data_contracts>` and of the
+:doc:`data dictionary <data_dictionary>`, and ``plantuml`` draws the ``.. uml::`` diagrams.
+Without a plantuml installation, ``docs/conf.py`` still names one, so the build reports a
+warning per diagram - which under ``-W`` is a failure. Both are apt packages, and both are in
+the image behind ``docker compose run --rm docs``, which carries the python requirements above
+as well and is the way to build the documentation without installing any of it.
 
 A machine with a plantuml jar and no ``plantuml`` launcher says so with two environment
 variables, which nothing but ``docs/conf.py`` reads. ``docs/conf.py`` runs

@@ -10576,10 +10576,10 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             "where it is written, since no datatype holds it, and nothing else of its file is "
             "read.",
             "A second mark after it is no json, and is refused at the start of the file.",
-            "Where the text after one of these is itself not json, or nests too deeply to read, "
-            "there is no place to point at, and the refusal is said of the file; for such a whole "
-            "number it is the text that is refused then, where it stops being json, or for its "
-            "nesting.",
+            "Where the text after one of these refusals is itself not json, or nests too deeply "
+            "to read, there is no place to point at, and the refusal is said of the file; for a "
+            "number refused as ``schema`` it is the text that is refused then, where it stops "
+            "being json, or for its nesting.",
         ):
             assert claim in page, claim
 
@@ -10804,15 +10804,20 @@ class TestEveryHomeSaysABlockHoldsWhatItsWritersCarry:
             ),
             (
                 "docs/file_formats/index.rst",
-                "Every number DDD reads - a limit, an initial value, a conversion factor or "
-                "offset, a number in a plugin's ``extensions`` block - is refused if it is "
-                "infinite or NaN.",
+                "so a NaN limit would pass every range check in silence instead of failing one. "
+                "The rule holds for every number DDD reads - a limit, an initial value, a "
+                "conversion factor or offset, a number in a plugin's ``extensions`` block - and "
+                "the finding points at the number:",
             ),
             (
                 "docs/file_formats/index.rst",
                 "A literal such as ``1e400``, whose exponent puts it past every double, is json, "
                 "and python's reader takes it for infinity: it is refused where it is written all "
-                "the same, as ``schema``. No model of DDD reads an "
+                "the same, as ``schema``.",
+            ),
+            (
+                "docs/file_formats/index.rst",
+                "No model of DDD reads an "
                 "``extensions`` block, so the loader looks at every number in one itself, before "
                 "the plugin's model does, which would take infinity as a ``float`` and leave the "
                 "dictionary to write it as ``null``. A whole number in a block is held to 64 bits "
@@ -11019,7 +11024,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         definiton = {"scope": "output", "definiton": {"name": "ValueA", "datatype": "uint8"}}
         files = {"typo.ddd.json": {"component": {"name": "A", "interface": [definiton]}}}
         printed = check_printed(tmp_path, files, "typo.ddd.json", monkeypatch, capsys)
-        shown = shown_after("docs/file_formats/index.rst", "names the offending key and points")
+        shown = shown_after("docs/file_formats/index.rst", "offending key and points at it:")
         assert shown == ["$ ddd check typo.ddd.json", *printed]
 
     def test_the_faq_shows_what_the_check_prints_of_a_datatype_with_no_conversion(
@@ -17039,13 +17044,15 @@ class TestAFileWindowsPowerShellRedirectedIsSaidToBeRefused:
 
     def test_the_pages_the_spec_and_the_loader_say_so(self) -> None:
         index = flattened(PAGES["docs/file_formats/index.rst"])
-        assert (
+        for claim in (
             "A UTF-8 byte order mark in front of the file is accepted, on the other hand, since "
             "it is what several Windows editors put there and the file is otherwise perfectly "
-            "good json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, "
+            "good json.",
+            "What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, "
             "and the file is no utf-8 at all: it is refused, naming the file, and a command that "
-            "writes a file, such as ``ddd dump``, writes it with ``-o`` instead."
-        ) in index
+            "writes a file, such as ``ddd dump``, writes it with ``-o`` instead.",
+        ):
+            assert claim in index, claim
         assert "and PowerShell redirection put there" not in index
         dictionary = flattened(PAGES["docs/data_dictionary.rst"])
         for claim in (
@@ -26673,6 +26680,16 @@ class TestTheA2lFileHasAPageOfItsOwn:
         assert section_titles(self.ARTEFACTS)[-1] == "a2l"
         assert "/begin " not in self.ARTEFACTS, "a record of the a2l is shown on the old page"
 
+    def test_the_old_page_s_opening_leads_to_the_new_one(self) -> None:
+        """An address ending in an anchor the old page no longer has lands at its top."""
+        opening, found, _ = self.ARTEFACTS.partition("\nc code\n")
+        assert found and ":doc:`a2l`" in opening
+
+    def test_what_holds_for_both_artefacts_stands_beside_the_section_on_the_c_code(self) -> None:
+        """Not in it: whoever reads the a2l is sent to the old page for what is true of both."""
+        titles = section_titles(self.ARTEFACTS)
+        assert {"c code", "Regeneration is stable", "What a run owns"} <= set(titles)
+
     def test_the_labels_other_pages_link_stand_on_the_new_page(self) -> None:
         for label, title in {
             "a2l-addresses": "Addresses",
@@ -26778,10 +26795,23 @@ class TestTheDeveloperPageKeepsPublishingForItsEnd:
         opening, _, _ = self.PAGE.partition("\nSetting up\n")
         assert (
             "It starts with what a first change needs: the set-up, and what each kind of change "
-            "has to touch. It ends with what happens once a change is pushed: what ci runs, and "
-            "how the documentation, a release and the editor extension are published."
+            "has to touch. It ends with what happens once a change is pushed: what ci runs, how "
+            "the documentation and a release are published, and how the editor extension is "
+            "delivered."
         ) in flattened(opening)
         assert section_titles(self.PAGE)[:2] == ["Setting up", "What a change has to touch"]
+
+    def test_it_names_the_pages_that_hold_a_diagram_of_each_model(self) -> None:
+        """``docs/conf.py`` has one drawn for every model a page renders."""
+        settings = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+        assert "\nautodoc_pydantic_model_erdantic_figure = True\n" in settings
+        section = flattened(titled_section(self.PAGE, "Building this documentation"))
+        said = re.search(r"entity relationship diagram of every model on (.+?), and", section)
+        assert said is not None
+        named = re.findall(r":doc:`[^`<]+<([^`>]+)>`", said.group(1))
+        rendering = re.compile(r"^\.\. autopydantic_model:: ", flags=re.M)
+        rendered = [Path(page).stem for page, text in PAGES.items() if rendering.search(text)]
+        assert sorted(named) == sorted(rendered)
 
     def test_the_section_on_ci_names_the_one_that_lists_its_commands(self) -> None:
         """The commands stand sections ahead of it, so it links them and points at nothing. They
@@ -26829,6 +26859,37 @@ class TestThePagesSayWhereTheSchemasAre:
         for page, directories in linked.items():
             for directory in directories:
                 assert (ROOT / directory).is_dir(), f"{page} links {directory}"
+
+    def test_the_formats_page_says_a_file_may_name_its_schema_at_its_top_level(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Run over a project with a file of each kind: ``$schema`` beside the kind changes nothing
+        ``ddd check`` prints, though it names a file that is not there. Inside ``component`` it is
+        a key like any other DDD does not know."""
+        said = flattened(titled_section(self.FORMATS, "What kind of file this is"))
+        assert (
+            "A file has to carry exactly one of the seven. The one other key that may stand at "
+            "that level is ``$schema``, by which an editor finds the schema of the file: DDD "
+            "takes it there and ignores it (see :ref:`editor-schema`)."
+        ) in said
+        assert "\n.. _editor-schema:\n\nBinding a file to its schema\n" in EDITOR_INTEGRATION
+        bodies: dict[str, Any] = {kind: [] for kind in FILE_KINDS}
+        bodies["component"] = {"name": "A", "interface": []}
+        included = [f"{kind}.ddd.json" for kind in FILE_KINDS if kind != "project"]
+        bodies["project"] = {"name": "P", "includes": included}
+        plain = {f"{kind}.ddd.json": {kind: body} for kind, body in bodies.items()}
+        bound = {name: {"$schema": "none.json", **file} for name, file in plain.items()}
+        inside = {"inside.ddd.json": {"component": {"$schema": "none.json", "name": "A"}}}
+
+        def printed(files: dict[str, Any], root: str) -> list[str]:
+            return check_printed(tmp_path, files, root, monkeypatch, capsys)
+
+        assert printed(bound, "project.ddd.json") == printed(plain, "project.ddd.json")
+        refused = [line for line in printed(inside, "inside.ddd.json") if "$schema" in line]
+        assert refused == [
+            "inside.ddd.json#component.$schema: error[schema]: Extra inputs are not permitted "
+            '(got: "none.json")'
+        ]
 
     def test_each_model_s_schema_stands_where_the_reference_says(self) -> None:
         """``DataObject`` is what the six kinds of data object share. No file nests it, and the

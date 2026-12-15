@@ -13,7 +13,7 @@ Each line is one kind of reader, with the pages that serve them in the order to 
 * **Describing a component:** :doc:`getting_started`, :doc:`concept`, :doc:`file_formats/index`,
   then :doc:`consistency_checks` for what DDD reports about the result.
 * **Wiring DDD into a build:** :doc:`getting_started`, :doc:`templates`,
-  :doc:`build_integration`, then :doc:`command_line_interface`.
+  :doc:`generated_artefacts`, :doc:`build_integration`, then :doc:`command_line_interface`.
 * **Adopting DDD on existing code:** :doc:`adopting`, then :doc:`toolbox` and
   :doc:`build_integration`.
 * **Reading the a2l from the calibration side:** :doc:`a2l`, then :doc:`file_formats/index` for

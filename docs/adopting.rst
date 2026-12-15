@@ -217,13 +217,13 @@ The a2l kept by hand
 
 DDD writes the a2l from the descriptions. A variable becomes one record named after it,
 ``MEASUREMENT VehicleSpeed`` here, and a structured variable one record for each of its leaves,
-named by its access path (:doc:`a2l`). DDD reads nothing of the a2l a project
-kept by hand: no command imports its records, merges them into the file DDD writes or compares
-the two, and ``ddd compare`` takes a dictionary or a description on either side. What the old
-file says of the target rather than of the variables - the ``A2ML``, the module's ``IF_DATA``,
-an ``EPK``, a ``MEMORY_SEGMENT`` - DDD does not model, and it moves into a module fragment the
-a2l holds unchanged (:ref:`a2l-module-fragment`). A project declaring a named constant cannot
-carry a ``MOD_PAR`` through the fragment, and so no ``EPK`` and no ``MEMORY_SEGMENT``.
+named by its access path (:doc:`a2l`). DDD reads nothing of the a2l a project kept by hand: no
+command imports its records, merges them into the file DDD writes or compares the two, and
+``ddd compare`` takes a dictionary or a description on either side. What the old file says of
+the target rather than of the variables - the ``A2ML``, the module's ``IF_DATA``, an ``EPK``, a
+``MEMORY_SEGMENT`` - DDD does not model, and it moves into a module fragment the a2l holds
+unchanged (:ref:`a2l-module-fragment`). A project declaring a named constant cannot carry a
+``MOD_PAR`` through the fragment, and so no ``EPK`` and no ``MEMORY_SEGMENT``.
 
 Two things a record of the old file may state about how a variable is shown have keys in a
 description: the ``a2l`` block of a definition states the name a calibration tool shows,

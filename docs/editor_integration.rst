@@ -41,8 +41,9 @@ The command is not meant to be run by hand: it speaks the Language Server Protoc
 and stdout and expects an editor on the other end. A plugin's ``print`` is bound to standard
 error, so it never lands on the wire, but a child process of its own or a write to descriptor 1
 is not, and corrupts the stream between two messages (:doc:`plugins`). Editors that launch
-language servers themselves - Neovim, Helix, Emacs - need only the command; VS Code needs the
-extension described at the bottom of this page.
+language servers themselves - Neovim, Helix, Emacs - need only the command, and to be told which
+files to hand it: :ref:`their section <editor-other-editors>` gives each one's configuration.
+VS Code needs the extension described in :ref:`its own section <editor-vscode>`.
 
 A request the server fails on, through a defect of its own rather than anything in the files,
 is answered with the protocol's internal error, and the session goes on with every finding on
@@ -446,6 +447,8 @@ ways to keep the schemas there, and the choice is about *when* they have to exis
 Every file under ``examples/`` is bound this way, against the ``schemas/`` of this repository,
 so cloning it is enough to see the effect.
 
+.. _editor-vscode:
+
 VS Code
 -------
 
@@ -483,3 +486,70 @@ ddd-<version>.vsix`` or through **Install from VSIX...** in the Extensions view,
 no more automatically than any other file, so reinstall it when the python package is
 upgraded - the extension and the python package share a version number, and an update to one
 is worth the other.
+
+.. _editor-other-editors:
+
+Editors that start the server themselves
+-----------------------------------------
+
+Whichever the editor, it has to be told two things. The command is ``ddd lsp``, with ``-b DIR``
+after it where the build directory has none of the names the server searches by itself
+(``build``, ``out`` and ``cmake-build-*``): the directories the VS Code setting
+``ddd.buildDirectories`` passes. And the files to send it are those named ``*.ddd.json``, and no
+others. The server checks any document it is sent as a description, so a ``package.json`` it is
+handed is answered with two errors, ``file-extension`` and ``file-kind``. The extension sends only
+the descriptions, and each configuration below does the same by giving that name pattern a
+filetype, a language or a major mode of its own, rather than attaching the server to every json
+file. The patterns are written for lower case names; the server and the extension also read any
+other case of ``.ddd.json`` as a description.
+
+**Neovim**, written for 0.11, the release that added ``vim.lsp.config`` and ``vim.lsp.enable``.
+The second line keeps the json parser's highlighting for the new filetype where the treesitter
+highlighting is on, and ``root_markers`` makes the directory holding ``.git`` the workspace folder,
+which is where the build directories are searched:
+
+.. code-block:: lua
+
+   vim.filetype.add({ pattern = { ['.*%.ddd%.json'] = 'ddd' } })
+   vim.treesitter.language.register('json', 'ddd')
+
+   vim.lsp.config['ddd'] = {
+     cmd = { 'ddd', 'lsp' },
+     filetypes = { 'ddd' },
+     root_markers = { '.git' },
+   }
+   vim.lsp.enable('ddd')
+
+**Helix**, in ``languages.toml``, written for 23.10 and later, whose language servers are tables
+named ``language-server.NAME`` that a language lists in ``language-servers``. A glob in
+``file-types`` is checked before the extensions, so a description is read as this language and not
+as json; ``grammar`` parses it with the json grammar:
+
+.. code-block:: toml
+
+   [language-server.ddd]
+   command = "ddd"
+   args = ["lsp"]
+
+   [[language]]
+   name = "ddd"
+   scope = "source.ddd"
+   file-types = [{ glob = "*.ddd.json" }]
+   language-servers = ["ddd"]
+   grammar = "json"
+
+**Emacs**, in the init file, written for Emacs 29, the first to include eglot. The major mode is
+the json one under another name, so that the server's entry in ``eglot-server-programs`` and the
+start of eglot name that mode alone:
+
+.. code-block:: elisp
+
+   (define-derived-mode ddd-mode js-json-mode "DDD")
+   (add-to-list 'auto-mode-alist '("\\.ddd\\.json\\'" . ddd-mode))
+   (with-eval-after-load 'eglot
+     (add-to-list 'eglot-server-programs '(ddd-mode . ("ddd" "lsp"))))
+   (add-hook 'ddd-mode-hook 'eglot-ensure)
+
+For a build directory the server does not search by itself, put ``-b`` and the directory after
+``lsp`` in the command: ``'-b', 'out/ci'`` in the Lua list, ``"-b", "out/ci"`` in the ``args`` of
+Helix, ``"-b" "out/ci"`` in the list of Emacs.

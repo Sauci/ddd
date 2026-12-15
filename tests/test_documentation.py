@@ -11,6 +11,7 @@ import argparse
 import ast
 import contextlib
 import dataclasses
+import fnmatch
 import functools
 import inspect
 import io
@@ -24623,3 +24624,129 @@ class TestTheGlossaryHasTheWordsTheGuideUses:
         assert STALE == "stale"
         assert "refused ``stale``" in GUI_GUIDE
         assert self.vocabulary()["stale"].startswith("what a plan is refused as")
+
+
+class TestTheEditorsThatStartTheServerThemselves:
+    """4:M10. Neovim, Helix and Emacs start ``ddd lsp`` themselves, and the editor page gives
+    each a configuration: the command, and the name pattern of the files the server is sent. The
+    command is the parser's, the pattern is the extension's own selector, and a json document
+    that is no description is answered as the page says."""
+
+    SECTION = (
+        PAGES["docs/editor_integration.rst"]
+        .partition("Editors that start the server themselves\n-----")[2]
+        .split("\n.. _editor-", 1)[0]
+    )
+    """The section, from its title to the next label; empty where the page has none."""
+
+    def lua(self) -> str:
+        return "\n".join(code_blocks("docs/editor_integration.rst", "lua")[0])
+
+    def toml(self) -> dict[str, Any]:
+        return tomllib.loads("\n".join(code_blocks("docs/editor_integration.rst", "toml")[0]))
+
+    def elisp(self) -> str:
+        return "\n".join(code_blocks("docs/editor_integration.rst", "elisp")[0])
+
+    def test_the_command_each_names_is_a_subcommand_with_the_option_the_page_adds(self) -> None:
+        assert option_help("lsp", "-b")
+        said = flattened(self.SECTION)
+        assert "The command is ``ddd lsp``, with ``-b DIR`` after it" in said
+        assert "cmd = { 'ddd', 'lsp' }" in self.lua()
+        server = self.toml()["language-server"]["ddd"]
+        assert [server["command"], *server["args"]] == ["ddd", "lsp"]
+        assert '("ddd" "lsp")' in self.elisp()
+
+    def test_the_build_directories_it_names_are_the_ones_the_server_searches(self) -> None:
+        from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS
+
+        first, second, third = BUILD_DIRECTORY_PATTERNS
+        assert f"(``{first}``, ``{second}`` and ``{third}``)" in flattened(self.SECTION)
+
+    def test_the_suffix_each_pattern_spells_is_the_one_the_extension_sends(self) -> None:
+        source = (EXTENSION / "src" / "config.ts").read_text(encoding="utf-8")
+        suffix = re.search(r'const SUFFIX = "([^"]+)"', source)
+        assert suffix is not None and suffix.group(1) == ".ddd.json"
+        assert 'language: "json"' in source and 'scheme: "file"' in source
+        lua = re.search(r"pattern = \{ \['([^']+)'\] = '(\w+)' \}", self.lua())
+        assert lua is not None
+        regex = re.sub(r"%(.)", r"\\\1", lua.group(1))
+        glob = self.toml()["language"][0]["file-types"][0]["glob"]
+        elisp = re.search(r"auto-mode-alist '\(\"([^\"]+)\" \. (\S+)\)", self.elisp())
+        assert elisp is not None
+        # Elisp reads the string itself first: its doubled backslash is the regexp's one, and
+        # the regexp's end of string is its own spelling.
+        elisp_regex = elisp.group(1).replace("\\\\", "\\").replace("\\'", "$")
+        for name in ("a.ddd.json", "dir/b.ddd.json", "c.d.ddd.json"):
+            assert re.fullmatch(regex, name), name
+            assert fnmatch.fnmatch(name, glob), name
+            assert re.search(elisp_regex, name), name
+        for name in ("package.json", "a.ddd.json.bak", "ddd.json", "a.dddxjson"):
+            assert not re.fullmatch(regex, name), name
+            assert not fnmatch.fnmatch(name, glob), name
+            assert not re.search(elisp_regex, name), name
+
+    def test_each_names_the_same_filetype_language_or_mode_at_both_ends(self) -> None:
+        lua = self.lua()
+        assert "= 'ddd' } })" in lua and "filetypes = { 'ddd' }" in lua
+        assert "vim.lsp.config['ddd']" in lua and "vim.lsp.enable('ddd')" in lua
+        toml = self.toml()
+        assert toml["language"][0]["name"] == "ddd"
+        assert toml["language"][0]["language-servers"] == ["ddd"] == list(toml["language-server"])
+        elisp = self.elisp()
+        assert "(define-derived-mode ddd-mode js-json-mode" in elisp
+        assert "'(ddd-mode . (" in elisp and "(add-hook 'ddd-mode-hook 'eglot-ensure)" in elisp
+
+    def test_a_json_document_that_is_no_description_is_answered_as_the_page_says(
+        self, tmp_path: Path
+    ) -> None:
+        from conftest import framed, sent
+        from ddd.lsp.server import Server
+
+        other = tmp_path / "package.json"
+        other.write_text('{"name": "x", "version": "1.0.0"}', encoding="utf-8")
+        stream = framed(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"workspaceFolders": [{"uri": tmp_path.as_uri()}]},
+            },
+            {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {
+                        "uri": other.as_uri(),
+                        "languageId": "json",
+                        "version": 1,
+                        "text": other.read_text(encoding="utf-8"),
+                    }
+                },
+            },
+            {"jsonrpc": "2.0", "id": 2, "method": "shutdown"},
+            {"jsonrpc": "2.0", "method": "exit"},
+        )
+        written = io.BytesIO()
+        assert Server(stream, written, root=tmp_path).run() == 0
+        codes = [
+            finding["code"]
+            for message in sent(written)
+            if message.get("method") == "textDocument/publishDiagnostics"
+            for finding in message["params"]["diagnostics"]
+        ]
+        assert codes == ["file-extension", "file-kind"]
+        said = flattened(self.SECTION)
+        assert "answered with two errors, ``file-extension`` and ``file-kind``" in said
+
+    def test_each_configuration_names_the_release_it_was_written_for(self) -> None:
+        said = flattened(self.SECTION)
+        assert "**Neovim**, written for 0.11, the release that added ``vim.lsp.config``" in said
+        assert "**Helix**, in ``languages.toml``, written for 23.10 and later" in said
+        assert "**Emacs**, in the init file, written for Emacs 29, the first to include" in said
+
+    def test_the_paragraph_before_the_section_points_at_it(self) -> None:
+        page = PAGES["docs/editor_integration.rst"]
+        assert ".. _editor-other-editors:\n\nEditors that start the server themselves" in page
+        assert ":ref:`their section <editor-other-editors>`" in flattened(page)
+        assert "\n.. _editor-vscode:\n\nVS Code\n-------\n" in page

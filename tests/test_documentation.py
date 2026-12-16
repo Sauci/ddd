@@ -29,6 +29,7 @@ import sys
 import textwrap
 import tomllib
 import zipfile
+from collections import Counter
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
@@ -3911,6 +3912,10 @@ same section carries its number and still describes this tree, until the next ch
 ``## Unreleased`` above it - which this follows on its own. An older entry describes the tree
 as it stood and is held to nothing; a count or a format number that goes stale while eight
 branches write into one section goes stale here.
+
+A test that holds a sentence of a note looks for it in the whole of ``CHANGELOG`` instead: the
+sentence stays in the note of the release it tells of, which is the topmost one only until the
+next change is written down.
 """
 
 REVIEW_PHRASE = "a review of the whole tool"
@@ -3951,7 +3956,7 @@ class TestBranch13sEntriesSayOnlyWhatHolds:
         ],
     )
     def test_the_entry_says_what_holds(self, claim: str) -> None:
-        assert claim in flattened(UNRELEASED)
+        assert claim in flattened(CHANGELOG)
 
     @pytest.mark.parametrize(
         "said",
@@ -3963,7 +3968,7 @@ class TestBranch13sEntriesSayOnlyWhatHolds:
         ],
     )
     def test_the_entry_no_longer_says(self, said: str) -> None:
-        assert said not in flattened(UNRELEASED)
+        assert said not in flattened(CHANGELOG)
 
 
 class TestTheReleaseNote:
@@ -3976,7 +3981,7 @@ class TestTheReleaseNote:
     def test_the_respelling_names_what_migrating_costs_for_a_boolean_too(self) -> None:
         """A description may spell a boolean ``1`` or ``0``, and a cell typed, or a table pasted,
         over such a value respells it, as it does a float array's whole numbers."""
-        text = flattened(UNRELEASED)
+        text = flattened(CHANGELOG)
         assert (
             "Migrating costs a diff: a table pasted over a float array whose file spells whole "
             "numbers, or spells a `float32` at double precision, rewrites that spelling, and so "
@@ -3988,7 +3993,7 @@ class TestTheReleaseNote:
         assert (
             "A script that matched `duplicate-declaration` for a name asked for twice matches "
             "`elf-symbol-ambiguous` instead, at the same exit status."
-        ) in flattened(UNRELEASED)
+        ) in flattened(CHANGELOG)
 
     def test_it_counts_the_checks_needing_every_component_as_the_registry_does(self) -> None:
         for word in project_wide_counts(UNRELEASED):
@@ -4059,6 +4064,8 @@ class ReleaseNote(NamedTuple):
     """The title of each group of the opening, the block standing before a list of items."""
     items: list[str]
     """What the opening says of an entry, each item beginning with the entry's lead in quotes."""
+    passed_over: list[str]
+    """The first line of each bullet of the opening that stands where no item is read."""
     entries: list[tuple[str, str]]
     """Each entry after its lead, the sentence in bold it begins with, less the full stop."""
 
@@ -4086,6 +4093,13 @@ def release_note(text: str) -> ReleaseNote:
     """The parts of the release note ``text``, each item and each entry on one line."""
     opening, *rest = re.split(r"^\* ", text, flags=re.MULTILINE)
     blocks = ["", *opening.strip("\n").split("\n\n")]
+    items = [
+        item
+        for block in blocks
+        if block.startswith("  - ")
+        for item in re.split(r"^  - ", block, flags=re.MULTILINE)[1:]
+    ]
+    bullets = Counter(re.findall(r"^[ \t]*[-+*]\s(.*)", opening, flags=re.MULTILINE))
     entries = [flattened(entry).strip() for entry in rest]
     leads = [re.match(r"\*\*(.+?)\.?\*\*", entry) for entry in entries]
     return ReleaseNote(
@@ -4094,12 +4108,8 @@ def release_note(text: str) -> ReleaseNote:
             for title, block in itertools.pairwise(blocks)
             if block.startswith("  - ") and not title.startswith("  - ")
         ],
-        items=[
-            flattened(item).strip()
-            for block in blocks
-            if block.startswith("  - ")
-            for item in re.split(r"^  - ", block, flags=re.MULTILINE)[1:]
-        ],
+        items=[flattened(item).strip() for item in items],
+        passed_over=[*(bullets - Counter(item.split("\n")[0] for item in items)).elements()],
         entries=[
             (entry if lead is None else lead[1], entry)
             for lead, entry in zip(leads, entries, strict=True)
@@ -4117,6 +4127,14 @@ class TestTheOpeningOfTheReleaseNote:
     """
 
     NOTE = release_note(UNRELEASED)
+
+    def test_as_many_items_are_read_as_the_opening_has_bullets(self) -> None:
+        """What stands otherwise than an item does is not read as one, and the other rules would
+        let it say anything, or name an entry that is not there."""
+        assert not self.NOTE.passed_over, (
+            "an item of the opening stands two spaces in, and the first of a group after an empty "
+            f"line; these bullets do not, and no rule here reads them: {self.NOTE.passed_over}"
+        )
 
     def test_an_item_names_one_entry(self) -> None:
         lost = [item for item in self.NOTE.items if len(self.NOTE.named_by(item)) != 1]
@@ -6538,7 +6556,7 @@ class TestPublishedDocumentation:
     def test_the_changelog_says_which_release_is_published_by_hand(self) -> None:
         """20:I3 in the entry, and in the opening's item naming it: what the route by hand
         refuses, and what becomes of a release pypi.org never received."""
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         claims = {
             "the entry, what it refuses": "and refuses, before anything is built, a version "
             "pypi.org holds no file of.",
@@ -8578,7 +8596,7 @@ class TestWhatPublishRunsBeforeItUploads:
         in the tagged commit and nothing has reached pypi.org - and each says that the ``docs``
         extra brings the pinned sphinx too, as it does: the metadata hook reads that extra from
         ``requirements-docs.txt``."""
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         routes = (
             "a failing gate fails Publish's run, to be run again as *Re-run failed jobs*, or, "
             "where the fault is in the tagged commit and nothing has reached pypi.org, its "
@@ -10192,7 +10210,7 @@ class TestWhatTheA2lChecksCannotSee:
 
     SPEC_TEXT = flattened(SPEC)
     CHECKS_TEXT = flattened(CONSISTENCY_CHECKS)
-    RELEASE = flattened(CHANGELOG.split("\n## ", 2)[1])
+    RELEASE = flattened(CHANGELOG)
 
     @staticmethod
     def a2l(tick: str) -> str:
@@ -10348,7 +10366,7 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
     0.11.0 archived meets, which cmake step prints ``byte-order-defaulted``, and the fields and
     figures the a2l's entries name."""
 
-    TEXT = flattened(UNRELEASED)
+    TEXT = flattened(CHANGELOG)
 
     def test_a_baseline_of_0_11_0_meets_the_member_blocks_as_changed_a2l(self) -> None:
         assert (
@@ -10435,7 +10453,7 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
     graded as read and which `ddd check --baseline` now reads under the floor too, and where a
     file holding only a name is refused and as what."""
 
-    TEXT = flattened(UNRELEASED)
+    TEXT = flattened(CHANGELOG)
 
     def test_a_nested_array_spelled_another_way_at_its_size_is_said_with_its_migration(
         self,
@@ -10544,7 +10562,7 @@ class TestWhatThePagesSayOfFormat10:
     def test_the_release_note_says_a_baseline_dumped_again_clears_and_what_0_11_0_reads(
         self,
     ) -> None:
-        text = flattened(UNRELEASED)
+        text = flattened(CHANGELOG)
         assert (
             "its four warnings made errors; dumping the baseline again with this version clears"
             in (text)
@@ -13156,7 +13174,7 @@ class TestTheFoldersAreFollowed:
     def test_the_changelog_says_what_a_relative_build_directory_means_now(self) -> None:
         """The meaning of an option is the public interface the changelog's preamble names: the
         entry, and the opening's item naming it, say what an editor started elsewhere migrates."""
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         claims = {
             "the entry": "* **A relative `ddd lsp -b` is read against each workspace folder.** It "
             "was read against the directory the server was started in,",
@@ -17858,7 +17876,7 @@ class TestOnlyTheRootProjectStatesThePointCounts:
             assert phrase not in said, f"{home} still says: {phrase!r}"
 
     def test_the_changelog_names_its_migration_and_the_opening_lists_it(self) -> None:
-        said = flattened(UNRELEASED)
+        said = flattened(CHANGELOG)
         start = said.index("* **A sub-project may not state `point_counts`.**")
         entry = said[start : said.index(" * **", start)]
         for claim in (
@@ -17883,11 +17901,12 @@ class TestOnlyTheRootProjectStatesThePointCounts:
             "by stating the key on its components",
         ):
             assert gone not in entry, f"the entry still says: {gone!r}"
-        group = said.split("A description, a template and what the tool writes from them:")[1]
-        assert (
+        item = (
             '- "A sub-project may not state `point_counts`": the key a sub-project states moves '
             "to the root project of every run it is included in."
-        ) in group.split("A delivery comparison:")[0]
+        )
+        groups = said.split("A description, a template and what the tool writes from them:")[1:]
+        assert any(item in group.split("A delivery comparison:")[0] for group in groups)
 
 
 class TestSpecSaysWhatLeadingCountsDoToTheC:
@@ -20521,11 +20540,10 @@ class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
         ) in note
 
     def test_the_changelog_says_one_warning_fewer(self) -> None:
-        unreleased = flattened(CHANGELOG.split("## Unreleased")[1].split("\n## ")[0])
         assert (
             "and for that reason `storage-mismatch` no longer compares a structured object's two "
             "answers either, where it said the producer's was used: one warning fewer."
-        ) in unreleased
+        ) in flattened(CHANGELOG)
 
     def test_the_comparison_says_why(self) -> None:
         said = flattened(_Analysis._compare.__doc__ or "")

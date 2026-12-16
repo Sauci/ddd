@@ -169,7 +169,8 @@ tools, so such a project either allows host programs (<code class="docutils lite
 <section id="registering-a-component">
 <h3>Registering a component<a class="headerlink" href="#registering-a-component" title="Link to this heading"></a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">ddd_add_component(&lt;target&gt;</span> <span class="pre">JSON</span> <span class="pre">&lt;file&gt;...)</span></code> attaches one or more description files to the
-target of a component. The files must be named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code> and, unless they live in the
+target of a component. The files must be named <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code>, in any case, as the tool reads
+a description’s name, and, unless they live in the
 build tree and are generated later, must exist at configure time; a violation of either is a
 fatal error, because the alternative is an image whose data dictionary is quietly incomplete.</p>
 <p>A project description is not a component, and a file whose top-level key is <code class="docutils literal notranslate"><span class="pre">project</span></code> is refused
@@ -1134,7 +1135,8 @@ repository rather than writing an invocation of its own:</p>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ddd-id</span>
 </pre></div>
 </div>
-<p>pre-commit passes the staged <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code> files, and the hook stamps an id into every
+<p>pre-commit passes the staged <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code> files, whatever the case of their names, and the
+hook stamps an id into every
 producing declaration that has none. A project, types or units file among them is a no-op: only
 a component file declares data objects.</p>
 <p>The hook is a <code class="docutils literal notranslate"><span class="pre">language:</span> <span class="pre">python</span></code> hook, so pre-commit builds it an environment of its own out

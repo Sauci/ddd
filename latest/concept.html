@@ -712,12 +712,15 @@ an object with a <code class="docutils literal notranslate"><span class="pre">na
 a <a class="reference internal" href="plugins.html"><span class="doc">plugin’s</span></a> backend, which touches nothing inside the tool, and a built-in one
 is a package next to the two existing ones, registered as an artefact of the generate command
 the way <a class="reference internal" href="developer_documentation.html"><span class="doc">Developer documentation</span></a> describes.</p>
-<p>The boundary is not a matter of intent. The test suite walks the import graph and fails the
-build if the front end imports a backend, if a backend reaches into the loader or the analysis,
-or if one backend imports the other; it also fails if a spelling that belongs to a single
-output format - <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code>, <code class="docutils literal notranslate"><span class="pre">UWORD</span></code>, <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> - appears anywhere in the file formats.
-The layering therefore cannot rot silently, and <a class="reference internal" href="developer_documentation.html"><span class="doc">Developer documentation</span></a> describes those
-guards in detail.</p>
+<p>The boundary is not a matter of intent. <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> gives every module of the tool
+a layer and every layer the layers it may import, reads every import of every module - at the
+top of a file, deferred into a function, relative or not - and fails the build if the front
+end imports a backend, if a backend reaches into the loader or the analysis, or if one backend
+imports the other. The imports that break the table today are listed in that test, and the
+list only shrinks: a new one fails, and so does one that has been mended and is still on the
+list. The suite also fails if a spelling that belongs to a single output format - <code class="docutils literal notranslate"><span class="pre">uint16_t</span></code>,
+<code class="docutils literal notranslate"><span class="pre">UWORD</span></code>, <code class="docutils literal notranslate"><span class="pre">AXIS_PTS</span></code> - appears anywhere in the file formats. <a class="reference internal" href="developer_documentation.html"><span class="doc">Developer documentation</span></a>
+describes those guards in detail.</p>
 <p>One last property of the front end is easier to appreciate here than in a reference page: the
 loader and the analysis never raise on a bad project. They collect as many findings as they
 can in one run and report them together, because an integrator assembling a dozen components

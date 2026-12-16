@@ -92,7 +92,19 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#delivering-the-editor-extension">Delivering the editor extension</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#the-browser-interface">The browser interface</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-browser-interface">The browser interface</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#the-pieces">The pieces</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#a-request-s-life">A request’s life</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#adding-a-route">Adding a route</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#adding-a-plan">Adding a plan</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#adding-a-screen">Adding a screen</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-page-s-rules">The page’s rules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#building-the-pages">Building the pages</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#checking-the-pages">Checking the pages</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-licence-walk">The licence walk</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#generated-projects-and-the-benchmark">Generated projects and the benchmark</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="faq.html">FAQ</a></li>
@@ -137,62 +149,165 @@ change the c output without wondering what it does to the a2l, and in which a ru
 ownership ends up being re-implemented, slightly differently, in a jinja template.</p>
 <section id="layers">
 <h2>Layers<a class="headerlink" href="#layers" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> holds the layers below as data, and each row of this table is one of
+its rows, in its order: the layers with nothing below them first, <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">ddd</span></code> last. A
+module may import the layers its row names, and a module of the same layer only where the row
+names that layer too: a leaf imports no <code class="docutils literal notranslate"><span class="pre">ddd</span></code> module at all. <code class="docutils literal notranslate"><span class="pre">ddd.lsp.*</span></code> stands for every
+module under <code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code>.</p>
 <table class="docutils align-default">
 <colgroup>
+<col style="width: 9.0%" />
 <col style="width: 22.0%" />
-<col style="width: 39.0%" />
-<col style="width: 39.0%" />
+<col style="width: 21.0%" />
+<col style="width: 24.0%" />
+<col style="width: 24.0%" />
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"><p>layer</p></th>
+<th class="head"><p>modules</p></th>
+<th class="head"><p>may import</p></th>
 <th class="head"><p>knows about</p></th>
 <th class="head"><p>does not know about</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/models/</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.build_info</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.difflib_lock</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.elf</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.file_names</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.names</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd.paths</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.pointers</span></code></p></td>
+<td><p>nothing: not even another leaf</p></td>
+<td><p>ELF images and DWARF 2 to 5 (<code class="docutils literal notranslate"><span class="pre">elf</span></code>), how a pointer and a path are spelt, the names
+Windows keeps for itself, the lock on <code class="docutils literal notranslate"><span class="pre">difflib</span></code>, the spellings the command line is built
+from, and what a build tells an editor</p></td>
+<td><p>DDD: no leaf imports a <code class="docutils literal notranslate"><span class="pre">ddd</span></code> module</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scanner</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.ranges</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code></p></td>
+<td><p>where a json pointer points in the text of a document</p></td>
+<td><p>anything of DDD but how a pointer is spelt</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">models</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.models</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.models.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code></p></td>
 <td><p>the json file formats, storage sizes, value ranges</p></td>
-<td><p>c, a2l</p></td>
+<td><p>c, a2l, the loader</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/loading.py</span></code></p></td>
-<td><p>files, includes, globs, encodings</p></td>
-<td><p>what the data means</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">diagnostics</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.diagnostics</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code></p></td>
+<td><p>the severity policy and the registry of every check</p></td>
+<td><p>the loader, the analysis, any backend</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/analysis.py</span></code></p></td>
-<td><p>ownership, agreement between components, references</p></td>
-<td><p>how anything is rendered</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">facade</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">diagnostics</span></code></p></td>
+<td><p>what the package offers by its name: <code class="docutils literal notranslate"><span class="pre">Diagnostic</span></code>, <code class="docutils literal notranslate"><span class="pre">DiagnosticBag</span></code>, <code class="docutils literal notranslate"><span class="pre">Severity</span></code> and
+the version</p></td>
+<td><p>everything else</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/ir.py</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.ir</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code></p></td>
 <td><p><strong>the contract</strong>: the resolved data dictionary</p></td>
 <td><p>how it is rendered</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/plugins.py</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">plugins</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.plugins</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
 <td><p>the plugin contract: the blocks, the hooks</p></td>
 <td><p>the loader, the analysis, any backend</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/backends/c/</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">loading</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.loading</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code></p></td>
+<td><p>files, includes, globs, encodings</p></td>
+<td><p>what the data means</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">analysis</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.addresses</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.agreement</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.compare</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd.deliveries</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
+<code class="docutils literal notranslate"><span class="pre">analysis</span></code></p></td>
+<td><p>ownership, agreement between components, references; whether one dictionary may replace
+another; a build’s addresses and the image that places each symbol; a delivery as it was
+handed over</p></td>
+<td><p>how anything is rendered</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">backend_base</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.backends.base</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
+<td><p>what every backend is and gets: the <code class="docutils literal notranslate"><span class="pre">Backend</span></code> protocol</p></td>
+<td><p>any output format, the loader, the checks</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">backend_c</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.backends.c</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.backends.c.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_base</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_c</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">uint16_t</span></code>, literals, include guards, rendering the project’s templates</p></td>
 <td><p>a2l, the loader, the checks, what the generated files are called</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/backends/a2l/</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">backend_a2l</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.backends.a2l</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.backends.a2l.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_base</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_a2l</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">UWORD</span></code>, compu methods, record layouts, its own templates</p></td>
 <td><p>c, the loader, the checks</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/lsp/</span></code></p></td>
-<td><p>the language server protocol, a document’s bytes and positions in it</p></td>
-<td><p>any output format</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">backends</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.backends</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_base</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_c</span></code>,
+<code class="docutils literal notranslate"><span class="pre">backend_a2l</span></code>, <code class="docutils literal notranslate"><span class="pre">backends</span></code></p></td>
+<td><p>the two backends, offered under one name</p></td>
+<td><p>the loader, the analysis</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/elf.py</span></code></p></td>
-<td><p>ELF images, DWARF 2 to 5, C types, the variables of static storage</p></td>
-<td><p>DDD: it imports no <code class="docutils literal notranslate"><span class="pre">ddd</span></code> module</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/addresses.py</span></code></p></td>
-<td><p>a build’s addresses: the map a build writes, and where an image places each symbol</p></td>
-<td><p>any output format: what an <code class="docutils literal notranslate"><span class="pre">ECU_ADDRESS</span></code> holds is the a2l backend’s to weigh</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/ddd/toolbox/</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">toolbox</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.toolbox</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.toolbox.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
+<code class="docutils literal notranslate"><span class="pre">analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">toolbox</span></code></p></td>
 <td><p>turning what a project already has into DDD descriptions, once</p></td>
-<td><p>where its output goes, any output format</p></td>
+<td><p>where its output goes, any output format, the edit layer</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">edit</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.editing</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.component_table</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.file_plans</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd.finding_fixes</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.finding_routes</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.findings_by_file</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.graph</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd.identity</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.object_values</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.plans</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.project_shared</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd.project_types</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.project_units</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.shared_plans</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ddd.value_identity</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.variable_keys</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.variables</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
+<code class="docutils literal notranslate"><span class="pre">analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">edit</span></code></p></td>
+<td><p>changing a description file as a person would, in its own layout, and what is built on
+that: the plans, the read models of a project’s tabs and graph, the finders of findings</p></td>
+<td><p>how an editor or a browser asks for a change; any output format. Today it still imports
+the language server’s shared half: the ratchet below holds those pairs</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lsp</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.lsp.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
+<code class="docutils literal notranslate"><span class="pre">analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">edit</span></code>, <code class="docutils literal notranslate"><span class="pre">facade</span></code>, <code class="docutils literal notranslate"><span class="pre">lsp</span></code></p></td>
+<td><p>the language server protocol, finding the projects a file belongs to, and what an editor
+underlines and offers</p></td>
+<td><p>any output format, the browser interface</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gui</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.gui</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.gui.*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
+<code class="docutils literal notranslate"><span class="pre">analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">edit</span></code>, <code class="docutils literal notranslate"><span class="pre">facade</span></code>, <code class="docutils literal notranslate"><span class="pre">gui</span></code></p></td>
+<td><p>what <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves: the project a session has open, the requests the page may make
+and their answers, and the web server that sends the compiled pages</p></td>
+<td><p>any output format. Today it still imports the language server’s shared half: the ratchet
+below holds those pairs</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cli</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.cli</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">leaf</span></code>, <code class="docutils literal notranslate"><span class="pre">scanner</span></code>, <code class="docutils literal notranslate"><span class="pre">models</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, <code class="docutils literal notranslate"><span class="pre">ir</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins</span></code>, <code class="docutils literal notranslate"><span class="pre">loading</span></code>,
+<code class="docutils literal notranslate"><span class="pre">analysis</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_base</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_c</span></code>, <code class="docutils literal notranslate"><span class="pre">backend_a2l</span></code>, <code class="docutils literal notranslate"><span class="pre">backends</span></code>,
+<code class="docutils literal notranslate"><span class="pre">toolbox</span></code>, <code class="docutils literal notranslate"><span class="pre">edit</span></code>, <code class="docutils literal notranslate"><span class="pre">lsp</span></code>, <code class="docutils literal notranslate"><span class="pre">gui</span></code>, <code class="docutils literal notranslate"><span class="pre">facade</span></code>, <code class="docutils literal notranslate"><span class="pre">cli</span></code></p></td>
+<td><p>the arguments, and which pieces a command assembles</p></td>
+<td><p>what any of those pieces does inside</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entry</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ddd.__main__</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cli</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">ddd</span></code></p></td>
+<td><p>everything but the command line</p></td>
 </tr>
 </tbody>
 </table>
@@ -201,37 +316,62 @@ reason: two of the checks are about what an output format can carry, so the modu
 the three dimensions <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> holds in ASAP2 1.6.1 and the range of a c <code class="docutils literal notranslate"><span class="pre">int</span></code> on a
 32 bit target, and says so in the findings it reports. What it does not know is how a
 <code class="docutils literal notranslate"><span class="pre">MATRIX_DIM</span></code> or an <code class="docutils literal notranslate"><span class="pre">int</span></code> is written, which is what the row is about.</p>
-<p>The last two backend rows are deliberately not symmetric. The a2l backend carries its own templates,
-because ASAP2 is a format ASAM defines and a project has nothing to decide about it; the c
-backend carries none, because what generated c looks like is a house style. It is constructed
+<p>The rows of the two backends are deliberately not symmetric. The a2l backend carries its own
+templates, because ASAP2 is a format ASAM defines and a project has nothing to decide about it;
+the c backend carries none, because what generated c looks like is a house style. It is constructed
 with the template directory <code class="docutils literal notranslate"><span class="pre">--template-dir</span></code> names, works out what to render from the file
 names it finds there, and therefore does not know before a run which files that run produces.
 Those naming rules are part of the interface a project depends on: <a class="reference internal" href="templates.html"><span class="doc">Templates</span></a> documents
 them, and the module docstring of <code class="docutils literal notranslate"><span class="pre">src/ddd/backends/c/backend.py</span></code> states them again next to
 the code that implements them.</p>
-<p>Six smaller modules sit beside them. <code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code> holds the severity policy and the
-registry of every check, and is what both the loader and the analysis report through.
-<code class="docutils literal notranslate"><span class="pre">compare.py</span></code> answers the directional question of whether one dictionary may replace
-another, and is the second consumer of the contract next to the backends. <code class="docutils literal notranslate"><span class="pre">cli.py</span></code> is the
-only module that knows about argument parsing, exit codes and where output goes; it is also
-where the backends a <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">generate</span></code> run uses are assembled, and it reaches every layer
-above through an import inside the handler that needs it rather than at the top of the file,
-so that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">--version</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">--help</span></code> - which a cmake configure step asks for once per
-project and a pre-commit hook once per file - are answered without building a single
-contract. <code class="docutils literal notranslate"><span class="pre">names.py</span></code> is what makes that possible: the handful of spellings argparse reads
-while it is still deciding what was asked for, in a module that imports nothing, each of them
-the one definition of its name. <code class="docutils literal notranslate"><span class="pre">identity.py</span></code> makes an object
-identity and hands the edit engine the operation that writes one into a description file
-textually, so that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span> <span class="pre">--assign</span></code> produces a diff of one line per object rather than a
-reformatted document, and writes a file as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> does. <code class="docutils literal notranslate"><span class="pre">build_info.py</span></code>
-is the hand-off from a build to an editor: which project description was configured, and
-under which severity policy, neither of which any <code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code> file records.</p>
-<p><code class="docutils literal notranslate"><span class="pre">src/ddd/lsp/</span></code> is a layer of its own rather than a smaller module: nine modules that speak
-the language server protocol over a pipe, locate a json pointer in the bytes of a document
-(<code class="docutils literal notranslate"><span class="pre">ranges.py</span></code>, which <code class="docutils literal notranslate"><span class="pre">identity.py</span></code> reuses rather than growing a second scanner), find the
-projects a file belongs to and turn the findings into what an editor underlines. It is a
-second front end over the same loader and analysis, and knows about no output format.
-<a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a> describes what it offers a client.</p>
+<p>Several rows are a single module that the others report through or are built from.
+<code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code> holds the severity policy and the registry of every check, and is what both
+the loader and the analysis report through. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> answers the directional question of
+whether one dictionary may replace another, and is the second consumer of the contract next to
+the backends. <code class="docutils literal notranslate"><span class="pre">build_info.py</span></code> is the hand-off from a build to an editor: which project
+description was configured, and under which severity policy, neither of which any
+<code class="docutils literal notranslate"><span class="pre">*.ddd.json</span></code> file records.</p>
+<p><code class="docutils literal notranslate"><span class="pre">cli.py</span></code> is the only module that parses arguments. It is also where the backends a <code class="docutils literal notranslate"><span class="pre">ddd</span>
+<span class="pre">generate</span></code> run uses are assembled, and it reaches the layers it assembles through an import
+inside the handler that needs it rather than at the top of the file, so that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">--version</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">--help</span></code> - which a cmake configure step asks for once per project and a pre-commit
+hook once per file - are answered without building a single contract. <code class="docutils literal notranslate"><span class="pre">names.py</span></code> is what makes
+that possible: the handful of spellings argparse reads while it is still deciding what was
+asked for, in a module that imports nothing, each of them the one definition of its name. The
+exit codes are among them, and they are not the command line’s alone: the web server of <code class="docutils literal notranslate"><span class="pre">ddd</span>
+<span class="pre">gui</span></code> returns <code class="docutils literal notranslate"><span class="pre">EXIT_USAGE</span></code> itself, and says why on the standard error stream, when the host,
+the port or the project it was given cannot be served, and when the installation has no compiled
+pages to send: a source checkout that has not built them gets a message saying how, and no
+server.</p>
+<p>The edit layer sits between the core and the two front ends. <code class="docutils literal notranslate"><span class="pre">editing.py</span></code> is its engine: it
+changes a description file the way a person would, one value at a time and in the file’s own
+layout. What is built on it answers what a front end asks, not how it asks: the plans, which
+say what a change takes and refuse one that cannot be made; the read models of the tabs and the
+graph a project is shown by; the finders of findings and the fixes they carry. <code class="docutils literal notranslate"><span class="pre">identity.py</span></code>
+makes an object identity and hands the engine the operation that writes one into a description
+file textually, so that <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span> <span class="pre">--assign</span></code> produces a diff of one line per object rather than
+a reformatted document, and writes a file as <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> does. Nothing in the layer speaks a
+protocol or answers a request; that is what <code class="docutils literal notranslate"><span class="pre">lsp</span></code> and <code class="docutils literal notranslate"><span class="pre">gui</span></code> add above it. What it shares
+with the rest is below it: <code class="docutils literal notranslate"><span class="pre">ranges.py</span></code> locates a json pointer in the bytes of a document, and
+is read by the edit engine, <code class="docutils literal notranslate"><span class="pre">identity.py</span></code> and the plans as well, which reuse it rather than
+growing a second scanner; <code class="docutils literal notranslate"><span class="pre">paths.py</span></code> is how a path is resolved, and <code class="docutils literal notranslate"><span class="pre">deliveries.py</span></code> reads a
+dumped dictionary, which the language server’s diagnostics take from it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code> is two halves in one package, and only one of them speaks to an editor.
+<code class="docutils literal notranslate"><span class="pre">ddd.lsp.server</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.lsp.protocol</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.lsp.hover</span></code> speak the language server
+protocol over a pipe, and nothing below the language server imports them. The other five
+modules are its shared half, which the plans and read models of the edit layer and the modules
+of the browser interface import as well. <code class="docutils literal notranslate"><span class="pre">ddd.lsp.navigation</span></code> jumps between the places a
+project states the same name; <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits</span></code> applies one declaration’s value to the others
+that describe the same object; <code class="docutils literal notranslate"><span class="pre">ddd.lsp.units</span></code> changes a unit everywhere a project states it,
+and the vocabulary that lists it; <code class="docutils literal notranslate"><span class="pre">ddd.lsp.diagnostics</span></code> arranges a run of the checks as an
+editor draws it; <code class="docutils literal notranslate"><span class="pre">ddd.lsp.discovery</span></code> finds the projects a build configured, from what it left
+in the build tree. Moving the shared half below the edit layer would give the table the
+direction it describes and end every pair the ratchet holds. It waits because those modules
+already serve more than one client, and what would justify the move is a further interface that
+makes edits beside the language server and the browser interface; none is planned. What stays is
+the ratchet in <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code>, which holds 28 pairs: 20 from the edit layer and 8
+from the browser interface, every one into <code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code>. The list only shrinks.
+<a class="reference internal" href="editor_integration.html"><span class="doc">Editor integration</span></a> describes what the language server offers a client.</p>
 <p>The two contract pages describe the data that travels between the layers: the input file
 formats under <a class="reference internal" href="data_contracts.html"><span class="doc">data contracts</span></a>, and the resolved form under
 <a class="reference internal" href="data_dictionary.html"><span class="doc">data dictionary</span></a>.</p>
@@ -239,12 +379,35 @@ formats under <a class="reference internal" href="data_contracts.html"><span cla
 <section id="the-split-is-enforced-by-a-test">
 <h2>The split is enforced by a test<a class="headerlink" href="#the-split-is-enforced-by-a-test" title="Link to this heading"></a></h2>
 <p>A layering that lives only in the documentation rots the first time somebody is in a hurry,
-so DDD asserts it. <code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> parses the layered modules - <code class="docutils literal notranslate"><span class="pre">loading.py</span></code>,
-<code class="docutils literal notranslate"><span class="pre">analysis.py</span></code>, <code class="docutils literal notranslate"><span class="pre">ir.py</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code>, everything under <code class="docutils literal notranslate"><span class="pre">backends/</span></code>,
-<code class="docutils literal notranslate"><span class="pre">plugins.py</span></code>, <code class="docutils literal notranslate"><span class="pre">elf.py</span></code>, <code class="docutils literal notranslate"><span class="pre">addresses.py</span></code> and everything under <code class="docutils literal notranslate"><span class="pre">toolbox/</span></code> - with
-<code class="docutils literal notranslate"><span class="pre">ast</span></code>, collects the
-<code class="docutils literal notranslate"><span class="pre">ddd.*</span></code> modules each one imports, and fails if the import graph disagrees with the table
-above:</p>
+so DDD asserts it. <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> holds the layers as data: one row for every module
+under <code class="docutils literal notranslate"><span class="pre">src/ddd</span></code> names the layer it belongs to, and one row for every layer names the layers
+it may import. A test reads every import of every module with <code class="docutils literal notranslate"><span class="pre">ast</span></code> - at the top of a file or
+deferred into a function, written absolute or relative, <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">ddd</span> <span class="pre">import</span> <span class="pre">backends</span></code> where
+<code class="docutils literal notranslate"><span class="pre">backends</span></code> is a module - and fails on one the table does not allow. Only what sits under
+<code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">TYPE_CHECKING:</span></code> is left out, because nothing runs it. A module that has no row fails the
+test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
+time (<code class="docutils literal notranslate"><span class="pre">importlib.import_module</span></code>, <code class="docutils literal notranslate"><span class="pre">__import__</span></code>) fails that walk as well, outside
+<code class="docutils literal notranslate"><span class="pre">plugins.py</span></code>. Another test reads the table on this page and fails if a layer is missing,
+added or out of order, if a row names modules other than the ones the data places in that
+layer, or if it names other layers than the ones that layer may import; the words in the last
+two columns are the page’s own.</p>
+<p>Some modules import against that table today: the plans and read models that reach into
+<code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code> for the language server’s shared half, and the modules of the browser interface
+that do the same. They are listed in the test, pair by
+pair, as its ratchet, and the list only shrinks. A new pair fails the test, and so does a listed
+pair that the code no longer holds, so the change that mends one deletes its line in the same
+commit. A second list holds the groups of modules that import one another in a circle, deferred
+imports counted, and follows the same rule; it is empty today. <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> also
+imports <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> in an interpreter of its own and fails if that loads <code class="docutils literal notranslate"><span class="pre">ddd.lsp</span></code> or
+<code class="docutils literal notranslate"><span class="pre">ddd.gui</span></code>, which every test of the core would otherwise pay for.</p>
+<p><code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> keeps its own import rules, which <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> now holds
+more strictly, together with the rules that are not about imports. It parses the layered
+modules - <code class="docutils literal notranslate"><span class="pre">loading.py</span></code>, <code class="docutils literal notranslate"><span class="pre">analysis.py</span></code>, <code class="docutils literal notranslate"><span class="pre">ir.py</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code>, everything under
+<code class="docutils literal notranslate"><span class="pre">backends/</span></code>, <code class="docutils literal notranslate"><span class="pre">plugins.py</span></code>, <code class="docutils literal notranslate"><span class="pre">elf.py</span></code>, <code class="docutils literal notranslate"><span class="pre">addresses.py</span></code> and everything under <code class="docutils literal notranslate"><span class="pre">toolbox/</span></code> -
+with <code class="docutils literal notranslate"><span class="pre">ast</span></code> and collects the <code class="docutils literal notranslate"><span class="pre">ddd.*</span></code> modules each one imports by an absolute name, so it does
+not see a relative import, a <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">ddd</span> <span class="pre">import</span> <span class="pre">backends</span></code> or a module loaded with <code class="docutils literal notranslate"><span class="pre">importlib</span></code>,
+nor a module that no rule names. It fails if the import graph disagrees with the table above,
+and it holds these rules besides:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">loading.py</span></code>, <code class="docutils literal notranslate"><span class="pre">analysis.py</span></code>, <code class="docutils literal notranslate"><span class="pre">ir.py</span></code> and <code class="docutils literal notranslate"><span class="pre">diagnostics.py</span></code> import no backend,</p></li>
 <li><p>nothing under <code class="docutils literal notranslate"><span class="pre">backends/</span></code> imports <code class="docutils literal notranslate"><span class="pre">ddd.loading</span></code> or <code class="docutils literal notranslate"><span class="pre">ddd.analysis</span></code>,</p></li>
@@ -426,8 +589,9 @@ the analysis and contract types; the fix was deleting them, not writing tests fo
 the paths that only a coverage run reaches - unreadable files, malformed json, relaxed
 severities, odd float literals - are collected in <code class="docutils literal notranslate"><span class="pre">tests/test_edge_cases.py</span></code> rather than
 being scattered through the suite that describes behaviour.</p>
-<p>Five suites guard things a type checker cannot. <code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> walks the import
-graph, as described above. <code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code> configures and builds the cmake module -
+<p>Six suites guard things a type checker cannot. <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> walks the import graph
+against a table of layers, and <code class="docutils literal notranslate"><span class="pre">tests/test_backends.py</span></code> holds the rules beside it, as
+described above. <code class="docutils literal notranslate"><span class="pre">tests/test_cmake.py</span></code> configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the <code class="docutils literal notranslate"><span class="pre">cmake</span></code> the
 development requirements install, so that the module is held to
@@ -609,14 +773,16 @@ proves that the artefact a customer is handed can be produced at all.</p>
 <p><code class="docutils literal notranslate"><span class="pre">gui</span></code> builds and tests the browser interface, on three legs: ubuntu with Playwright’s own
 Chromium, windows with the same Chromium, and windows with the windows runner’s own Edge, driven
 through <code class="docutils literal notranslate"><span class="pre">PLAYWRIGHT_CHANNEL=msedge</span></code>, which needs no download. Each leg installs the package and
-node, generates the TypeScript types from <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">schema</span></code>, runs Biome, the type check and Vitest
-with its coverage gate, compiles the pages, and drives them against a real <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> with
-Playwright. On the ubuntu leg of the workflow’s own runs it then stamps a development version
-into its checkout, as <code class="docutils literal notranslate"><span class="pre">dev-build</span></code> stamps its own, builds the wheel and the sdist with the pages
-it compiled, checks that the wheel carries them the way the release build checks its own, and
-uploads both as <code class="docutils literal notranslate"><span class="pre">ddd-tool-&lt;commit&gt;</span></code>: what installs a branch without node, under a version that
-says it is a build of that commit and not a release. The release build still compiles the pages
-again, into the wheel it publishes - an artifact expires, and needs a GitHub account to reach.</p>
+node, generates the TypeScript types in <code class="docutils literal notranslate"><span class="pre">gui/src/generated</span></code> from the json schema of the server’s
+contract (<code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">schemas</span></code>, which asks the installed package’s <code class="docutils literal notranslate"><span class="pre">ddd.gui.contract.api_schema</span></code>
+for it), runs Biome, the type check and Vitest with its coverage gate, compiles the pages, and
+drives them against a real <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> with Playwright. On the ubuntu leg of the workflow’s own
+runs it then stamps a development version into its checkout, as <code class="docutils literal notranslate"><span class="pre">dev-build</span></code> stamps its own,
+builds the wheel and the sdist with the pages it compiled, checks that the wheel carries them the
+way the release build checks its own, and uploads both as <code class="docutils literal notranslate"><span class="pre">ddd-tool-&lt;commit&gt;</span></code>: what installs a
+branch without node, under a version that says it is a build of that commit and not a release. The
+release build still compiles the pages again, into the wheel it publishes - an artifact expires,
+and needs a GitHub account to reach.</p>
 <p>A manual run of the workflow (<code class="docutils literal notranslate"><span class="pre">workflow_dispatch</span></code>) takes a <code class="docutils literal notranslate"><span class="pre">repeat</span></code> input, one by default;
 above that it is a hunt, and only these three legs run, each journey repeated that many times
 (<code class="docutils literal notranslate"><span class="pre">--repeat-each</span></code>) while every other job is skipped.</p>
@@ -1171,24 +1337,469 @@ a test refuses the two halves separately.</p>
 </section>
 <section id="the-browser-interface">
 <h2>The browser interface<a class="headerlink" href="#the-browser-interface" title="Link to this heading"></a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves pages compiled from <code class="docutils literal notranslate"><span class="pre">gui/</span></code>, a Vite project in TypeScript and React, into
-<code class="docutils literal notranslate"><span class="pre">src/ddd/gui/static/</span></code>. git ignores the compiled pages, and Node.js is needed where they are
-compiled, never where ddd is installed. The release build compiles them before it builds the
-wheel, which then carries them. The <code class="docutils literal notranslate"><span class="pre">gui</span></code> job of ci does the same and uploads the wheel as
-<code class="docutils literal notranslate"><span class="pre">ddd-tool-&lt;commit&gt;</span></code>, stamped as a development build of that commit, so every branch ci runs on
-installs without Node.js as well, and
-<code class="docutils literal notranslate"><span class="pre">dev-build</span></code> does it again for the <a class="reference internal" href="#development-builds"><span class="std std-ref">development build</span></a> of the last
-commit of a push to <code class="docutils literal notranslate"><span class="pre">master</span></code> or to a pull request, which TestPyPI serves to anybody. The image
-behind <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span></code> compiles them in a build stage of its own, thrown away with its
-Node.js: the image carries the pages and no Node.js. A source checkout needs Node.js 24 to build
-them, with the package installed so that its types can be generated:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>cd gui
-npm ci
-npm run schemas     # TypeScript types, from ddd schema all
-npm run build       # the pages, and third-party-licenses.txt beside them
-npm run watch       # rebuilds on every change; reload the page ddd gui serves
-</pre></div>
-</div>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> is a web server and a page shipped as one. The server is the package <code class="docutils literal notranslate"><span class="pre">ddd.gui</span></code>, in
+<code class="docutils literal notranslate"><span class="pre">src/ddd/gui/</span></code>: it holds the open project and answers a json api. The page is the TypeScript and
+React project under <code class="docutils literal notranslate"><span class="pre">gui/</span></code>, compiled into the pages that server sends. The parts that follow name
+the pieces of both, follow one request from the browser to the disk and back, say what adding a
+route, a plan or a screen takes, and give the rules the page keeps; the parts after them say how
+the pages are built and checked, how the licences of what they bundle are walked, and how the
+projects <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> is measured on are generated.</p>
+<section id="the-pieces">
+<h3>The pieces<a class="headerlink" href="#the-pieces" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">ddd.gui</span></code> has a module for each part of the server’s work:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">server.py</span></code>: the web server - the addresses it listens on, the compiled pages, the sign-in at
+<code class="docutils literal notranslate"><span class="pre">/open</span></code> and the checks a request meets before the api sees it - and <code class="docutils literal notranslate"><span class="pre">run</span></code>, which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>
+calls to serve until it is interrupted;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">api.py</span></code>: <code class="docutils literal notranslate"><span class="pre">Api</span></code>, which answers each request of the api from the session as a <code class="docutils literal notranslate"><span class="pre">Reply</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">ROUTES</span></code>, the table of every route it answers;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">routes.py</span></code>: what a route is (<code class="docutils literal notranslate"><span class="pre">Route</span></code>), what it does besides answering (<code class="docutils literal notranslate"><span class="pre">Policy</span></code>), and how
+a request’s query string is split into one value per key, a key given twice refused
+(<code class="docutils literal notranslate"><span class="pre">one_value_each</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">contract.py</span></code>: every body a request to the api carries and every answer the api gives, as
+pydantic models, and <code class="docutils literal notranslate"><span class="pre">api_schema</span></code>, the one json schema of them the page’s types are generated
+from;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">queries.py</span></code>: the model each route reads its query as, a model for each action of a plan route
+that takes several;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">session.py</span></code>: <code class="docutils literal notranslate"><span class="pre">Session</span></code>, which holds the open project, its analyses, its edits and the stack
+of their undos, and runs the two threads <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> starts it with, one analysing the project
+and one watching its files;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">derived.py</span></code>: what the api works out from one revision, once for that revision rather than once
+for each request;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">depth.py</span></code>: how deep json may nest in a request and in an answer, and <code class="docutils literal notranslate"><span class="pre">written</span></code>, which every
+answer is written through;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">compare.py</span></code>: the Compare tab’s answer, made by <code class="docutils literal notranslate"><span class="pre">ddd.deliveries.compare_deliveries</span></code>, the
+function <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">compare</span></code> calls too.</p></li>
+</ul>
+<p>The page is the folders of <code class="docutils literal notranslate"><span class="pre">gui/src</span></code>, in the order of the layers <code class="docutils literal notranslate"><span class="pre">gui/src/layers.test.ts</span></code>
+holds, a file of each importing only from its own folder and the folders before it:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">generated</span></code>: <code class="docutils literal notranslate"><span class="pre">api.ts</span></code>, the TypeScript types of every request and answer, which
+<code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">schemas</span></code> writes from <code class="docutils literal notranslate"><span class="pre">api_schema</span></code> and git ignores;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">api</span></code>: what the page sends the server - <code class="docutils literal notranslate"><span class="pre">client.ts</span></code>, a function for each route the page asks,
+over <code class="docutils literal notranslate"><span class="pre">request</span></code>, which sends the token with every request; <code class="docutils literal notranslate"><span class="pre">revisions.ts</span></code>, which follows the
+open project’s state, and <code class="docutils literal notranslate"><span class="pre">asking.ts</span></code>, how soon that follow and the root’s ask for the session
+are tried again after a failure, and what the page says meanwhile; the sign-in, <code class="docutils literal notranslate"><span class="pre">signIn.ts</span></code> and
+<code class="docutils literal notranslate"><span class="pre">token.ts</span></code>; and <code class="docutils literal notranslate"><span class="pre">types.ts</span></code>, the generated types under the names the page imports;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">lib</span></code>: what the page decides, each decision a function the unit tests call, among them what a
+tab draws of an answer, the edit a preview comes to (<code class="docutils literal notranslate"><span class="pre">plans.ts</span></code>) and the address of each screen
+(<code class="docutils literal notranslate"><span class="pre">route.ts</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">state</span></code>: what the page remembers between answers - its own edits (<code class="docutils literal notranslate"><span class="pre">edits.ts</span></code>), the one way it
+writes an edit or an undo (<code class="docutils literal notranslate"><span class="pre">writing.ts</span></code>), and where a reader dragged each module of the Graph
+tab’s canvas (<code class="docutils literal notranslate"><span class="pre">positions.ts</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ui</span></code>: the controls the screens are built from, React Aria’s widgets wrapped once among them;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hooks</span></code>: what joins the folders before it to React and to the document, among them the open
+project’s state as it is followed (<code class="docutils literal notranslate"><span class="pre">useProjectState</span></code>), a tab’s last good answer (<code class="docutils literal notranslate"><span class="pre">useKept</span></code>)
+and the wait before what a reader types is asked of the server (<code class="docutils literal notranslate"><span class="pre">useDebounced</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">components</span></code>: the views, each <code class="docutils literal notranslate"><span class="pre">*View</span></code> a picture of its props, the smaller pieces they are
+drawn from, and the stories beside them;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">screens</span></code>: the screens and panels, which ask the server for what they show - all but
+<code class="docutils literal notranslate"><span class="pre">ProjectPage</span></code>, which draws the state the root hands it - and draw it with the views and the
+controls, and <code class="docutils literal notranslate"><span class="pre">useOffers</span></code>, the plan-and-Apply machinery of a panel of several writes, which
+the unit’s, the type’s, the constant’s, the section’s and the raster’s panels share;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">app</span></code>: the root, <code class="docutils literal notranslate"><span class="pre">App</span></code>, which draws the screen the address names inside the page’s only error
+boundary (<code class="docutils literal notranslate"><span class="pre">ErrorBoundary</span></code>), and <code class="docutils literal notranslate"><span class="pre">sheets.ts</span></code>, which asks again, before the page is drawn, for
+any stylesheet that failed to load;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">main.tsx</span></code>: what makes the query client, signs the page in and draws the root.</p></li>
+</ul>
+<p>Beside the layers, <code class="docutils literal notranslate"><span class="pre">gui/src/stories</span></code> holds the fixtures the stories draw from and
+<code class="docutils literal notranslate"><span class="pre">gui/src/styles</span></code> the stylesheets. Beside <code class="docutils literal notranslate"><span class="pre">gui/src</span></code>, <code class="docutils literal notranslate"><span class="pre">gui/e2e</span></code> holds the journeys and the
+fixtures that serve them a project, <code class="docutils literal notranslate"><span class="pre">gui/screenshots</span></code> the spec that photographs every story and
+the reference images it compares them with, <code class="docutils literal notranslate"><span class="pre">gui/scripts</span></code> the two scripts <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">schemas</span></code> and
+<code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">build</span></code> run (<code class="docutils literal notranslate"><span class="pre">schemas.mjs</span></code>, <code class="docutils literal notranslate"><span class="pre">licenses.mjs</span></code>), and <code class="docutils literal notranslate"><span class="pre">gui/bench</span></code> the page half of the
+benchmark.</p>
+</section>
+<section id="a-request-s-life">
+<h3>A request’s life<a class="headerlink" href="#a-request-s-life" title="Link to this heading"></a></h3>
+<p>A request meets <code class="docutils literal notranslate"><span class="pre">ddd.gui.server</span></code> first, whose edge is a few rules. <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> listens on
+<code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>, or on every interface where <code class="docutils literal notranslate"><span class="pre">--host</span> <span class="pre">0.0.0.0</span></code> asks it to answer a container’s host
+(<code class="docutils literal notranslate"><span class="pre">SERVED_ON</span></code>). On loopback it also holds <code class="docutils literal notranslate"><span class="pre">[::1]</span></code> at the same port, so that a browser opening
+<code class="docutils literal notranslate"><span class="pre">localhost</span></code> reaches it whichever address it tries first: where the system has no IPv6 loopback it
+serves without that hold, and where the hold cannot otherwise be made it does not start
+(<code class="docutils literal notranslate"><span class="pre">_held_beside</span></code>). It answers a request that names its own host and port, and no other. A request
+a browser marks as sent from a page other than this server’s own is refused before it reaches the
+pages or the api, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/open</span></code> aside; a browser arriving at one of the pages from elsewhere is
+shown, in its place, a page telling the reader to open the address <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> printed. Outside
+<code class="docutils literal notranslate"><span class="pre">/api/</span></code>, a <code class="docutils literal notranslate"><span class="pre">GET</span></code> is sent a file of the compiled pages, or the page itself, whose router draws
+the screen the path names, and a request of any other method is refused, the sign-in’s
+<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code> aside. The page signs itself in: opened at the address <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> printed, or at
+the one-time address it hands the browser it starts, it posts the token or the code that address
+carries to <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code>, keeps the token it is answered, and sends it as
+<code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span></code> with every request to the api, which refuses a request without that
+token; a page refused so shows itself signed out. A <code class="docutils literal notranslate"><span class="pre">POST</span></code> must come from this server’s own page,
+as json, with a body no longer than its route takes: <code class="docutils literal notranslate"><span class="pre">EDIT_BODY</span></code> for <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code>,
+<code class="docutils literal notranslate"><span class="pre">OPEN_BODY</span></code> for <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/open</span></code> and <code class="docutils literal notranslate"><span class="pre">MAX_BODY</span></code> for any other. The security page,
+<a class="reference internal" href="gui_security.html"><span class="doc">GUI security</span></a>, gives each rule its reason, says what <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> trusts and what it leaves
+open, and holds the <a class="reference internal" href="gui_security.html#gui-security-routes"><span class="std std-ref">table of every route</span></a>.</p>
+<p>Past the edge, every path under <code class="docutils literal notranslate"><span class="pre">/api/</span></code> is handed to <code class="docutils literal notranslate"><span class="pre">ddd.gui.api.Api.handle</span></code> with its query
+and a <code class="docutils literal notranslate"><span class="pre">POST</span></code>’s body. Nothing in <code class="docutils literal notranslate"><span class="pre">ddd.gui.api</span></code> reads a socket: <code class="docutils literal notranslate"><span class="pre">tests/test_gui_api.py</span></code> asks it
+directly, with no server. <code class="docutils literal notranslate"><span class="pre">handle</span></code> looks the path and the method up in <code class="docutils literal notranslate"><span class="pre">ROUTES</span></code>, each row a
+<code class="docutils literal notranslate"><span class="pre">Route</span></code> of <code class="docutils literal notranslate"><span class="pre">ddd.gui.routes</span></code> naming the model its query is read as, the model its body is read
+as, the <code class="docutils literal notranslate"><span class="pre">Api</span></code> method that answers it, and its <code class="docutils literal notranslate"><span class="pre">Policy</span></code>. It refuses the first fault it finds - a
+path the api does not have, <code class="docutils literal notranslate"><span class="pre">404</span></code>; a method the path does not take, <code class="docutils literal notranslate"><span class="pre">405</span></code>; a key given twice,
+or a query or a body its model refuses, <code class="docutils literal notranslate"><span class="pre">400</span></code> - and only then calls the method, with the query
+and the body as their models read them. The method answers a <code class="docutils literal notranslate"><span class="pre">Reply</span></code>, a status and a json body:
+an answer written through <code class="docutils literal notranslate"><span class="pre">ddd.gui.depth.written</span></code>, or a refusal,
+<code class="docutils literal notranslate"><span class="pre">{&quot;error&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;message&quot;:</span> <span class="pre">...}</span></code>, whose code is one of <code class="docutils literal notranslate"><span class="pre">ddd.gui.contract.RefusalCode</span></code> for the
+page to tell apart and whose sentence is the one it shows.</p>
+<p>The api answers from the session, <code class="docutils literal notranslate"><span class="pre">ddd.gui.session.Session</span></code>, which holds the open project. A
+<code class="docutils literal notranslate"><span class="pre">Revision</span></code> is one analysis of it, numbered and never changed once made, holding among the rest
+the files the analysis read, each with a fingerprint of its bytes, its findings, what it resolved
+the project to, and the navigation index of the project’s names. The analysis is the language
+server’s own, run one at a time on a thread of the session’s, and the edits that land while one
+runs are analysed together by the next; another thread looks at the size and the time of last
+change of each file every second, and asks for an analysis when either has changed
+(<code class="docutils literal notranslate"><span class="pre">Session.poll</span></code>). A route that answers from the project takes its newest revision
+(<code class="docutils literal notranslate"><span class="pre">Session.current</span></code>), and is refused <code class="docutils literal notranslate"><span class="pre">no-project</span></code> while none is open and <code class="docutils literal notranslate"><span class="pre">analysing</span></code> until its
+first analysis has landed. What a route would otherwise work out again from that revision at every
+request, such as each file’s description and the findings grouped by file and sorted in the
+Findings tab’s order, <code class="docutils literal notranslate"><span class="pre">ddd.gui.derived</span></code> works out once for it.</p>
+<p>Everything the session says at one moment - the project open, its newest revision, whether an
+analysis is wanted or under way, why the last one failed if it did, and the edit on top of its undo
+stack - is one <code class="docutils literal notranslate"><span class="pre">Snapshot</span></code>, numbered by a version that changes whenever any of it does. The page
+follows it a request at a time: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/state</span></code> with <code class="docutils literal notranslate"><span class="pre">?after=</span></code> the version it last saw is held
+until the version moves past it, <code class="docutils literal notranslate"><span class="pre">WAIT_SECONDS</span></code> run out or the page goes away, and asked again
+the moment it is answered (<code class="docutils literal notranslate"><span class="pre">followStates</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/api/revisions.ts</span></code>, which
+<code class="docutils literal notranslate"><span class="pre">useProjectState</span></code> runs). Every query of the open project’s answers is keyed on the revision the
+state names, so the screen on view asks afresh for each new revision, and a tab or a panel passing
+<code class="docutils literal notranslate"><span class="pre">placeholderData</span></code> goes on drawing the answer it had while the next one is read.</p>
+<p>A change starts as a plan. A screen asks the plan route of its family - <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/unit-plan</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/api/type-plan</span></code>, <code class="docutils literal notranslate"><span class="pre">/api/declaration-plan</span></code> and the others - with what the reader chose, and the
+route’s method asks the module that plans that family, against the newest revision, for a
+<code class="docutils literal notranslate"><span class="pre">ddd.plans.Plan</span></code>: the operations each file takes, on json pointers. <code class="docutils literal notranslate"><span class="pre">Api._answered</span></code> answers it:
+the plan’s refusal, as its module made it, save that a <code class="docutils literal notranslate"><span class="pre">stale</span></code> one is answered <code class="docutils literal notranslate"><span class="pre">analysing</span></code>
+where a file the plan read was written by an edit made since the revision’s analysis began; a
+refusal where the plan would write under the build tree the project’s description is generated in
+(<code class="docutils literal notranslate"><span class="pre">generated</span></code>), or into a file such an edit wrote (<code class="docutils literal notranslate"><span class="pre">analysing</span></code>); and otherwise a <code class="docutils literal notranslate"><span class="pre">PlanReply</span></code>,
+each file’s operations with the fingerprint the analysis read it at and the lines they would
+change, worked out by the edit engine without writing anything (<code class="docutils literal notranslate"><span class="pre">ddd.project_units.previewed</span></code>).
+Every plan route answers so but two, the Files tab’s (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/files-plan</span></code>) and a variable’s
+settlement (<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code>), which answer more beside it. The screen says which files the
+change touches and shows their lines under “Show changes” before the reader applies it.</p>
+<p>Apply posts the preview’s changes as they are. <code class="docutils literal notranslate"><span class="pre">planEdit</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/lib/plans.ts</span></code>, turns the
+preview of a plan, of a settlement or of a fix into the <code class="docutils literal notranslate"><span class="pre">Changes</span></code> <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> takes - each
+file’s operations with the fingerprint the preview carried - under a label for an undo to offer,
+and <code class="docutils literal notranslate"><span class="pre">writeEdit</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/state/writing.ts</span></code>, posts them, the page’s only path for an edit.
+The session refuses, before a file is touched, a change <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> does not make - a write to a
+file that is not one of the open project’s descriptions, a change of which plugins the descriptions
+name, a write under a generated build tree, a file created where the next paragraph does not allow
+one, under a name some system cannot create or of a kind <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> does not create - and
+<code class="docutils literal notranslate"><span class="pre">ddd.editing.apply_changes</span></code> writes the rest, refusing the edit as <code class="docutils literal notranslate"><span class="pre">stale</span></code> where a file no
+longer holds the bytes its fingerprint names. An edit is answered with its number as soon as it is
+written, before its analysis, and goes on top of the undo stack. <code class="docutils literal notranslate"><span class="pre">writeEdit</span></code> notes that number
+(<code class="docutils literal notranslate"><span class="pre">ownEdits</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/state/edits.ts</span></code>), and the page says its findings are updating while an
+analysis is wanted or under way and until the state’s revision includes the page’s own last edit
+(<code class="docutils literal notranslate"><span class="pre">updatingOf</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/lib/updating.ts</span></code>). How the engine writes the files, and puts them
+back, is the rest of this part.</p>
+<p>The edit engine learnt one thing for adoption: a change whose <code class="docutils literal notranslate"><span class="pre">fingerprint</span></code> is <code class="docutils literal notranslate"><span class="pre">null</span></code>
+creates its file, one <code class="docutils literal notranslate"><span class="pre">set</span></code> of the whole document at the root pointer, and is refused as
+<code class="docutils literal notranslate"><span class="pre">stale</span></code> if the file exists by the time the edit is made. It is staged and renamed into
+place like any other write, and taken away again if a later file of the same edit fails. The
+session of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> accepts such a change only beside the open project’s description, and
+only when the same edit’s change to that description leaves the new file among its
+<code class="docutils literal notranslate"><span class="pre">includes</span></code>; any other is refused as <code class="docutils literal notranslate"><span class="pre">invalid</span></code> before anything is written. Where a build
+generates that description - the <code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> beside it naming it, as <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code>
+leaves one without <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> - it accepts none, nor any change of the description or of
+another file under the build tree it is generated in, each refused as <code class="docutils literal notranslate"><span class="pre">generated</span></code>: the build
+writes the description again at every configure, and which files belong to the project is
+<code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code>’s to say. That tree is the nearest directory at or above the record
+holding a <code class="docutils literal notranslate"><span class="pre">CMakeCache.txt</span></code>, unless the source tree that cache names lies under it, as an
+in-source build’s does, and the description’s own directory otherwise. What
+says a description is not generated is its record’s <code class="docutils literal notranslate"><span class="pre">origin</span></code> key, <code class="docutils literal notranslate"><span class="pre">given</span></code> where
+the description was handed to <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code> as <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code>, so that a description given
+with an <code class="docutils literal notranslate"><span class="pre">OUTPUT_DIRECTORY</span></code> of its own directory, the record written beside it and naming it,
+is not taken for one the build generates. Any other record is the build’s, a record without the
+key included, which is every record of a collected description and every one a module wrote
+before the key: a project given with such a record beside it stays refused until the build is
+configured again. The file it creates takes the mode, and where the process may set them the
+owner and group, of the project description beside it, so <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> running in a container
+leaves the developer a file of their own rather than root’s.</p>
+<p>Every write of the engine, an edit’s and an undo’s alike, looks at its file once more after
+the stage is written and right before the rename - or the removal, for a file an edit
+created. A file that no longer holds the bytes the write was made from, or that exists
+where the write creates it, was changed by somebody else since the edit read it, and is
+refused as <code class="docutils literal notranslate"><span class="pre">stale</span></code> rather than overwritten, taken away or brought back; the files
+already written are put back, each one that still holds what the write left. A save landing
+in the instant between that last look and the rename is still written over, no lock the file
+systems offer closing that moment; and a file another writer creates there in that instant is
+replaced, the rename taking whatever holds the name, where a write that refuses a name already
+taken would close it. <code class="docutils literal notranslate"><span class="pre">stale</span></code> says that every one went back - the page tells a person that
+nothing was written - and where one could not, the refusal is <code class="docutils literal notranslate"><span class="pre">unwritable</span></code> and its sentence
+names the files it could not put back.</p>
+<p>A file this process may not write is refused <code class="docutils literal notranslate"><span class="pre">unwritable</span></code> before the first file of an edit,
+or of an undo, is staged, on every system: one with no permission to write it at all - a
+mode of <code class="docutils literal notranslate"><span class="pre">0444</span></code>, which is what Windows’ read-only flag reads as - for root as for anyone, or
+one the system says this process may not write, as it does for a file of another user’s or on
+a read-only mount. On Windows that question reads the read-only flag and nothing else,
+<code class="docutils literal notranslate"><span class="pre">os.access</span></code> leaving a file’s permissions unasked: a file they forbid this process, or one on a
+share that keeps no such flag, passes it, and the edit is refused when that file’s stage cannot
+replace it, once its retries are spent, with every file renamed before it put back. Windows
+refused the rename of a stage that had taken a read-only file’s access, after its second of
+retries, and left that stage beside the file; Linux, where a rename asks the permission of the
+folder and not of the file, wrote the file through and kept it read-only. A stage that is to
+take a file’s access is created <code class="docutils literal notranslate"><span class="pre">0600</span></code>, for its owner alone, and a stage a write refused is
+made writable before it is taken away, Windows not deleting a read-only file.</p>
+<p>An edit stages every one of its files before it renames any. The stages are written and
+closed, then synced together - on up to <code class="docutils literal notranslate"><span class="pre">SYNC_WORKERS</span></code> threads, a sync waiting for the disk
+and a disk taking many at once, where one after the other cost milliseconds a file - and only
+then renamed, one file after the other, each given its file’s access and its file looked at
+once more right before. A sync the file system has none to offer, <code class="docutils literal notranslate"><span class="pre">EINVAL</span></code> or <code class="docutils literal notranslate"><span class="pre">ENOTSUP</span></code>,
+is let by, and any other error refuses the write; one that fails refuses the edit before any
+file is renamed. An undo is written the same way, the file an edit created taken away in its
+turn; only the put-back of a write that is refused - the files already renamed, or the ones an
+undo had put back - writes one file at a time, each stage synced as it is made, as it is rare.
+What an edit is made all at once against is a refusal and not a stop: a server killed while it
+writes - a closed terminal, a <code class="docutils literal notranslate"><span class="pre">kill</span></code> - can leave some of the files it had renamed as the edit
+made them, the others as they were, the stages it was writing beside them, and nothing to undo
+once it is started again, and <code class="docutils literal notranslate"><span class="pre">Changes</span></code> in <code class="docutils literal notranslate"><span class="pre">ddd.gui.contract</span></code> says so. On a journaling
+file system that has a sync to offer, a power cut leaves each file as it was or as the edit
+made it, and not empty.</p>
+<p>Undo is the same engine read backwards. <code class="docutils literal notranslate"><span class="pre">ddd.editing.apply_changes</span></code> answers a
+<code class="xref py py-class docutils literal notranslate"><span class="pre">Written</span></code> per file - the bytes it held before, <code class="docutils literal notranslate"><span class="pre">None</span></code> for a file the
+edit created, and the fingerprint of the bytes it left - and <code class="docutils literal notranslate"><span class="pre">ddd.editing.restore</span></code> writes
+those back through the same staging and sync, taking away again a file the edit created and,
+when one file of several cannot be written, writing the ones already put back forward to what
+the edit had left them. <code class="docutils literal notranslate"><span class="pre">ddd.editing.unchanged</span></code> is what says an edit may still be put back: a
+file whose bytes are no longer the ones it left is somebody else’s now, and the whole undo
+is refused as <code class="docutils literal notranslate"><span class="pre">stale</span></code> rather than half of it applied, as it is for a file that cannot be read.
+Where a file the edit wrote is gone, or holds other bytes, the disk has moved past that edit, so
+<code class="docutils literal notranslate"><span class="pre">Session.undo</span></code> takes it off the stack with the refusal - as <code class="docutils literal notranslate"><span class="pre">Session.preview_refused</span></code> does
+where the preview meets it first - and the edits under it come within reach. One whose files
+only could not be read, or written - a permission, a handle held without sharing, a full disk -
+stays, for the file to be mended and the undo asked again. The session keeps one stack of
+<code class="docutils literal notranslate"><span class="pre">Undoable</span></code> entries per open project, numbered as it pushes and capped at <code class="docutils literal notranslate"><span class="pre">MAX_UNDO</span></code> - fifty -
+entries, each labelled by the screen that applied it; <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> takes that label,
+because only the screen knows that the edit was “the rename of ‘rpm’ to ‘RPM’”.
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/state</span></code> carries <code class="docutils literal notranslate"><span class="pre">Session.undoable</span></code>, the top of the stack, so the control
+appears without a request of its own, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/undo</span></code> previews it - the lines each file
+would get back, and no operations, since an undo is bytes the server is holding rather than
+an edit the page composes - and <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/undo</span></code> calls <code class="docutils literal notranslate"><span class="pre">Session.undo</span></code>. Both name the entry by
+its own number, <code class="docutils literal notranslate"><span class="pre">?at=</span></code> and <code class="docutils literal notranslate"><span class="pre">at</span></code>, and both refuse one that is no longer the top
+(<code class="docutils literal notranslate"><span class="pre">Session.to_undo</span></code>), so that two windows cannot put back each other’s changes, nor take one off
+the stack for the other. The stack lives in the running server and nothing of it is written into
+the project.</p>
+</section>
+<section id="adding-a-route">
+<h3>Adding a route<a class="headerlink" href="#adding-a-route" title="Link to this heading"></a></h3>
+<p>A route of the api is a row of <code class="docutils literal notranslate"><span class="pre">ROUTES</span></code>, and a route the page asks has a function of the page’s
+client besides. Adding one takes:</p>
+<ol class="arabic simple">
+<li><p>its models in <code class="docutils literal notranslate"><span class="pre">ddd.gui.contract</span></code>: what it answers, and the body of a <code class="docutils literal notranslate"><span class="pre">POST</span></code> that takes one,
+listed in <code class="docutils literal notranslate"><span class="pre">_ENDPOINTS</span></code>, which <code class="docutils literal notranslate"><span class="pre">api_schema</span></code> publishes - <code class="docutils literal notranslate"><span class="pre">tests/test_gui_contract.py</span></code> fails
+on a model of the module the published schema does not reach;</p></li>
+<li><p>its query, a model of <code class="docutils literal notranslate"><span class="pre">ddd.gui.queries</span></code> - <code class="docutils literal notranslate"><span class="pre">NoQuery</span></code> where it takes none, and one model over
+a model for each action where a plan route takes several - listed in <code class="docutils literal notranslate"><span class="pre">_ENDPOINTS</span></code> as well, so
+that the page builds the query with a type of its own
+(<code class="docutils literal notranslate"><span class="pre">test_every_query_model_is_published_to_the_page</span></code>);</p></li>
+<li><p>its method on <code class="docutils literal notranslate"><span class="pre">Api</span></code>, taking the query and the body as their models read them and answering a
+<code class="docutils literal notranslate"><span class="pre">Reply</span></code>: its answer written through <code class="docutils literal notranslate"><span class="pre">written</span></code>, a refusal through <code class="docutils literal notranslate"><span class="pre">_error</span></code>, and a plan’s
+through <code class="docutils literal notranslate"><span class="pre">_answered</span></code>;</p></li>
+<li><p>its row in <code class="docutils literal notranslate"><span class="pre">ROUTES</span></code>, its <code class="docutils literal notranslate"><span class="pre">Policy</span></code> setting <code class="docutils literal notranslate"><span class="pre">writes</span></code>, <code class="docutils literal notranslate"><span class="pre">opens</span></code>, <code class="docutils literal notranslate"><span class="pre">runs_plugins</span></code> and
+<code class="docutils literal notranslate"><span class="pre">waits</span></code> as the route needs - <code class="docutils literal notranslate"><span class="pre">TestTheRouteTable</span></code>, in <code class="docutils literal notranslate"><span class="pre">tests/test_gui_api.py</span></code>, lists every
+route in its order with its policy, and the routes that take a body;</p></li>
+<li><p>its row in the security page’s <a class="reference internal" href="gui_security.html#gui-security-routes"><span class="std std-ref">table of every route</span></a>, which
+<code class="docutils literal notranslate"><span class="pre">tests/test_gui_docs.py</span></code> reads against <code class="docutils literal notranslate"><span class="pre">ROUTES</span></code>, its policy included;</p></li>
+<li><p>where the page asks it, its function in <code class="docutils literal notranslate"><span class="pre">gui/src/api/client.ts</span></code>, through <code class="docutils literal notranslate"><span class="pre">request</span></code> and typed
+by what <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">schemas</span></code> writes into <code class="docutils literal notranslate"><span class="pre">gui/src/generated/api.ts</span></code> from <code class="docutils literal notranslate"><span class="pre">api_schema</span></code>: once
+they are written again, <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">typecheck</span></code> fails wherever the page and the contract disagree.</p></li>
+</ol>
+<p>The server needs nothing more: <code class="docutils literal notranslate"><span class="pre">ddd.gui.server</span></code> hands every path under <code class="docutils literal notranslate"><span class="pre">/api/</span></code> to
+<code class="docutils literal notranslate"><span class="pre">Api.handle</span></code> once the request has passed the edge, its body read up to <code class="docutils literal notranslate"><span class="pre">EDIT_BODY</span></code> for an edit
+and up to <code class="docutils literal notranslate"><span class="pre">MAX_BODY</span></code> for any other.</p>
+</section>
+<section id="adding-a-plan">
+<h3>Adding a plan<a class="headerlink" href="#adding-a-plan" title="Link to this heading"></a></h3>
+<p>A new plan, and a read model a tab draws from, goes into the edit layer, which speaks no protocol
+and answers no request: a front end asks it, and turns what it answers into a reply of its own. A
+unit’s change and a variable’s settlement are planned in the language server’s shared half instead
+(<code class="docutils literal notranslate"><span class="pre">ddd.lsp.units</span></code>, <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits</span></code>), the language server and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> both asking them. The
+module’s row in <code class="docutils literal notranslate"><span class="pre">tests/test_layers.py</span></code> puts it among the edit layer’s modules, and the <code class="docutils literal notranslate"><span class="pre">edit</span></code>
+row of the table under <em>Layers</em> names it, as another test there requires. A plan is a
+<code class="docutils literal notranslate"><span class="pre">ddd.plans.Plan</span></code>, a <code class="docutils literal notranslate"><span class="pre">PlannedEdit</span></code> for each file in the order of their paths, each the edit
+engine’s operations on json pointers, a file the plan creates being written whole by a single
+<code class="docutils literal notranslate"><span class="pre">set</span></code> at the root; or it is refused with a <code class="docutils literal notranslate"><span class="pre">PlanRefusalError</span></code>, its code one of
+<code class="docutils literal notranslate"><span class="pre">ddd.plans.PlanRefusalCode</span></code> and its sentence the one the page shows. It is planned against the
+revision’s navigation index and the documents of one read cache, which its preview is then made
+from, so that the lines shown are those of the text the plan read. Its route answers it through
+<code class="docutils literal notranslate"><span class="pre">Api._answered</span></code> as a <code class="docutils literal notranslate"><span class="pre">PlanReply</span></code>, and a test file of its own, <code class="docutils literal notranslate"><span class="pre">tests/test_&lt;module&gt;.py</span></code>, holds
+what it plans and what it refuses with no server running. The paragraphs below take the plans and
+the read models there are, family by family.</p>
+<p>A change to the project’s units - a rename, an addition, a description, a removal, an
+adoption - is planned once, in <code class="docutils literal notranslate"><span class="pre">ddd.lsp.units</span></code>: the operations <code class="docutils literal notranslate"><span class="pre">ddd.editing</span></code> takes, on
+json pointers, file by file, or a refusal naming the file it concerns. The language server
+renders a plan as the text edits of <code class="docutils literal notranslate"><span class="pre">F2</span></code> on a unit and of its two quick fixes on
+<code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code>; <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> previews the same plan and posts its changes, unchanged, to
+<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code>. Neither client decides on its own what a rename or an adoption does, so
+the two can never disagree about it - as <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.settle</span></code> already does for a
+variable’s keys, one rule the language server’s reconcile quick fix and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s
+variable panel both read.</p>
+<p>That rule includes what the project would say of the declaration once a key is written, as far as
+the declaration and the type it names can say it. A rule between keys - an enumeration wants an
+integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
+list of keys, and the analysis files three more <code class="docutils literal notranslate"><span class="pre">schema</span></code> findings from the declaration and its
+type: limits derived from a datatype and a conversion that are not finite on a declaration stating
+none of its own, a shape past the caps by its numbers alone, each constant it names counted as
+one, and, for a declaration naming a string type, anything but one dimension and no display
+format. <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks all of them, of the
+definition as the key would leave it
+(<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.loading_problem</span></code>, over <code class="docutils literal notranslate"><span class="pre">ddd.models.definition_problem</span></code>, which
+<code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> asks of a declared object too), told what the project’s types fix by
+<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.type_conversions</span></code>; the analysis takes each rule from the models, so that the
+sentence is one. What needs more of the project - the leaves of a structure, a map’s axes, the
+constant a dimension names, a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> - is not asked, and stays a finding of the
+next analysis. A declaration whose answer is a problem is <code class="docutils literal notranslate"><span class="pre">Unsettled</span></code> with the reason <code class="docutils literal notranslate"><span class="pre">load</span></code>. A
+text <code class="docutils literal notranslate"><span class="pre">json.loads</span></code> takes and the loader refuses - a key written twice, which an editor’s buffer
+may hold - is such an answer as well, in the loader’s words, and never an exception. The rule
+also says who states a key a declaration may leave to another - one that <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code>
+leaves out of its comparison wherever one side is silent: <code class="docutils literal notranslate"><span class="pre">limits</span></code>, the one key
+<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.DEFERRED_KEYS</span></code> holds. Given a value where no declaration states it, the key is
+written on the declarations that produce the variable alone, and no reader is touched, each
+still leaving the key to its producers; where none produces the variable, it is no
+declaration’s place to state the key, and <code class="docutils literal notranslate"><span class="pre">settle</span></code> answers every declaration <code class="docutils literal notranslate"><span class="pre">Unsettled</span></code>
+with the reason <code class="docutils literal notranslate"><span class="pre">unproduced</span></code>, which <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> refuses as <code class="docutils literal notranslate"><span class="pre">invalid</span></code>
+(<code class="docutils literal notranslate"><span class="pre">ddd.variables.SETTLE_CODES</span></code>), saying that no declaration produces it. Every button
+- a quick fix, and the page’s fix of a <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> - is built from
+<code class="docutils literal notranslate"><span class="pre">reconciliations</span></code>, so none of them leaves a file unable to load by what is asked: the editor
+leaves such a declaration out of an action that reaches several, as it leaves out one a type
+fixes, and the page drops a fix that cannot reach every declaration. The variable’s panel is the
+one client that chooses otherwise: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> settles with <code class="docutils literal notranslate"><span class="pre">withholding=False</span></code>, its
+reader chose the value, and <code class="docutils literal notranslate"><span class="pre">unloadable</span></code> in its reply says which declarations would not load and
+why, in the sentence <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> files as <code class="docutils literal notranslate"><span class="pre">schema</span></code> once the change is written. The page draws
+each sentence as it comes, above Apply, which stays available: <code class="docutils literal notranslate"><span class="pre">unloadableOf</span></code>, in
+<code class="docutils literal notranslate"><span class="pre">gui/src/lib/plans.ts</span></code> and under the page’s own tests, says which.</p>
+<p>What a key of a variable offers the panel is worked out in <code class="docutils literal notranslate"><span class="pre">ddd.variable_keys</span></code>: per key,
+and per declaration, whether that declaration’s kind has the key at all and whether it
+must state it - <code class="docutils literal notranslate"><span class="pre">ddd.models.definition_keys</span></code>, plus the storage keys a declaration cannot
+be left without - beside the values in play, one entry per value however its file spells
+it, the components stating it and whether one of them produces the variable. It says which
+field chooses the key and what that field names: the eleven datatypes, the project’s
+types, its declared constants, or its axes and measurements, which the navigation index
+records as it reads each declaration’s kind. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/variable</span></code> answers those beside
+the declarations themselves; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> settles any of the twelve keys of
+<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.PROPAGATED_KEYS</span></code> and is the same endpoint the unit has always used.
+<code class="docutils literal notranslate"><span class="pre">ddd.value_identity.same_value</span></code> decides when two spellings are one value - a conversion
+through the models and an enum by its name, limits as the numbers they resolve to, compared
+exactly as <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> compares them and never as the doubles nearest them,
+everything else its canonical json text, anything the models refuse outright falling back to
+that text - so the panel’s values in play, <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> and what
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> previews can never disagree about one.</p>
+<p>Where a finding leads is answered once, in <code class="docutils literal notranslate"><span class="pre">ddd.finding_routes</span></code>, from the finding’s own check,
+file and pointer, together with the file’s own kind and whether it loaded: the variable a
+declaration is about, or the values grid of the object whose producer’s <code class="docutils literal notranslate"><span class="pre">init</span></code> the finding is
+in; the unit, the constant, the section or the raster named where the finding is filed, or whose
+entry it is in; the type an entry declares; the entry of the project’s includes or the whole file
+the finding is about; or the component the finding is filed on - and nothing for a finding with
+nowhere to go, a file that did not load or one of a kind the page has no screen for among them.
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/findings</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/variable</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/unit</span></code> and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/type</span></code> all carry
+that answer on every finding they list. <code class="docutils literal notranslate"><span class="pre">ddd.finding_fixes</span></code> plans
+the fixes a finding carries (<code class="docutils literal notranslate"><span class="pre">fixes_for</span></code>), and two checks have any. A <code class="docutils literal notranslate"><span class="pre">missing-id</span></code>
+finding’s identity is the one fix a finding has nowhere else to offer, from the same walk
+<code class="docutils literal notranslate"><span class="pre">ddd.identity.unstamped</span></code> gives <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code> and the language server’s own quick fix, written as
+the operations <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> takes rather than as a text edit - the operation <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code>
+hands the engine too (<code class="docutils literal notranslate"><span class="pre">ddd.identity.stamp</span></code>). A <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> finding carries a
+reconciliation for a key its declaration disagrees on, in the one direction that sides with its
+producer - a reader brought to agree with its producer, or a producer’s value given to its
+readers - and none where that direction does not exist, as where the variable has no single
+producer (<code class="docutils literal notranslate"><span class="pre">reconciliations</span></code>, with <code class="docutils literal notranslate"><span class="pre">owned=True</span></code>), nor one that cannot reach every declaration
+or would change none: the variable’s panel settles the key the other way, or to any value.
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/fix</span></code> previews every fix of a finding, as <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> previews a settlement.
+<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.settle</span></code> itself now compares what a value means rather than its own text,
+the same <code class="docutils literal notranslate"><span class="pre">ddd.value_identity.same_value</span></code> the panel’s values in play already read - which
+is why <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> no longer narrows a settlement of its own: <code class="docutils literal notranslate"><span class="pre">ddd.variables.narrowed</span></code> is
+gone, the rule read from <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.settle</span></code> alone now.</p>
+<p>The types a project declares are read by <code class="docutils literal notranslate"><span class="pre">ddd.project_types</span></code> and changed by
+<code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code>, the pair <code class="docutils literal notranslate"><span class="pre">ddd.project_units</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.lsp.units</span></code> already make for
+units. Neither indexes anything new: <code class="docutils literal notranslate"><span class="pre">ddd.lsp.navigation.Index</span></code> records every type’s entry
+and the header of each external one, every declaration and member naming one, and every c
+identifier the project has spent, and what a type <em>says</em> is read from the document at its
+entry. A rename is the editor’s rename - <code class="docutils literal notranslate"><span class="pre">rename_sites</span></code> says which strings it rewrites,
+<code class="docutils literal notranslate"><span class="pre">named_by_a_header</span></code> why an external type is not renamed at all and <code class="docutils literal notranslate"><span class="pre">rename_problem</span></code> why
+a name may not be used, so the tab and the editor cannot disagree - planned as edit-engine
+operations rather than the text edits <code class="docutils literal notranslate"><span class="pre">rename_edits</span></code> answers, the way the identity fix
+does. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/types</span></code> lists them, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/type</span></code> answers one with its uses and its
+members, and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/type-plan</span></code> previews a change of either kind as <code class="docutils literal notranslate"><span class="pre">PlanReply</span></code>, which
+the page applies through <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> and the undo puts back. A key set is asked of the
+models as the entry would be left, as <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks of a definition:
+<code class="docutils literal notranslate"><span class="pre">ddd.models.type_problem</span></code> validates the entry by its <code class="docutils literal notranslate"><span class="pre">type</span></code> and, for a scalar type stating no
+limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
+<code class="docutils literal notranslate"><span class="pre">set_key</span></code> refuses what it refuses, <code class="docutils literal notranslate"><span class="pre">invalid</span></code>, in the models’ words. It is asked of the entry
+as it stands too, and an answer the change leaves as it was refuses nothing: a type the analysis
+refuses already is planned a change leaving that refusal as it was, and one mending it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.project_units</span></code>: a
+component may add a declaration of a variable the project already declares or of a new
+object of one of the six kinds, and its three verbs take a file, a name and a scope to
+read one; a file, a scope and a definition to declare one; and a file and a name to
+remove one. A variable another component declares <code class="docutils literal notranslate"><span class="pre">local</span></code> is not one it may read:
+<code class="docutils literal notranslate"><span class="pre">Index.producers</span></code> counts a local among the producers of a name, so <code class="docutils literal notranslate"><span class="pre">scopes_for</span></code> asks the
+scope each declaration states instead and answers none, <code class="docutils literal notranslate"><span class="pre">declarable</span></code> leaves the name out,
+and <code class="docutils literal notranslate"><span class="pre">read_object</span></code> refuses it in any scope, since a declaration beside a local is the
+<code class="docutils literal notranslate"><span class="pre">local-conflict</span></code> the analysis reports whatever its scope.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ddd.object_values</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code>: what
+one object’s grid shows - its kind, datatype, unit, conversion, resolved limits, shape,
+values and the breakpoints of the axes it is laid against - and what changing one cell of
+it takes: an edit-engine <code class="docutils literal notranslate"><span class="pre">set</span></code> at the element’s own pointer where the file already holds
+an array, or of the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> where it states one value for every element or none at
+all, written into the file that produces it either way. <code class="docutils literal notranslate"><span class="pre">set_cells</span></code> plans the cells
+typed into the grid where more than one of them sets an element: a <code class="docutils literal notranslate"><span class="pre">set</span></code> at each one’s
+own pointer, in one edit, so that what nobody typed stays as the file writes it, its
+spellings and its layout too - or, where the array is not written yet or is too short for
+one of them, the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> with each of them set in it, as for one cell. It refuses
+what <code class="docutils literal notranslate"><span class="pre">set_cell</span></code> refuses, in the same order, and a scalar besides, saying it has no cell
+for a value to sit in, where <code class="docutils literal notranslate"><span class="pre">set_cell</span></code> sets its one cell; and it names every cell past
+the shape or holding a value its datatype cannot hold, as <code class="docutils literal notranslate"><span class="pre">set_values</span></code> names a table’s.
+<code class="docutils literal notranslate"><span class="pre">set_values</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">set_cell</span></code> for a whole table pasted at once. The shape is
+checked here too, because
+the page that already checked it is not this function’s only caller, and every element
+is weighed by the same <code class="docutils literal notranslate"><span class="pre">_acceptable</span></code>, a refusal naming up to five that fail - each
+with its own reason, since a block can fail two checks at once - and, beyond that, how
+many more, rather than stopping at the first. It always plans one
+<code class="docutils literal notranslate"><span class="pre">set</span></code> of the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> regardless of what the file held before - one line for a
+curve, whose <code class="docutils literal notranslate"><span class="pre">init</span></code> sits on a line of its own, and one line per row for a map, whose
+<code class="docutils literal notranslate"><span class="pre">init</span></code> is written a row to a line. A shape of more than two dimensions is refused
+rather than drawn a dimension short, a grid being rows of cells and nothing deeper; and
+a name that is not produced by exactly one declaration answers its grid read-only,
+because the values and the owner are the analysis’s own
+producer’s and <code class="docutils literal notranslate"><span class="pre">Index.producers</span></code> need not name that same declaration first.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ddd.component_table</span></code> reads the rows <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/component</span></code> answers for a component’s
+table, one for each declaration of its interface. One field of a row is put together there:
+the shape text - the declaration’s dimensions joined by a multiplication sign, the kind’s own
+word for an axis, a curve or a map, or <code class="docutils literal notranslate"><span class="pre">scalar</span></code> for a number. Its rule moved there from the
+page’s table, and the module is its one home. Every other field is asked of the code that
+already answers it. Each declaration is read as a variable’s panel reads one
+(<code class="docutils literal notranslate"><span class="pre">ddd.variables.declared_at</span></code>), and its unit is what it says of <code class="docutils literal notranslate"><span class="pre">unit</span></code> there - its own, or
+the one the type it names fixes. Its dimensions are spelled as the Types tab spells a member’s
+(<code class="docutils literal notranslate"><span class="pre">ddd.project_types.dimension_texts</span></code>). Whether the type it names holds a number is read from
+the kind the Types tab gives that type (<code class="docutils literal notranslate"><span class="pre">ddd.project_types.listed_kind</span></code>). Whether its grid
+opens is asked of <code class="docutils literal notranslate"><span class="pre">ddd.object_values.grids_opening</span></code>. The flag says that <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/values</span></code>
+answers with a grid that has a cell to draw: not a refusal, not text, and with a shape or a row. So
+it says no while the project has no dictionary, where <code class="docutils literal notranslate"><span class="pre">grid_of</span></code> refuses a name (an init that does
+not fit its shape, a declaration the analysis dropped) and where what it would answer has no cell to
+draw - a text init, or a list for a declaration of no shape, which <code class="docutils literal notranslate"><span class="pre">grid_of</span></code> lays out by the same
+rule (<code class="docutils literal notranslate"><span class="pre">_states</span></code>) - and a row with no shape text opens none, a button needing its label. A grid
+holding a whole number at or past 2^53, which the page cannot show exactly, still opens, and says
+why it draws none. A variable produced in more than one place keeps its button; only an edit of it
+is refused. The route reads the file once, as <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/file</span></code> reads it, and draws the rows from
+the text that read judged (<code class="docutils literal notranslate"><span class="pre">ddd.ranges.document_of</span></code>), or refuses the file, or says why it was not
+read, in that route’s words.</p>
+</section>
+<section id="adding-a-screen">
+<h3>Adding a screen<a class="headerlink" href="#adding-a-screen" title="Link to this heading"></a></h3>
+<p>A screen is a file of <code class="docutils literal notranslate"><span class="pre">gui/src/screens</span></code>. Where it asks the server for its answers, it does so
+with TanStack Query’s <code class="docutils literal notranslate"><span class="pre">useQuery</span></code>, through the functions of <code class="docutils literal notranslate"><span class="pre">gui/src/api/client.ts</span></code>, every query
+of the open project keyed on the revision the state names: with <code class="docutils literal notranslate"><span class="pre">placeholderData</span></code> a tab keeps the
+answer it had on screen while the next is read, and with <code class="docutils literal notranslate"><span class="pre">useKept</span></code> its last good one where the
+read of a new revision fails. Where it writes an edit or an undo, it does so through <code class="docutils literal notranslate"><span class="pre">writeEdit</span></code>
+and <code class="docutils literal notranslate"><span class="pre">writeUndo</span></code>, so that the heading hears of every write. What it decides - what an answer means
+for what is drawn, which control is offered, what typed text asks of the server - belongs in a
+function of <code class="docutils literal notranslate"><span class="pre">gui/src/lib</span></code>, what it remembers between answers in <code class="docutils literal notranslate"><span class="pre">gui/src/state</span></code>, and a new call
+to the server in <code class="docutils literal notranslate"><span class="pre">gui/src/api</span></code>: the three folders the unit tests’ coverage gate holds. What it
+draws belongs in a view of <code class="docutils literal notranslate"><span class="pre">gui/src/components</span></code>. A <code class="docutils literal notranslate"><span class="pre">*View</span></code> is a picture of its props, handed
+everything it shows and asking nothing of the server, so that a story, in a <code class="docutils literal notranslate"><span class="pre">*.stories.tsx</span></code>
+beside the view, can draw each state of one with no server running. A new address is a <code class="docutils literal notranslate"><span class="pre">Route</span></code> of
+<code class="docutils literal notranslate"><span class="pre">gui/src/lib/route.ts</span></code>, read off the location by <code class="docutils literal notranslate"><span class="pre">parseRoute</span></code> and written by <code class="docutils literal notranslate"><span class="pre">hrefOf</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">App</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/app/App.tsx</span></code>, draws the screen it names. The screen’s journeys go in
+<code class="docutils literal notranslate"><span class="pre">gui/e2e/</span></code> and drive it in a browser against a real <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>: <em>Checking the pages</em>, below,
+says how they are run and what the fixtures that serve them provide.</p>
 <p>React Aria Components is the widget library the screens are built from, wrapped once in
 <code class="docutils literal notranslate"><span class="pre">gui/src/ui/</span></code> - Button, ComboBox and Table over its own primitives, Chip, Banner and
 LinkTabs beside them, and Panel around a Button - under the tokens of
@@ -1205,6 +1816,76 @@ Playwright’s Linux image, since Windows and Linux draw text differently, throu
 <span class="pre">compose</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">gui-screenshots</span></code> on a developer’s machine or ci’s own job of that name.
 <code class="docutils literal notranslate"><span class="pre">UPDATE=1</span> <span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">gui-screenshots</span></code> writes the references afresh, and they
 are made nowhere else.</p>
+</section>
+<section id="the-page-s-rules">
+<h3>The page’s rules<a class="headerlink" href="#the-page-s-rules" title="Link to this heading"></a></h3>
+<p>No decision of the page’s domain is to be made in a <code class="docutils literal notranslate"><span class="pre">.tsx</span></code> file of the page or in a hook of
+<code class="docutils literal notranslate"><span class="pre">gui/src/hooks</span></code>, nor anything kept there that a test would want to call. Each such choice is made
+in <code class="docutils literal notranslate"><span class="pre">gui/src/lib</span></code>, <code class="docutils literal notranslate"><span class="pre">gui/src/state</span></code> or <code class="docutils literal notranslate"><span class="pre">gui/src/api</span></code>, where Vitest runs it in node, with no
+DOM, and the coverage gate holds every line and branch of it; a screen, a view or a hook does no
+more than put what was decided in front of the reader. No unit test runs a <code class="docutils literal notranslate"><span class="pre">.tsx</span></code> file. The
+journeys run the compiled pages, every screen’s code with them, yet they hold only what they
+assert: a branch they pass through without asserting its outcome is held by nothing, and logic kept
+in a <code class="docutils literal notranslate"><span class="pre">.tsx</span></code> file is held only as far as some journey asserts its result. <code class="docutils literal notranslate"><span class="pre">gui/vite.config.ts</span></code>
+states the rule where it sets the gate, and <code class="docutils literal notranslate"><span class="pre">useDebounced</span></code> and <code class="docutils literal notranslate"><span class="pre">useLayout</span></code> state it among the
+hooks.</p>
+<p>The folders of the page are layered as the Python package is, and <code class="docutils literal notranslate"><span class="pre">gui/src/layers.test.ts</span></code> holds
+the layers as data. <code class="docutils literal notranslate"><span class="pre">LAYERS</span></code> lists them in the order the pieces above give; a file imports only
+from its own folder and the folders before it, and a file of <code class="docutils literal notranslate"><span class="pre">ui</span></code> from no other folder whatever,
+since a control is meant to serve any screen as it is. A file in a folder the list does not hold
+fails the walk, so a new folder takes its place in the list as a new module of <code class="docutils literal notranslate"><span class="pre">ddd</span></code> takes its
+row; a test, a story and the stories’ fixtures are left out of the walk, and no file of the page
+may import one. The imports that go the wrong way are listed in <code class="docutils literal notranslate"><span class="pre">WRONG_WAY</span></code> - today each of them
+a control of <code class="docutils literal notranslate"><span class="pre">ui</span></code> reaching into <code class="docutils literal notranslate"><span class="pre">lib</span></code> - and the list only shrinks: a pair missing from it fails
+the walk, as does a pair listed that is gone, so an entry leaves the list in the commit that ends
+its import. Import cycles between files are listed in <code class="docutils literal notranslate"><span class="pre">LOOPS</span></code> the same way.</p>
+<p>Every request a screen sends, the state’s long poll aside, goes through TanStack Query and the one
+query client <code class="docutils literal notranslate"><span class="pre">gui/src/main.tsx</span></code> sets up: a read as a query, a write as a mutation. The library
+asks a failed query no second time, and neither a query nor a mutation waits for the browser to say
+it is online, the server being on loopback. A query of the open project is keyed on what it asks
+and on the revision it is about, so that each new revision is asked afresh. What the Graph, Units,
+Types, Shared files and Files tabs draw once such a read fails is <code class="docutils literal notranslate"><span class="pre">useKept</span></code>’s to say, over
+<code class="docutils literal notranslate"><span class="pre">kept</span></code> and <code class="docutils literal notranslate"><span class="pre">shown</span></code> in <code class="docutils literal notranslate"><span class="pre">gui/src/lib/kept.ts</span></code>: the last good answer to the same question where
+the read of a new revision failed, and none where the server refused the question. The Findings
+tab, which reads its listing a page at a time, keeps the listing it last drew whole by rules of its
+own (<code class="docutils literal notranslate"><span class="pre">drawnWindow</span></code> and <code class="docutils literal notranslate"><span class="pre">keptAfter</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/src/lib/findingsWindow.ts</span></code>), and the Compare tab
+draws no earlier answer once the read of a new revision fails.</p>
+<p>A journey waits for what the reader sees: an assertion on the page, which Playwright asks again
+until it holds or its time runs out, and not the answer the page waits for, whose arrival says
+nothing yet of what the page drew from it. Where what it asserts is a request or an answer itself -
+that the page asked, or what the server answered - it waits for that request or response; where it
+asserts what is left once the page’s own waits are over, it waits past the longest of them
+(<code class="docutils literal notranslate"><span class="pre">PAST_THE_WAITS</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/e2e/demo.ts</span></code>). <code class="docutils literal notranslate"><span class="pre">gui/playwright.config.ts</span></code> sets no retries, so a
+journey that passes only when run again fails.</p>
+<p>Every journey that sets a cell of a grid types into it key by key, as a reader types, with
+<code class="docutils literal notranslate"><span class="pre">pressSequentially</span></code> (<code class="docutils literal notranslate"><span class="pre">typed</span></code>, in <code class="docutils literal notranslate"><span class="pre">gui/e2e/values.spec.ts</span></code>): a cell handles keys itself, and
+<code class="docutils literal notranslate"><span class="pre">fill</span></code> puts the whole text in at once, past whatever the field does with a key. A ComboBox, such
+as “Go to a variable”, handles keys too, and the journeys type into one key by key in some places
+and fill it in others.</p>
+</section>
+<section id="building-the-pages">
+<h3>Building the pages<a class="headerlink" href="#building-the-pages" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> serves pages compiled from <code class="docutils literal notranslate"><span class="pre">gui/</span></code>, a Vite project in TypeScript and React, into
+<code class="docutils literal notranslate"><span class="pre">src/ddd/gui/static/</span></code>. git ignores the compiled pages, and Node.js is needed where they are
+compiled, never where ddd is installed. The release build compiles them before it builds the
+wheel, which then carries them. The <code class="docutils literal notranslate"><span class="pre">gui</span></code> job of ci does the same and uploads the wheel as
+<code class="docutils literal notranslate"><span class="pre">ddd-tool-&lt;commit&gt;</span></code>, stamped as a development build of that commit, so every branch ci runs on
+installs without Node.js as well, and
+<code class="docutils literal notranslate"><span class="pre">dev-build</span></code> does it again for the <a class="reference internal" href="#development-builds"><span class="std std-ref">development build</span></a> of the last
+commit of a push to <code class="docutils literal notranslate"><span class="pre">master</span></code> or to a pull request, which TestPyPI serves to anybody. The image
+behind <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span></code> compiles them in a build stage of its own, thrown away with its
+Node.js: the image carries the pages and no Node.js. A source checkout needs Node.js 24 to build
+them, with the package installed so that its types can be generated:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>cd gui
+npm ci
+npm run schemas     # TypeScript types of the api, from ddd.gui.contract
+npm run build       # the pages, and third-party-licenses.txt beside them
+npm run watch       # rebuilds on every change; reload the page ddd gui serves
+</pre></div>
+</div>
+</section>
+<section id="checking-the-pages">
+<h3>Checking the pages<a class="headerlink" href="#checking-the-pages" title="Link to this heading"></a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">lint</span></code> and <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">typecheck</span></code> are the frontend’s ruff and mypy, and <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">test</span></code>
 runs Vitest with a 100 % gate over the modules that hold logic - <code class="docutils literal notranslate"><span class="pre">src/api</span></code>, <code class="docutils literal notranslate"><span class="pre">src/lib</span></code> and
 <code class="docutils literal notranslate"><span class="pre">src/state</span></code>. The screens are covered by <code class="docutils literal notranslate"><span class="pre">npm</span> <span class="pre">run</span> <span class="pre">e2e</span></code>: Playwright drives the real
@@ -1292,6 +1973,9 @@ next one’s output. The page lays its canvas out with dagre, in a worker of its
 overflows that worker’s stack on a chain so deep, so the canvas is laid out in ranks only: a
 state no example and no other generated project reaches. In Chrome on Linux the shortest chain
 laid out in ranks only is 908 components long, and the fixture’s is more than twice that.</p>
+</section>
+<section id="the-licence-walk">
+<h3>The licence walk<a class="headerlink" href="#the-licence-walk" title="Link to this heading"></a></h3>
 <p>The build writes the licence of every package the pages bundle into
 <code class="docutils literal notranslate"><span class="pre">third-party-licenses.txt</span></code>, beside them, and refuses a bundled package whose licence is not
 MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause or 0BSD. It lists every production package of
@@ -1301,6 +1985,9 @@ production package of the lock file the walk did not list - which would ship wit
 and past the licence check - and a package it listed that the lock file does not hold. The
 project screen’s canvas is drawn with <code class="docutils literal notranslate"><span class="pre">&#64;xyflow/react</span></code> and laid out with <code class="docutils literal notranslate"><span class="pre">&#64;dagrejs/dagre</span></code>, both
 MIT.</p>
+</section>
+<section id="generated-projects-and-the-benchmark">
+<h3>Generated projects and the benchmark<a class="headerlink" href="#generated-projects-and-the-benchmark" title="Link to this heading"></a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">.venv/bin/python</span> <span class="pre">tools/generate_project.py</span> <span class="pre">DIRECTORY</span> <span class="pre">--declarations</span> <span class="pre">N</span></code> writes a project of
 <code class="docutils literal notranslate"><span class="pre">N</span></code> declarations, rounded down to even components and refused under 120, to measure <code class="docutils literal notranslate"><span class="pre">ddd</span>
 <span class="pre">gui</span></code> on - large enough to matter in a way nothing under <code class="docutils literal notranslate"><span class="pre">examples/</span></code> is, the same bytes for
@@ -1396,213 +2083,7 @@ figures either half takes on the sizes and shapes it makes are not kept here, th
 in the largest file, the rename and the open above aside, but in
 <code class="docutils literal notranslate"><span class="pre">docs/superpowers/plans/2026-09-30-gui-large-projects.md</span></code>’s own <em>Figures</em> section, and the
 pull request that carried them.</p>
-<p>A change to the project’s units - a rename, an addition, a description, a removal, an
-adoption - is planned once, in <code class="docutils literal notranslate"><span class="pre">ddd.lsp.units</span></code>: the operations <code class="docutils literal notranslate"><span class="pre">ddd.editing</span></code> takes, on
-json pointers, file by file, or a refusal naming the file it concerns. The language server
-renders a plan as the text edits of <code class="docutils literal notranslate"><span class="pre">F2</span></code> on a unit and of its two quick fixes on
-<code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code>; <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> previews the same plan and posts its changes, unchanged, to
-<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code>. Neither client decides on its own what a rename or an adoption does, so
-the two can never disagree about it - as <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.settle</span></code> already does for a
-variable’s keys, one rule the language server’s reconcile quick fix and <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code>’s
-variable panel both read.</p>
-<p>That rule includes what the project would say of the declaration once a key is written, as far as
-the declaration and the type it names can say it. A rule between keys - an enumeration wants an
-integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
-list of keys, and the analysis files three more <code class="docutils literal notranslate"><span class="pre">schema</span></code> findings from the declaration and its
-type: limits derived from a datatype and a conversion that are not finite on a declaration stating
-none of its own, a shape past the caps by its numbers alone, each constant it names counted as
-one, and, for a declaration naming a string type, anything but one dimension and no display
-format. <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks all of them, of the
-definition as the key would leave it
-(<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.loading_problem</span></code>, over <code class="docutils literal notranslate"><span class="pre">ddd.models.definition_problem</span></code>, which
-<code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> asks of a declared object too), told what the project’s types fix by
-<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.type_conversions</span></code>; the analysis takes each rule from the models, so that the
-sentence is one. What needs more of the project - the leaves of a structure, a map’s axes, the
-constant a dimension names, a plugin’s <code class="docutils literal notranslate"><span class="pre">extensions</span></code> - is not asked, and stays a finding of the
-next analysis. A declaration whose answer is a problem is <code class="docutils literal notranslate"><span class="pre">Unsettled</span></code> with the reason <code class="docutils literal notranslate"><span class="pre">load</span></code>. A
-text <code class="docutils literal notranslate"><span class="pre">json.loads</span></code> takes and the loader refuses - a key written twice, which an editor’s buffer
-may hold - is such an answer as well, in the loader’s words, and never an exception. Every button
-- a quick fix, and the page’s fix of a <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> - is built from
-<code class="docutils literal notranslate"><span class="pre">reconciliations</span></code>, so none of them leaves a file unable to load by what is asked: the editor
-leaves such a declaration out of an action that reaches several, as it leaves out one a type
-fixes, and the page drops a fix that cannot reach every declaration. The variable’s panel is the
-one client that chooses otherwise: <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> settles with <code class="docutils literal notranslate"><span class="pre">withholding=False</span></code>, its
-reader chose the value, and <code class="docutils literal notranslate"><span class="pre">unloadable</span></code> in its reply says which declarations would not load and
-why, in the sentence <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">check</span></code> files as <code class="docutils literal notranslate"><span class="pre">schema</span></code> once the change is written. The page draws
-each sentence as it comes, above Apply, which stays available: <code class="docutils literal notranslate"><span class="pre">unloadableOf</span></code>, in
-<code class="docutils literal notranslate"><span class="pre">gui/src/lib/units.ts</span></code> and under the page’s own tests, says which.</p>
-<p>What a key of a variable offers the panel is worked out in <code class="docutils literal notranslate"><span class="pre">ddd.variable_keys</span></code>: per key,
-and per declaration, whether that declaration’s kind has the key at all and whether it
-must state it - <code class="docutils literal notranslate"><span class="pre">ddd.models.definition_keys</span></code>, plus the storage keys a declaration cannot
-be left without - beside the values in play, one entry per value however its file spells
-it, the components stating it and whether one of them produces the variable. It says which
-field chooses the key and what that field names: the eleven datatypes, the project’s
-types, its declared constants, or its axes and measurements, which the navigation index
-records as it reads each declaration’s kind. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/variable</span></code> answers those beside
-the declarations themselves; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> settles any of the twelve keys of
-<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.PROPAGATED_KEYS</span></code> and is the same endpoint the unit has always used.
-<code class="docutils literal notranslate"><span class="pre">ddd.value_identity.same_value</span></code> decides when two spellings are one value - a conversion
-through the models and an enum by its name, limits as the numbers they resolve to, compared
-exactly as <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> compares them and never as the doubles nearest them,
-everything else its canonical json text, anything the models refuse outright falling back to
-that text - so the panel’s values in play, <code class="docutils literal notranslate"><span class="pre">definition-mismatch</span></code> and what
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> previews can never disagree about one.</p>
-<p>Where a finding leads is answered once, in <code class="docutils literal notranslate"><span class="pre">ddd.finding_routes</span></code>, from the finding’s own
-check, file and pointer, together with the file’s own kind and whether it loaded: the
-variable a declaration is about, the unit a check such as <code class="docutils literal notranslate"><span class="pre">unknown-unit</span></code> names, the type
-an entry declares, or the component the finding is filed on - and nothing for a finding
-with nowhere to go, a file that did not load or one of a kind the page has no screen for
-among them. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/findings</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/variable</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/unit</span></code> and <code class="docutils literal notranslate"><span class="pre">GET</span>
-<span class="pre">/api/type</span></code> all carry that answer on every finding they list. <code class="docutils literal notranslate"><span class="pre">ddd.finding_fixes</span></code> plans
-the one fix a finding has nowhere else to offer: a <code class="docutils literal notranslate"><span class="pre">missing-id</span></code> finding’s identity, from
-the same walk <code class="docutils literal notranslate"><span class="pre">ddd.identity.unstamped</span></code> gives <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code> and the language server’s own
-quick fix, written as the operations <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> takes rather than as a text edit - the
-operation <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">id</span></code> hands the engine too (<code class="docutils literal notranslate"><span class="pre">ddd.identity.stamp</span></code>);
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/fix</span></code> previews it, as <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/settle</span></code> previews a settlement.
-<code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.settle</span></code> itself now compares what a value means rather than its own text,
-the same <code class="docutils literal notranslate"><span class="pre">ddd.value_identity.same_value</span></code> the panel’s values in play already read - which
-is why <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> no longer narrows a settlement of its own: <code class="docutils literal notranslate"><span class="pre">ddd.variables.narrowed</span></code> is
-gone, the rule read from <code class="docutils literal notranslate"><span class="pre">ddd.lsp.edits.settle</span></code> alone now.</p>
-<p>The types a project declares are read by <code class="docutils literal notranslate"><span class="pre">ddd.project_types</span></code> and changed by
-<code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code>, the pair <code class="docutils literal notranslate"><span class="pre">ddd.project_units</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.lsp.units</span></code> already make for
-units. Neither indexes anything new: <code class="docutils literal notranslate"><span class="pre">ddd.lsp.navigation.Index</span></code> records every type’s entry
-and the header of each external one, every declaration and member naming one, and every c
-identifier the project has spent, and what a type <em>says</em> is read from the document at its
-entry. A rename is the editor’s rename - <code class="docutils literal notranslate"><span class="pre">rename_sites</span></code> says which strings it rewrites,
-<code class="docutils literal notranslate"><span class="pre">named_by_a_header</span></code> why an external type is not renamed at all and <code class="docutils literal notranslate"><span class="pre">rename_problem</span></code> why
-a name may not be used, so the tab and the editor cannot disagree - planned as edit-engine
-operations rather than the text edits <code class="docutils literal notranslate"><span class="pre">rename_edits</span></code> answers, the way the identity fix
-does. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/types</span></code> lists them, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/type</span></code> answers one with its uses and its
-members, and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/type-plan</span></code> previews a change of either kind as <code class="docutils literal notranslate"><span class="pre">PlanReply</span></code>, which
-the page applies through <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> and the undo puts back. A key set is asked of the
-models as the entry would be left, as <code class="docutils literal notranslate"><span class="pre">settled_at</span></code> asks of a definition:
-<code class="docutils literal notranslate"><span class="pre">ddd.models.type_problem</span></code> validates the entry by its <code class="docutils literal notranslate"><span class="pre">type</span></code> and, for a scalar type stating no
-limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
-<code class="docutils literal notranslate"><span class="pre">set_key</span></code> refuses what it refuses, <code class="docutils literal notranslate"><span class="pre">invalid</span></code>, in the models’ words. It is asked of the entry
-as it stands too, and an answer the change leaves as it was refuses nothing: a type the analysis
-refuses already is planned a change leaving that refusal as it was, and one mending it.</p>
-<p><code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.project_units</span></code>: a
-component may add a declaration of a variable the project already declares or of a new
-object of one of the six kinds, and its three verbs take a file, a name and a scope to
-read one; a file, a scope and a definition to declare one; and a file and a name to
-remove one. A variable another component declares <code class="docutils literal notranslate"><span class="pre">local</span></code> is not one it may read:
-<code class="docutils literal notranslate"><span class="pre">Index.producers</span></code> counts a local among the producers of a name, so <code class="docutils literal notranslate"><span class="pre">scopes_for</span></code> asks the
-scope each declaration states instead and answers none, <code class="docutils literal notranslate"><span class="pre">declarable</span></code> leaves the name out,
-and <code class="docutils literal notranslate"><span class="pre">read_object</span></code> refuses it in any scope, since a declaration beside a local is the
-<code class="docutils literal notranslate"><span class="pre">local-conflict</span></code> the analysis reports whatever its scope.</p>
-<p><code class="docutils literal notranslate"><span class="pre">ddd.object_values</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">ddd.declaration_plans</span></code> and <code class="docutils literal notranslate"><span class="pre">ddd.type_plans</span></code>: what
-one object’s grid shows - its kind, datatype, unit, conversion, resolved limits, shape,
-values and the breakpoints of the axes it is laid against - and what changing one cell of
-it takes: an edit-engine <code class="docutils literal notranslate"><span class="pre">set</span></code> at the element’s own pointer where the file already holds
-an array, or of the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> where it states one value for every element or none at
-all, written into the file that produces it either way. <code class="docutils literal notranslate"><span class="pre">set_cells</span></code> plans the cells
-typed into the grid where more than one of them sets an element: a <code class="docutils literal notranslate"><span class="pre">set</span></code> at each one’s
-own pointer, in one edit, so that what nobody typed stays as the file writes it, its
-spellings and its layout too - or, where the array is not written yet or is too short for
-one of them, the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> with each of them set in it, as for one cell. It refuses
-what <code class="docutils literal notranslate"><span class="pre">set_cell</span></code> refuses, in the same order, and a scalar besides, saying it has no cell
-for a value to sit in, where <code class="docutils literal notranslate"><span class="pre">set_cell</span></code> sets its one cell; and it names every cell past
-the shape or holding a value its datatype cannot hold, as <code class="docutils literal notranslate"><span class="pre">set_values</span></code> names a table’s.
-<code class="docutils literal notranslate"><span class="pre">set_values</span></code> sits beside <code class="docutils literal notranslate"><span class="pre">set_cell</span></code> for a whole table pasted at once. The shape is
-checked here too, because
-the page that already checked it is not this function’s only caller, and every element
-is weighed by the same <code class="docutils literal notranslate"><span class="pre">_acceptable</span></code>, a refusal naming up to five that fail - each
-with its own reason, since a block can fail two checks at once - and, beyond that, how
-many more, rather than stopping at the first. It always plans one
-<code class="docutils literal notranslate"><span class="pre">set</span></code> of the whole <code class="docutils literal notranslate"><span class="pre">init</span></code> regardless of what the file held before - one line for a
-curve, whose <code class="docutils literal notranslate"><span class="pre">init</span></code> sits on a line of its own, and one line per row for a map, whose
-<code class="docutils literal notranslate"><span class="pre">init</span></code> is written a row to a line. A shape of more than two dimensions is refused
-rather than drawn a dimension short, a grid being rows of cells and nothing deeper; and
-a name that is not produced by exactly one declaration answers its grid read-only,
-because the values and the owner are the analysis’s own
-producer’s and <code class="docutils literal notranslate"><span class="pre">Index.producers</span></code> need not name that same declaration first.</p>
-<p>The edit engine learnt one thing for adoption: a change whose <code class="docutils literal notranslate"><span class="pre">fingerprint</span></code> is <code class="docutils literal notranslate"><span class="pre">null</span></code>
-creates its file, one <code class="docutils literal notranslate"><span class="pre">set</span></code> of the whole document at the root pointer, and is refused as
-<code class="docutils literal notranslate"><span class="pre">stale</span></code> if the file exists by the time the edit is made. It is staged and renamed into
-place like any other write, and taken away again if a later file of the same edit fails. The
-session of <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> accepts such a change only beside the open project’s description, and
-only when the same edit’s change to that description leaves the new file among its
-<code class="docutils literal notranslate"><span class="pre">includes</span></code>; any other is refused as <code class="docutils literal notranslate"><span class="pre">invalid</span></code> before anything is written. Where a build
-generates that description - the <code class="docutils literal notranslate"><span class="pre">ddd-build.json</span></code> beside it naming it, as <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code>
-leaves one without <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code> - it accepts none, nor any change of the description or of
-another file under the build tree it is generated in, each refused as <code class="docutils literal notranslate"><span class="pre">generated</span></code>: the build
-writes the description again at every configure, and which files belong to the project is
-<code class="docutils literal notranslate"><span class="pre">ddd_add_component()</span></code>’s to say. That tree is the nearest directory at or above the record
-holding a <code class="docutils literal notranslate"><span class="pre">CMakeCache.txt</span></code>, unless the source tree that cache names lies under it, as an
-in-source build’s does, and the description’s own directory otherwise. What
-says a description is not generated is its record’s <code class="docutils literal notranslate"><span class="pre">origin</span></code> key, <code class="docutils literal notranslate"><span class="pre">given</span></code> where
-the description was handed to <code class="docutils literal notranslate"><span class="pre">ddd_generate()</span></code> as <code class="docutils literal notranslate"><span class="pre">PROJECT</span></code>, so that a description given
-with an <code class="docutils literal notranslate"><span class="pre">OUTPUT_DIRECTORY</span></code> of its own directory, the record written beside it and naming it,
-is not taken for one the build generates. Any other record is the build’s, a record without the
-key included, which is every record of a collected description and every one a module wrote
-before the key: a project given with such a record beside it stays refused until the build is
-configured again. The file it creates takes the mode, and where the process may set them the
-owner and group, of the project description beside it, so <code class="docutils literal notranslate"><span class="pre">ddd</span> <span class="pre">gui</span></code> running in a container
-leaves the developer a file of their own rather than root’s.</p>
-<p>Every write of the engine, an edit’s and an undo’s alike, looks at its file once more after
-the stage is written and right before the rename - or the removal, for a file an edit
-created. A file that no longer holds the bytes the write was made from, or that exists
-where the write creates it, was changed by somebody else since the edit read it, and is
-refused as <code class="docutils literal notranslate"><span class="pre">stale</span></code> rather than overwritten, taken away or brought back; the files
-already written are put back, each one that still holds what the write left. A save landing
-in the instant between that last look and the rename is still written over, no lock the file
-systems offer closing that moment; and a file another writer creates there in that instant is
-replaced, the rename taking whatever holds the name, where a write that refuses a name already
-taken would close it. <code class="docutils literal notranslate"><span class="pre">stale</span></code> says that every one went back - the page tells a person that
-nothing was written - and where one could not, the refusal is <code class="docutils literal notranslate"><span class="pre">unwritable</span></code> and its sentence
-names the files it could not put back.</p>
-<p>A file this process may not write is refused <code class="docutils literal notranslate"><span class="pre">unwritable</span></code> before the first file of an edit,
-or of an undo, is staged, on every system: one with no permission to write it at all - a
-mode of <code class="docutils literal notranslate"><span class="pre">0444</span></code>, which is what Windows’ read-only flag reads as - for root as for anyone, or
-one the system says this process may not write, as it does for a file of another user’s or on
-a read-only mount. On Windows that question reads the read-only flag and nothing else,
-<code class="docutils literal notranslate"><span class="pre">os.access</span></code> leaving a file’s permissions unasked: a file they forbid this process, or one on a
-share that keeps no such flag, passes it, and the edit is refused when that file’s stage cannot
-replace it, once its retries are spent, with every file renamed before it put back. Windows
-refused the rename of a stage that had taken a read-only file’s access, after its second of
-retries, and left that stage beside the file; Linux, where a rename asks the permission of the
-folder and not of the file, wrote the file through and kept it read-only. A stage that is to
-take a file’s access is created <code class="docutils literal notranslate"><span class="pre">0600</span></code>, for its owner alone, and a stage a write refused is
-made writable before it is taken away, Windows not deleting a read-only file.</p>
-<p>An edit stages every one of its files before it renames any. The stages are written and
-closed, then synced together - on up to <code class="docutils literal notranslate"><span class="pre">SYNC_WORKERS</span></code> threads, a sync waiting for the disk
-and a disk taking many at once, where one after the other cost milliseconds a file - and only
-then renamed, one file after the other, each given its file’s access and its file looked at
-once more right before. A sync the file system has none to offer, <code class="docutils literal notranslate"><span class="pre">EINVAL</span></code> or <code class="docutils literal notranslate"><span class="pre">ENOTSUP</span></code>,
-is let by, and any other error refuses the write; one that fails refuses the edit before any
-file is renamed. An undo is written the same way, the file an edit created taken away in its
-turn; only the put-back of a write that is refused - the files already renamed, or the ones an
-undo had put back - writes one file at a time, each stage synced as it is made, as it is rare.
-What an edit is made all at once against is a refusal and not a stop: a server killed while it
-writes - a closed terminal, a <code class="docutils literal notranslate"><span class="pre">kill</span></code> - can leave some of the files it had renamed as the edit
-made them, the others as they were, the stages it was writing beside them, and nothing to undo
-once it is started again, and <code class="docutils literal notranslate"><span class="pre">Changes</span></code> in <code class="docutils literal notranslate"><span class="pre">ddd.gui.contract</span></code> says so. On a journaling
-file system that has a sync to offer, a power cut leaves each file as it was or as the edit
-made it, and not empty.</p>
-<p>Undo is the same engine read backwards. <code class="docutils literal notranslate"><span class="pre">ddd.editing.apply_changes</span></code> answers a
-<code class="xref py py-class docutils literal notranslate"><span class="pre">Written</span></code> per file - the bytes it held before, <code class="docutils literal notranslate"><span class="pre">None</span></code> for a file the
-edit created, and the fingerprint of the bytes it left - and <code class="docutils literal notranslate"><span class="pre">ddd.editing.restore</span></code> writes
-those back through the same staging and sync, taking away again a file the edit created and,
-when one file of several cannot be written, writing the ones already put back forward to what
-the edit had left them. <code class="docutils literal notranslate"><span class="pre">ddd.editing.unchanged</span></code> is what says an edit may still be put back: a
-file whose bytes are no longer the ones it left is somebody else’s now, and the whole undo
-is refused as <code class="docutils literal notranslate"><span class="pre">stale</span></code> rather than half of it applied, as it is for a file that cannot be read.
-Where a file the edit wrote is gone, or holds other bytes, the disk has moved past that edit, so
-<code class="docutils literal notranslate"><span class="pre">Session.undo</span></code> takes it off the stack with the refusal - as <code class="docutils literal notranslate"><span class="pre">Session.preview_refused</span></code> does
-where the preview meets it first - and the edits under it come within reach. One whose files
-only could not be read, or written - a permission, a handle held without sharing, a full disk -
-stays, for the file to be mended and the undo asked again. The session keeps one stack of
-<code class="docutils literal notranslate"><span class="pre">Undoable</span></code> entries per open project, numbered as it pushes and capped at <code class="docutils literal notranslate"><span class="pre">MAX_UNDO</span></code> - fifty -
-entries, each labelled by the screen that applied it; <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/edit</span></code> takes that label,
-because only the screen knows that the edit was “the rename of ‘rpm’ to ‘RPM’”.
-<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/state</span></code> carries <code class="docutils literal notranslate"><span class="pre">Session.undoable</span></code>, the top of the stack, so the control
-appears without a request of its own, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/undo</span></code> previews it - the lines each file
-would get back, and no operations, since an undo is bytes the server is holding rather than
-an edit the page composes - and <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/undo</span></code> calls <code class="docutils literal notranslate"><span class="pre">Session.undo</span></code>. Both name the entry by
-its own number, <code class="docutils literal notranslate"><span class="pre">?at=</span></code> and <code class="docutils literal notranslate"><span class="pre">at</span></code>, and both refuse one that is no longer the top
-(<code class="docutils literal notranslate"><span class="pre">Session.to_undo</span></code>), so that two windows cannot put back each other’s changes, nor take one off
-the stack for the other. The stack lives in the running server and nothing of it is written into
-the project.</p>
+</section>
 </section>
 </section>
 

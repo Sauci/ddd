@@ -87,6 +87,9 @@ the table is what remembers it.
 
 A change to what the preamble of ``CHANGELOG.md`` lists as the tool's public interface adds an
 entry under ``## Unreleased``, saying what changed and what the migration costs.
+``TestTheOpeningOfTheReleaseNote`` asks one of two things of each entry in that section, and not
+both: the words ``Nothing to migrate``, or an item in the section's opening, in the group of
+whoever has to act, that begins with the entry's lead in quotes and says what to do.
 
 .. list-table::
    :header-rows: 1

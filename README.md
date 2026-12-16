@@ -80,6 +80,7 @@ The documentation, one page for each question:
 | to learn | read |
 | --- | --- |
 | what DDD is for, and how its parts fit | [Concept](https://sauci.github.io/ddd/latest/concept.html) |
+| taking up DDD where the code is already written | [Adopting DDD in an existing project](https://sauci.github.io/ddd/latest/adopting.html) |
 | the json files: project, component, variable definitions, types, units, sections, constants, rasters | [File formats](https://sauci.github.io/ddd/latest/file_formats/index.html) |
 | every consistency check, and how to relax one | [Consistency checks](https://sauci.github.io/ddd/latest/consistency_checks.html) |
 | whether a delivery can replace the last one | [Comparing deliveries](https://sauci.github.io/ddd/latest/comparing_deliveries.html) |
@@ -88,9 +89,11 @@ The documentation, one page for each question:
 | every command and its options | [Command line interface](https://sauci.github.io/ddd/latest/command_line_interface.html) and [The toolbox](https://sauci.github.io/ddd/latest/toolbox.html) |
 | the CMake functions, and compiling the generated code | [Build integration](https://sauci.github.io/ddd/latest/build_integration.html) |
 | checking while you type: `ddd lsp`, the VS Code extension and `$schema` | [Editor integration](https://sauci.github.io/ddd/latest/editor_integration.html) |
+| seeing and editing a project in the browser: `ddd gui`, and who can reach it | [The browser interface](https://sauci.github.io/ddd/latest/gui.html) and [GUI security](https://sauci.github.io/ddd/latest/gui_security.html) |
 | the data contracts between components, and the dictionary every backend reads | [Data contracts](https://sauci.github.io/ddd/latest/data_contracts.html) and [Data dictionary](https://sauci.github.io/ddd/latest/data_dictionary.html) |
 | working on DDD itself: setting up, what a change touches, tests, layers, ci | [Developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html) |
 | common questions | [FAQ](https://sauci.github.io/ddd/latest/faq.html) |
+| what an abbreviation or an a2l keyword stands for | [Acronyms](https://sauci.github.io/ddd/latest/acronyms.html) |
 
 Beside the documentation, in this repository:
 

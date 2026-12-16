@@ -1342,11 +1342,15 @@ document begins:
 Every finding carries the information the text form carries, in fields that are stable:
 ``check`` is the identifier, ``severity`` is the severity the finding was *reported with* once
 the policy had been applied, and ``location`` is an absolute, forward-slashed path together
-with the json pointer and, where the finding has one, a line and a column. The notes of a
-finding have the same shape as the finding itself. The ``summary`` object closes the document
-with the counts a dashboard usually wants; a check set to ``ignore`` contributes to none of
-them. The exit code is unaffected by ``--format json``, so a job can consume the document and
-still let the code decide the verdict.
+with the json pointer and, where the finding has one, a line and a column. Each of a finding's
+``notes`` holds a ``message`` and a ``location``, and no identifier or severity of its own. No
+field is left out for want of a value: a ``pointer``, a ``line`` or a ``column`` that is not
+known is ``null``, and so is the whole ``location`` where there is no place to give, as for a
+note that only explains, or for a finding about the project as a whole, which the text form
+prints at ``<project>``. The ``summary`` object closes the document with the counts a dashboard
+usually wants; a check set to ``ignore`` contributes to none of them. The exit code is unaffected
+by ``--format json``, so a job can consume the document and still let the code decide the
+verdict.
 
 Finally, the registry itself is machine readable, which is how a build script can confirm that
 the identifiers it pins still exist after a DDD upgrade, instead of discovering it through a

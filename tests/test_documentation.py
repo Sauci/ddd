@@ -1044,6 +1044,100 @@ def commands_with_findings_on_stderr() -> list[str]:
     return sorted(found)
 
 
+class TestTheJsonReportOnThePageOfTheChecks:
+    """The page shows a document of ``ddd check --format json`` and says what its fields hold. Both
+    are read against documents the command prints, so that a field which a finding or a note gains,
+    and one that comes to be ``null``, is missed here."""
+
+    SHOWN, SAID = (
+        CONSISTENCY_CHECKS.split("   $ ddd check project.ddd.json --format json\n", 1)[1]
+        .split("\nFinally, the registry itself", 1)[0]
+        .split("\n\n", 1)
+    )
+    """The document the page shows, and the paragraph after it."""
+
+    WHOLE = """\
+from ddd.diagnostics import CheckInfo, Severity
+from ddd.plugins import CheckContext, Plugin
+
+
+def check(context: CheckContext) -> None:
+    context.bag.add("whole/looked-at", "the project is looked at as a whole")
+
+
+PLUGIN = Plugin(
+    name="whole",
+    checks=(CheckInfo("whole/looked-at", Severity.INFO, "a finding about no file"),),
+    check=check,
+)
+"""
+    """A plugin whose one finding is about the project as a whole."""
+
+    @staticmethod
+    def printed(project: Path) -> dict[str, Any]:
+        """The document ``ddd check --format json`` prints for ``project``, which has an error."""
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            assert main(["check", str(project), "--format", "json"]) == EXIT_FINDINGS
+        document: dict[str, Any] = json.loads(stream.getvalue())
+        return document
+
+    @classmethod
+    def named_beside(cls, word: str) -> set[str]:
+        """The fields the paragraph names in the sentences that have ``word``, it left out."""
+        named = [
+            set(re.findall(r"``([a-z]+)``", sentence))
+            for sentence in re.split(r"(?<=\.) ", flattened(cls.SAID))
+        ]
+        return {field for fields in named if word in fields for field in fields} - {word}
+
+    def test_the_document_shown_is_the_one_printed_for_the_example(self) -> None:
+        """``examples/inconsistent``, as it would be under ``C:/work/project``: the summary, and of
+        the findings the first."""
+        others = ",\n       ...\n"
+        assert self.SHOWN.count(others) == 1, "the page leaves out the findings after the first"
+        example = ROOT / "examples" / "inconsistent"
+        shown = self.SHOWN.replace(others, "\n").replace("C:/work/project", example.as_posix())
+        printed = self.printed(example / "project.ddd.json")
+        assert json.loads(shown) == {**printed, "diagnostics": printed["diagnostics"][:1]}
+
+    def test_the_fields_of_a_note_and_the_ones_that_may_be_null_are_the_ones_printed_so(
+        self, tmp_path: Path
+    ) -> None:
+        """Read off findings and notes of every kind of place: a pointer, a line and a column, and
+        none."""
+        from conftest import MODE_T, component, declare, project
+
+        other = {**MODE_T, "enumerators": [{"name": "MODE_RUN", "value": 0}]}
+        write_tree(
+            tmp_path,
+            {
+                "demo.ddd.json": project("Demo", "a.ddd.json", "b.ddd.json", plugins=["whole.py"]),
+                "a.ddd.json": component("A", declare("local", "ModeA", conversion=MODE_T)),
+                "b.ddd.json": component("B", declare("local", "ModeB", conversion=other)),
+                "whole.py": self.WHOLE,
+                "cut_short.ddd.json": '{"project":\n',
+            },
+        )
+        findings = [
+            finding
+            for name in ("demo.ddd.json", "cut_short.ddd.json")
+            for finding in self.printed(tmp_path / name)["diagnostics"]
+        ]
+        notes = [note for finding in findings for note in finding["notes"]]
+        for kind, printed in (("finding", findings), ("note", notes)):
+            assert None in [each["location"] for each in printed], f"no {kind} is without a place"
+        places = [each["location"] for each in (*findings, *notes) if each["location"]]
+
+        assert {field for note in notes for field in note} == self.named_beside("notes")
+        assert {
+            field
+            for each in (*findings, *notes, *places)
+            for field, value in each.items()
+            if value is None
+        } == self.named_beside("null")
+
+
 class TestTheCommandPage:
     """The hand-written half of the command reference, held to the parser as the other half is."""
 
@@ -23510,10 +23604,14 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         ) in said
         assert "holds the specification and the implementation together" in said
         (asked,) = (block for block in self.TOUCHES.split("\n\n") if "## Unreleased" in block)
+        guard = TestTheOpeningOfTheReleaseNote.__name__
         assert flattened(asked) == (
             "A change to what the preamble of ``CHANGELOG.md`` lists as the tool's public "
             "interface adds an entry under ``## Unreleased``, saying what changed and what the "
-            "migration costs."
+            f"migration costs. ``{guard}`` asks one of two things of each entry in that section, "
+            "and not both: the words ``Nothing to migrate``, or an item in the section's opening, "
+            "in the group of whoever has to act, that begins with the entry's lead in quotes and "
+            "says what to do."
         ), "the list of the public interface has one home, the preamble"
         assert (
             "are the tool's public interface, and a release that changes one of them says here "
@@ -24918,6 +25016,15 @@ class TestTheSiteTellsAReaderWhereToGo:
             for target in targets:
                 assert (ROOT / "docs" / f"{target}.rst").is_file(), f"no page {target}"
                 assert target in self.listed(), f"{target} is in no toctree of the index"
+
+    def test_the_readme_links_each_page_the_index_lists(self) -> None:
+        """The README is all the index there is for whoever comes by the repository or the package's
+        page on PyPI: a page that it does not link, such a reader does not learn of."""
+        site = re.escape(DOCS_URL) + r"latest/([a-z0-9_/]+)\.html"
+        linked = set(re.findall(rf"\]\({site}", as_in_the_repository(README)))
+        assert linked, "the README links no page of the documentation, so this weighs nothing"
+        unlinked = sorted(self.listed() - linked)
+        assert not unlinked, f"the index lists these, and the README links none of them: {unlinked}"
 
     def test_the_tutorial_leads_every_role_that_starts_with_a_description_or_a_build(self) -> None:
         by_role = {role.split(":**", 1)[0].lstrip("*"): role for role in self.roles()}

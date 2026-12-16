@@ -27275,3 +27275,81 @@ class TestWhoCanWriteAVariable:
         }.items():
             for claim in claims:
                 assert claim in flattened(PAGES[page]), claim
+
+
+class TestOneDefinitionInTheImage:
+    """1:M11. The descriptions give each variable one owner, and DDD defines it once. The linker
+    refuses a second definition where every unit is compiled with ``-fno-common``, and with
+    ``-fcommon`` merges one that has no initialiser into DDD's. The concept page says so in the
+    section on the owner, the adopting page has the cases, and no page has the link refuse a
+    second definition whatever the flags."""
+
+    TITLE: ClassVar[str] = "Exactly one component owns each variable"
+
+    REFUSED: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:second|duplicate|two) definitions?\b.*"
+        r"\b(?:fails? (?:at link time|to link)|not (?:even )?link|link(?:er)? re(?:fuses|jects))\b"
+    )
+    """That a second definition does not link, in one clause."""
+
+    def test_the_section_says_what_finds_a_second_definition(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """``ValueA`` is the demo's, defined once and one byte wide."""
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "One owner in the descriptions is not yet one definition in the image. DDD defines "
+            "each variable once and reads no c code, so finding a second definition is left to the "
+            "linker. It refuses one where every unit is compiled with ``-fno-common``, as gcc does "
+            "by default since release 10 and clang since release 11: a ``uint8_t ValueA;`` written "
+            "by hand beside DDD's is then a multiple definition."
+        ) in said
+        assert (
+            "With ``-fcommon`` the same line links, and so does one of another type: having no "
+            "initialiser, it is merged into DDD's, and a unit that says ``uint32_t ValueA;`` goes "
+            "on to write four bytes where DDD's definition has one."
+        ) in said
+        lines = runs["demo"]["ddd_globals.c"]
+        assert [line for line in lines if re.search(r"\bValueA\b", line.split("/*")[0])] == [
+            "DDD_RETAIN uint8_t ValueA = 0U;"
+        ]
+
+    def test_the_section_leads_to_the_cases_of_the_adopting_page(self) -> None:
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "The page on :ref:`adopting DDD <adopting-old-definitions>` goes through the cases."
+        ) in said
+        title = "The old definitions and declarations"
+        assert f"\n.. _adopting-old-definitions:\n\n{title}\n" in PAGES[ADOPTING]
+        cases = titled_section(PAGES[ADOPTING], title)
+        assert "``-fno-common``" in cases
+        assert "``-fcommon``" in cases
+
+    def test_two_more_pages_name_the_flag_or_the_merge_and_lead_to_the_section(self) -> None:
+        label = "one-component-owns-each-variable"
+        assert f"\n.. _{label}:\n\n{self.TITLE}\n" in PAGES["docs/concept.rst"]
+        assert (
+            "a duplicate definition elsewhere fails at link time where every unit is compiled with "
+            f"``-fno-common`` (:ref:`{label}`)."
+        ) in flattened(PAGES[ARTEFACTS_PAGE])
+        assert (
+            f"two definitions would not link, or would be :ref:`folded into one <{label}>`."
+        ) in flattened(PAGES["docs/consistency_checks.rst"])
+
+    def test_no_page_has_the_link_refuse_one_whatever_the_flags(self) -> None:
+        refused = [
+            (page, clause)
+            for page, text in PAGES.items()
+            for clause in re.split(r"[.;]", flattened(text))
+            if self.REFUSED.search(clause)
+        ]
+        assert {ADOPTING, ARTEFACTS_PAGE, "docs/consistency_checks.rst"} <= dict(refused).keys()
+        for page, clause in refused:
+            either = re.search(r"``-fno-common``|\bmerges\b|\bfolded into one\b", clause)
+            assert either, f"{page}: {clause}"
+
+    def test_the_tutorial_claims_it_of_the_generated_file(self) -> None:
+        assert (
+            "it is generated rather than written by hand so that it defines no variable twice, and "
+            "none for the wrong team."
+        ) in flattened(PAGES[GETTING_STARTED])

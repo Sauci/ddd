@@ -637,7 +637,8 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``multiple-producers``
      - error
      - a variable is declared ``output`` by more than one component. Exactly one component owns
-       the storage of a variable; two definitions would not even link.
+       the storage of a variable; two definitions would not link, or would be :ref:`folded into
+       one <one-component-owns-each-variable>`.
    * - ``missing-producer``
      - error
      - a variable is read as ``input`` but no component declares it as an output. The generated

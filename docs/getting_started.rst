@@ -440,7 +440,7 @@ the a2l is named by DDD itself, after the project:
 
 ``ddd_globals.c`` is the whole point of the exercise: it is where the global variables of the
 project physically live, grouped by the component that owns them, and it is generated rather
-than written by hand so that no variable can be defined twice or defined by the wrong team.
+than written by hand so that it defines no variable twice, and none for the wrong team.
 
 .. code-block:: c
 

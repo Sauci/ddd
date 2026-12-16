@@ -94,6 +94,8 @@ An order of work
 #. **Take the first baseline,** once, so that every delivery after it can be compared with it
    (`The first baseline`_).
 
+.. _adopting-old-definitions:
+
 The old definitions and declarations
 ------------------------------------
 

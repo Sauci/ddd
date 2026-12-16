@@ -98,7 +98,8 @@ Five templates live there, and four of them produce a file:
    * - ``ddd_globals.c.jinja2``
      - ``ddd_globals.c``, the single definition of every global variable of the project.
        Compile and link it exactly once; from that point on DDD owns the storage of every
-       declared object and a duplicate definition elsewhere fails at link time. A project
+       declared object and a duplicate definition elsewhere fails at link time where every
+       unit is compiled with ``-fno-common`` (:ref:`one-component-owns-each-variable`). A project
        that declares no object at all - an image whose components are not registered yet -
        gets a file carrying one typedef and no storage, because ISO C forbids a translation
        unit with nothing in it, which ``-Wpedantic`` with ``-Werror`` makes an error.

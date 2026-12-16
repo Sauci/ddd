@@ -136,6 +136,8 @@ their code. Restate the definition where each side should be made to state, and 
 what it expects: a deliberate duplication, paid for with one edit per file, which buys the
 check that notices when one side moves.
 
+.. _one-component-owns-each-variable:
+
 Exactly one component owns each variable
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -174,6 +176,15 @@ there is one component, one file and one team answerable for what the value mean
 :doc:`comparing_deliveries` builds directly on that, because a variable that changed owner
 between two deliveries is a fact somebody needs to be told about even when both deliveries are
 internally consistent.
+
+One owner in the descriptions is not yet one definition in the image. DDD defines each variable
+once and reads no c code, so finding a second definition is left to the linker. It refuses one
+where every unit is compiled with ``-fno-common``, as gcc does by default since release 10 and
+clang since release 11: a ``uint8_t ValueA;`` written by hand beside DDD's is then a multiple
+definition. With ``-fcommon`` the same line links, and so does one of another type: having no
+initialiser, it is merged into DDD's, and a unit that says ``uint32_t ValueA;`` goes on to
+write four bytes where DDD's definition has one. The page on :ref:`adopting DDD
+<adopting-old-definitions>` goes through the cases.
 
 .. _who-can-write-a-variable:
 

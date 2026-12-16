@@ -145,7 +145,7 @@ A description, a template and what the tool writes from them:
     templates earlier copies the `scale` macro of `_macros.jinja2` and its call to gain it.
   - "The a2l's addresses out of the linked image: `ddd generate a2l --image`": the a2l takes the
     byte order the image states, and a `--byte-order` that contradicts it is refused; `ADDRESS_MAP`
-    and `--address-map` stay as they were, for an image without debug information.
+    and `--address-map` are still there, for an image without debug information.
   - "A plugin's block is dumped as the file spells it": a template or a tool reading the dictionary,
     an archive or the c templates' `.extensions` reads an aliased field by its alias, `"max-key"`
     where it read `max_key`, computes a `@computed_field` itself, and reads a `Json[...]` field as
@@ -300,6 +300,11 @@ A script or a client reading what the tool prints:
   - "A reader of a variable's scale can follow its rescale": a script that matched the title of the
     fix a `ddd gui` finding offers for a `definition-mismatch` matches the new one, which `GET
     /api/fix` returns.
+  - "`ddd gui` stays responsive on large projects": a client that scripts the api reads the findings
+    from `GET /api/findings`, where the state had them; takes the `edit` of an edit's or an undo's
+    reply, where it took the `revision`, and waits until the state's `edits` has come that far; and
+    gives `GET /api/state?after=` the `version` of a state and not its `revision`; and one typed
+    from the contract takes its types from it again.
   - "The Compare tab's verdict counts the project's own errors, and `GET /api/compare` says how
     many": the reply gains `own_errors`, an integer that is required, so that a client typed from
     the contract adds it, and one that reads the json ignores it.
@@ -433,6 +438,11 @@ A script or a client reading what the tool prints:
     sources is ordered by code point": `ddd id --assign 'components/**'` skips and exits 1 on python
     3.13 and 3.14, and a script that read `ddd sources` in the order of its spelling,
     case-insensitively on Windows, reads it by code point.
+  - "A reader's presentation that the a2l does not use is told, once per key": a script that counts
+    the findings of `ddd check` meets a `presentation-ignored` for each a2l `format` or
+    `display_identifier` that a reader states and its producer does not, until the producer states
+    the key or `-W presentation-ignored=ignore` silences it; and one that counts what `ddd checks`
+    lists finds one more.
   - "A reference into an object two components declare `local` is reported whatever order the
     project lists them in, and a message that named what a check counts says it": a script that
     matched `read by nobody` for an unused output, or `not readable as json (No such file or
@@ -817,13 +827,12 @@ A build of DDD from its sources, and a release of it:
   and no listing at all.  It now lists every `.py` file of each plugin a project names, a module
   plugin by the files the finder locates, in the json `sources` too, and reports a plugin's
   defect as the finding `plugin-invalid`, printed next to the listing by `sources` and by
-  `artefacts`, with exit 0.
-  `ddd check`, `list`, `dump` and `generate` print the findings gathered before such a defect,
-  and `check --format json` prints its document, still with exit 2.  `ddd sources` takes `-W` and
-  `--strict`, which grade what it reports on stderr and never the listing or the exit code, and
-  the module passes the call's `SEVERITY` and `STRICT`, so the configure's warning is graded as
-  the build is.  The listing grows; a script that took its length for something else has to
-  change.
+  `artefacts`, with exit 0.  `ddd check`, `list`, `dump` and `generate` print the findings gathered
+  before such a defect, and `check --format json` prints its document, still with exit 2.  `ddd
+  sources` takes `-W` and `--strict`, which grade what it reports on stderr and never the listing or
+  the exit code, and the module passes the call's `SEVERITY` and `STRICT`, so the configure's
+  warning is graded as the build is.  The listing grows; a script that took its length for something
+  else has to change.
 
 * **A file that a wildcard include gains or loses re-runs the build.**  A project's `includes`
   wildcards were read at configure only, so a file one began to match touched nothing the build
@@ -967,7 +976,8 @@ A build of DDD from its sources, and a release of it:
   what a double holds is refused on the page, and so is one that rounds to zero in its float, typed
   in Physical; in Raw the page refuses one only where its double is zero, so a `float32` cell's
   `1e-50` is sent and the server refuses it.  No file format changes; nothing to migrate: a
-  6.999999999999999 in a file stays, and reads 0.6999999999999999, until its cell is typed again.
+  6.999999999999999 in a file stays until its cell is typed again, and reads 0.6999999999999999 in a
+  `float64` and 0.7 in a `float32`.
 
 * **A float's values are written as floats, and a boolean's as booleans.**  The grid wrote a
   float's whole value as `3`, which spells an integer, and a boolean's as the count the page
@@ -1148,8 +1158,10 @@ A build of DDD from its sources, and a release of it:
   built with `-gsplit-dwarf` places nothing and said its units had no `-g`; it now says the debug
   information is in `.dwo` files the reader does not read, and a `-g1` image says the variable has
   no type, and is still placed.  `ddd tool from-elf` now says the same of both, where it gave a
-  split image that advice too and called a `-g1` variable `void`.  Migrating costs a build that
-  counts its findings one more, which `-W image-load-relative=ignore` silences.
+  split image that advice too and called a `-g1` variable `void`.  Migrating costs a script that
+  matched the words such a map ended in, or took the traceback's exit 1 for findings, the new words
+  and exit 2; and a build that counts the findings of a run with `--image` meets one more, which `-W
+  image-load-relative=ignore` silences.
 
 * **`ddd generate a2l --image` warns where the image holds a variable otherwise than its description
   says.**  The linked image is the only place a run sees the C that was compiled, and the addresses
@@ -1160,11 +1172,10 @@ A build of DDD from its sources, and a release of it:
   `elf-mismatch`, naming what the description states and what the image holds.  A consumer's
   declaration of the variable is held to the qualifiers too, where the compiler records it, which
   gcc does for a variable a unit reads and clang does not, so a header that drops `volatile`, or
-  adds it or `const`, is named.  A one-byte unsigned
-  integer agrees with a `boolean`.  Migrating costs a fix or a silence: a `STRICT` build whose image
-  disagrees with its description stops and writes no a2l, and `-W elf-mismatch=ignore`, or
-  `SEVERITY` in cmake, lets it through; a run that is not stopped writes the a2l from the
-  description.
+  adds it or `const`, is named.  A one-byte unsigned integer agrees with a `boolean`.  Migrating
+  costs a fix or a silence: a `STRICT` build whose image disagrees with its description stops and
+  writes no a2l, and `-W elf-mismatch=ignore`, or `SEVERITY` in cmake, lets it through; a run that
+  is not stopped writes the a2l from the description.
 
 * **`--const-inputs` and `CONST_INPUTS` are gone, and a header that adds `const` is named.**  The
   option wrote an input's declaration `const` while the input's definition, in the producer, is not.
@@ -1224,25 +1235,24 @@ A build of DDD from its sources, and a release of it:
   of the keywords or enumeration values of ASAP2 1.6.1, by an exact, case sensitive match, so `map`
   is fine; it skips what the a2l keeps out and holds what the closure over references brings in, so
   an object that states `export: false` for the a2l is skipped unless an exported object names it,
-  an axis under an exported curve or a measurement an exported axis names as its `input`, whereas
-  a member stating it is always skipped, as nothing names a member from outside; but the check
-  cannot see which objects a run
-  leaves out of the a2l (`condition-left-out`, or the symbols a build compiled out), so a name only
-  such a run drops still draws the error, and `-W a2l-keyword=ignore` relaxes it for that run.
-  `a2l-unrepresentable`, a warning, now also names a description or a unit past 255 characters, the
-  longest path of a structure variable's records past 255 characters, which a string of the a2l
-  carries, or past 1024, which an identifier does, and a part of a name past 128 characters with its
-  array index counted; a unit under an identity conversion is held to 237 characters, since the
-  method's description repeats it after 18 more. The file is written whole all the same, and the
-  finding names which of the limits it passes. Like the keyword check, it skips what the a2l keeps
-  out and holds what the closure over references brings in.  It cannot see a run's left-out objects
-  either, so an object only such a run drops is still named, and `-W a2l-unrepresentable=ignore`
-  relaxes it for that run.  Migrating costs a rename for the error, which stops
-  `ddd check`, `ddd generate` and a build that passed, and `-W a2l-keyword=ignore` relaxes it for a
-  name the target's tool accepts; the warning stops a `--strict` or `STRICT` build, and `-W
-  a2l-unrepresentable=ignore` lets it through.  The list of keywords is DDD's own, written without a
-  copy of the standard to check it against, so a word may be missing from it or held that the
-  standard does not hold.
+  an axis under an exported curve or a measurement an exported axis names as its `input`, whereas a
+  member stating it is always skipped, as nothing names a member from outside; but the check cannot
+  see which objects a run leaves out of the a2l (`condition-left-out`, or the symbols a build
+  compiled out), so a name only such a run drops still draws the error, and `-W a2l-keyword=ignore`
+  relaxes it for that run.  `a2l-unrepresentable`, a warning, now also names a description or a unit
+  past 255 characters, the longest path of a structure variable's records past 255 characters, which
+  a string of the a2l carries, or past 1024, which an identifier does, and a part of a name past 128
+  characters with its array index counted; a unit under an identity conversion is held to 237
+  characters, since the method's description repeats it after 18 more.  The file is written whole
+  all the same, and the finding names which of the limits it passes.  Like the keyword check, it
+  skips what the a2l keeps out and holds what the closure over references brings in.  It cannot see
+  a run's left-out objects either, so an object only such a run drops is still named, and `-W
+  a2l-unrepresentable=ignore` relaxes it for that run.  Migrating costs a rename for the error,
+  which stops `ddd check`, `ddd generate` and a build that passed, and `-W a2l-keyword=ignore`
+  relaxes it for a name the target's tool accepts; the warning stops a `--strict` or `STRICT` build,
+  and `-W a2l-unrepresentable=ignore` lets it through.  The list of keywords is DDD's own, written
+  without a copy of the standard to check it against, so a word may be missing from it or held that
+  the standard does not hold.
 
 * **A size past 65,535 is named, once, where it is declared.**  An array or a string of more than
   65,535 elements, or a curve or map axis of more than 65,535 points, was written to the a2l's
@@ -1313,13 +1323,12 @@ A build of DDD from its sources, and a release of it:
   records each without it, so `ddd compare` against a baseline 0.11.0 archived reports
   `changed-a2l` once for every such leaf: four where one member of a structure, over two leaves,
   gives them its format and display identifier, and another, over two, leaves them out with
-  `export: false`.
-  It is a warning, so `ddd check --baseline --strict` of a project unchanged since passes with
-  0.11.0 and exits 1 after the upgrade, its four warnings made errors; dumping the baseline again
-  with this version clears them.  The dumped dictionary is format 10, for the display identifier a
-  leaf takes from a member above it, a path of identifiers where format 9 held one; a format 9
-  dictionary reads back unchanged, and 0.11.0, which reads up to format 9, refuses a format 10 one
-  as the dictionary of a newer DDD.
+  `export: false`.  It is a warning, so `ddd check --baseline --strict` of a project unchanged since
+  passes with 0.11.0 and exits 1 after the upgrade, its four warnings made errors; dumping the
+  baseline again with this version clears them.  The dumped dictionary is format 10, for the display
+  identifier a leaf takes from a member above it, a path of identifiers where format 9 held one; a
+  format 9 dictionary reads back unchanged, and 0.11.0, which reads up to format 9, refuses a format
+  10 one as the dictionary of a newer DDD.
 
 * **A derived limit no longer stops short of the largest raw value, and never passes the largest a
   float holds.**  A limit written from a datatype and a conversion was rounded to twelve significant
@@ -1394,23 +1403,23 @@ A build of DDD from its sources, and a release of it:
   renamed or reordered, a nested structure grown or rearranged, a nested array of another size or
   of its size spelled another way, `[2]` as `["N"]` where `N` is 2, an external member of another
   type, another header or other dimensions), a constant whose value changed, and `volatile` turned
-  on for an object a component reads.  Each is now the error
-  `changed-interface`, so `ddd compare`, `ddd check --baseline` and the Compare tab of `ddd gui` say
-  the candidate cannot replace the baseline, with or without `--strict`.  A layout is said at each
-  variable it changes, naming the structure and where the two layouts part; a constant at the
-  constant; `volatile` once, at the variable for a structured one, where it was `changed-storage`.
-  A reorder used to be said once, at the structure, by a `changed-interface` that named none of the
-  variables; it is now said at each variable, so a structure of three variables is three findings,
-  and a structure no variable uses gives none, where it was an error.  A nested structure renamed
-  with the same layout gives none either, and the variable's own type renamed stays
-  `changed-interface`; a member added after every member of the structure of a single variable stays
-  `added-object` alone; a baseline of dictionary format 3 or older compares dimensions by value
-  alone.  Migrating costs the delivery: a released structure that has to grow grows at the end of a
-  single variable's structure, or the finding is accepted for that delivery by relaxing
-  `changed-interface`.  A nested array whose size a constant names where a number did, or the other
-  way, is accepted the same way, or keeps the spelling of the baseline.  A `-W changed-storage=...`
-  kept to let `volatile` turned on pass no longer reaches it, and a script that matched the old
-  reorder message follows the new one.  No file format changes; the dictionary stays format 10.
+  on for an object a component reads.  Each is now the error `changed-interface`, so `ddd compare`,
+  `ddd check --baseline` and the Compare tab of `ddd gui` say the candidate cannot replace the
+  baseline, with or without `--strict`.  A layout is said at each variable it changes, naming the
+  structure and where the two layouts part; a constant at the constant; `volatile` once, at the
+  variable for a structured one, where it was `changed-storage`.  A reorder used to be said once, at
+  the structure, by a `changed-interface` that named none of the variables; it is now said at each
+  variable, so a structure of three variables is three findings, and a structure no variable uses
+  gives none, where it was an error.  A nested structure renamed with the same layout gives none
+  either, and the variable's own type renamed stays `changed-interface`; a member added after every
+  member of the structure of a single variable stays `added-object` alone; a baseline of dictionary
+  format 3 or older compares dimensions by value alone.  Migrating costs the delivery: a released
+  structure that has to grow grows at the end of a single variable's structure, or the finding is
+  accepted for that delivery by relaxing `changed-interface`.  A nested array whose size a constant
+  names where a number did, or the other way, is accepted the same way, or keeps the spelling of the
+  baseline.  A `-W changed-storage=...` kept to let `volatile` turned on pass no longer reaches it,
+  and a script that matched the old reorder message follows the new one.  No file format changes;
+  the dictionary stays format 10.
 
 * **A constant that is gone stops a comparison, one that is new does not, and a constant's size is
   told as the number.**  `removed-constant` is a new error, since a reader that uses the macro no
@@ -2327,7 +2336,7 @@ A build of DDD from its sources, and a release of it:
   The lines above the Findings, Table and Compare tables count a finding once, as `ddd check` and
   `ddd compare` print it, and once for builds that file it alike, where a disagreement was counted
   on each file it concerns.  Migrating costs a client typed from the page's contract the fields it
-  gains, each required: `statements`, the findings counted once, in `State`, whose `counts` stay the
+  gains, each required: `statements`, the findings counted once, in `State`, whose `counts` are the
   rows, and in the reply of `GET /api/compare`; and `line` and `column` in a finding, `null` where
   the loader gave none.  One that reads the json ignores them.
 
@@ -3079,9 +3088,10 @@ A build of DDD from its sources, and a release of it:
   declaration, one where the producer states the key, a variable with no producer and a structured
   object's declarations are not told, the a2l using the presentation of none of them, and for that
   reason `storage-mismatch` no longer compares a structured object's two answers either, where it
-  said the producer's was used: one warning fewer, and nothing to migrate.  A project that wants
-  the reader's presentation states it on the producer, and `-W presentation-ignored=ignore`
-  silences the information; `ddd checks` lists one more identifier.
+  said the producer's was used: one warning fewer.  Migrating costs a script that counts the
+  findings of `ddd check` one more for each key so told.  A project that wants the reader's
+  presentation states it on the producer, and `-W presentation-ignored=ignore` silences the
+  information; `ddd checks` lists one more identifier.
 
 * **A reference into an object two components declare `local` is reported whatever order the project
   lists them in, and a message that named what a check counts says it.**  The check asked the first
@@ -3329,25 +3339,32 @@ A build of DDD from its sources, and a release of it:
   large file, as renaming a unit its declarations state does, or giving many of its objects a
   plain value they lack, is planned and written from one reading of that file rather than one per
   value, and a key added to a file written on one line costs a time that grows with the file,
-  where it grew with its square; its Findings tab reads its findings a page
-  at a time as the reader scrolls it, rather than every one at once; and its component table,
-  Types, Units, Shared files and Files tabs, a component's own declarations, a unit's own
-  places and a variable's keys draw only the rows in view.  Nothing to migrate.
+  where it grew with its square; its Findings tab reads its findings a page at a time as the reader
+  scrolls it, rather than every one at once; and its component table, Types, Units, Shared files and
+  Files tabs, a component's own declarations, a unit's own places and a variable's keys draw only
+  the rows in view.  Whoever scripts the api, which is a preview, changes three things: the findings
+  are read from `GET /api/findings` and no longer from the state; an edit and an undo are answered
+  with their number, `edit`, where they were answered with the `revision` holding them, and a state
+  includes every change up to its own `edits`; and `GET /api/state?after=` is given the `version` of
+  a state and not its `revision`, which it answers at once, so that a loop on it would never wait.
+  A client typed from the contract takes its types from it again, for the fields new in it and for
+  the four new kinds of place a finding leads to, `constant`, `section`, `raster` and `file`.
 
 * **The a2l's addresses out of the linked image: `ddd generate a2l --image`.**  Every address
   the a2l carries is read out of the linked ELF image's DWARF - an object by its name, a
   structure member by its access path, at the offset the compiler gave it - and the a2l takes
   the byte order the image states, which a contradicting `--byte-order` is refused for.  A
-  build needs no extraction script and works out no member offset by hand.  What the image
-  cannot place keeps address 0 and is reported as `address-missing`, each reason a note of
-  the finding.  In cmake, `ddd_generate(... ADDRESSES_FROM_IMAGE)` writes the a2l in a step
-  after the link, so that one build gives the complete a2l; `ADDRESS_MAP` and `--address-map`
-  stay as they were, for an image without debug information.  The map's reader has moved,
-  `load_address_map` and its `ADDRESS_PATTERN`, from `ddd.backends` to `ddd.addresses`, and
-  takes no `carried` any more: the 32-bit range of the addresses the a2l carries is checked by
-  `ddd.backends.weigh_addresses`, which a caller reading a map calls itself; and a map that is
-  both malformed and out of range for a symbol the a2l carries is now refused for the
-  malformed entry, still exit 2.  No file format changes.
+  build needs no extraction script and works out no member offset by hand.  What the image cannot
+  place keeps address 0 and is reported as `address-missing`, each reason a note of the finding,
+  save an object stating a condition that the build compiled out, which the a2l leaves out.  In
+  cmake, `ddd_generate(... ADDRESSES_FROM_IMAGE)` writes the a2l in a step after the link, so that
+  one build gives the complete a2l; `ADDRESS_MAP` and `--address-map` are still there, for an image
+  without debug information.  The map's reader has moved, `load_address_map` and its
+  `ADDRESS_PATTERN`, from `ddd.backends` to `ddd.addresses`, and takes no `carried` any more: the
+  32-bit range of the addresses the a2l carries is checked by `ddd.backends.weigh_addresses`, which
+  a caller reading a map calls itself; and a map that is both malformed and out of range for a
+  symbol the a2l carries is now refused for the malformed entry, still exit 2.  No file format
+  changes.
 
 * **The Files tab's Remove panel waits when a row arrives from elsewhere.**  Selecting a row
   still asks its removal plan at once, as does one reached by the page's own links; a row the
@@ -3623,16 +3640,16 @@ A build of DDD from its sources, and a release of it:
   opened from the producer's own row - the same disagreement, filed there too - it sends
   that value outward, and the reader never chooses a direction.  Either way the value may
   be silence: a producer stating no `unit` where its readers state one is settled by taking
-  it out of all of them, from either row.  Previewed first, it
-  settles every declaration of the variable at once, not only the one the finding names;
-  the apply button reads "Apply to 2 files" where two have to move.  Nothing is offered
-  where the variable has no single producer - several components writing it, or none,
-  leaves no owner to take a direction from; the variable's own panel, one click from the
-  finding, still settles a value the reader chooses, naming any file that would not load with it.  A
-  key is offered only where one change settles it for every declaration and leaves each of them
-  loadable: never `kind`, the one key no edit may carry between declarations, and not a key some
-  declaration could neither take nor drop - one its named type fixes, one its kind does not allow,
-  or the `datatype`, `conversion` or `typename` its own storage is made of.  Nothing to migrate.
+  it out of all of them, from either row.  Previewed first, it settles every declaration of the
+  variable at once, not only the one the finding names; the apply button reads "Apply to 2 files"
+  where two have to move.  Nothing is offered where the variable has no single producer - several
+  components writing it, or none, leaves no owner to take a direction from; the variable's own
+  panel, one click from the finding, still settles a value the reader chooses, naming any file that
+  would not load with it.  A key is offered only where one change settles it for every declaration
+  and leaves each of them loadable: never `kind`, the one key no edit may carry between
+  declarations, and not a key some declaration could neither take nor drop - one its named type
+  fixes, one its kind does not allow, or the `datatype`, `conversion` or `typename` its own storage
+  is made of.  Nothing to migrate.
 
 * **The editor no longer offers to unname a declaration's storage, or to name it twice.**  A
   definition states either a `datatype` with the `conversion` that goes with it or the `typename` of

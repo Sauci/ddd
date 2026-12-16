@@ -20524,8 +20524,7 @@ class TestAStructuredObjectsPresentationIsComparedByNeitherCheck:
         unreleased = flattened(CHANGELOG.split("## Unreleased")[1].split("\n## ")[0])
         assert (
             "and for that reason `storage-mismatch` no longer compares a structured object's two "
-            "answers either, where it said the producer's was used: one warning fewer, and "
-            "nothing to migrate."
+            "answers either, where it said the producer's was used: one warning fewer."
         ) in unreleased
 
     def test_the_comparison_says_why(self) -> None:

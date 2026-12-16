@@ -564,10 +564,9 @@ A user of `ddd tool from-elf`:
     read as no record: it is not offered on the start page and its builds do not feed it when it is
     open; it is opened by its path on the command line, its records' severities still not applying
     to it.
-  - "`localhost` is `ddd gui` itself, whichever of its two addresses a browser tries": a page opened
-    at `localhost` is signed out until the address `ddd gui` printed is opened there; a fixed
+  - "`localhost` is `ddd gui` itself, whichever of its two addresses a browser tries": a fixed
     `--port` on which another program already listens at `[::1]` is refused before `ddd gui` starts,
-    naming the port, and `--port 0` tries another.
+    naming the port: another number is given, or `--port 0`.
   - "A file that cannot be written is refused before anything is, on every system, and what is
     written is synced": a file that is read-only, another user's, on a read-only mount, or to be
     written by root over a file nobody can write is refused as `unwritable`, naming it, with nothing
@@ -736,7 +735,7 @@ A build of DDD from its sources, and a release of it:
   that fails is printed as any other, and asked for again by the next poll.  On the page, the
   sentence saying a file changed on disk now stays until the reader chooses again in its panel,
   as every other refusal does, where it went with the next revision, which now comes at once.
-  No file format changes.
+  No file format changes; nothing to migrate.
 
 * **`ddd gui` writes nothing under the build tree of a generated project.**  Where
   `ddd_generate()` writes the project's description at every configure, `ddd gui` took it for
@@ -947,7 +946,8 @@ A build of DDD from its sources, and a release of it:
   7.65, and the shortest decimal for a float, never cut at twelve significant digits.  A number past
   what a double holds is refused on the page, and so is one that rounds to zero in its float, typed
   in Physical; in Raw the page refuses one only where its double is zero, so a `float32` cell's
-  `1e-50` is sent and the server refuses it.  No file format changes.
+  `1e-50` is sent and the server refuses it.  No file format changes; nothing to migrate: a
+  6.999999999999999 in a file stays, and reads 0.6999999999999999, until its cell is typed again.
 
 * **A float's values are written as floats, and a boolean's as booleans.**  The grid wrote a
   float's whole value as `3`, which spells an integer, and a boolean's as the count the page
@@ -974,7 +974,7 @@ A build of DDD from its sources, and a release of it:
   the second read as greyed zeros.  A grid that states nothing draws no picture, and where an
   axis states fewer breakpoints than the shape the picture lies over indices, its ticks reading
   them and no axis named under them.  A cell keeps the reading it was typed in when the toggle
-  is turned.  No file format changes.
+  is turned.  No file format changes; nothing to migrate.
 
 * **A value chosen for one key of a variable's panel is never applied to another.**  The panel
   carried what was chosen, typed or edited for one key to the key it moved to by itself, so Apply
@@ -1128,9 +1128,8 @@ A build of DDD from its sources, and a release of it:
   built with `-gsplit-dwarf` places nothing and said its units had no `-g`; it now says the debug
   information is in `.dwo` files the reader does not read, and a `-g1` image says the variable has
   no type, and is still placed.  `ddd tool from-elf` now says the same of both, where it gave a
-  split image that advice too and called a `-g1` variable `void`.  Nothing to migrate; a build
-  that counts its findings sees `image-load-relative`, which `-W image-load-relative=ignore`
-  silences.
+  split image that advice too and called a `-g1` variable `void`.  Migrating costs a build that
+  counts its findings one more, which `-W image-load-relative=ignore` silences.
 
 * **`ddd generate a2l --image` warns where the image holds a variable otherwise than its description
   says.**  The linked image is the only place a run sees the C that was compiled, and the addresses
@@ -1366,7 +1365,7 @@ A build of DDD from its sources, and a release of it:
   did not compile it, pulled into the a2l was still named as missing from the address map, and a
   `--strict` run stopped over a record the file did not hold.  The coverage is taken under the same
   left-out objects the a2l is, so the finding names only what the file holds, and the measurement is
-  not named at all.
+  not named at all.  Nothing to migrate.
 
 * **A delivery that moves what a precompiled reader was built against is `changed-interface`, once,
   and "cannot replace".**  A component that reads an object may be a binary built against the
@@ -1567,7 +1566,8 @@ A build of DDD from its sources, and a release of it:
   naming the port, and `--port 0` tries another port instead; a program that is merely bound there,
   and does not listen, does not take `localhost` from `ddd gui`.  A fixed port the previous run of
   `ddd gui` served on is served on again at once when it is started again.  Beyond loopback, as in a
-  container, `ddd gui` does not listen on `[::1]`.  Nothing to migrate.
+  container, `ddd gui` does not listen on `[::1]`.  Migrating costs a fixed `--port` that another
+  program listens on at `[::1]` another number.
 
 * **`ddd gui` says what to do when a launch code is presented again.**  A launch code signs one
   browser in, once; when it is presented a second time, `ddd gui` prints on stderr `ddd gui: a
@@ -3194,7 +3194,7 @@ A build of DDD from its sources, and a release of it:
   with bare carriage returns was searched in full for a line break for every id.  A line is now
   looked for only as far as the nearest break, the layout of the lines around a place is read
   only when the edit needs it, and the walk for the indentation unit searches between two
-  entries once.  No file format changes.
+  entries once.  No file format changes; nothing to migrate.
 
 * **Six small edges of the edit engine are settled.**  A pointer's element is spelled with its
   brackets: `at` without them is refused, where `1` planned a key of its own.  A cell past the
@@ -3226,7 +3226,7 @@ A build of DDD from its sources, and a release of it:
   where it grew with its square; its Findings tab reads its findings a page
   at a time as the reader scrolls it, rather than every one at once; and its component table,
   Types, Units, Shared files and Files tabs, a component's own declarations, a unit's own
-  places and a variable's keys draw only the rows in view.
+  places and a variable's keys draw only the rows in view.  Nothing to migrate.
 
 * **The a2l's addresses out of the linked image: `ddd generate a2l --image`.**  Every address
   the a2l carries is read out of the linked ELF image's DWARF - an object by its name, a
@@ -3258,7 +3258,8 @@ A build of DDD from its sources, and a release of it:
   connection kept; otherwise it is read after the answer, until the client closes, two seconds
   pass, or 1,048,576 bytes are read, whichever is first, and the connection then closed.
   Measured in CI on Windows, on a longer body: a script sending past the answer read it whole
-  on all three Python versions after this fix, where two of three had lost it before.
+  on all three Python versions after this fix, where two of three had lost it before.  Nothing to
+  migrate.
 
 * **A sign-in that gets no answer at all is retried once.**  Opening the address `ddd gui`
   printed, or a launch's one-time address, could still land on the signed-out page: the first
@@ -3282,14 +3283,14 @@ A build of DDD from its sources, and a release of it:
   likewise starts its layout worker once more when the worker did not start, rather than
   saying at once that the layout worker stopped and drawing no modules.  A second failure
   reads as one did before: the page drawn unstyled, saying that `ddd gui` is not answering, or
-  saying that the layout worker stopped.
+  saying that the layout worker stopped.  Nothing to migrate.
 
 * **A type's unit chosen as "no unit" is now taken off the type.**  On the Types tab, choosing
   "no unit" for a type's unit read as no choice at all: the field went back to the unit the
   type states, the preview offered a change that changed nothing, and Apply left the unit in
   the file.  The choice now stands: the field reads "no unit", the preview takes the `unit`
   line out, and Apply writes the type without it.  Stating a type's limits as nothing, and
-  choosing no unit for a variable, already worked.
+  choosing no unit for a variable, already worked.  Nothing to migrate.
 
 * **A shared entry's panel no longer turns into the form that declares it.**  On the Shared
   files tab, the panel of a constant, a section or a raster gave way to the form declaring one,
@@ -3299,7 +3300,7 @@ A build of DDD from its sources, and a release of it:
   and for a moment on every rename from the panel.  The panel now stays until its own answer
   says why: it names the file that did not load and shows the entry again once the file loads,
   it closes with the tab saying the entry is no longer declared, or it moves straight onto the
-  new name.
+  new name.  Nothing to migrate: the tab is new in this release.
 
 * **A screen whose next read fails keeps what it showed.**  The Files, Units, Types and Shared
   files tabs, the project's canvas, a component's page and a values grid showed the error
@@ -3308,7 +3309,7 @@ A build of DDD from its sources, and a release of it:
   an open panel with it, and what the reader had chosen there but not applied.  They now keep
   what they showed, with the error above it, and an open panel keeps what the reader chose in
   it.  A refusal, such as a grid whose object was renamed away, is still shown alone, and so
-  is an error before anything was drawn.
+  is an error before anything was drawn.  Nothing to migrate.
 
 * **The page's own script the network drops once is asked for again.**  The page stayed blank
   when the network failed the one request that loads its own code - measured in CI, in
@@ -3316,59 +3317,60 @@ A build of DDD from its sources, and a release of it:
   (`net::ERR_NO_BUFFER_SPACE`).  The page now asks for it once more and is drawn as if nothing
   had happened; dropped twice, it says to reload it.  What asks is a short script the page
   holds inline, which the content security policy allows by its SHA-256 alone.  It asks again
-  for no script of another origin, and never writes over a page already drawn.
+  for no script of another origin, and never writes over a page already drawn.  Nothing to migrate.
 
 * **The start page's list stays held until the project it opened has replaced it.**  Once the
   server had opened the project chosen, the page asked it which project was open, and until
   that answer came it drew the list again with every project's button enabled: a second press
   in that moment opened another project in place of the first.  The buttons now stay disabled
   from the press until the start page goes; a project the server refuses to open gives them
-  back.
+  back.  Nothing to migrate.
 
 * **The start page no longer says "built as" with nothing after it.**  A build record written
   without an image, as `ddd build-info` writes one when `--image` is left out, listed an image
   called nothing: the project's button on the start page read "built as" and stopped there.
   Two build trees configured for one image listed it twice, as "built as firmware, firmware".
   A record that names no image now offers its project and lists none, and each image a
-  project's records name is listed once, in the order of the records.
+  project's records name is listed once, in the order of the records.  Nothing to migrate.
 
 * **The component table's buttons are disabled when `ddd gui` has stopped.**  On a component's
   page, the buttons in the table's Shape and Unit cells, which open a variable's values and its
   panel, stayed enabled after the page said that `ddd gui` had stopped, while the page's other
   buttons that write were disabled.  They are now disabled with the rest, and enabled again
-  once `ddd gui` answers.
+  once `ddd gui` answers.  Nothing to migrate.
 
 * **A fix the server failed on can be chosen again.**  On the Findings tab, after the server
   failed on applying a finding's fix - an error of its own, not a file changed on disk - the
   panel went on saying so and drew no Apply, whichever fix was chosen next, until the finding
   was pressed again.  Choosing a fix now takes that refusal away and offers its Apply, and it
-  takes a refusal because a file changed on disk away too.
+  takes a refusal because a file changed on disk away too.  Nothing to migrate.
 
 * **A baseline's finding names its file as the baseline's in its panel too.**  On the Compare
   tab, the table names the file of a finding the baseline itself reports as "the baseline's
   sensor_hub.ddd.json", so that it is not taken for the open project's own file of that name.
   The panel opened from that row named the file plainly, in its heading line and in its notes.
-  It now names it as the baseline's, as the table does.
+  It now names it as the baseline's, as the table does.  Nothing to migrate: the tab is new in this
+  release.
 
 * **Compare asks again when it is asked again.**  On the Compare tab, pressing Compare, or
   Enter, for the baseline just asked for sent nothing: the answer already on the page stayed -
   a refusal for a file that did not exist yet, or "can replace" for a baseline written over
   since - until the path or the project changed.  Every press now asks the server, which reads
-  the baseline file as it stands.
+  the baseline file as it stands.  Nothing to migrate: the tab is new in this release.
 
 * **`ddd gui` reads a field's note with the field.**  The note under a field that offers
   choices - "Not one of this project's units", under a unit typed that the project's units file
   does not list - is now the field's description however late it appears.  It was tied to the
   field only if it was already there as the field first drew, so a note that came as the
-  reader typed was on screen and not read with the field by a screen reader.  Nothing changes
-  on screen.
+  reader typed was on screen and not read with the field by a screen reader.  Nothing changes on
+  screen; nothing to migrate.
 
 * **`ddd gui` prints its address on stdout, whatever a plugin is doing.**  For a project
   naming a plugin, the address could go to stderr instead: the first analysis runs a
   plugin's hooks on a thread of its own as the address is printed, and a hook runs with
   stdout bound to stderr for the whole process.  A program reading the address from
   `ddd gui`'s stdout then waited for it in vain; in a terminal both look alike.  The address
-  now goes to the stdout `ddd gui` was started with.
+  now goes to the stdout `ddd gui` was started with.  Nothing to migrate: 0.11.0 printed it there.
 
 * **`ddd gui`'s token is no longer a cookie.**  A browser sends a cookie to every port of
   `127.0.0.1`, so any other server there that the reader's browser visited was sent the token.
@@ -3410,11 +3412,11 @@ A build of DDD from its sources, and a release of it:
   the token no longer sits on a command line any local user could read.
 
 * **`SECURITY.md`.**  How to report a vulnerability in `ddd gui`, privately, through this
-  repository's Security tab.
+  repository's Security tab.  Nothing to migrate.
 
 * **A security page, `docs/gui_security.rst`.**  What `ddd gui` defends against, what it
   trusts instead, and what it leaves open - including when run in a container - with a table
-  of every route.
+  of every route.  Nothing to migrate.
 
 * **A Files tab: the project's own includes, and the three things that change them.**  `ddd gui`
   lists the root project's `includes` one row per entry, in the description's own order, a

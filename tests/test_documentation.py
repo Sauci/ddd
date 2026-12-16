@@ -4037,6 +4037,119 @@ class TestTheReleaseNote:
         assert "every other command runs without importing it" not in said
 
 
+OPENING_GROUPS = (
+    "A project built with CMake:",
+    "A description, a template and what the tool writes from them:",
+    "A delivery comparison:",
+    "A script or a client reading what the tool prints:",
+    "A plugin's author:",
+    "An editor, or a client of `ddd lsp`:",
+    "A user of `ddd tool from-elf`:",
+    "`ddd gui`, and what its page takes:",
+    "An install and the tool's python:",
+    "A build of DDD from its sources, and a release of it:",
+)
+"""Who may be asked something at the opening of a release note, in the order it asks them."""
+
+
+class ReleaseNote(NamedTuple):
+    """A release note in the parts that are held to each other: its opening and its entries."""
+
+    titles: list[str]
+    """The title of each group of the opening, the block standing before a list of items."""
+    items: list[str]
+    """What the opening says of an entry, each item beginning with the entry's lead in quotes."""
+    entries: list[tuple[str, str]]
+    """Each entry after its lead, the sentence in bold it begins with, less the full stop."""
+
+    def named_by(self, item: str) -> list[str]:
+        """The leads ``item`` names: the one it quotes whole, or each beginning as it quotes."""
+        quoted = re.match(r'"(.+?)":', item)
+        if quoted is None:
+            return []
+        leads = [lead for lead, _ in self.entries]
+        return [lead for lead in leads if lead == quoted[1]] or [
+            lead for lead in leads if lead.startswith(quoted[1])
+        ]
+
+    def named(self) -> list[str]:
+        """The lead of each item that names one entry, there twice for one told of in two groups."""
+        named = [self.named_by(item) for item in self.items]
+        return [leads[0] for leads in named if len(leads) == 1]
+
+    def asking_nothing(self) -> list[str]:
+        """The lead of every entry that says there is nothing to migrate."""
+        return [lead for lead, entry in self.entries if re.search("[Nn]othing to migrate", entry)]
+
+
+def release_note(text: str) -> ReleaseNote:
+    """The parts of the release note ``text``, each item and each entry on one line."""
+    opening, *rest = re.split(r"^\* ", text, flags=re.MULTILINE)
+    blocks = ["", *opening.strip("\n").split("\n\n")]
+    entries = [flattened(entry).strip() for entry in rest]
+    leads = [re.match(r"\*\*(.+?)\.?\*\*", entry) for entry in entries]
+    return ReleaseNote(
+        titles=[
+            title
+            for title, block in itertools.pairwise(blocks)
+            if block.startswith("  - ") and not title.startswith("  - ")
+        ],
+        items=[
+            flattened(item).strip()
+            for block in blocks
+            if block.startswith("  - ")
+            for item in re.split(r"^  - ", block, flags=re.MULTILINE)[1:]
+        ],
+        entries=[
+            (entry if lead is None else lead[1], entry)
+            for lead, entry in zip(leads, entries, strict=True)
+        ],
+    )
+
+
+class TestTheOpeningOfTheReleaseNote:
+    """The release note opens with what its entries ask of a user, grouped by who meets it, so
+    that somebody who upgrades can read that much and stop. That holds while the two keep
+    together: each item says which entry asks it, and an entry that no item names says that it
+    asks nothing. Whoever adds an entry is told here what it still needs.
+
+    A note with no entry yet, as the one after a release has, asks nothing and needs no opening.
+    """
+
+    NOTE = release_note(UNRELEASED)
+
+    def test_an_item_names_one_entry(self) -> None:
+        lost = [item for item in self.NOTE.items if len(self.NOTE.named_by(item)) != 1]
+        assert not lost, (
+            "an item of the opening begins with the lead of the entry that asks it, in quotes, "
+            f"whole or cut short, and these name no entry, or more than one: {lost}"
+        )
+
+    def test_an_entry_no_item_names_says_it_asks_nothing(self) -> None:
+        answered = {*self.NOTE.named(), *self.NOTE.asking_nothing()}
+        silent = [lead for lead, _ in self.NOTE.entries if lead not in answered]
+        assert not silent, (
+            "no item of the opening names these entries. Where one asks something of a user, add "
+            "an item to the group of whoever meets it, with the entry's lead in quotes and what to "
+            f"do; where it asks nothing, write 'Nothing to migrate' in the entry: {silent}"
+        )
+
+    def test_an_entry_an_item_names_does_not_say_it_asks_nothing(self) -> None:
+        torn = [lead for lead in self.NOTE.asking_nothing() if lead in self.NOTE.named()]
+        assert not torn, (
+            "an item of the opening says what these entries ask, and each of them says there is "
+            f"nothing to migrate; one of the two does not hold, and is taken out: {torn}"
+        )
+
+    def test_its_groups_are_the_ones_it_has(self) -> None:
+        titles = self.NOTE.titles
+        new = [title for title in titles if title not in OPENING_GROUPS]
+        assert titles == [title for title in OPENING_GROUPS if title in titles], (
+            "the opening groups what is asked under the titles of OPENING_GROUPS, each once and in "
+            f"that order; a group of another title is a decision, made there too: {new or titles}"
+        )
+
+
 def exported_models() -> list[str]:
     """Every pydantic model ``ddd.models`` exports, by name and in the order it exports them."""
     import ddd.models

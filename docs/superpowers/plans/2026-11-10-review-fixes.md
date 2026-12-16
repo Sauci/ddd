@@ -353,6 +353,8 @@ and the changelog says what was chosen.
     loop (22:M9).
 - **Pass 23:**
   - **23.1:** the decisions move into `lib/`, under the gate that already holds it (3:I7, 23:I2).
+  - **23.2:** a journey drives a field that handles keys, the cells of a grid, the choosers and the
+    type-to-find, key by key with `pressSequentially`, and `.fill()` stays for plain inputs.
   - **23.3:** a stock Windows with Defender is a supported place for the journeys, so the fixtures get
     room in their bounds (23:M2).
 - **Pass 24:**
@@ -2863,6 +2865,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   branch 15's first task, as row 13 was D0's of this branch: row 13 stands with its merge cell
   written by these records.
   *(Done by branch 15, D0 (R480): row 14 is written, and its merge cell stays open while #102 is.)*
+  *(Done by branch 16, D0: row 14's merge cell is written, #102 having been merged on 2026-12-16
+  into master as `46457039`, a merge commit whose tree is the head's.)*
 - **What the pull request names** (R475, R476): the middle commits that leave a gate red, `404a1bf2`
   and `d2638ac0` up to `361a3a6c`, and the items above that are the maintainer's to weigh: the
   docstrings a test pins, task 5's items, the decisions still in a view, the layer lists, the
@@ -2873,9 +2877,9 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
 - **Whether an undo meets the refusals of an edit** (R490): the guide in three places, and SPEC's
   sections 3.6 and 7.4, say that an undo is free of the refusals an edit meets there, and
   `Session.undo` keeps to it, so that documents and code agree. Two refusals are meant: a change
-  after which the descriptions would name other plugins, and a change to the description or the tree
-  that a build writes. Whether an undo should meet them too is a question of behaviour. The
-  maintainer's; no later branch lists the file.
+  after which the descriptions would name other plugins, and a change to a project description that
+  the build writes (the collected one, SPEC 3.6) or to a file in the tree it writes. Whether an undo
+  should meet them too is a question of behaviour. The maintainer's; no later branch lists the file.
 - **An enum or an enumerator named like a structure or an external type** (R493): `name-collision`
   does not compare them yet and SPEC keeps that *planned*, while the shipped types header fails to
   compile for it. Whether to compare them or to leave them is a question of behaviour. The
@@ -2900,8 +2904,10 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   rerun. The journey's side is branch 16's, `gui/e2e/*`; the page's the maintainer's.
 - **The canvas journey, again** (R475, R514): `gui/e2e/canvas.spec.ts:730` reads the box of the
   arrow's label once after the drag, where focusing the arrow scrolls the wrapper of React Flow and
-  the scroll is undone a frame later; it failed twice more on this branch's CI and passed on a rerun
-  each time. Branch 16's, `gui/e2e/*`; branch 14's entry on it stands.
+  the scroll is undone a frame later; it failed four times more on this branch's CI, the last two
+  at `56d6df66`, the records' head, both on the windows Edge leg, one journey of 568. The first
+  three passed on a rerun, and the fourth, in the pull request's own run, had its job rerun once.
+  Branch 16's, `gui/e2e/*`; branch 14's entry on it stands.
 - **A note that names a project that is not there** (`src/ddd/cli.py`): `ddd artefacts --plugin ...`
   with no project, for a plugin that provides no artefact of its own and for no other, prints "note:
   the project also names ...", though the plugins were named on the command line. The maintainer's.
@@ -2919,11 +2925,15 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   own words and names no file, where a decimal one is refused with the map's name, which the
   changelog says. The maintainer's.
 - **A test that asks for a port, a first load that fails, and the Windows legs' time** (R514):
-  `TestIPv6Held::test_the_hold_ends_with_the_server` may be given a port where an earlier server on
-  `[::1]` has just closed connections, and the test's `given` can retry on `IPv6HeldError`; a
-  journey's first `page.goto` on windows chromium failed with `net::ERR_NO_BUFFER_SPACE` in three
-  runs, never in two in a row; and the slowest Windows leg takes 22 to 30 minutes of its job's 40.
-  Branch 16's, `tests/*`, `gui/e2e/*` and `gui/playwright.config.ts`.
+  `TestIPv6Held::test_the_hold_ends_with_the_server` failed on CI, where `holding`, its stand-in for
+  another program, binds `[::1]` without address reuse and is refused at a port where an earlier
+  connection has just closed, the server's own hold having been made (branch 12's entry "Two flakes"
+  says it so); `given` with `windows=True`, which stands in for Windows and asks for a port with
+  address reuse off, met the same in a local run and never on CI. One mend serves both, a port at
+  which both loopback addresses bind without address reuse; a journey's first `page.goto` on windows
+  chromium failed with `net::ERR_NO_BUFFER_SPACE` in three runs, never in two in a row; and the
+  slowest Windows leg takes 22 to 30 minutes of its job's 40. Branch 16's, `tests/*`, `gui/e2e/*`
+  and `gui/playwright.config.ts`.
 - **Tests that read TypeScript, and remarks that tell a past** (R504):
   `test_the_guide_refuses_a_bound_in_the_page_s_words` reads lines of `variableKeys.ts`, and
   `test_the_compare_tab_closes_a_finding_s_panel_without_a_word` a flattened source, where each
@@ -2951,13 +2961,15 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   such as `--no-plugins`, after its hyphens. The maintainer's.
 - **A test that fails where the clock has not ticked** (R514):
   `TestOpening::test_a_file_saved_under_the_pattern_after_the_run_waits_for_the_next_analysis` of
-  `tests/test_gui_session.py` makes another file in the directory just before it opens the project,
-  and `moved()`, which the other tests of a pattern's directories call, is not called by it. The
-  mend is one line, `moved(late.parent)` after the write in the test's stand-in for the run. Branch
-  16's, `tests/*`.
+  `tests/test_gui_session.py` makes another file in the directory that a pattern of the project
+  names, just before it opens the project, and `moved()`, which the other tests of a pattern's
+  directories call, is not called by it. The mend is one line, `moved(late.parent)` after the write
+  in the test's stand-in for the run. Branch 16's, `tests/*`.
 - **The progress log's rows** (R480): the row for branch 15, with its pull request and its merge, is
   the first thing branch 16 writes, as D0 wrote row 14 on this branch; row 14's merge cell is open
-  while #102 is.
+  while #102 is. *(Done by branch 16, D0: row 15 is written, with #105, open into master, which
+  holds branch 14 through #102's merge as `46457039`; its merge cell stays open while #105 is, and
+  row 14's merge cell is written.)*
 - **Pushed messages that say more or less than their commits did** (R483, R504): some of the
   branch's commit messages, pushed before a review or a controller's ruling changed what the commit
   holds, say what an earlier reading held. No sha or wording is listed here, a pushed message cannot
@@ -5916,15 +5928,15 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   recorded the finding closed (B15-19). Section 7's opening paragraph became a lead-in, a list of
   seventeen items, one for each command of the parser and `--version`, and a closing paragraph, with
   every pinned phrase of the old paragraph whole in an item (B15-21).
-- **R493.** 7b dropped `yet` and *(planned)* from the sentence on the two pairs that
-  `name-collision` does not compare, an enum, or an enumerator, that shares its name with a
-  structure or an external type, and its review showed that the plain present then bound a collision
-  that is not compared and that the generated types header fails to compile; four runs of gcc over
-  the pairs showed it. SPEC says now that the two pairs are not compared yet, what the header then
-  does for a structure of that name and for an external type of that name, and that a scalar type's
-  name is held by no generated file (R459), so that it is a member of neither pair; the mark and the
-  word are back, and whether to compare them or to keep them planned is the maintainer's question in
-  *Left open*.
+- **R493.** `name-collision` does not compare two pairs: an enum, or an enumerator, that shares its
+  name with a structure, and one that shares it with an external type. 7b dropped `yet` and
+  *(planned)* from SPEC's sentence on them, and its review showed that the plain present then bound
+  a collision that is not compared and that the generated types header fails to compile; four runs
+  of gcc over the pairs showed it, and so the word and the mark came back. SPEC says now that the
+  two pairs are not compared yet, what the header then does for a structure of that name and for an
+  external type of that name, and that a scalar type's name is held by no generated file (R459), so
+  that it is a member of neither pair; whether to compare them or to keep them planned is the
+  maintainer's question in *Left open*.
 - **R494.** 8b states the exit statuses that the code has and changes none (ruling B15-22): `ddd
   gui` ends at 0 on Ctrl-C once it serves, `ddd lsp` at 0 when `exit` follows `shutdown` or its
   input ends and at 1 otherwise, and every interrupt that reaches any other command, or `ddd gui`
@@ -6025,8 +6037,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   against 8.2, which the Windows legs need. And the third step of the security page, which spoke of
   an address the reader need not have since the second step says that `ddd gui` opens a browser
   itself, says what holds for both cases.
-- **R508.** The site's tables wrap their cells (the second B15-40, the controller's ruling, the
-  maintainer not yet answered): the theme keeps each cell on one line, so that a sentence in a table
+- **R508.** The site's tables wrap their cells (ruling B15-40, the controller's; the maintainer has
+  not answered yet): the theme keeps each cell on one line, so that a sentence in a table
   was read by scrolling it sideways, 40 of the 46 tables on 21 pages in a window 1,366 pixels wide
   and all 46 at 390. Two rules of `docs/_static/css/custom.css`, copied from the theme's own
   selectors, let a cell wrap and give its paragraphs a line height of 1.3rem, and a test holds them.
@@ -6079,14 +6091,18 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   passed on its rerun; the page withdraws Apply while it asks the plan again
   (`gui/e2e/keys.spec.ts:517`). The canvas journey of R475 failed again at `9af67a8a` (run
   49430706542, ubuntu chromium) and at `358bbe9d` (run 49709454055, windows chromium), each rerun
-  once and green. `TestIPv6Held` of `tests/test_gui_server.py` failed at `2098e73f` (run
-  49539212548, ubuntu 3.12) and passed on its rerun: the test asks the system for a port with
-  address reuse off, and may get one where an earlier server on `[::1]` has just closed connections,
-  where `127.0.0.1` binds and `[::1]` is refused. A journey's first `page.goto` on windows chromium
-  failed with `net::ERR_NO_BUFFER_SPACE` in three runs, 49236834908 (`2c83b377`, not rerun, the next
-  run passing), 49448488709 (`eb483157`, rerun, green) and 49570992006 (`6bbc9657`, not rerun, the
-  next runs passing), never two in a row. The slowest Windows leg of the suite takes 22 to 30
-  minutes of its job's 40, over the later runs.
+  once and green, and twice at `56d6df66`, the records' head, both times on the windows Edge leg,
+  one journey of 568: in run 49812249907, its job rerun once and green, and in the pull request's
+  own run 49823301242, its job rerun once. `TestIPv6Held::test_the_hold_ends_with_the_server` of
+  `tests/test_gui_server.py` failed at `2098e73f` (run 49539212548, ubuntu 3.12) and passed on its
+  rerun: the server's own hold had been made, and the test's stand-in for another program,
+  `holding`, binds `[::1]` without address reuse and was refused at a port where an earlier
+  connection had just closed. The test that asks for a port with address reuse off, `given` with
+  `windows=True`, which stands in for Windows, met the same in a local run and never on CI. A
+  journey's first `page.goto` on windows chromium failed with `net::ERR_NO_BUFFER_SPACE` in three
+  runs, 49236834908 (`2c83b377`, not rerun, the next run passing), 49448488709 (`eb483157`, rerun,
+  green) and 49570992006 (`6bbc9657`, not rerun, the next runs passing), never two in a row. The
+  slowest Windows leg of the suite takes 22 to 30 minutes of its job's 40, over the later runs.
   `TestOpening::test_a_file_saved_under_the_pattern_after_the_run_waits_for_the_next_analysis` of
   `tests/test_gui_session.py`, which branch 14 brought, failed on the Windows leg of python 3.14 at
   `faae7482` (run 49800932849) and passed on its rerun: it makes a file in the pattern's directory
@@ -6114,7 +6130,8 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
 | 11, `fix/gui-screens` | #97 | 2026-11-25, into master (`9eadfcbf`) | Passes 15 and 16's findings and what branch 11 covers: what `ddd gui`'s page asks for and keeps when the server is slow, stopped or refuses, and what it says beside a refusal (`15:I2`, `15:I3`, `15:I5`, `15:M1`, `15:M2`, `15:M3`, `15:M11`, `15:M12`, `15:M14`, `15:M15`), the declare form and the panels' keys (`16:I5`, `16:I6`, `16:M7`, `3:M8`), the long lists, the filter and the go-to (`16:I7`, `16:I14`, `16:M1`, `16:M10`, `16:M17`), what the page says of what did not load (`16:I9`, `16:M13`), how a person moves through it: focus, titles, contrast, narrow widths, colour and motion (`16:I11`, `16:I12`, `16:I13`, `16:M9`, `16:M14`, `16:M19`), the undo and the Findings window's keys (`16:M23`), and the Compare, panel, Graph and naming items of its ninth task (`16:M2`, `16:M3`, `16:M4`, `16:M5`, `16:M6`, `16:M8`, `16:M11`, `16:M12`, `16:M15`, `16:M16`, `16:M18`, `16:M20`, `16:M21`, `16:M22`), with decisions 15.1 and 15.2 for a paste; named by id alone (decision M4); the whole-branch review and one final wave ran before the merge, and the pull request names its red middle commits (R376) |
 | 12, `fix/cli-and-plugins` | #100 | 2026-12-01, into master (`314cb366`) | Pass 19's findings and what branch 12 covers: the command line's boundary with plugins, the streams, and the files `ddd` writes. The boundary: what a plugin hands back, says on stdout and fails with, and the switch that keeps plugins from running (`19:I1`, `5:I4`, `9:M2`, `1:I15`, `12:M6`, `19:M2`, `19:M3`, `19:M4`, `19:M5`, `19:M7`, `19:M16`). The streams: a closed pipe and every line a command says on one (`19:I3`, `9:M1`, `9:M3`, `9:M9`, `9:M10`, `9:M11`, `9:M12`, `9:M13`, `19:M12`, `19:M13`, `17:M3`, `17:M4`, `4:I4`). The files written: what a run read and refuses to write over, the writer, the paths and the manifest (`5:I5`, `8:M16`, `5:I3`, `19:M1`, `19:M6`, `19:M9`, `19:M10`, `19:M11`, `19:M15`, `1:M5`, `24:M1`); named by id alone (decision M4); D0a mended the Undo strip's race of branch 11 first (R379), and the whole-branch review and one final wave ran before the merge, the pull request naming its red middle commits (R411) |
 | 13, `fix/loader-and-checks` | #101 | 2026-12-03, into master (`27778ca3`) | What branch 13 covers: the loader's words, the checks' reach, and the analysis's cost: the loader's words, what a text, a model, an include and a published record say and refuse (`6:M1`, `6:M2`, `6:M3`, `6:M4`, `6:M7`, `17:M2`, `17:M7`, `17:M8`, `6:M5`, `6:M8`, `6:M9`, `6:M10`, `6:M12`, `6:M13`, `17:M5`, `17:M10`); the checks' reach, what each check weighs and refuses, and what its sentence claims (`8:I1`, `8:I2`, `17:M9`, `1:M3`, `7:M10`, `6:M11`, `1:M4`, `1:M8`, `5:M8`, `5:M16`, `18:M1`, `5:M17`, `6:M6`, `7:M13`, `7:M14`, `8:M8`, `18:M5`, `7:M3`, `7:M4`, `7:M5`, `7:M6`, `7:M8`, `7:M11`, `7:M15`, `18:M8`); the analysis's cost, the member index, the filter, the walks and the calls nothing makes (`18:I1`, `17:M1`, `18:M2`, `17:M6`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R443) |
-| 14, `refactor/layers` | #102 | open into master, which holds branch 13 through #101's merge (`27778ca3`) | What branch 14 covers: the code in layers, each name taken from the module that holds it, and the page asking the server for what it shows: the layers, a table the imports are walked against, and the modules that sat above or below their layer (`2:I4`, `2:I2`, `2:M1`); each name taken from the module that holds it, what a file is, a value, what a plan writes and the pointer grammar (`2:M4`, `5:M14`, `14:M10`, `17:M5`, `2:M5`, `1:M4`, `2:M6`, `2:I10`, `2:M3`, `2:M8`); the page asking the server for what it shows, the component's table, the plans' machinery and the decisions the views made, now in `lib` under the unit tests (`3:M2`, `3:I5`, `3:M7`, `3:I3`, `3:I4`, `3:M3`, `3:M6`, `3:I6`, `3:I7`, `23:I2`, `3:M1`); the tables, the account of how the browser interface is put together, and the citations and the history that comments and docstrings no longer carry (`2:I5`, `4:I5`, `2:M9`, `2:M10`, `3:M10`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R475) |
+| 14, `refactor/layers` | #102 | 2026-12-16, into master (`46457039`) | What branch 14 covers: the code in layers, each name taken from the module that holds it, and the page asking the server for what it shows: the layers, a table the imports are walked against, and the modules that sat above or below their layer (`2:I4`, `2:I2`, `2:M1`); each name taken from the module that holds it, what a file is, a value, what a plan writes and the pointer grammar (`2:M4`, `5:M14`, `14:M10`, `17:M5`, `2:M5`, `1:M4`, `2:M6`, `2:I10`, `2:M3`, `2:M8`); the page asking the server for what it shows, the component's table, the plans' machinery and the decisions the views made, now in `lib` under the unit tests (`3:M2`, `3:I5`, `3:M7`, `3:I3`, `3:I4`, `3:M3`, `3:M6`, `3:I6`, `3:I7`, `23:I2`, `3:M1`); the tables, the account of how the browser interface is put together, and the citations and the history that comments and docstrings no longer carry (`2:I5`, `4:I5`, `2:M9`, `2:M10`, `3:M10`); named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R475) |
+| 15, `docs/review-corrections` | #105 | open into master, which holds branch 14 through #102's merge (`46457039`) | What branch 15 covers: the pages that no earlier branch had corrected, and the guides that were missing. The guides: the README, cut to what DDD is, installing, a quick start and where everything is, the guide to `ddd gui`, a page on adopting DDD in a project that has code, and the contributor's set-up (`4:I10`, `4:I1`, `4:I2`, `4:I6`, `4:M16`), what an integrator does with the generated a2l (`4:I3`), and SPEC 7.4, on what a project may rely on from `ddd gui` (`4:I9`, decision M6). SPEC on its own: the point counts, with the one change of behaviour of the branch, the loader refusing `point_counts` in a sub-project (`5:I2`, `5:M1`, `5:M2`, decision 5.4), its words, its first sections and what it says of the outputs, the address map, the templates and the json (`5:M3`, `5:M5`, `5:M6`, `5:M7`, `5:M19`, `5:M9`, `5:M11`, `5:M12`, `5:M13`, `5:M18`, `5:M20`, decision 5.3). The site, as pass 4 read it: its frame, running it, the editor, what a page promises, the passages that tell a past, and the pages' shape (`4:M1`, `4:M8`, `4:M15`, `4:M3`, `4:M5`, `4:M7`, `4:M9`, `4:M6`, `4:M10`, `4:M11`, `4:M4`, `4:M13`, `4:M14`, `4:M17`, `4:M18`, `4:M19`, `4:M20`, decisions 4.2 and 4.4). Who can write a foreign variable, and what the front end knows of the C and the a2l (`1:I1` in part, `1:M1`, `1:M2`, `1:M11`). The a2l keyword table, `from-elf --format json` and the extension's README as a pointer (`20:M10`, `25:M1`, decisions 25.1 and 25.2). The changelog's entry for the whole review closes the branch. Named by id alone (decision M4); the whole-branch review and one final wave ran before the pull request, which names its red middle commits (R513) |
 
 ## Self-review
 

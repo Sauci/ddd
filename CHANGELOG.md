@@ -580,11 +580,11 @@ A user of `ddd tool from-elf`:
     under the build tree that holds the record naming the description is refused as `generated`, and
     a new file is offered instead beside the first description outside the build tree that has a
     `CMakeLists.txt` beside it, with the `ddd_add_component()` line to add to it.
-  - "A build record's `project` is read under the rule a request's path meets": a project whose
-    record names a `project` that is not a path a request may name, or is not named `*.ddd.json`, is
-    read as no record: it is not offered on the start page and its builds do not feed it when it is
-    open; it is opened by its path on the command line, its records' severities still not applying
-    to it.
+  - "A build record's `project` is read under the rule a request's path meets": a record whose
+    `project` is not a path a request may name, or is not named `*.ddd.json`, is read as no record:
+    the project it names is not offered on the start page, and is opened by its path on the command
+    line, its builds not feeding it unless the record names it by a network path in its own
+    directory.
   - "`localhost` is `ddd gui` itself, whichever of its two addresses a browser tries": a fixed
     `--port` on which another program already listens at `[::1]` is refused before `ddd gui` starts,
     naming the port: another number is given, or `--port 0`.
@@ -733,10 +733,10 @@ A build of DDD from its sources, and a release of it:
   and the edit answered as written; each file is now read once more right before it replaces the
   file, and a change since the analysis is refused as `stale`, with every file as it was - all but
   a save landing in the instant between that last read and the rename, which is still written
-  over.  An undo, and the rollback of an edit that is refused, put back only the files that still
-  hold what the edit wrote: a file saved since is left as it was saved, and named.  A reader may
-  now meet a `stale` where the edit used to be written; the answer is to read the project again
-  and ask once more.  No file format changes.
+  over.  The rollback of a refused edit leaves a file saved since as it was saved, names it, and
+  puts back the others.  An undo puts back every file of its edit, or none where one of them was
+  saved since.  A reader may now meet a `stale` where the edit used to be written; the answer is to
+  read the project again and ask once more.  No file format changes.
 
 * **A plan made over a file saved during the analysis is refused as `stale`.**  The plan of an
   edit, a rename or a settled value took the places the analysis recorded, and when a file had
@@ -797,7 +797,7 @@ A build of DDD from its sources, and a release of it:
   address of a variable an edit moved - with no finding, `STRICT` or not, and under `STRICT` an
   object added to a description stopped every build.  The generation before the link now leaves the
   a2l out, and `<stem>_ddd_a2l`, built by default, writes it once the image is linked, from the
-  image and the map, as `ADDRESSES_FROM_IMAGE` has always done; `BYTE_ORDER` goes to that step.  A
+  image and the map, as it does with `ADDRESSES_FROM_IMAGE`; `BYTE_ORDER` goes to that step.  A
   project following the build page's recipe, whose extractor is a `POST_BUILD` command of the image,
   migrates nothing.  A map written by any other step has to be written before `<stem>_ddd_a2l` runs;
   `--target <image>` and `<stem>_ddd_generation` no longer write the a2l, so a build naming its
@@ -807,9 +807,8 @@ A build of DDD from its sources, and a release of it:
   `STRICT`, a map that leaves out a member of a structure now stops the first build, where it
   stopped the second.  An a2l written with no address source now says so in a comment under
   `ASAP2_VERSION`, so a step comparing a2l files byte for byte sees that line where it applies.
-  `A2lOptions` also gains `has_address_source`, for the comment under `ASAP2_VERSION`.  A
-  file named by `DEPENDS` still reruns the generation before the link, and no longer the a2l written
-  after it.
+  `A2lOptions` also gains `has_address_source`, for the comment under `ASAP2_VERSION`.  A file named
+  by `DEPENDS` still reruns the generation before the link, and no longer the a2l written after it.
 
 * **`ddd sources` lists every file a build depends on, and a plugin's defect no longer hides
   them.**  It listed a plugin only when the plugin imported, and a package plugin only by the
@@ -1191,19 +1190,19 @@ A build of DDD from its sources, and a release of it:
   to add it to the a2l after every run.  The file, read as UTF-8 text, goes in once, right after
   `/begin MODULE`, before the first `IF_DATA` of the a2l, with a final newline added if it has none
   and its line endings made the a2l's own; DDD does not read its keywords.  `ddd generate all` takes
-  the option too, and `ddd_generate()` takes `A2L_MODULE_FRAGMENT <file>` in both its a2l runs, the
-  one before the link and the one after it, so that an edit of the file writes the a2l again.  A
-  file that cannot be read or is not UTF-8, a fragment beside `--without a2l` or `NO_A2L`, and a
-  fragment holding a `MOD_PAR` in a project that declares named constants, which DDD writes a
+  the option too, and `ddd_generate()` takes `A2L_MODULE_FRAGMENT <file>`, for the one of its runs
+  that writes the a2l, before the link or after it, so that an edit of the file writes the a2l
+  again.  A file that cannot be read or is not UTF-8, a fragment beside `--without a2l` or `NO_A2L`,
+  and a fragment holding a `MOD_PAR` in a project that declares named constants, which DDD writes a
   `MOD_PAR` for, are usage errors, exit `2`.  Where a project declares none, the fragment's
   `MOD_PAR` is the module's, so an `EPK` can only be carried through the fragment there.  Nothing is
   migrated for the option, which is new.  `A2lOptions`, public through `ddd.backends`, gains five
   fields in this release: `module_fragment`, `links`, which a member's `SYMBOL_LINK` below is
-  written from, `alignment_cap`, which `MOD_COMMON`'s alignments below are, `left_out`, named
-  above, and `has_address_source`, which says whether the run had a source of addresses.
-  `alignment_cap` stands second, after `byte_order`, and `links`, `has_address_source`, `left_out`
-  and `module_fragment` after `addresses`, so code that builds the options by position meets them
-  there: in `A2lOptions(ByteOrder.BIG, "1 61")` the version 0.11.0 took second is taken for
+  written from, `alignment_cap`, which `MOD_COMMON`'s alignments below are, `left_out`, named above,
+  and `has_address_source`, which says whether the run had a source of addresses.  `alignment_cap`
+  stands second, after `byte_order`, and `links`, `has_address_source`, `left_out` and
+  `module_fragment` after `addresses`, so code that builds the options by position meets them there:
+  in `A2lOptions(ByteOrder.BIG, "1 61")` the version 0.11.0 took second is taken for
   `alignment_cap`, in a third position the addresses 0.11.0 took there are taken for `version`, and
   in a fourth, which 0.11.0 refused, they are the `addresses`.
 
@@ -1290,13 +1289,13 @@ A build of DDD from its sources, and a release of it:
   written from, and the example component header writes, after an input or an output that has a
   linear conversion, `#define ValueE__FACTOR (0.25)` and `#define ValueE__OFFSET (0.0)`.  A reader
   that multiplies by the macro is built again when the conversion changes; one that wrote the number
-  itself is not, which the pages now say.  A double underscore is refused in every name of a
-  project, so no accepted name can be one of the macros.  Another kind of conversion writes nothing,
-  and a header with none changes not at all.  A project that copied the example templates earlier
-  gains no macro until it copies the `scale` macro of `_macros.jinja2` and its call.  The fix a `ddd
-  gui` finding offers for a `definition-mismatch` now ends its title with "(the code of the readers
-  is not touched)", and `GET /api/fix` returns that title; a script that matched the old title must
-  match the new.
+  itself is not, which the pages now say.  A double underscore is refused in every name the
+  generated C declares, so none of those can be one of the macros.  Another kind of conversion
+  writes nothing, and a header with none changes not at all.  A project that copied the example
+  templates earlier gains no macro until it copies the `scale` macro of `_macros.jinja2` and its
+  call.  The fix a `ddd gui` finding offers for a `definition-mismatch` now ends its title with
+  "(the code of the readers is not touched)", and `GET /api/fix` returns that title; a script that
+  matched the old title must match the new.
 
 * **A structure member's `export: false`, `format` and `display_identifier` reach the records below
   it.**  Stated on a member that names a structure, the block was ignored: `export: false` left
@@ -1447,16 +1446,16 @@ A build of DDD from its sources, and a release of it:
   `narrowed-read-limits`, which stops nothing, since a reader still gets values inside the range it
   was written for; a range that moved both ways is a widening.  Calibration data, and a measurement
   nobody reads, keep `narrowed-limits` and a silent widening, and a measurement of a structured
-  variable takes the variable's kind and readers.  The tolerance and the rule that limits are not
-  told beside a changed interface are as they were, and this release holds a member's limits back
-  beside a change to its variable's interface as well: its kind, whether it is local, its type, its
-  shape or where its members lie, which is told once, at the variable, as a `changed-interface`.
-  A delivery that moved a member's limits and changed one of those meets the `changed-interface`
-  alone, and the limits are told again once it is resolved.  A project that relaxed `-W
-  narrowed-limits=ignore` for a measurement a component reads no longer has it reach it, and a
-  `--strict` run now stops on a widened measurement; the worked example of the comparing page prints
-  a `widened-limits` of `SupplyVoltage` and a `narrowed-read-limits` of `ValveDuty` where it printed
-  one `narrowed-limits`, five findings for its five changes.
+  variable takes the variable's kind and readers.  The rule that limits are not told beside a
+  changed interface is as it was, and this release holds a member's limits back beside a change to
+  its variable's interface as well: its kind, whether it is local, its type, its shape or where its
+  members lie, which is told once, at the variable, as a `changed-interface`.  A delivery that moved
+  a member's limits and changed one of those meets the `changed-interface` alone, and the limits are
+  told again once it is resolved.  A project that relaxed `-W narrowed-limits=ignore` for a
+  measurement a component reads no longer has it reach it, and a `--strict` run now stops on a
+  widened measurement; the worked example of the comparing page prints a `widened-limits` of
+  `SupplyVoltage` and a `narrowed-read-limits` of `ValveDuty` where it printed one
+  `narrowed-limits`, five findings for its five changes.
 
 * **An output a component drops or changes is graded as one somebody reads, an input it stops
   reading stops nothing, and a component is read the same way by every command.**  A baseline that
@@ -1575,9 +1574,9 @@ A build of DDD from its sources, and a release of it:
 * **A build record's `project` is read under the rule a request's path meets.**  The start page's
   listing, its open and the builds that feed an open project read a `ddd-build.json` alike: a record
   whose `project` is not a path a request may name, or is not named `*.ddd.json`, is read as no
-  record, so the project it names is not offered on the start page, and its builds do not feed it
-  when it is open.  Opened by its path, on the command line, instead, such a project opens, but its
-  records' severities still do not apply to it.
+  record, so the project it names is not offered on the start page.  Opened by its path, on the
+  command line, such a project opens, but its builds do not feed it and their severities do not
+  apply, unless the record names it by a network path in its own directory.
 
 * **`localhost` is `ddd gui` itself, whichever of its two addresses a browser tries.**  When `ddd
   gui` listens on loopback, as it does by default, it listens on `[::1]` as well as `127.0.0.1`, on
@@ -1613,12 +1612,12 @@ A build of DDD from its sources, and a release of it:
 
 * **`ddd gui --host` takes the two addresses `ddd gui` listens on.**  `--host` takes `127.0.0.1`,
   the default, `0.0.0.0`, or a name resolving to either; any other host is refused, exit 2, before
-  anything binds, saying what to give instead: `ddd gui` listens on `127.0.0.1` alone or on every
-  interface.  `--help` and the command line page say so.  A `--host` naming any other address, a
-  single interface of the container's own among them, gives `--host 0.0.0.0` instead, its port
-  published on the host's loopback, as the security page's section on a container says, though in
-  a container attached to several networks `0.0.0.0` listens on all of them; a build script or a
-  CI job that passed one must change.
+  anything binds, saying what to give instead: `ddd gui` listens on the loopback alone, at both of
+  its addresses, or on every interface.  `--help` and the command line page say so.  A `--host`
+  naming any other address, a single interface of the container's own among them, gives `--host
+  0.0.0.0` instead, its port published on the host's loopback, as the security page's section on a
+  container says, though in a container attached to several networks `0.0.0.0` listens on all of
+  them; a build script or a CI job that passed one must change.
 
 * **Every answer of `ddd gui` carries its content security policy, `nosniff` and no referrer, and
   every refusal is `no-store`.**  The standard library's own refusals of a request `ddd gui` cannot
@@ -3138,8 +3137,8 @@ A build of DDD from its sources, and a release of it:
   reading telling it from a component.  The project's own description, a file that parses and
   states no kind, a file of another kind that fails its model, one that is not there and one that
   cannot be read are no module.  The mark reaches a file an include pattern names among others as it
-  reaches one an entry names alone: its row on the Files tab reads not loaded, a refusal naming the
-  files that did not load names it beside the project's description, and the unit plans count it
+  reaches one an entry names alone: its row on the Files tab reads `did not load`, a refusal naming
+  the files that did not load names it beside the project's description, and the unit plans count it
   among the files they did not read, where a file of no utf-8 so named read as loaded.  A rename, a
   removal or a declaration that produces a name is therefore refused until such a file is repaired,
   as it is for any file that does not load; nothing else to migrate.
@@ -3385,12 +3384,13 @@ A build of DDD from its sources, and a release of it:
   The page now asks once more, before it is drawn, for any of its stylesheets the network
   failed, and sends a request that only reads once more, at once, when it got no answer at all:
   one lost request goes unnoticed.  A request that changes something - an edit, an undo, a
-  project opened from the start page - is never sent again, since its change may already have
-  been made, and neither is one that got any answer, a refusal included.  The project's canvas
-  likewise starts its layout worker once more when the worker did not start, rather than
-  saying at once that the layout worker stopped and drawing no modules.  A second failure
-  reads as one did before: the page drawn unstyled, saying that `ddd gui` is not answering, or
-  saying that the layout worker stopped.  Nothing to migrate.
+  project opened from the start page - is never sent again, since its change may already have been
+  made, and one that got an answer, a refusal included, is not either - but for the long poll and
+  the session, asked again where that answer is the server's own failure.  The project's canvas
+  likewise starts its layout worker once more when the worker did not start, rather than saying at
+  once that the layout worker stopped and drawing no modules.  A second failure reads as one did
+  before: the page drawn unstyled, saying that `ddd gui` is not answering, or saying that the layout
+  worker stopped.  Nothing to migrate.
 
 * **A type's unit chosen as "no unit" is now taken off the type.**  On the Types tab, choosing
   "no unit" for a type's unit read as no choice at all: the field went back to the unit the
@@ -3462,7 +3462,7 @@ A build of DDD from its sources, and a release of it:
 * **Compare asks again when it is asked again.**  On the Compare tab, pressing Compare, or
   Enter, for the baseline just asked for sent nothing: the answer already on the page stayed -
   a refusal for a file that did not exist yet, or "can replace" for a baseline written over
-  since - until the path or the project changed.  Every press now asks the server, which reads
+  since - until the path or the project changed.  Every press now asks the server, which answers for
   the baseline file as it stands.  Nothing to migrate: the tab is new in this release.
 
 * **`ddd gui` reads a field's note with the field.**  The note under a field that offers
@@ -3502,8 +3502,8 @@ A build of DDD from its sources, and a release of it:
   which answers at once whatever else it is given.  No malformed input - in a query, a body or a
   page's path - is answered with a `500` any more, and an answer carrying json nested more than
   99 levels deep - a file's contents, or a part of the project's dictionary - is refused `409`
-  rather than sent: naming the file, for a file that deep or one stating an extension block too
-  deep, and no file otherwise.
+  rather than sent: naming the file, for a file that deep or one whose extension block a plugin's
+  model makes that deep, and no file otherwise.
 
 * **An include through a loop of links is a finding on python 3.12 too.**  `ddd check` ended
   there in a traceback, where 3.13 and later report the file it cannot read, at the entry
@@ -3530,20 +3530,20 @@ A build of DDD from its sources, and a release of it:
   pattern's row followed by every file it matched, with each file's kind, the findings filed on it
   and its state: blank for a file that loaded, `did not load`, `names no file` for an entry that
   names nothing, and `not read by the last analysis` for a file the page has not yet had an
-  analysis of.  A finding of a whole file leads there.  New file creates a component, types, units,
-  constants, sections or rasters file beside the project description, in its newline and
-  indentation, and adds it to the includes in the same edit; a first units file lists every unit
-  the project states, so that one click cannot fail a passing project with `unknown-unit`, and is
-  created empty where a file of the tree has opted the project in already.  Add a file appends a
-  path, written from the description's directory, to the includes, and previews the errors it
-  brings rather than refusing for them; it refuses, in the server's own words, a path outside what
-  `ddd gui` serves, one naming no file, the project's own description, a python file, a file the
-  project has already, and on Windows a file on another drive.  Remove takes every entry of the
-  selected row's key out of the includes, the files staying on disk, and is refused where the
-  analysis counts an error more at some place than the project has there now.  Each is previewed,
-  written to every file or none, and undone like every other change.  The tab is not part of the
-  public interface, and the includes it writes are the ones a person would write by hand.  No file
-  format changes; nothing to migrate.
+  analysis of.  An `include-empty` or `empty-vocabulary` finding leads there, to the row of the
+  entry or the file it names.  New file creates a component, types, units, constants, sections or
+  rasters file beside the project description, in its newline and indentation, and adds it to the
+  includes in the same edit; a first units file lists every unit the project states, so that one
+  click cannot fail a passing project with `unknown-unit`, and is created empty where a file of the
+  tree has opted the project in already.  Add a file appends a path, written from the description's
+  directory, to the includes, and previews the errors it brings rather than refusing for them; it
+  refuses, in the server's own words, a path outside what `ddd gui` serves, one naming no file, the
+  project's own description, a python file, a file the project has already, and on Windows a file on
+  another drive.  Remove takes every entry of the selected row's key out of the includes, the files
+  staying on disk, and is refused where the analysis counts an error more at some place than the
+  project has there now.  Each is previewed, written to every file or none, and undone like every
+  other change.  The tab is not part of the public interface, and the includes it writes are the
+  ones a person would write by hand.  No file format changes; nothing to migrate.
 
 * **A types, units, constants, sections or rasters file may declare nothing, and `empty-vocabulary`
   says so.**  The list of each of the five files had to hold an entry, so a file emptied of its last
@@ -3565,10 +3565,10 @@ A build of DDD from its sources, and a release of it:
   and every measurement raster, a row saying which vocabulary an entry belongs to, what it
   states - a constant its value, a section its access and alignment, a raster its event and
   cycle - and what names it.  What an entry states is changed there, and renaming one rewrites
-  every place that names it in one edit: for a constant every shape spelling it; for a section
-  every definition placing data in it; for a raster every definition measured in it and a
-  component's own default naming it.  A section's name is judged as the linker string it is and a
-  raster's as the short name of an XCP event, so a leading dot is an ordinary spelling for the
+  every place that names it in one edit: for a constant every shape and every `condition` spelling
+  it; for a section every definition placing data in it; for a raster every definition measured in
+  it and a component's own default naming it.  A section's name is judged as the linker string it is
+  and a raster's as the short name of an XCP event, so a leading dot is an ordinary spelling for the
   first and eight printable characters the most the second holds; a name the project already
   declares as a section or a raster is refused, since merging two would move data into memory with
   other properties or sample one signal on another's channel, and so is an event another raster
@@ -3576,8 +3576,8 @@ A build of DDD from its sources, and a release of it:
   `sections.ddd.json` or `rasters.ddd.json` beside the project description and adding it to
   `includes` where the project has no file of its kind, and a removal is refused while anything
   still names the entry, counting what does.  The last entry of a file removed leaves a file that
-  declares nothing, which is `empty-vocabulary` above.  A finding naming a constant, a section or
-  a raster leads to the tab.  Every change is previewed, written to every file or none, and undone
+  declares nothing, which is `empty-vocabulary` above.  A finding naming a constant, a section or a
+  raster leads to the tab.  Every change is previewed, written to every file or none, and undone
   like every other.  The tab is not part of the public interface, and what it writes is what a
   person would write by hand.  No file format changes; nothing to migrate.
 
@@ -3585,37 +3585,33 @@ A build of DDD from its sources, and a release of it:
   table copied from a spreadsheet replaces every value of the object in one change, previewed and
   undone the same way as every other change.  The pasted block must be the object's own shape - a
   one-dimensional object is one row, as the grid already draws it - or exactly one row and one
-  column larger, with the header a reader selects along with the grid's own cells; a comma is read
-  as the decimal separator where the block states no point, and one that mixes `.` and `,` is
-  refused rather than guessed at - as is a comma that could be a thousands separator, `1,200` being
-  twelve hundred to one spreadsheet and one and a fifth to another, which names the cell and says
-  so.  The header itself is discarded without being read, so a block whose header names a different
-  axis is not caught here; the preview, which shows the lines each file will change, is what catches
-  it before anything is written.  Nothing to migrate.
+  column larger, for the header a reader selects along with the grid's own cells.  A block of that
+  larger size is taken to have a header whatever it holds, and the header is neither read nor
+  written: the preview says so beside the lines each file will change, which is where a table of
+  another axis is caught before anything is written.  How a comma in the block is read, and which
+  block is refused for its commas, is in the entry on the decimal comma.  Nothing to migrate.
 
 * **The values grid is drawn as a picture under it.**  Under the grid, the object's values are drawn
   as a picture: a marker at each point and a line joining them where a row holds more than one, laid
   against an axis's own breakpoints - unevenly spaced, exactly as those breakpoints are - or over
   plain indices where there is none, with the declared limits ruled across it wherever they fall
-  inside the range it draws and left off it where they do not, the one place a value stored outside
-  them can be seen.  It follows the same toggle between physical values and raw counts, offers no
-  control of its own, changes nothing, and is drawn under a read-only grid exactly as under a
-  writable one, left undrawn only where there is no grid to begin with.  The toggle always rescales
-  to its own range: for a positive conversion the same numbers in a different unit draw the very
-  same picture, only the readings along its edges changing; a negative one - legal here - mirrors
-  the curve instead of leaving it alone.  Nothing to migrate.
+  inside the range it draws, so that a point past one of them is a value outside the limits.  It
+  follows the same toggle between physical values and raw counts, offers no control of its own,
+  changes nothing, and is drawn under a read-only grid exactly as under a writable one.  A scalar's
+  one cell has no picture, and neither has a grid whose file states no value.  The toggle always
+  rescales to its own range: for a positive conversion the same numbers in a different unit draw the
+  very same picture, only the readings along its edges changing; a negative one - legal here -
+  mirrors the curve instead of leaving it alone.  Nothing to migrate.
 
-* **A Compare tab says whether the open project can stand in for a delivery.**  It answers the
-  question `ddd check` was never asked: can the open project stand in for a delivery the reader
-  names.  The baseline is a dumped dictionary, or a project or component description, at a path
-  under the directory `ddd gui` was started in - refused, and told why, when it is outside that
-  directory, unreadable, not valid json, a description or a dictionary this DDD could not read, or
-  json that is neither.  Its verdict counts only the comparison and the baseline's own errors, never
-  the open project's own consistency errors - the Findings tab's own question - so a project the
-  Findings tab still shows full of errors can be told here that it can replace its baseline.  A
-  finding that names a place in this project leads there, as on the Findings tab: a plugin's
-  comparison rule files at the declaration it is about.  The comparison's own findings name the
-  whole delivery rather than a place in one file, and the baseline's own errors marked `in the
+* **A Compare tab says whether the open project can stand in for a delivery.**  It answers, for the
+  open project and a delivery the reader names, what `ddd compare` answers on the command line.  The
+  baseline is a dumped dictionary, or a project or component description, at a path under the
+  directory `ddd gui` was started in - refused, and told why, when it is outside that directory,
+  unreadable, not valid json, a description or a dictionary this DDD could not read, or json that is
+  neither.  Its verdict counts the errors of the comparison, of the baseline and of the open project
+  alike.  A finding that names a place in this project leads there, as on the Findings tab: a
+  plugin's comparison rule files at the declaration it is about.  The comparison's own findings name
+  the whole delivery rather than a place in one file, and the baseline's own errors marked `in the
   baseline:` name a place in the baseline's files rather than in this project's; for those the panel
   says so rather than offering to go anywhere.  The renames the comparison finds - objects the two
   sides agree are one and the same, called differently now - are drawn here as a table, exactly what
@@ -3632,12 +3628,11 @@ A build of DDD from its sources, and a release of it:
   the apply button reads "Apply to 2 files" where two have to move.  Nothing is offered
   where the variable has no single producer - several components writing it, or none,
   leaves no owner to take a direction from; the variable's own panel, one click from the
-  finding, still settles any value the reader chooses, unless it would leave the file
-  unable to load.  A key is offered only where one change settles it for every
-  declaration: never `kind`, the one key no edit may carry between declarations, and not a
-  key some declaration could neither take nor drop - one its named type fixes, one its
-  kind does not allow, or the `datatype`, `conversion` or `typename` its own storage is
-  made of.  Nothing to migrate.
+  finding, still settles a value the reader chooses, naming any file that would not load with it.  A
+  key is offered only where one change settles it for every declaration and leaves each of them
+  loadable: never `kind`, the one key no edit may carry between declarations, and not a key some
+  declaration could neither take nor drop - one its named type fixes, one its kind does not allow,
+  or the `datatype`, `conversion` or `typename` its own storage is made of.  Nothing to migrate.
 
 * **The editor no longer offers to unname a declaration's storage, or to name it twice.**  A
   definition states either a `datatype` with the `conversion` that goes with it or the `typename` of

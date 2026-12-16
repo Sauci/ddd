@@ -10477,11 +10477,10 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
         self,
     ) -> None:
         for said in (
-            "The tolerance and the rule that limits are not told beside a changed interface are "
-            "as they were, and this release holds a member's limits back beside a change to its "
-            "variable's interface as well: its kind, whether it is local, its type, its shape or "
-            "where its members lie, which is told once, at the variable, as a "
-            "`changed-interface`.",
+            "The rule that limits are not told beside a changed interface is as it was, and this "
+            "release holds a member's limits back beside a change to its variable's interface as "
+            "well: its kind, whether it is local, its type, its shape or where its members lie, "
+            "which is told once, at the variable, as a `changed-interface`.",
             "A delivery that moved a member's limits and changed one of those meets the "
             "`changed-interface` alone, and the limits are told again once it is resolved.",
         ):

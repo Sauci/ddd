@@ -112,13 +112,14 @@ of the symbol, which the link refuses with gcc 12's default, ``-fno-common``:
 Built with ``-fcommon``, the same link can succeed. Under it, gcc 12.2 emits an uninitialised
 definition that is neither placed in a section nor marked ``retain`` as a common symbol, and the
 linker folds a common symbol into any other definition of its name: one variable results, and
-nothing tells that two sources defined it. DDD's definition of an object stating neither
-``init`` nor ``section`` is such a one while ``DDD_RETAIN`` is left empty. Placed in a section,
-or retained by ``DDD_RETAIN`` defined as the example template advises for a link with
-``--gc-sections``, it is not, and beside an old definition with an initialiser the link is
-refused under ``-fcommon`` as well, as it is for two definitions that both have an initialiser.
-When DDD's definition of a ``const`` parameter is merged with an old definition that has an
-initialiser, that initialiser is what code reads at run time, and no description states it.
+where both state the same type nothing tells that two sources defined it, unless the link is
+given ``-Wl,--warn-common``. DDD's definition of an object stating neither ``init`` nor
+``section`` is such a one while ``DDD_RETAIN`` is left empty. Placed in a section, or retained
+by ``DDD_RETAIN`` defined as the example template advises for a link with ``--gc-sections``, it
+is not, and beside an old definition with an initialiser the link is refused under ``-fcommon``
+as well, as it is for two definitions that both have an initialiser. When DDD's definition of a
+``const`` parameter is merged with an old definition that has an initialiser, that initialiser
+is what code reads at run time, and no description states it.
 
 An ``extern`` the old code keeps meets the generated declaration only in a unit that includes the
 generated header, and there one stating other qualifiers or another type is a compile error. In a

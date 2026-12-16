@@ -21062,7 +21062,7 @@ class TestTheAdoptionPage:
     }
     """Each command the page runs or names, with the options it gives it."""
 
-    LINKER_OPTIONS: ClassVar[set[str]] = {"--gc-sections"}
+    LINKER_OPTIONS: ClassVar[set[str]] = {"--gc-sections", "--warn-common"}
     """What the page names of the link's own options, which no command of DDD takes."""
 
     DEFINITION = "DDD_RETAIN volatile uint16_t VehicleSpeed;"
@@ -21745,7 +21745,8 @@ class TestTheAdoptionPage:
             "Built with ``-fcommon``, the same link can succeed. Under it, gcc 12.2 emits an "
             "uninitialised definition that is neither placed in a section nor marked ``retain`` "
             "as a common symbol, and the linker folds a common symbol into any other definition "
-            "of its name: one variable results, and nothing tells that two sources defined it.",
+            "of its name: one variable results, and where both state the same type nothing tells "
+            "that two sources defined it, unless the link is given ``-Wl,--warn-common``.",
             "Placed in a section, or retained by ``DDD_RETAIN`` defined as the example template "
             "advises for a link with ``--gc-sections``, it is not, and beside an old definition "
             "with an initialiser the link is refused under ``-fcommon`` as well, as it is for two "
@@ -22801,9 +22802,17 @@ def titled_section(page: str, title: str, rule: str = "-") -> str:
     renamed or whose underline changes is not found, and every test reading it then reports so.
     """
     head = f"\n{title}\n{rule * len(title)}\n"
-    assert head in page, f"{DEVELOPER} has no section titled {title!r}"
+    assert head in page, f"no section titled {title!r}, underlined by {rule!r}"
     body = page.split(head, 1)[1]
     return re.split(r"\n[^\n]+\n[-~=]{4,}\n", body, maxsplit=1)[0]
+
+
+def test_a_section_that_is_not_found_is_reported_by_its_title_and_no_page() -> None:
+    """The helper is given the text of a page and not its name, so its message names none."""
+    with pytest.raises(AssertionError) as missing:
+        titled_section(PAGES["docs/concept.rst"], "No such section", rule="~")
+    said = str(missing.value).splitlines()[0]
+    assert said == "no section titled 'No such section', underlined by '~'"
 
 
 def section_titles(page: str) -> list[str]:
@@ -27363,8 +27372,8 @@ class TestOneDefinitionInTheImage:
     """1:M11. The descriptions give each variable one owner, and DDD defines it once. The linker
     refuses a second definition where every unit is compiled with ``-fno-common``, and with
     ``-fcommon`` merges one that has no initialiser into DDD's. The concept page says so in the
-    section on the owner, the adopting page has the cases, and no page has the link refuse a
-    second definition whatever the flags."""
+    section on the owner, and what a run over the image adds; the adopting page has the cases, and
+    no page has the link refuse a second definition whatever the flags."""
 
     TITLE: ClassVar[str] = "Exactly one component owns each variable"
 
@@ -27381,10 +27390,10 @@ class TestOneDefinitionInTheImage:
         said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
         assert (
             "One owner in the descriptions is not yet one definition in the image. DDD defines "
-            "each variable once and reads no c code, so finding a second definition is left to the "
-            "linker. It refuses one where every unit is compiled with ``-fno-common``, as gcc does "
-            "by default since release 10 and clang since release 11: a ``uint8_t ValueA;`` written "
-            "by hand beside DDD's is then a multiple definition."
+            "each variable once and reads no c code, so stopping a second definition is left to "
+            "the linker. It refuses one where every unit is compiled with ``-fno-common``, as gcc "
+            "does by default since release 10 and clang since release 11: a ``uint8_t ValueA;`` "
+            "written by hand beside DDD's is then a multiple definition."
         ) in said
         assert (
             "With ``-fcommon`` the same line links, and so does one of another type: having no "
@@ -27395,6 +27404,39 @@ class TestOneDefinitionInTheImage:
         assert [line for line in lines if re.search(r"\bValueA\b", line.split("/*")[0])] == [
             "DDD_RETAIN uint8_t ValueA = 0U;"
         ]
+
+    def test_a_run_over_the_image_tells_two_sizes_and_not_two_definitions_alike(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``units-disagree.elf`` is two units linked with ``-fcommon``. Both define
+        ``Disagree_Cal``, two bytes wide and four, and both ``Disagree_Agreed``, four bytes wide.
+        (That the unit needs its ``-g``, and what the link says of either, is the toolchain's to
+        show.)"""
+        from conftest import component, declare, project
+        from ddd.elf import open_image
+
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "``ddd generate a2l --image`` :ref:`reads the linked image <a2l-addresses>`, and "
+            "reports the two sizes as ``elf-mismatch`` where that unit was compiled with ``-g``. "
+            "A second ``uint8_t ValueA;`` agrees with DDD's, and neither that run nor the link "
+            "tells of it, unless the link is given ``-Wl,--warn-common``."
+        ) in said
+        assert "\n.. _a2l-addresses:\n\nAddresses\n---------\n" in PAGES[A2L_PAGE]
+        image = ROOT / "tests" / "fixtures" / "elf" / "units-disagree.elf"
+        units: dict[str, list[str]] = {}
+        for variable in open_image(image).variables:
+            units.setdefault(variable.name, []).append(variable.unit)
+        assert units["Disagree_Cal"] == units["Disagree_Agreed"] == ["disagree_a.c", "disagree_b.c"]
+        defined = (("Disagree_Cal", "uint16"), ("Disagree_Agreed", "uint32"))
+        described = component("C", *(declare("local", name, of) for name, of in defined))
+        write_tree(tmp_path, {"p.ddd.json": project("P", "c.ddd.json"), "c.ddd.json": described})
+        arguments = ["generate", "a2l", str(tmp_path / "p.ddd.json"), "-o", str(tmp_path / "gen")]
+        assert main([*arguments, "--image", str(image)]) == EXIT_OK
+        printed = capsys.readouterr().err.splitlines()
+        [finding] = [line for line in printed if "Disagree_" in line and "missing-id" not in line]
+        assert "warning[elf-mismatch]: 'Disagree_Cal' at " in finding
+        assert "as 2 bytes by 'disagree_a.c' and as 4 bytes by 'disagree_b.c'" in finding
 
     def test_the_section_leads_to_the_cases_of_the_adopting_page(self) -> None:
         said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
@@ -27851,7 +27893,7 @@ def file_writes(source: str) -> list[str]:
 
 
 class TestTheProjectIsItsDescriptionFiles:
-    """1:M1. A principle of the concept page is on the two tools that edit: what they change is the
+    """1:M1. A principle of the concept page is on the tools that edit: what they change is the
     files ``ddd check`` reads, and none behind its author's back. The page says where DDD runs
     beside a build as well, and which parts stand on the front end beside the backends."""
 
@@ -27879,11 +27921,10 @@ class TestTheProjectIsItsDescriptionFiles:
     def test_the_principle_says_what_the_two_tools_do_with_the_files(self) -> None:
         said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
         for claim in (
-            "DDD helps to write the descriptions in two places: in an editor, through the language "
-            "server ``ddd lsp`` (:doc:`editor_integration`), and in a browser, through "
-            "``ddd gui``, which is a preview (:doc:`gui`).",
-            "Neither keeps a project of its own, so there is nothing to import, to export or to "
-            "keep in step.",
+            "DDD helps to write the descriptions in an editor, through the language server "
+            "``ddd lsp`` (:doc:`editor_integration`), and in a browser, through ``ddd gui``, which "
+            "is a preview (:doc:`gui`). Neither keeps a project of its own, so there is nothing to "
+            "import, to export or to keep in step.",
             "Both read what ``ddd check`` reads, and run its checks, with the severities of the "
             "build where one names the project.",
             "A change made with either is a change to the description files, in the layout each "
@@ -27893,9 +27934,79 @@ class TestTheProjectIsItsDescriptionFiles:
             "``ddd gui`` says which files a change writes, shows the lines on request, and writes "
             "them when the button of that change is pressed; where one of them was saved from "
             "elsewhere since the change was planned, it writes none (:ref:`gui-guide-writes`).",
-            "Its undo lasts until it is stopped.",
         ):
             assert claim in said, claim
+
+    def test_the_undo_ends_where_the_principle_says(self, tmp_path: Path) -> None:
+        """One change more than it holds leaves the first one standing; a project opened in
+        between leaves nothing to undo of the one gone back to; and a session is all that keeps
+        any of it, so the next server starts with none."""
+        from conftest import component, declare, project
+        from ddd.editing import FileChange, Operation
+        from ddd.loading import fingerprint
+
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        [held] = re.findall(
+            r"Its undo holds (\w+) changes, and is emptied when another project is opened and when "
+            r"the server stops\.",
+            said,
+        )
+        described = component("A", declare("output", "Speed", unit="rpm"))
+        trees = {f"{name}.ddd.json": project(name, "a.ddd.json") for name in ("P", "Q")}
+        write_tree(tmp_path, {**trees, "a.ddd.json": described})
+        file = tmp_path / "a.ddd.json"
+
+        def change(session: gui_session.Session, text: str) -> None:
+            key = "component.interface[0].definition.description"
+            operation = Operation("set", key, json.dumps(text))
+            changed = FileChange(file, fingerprint(file.read_bytes()), (operation,))
+            session.edit([changed], "the description of Speed")
+
+        session = gui_session.Session(tmp_path)
+        session.open(tmp_path / "P.ddd.json")
+        for count in range(gui_session.MAX_UNDO + 1):
+            change(session, f"change {count}")
+        undone = 0
+        while (top := session.undoable) is not None:
+            session.undo(top.at)
+            undone += 1
+        assert undone == spelled_number(held)
+        assert '"description": "change 0"' in file.read_text(encoding="utf-8")
+        change(session, "before the other project")
+        assert session.undoable is not None
+        for name in ("Q", "P"):
+            session.open(tmp_path / f"{name}.ddd.json")
+            assert session.undoable is None
+        change(session, "before the server stops")
+        assert session.undoable is not None
+        another = gui_session.Session(tmp_path)
+        another.open(tmp_path / "P.ddd.json")
+        assert another.undoable is None
+
+    def test_the_command_edits_the_files_listed_after_it_and_no_other(self, tmp_path: Path) -> None:
+        from conftest import component, declare
+
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        assert (
+            "On the command line, ``ddd id --assign`` edits the description files listed after it: "
+            "each ``output`` or ``local`` declaration without an ``id`` gets one, and nothing else "
+            "changes (:doc:`command_line_interface`)."
+        ) in said
+        assert commands_with("--assign") == ["id"]
+        scopes = [scope.value for scope in component_module.Scope]
+        for name in ("given", "beside"):
+            described = component(name, *(declare(scope, f"{scope}_{name}") for scope in scopes))
+            write_tree(tmp_path, {f"{name}.ddd.json": described})
+        before = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
+        assert main(["id", "--assign", str(tmp_path / "given.ddd.json")]) == EXIT_OK
+        after = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
+        stamped = json.loads(after["given.ddd.json"])["component"]["interface"]
+        assert {entry["scope"] for entry in stamped if "id" in entry["definition"]} == {
+            "output",
+            "local",
+        }
+        after["given.ddd.json"] = re.sub(r'\n *"id": "\w+",', "", after["given.ddd.json"])
+        assert after == before
 
     def test_the_language_server_opens_no_file_for_writing(self) -> None:
         """The walk finds the writers of the engine and of ``ddd gui``, so it can see one."""

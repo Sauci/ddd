@@ -178,13 +178,16 @@ between two deliveries is a fact somebody needs to be told about even when both 
 internally consistent.
 
 One owner in the descriptions is not yet one definition in the image. DDD defines each variable
-once and reads no c code, so finding a second definition is left to the linker. It refuses one
+once and reads no c code, so stopping a second definition is left to the linker. It refuses one
 where every unit is compiled with ``-fno-common``, as gcc does by default since release 10 and
 clang since release 11: a ``uint8_t ValueA;`` written by hand beside DDD's is then a multiple
 definition. With ``-fcommon`` the same line links, and so does one of another type: having no
 initialiser, it is merged into DDD's, and a unit that says ``uint32_t ValueA;`` goes on to
-write four bytes where DDD's definition has one. The page on :ref:`adopting DDD
-<adopting-old-definitions>` goes through the cases.
+write four bytes where DDD's definition has one. ``ddd generate a2l --image`` :ref:`reads the
+linked image <a2l-addresses>`, and reports the two sizes as ``elf-mismatch`` where that unit was
+compiled with ``-g``. A second ``uint8_t ValueA;`` agrees with DDD's, and neither that run nor
+the link tells of it, unless the link is given ``-Wl,--warn-common``. The page on :ref:`adopting
+DDD <adopting-old-definitions>` goes through the cases.
 
 .. _who-can-write-a-variable:
 
@@ -320,19 +323,21 @@ unchanged, at the head of the module.
 The project is its description files
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-DDD helps to write the descriptions in two places: in an editor, through the language server
-``ddd lsp`` (:doc:`editor_integration`), and in a browser, through ``ddd gui``, which is a
-preview (:doc:`gui`). Neither keeps a project of its own, so there is nothing to import, to
-export or to keep in step. Both read what ``ddd check`` reads, and run its checks, with the
-severities of the build where one names the project. A change made with either is a change to
-the description files, in the layout each has, so it is reviewed, merged and reverted like one
-typed by hand.
+DDD helps to write the descriptions in an editor, through the language server ``ddd lsp``
+(:doc:`editor_integration`), and in a browser, through ``ddd gui``, which is a preview
+(:doc:`gui`). Neither keeps a project of its own, so there is nothing to import, to export or
+to keep in step. Both read what ``ddd check`` reads, and run its checks, with the severities of
+the build where one names the project. A change made with either is a change to the description
+files, in the layout each has, so it is reviewed, merged and reverted like one typed by hand.
 
 No description is written behind its author's back. The language server never writes one: an
 edit goes to the editor, to be saved or undone there as any other. ``ddd gui`` says which files
 a change writes, shows the lines on request, and writes them when the button of that change is
 pressed; where one of them was saved from elsewhere since the change was planned, it writes
-none (:ref:`gui-guide-writes`). Its undo lasts until it is stopped.
+none (:ref:`gui-guide-writes`). Its undo holds fifty changes, and is emptied when another
+project is opened and when the server stops. On the command line, ``ddd id --assign`` edits the
+description files listed after it: each ``output`` or ``local`` declaration without an ``id``
+gets one, and nothing else changes (:doc:`command_line_interface`).
 
 
 Vocabulary

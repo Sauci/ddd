@@ -72,9 +72,8 @@ and the section; ``-o FILE`` writes them into a file instead of standard output.
 
 ``--format`` changes the form of the findings, text or json, and not the declarations, which are
 json either way. The findings go to standard error in both, so that standard output carries the
-declarations alone, as ``ddd dump``'s carries the dictionary: with ``--format json`` they are
-the ``diagnostics`` document on standard error and the list of entries on standard output, and
-given ``-o`` standard output stays empty and that document names the file written.
+declarations alone, as ``ddd dump``'s carries the dictionary. In json the findings are a
+single ``diagnostics`` document on standard error, which given ``-o`` names the file written.
 
 ``Cal_Gain`` states no ``conversion``, and that is deliberate. Whether a raw value is the
 physical one is a claim about the data, not something a variable's type says, and DDD asks its

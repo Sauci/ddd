@@ -41,8 +41,8 @@ For a job that files findings rather than reads them, nine commands understand
 output is json already, ``lsp``, which speaks json-rpc, ``gui``, which serves pages to a
 browser, ``cmake-dir`` and ``templates-dir``, which print one path, and ``id``, which reports
 the files it skipped and one total rather than findings. In json the diagnostics become part
-of the document the command prints, next to whatever else it has to report - but for two
-commands, named below:
+of the document the command prints, next to whatever else it has to report - but for ``ddd dump``
+and ``ddd tool from-elf``, which the text after the example comes to:
 
 .. code-block:: text
 

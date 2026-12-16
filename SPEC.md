@@ -3112,11 +3112,11 @@ payload, the dictionary and the declarations, reporting findings on stderr - wit
 the findings document goes there too, so stdout carries the payload alone in both formats; given
 `-o`, stdout stays empty and the report on stderr adds the file written under the same `generated`
 key, as `generate`'s does. Where a run stops short - at a project it could not resolve, or, for
-`generate`, at the errors that keep it from writing - `list` carries `project` null and
-`components` and `variables` empty, and `generate` carries `generated` empty, so that a script
-finds those keys on such a run too. What a command prints to stdout is
-flushed before its findings reach stderr, so that a run redirecting both into one file shows its
-listing, its dictionary or its source list ahead of the findings about it rather than behind them.
+`generate`, at the errors that keep it from writing - `list` carries `project` null and `components`
+and `variables` empty, and `generate` carries `generated` empty, so that a script finds those keys
+on such a run too. What a command prints to stdout is flushed before its findings reach stderr, so
+that a run redirecting both into one file shows its listing, its dictionary or its source list ahead
+of the findings about it rather than behind them.
 Both streams carry UTF-8 on every system, and standard output ends each line with a line feed alone,
 on Windows as well, so that a listing read line by line carries no carriage return and
 `ddd dump > d.json` writes the bytes `ddd dump -o d.json` writes. Standard error writes a character

@@ -56,19 +56,18 @@ refuses the file, naming it, and a script writes it with ``-o`` instead, as desc
            },
    ...
 
-``ddd dump`` is one of two commands whose standard output *is* the payload - ``ddd tool
-from-elf``, which prints declarations, is the other - so its findings go to standard error and
-the redirection above works whether or not the project has any. A script writes the file with
-``-o dictionary.json`` instead: the same text, as the same bytes on every platform, and a file
-whose content would not change is left untouched, so that what reads it does not run again for
-nothing - a redirection leaves the bytes to the shell, which is UTF-16 in Windows PowerShell
-5.1, and empties the file before the tool has even started.
-A run that generates anyway writes it beside the artefacts with
-``ddd generate --dictionary``, in the same write as them, which is what the
-:doc:`cmake integration <build_integration>` does. The same file is what
-:doc:`comparing two deliveries <comparing_deliveries>` needs: archive the dictionary of a
-delivery next to its binary, and a later ``ddd compare`` can answer whether the next
-delivery may replace it, long after the sources of the first one have moved on.
+``ddd dump`` is one of two commands that report findings and keep them off standard output in json
+as well - ``ddd tool from-elf``, which prints declarations, is the other - so its findings go to
+standard error and the redirection above works whether or not the project has any. A script writes
+the file with ``-o dictionary.json`` instead: the same text, as the same bytes on every platform,
+and a file whose content would not change is left untouched, so that what reads it does not run
+again for nothing - a redirection leaves the bytes to the shell, which is UTF-16 in Windows
+PowerShell 5.1, and empties the file before the tool has even started. A run that generates anyway
+writes it beside the artefacts with ``ddd generate --dictionary``, in the same write as them, which
+is what the :doc:`cmake integration <build_integration>` does. The same file is what :doc:`comparing
+two deliveries <comparing_deliveries>` needs: archive the dictionary of a delivery next to its
+binary, and a later ``ddd compare`` can answer whether the next delivery may replace it, long after
+the sources of the first one have moved on.
 
 What is already resolved
 ------------------------

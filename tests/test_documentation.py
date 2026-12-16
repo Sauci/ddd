@@ -1092,15 +1092,16 @@ class TestTheCommandPage:
                 "the command page",
                 COMMAND_PAGE,
                 "In json the diagnostics become part of the document the command prints, next "
-                "to whatever else it has to report - but for two commands, named below:",
+                "to whatever else it has to report - but for ``ddd dump`` and ``ddd tool "
+                "from-elf``, which the text after the example comes to:",
                 id="command-page-opening",
             ),
             pytest.param(
                 "the data dictionary page",
                 PAGES["docs/data_dictionary.rst"],
-                "``ddd dump`` is one of two commands whose standard output *is* the payload - "
-                "``ddd tool from-elf``, which prints declarations, is the other - so its "
-                "findings go to standard error",
+                "``ddd dump`` is one of two commands that report findings and keep them off "
+                "standard output in json as well - ``ddd tool from-elf``, which prints "
+                "declarations, is the other - so its findings go to standard error",
                 id="data-dictionary",
             ),
             pytest.param(
@@ -1118,7 +1119,9 @@ class TestTheCommandPage:
                 "``--format`` changes the form of the findings, text or json, and not the "
                 "declarations, which are json either way. The findings go to standard error in "
                 "both, so that standard output carries the declarations alone, as ``ddd "
-                "dump``'s carries the dictionary",
+                "dump``'s carries the dictionary. In json the findings are a single "
+                "``diagnostics`` document on standard error, which given ``-o`` names the file "
+                "written.",
                 id="toolbox",
             ),
         ],

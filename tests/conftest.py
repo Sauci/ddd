@@ -916,3 +916,10 @@ def stopped(session: Session) -> None:
     stopping.start()
     stopping.join(timeout=10)
     assert not stopping.is_alive(), "the session did not stop"
+
+
+SERVER_POLL: Final = 0.01
+"""How often, in seconds, a server of ``ddd gui`` that a test serves looks for its stop: what
+:meth:`~ddd.gui.server.GuiServer.serve_forever` takes as its ``poll_interval``. Shutting a server
+down waits for its next look, so each test that serves one waits up to this long as it ends, and
+would wait up to half a second at the method's own default."""

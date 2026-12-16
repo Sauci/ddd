@@ -71,7 +71,7 @@ from typing import Any, Final, Literal
 import pytest
 from pydantic import BaseModel
 
-from conftest import EXAMPLES, project, write_tree
+from conftest import EXAMPLES, SERVER_POLL, project, write_tree
 from ddd.editing import fingerprint
 from ddd.gui import queries as queries_module
 from ddd.gui.api import ROUTES, Api, Reply
@@ -508,7 +508,7 @@ def test_a_baseline_no_file_can_bear_is_refused_400_from_the_directory_served(
     pages.mkdir()
     (pages / "index.html").write_text("stand-in", encoding="utf-8")
     server = GuiServer(Api(session, root / "demo.ddd.json", wait_seconds=0.05), pages)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(SERVER_POLL,), daemon=True)
     thread.start()
     try:
         if windows:
@@ -534,7 +534,7 @@ def _start_page(root: Path) -> Iterator[tuple[GuiServer, Path]]:
     pages.mkdir(exist_ok=True)
     (pages / "index.html").write_text("stand-in", encoding="utf-8")
     server = GuiServer(Api(Session(root), None, wait_seconds=0.05), pages)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(SERVER_POLL,), daemon=True)
     thread.start()
     try:
         yield server, root

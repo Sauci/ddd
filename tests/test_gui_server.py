@@ -30,6 +30,7 @@ import pytest
 import ddd
 from conftest import (
     EXAMPLES,
+    SERVER_POLL,
     Gated,
     begun,
     component,
@@ -140,7 +141,7 @@ def serving(
     connections: int = MAX_CONNECTIONS,
 ) -> Iterator[GuiServer]:
     server = GuiServer(api, static, clock=clock, connections=connections)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(SERVER_POLL,), daemon=True)
     thread.start()
     try:
         yield server
@@ -2640,7 +2641,9 @@ class TestTheCap:
         past it waits on Linux and may be refused on Windows."""
         api = Held(Session(project_file.parent))
         server = GuiServer(api, pages)
-        serving_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        serving_thread = threading.Thread(
+            target=server.serve_forever, args=(SERVER_POLL,), daemon=True
+        )
         serving_thread.start()
         try:
             held = []
@@ -4334,7 +4337,9 @@ class TestIPv6Held:
                 )
                 return
             server = GuiServer(api, pages, port)
-            serving_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            serving_thread = threading.Thread(
+                target=server.serve_forever, args=(SERVER_POLL,), daemon=True
+            )
             serving_thread.start()
             try:
                 assert server.held is not None
@@ -4679,7 +4684,7 @@ class TestIPv6Held:
         again (ruling B7-10)."""
         first = GuiServer(Api(Session(tmp_path)), pages)
         asked = f"GET / HTTP/1.1\r\nHost: localhost:{first.port}\r\nConnection: close\r\n\r\n"
-        thread = threading.Thread(target=first.serve_forever, daemon=True)
+        thread = threading.Thread(target=first.serve_forever, args=(SERVER_POLL,), daemon=True)
         thread.start()
         try:
             status, _ = raw_answer(first, asked.encode("ascii"), address=address)

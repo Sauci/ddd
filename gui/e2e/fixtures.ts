@@ -458,7 +458,28 @@ function terminated(child: ChildProcess): Promise<void> {
   });
 }
 
+/** How the machine's sockets stand, by Windows' own programs: the ports the system gives out, the
+ * ranges it keeps back, and every socket with its state. Each in the words the program wrote, whose
+ * language is the system's, under a line saying how it ended and how many lines it wrote: one that
+ * is not there, fails, or takes more than ten seconds says so there. */
+export function socketsTold(): [command: string, told: string][] {
+  return [
+    "netsh interface ipv4 show dynamicport tcp",
+    "netsh interface ipv4 show excludedportrange protocol=tcp",
+    "netstat -ano",
+  ].map((command) => {
+    const [program = "", ...options] = command.split(" ");
+    // Unless told, no more than a megabyte is taken: the sockets of a machine out of ports are more.
+    const bounds = { encoding: "utf8", timeout: 10_000, maxBuffer: 2 ** 25 } as const;
+    const { error, status, stdout, stderr } = spawnSync(program, options, bounds);
+    const said = `${stdout ?? ""}${stderr ?? ""}`;
+    const ended = error?.message ?? `ended with ${status}`;
+    return [command, `${ended}, ${said.split("\n").length - 1} lines\n${said}`];
+  });
+}
+
 export const test = base.extend<{
+  socketsAttached: undefined;
   gui: Gui;
   bareGui: Gui;
   vocabularyGui: Gui;
@@ -469,6 +490,17 @@ export const test = base.extend<{
   copiedGui: CopiedGui;
   openedGui: OpenedGui;
 }>({
+  // How the machine's sockets stand, attached to the result of a journey that fails because the
+  // system had no buffer space for a connection of the browser's (`net::ERR_NO_BUFFER_SPACE`).
+  socketsAttached: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
+    async ({}, use, testInfo) => {
+      await use(undefined);
+      if (!testInfo.errors.some(({ message }) => message?.includes("ERR_NO_BUFFER_SPACE"))) return;
+      for (const [command, told] of socketsTold()) await testInfo.attach(command, { body: told });
+    },
+    { auto: true },
+  ],
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern
   gui: async ({}, use, testInfo) => started(DEMO, true, use, testInfo),
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern

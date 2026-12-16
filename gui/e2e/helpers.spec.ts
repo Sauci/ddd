@@ -11,7 +11,7 @@ import {
   SERVER_FAILED,
   writeUnseen,
 } from "./demo";
-import { caughtUpAfter, changedAndAnalysed, expect, type Gui, test } from "./fixtures";
+import { caughtUpAfter, changedAndAnalysed, expect, type Gui, socketsTold, test } from "./fixtures";
 
 /** A route the page never asks on its own (no caller in gui/src), so that only the asks below
  * are counted - and one the server answers: refused 401 here, since `fetch` below sends no
@@ -330,6 +330,23 @@ test("a page waited for has drawn the revision by the time the journey goes on, 
   // Looked at once, and nothing waited for.
   const named = page.getByRole("status").getByRole("link", { name: "controller.ddd.json" });
   expect(await named.count()).toBe(1);
+});
+
+test("how the machine's sockets stand is told by Windows' own programs, or that they are not there", async ({
+  gui,
+}) => {
+  const [given, kept, sockets] = socketsTold().map(([, told]) => told);
+  if (process.platform === "win32") {
+    // The first port given out and how many there are, in whatever words; a table of the ranges
+    // kept back, which may have none; and the journey's own server among the sockets.
+    expect(given).toMatch(/^ended with 0, \d+ lines\n.*\d{4,5}\D+\d{3,5}/s);
+    expect(kept).toMatch(/^ended with 0, \d+ lines\n\s*\S/);
+    expect(sockets).toContain(new URL(gui.address).host);
+  } else {
+    for (const told of [given, kept]) expect(told).toBe("spawnSync netsh ENOENT, 0 lines\n");
+    // Other systems have a netstat of their own, or none.
+    expect(sockets).toMatch(/^(ended with \d+|spawnSync netstat ENOENT), \d+ lines\n/);
+  }
 });
 
 test("a string that is not a pathname is refused, rather than holding or failing nothing", async ({

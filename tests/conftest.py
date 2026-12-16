@@ -122,6 +122,30 @@ def a2l_template_words(*, xcp: bool = False) -> set[str]:
     return set(A2L_WORD.findall(source.replace(block.group(0), " ")))
 
 
+def a2l_template_blocks(depth: int) -> list[str]:
+    """The blocks the template opens at the top and down to ``depth`` levels below it, in order.
+
+    ``PROJECT`` is at depth 0, ``HEADER`` and ``MODULE`` at 1, and what the module holds at 2."""
+    from ddd.backends import a2l as a2l_package
+
+    source = (Path(a2l_package.__file__).parent / "templates" / "project.a2l.jinja").read_text(
+        encoding="utf-8"
+    )
+    source = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", " ", source)
+    source = re.sub(r'"[^"]*"', " ", source)
+    source = re.sub(r"/\*.*?\*/", " ", source, flags=re.DOTALL)
+    blocks: list[str] = []
+    level = 0
+    for kind, name in re.findall(r"/(begin|end) ([A-Z][A-Z0-9_]*)", source):
+        if kind == "end":
+            level -= 1
+        else:
+            if level <= depth and name not in blocks:
+                blocks.append(name)
+            level += 1
+    return blocks
+
+
 def a2l_writer_words() -> set[str]:
     """The words in the string literals of the writer's own code (its docstrings left out): the
     datatypes, the byte orders, the object and conversion types and the layouts' words."""

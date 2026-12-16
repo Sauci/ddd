@@ -50,6 +50,7 @@ from conftest import (
     DEMO,
     DESCRIPTION_NAMES,
     a2l_layout_words,
+    a2l_template_blocks,
     a2l_template_words,
     a2l_writer_words,
     write_tree,
@@ -1512,18 +1513,27 @@ class TestTheDocumentationSite:
         assert terms == sorted(terms, key=str.lower), f"the acronyms table is out of order: {terms}"
 
     @staticmethod
-    def keyword_table() -> str:
-        """The table of the a2l keywords, from the heading to the end of the page."""
+    def keyword_section() -> str:
+        """The section on the a2l keywords, from the heading to the end of the page."""
         return PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[1]
 
-    def test_every_word_the_writer_spells_is_in_the_keyword_table(self) -> None:
+    @classmethod
+    def keyword_rows(cls) -> dict[str, str]:
+        """The rows of the table, each head to its meaning, and nothing of the opening."""
+        table = cls.keyword_section().split(".. list-table::", 1)[1]
+        cells = re.split(r"^   \* - ", table, flags=re.MULTILINE)[2:]
+        pairs = [cell.split("\n     - ", 1) for cell in cells]
+        return {head.strip().strip("`"): meaning for head, meaning in pairs}
+
+    def test_every_word_the_writer_spells_is_in_a_row_of_the_keyword_table(self) -> None:
         """The table offers itself as one generated file, read from the top: a word the file
         holds, which no row heads and no row names, leaves a reader holding the file with a
         keyword the page does not know.
 
         The words are what the writer spells: its template (the ``IF_DATA`` block too), the
-        string literals of its code and the entries of every record layout it makes. A row may
-        head a word or name it in its meaning, in a literal.
+        string literals of its code and the entries of every record layout. A row may head a
+        word or name it in its meaning, in a literal; the opening above the table counts for
+        nothing.
         """
         placeholders = {"NO_COMPU_METHOD", "NO_INPUT_QUANTITY"}
         spelled = (
@@ -1533,23 +1543,41 @@ class TestTheDocumentationSite:
             | a2l_layout_words()
         ) - (A2L_WORDS_NOT_ASAP2S - placeholders)
         assert {"MOD_PAR", "FNC_VALUES", "XCP", "ASCII", "ALIGNMENT_WORD"} <= spelled
-        literals = re.findall(r"``([^`]+)``", self.keyword_table())
-        named = {word for literal in literals for word in A2L_WORD.findall(literal)}
+        rows = self.keyword_rows()
+        literals = re.findall(r"``([^`]+)``", "\n".join(rows.values()))
+        named = {word for literal in literals for word in A2L_WORD.findall(literal)} | set(rows)
         assert sorted(spelled - named) == []
+
+    def test_every_block_the_template_opens_around_the_module_or_in_it_has_a_row_of_its_own(
+        self,
+    ) -> None:
+        """A block can lose its row where another row happens to name it: ``MEASUREMENT`` is
+        named in half the page. A block further in is named in the row of the block around it."""
+        blocks = a2l_template_blocks(depth=2)
+        assert {"PROJECT", "HEADER", "MODULE", "MEASUREMENT", "GROUP"} <= set(blocks)
+        assert sorted(set(blocks) - set(self.keyword_rows())) == []
+
+    def test_the_words_of_the_fragment_each_have_a_row_of_their_own(self) -> None:
+        """``A2ML``, ``EPK`` and ``MEMORY_SEGMENT`` are words DDD never writes, so no
+        spelling of the writer asks for them."""
+        written = a2l_template_words() | a2l_template_words(xcp=True) | a2l_layout_words()
+        for word in ("A2ML", "EPK", "MEMORY_SEGMENT"):
+            assert word in self.keyword_rows()
+            assert word not in written
 
     def test_the_rows_of_the_frame_come_in_the_order_of_the_file(self) -> None:
         """The outermost rows are read against the head of a generated file, which they follow."""
-        heads = re.findall(r"^   \* - ``([A-Z0-9_]+)``$", self.keyword_table(), flags=re.MULTILINE)
         frame = ["ASAP2_VERSION", "PROJECT", "HEADER", "MODULE", "MOD_COMMON", "MOD_PAR"]
-        assert [head for head in heads if head in frame] == frame
+        assert [head for head in self.keyword_rows() if head in frame] == frame
 
-    def test_the_opening_says_which_rows_are_the_fragments_and_not_the_writers(self) -> None:
-        """``A2ML``, ``EPK`` and ``MEMORY_SEGMENT`` are rows for words DDD never writes."""
-        opening = flattened(self.keyword_table().split(".. list-table::", 1)[0])
-        written = a2l_template_words() | a2l_template_words(xcp=True) | a2l_layout_words()
-        for word in ("A2ML", "EPK", "MEMORY_SEGMENT"):
+    def test_the_opening_says_which_rows_are_the_fragments_and_where_the_datatypes_stand(
+        self,
+    ) -> None:
+        opening = flattened(self.keyword_section().split(".. list-table::", 1)[0])
+        for word in ("A2ML", "EPK", "MEMORY_SEGMENT", "UBYTE"):
             assert f"``{word}``" in opening
-            assert word not in written
+        assert "the datatypes, ten words, stand together in the row of ``UBYTE``" in opening
+        assert "headed by a family" not in opening
 
 
 def table_rows(page: str, heading: str) -> dict[str, str]:

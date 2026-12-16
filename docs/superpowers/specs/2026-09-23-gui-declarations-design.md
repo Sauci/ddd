@@ -1,5 +1,7 @@
 # Adding and removing declarations
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` can repair almost anything a project gets wrong. It settles what a variable's
 declarations disagree about (#52), maintains the vocabulary (#51), stamps a missing id (#53),
 puts any change back (#55) and changes what a type fixes (#56). It cannot create a variable, and

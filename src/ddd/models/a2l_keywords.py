@@ -13,8 +13,8 @@ The words inside an ``IF_DATA`` block (``XCP``, ``DAQ_EVENT``, ``EVENT`` and the
 DDD writes for an object's event) belong to the interface's own metalanguage, not to ASAP2,
 and are not here: a measurement called ``EVENT`` is a name.
 
-Like :mod:`ddd.models.reserved`, which does the same for c, it is the one place in
-:mod:`ddd.models` that spells out an output format, and the layering test names it: the a2l is
+Like :mod:`ddd.models.reserved`, which does the same for c, it is a module of :mod:`ddd.models`
+that spells out the words of an output format, and the layering test names it: the a2l is
 an output DDD always writes, and "this name is usable" is a property of the names a project
 gives, checked before any backend runs.
 

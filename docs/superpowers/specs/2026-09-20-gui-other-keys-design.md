@@ -1,5 +1,7 @@
 # The other keys in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 The variable panel settles one key today, the unit. This carries it to the other eleven keys the
 language server's reconcile actions already settle: what a variable is made of, what it means, what
 shape it has, and which declarations it points at. The panel shows every key of a variable side by

@@ -1,5 +1,7 @@
 # Constants in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` can settle what a variable's declarations disagree about, maintain the project's units,
 open a types file, route every finding to the place it names, plot an object's values, fix a
 disagreement in one click and ask whether the project can replace a baseline delivery. It cannot

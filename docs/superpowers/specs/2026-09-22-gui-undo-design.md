@@ -1,5 +1,7 @@
 # Undo in the GUI
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 `ddd gui` writes description files from four places now - a key settled on every declaration of a
 variable, a unit renamed, described, added, removed or adopted across a project, an identity given
 to a declaration that had none, and the project description that an adoption includes a new file in

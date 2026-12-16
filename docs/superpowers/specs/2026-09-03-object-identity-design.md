@@ -1,7 +1,8 @@
 # Object identity across deliveries
 
 - **Date:** 2026-09-03
-- **Status:** implemented and merged to master; sections 8, 9 and 10 amended in flight
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Amended in flight:** sections 8, 9 and 10
 - **Touches:** the models, the data dictionary, the comparison, the cli, the language server's ranges
 
 ## 1 What this adds

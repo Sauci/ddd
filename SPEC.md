@@ -39,6 +39,7 @@
     - [7.1 Build system integration](#71-build-system-integration)
     - [7.2 Editor integration](#72-editor-integration)
     - [7.3 Toolbox](#73-toolbox)
+    - [7.4 Browser interface](#74-browser-interface)
 
 ## 1 Introduction
 
@@ -54,8 +55,8 @@ global data.
 DDD occupies a central role in the firmware build process. It is the single place where the
 data of a project is declared, it emits the C code that allocates that data, and it emits
 the ASAM MCD-2 MC description that lets measurement and calibration tools work with that
-data. In addition, it enforces the component interface rules: ownership, scope and
-agreement between the components that share the data.
+data. In addition, it holds the descriptions to the component interface rules: ownership,
+scope and agreement between the components that share the data.
 
 DDD is not tied to any industry. The terms used throughout this document, such as target,
 firmware, measurement and calibration parameter, describe the roles the data plays, not the
@@ -77,6 +78,11 @@ Plain present tense describes the specified behaviour of DDD and binds like **sh
 sentence "the matches are processed in sorted order" requires exactly that. The explicit
 words mark the sentences in which the kind of obligation is the point. They are set in bold
 wherever they bind; set plain, they are ordinary English.
+
+A sentence marked *planned* names something DDD does not do yet. It is a statement of
+intent and no requirement: nothing in it binds DDD, no release is promised for it, and the
+tool does what the plain present tense around it says. The mark is set in italics, and what
+is done is never marked.
 
 DDD is not only the command line tool. **shall** binds everything that has to hold for the
 method to work: the tool, what DDD ships beside it - the CMake module
@@ -105,12 +111,12 @@ scaling and the other interface properties ([section 4](#4-consistency-checks)).
 
 ### 1.4 Source code generation
 
-In order to enforce the access rules specified for each component, the global data objects
-**shall** be defined and declared by code DDD renders rather than by hand. DDD renders that
-code from templates the project provides ([section 5.1](#51-c-code)), offering them every
-global data object of the project; the example templates emit the definitions as a single
-file, for the reasons given there, and that file is compiled and linked into the firmware
-exactly once.
+So that each global data object has one definition, and each component the declarations its
+description asks for, the global data objects **shall** be defined and declared by code DDD
+renders rather than by hand. DDD renders that code from templates the project provides
+([section 5.1](#51-c-code)), offering them every global data object of the project; the
+example templates emit the definitions as a single file, for the reasons given there, and
+that file is compiled and linked into the firmware exactly once.
 
 DDD **shall** also offer each component's data separately, so that a template renders a
 declaration header per component containing declarations only for the data objects
@@ -158,8 +164,11 @@ A build that does not require them stops after the first run.
 | **declaration** | one entry of a component interface: a scope, an optional condition and a definition |
 | **definition** | the part of a declaration that says what the object is: kind, datatype, shape, conversion and the remaining keys of [section 3.3](#33-data-object-definition) |
 | **data object** | the subject of a declaration: a measurement, parameter, value block, curve, map or axis |
-| **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so every rule this specification states about a data object states it about an instance too, an instance with no leaf included: its removal, its rename, its reuse of a name and its `kind` are reported at the instance, where nothing else says them ([section 4.1](#41-comparing-two-deliveries)) |
+| **instance** | the data object of a declaration naming a structure type ([section 3.7](#37-type-description)): one C object, which [section 3.3.2](#332-naming-a-declared-type) calls a structured object, whose members are data objects in their own right, each reached by its access path. It is a data object like any other - it has a producer, consumers and an `id`, and the dictionary records it as its own kind of entry ([section 5.3](#53-data-dictionary)) - so the rules this specification states about a data object bind an instance too, except where its leaves stand in for it. Its `kind` is reported at the instance, but its removal, its rename, its reuse of a name and its addition are reported there only where it has no leaf, the leaves saying them otherwise ([section 4.1](#41-comparing-two-deliveries)); and it is no row of `ddd list`, whose rows are its leaves, an instance with no leaf having none ([section 7](#7-tool-interface)) |
 | **leaf** | one value-holding member of an instance, as the dictionary sees it; a member naming an external type is opaque and is no leaf |
+| **variable** | the C object a data object is generated as, as the image, a build and a calibration tool know it, an instance being one; and also, where `ddd list` and its `ok:` line speak of variables, each row of that listing: a plain data object or a leaf of an instance, an instance being listed by its leaves ([section 7](#7-tool-interface)) |
+| **table** | a curve, map or axis: a data object whose value is a set of points, so that a sentence setting a table beside an axis means a curve or a map. Where this specification means something else by the word, a table of keywords, a symbol table or the table `ddd list` prints, it says which |
+| **reference** | the `axis`, `x_axis`, `y_axis` or `input` of a definition, which names another data object: a use of it, and no read ([section 3.3](#33-data-object-definition)). The declaration the others of one object are held against is its reference declaration, the producer's or the first one loaded ([section 3.3.1](#331-one-object-several-declarations)) |
 | **measurement** | a data object the software writes and reads, the producer writing and the consumers reading; a calibration tool can both read and write it as well |
 | **calibration object** | a data object the software never writes: a parameter, value block, curve, map or axis, generated `const` and changed, if at all, by a calibration tool |
 | **scope** | ownership and visibility of a data object with respect to the declaring component |
@@ -170,7 +179,7 @@ A build that does not require them stops after the first run.
 | **access path** | the C expression that reads a member of a structured object, for example `Inlet.latest`, or `Inlet[2].raw` for an element of an array of structures; it is the name under which the A2L and the address map know the member ([section 5.2](#52-a2l)) |
 | **conversion** | the rule that maps the raw (implementation) value to the physical value |
 | **check** | one consistency rule, with a stable identifier and a default severity ([section 4](#4-consistency-checks)) |
-| **finding** | one reported violation of a check, located where it is written; a finding reported as an error fails every command that answers about a project's consistency, which is every command but `ddd sources` and `ddd artefacts` ([section 7](#7-tool-interface)) |
+| **finding** | one reported violation of a check, located where it is written; one reported as an error fails the run of `ddd check`, `ddd compare`, `ddd generate`, `ddd list`, `ddd dump` and `ddd tool from-elf`, and not that of `ddd sources` or `ddd artefacts`, which report findings as well ([section 7](#7-tool-interface)) |
 | **data dictionary** | the resolved result: every object with its owner, users, shape and limits worked out. It is the contract between the checking front end and the output backends, and DDD publishes it |
 | **delivery** | the archived data dictionary of one shipped state of a project; [section 4.1](#41-comparing-two-deliveries) compares two of them |
 
@@ -228,8 +237,10 @@ written, wherever it stands: no datatype holds it ([section 3.3](#33-data-object
 and none of its digits is read. Nothing else of its file is read either, so the file's other
 findings wait for the next run. Where the text after one of these refusals is not JSON, or nests
 deeper than the parser reads, there is no place to point at: the refusal is reported at the file,
-except a whole number past the parser's digits, for which the file is refused as its text stands -
-at the line and column where it stops being JSON, or for its nesting.
+except that of a number refused as `schema`, for which the file is refused as its text stands -
+at the line and column where it stops being JSON, or for its nesting. A repeated key and a lone
+surrogate are seen where the object holding them ends: where the text stops being JSON before that,
+it is refused for that instead.
 A file whose top level is not an object is `file-kind`. Unknown keys are rejected, with one
 exception: a top level `$schema` key **shall** be accepted and ignored, because it is the
 standard way an editor binds a JSON file to its schema and thereby turns the published
@@ -269,7 +280,7 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
 
 - `"name"` (required): the C identifier of the project, also used as the A2L project and
   module name. It is not a name Windows keeps for a device (`NUL`, `CON`, `AUX`, `COM1`,
-  `LPT1` and the rest), the name of its a2l file being its own: `name-collision`
+  `LPT1` and the rest), the name of its A2L file being its own: `name-collision`
   ([section 4](#4-consistency-checks)).
 - `"description"` (optional): free text.
 - `"includes"` (optional): paths to component, types, units, sections, constants, rasters
@@ -291,8 +302,12 @@ rasters files and/or other (sub-)projects, and names the plugins the project run
   each key matches `[a-z][a-z0-9_]*`, and one that does not is `schema`
   ([section 3.11](#311-plugins)).
 - `"point_counts"` (optional): `"none"` or `"leading"`, the default for every curve, map and
-  axis of the project; `"none"` when no project file states it. A component overrides it for
-  the curves, maps and axes it defines.
+  axis of the project; `"none"` when the root of the run does not state it. A sub-project
+  **must not** state it, whatever the root states (`schema`, at the sub-project's
+  `point_counts`): its value would reach every component of the run, those outside the
+  sub-project as well. A file that is the root of one run and a sub-project of another is
+  refused only in the run that includes it. A component overrides it for the curves, maps and
+  axes it defines.
 
 An entry of `includes` that names an existing file **shall** be read as that file, whatever
 characters it contains; only an entry naming no file is read as a pattern. The two readings
@@ -411,7 +426,7 @@ Attributes common to every kind:
 | `unit` | `""` | physical unit; checked against the vocabulary where the project has a units file, even one declaring nothing ([section 3.8](#38-unit-vocabulary)); a `string` has none (`schema`) |
 | `conversion` | required beside `datatype` | raw to physical conversion ([section 3.4](#34-conversions)); a `typename` fixes it instead |
 | `limits` | derived | physical `min`/`max` with `min` not above `max`, stated together or not at all; when omitted they follow from the datatype and the conversion, and for an `enum` from the smallest and largest enumerator; a `string` states none, its range being the byte range of its datatype (`schema`) |
-| `init` | `null` | raw initial value, or the text of a `string` ([section 3.4](#34-conversions)); `null` means implicit zero initialisation |
+| `init` | `null` | raw initial value, or the text of a `string` ([section 3.4](#34-conversions)); `null` means implicit zero initialisation, of the values alone where a curve, map or axis stores its point counts ahead of them (below) |
 | `section` | none | linker section the object is placed in ([section 3.5](#35-memory-placement)); a storage key the producer states |
 | `raster` | none | measurement raster the object is updated in ([section 3.10](#310-measurement-rasters)), else the producing component's default; a key the producer states, on a measurement only |
 | `a2l` | `{}`; exported unless every stated `export` is `false` ([section 3.3.1.3](#3313-presentation)) | `export`, `format`, `display_identifier`; a `string` takes no `format` (`schema`) |
@@ -500,9 +515,9 @@ Kind specific attributes:
 | `measurement` | `dimensions` (optional) | writable RAM variable | `MEASUREMENT` |
 | `parameter` | none | `const` or `const volatile` scalar | `CHARACTERISTIC ... VALUE` |
 | `value_block` | `dimensions` (required) | `const` or `const volatile` array | `CHARACTERISTIC ... VAL_BLK` |
-| `axis` | `size` (required), `input` (optional) | `const` or `const volatile` array `[size]` | `AXIS_PTS` |
-| `curve` | `axis` (required) | `const` or `const volatile` array `[size of the axis]` | `CHARACTERISTIC ... CURVE` |
-| `map` | `x_axis`, `y_axis` (both required) | `const` or `const volatile` array `[size of y][size of x]` | `CHARACTERISTIC ... MAP` |
+| `axis` | `size` (required), `input` (optional) | `const` or `const volatile` array `[size]`, or `[1 + (size)]` when it resolves `point_counts` to `leading` | `AXIS_PTS` |
+| `curve` | `axis` (required) | `const` or `const volatile` array `[size of the axis]`, or `[1 + (size of the axis)]` when it resolves `point_counts` to `leading` | `CHARACTERISTIC ... CURVE` |
+| `map` | `x_axis`, `y_axis` (both required) | `const` or `const volatile` array `[size of y][size of x]`, or `[2 + (size of y) * (size of x)]` when it resolves `point_counts` to `leading` | `CHARACTERISTIC ... MAP` |
 
 - `dimensions` is a list of sizes, `[]` or absent for a scalar, each an integer of at least
   1 (`schema`) or the name of a declared constant ([section 3.9](#39-constant-vocabulary)),
@@ -522,7 +537,8 @@ Kind specific attributes:
   `MATRIX_DIM` listing the fastest running index first, that is in the reverse order,
   because describing it in C order would state a transposed object; the list is padded with
   ones to the three entries version 1.6.1 expects.
-- `init` is a scalar or a nested list matching the shape of the object. A scalar given
+- `init` is a scalar or a nested list matching the shape of the object, the values alone
+  where a curve, map or axis stores its point counts ahead of them (below). A scalar given
   for an array shaped object initialises every element; the scalar fill applies to the
   whole object only, not to a nested position. It nests at most 64 levels of lists, one per
   dimension of the most a shape states, and a deeper one is `schema` at the `init`, before its
@@ -531,8 +547,9 @@ Kind specific attributes:
   floating point datatype it **must** also be a magnitude that datatype can hold: a value
   that is not zero and that the storage rounds to zero is `init-invalid`, because the value
   the object would start with is not the value the description states - `1e-50` on a
-  `float32`, whose smallest magnitude is about 1.4e-45, and which the generated C carries as
-  a literal a compiler refuses rather than silently zeroes. A literal that no `float64`
+  `float32`, whose smallest magnitude is about 1.4e-45, and which the generated C would carry as
+  a literal a compiler reads as zero: gcc warns and compiles it, and only `-Werror` refuses it.
+  A literal that no `float64`
   holds either, such as `1e-400`, is refused where it is written (`json-syntax`) as `NaN` is,
   because the reader would otherwise take it for the zero it rounds to before this rule saw
   it; a zero in any spelling is kept. It is weighed against the limits through its
@@ -588,6 +605,18 @@ Kind specific attributes:
   dictionary read back from elsewhere ([section 5.2](#52-a2l)). The axis and the measurement
   are one quantity, so they **should** state one unit: two that differ are `input-mismatch`
   ([section 4](#4-consistency-checks)).
+- A curve, a map or an axis that resolves `point_counts` to `leading`
+  ([section 3.1](#31-project-description), [section 3.2](#32-software-component-description))
+  stores its point counts ahead of its values, in its own datatype: one count for an axis,
+  its size, and for a curve, the size of its axis; two for a map, the size of x, then that of
+  y. It is declared in C as one flat array, the counts followed by the values, as the kind
+  table gives it, each size in parentheses since it may be the name of a constant. Its
+  initialiser is always written, since the counts cannot be left to implicit zero
+  initialisation: the counts, each by the constant's name where a constant sizes that axis,
+  then the values of its `init` in the order a `[y][x]` declaration would hold them, x
+  running fastest, a scalar repeated for every value; with no `init`, the counts alone, the
+  values then being zero. Its `init` states the values alone, in the shape of the object: one
+  that writes the counts ahead of them does not match that shape and is `init-invalid`.
 - Calibration objects (every kind except `measurement`) are always generated `const`,
   because the software never writes them, and additionally `volatile` when the declaration
   says so. An object a calibration tool changes in a running target needs both qualifiers.
@@ -633,42 +662,38 @@ stable rather than an accident of the file system.
 ##### 3.3.1.1 Interface
 
 The interface keys are `kind`, the datatype, stated as `datatype` or as `typename`, `unit`,
-`conversion`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`,
-`y_axis` and the `input` of an axis) and `volatile`. Every declaration **must** state the
-same thing, and a disagreement is `definition-mismatch`. `volatile` is interface rather
-than storage because it reaches every consumer's header as a type qualifier and tells their
-code whether the value can change under it; two components disagreeing about it would
-compile different assumptions about the same address. Being required on every definition,
-it is stated by every declaration, so there is always an answer to compare rather than a
-silence to interpret. `limits` are the one interface key a declaration **may** leave out,
-because DDD derives them from the datatype and the conversion: omitting them defers to
-whoever states them, and only two *stated* sets of limits can disagree
-(`definition-mismatch`). The resolved limits come from the producer when it states them,
-otherwise from the first declaration in load order that states them, and otherwise they
-are derived; every other declaration that states limits is compared against that stated
-reference. A derived end holds the physical value of its raw count, and where it is rounded
-it lies within the arithmetic's tail of four units in the last place of the computed product,
-on whichever side of it the end falls. The tail of the arithmetic is taken off a short
-decimal, because a decimal factor has no exact binary float: a `uint8` under
-`{"factor": 0.03}` covers 0 .. `7.65`, the number its own largest raw count reads as, rather
-than the `7.6499999999999995` the multiplication produces. That may take the end to either
+`conversion`, the shape (`dimensions` or `size`), the referenced objects (`axis`, `x_axis`, `y_axis`
+and the `input` of an axis) and `volatile`. Every declaration **must** state the same thing, and a
+disagreement is `definition-mismatch`. `volatile` is interface rather than storage because it
+reaches every consumer's header as a type qualifier and tells their code whether the value can
+change under it; two components disagreeing about it would compile different assumptions about the
+same address. Being required on every definition, it is stated by every declaration, so there is
+always an answer to compare rather than a silence to interpret. `limits` are the one interface key a
+declaration **may** leave out, because DDD derives them from the datatype and the conversion:
+omitting them defers to whoever states them, and only two *stated* sets of limits can disagree
+(`definition-mismatch`). The resolved limits come from the producer when it states them, otherwise
+from the first declaration in load order that states them, and otherwise they are derived; every
+other declaration that states limits is compared against those. A derived end holds the physical
+value of its raw count, and where it is rounded it lies within the arithmetic's tail of four units
+in the last place of the computed product, on whichever side of it the end falls. The tail of the
+arithmetic is taken off a short decimal, because a decimal factor has no exact binary float: a
+`uint8` under `{"factor": 0.03}` covers 0 .. `7.65`, the number its own largest raw count reads as,
+rather than the `7.6499999999999995` the multiplication produces. That may take the end to either
 side of the float, by at most four units in its last place: `7.65` is outward of the
-`7.6499999999999995` it replaces, and `sint16` under `{"factor": 0.1}` states `3276.7`,
-inward of the product `3276.7000000000003`, which the tolerance below treats as the same
-number. An end whose
+`7.6499999999999995` it replaces, and `sint16` under `{"factor": 0.1}` states `3276.7`, inward of
+the product `3276.7000000000003`, which the tolerance below treats as the same number. An end whose
 digits run past twelve keeps them: a `uint64` under `{"factor": 1}` covers 0 ..
-`1.8446744073709552e+19`, and a `uint32` under 2^-10 up to `4194303.9990234375`, where twelve
-digits stated a number short of the top count. Under the identity the ends are the raw ends
-and are not rounded, so a `float32` stops at `FLT_MAX`, `3.4028234663852886e+38`, and a
-`float64` at its largest value. The A2L and the dumped dictionary state the end. The
-relative tolerance of `limits-out-of-range` ([section 4](#4-consistency-checks)) spans the
-difference, so limits copied out of a file an earlier version wrote are still on the range.
-An omitted `unit` is the empty unit and compares as such: a consumer stating none against
-a producer stating `rpm` is `definition-mismatch`. A `typename` compares as what
-it fixes - the `datatype`, `unit`, `conversion` and `limits` of the scalar type - so a
-declaration naming `Speed_t` and one spelling `uint16` with the same unit, conversion and
-limits agree, because a scalar type reaches no generated header: the datatype it fixes
-does; a structured object compares by its type name.
+`1.8446744073709552e+19`, and a `uint32` under 2^-10 up to `4194303.9990234375`, where twelve digits
+stated a number short of the top count. Under the identity the ends are the raw ends and are not
+rounded, so a `float32` stops at `FLT_MAX`, `3.4028234663852886e+38`, and a `float64` at its largest
+value. The A2L and the dumped dictionary state the end. The relative tolerance of
+`limits-out-of-range` ([section 4](#4-consistency-checks)) spans the difference, so limits copied
+out of a file an earlier version wrote are still on the range. An omitted `unit` is the empty unit
+and compares as such: a consumer stating none against a producer stating `rpm` is
+`definition-mismatch`. A `typename` compares as what it fixes - the `datatype`, `unit`, `conversion`
+and `limits` of the scalar type - so a declaration naming `Speed_t` and one spelling `uint16` with
+the same unit, conversion and limits agree, because a scalar type reaches no generated header: the
+datatype it fixes does; a structured object compares by its type name.
 
 ##### 3.3.1.2 Storage
 
@@ -737,8 +762,9 @@ declaring component.
 #### 3.3.2 Naming a declared type
 
 A definition states its datatype exactly once, as `datatype` or as `typename`: `datatype`
-names one of the eleven base datatypes, and `typename` names a type the project declares in
-a types file ([section 3.7](#37-type-description)); stating both, or neither, is refused
+names one of the eleven base datatypes, and `typename` names a type the project declares, in
+a types file or inside a component ([sections 3.7](#37-type-description) and
+[3.2](#32-software-component-description)); stating both, or neither, is refused
 (`schema`). Two keys are used rather than one union so that each key keeps a single meaning.
 The published schema keeps `datatype` at exactly eleven values: an editor completes and
 documents precisely them, and a mistyped `uint166` is refused as it is typed rather than
@@ -843,7 +869,7 @@ sections a project uses, as an includable vocabulary like the units file
 }
 ```
 
-A sections file may declare no section; it loads, and is `empty-vocabulary`.
+A sections file **may** declare no section; it loads, and is `empty-vocabulary`.
 
 - `"section"` (required): the name as the linker script spells it. It is a linker name
   rather than a C identifier, so `.calib` is a normal spelling, and it contains no
@@ -865,7 +891,7 @@ A definition **may** then state its `section`, a storage key like `init`
 storage it does not own (`consumer-storage`), and a structured object is placed whole, its
 members having no placement of their own for the same reason they carry no `volatile`. A
 `section` names a declared section the way a `typename` names a declared type: it is
-spelled the way a declaration spells it, so a reference no sections file could ever declare
+spelled the way a declaration spells it, so a name no sections file could ever declare
 is `schema` where it is written, and naming one
 that no file declares is `unknown-section`, with the nearest name suggested; there is
 no free text fallback, because a section without declared properties would be a name the
@@ -912,7 +938,7 @@ components belong together is a property of the build rather than of any authore
 that a tool outside the build can check exactly what the build checks instead of
 re-deriving a project from the file tree and guessing at the severities. The language
 server of [section 7.2](#72-editor-integration) is the reader this record exists for, and
-the browser interface (`ddd gui`, section 7) reads it the same way.
+the browser interface (`ddd gui`, [section 7](#7-tool-interface)) reads it the same way.
 
 The file is named `ddd-build.json` and lives beside the artefacts of the target that wrote
 it. `ddd build-info` writes wherever its `-o` argument points; `ddd-build.json` is the
@@ -931,18 +957,19 @@ project rather than a description of one.
 | `strict` | whether the build reports warnings as errors |
 | `severity` | the severity overrides the build applies, as `check=severity` ([section 4](#4-consistency-checks)), in the order given |
 
-The `origin` key is what lets a tool tell a description the build writes from one it was
-given: where `ddd_generate` is given a `PROJECT` and an `OUTPUT_DIRECTORY` that is the
-description's own directory, the record lies beside a hand-written project and names it. The
-browser interface edits a project whose record says `given` and refuses to write into any other
-named by its record, the next configure writing a collected description again; a record beside a
-description that does not read as one, a write of it cut short among them, cannot say whether the
-build writes it, and the interface refuses that description too, naming the record, until the
-record reads. A record without the key is read as `collected`, which is what it was taken for
-before the key existed: reading it as `given` would open every build made before to edits the
-next configure undoes, and a project given with such a record beside it stays refused until the
-build is configured again. The key is named `origin` and not `description`, which is a
-declaration's free text in the description files
+The `origin` key is what lets a tool tell a description the build writes from one it was given:
+where `ddd_generate` is given a `PROJECT` and an `OUTPUT_DIRECTORY` that is the description's own
+directory, the record lies beside a hand-written project and names it. The browser interface edits a
+project whose record says `given` and refuses a change to any other named by its record, the next
+configure writing a collected description again; a record beside a description that does not read as
+one, a write of it cut short among them, cannot say whether the build writes it, and the interface
+refuses a change to that description too, naming the record, until the record reads. A record
+without the key is read as `collected`, which is what it was taken for before the key existed:
+reading it as `given` would open every build made before to edits the next configure undoes, and a
+project given with such a record beside it stays refused until the build is configured again. An
+undo is held to none of these refusals: it puts the files of its change back as that change found
+them ([section 7.4](#74-browser-interface)). The key is named `origin` and not `description`, which
+is a declaration's free text in the description files
 ([section 3.2](#32-software-component-description)).
 
 The key is written for a given description alone, and that record is stamped `2`: the record is
@@ -973,7 +1000,7 @@ of types shared between components. It is listed in the `includes` of a
 project ([section 3.1](#31-project-description)) like a component file, and only there:
 handed to the tool as the root of a run, it is refused, with a hint that it belongs in a
 project's `includes`. It is recognised by its top level key: `types`, a list of entries,
-each stating its `type`: `scalar`, `struct` or `external`. The list may be empty; such a file
+each stating its `type`: `scalar`, `struct` or `external`. The list **may** be empty; such a file
 loads, and is `empty-vocabulary`.
 
 ```json
@@ -1052,15 +1079,15 @@ external type adding none. The type the finding sits at is the innermost one tha
 already over the limit, and every type nesting it is unusable for the same reason, so a
 declaration naming any of them is dropped.
 
-An array of structures contributes at most 100 000 leaves, because the dictionary and the A2L
-carry an entry for every leaf. A leaf is one value member of one element: a
-member holding a value is one leaf however many dimensions it has, since an array of values
-is described by a single `MATRIX_DIM`, a member naming an external type is none, and a
-member nesting a structure contributes that structure's leaves once per element of the
-member. A structure of more leaves than the limit is `schema` where it is declared, at the
-innermost type that is already over it and with every type nesting it unusable for the same
-reason, exactly as a structure nesting too deep is; a declaration whose elements times the
-leaves of its structure are more is `schema` at its `dimensions`, and is dropped.
+An array of structures contributes at most 100 000 leaves, because the dictionary holds one entry
+per leaf and the A2L holds one per leaf it is able to describe. A leaf is one member of one element
+that holds a value, a `value` member or a `bits` one: a member holding a value is one leaf however
+many dimensions it has, since an array of values is described by a single `MATRIX_DIM`, a member
+naming an external type is none, and a member nesting a structure contributes that structure's
+leaves once per element of the member. A structure of more leaves than the limit is `schema` where
+it is declared, at the innermost type that is already over it and with every type nesting it
+unusable for the same reason, exactly as a structure nesting too deep is; a declaration whose
+elements times the leaves of its structure are more is `schema` at its `dimensions`, and is dropped.
 
 A member's shape is held to the limits of a declaration's
 ([section 3.3](#33-data-object-definition)), at most 64 dimensions and 10 000 000 elements,
@@ -1140,7 +1167,7 @@ invisible: each object agrees with itself, the A2L grows one `COMPU_METHOD` per 
 
 The file is listed in the `includes` of a project ([section 3.1](#31-project-description))
 like a types file, and only there: handed to the tool as the root of a run, it is refused,
-with a hint that it belongs in a project's `includes`. The file may declare no unit; it
+with a hint that it belongs in a project's `includes`. The file **may** declare no unit; it
 loads, and is `empty-vocabulary`. An entry is a bare spelling, or an object
 adding a `description`, which is where the meaning of a unit is written down once, instead
 of being implied by every object that happens to use it. An empty spelling is `schema`.
@@ -1168,7 +1195,7 @@ restates that constant and drifts from it silently. The file is an includable vo
 like the units file ([section 3.8](#38-unit-vocabulary)): it is listed in the `includes`
 of a project ([section 3.1](#31-project-description)) and only there, and handed to the
 tool as the root of a run it is refused, with a hint that it belongs in a project's
-`includes`. The file may declare no constant; it loads, and is `empty-vocabulary`.
+`includes`. The file **may** declare no constant; it loads, and is `empty-vocabulary`.
 
 ```json
 {
@@ -1191,9 +1218,15 @@ tool as the root of a run it is refused, with a hint that it belongs in a projec
   shape naming `1e1` is `dimension-value`. What the outputs carry is the number in its
   shortest spelling that reads back as the same number, a whole number without a point and
   any other with a point or an exponent: `2.50` reaches the C and the A2L as `2.5` and `1e3`
-  as `1000.0`. So the author picks the type a template emits, not its format.
+  as `1000.0`. The C gives a whole number the suffix its range asks for - none from `-2147483648`
+  to `2147483647`, `LL` past that up to the ends of 64 bits signed, `ULL` above them - so
+  `2147483648` reaches it as `2147483648LL` and `18446744073709551615` as
+  `18446744073709551615ULL`, and the smallest 64 bit signed number as
+  `(-9223372036854775807LL - 1)`, since C has no literal for it. The A2L carries the
+  spelling alone, as the text of a `SYSTEM_CONSTANT`. So the author picks the type a template
+  emits, not its format.
   Every declared constant reaches the outputs whether or not a shape names it - one
-  `SYSTEM_CONSTANT` each in the a2l, and the whole vocabulary handed to the C templates - so
+  `SYSTEM_CONSTANT` each in the A2L, and the whole vocabulary handed to the C templates - so
   a gain, an offset or a count of zero belongs here as much as a size does. The value is a
   literal only: an expression would put a parser and an evaluation order into a
   description format, and a constant cannot name another constant, for the reason a scalar
@@ -1235,7 +1268,7 @@ states one `SYSTEM_CONSTANT` per declared constant and resolved numbers in every
 
 A calibration tool measuring over XCP receives values in a *DAQ event*, and each event belongs
 to a task of the running software. A `rasters` file declares the events a target offers; a
-measurement names the one it is updated in, and the a2l carries that event so that the tool
+measurement names the one it is updated in, and the A2L carries that event so that the tool
 preselects it.
 
 ```json
@@ -1247,11 +1280,11 @@ preselects it.
 }
 ```
 
-A rasters file may declare no raster; it loads, and is `empty-vocabulary`.
+A rasters file **may** declare no raster; it loads, and is `empty-vocabulary`.
 
 `raster` is the name a definition refers to and the short name of the XCP event, so it is at
 most eight characters, all of them printable ASCII and none of them a space - the width of
-that field in the a2l, in bytes rather than characters, not a
+that field in the A2L, in bytes rather than characters, not a
 limit of the protocol, which length-prefixes an event channel name and carries far more. A
 longer one is refused rather than shortened (`schema`), because two names shortened to the
 same eight would collide in a calibration tool instead of here. No file DDD writes carries an
@@ -1264,18 +1297,17 @@ period XCP carries (`schema`) - a count of 1 to 255 times a decade from 1 ns to 
 `1500us` is one and `1234ms` is not. It is optional, and an event without one is not cyclic.
 Declaring a raster twice, in one file or across files, is `duplicate-raster`.
 
-Like a memory section ([section 3.5](#35-memory-placement)) and unlike a unit, a raster is a
-reference rather than a spelling, and it obeys the declaration's own rule - eight printable
-ASCII characters at most, no space - so a name no rasters file could declare is `schema`
-where it is written: naming one no file declares is `unknown-raster` whether or
-not a rasters file exists, because an event nothing describes is a name the a2l could only
-write as a number nobody chose. The vocabulary is project wide and has no place inside a
-component, an event channel number being a property of the target's XCP configuration rather
-than of any component that measures.
+Like a memory section ([section 3.5](#35-memory-placement)) and unlike a unit, a raster is a name
+rather than a spelling, and it obeys the declaration's own rule - eight printable ASCII characters
+at most, no space - so a name no rasters file could declare is `schema` where it is written: naming
+one no file declares is `unknown-raster` whether or not a rasters file exists, because an event
+nothing describes is a name the A2L could only write as a number nobody chose. The vocabulary is
+project wide and has no place inside a component, an event channel number being a property of the
+target's XCP configuration rather than of any component that measures.
 
 A definition states its `raster`, and a component states one default for everything it
 produces. The resolution has two levels: the producing declaration's key, else the producing
-component's default, else nothing - and a measurement that resolves to nothing reaches the a2l
+component's default, else nothing - and a measurement that resolves to nothing reaches the A2L
 without an `IF_DATA` section. There is no project wide level, because one image mixes
 components running at different rates and such a default would be wrong for most of them.
 
@@ -1285,7 +1317,7 @@ consumer stating one is refused as `consumer-raster`, the way it is refused for 
 list carries a calibration object, so a `raster` stated on one is `raster-kind`, while a
 component default that happens to cover one does not apply to it. An `input` declaration of
 a calibration object stating a `raster` earns both `consumer-raster` and `raster-kind`,
-because both rules are broken. A structured variable carries one raster for the whole object
+because both rules are broken. An instance carries one raster for the whole object
 and every member inherits it.
 
 ### 3.11 Plugins
@@ -1311,11 +1343,12 @@ one on the project, and contributing checks, comparison rules and an artefact of
   project names it, never because it is installed. A sub-project **may** name plugins too;
   the set in play is the union, because the blocks a plugin interprets may sit in any
   component, and the hooks run in the order the project files name the plugins, a module
-  named twice keeping its first place. Naming a plugin runs its module: on every command
-  over the project, and in the language server whenever a file of the project is opened or
-  saved, and whenever the server reads the project description to find out whether it
-  includes an opened file
-  ([section 7.2](#72-editor-integration)). A run given `--no-plugins`
+  named twice keeping its first place. Naming a plugin runs its module: with each command
+  that loads the project, and in the language server whenever a file of the project is opened
+  or saved, or checked again after a change on disk, and whenever the server reads the project
+  description to find out whether it includes an opened file
+  ([section 7.2](#72-editor-integration)). `ddd id --assign` and `ddd build-info` load no
+  project, so neither runs a plugin. A run given `--no-plugins`
   ([section 7](#7-tool-interface)) runs none: no module a description names is imported, and
   each entry of a `plugins` list is reported as `plugin-skipped`, a warning, at the entry
   ([section 4](#4-consistency-checks)), so that plugin's checks do not run and its blocks are
@@ -1472,7 +1505,7 @@ the plugin, and one whose dump validates into another value - a validator changi
 is given and taking what it handed back - reads a value nobody stated. A hook **should not**
 change its settings: a field it assigns is its own copy's, but a value it changes in place
 is the instance's, seen by the hooks after it and, in `ddd gui`, by every comparison of the
-revision while the revision stands. A leaf of a structured variable carries no block; the
+revision while the revision stands. A leaf of an instance carries no block; the
 instance carries one for the whole structure. `ddd schema --plugin` publishes a kind's
 schema with the `extensions` property closed over the named plugins' models, so that an
 editor validates a block as it is typed; the dictionary schema stays open. A comparison whose
@@ -1495,11 +1528,13 @@ unreadable, and the two that make a project uninterpretable
 ([section 3.11](#311-plugins)), cannot be relaxed. The authoritative list is the one the
 tool prints itself (`ddd checks`).
 
-A run has two stages. The first stage reads every file and validates it against its format and
-the vocabularies' entries; an error there stops the second, so that nothing is analysed, no
-dictionary is resolved and `--force` has nothing to write ([section 7](#7-tool-interface)).
-The second stage is the analysis, which makes the other checks, and an identifier can be
-reported by either.
+A run has two stages. The first stage reads every file: it follows the includes of the project,
+loads the plugins the descriptions name, validates each file against its format and the
+vocabularies' entries and each extension block against the plugin that owns it, and keeps one of the
+entries a name is declared under twice, within a file or between files, with the finding for the
+rest. An error there stops the second, so that nothing is analysed, no dictionary is resolved and
+`--force` has nothing to write ([section 7](#7-tool-interface)). The second stage is the analysis,
+which makes the other checks, and an identifier can be reported by either.
 
 An override is written `check=severity` (`ddd check -W unused-output=info`), with `error`,
 `warning`, `info` and `ignore` as the severities; `ignore` drops the finding entirely. The
@@ -1507,19 +1542,19 @@ option is repeatable, and for one check the last override wins; `--strict` then 
 what is still a warning to an error. Overriding a check that cannot be relaxed is a usage
 error rather than a finding, as is naming an unknown check or severity.
 
-Nine checks need every component of a project to mean anything: `unknown-type`,
-`unknown-unit`, `unknown-section`, `unknown-constant`, `unknown-raster`, `unknown-extension`,
-`missing-producer`, `unknown-reference` and `unused-output`. Exactly these, and each check a
-plugin registers as needing every component (`needs_every_component`, [section 3.11](#311-plugins)),
-are the checks held back by `--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the
-CMake module's per-component target, which runs `ddd check --standalone`
-([section 7](#7-tool-interface)), and by the language server for a file belonging to no
-project ([section 7.2](#72-editor-integration)). A plugin's check is held back whether or not its
-severity can be changed; a `-W` naming one whose severity can be changed, on the same run, as one
-naming a built-in check does, asks for it back, and a `-W` naming one whose severity cannot be
-changed is the usage error an override of a fixed check is ([section 3.11](#311-plugins)).
-`point-counts-mismatch` is not one of them: it compares only a table and an axis that each have
-a producer in the run, so what a run was not shown has no say in it.
+Nine checks need every component of a project to mean anything: `unknown-type`, `unknown-unit`,
+`unknown-section`, `unknown-constant`, `unknown-raster`, `unknown-extension`, `missing-producer`,
+`unknown-reference` and `unused-output`. Exactly these, and each check a plugin registers as needing
+every component (`needs_every_component`, [section 3.11](#311-plugins)), are the checks held back by
+`--standalone` - on `ddd check`, `ddd list` and `ddd dump` - by the CMake module's per-component
+target, which runs `ddd check --standalone` ([section 7](#7-tool-interface)), and by the language
+server for a file belonging to no project ([section 7.2](#72-editor-integration)). A plugin's check
+is held back whether or not its severity can be changed; a `-W` naming one whose severity can be
+changed, on the same run, as one naming a built-in check does, asks for it back, and a `-W` naming
+one whose severity cannot be changed is the usage error an override of a fixed check is
+([section 3.11](#311-plugins)). `point-counts-mismatch` is not one of them: it compares only a curve
+or a map and an axis that each have a producer in the run, so what a run was not shown has no say in
+it.
 
 `incomplete-project` is not one of them, although every one of the nine can be its cause: a
 run that holds them back for a component read alone weighs the cause instead, and reports
@@ -1557,15 +1592,15 @@ a zero `factor`, an enum conversion on a non-integer datatype, a `string` conver
 fixes: they are shape errors of one file, located where they are written, and need no
 identifier of their own.
 
-A finding about several declarations of one object is reported once per declaration that
-deviates, anchored where the deviation is written, with a note pointing at the reference,
-which is the producer's declaration or the first loaded one
-([section 3.3.1](#331-one-object-several-declarations)); for `limits`, at the producer's
-declaration when it states them and otherwise at the first declaration that does
-([section 3.3.1.1](#3311-interface)). `multiple-producers` is
-therefore reported on every producer after the first, `missing-producer` once per consumer,
-and `unused-output` once, on the producer. A scope clash involving a `local` declaration is
-`local-conflict` alone, never `multiple-producers` as well.
+A finding about several declarations of one object is reported once per declaration that deviates,
+anchored where the deviation is written, with a note pointing at the reference declaration, which is
+the producer's declaration or the first loaded one
+([section 3.3.1](#331-one-object-several-declarations)); for `limits`, at the producer's declaration
+when it states them and otherwise at the first declaration that does
+([section 3.3.1.1](#3311-interface)). `multiple-producers` is therefore reported on every producer
+after the first, `missing-producer` once per consumer, and `unused-output` once, on the producer. A
+scope clash involving a `local` declaration is `local-conflict` alone, never `multiple-producers` as
+well.
 
 Errors:
 
@@ -1659,7 +1694,7 @@ Errors:
   the one `const` and the other not ([section 3.5](#35-memory-placement)).
 - `raster-kind`: a raster is stated on a calibration object
   ([section 3.10](#310-measurement-rasters)). A calibration object becomes a
-  `CHARACTERISTIC` rather than a `MEASUREMENT` in the generated a2l, and no DAQ list - the
+  `CHARACTERISTIC` rather than a `MEASUREMENT` in the generated A2L, and no DAQ list - the
   schedule a raster names - carries one.
 - `unknown-constant`: a shape names a constant that no file of the project declares
   ([section 3.9](#39-constant-vocabulary)); the nearest declared name is suggested.
@@ -1668,7 +1703,7 @@ Errors:
   number; one that dimensions something has to be what a literal dimension is.
 - `unknown-raster`: a definition or a component names a measurement raster no file declares
   ([section 3.10](#310-measurement-rasters)). Like a section and unlike a unit there is no
-  free text fallback: an event nothing describes is a name the a2l could only write as a
+  free text fallback: an event nothing describes is a name the A2L could only write as a
   number nobody chose.
 - `duplicate-event`: two measurement rasters claim the same event channel number
   ([section 3.10](#310-measurement-rasters)), which would put two rasters on one event.
@@ -1740,38 +1775,42 @@ Errors:
   and case sensitive, so `map` is a name. It holds the project, a component that gets a group,
   an object the A2L carries, each member of a path, and a `display_identifier`, judged from the
   descriptions alone. It skips what the A2L keeps out and holds what the closure over
-  references brings in: an object or a member that states `export: false` for the A2L is
-  skipped, unless an exported object names it, an axis under an exported curve or a
-  measurement an exported axis names as its `input`, and is held then. It reads neither the
+  references brings in: an object that states `export: false` for the A2L is skipped,
+  unless an exported object names it, an axis under an exported curve or a measurement an
+  exported axis names as its `input`, and is held then; a member that states it stays skipped,
+  since nothing names a member from outside. It reads neither the
   image nor the map, so an object a run drops because its build holds none of it
   (`condition-left-out`) still draws the error, and `-W a2l-keyword=ignore` relaxes it for
   that run. A member is the finding of the file declaring its structure, once however many
   variables use it. It is an error, so a build that passed can stop on it, and it is not the c
   half of `reserved-identifier`: a name can be fine for the compiler and forbidden by the A2L,
   and the reverse.
-- `name-collision`: two names that are distinct in the description files become the same
-  C identifier or the same generated file, or a generated file's name is one that a header
-  already on the include path, or a system, keeps, or a scalar type is named like a data
-  object or a declared constant. Exactly these pairs are compared: enumerators of
-  different enums, an enumerator and a data object, an enum and an enumerator of one name, of
-  that enum or of another, whose typedef name and enumerator share the namespace of the types
-  header, a data object and the name of an enum or of a declared type, a declared constant and
-  a data object, an enum, an enumerator or
-  a declared type, a declared constant and the member of a structure, two component
-  names differing only in case, a component's header, `<name>.h`, and a header of the C
-  library or the bare name of a header an external type is included from (no directory, a
-  leading `./` ignored), without regard to case, and the name of a component or of a project
-  and the names Windows keeps for its devices. Of a declared type, the shipped types header
-  makes a structure's name a typedef name and an external type's header declares its own,
-  while no generated file holds a scalar type's name: a data object or a constant named like
-  one is refused by a rule of DDD's own, which keeps a project's types in one namespace with
-  its data objects and its constants. Of the pairs of identifiers, the member is
-  the one that is not a clash of
-  identifiers - a member has a namespace of its own in C - but of a macro with the text it
-  replaces: a constant is emitted as a preprocessor definition in the same types header, so
-  it rewrites the member where the structure declares it. Two pairs that share
-  the same C namespace in the types header are not compared yet: an enum and a declared
-  type of one name, and an enumerator and a declared type of one name *(planned)*.
+- `name-collision`: two names that are distinct in the description files become the same C
+  identifier or the same generated file, or a generated file's name is one that a header already on
+  the include path, or a system, keeps, or a scalar type is named like a data object or a declared
+  constant. Exactly these pairs are compared: enumerators of different enums, an enumerator and a
+  data object, an enum and an enumerator of one name, of that enum or of another, whose typedef name
+  and enumerator share the namespace of the types header, a data object and the name of an enum or
+  of a declared type, a declared constant and a data object, an enum, an enumerator or a declared
+  type, a declared constant and the member of a structure, two component names differing only in
+  case, a component's header, `<name>.h`, and a header of the C library or the bare name of a header
+  an external type is included from (no directory, a leading `./` ignored), without regard to case,
+  and the name of a component or of a project and the names Windows keeps for its devices. Of a
+  declared type, the shipped types header makes a structure's name a typedef name and an external
+  type's header declares its own, while no generated file holds a scalar type's name: a data object
+  or a constant named like one is refused by a rule of DDD's own, which keeps a project's types in
+  one namespace with its data objects and its constants. Of the pairs of identifiers, the member is
+  the one that is not a clash of identifiers - a member has a namespace of its own in C - but of a
+  macro with the text it replaces: a constant is emitted as a preprocessor definition in the same
+  types header, so it rewrites the member where the structure declares it. Two pairs that share one
+  C namespace in the types header are not compared yet: an enum and a structure or an external type
+  of one name, and an enumerator and a structure or an external type of one name *(planned)*. A
+  project holding one is let through by this check. The shipped types header then fails to compile
+  for it with a structure of that name, and with an external type of that name wherever that type's
+  header is included. The example templates include every header named by an external type that some
+  member is of, so the header is included for a member of that type and equally for a member of any
+  other external type naming the same header. A scalar type's name is held by no generated file, so
+  it is a member of neither pair.
 - `file-extension`: a description file is not named `*.ddd.json`.
 - `json-syntax`, `schema`, `file-kind`, `file-not-found`, `include-cycle`: the file tree
   cannot be read. These five, with `include-depth` below and `plugin-not-found` and
@@ -1836,36 +1875,33 @@ Warnings:
   conversion's: a note names the enum whose span an init is weighed against.
 - `enum-duplicate-value`: two enumerators share a value.
 - `name-similar`: two object names differ only in upper and lower case.
-- `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully
-  described by the A2L version DDD writes, or the A2L carries a string, an identifier or a
-  part of one past what the format holds. It is a warning, and the file is written whole.
-  An array of more than three dimensions is the first: the `MATRIX_DIM` of version 1.6.1
-  cannot carry it, and a 1.7 reader accepts the dimensions written out; a member with too many
-  is named once at its type, however many variables reach it. A size past 65,535
-  is the second: the `MATRIX_DIM` of an array, a string measurement's among them, the
-  `NUMBER` of a string characteristic and the `MaxAxisPoints` of an axis are a `uint` of two
-  bytes in ASAP2 1.6.1, and the record is written with the number whole; the finding names
-  the field the record writes. A curve or a map is named at its axis, and a member of a
-  structure at its type, once, a string member naming both of its fields, since its record is
-  a measurement or a characteristic as the variable holding it is. The limits are those of
-  ASAP2 1.6.1, table 5: a string,
-  which is a description of an object, a member, a
-  component or the project (written on `PROJECT`, `HEADER` and `MODULE`), a unit - 237 characters
-  at most under an identity conversion, whose method describes itself as `physical value in`
-  and the unit - and the
-  `SYMBOL_LINK` a record holds until the image names the variable, is at most `MAX_STRING`
-  255 characters; a record's name is at most `MAX_IDENT` 1024; and a part of that name, an
-  index counted within it, is at most `MAX_PARTIAL_IDENT` 128, so an array of structures named
-  with the full 128 characters passes it. A path made of members is held once per variable.
-  A string or a name of a member is the finding of the file that states it. The check fires
-  for what the descriptions send to the A2L ([section 5.2](#52-a2l)): it skips what the A2L
-  keeps out and holds what the closure over references brings in, so an object kept out of
-  the A2L on its own, or a member, is skipped unless an exported object names it, an axis
-  under an exported curve or a measurement an exported axis names as its `input`. Judged from
-  the descriptions alone, it reads neither the image nor the map, so an object a run drops
-  because its build holds none of it (`condition-left-out`) is named all the same, and stops
-  a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The text of a
-  module fragment is the project's own A2L and is never checked.
+- `a2l-unrepresentable`: an object, or a member of a structured object, cannot be fully described by
+  the A2L version DDD writes, or the A2L carries a string, an identifier or a part of one past what
+  the format holds. It is a warning, and the file is written whole. An array of more than three
+  dimensions is the first: the `MATRIX_DIM` of version 1.6.1 cannot carry it, and a 1.7 reader
+  accepts the dimensions written out; a member with too many is named once at its type, however many
+  variables reach it. A size past 65,535 is the second: the `MATRIX_DIM` of an array, a string
+  measurement's among them, the `NUMBER` of a string characteristic and the `MaxAxisPoints` of an
+  axis are a `uint` of two bytes in ASAP2 1.6.1, and the record is written with the number whole;
+  the finding names the field the record writes. A curve or a map is named at its axis, and a member
+  of a structure at its type, once, a string member naming both of its fields, since its record is a
+  measurement or a characteristic as the variable holding it is. The limits are those of ASAP2
+  1.6.1, table 5: a string, which is a description of an object, a member, a component or the
+  project (written on `PROJECT`, `HEADER` and `MODULE`), a unit - 237 characters at most under an
+  identity conversion, whose method describes itself as `physical value in` and the unit - and the
+  `SYMBOL_LINK` a record holds until the image names the variable, is at most `MAX_STRING` 255
+  characters; a record's name is at most `MAX_IDENT` 1024; and a part of that name, an index counted
+  within it, is at most `MAX_PARTIAL_IDENT` 128, so an array of structures named with the full 128
+  characters passes it. A path made of members is held once per variable. A string or a name of a
+  member is the finding of the file that states it. The check fires for what the descriptions send
+  to the A2L ([section 5.2](#52-a2l)): it skips what the A2L keeps out and holds what the closure
+  over references brings in, so an object kept out of the A2L on its own is skipped unless an
+  exported object names it, an axis under an exported curve or a measurement an exported axis names
+  as its `input`, while a member that states `export: false` is always skipped, since nothing names
+  a member from outside. Judged from the descriptions alone, it reads neither the image nor the map,
+  so an object a run drops because its build holds none of it (`condition-left-out`) is named all
+  the same, and stops a `--strict` run; `-W a2l-unrepresentable=ignore` relaxes it for that run. The
+  text of a module fragment is the project's own A2L and is never checked.
 - `input-mismatch`: an axis and the measurement its `input` names state different units, as
   `Hz` and `rpm`, compared to the letter as every unit is. The A2L writes both conversions, a
   `COM_AXIS` and a `MEASUREMENT`, and ASAP2 1.6.1 (3.5.17) expects the two to lead to the same
@@ -1876,7 +1912,7 @@ Warnings:
   relaxes it with `-W input-mismatch=ignore`.
 - `point-counts-mismatch`: a curve or a map stores its point counts one way and one of its
   axes the other. The A2L describes each as resolved; an interpolation routine is unlikely
-  to read both. Only a table and an axis that each have a producer in the run are compared:
+  to read both. Only a curve or a map and an axis that each have a producer in the run are compared:
   one that has none, such as an axis or a curve a component read alone reads from another,
   resolves to the default because nothing in the run states another, not because anybody
   chose it.
@@ -1917,7 +1953,7 @@ Warnings:
   through: a `UWORD` defined as `uint16_t` agrees with a `uint16`, and a `uint32_t` behind a
   `uint16` does not. A one byte unsigned integer agrees with a `boolean`, as AUTOSAR's does.
   The member a path ends at is compared on its size, its encoding and its shape, its variable
-  carrying the qualifiers, and a structured variable on its qualifiers and its shape. It is
+  carrying the qualifiers, and an instance on its qualifiers and its shape. It is
   one finding per variable, naming each difference with what the description states and what
   the image holds, located at the image, and a note gives the declaration the debug information
   names. Where the units of the image describe one name at one address in two sizes, or a
@@ -1952,19 +1988,18 @@ Information:
   or the address map with entries names neither the object nor any of its members. The A2L
   then has no record of it, as for a build without the feature. One finding per condition,
   naming the objects it guards, located at the image or the map. A condition cannot be told
-  true or false from here, so what counts is absence, and every other reason an image gives
-  - the variable is only a `static`, its unit built without `-g`, it sits at several
-  addresses, its type lacks a member the declaration names, the linker discarded it and the
-  image still shows so, at an address of 0 or all ones or at one no symbol of its name holds -
-  is a defect in what the build holds and stays `address-missing`, as does an object that
-  states no condition. A unit GNU ld discards whole loses its debug information too
-  ([section 6](#6-address-information)), so a variable of it reads as absent and is left out
-  as one a condition compiled out is, the run having nothing to tell the two apart by. A
-  structured object is decided as one: left out only where none of its
-  members is placed, and kept, its unplaced members `address-missing`, where the build
-  holds some of it. A curve or a map over an axis left out cannot be described without it
-  and goes with it, which `reference-left-out` names as a warning; an axis whose input
-  was left out is written with `NO_INPUT_QUANTITY`.
+  true or false from here, so what counts is absence, and every other reason an image gives - the
+  variable is only a `static`, its unit built without `-g`, it sits at several addresses, its type
+  lacks a member the declaration names, the linker discarded it and the image still shows so, at an
+  address of 0 or all ones or at one no symbol of its name holds - is a defect in what the build
+  holds and stays `address-missing`, as does an object that states no condition. A unit GNU ld
+  discards whole loses its debug information too ([section 6](#6-address-information)), so a
+  variable of it reads as absent and is left out as one a condition compiled out is, the run having
+  nothing to tell the two apart by. A structured object is decided as one: left out only where none
+  of its members is placed, and kept, its unplaced members `address-missing`, where the build holds
+  some of it. A curve or a map over an axis left out cannot be described without it and goes with
+  it, which `reference-left-out` names as a warning; an axis whose input was left out is written
+  with `NO_INPUT_QUANTITY`.
 - `empty-component`: a component declares no data object at all.
 - `empty-vocabulary`: a types, units, constants, sections or rasters file declares nothing,
   its own list being empty. The file loads: emptying one is how a project goes from one entry
@@ -1976,7 +2011,7 @@ Information:
   or one dimensioned by a constant nothing declares, has no storage anything downstream
   can reason about, so it stays out of the dictionary whatever the cause is reported as.
   Relaxing the cause therefore does not restore the variable, it only hides its absence -
-  and an absence nothing mentions reaches `ddd list` as a table one row short, `ddd dump`
+  and an absence nothing mentions reaches `ddd list` as a listing one row short, `ddd dump`
   as an archived dictionary missing an object, and every backend as generated files that
   never declare it. This check fires only when the cause is silenced; a reported cause
   already says the declaration could not resolve. It is reported for every declaration
@@ -2010,87 +2045,82 @@ Information:
 
 ### 4.1 Comparing two deliveries
 
-The checks above answer whether a set of components fits together. DDD **shall** also
-answer whether one delivery can replace another, which is a different and directional
-question, and one that cannot be answered from the description files alone, because the
-delivery being replaced has moved on. The data dictionary of a delivery is therefore the
-artefact to archive (`ddd dump`, [section 7](#7-tool-interface)), and the comparison is a
-function of two of them. Either side **may** also be given as a project or component
-description, which is resolved to its dictionary on the spot; the archived dictionary is
-what keeps the question answerable after the descriptions have moved on. The baseline is
-analysed in its own right, under neither `--strict` nor the promotions of the `-W` of this run,
-its findings being its own; only its error findings are carried into the report, each prefixed
-with "in the baseline:" and at the severity its own analysis gave them, so that a broken baseline
-is visible without drowning the comparison and without this run's strictness promoting its
-warnings. The one exception is `plugin-skipped`, which a run given `--no-plugins` files for a
-plugin the baseline names ([section 3.11](#311-plugins)): carried and prefixed alike, it is
-graded as this run grades its own findings, since that the plugin did not run is this run's
-doing rather than the baseline's.
-What does reach it is the relaxations of the project's `-W`, an override grading a
-check below the grade it has by default - a plugin's check, whose grade is not known until its
-plugin is loaded, only as `ignore` - because a project that decided it can live with a
-finding decided it of the delivery it compares against as much as of its own: a project that
-builds with `-W missing-producer=ignore` can compare its branch against its trunk, as `ddd check`
-of either is clean. The Compare tab reads it under the relaxations that every build record of
-the project makes. What reaches it as well is `--standalone`, which states how the file was
-handed over rather than how strictly the run grades. A baseline that is a component file is a component read alone, and the
-readers its dictionary records are the component's own and nobody else's, because the run
-was not shown the rest. An output of it is therefore taken as read by every grade that waits on a
-reader, with a message that does not claim to know who read it, where "no component read it" is a
-claim about components the run never saw: gone it is `removed-object`, renamed
-`renamed-read-object`, given a condition or another one `narrowed-condition`, turned `volatile`
-`changed-interface`, and the limits of a measurement widened are `widened-limits` and narrowed
-`narrowed-read-limits`. An input the component stopped reading is `removed-input`, an information,
-because a component that reads less harms nobody, and any other change of an input is graded as one
-of an object its component reads. An object it declares `local` keeps its grade,
-`removed-unused-object`, because no other component can read it, as it keeps every grade of an
-object nobody reads. `ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui`
-take it from the file, and read it under the floor `ddd check --standalone` reads a component under,
-whether or not the run said so, because a component given as the baseline is read one way by every
-caller.
-`ddd compare` has no `--standalone` of its own: a component file given as the baseline is read
-under that floor, as above, and one given as the candidate is read as a project's file is, an
-input nobody in it produces being its own error. Two versions of a component with inputs are
-therefore compared with `ddd check --baseline --standalone`, the command that takes the option. An archived dictionary carries no mark of how it was read, `ddd dump
---standalone` included: the mark is a change of the format, and is deferred, so a comparison
-against such a dump is graded as one of a whole project is, whose readers the dump records as
-they were. A candidate given as a
-description is analysed too, and all of its findings are reported at their own severities, and its
-renames are written, whatever errors the baseline carries: a broken baseline withholds nothing of
-the candidate's, and one that could not be read at all, which leaves nothing to compare, still lets
-the candidate's findings be reported. A file that is neither a dictionary nor a description - it states no `format`, no
+The checks above answer whether a set of components fits together. DDD **shall** also answer whether
+one delivery can replace another, which is a different and directional question, and one that cannot
+be answered from the description files alone, because the delivery being replaced has moved on. The
+data dictionary of a delivery is therefore the artefact to archive (`ddd dump`,
+[section 7](#7-tool-interface)), and the comparison is a function of two of them. Either side
+**may** also be given as a project or component description, which is resolved to its dictionary on
+the spot; the archived dictionary is what keeps the question answerable after the descriptions have
+moved on. The baseline is analysed in its own right, under neither `--strict` nor the promotions of
+the `-W` of this run, its findings being its own; only its error findings are carried into the
+report, each prefixed with "in the baseline:" and at the severity its own analysis gave them, so
+that a broken baseline is visible without drowning the comparison and without this run's strictness
+promoting its warnings. The one exception is `plugin-skipped`, which a run given `--no-plugins`
+files for a plugin the baseline names ([section 3.11](#311-plugins)): carried and prefixed alike, it
+is graded as this run grades its own findings, since that the plugin did not run is this run's doing
+rather than the baseline's. What does reach it is the relaxations of the project's `-W`, an override
+grading a check below the grade it has by default - a plugin's check, whose grade is not known until
+its plugin is loaded, only as `ignore` - because a project that decided it can live with a finding
+decided it of the delivery it compares against as much as of its own: a project that builds with
+`-W missing-producer=ignore` can compare its branch against its trunk, as `ddd check` of either is
+clean. The Compare tab reads it under the relaxations that every build record of the project makes.
+What reaches it as well is `--standalone`, which states how the file was handed over rather than how
+strictly the run grades. A baseline that is a component file is a component read alone, and the
+readers its dictionary records are the component's own and nobody else's, because the run was not
+shown the rest. An output of it is therefore taken as read by every grade that waits on a reader,
+with a message that does not claim to know who read it, where "no component read it" is a claim
+about components the run never saw: gone it is `removed-object`, renamed `renamed-read-object`,
+given a condition or another one `narrowed-condition`, turned `volatile` `changed-interface`, and
+the limits of a measurement widened are `widened-limits` and narrowed `narrowed-read-limits`. An
+input the component stopped reading is `removed-input`, an information, because a component that
+reads less harms nobody, and any other change of an input is graded as one of an object its
+component reads. An object it declares `local` keeps its grade, `removed-unused-object`, because no
+other component can read it, as it keeps every grade of an object nobody reads.
+`ddd check --standalone --baseline`, `ddd compare` and the Compare tab of `ddd gui` take it from the
+file, and read it under the floor `ddd check --standalone` reads a component under, whether or not
+the run said so, because a component given as the baseline is read one way by every caller.
+`ddd compare` has no `--standalone` of its own: a component file given as the baseline is read under
+that floor, as above, and one given as the candidate is read as a project's file is, an input nobody
+in it produces being its own error. Two versions of a component with inputs are therefore compared
+with `ddd check --baseline --standalone`, the command that takes the option. An archived dictionary
+carries no mark of how it was read, `ddd dump --standalone` included: the mark is a change of the
+format, and is deferred, so a comparison against such a dump is graded as one of a whole project is,
+whose readers the dump records as they were. A candidate given as a description is analysed too, and
+all of its findings are reported at their own severities, and its renames are written, whatever
+errors the baseline carries: a broken baseline withholds nothing of the candidate's, and one that
+could not be read at all, which leaves nothing to compare, still lets the candidate's findings be
+reported. A file that is neither a dictionary nor a description - it states no `format`, no
 `project` and no `component`, a file holding only a `name` among them - is no delivery, and is
-refused on either side in those words rather than read as an empty dictionary.
-The verdict is that the candidate can replace the baseline exactly when no finding of the
-run is reported as an error - the candidate's own, the baseline's carried ones and the
-comparison's alike - and the exit code follows the verdict
-([section 7](#7-tool-interface)). `ddd compare`, `ddd check --baseline` and the Compare tab of
-`ddd gui` give one pair one verdict, since they ask one function: the tab counts the open project's own errors in it as the commands do, under the strictest
-reading of the build records that grade it, and says how many the project has of its own.
-While `plugin-changed` stands as an error, as it does by default, the tab counts it as one of the
-open project's own errors, so its verdict is a refusal until the server is restarted or the
-plugin's file holds the bytes it was imported from again, where the commands, which import every
-plugin afresh, never file it. When the baseline carries an error, the comparison is
-made and the verdict is a refusal; when a side cannot be read, no verdict is printed and the exit
-code is 1.
+refused on either side in those words rather than read as an empty dictionary. The verdict is that
+the candidate can replace the baseline exactly when no finding of the run is reported as an error -
+the candidate's own, the baseline's carried ones and the comparison's alike - and the exit code
+follows the verdict ([section 7](#7-tool-interface)). `ddd compare`, `ddd check --baseline` and the
+Compare tab of `ddd gui` give one pair one verdict, since they ask one function: the tab counts the
+open project's own errors in it as the commands do, under the strictest reading of the build records
+that grade it, and says how many the project has of its own. While `plugin-changed` stands as an
+error, as it does by default, the tab counts it as one of the open project's own errors, so its
+verdict is a refusal until the server is restarted or the plugin's file holds the bytes it was
+imported from again, where the commands, which import every plugin afresh, never file it. When the
+baseline carries an error, the comparison is made and the verdict is a refusal; when a side cannot
+be read, no verdict is printed and the exit code is 1.
 
-In plain text the report closes with a verdict line naming the two files and saying whether
-the candidate can replace the baseline; it names them by file name, and by the paths as
-they were typed where the two file names are the same, as they are for two deliveries of one
-project kept in a directory each. `ddd compare --renames <file>` writes beside it the
-old-to-new name pairs the comparison established, so that a calibration dataset, a
-recording or a test script keyed by the old spelling can be migrated without parsing the
-findings: a JSON list of objects `{"id", "from", "to"}`, one entry per paired object whose
-name changed, sorted by `to` with an index counted as a number, `[]` when nothing was renamed; a structured variable with no
-leaf is listed once, under its own `id`, and a member of a structured variable that has
-leaves is listed once per member, its `id` being the instance's `id` followed by the
-member's path below the instance as the access path spells it - `.latest` for a member of a
-single structure, `[2].raw` for a member of the third element of an array of them, with no
-`.` before the index. The file is written as `ddd dump -o` writes a dictionary: its directory is
-made, it is staged beside its target and renamed onto it, and it is left alone when it would not
-change. It is written whether or not the comparison found errors,
-because a delivery that cannot be accepted still needs its renames listed - and not at all
-when a side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
+In plain text the report closes with a verdict line naming the two files and saying whether the
+candidate can replace the baseline; it names them by file name, and by the paths as they were typed
+where the two file names are the same, as they are for two deliveries of one project kept in a
+directory each. `ddd compare --renames <file>` writes beside it the old-to-new name pairs the
+comparison established, so that a calibration dataset, a recording or a test script keyed by the old
+spelling can be migrated without parsing the findings: a JSON list of objects
+`{"id", "from", "to"}`, one entry per paired object whose name changed, sorted by `to` with an index
+counted as a number, `[]` when nothing was renamed; an instance with no leaf is listed once, under
+its own `id`, and a member of an instance that has leaves is listed once per member, its `id` being
+the instance's `id` followed by the member's path below the instance as the access path spells it -
+`.latest` for a member of a single structure, `[2].raw` for a member of the third element of an
+array of them, with no `.` before the index. The file is written as `ddd dump -o` writes a
+dictionary: its directory is made, it is staged beside its target and renamed onto it, and it is
+left alone when it would not change. It is written whether or not the comparison found errors,
+because a delivery that cannot be accepted still needs its renames listed - and not at all when a
+side could not be read. Both `--renames` and `--plugin` belong to `ddd compare`;
 `ddd check --baseline` runs the candidate's own plugins and writes no rename list.
 
 A change **shall** be graded by what it costs the consumers.
@@ -2099,73 +2129,71 @@ Errors, because the consumers of the object become wrong, whether or not they st
 compile:
 
 - `removed-object`: an object is gone that a component read, or an output of a component
-  read alone, whose readers the run was not shown. A structured variable with no leaf is one,
+  read alone, whose readers the run was not shown. An instance with no leaf is one,
   said at the variable; one that has leaves is said by its leaves, and not a second time.
-- `changed-interface`: kind, datatype, unit, scaling, shape, referenced objects, locality,
-  where a table keeps its point counts, the width of a bitfield, the `type` a structured
-  variable names, the layout of a structured variable or the value of a constant changed. Scaling is the conversion,
-  compared by its kind and by its parameters, and an enum by its name together with its
-  enumerators in order; a description,
-  of an object or of an enumerator, is documentation and is never compared. An enum inside a
-  project compares by its name alone ([section 4](#4-consistency-checks)), because
-  `enum-conflict` owns the enumerators there and reporting them twice said nothing; a
-  comparison of two deliveries has no such finding to leave them to, so it compares them
-  itself. Locality is whether the object is local to its component
-  ([section 2.1](#21-scope)); a local object becoming shared, or the reverse, changes who
-  **may** use it. A bitfield's width and the layout of a structured variable are what a
-  released structure fixed for its consumers ([section 3.7](#37-type-description)), and a
-  consumer may be a binary compiled against the baseline's headers: narrowing a field
-  changes the value every reader takes out of the word, and widening one moves every member
-  after it. The layout is read from the dictionary's `types`
-  ([section 5.3](#53-data-dictionary)): the members of the variable's structure in order,
-  each by its name and by what it holds, a nested structure expanded into its own members
-  whatever it is called, an external member by its type's name, its header and its
-  `dimensions`, and each dimension of a nested or an external member by its spelling and by its value, a
-  constant's being the value the dictionary's `constants` give it. A member holding a value
-  answers for its datatype, its width and its `dimensions` at its leaf, which compares them.
-  Any other difference of the layout may leave a reader of the baseline reading a member, or
-  an element, other than the one it was built to read, while each leaf the two share still
-  compares identical to the byte - a member inserted, removed, renamed or reordered, a
-  nested structure grown or rearranged, a nested array resized, an external member retyped,
-  given another header or resized - and is reported once, at each variable whose layout it changes, naming the
-  variable's structure and where the two layouts part; a structure in no variable's layout
-  changes nothing a reader reads. The one exception is a member added after every member of
-  the structure of a single variable, which moves nothing a reader of the baseline reads and
-  is the addition of the leaves it contributes; added to the structure of an array of
-  structures, it moves every element after the first, and added to a nested structure, it is
-  a nested structure grown. A structured variable's `type` is what every consumer's header
-  declares, so renaming the structure changes the interface even when its members are
-  untouched, while a structure nested in it is reached through the member that holds it, so
-  renaming that one with its layout kept changes nothing. Turning `volatile` on, from false
-  to true, is a change of interface for an object a component reads or an output of a component read alone; it is reported here once, at the variable for a structured one, and not
-  again as `changed-storage`: a reader
-  compiled against the baseline's headers reaches the object through an lvalue that is not
-  volatile, which C leaves undefined. A constant is compared as an entry, by its name, on its
-  value: every constant reaches the generated header as a macro and the A2L as a
-  `SYSTEM_CONSTANT`, whether or not an object is dimensioned by it, so a changed value is a
-  changed interface, said at the constant. An object it dimensions says its own shape at the
-  object as well, because the macro and the size are two facts and neither stands for the
-  other, and that shape is told with the size each constant gives, `[N=8] != [N=4]`, since the
-  spelling alone reads the same on both sides of a size that changed behind it. The description of a constant is documentation and is never compared, and a baseline of
-  format 3 or older, which recorded no constants, has none to compare them with. The header of
-  an external member is part of the layout above, and is said once, at the variable.
-- `renamed-read-object`: an object of the baseline that a component read, or an output of a component read alone, is offered under a different name. A reader may be a binary compiled
-  against the baseline's headers, and it looks for a spelling that is gone. It is found as
-  `renamed-object` is, by the `id` ([section 3.3](#33-data-object-definition)), and reported with
-  the readers named, or said not to be known where it is an output of a component read alone; a
-  structured variable's rename is said under each leaf's path, each leaf answering for the
-  readers of its variable; a variable with no leaf is said at the variable. A check has one
-  severity, so a project's `-W renamed-object` relaxes only the warning below and does not
-  reach this error; that is why the rename's pair of ids runs the other way from the removals',
-  and `renamed-object` keeps the plain id for the unread rename.
-- `narrowed-condition`: a condition added to an object a component reads or an output of a component read alone, or one replaced by another, so the builds the object is present in changed. A reader may be a binary compiled
-  against the baseline's headers, and in a build where the new condition is false it looks
-  for an object that is not there and does not link. DDD cannot weigh one condition against
-  another, so it takes a replacement as the builds changing, and it names the readers, or says
-  they are not known. A
-  check has one severity, so a project's `-W changed-condition` relaxes only the warning
-  below and does not reach this error; the same narrowing of an object nobody reads, and a
-  condition going away, stay `changed-condition`.
+- `changed-interface`: kind, datatype, unit, scaling, shape, referenced objects, locality, where a
+  table keeps its point counts, the width of a bitfield, the `type` an instance names, the layout of
+  an instance or the value of a constant changed. Scaling is the conversion, compared by its kind
+  and by its parameters, and an enum by its name together with its enumerators in order; a
+  description, of an object or of an enumerator, is documentation and is never compared. An enum
+  inside a project compares by its name alone ([section 4](#4-consistency-checks)), because
+  `enum-conflict` owns the enumerators there and reporting them twice said nothing; a comparison of
+  two deliveries has no such finding to leave them to, so it compares them itself. Locality is
+  whether the object is local to its component ([section 2.1](#21-scope)); a local object becoming
+  shared, or the reverse, changes who **may** use it. A bitfield's width and the layout of an
+  instance are what a released structure fixed for its consumers
+  ([section 3.7](#37-type-description)), and a consumer may be a binary compiled against the
+  baseline's headers: narrowing a field changes the value every reader takes out of the word, and
+  widening one moves every member after it. The layout is read from the dictionary's `types`
+  ([section 5.3](#53-data-dictionary)): the members of the variable's structure in order, each by
+  its name and by what it holds, a nested structure expanded into its own members whatever it is
+  called, an external member by its type's name, its header and its `dimensions`, and each dimension
+  of a nested or an external member by its spelling and by its value, a constant's being the value
+  the dictionary's `constants` give it. A member holding a value answers for its datatype, its width
+  and its `dimensions` at its leaf, which compares them. Any other difference of the layout may
+  leave a reader of the baseline reading a member, or an element, other than the one it was built to
+  read, while each leaf the two share still compares identical to the byte - a member inserted,
+  removed, renamed or reordered, a nested structure grown or rearranged, a nested array resized, an
+  external member retyped, given another header or resized - and is reported once, at each variable
+  whose layout it changes, naming the variable's structure and where the two layouts part; a
+  structure in no variable's layout changes nothing a reader reads. The one exception is a member
+  added after every member of the structure of a single variable, which moves nothing a reader of
+  the baseline reads and is the addition of the leaves it contributes; added to the structure of an
+  array of structures, it moves every element after the first, and added to a nested structure, it
+  is a nested structure grown. An instance's `type` is what every consumer's header declares, so
+  renaming the structure changes the interface even when its members are untouched, while a
+  structure nested in it is reached through the member that holds it, so renaming that one with its
+  layout kept changes nothing. Turning `volatile` on, from false to true, is a change of interface
+  for an object a component reads or an output of a component read alone; it is reported here once,
+  at the variable for a structured one, and not again as `changed-storage`: a reader compiled
+  against the baseline's headers reaches the object through an lvalue that is not volatile, which C
+  leaves undefined. A constant is compared as an entry, by its name, on its value: every constant
+  reaches the generated header as a macro and the A2L as a `SYSTEM_CONSTANT`, whether or not an
+  object is dimensioned by it, so a changed value is a changed interface, said at the constant. An
+  object it dimensions says its own shape at the object as well, because the macro and the size are
+  two facts and neither stands for the other, and that shape is told with the size each constant
+  gives, `[N=8] != [N=4]`, since the spelling alone reads the same on both sides of a size that
+  changed behind it. The description of a constant is documentation and is never compared, and a
+  baseline of format 3 or older, which recorded no constants, has none to compare them with. The
+  header of an external member is part of the layout above, and is said once, at the variable.
+- `renamed-read-object`: an object of the baseline that a component read, or an output of a
+  component read alone, is offered under a different name. A reader may be a binary compiled against
+  the baseline's headers, and it looks for a spelling that is gone. It is found as `renamed-object`
+  is, by the `id` ([section 3.3](#33-data-object-definition)), and reported with the readers named,
+  or said not to be known where it is an output of a component read alone; an instance's rename is
+  said under each leaf's path, each leaf answering for the readers of its variable; a variable with
+  no leaf is said at the variable. A check has one severity, so a project's `-W renamed-object`
+  relaxes only the warning below and does not reach this error; that is why the rename's pair of ids
+  runs the other way from the removals', and `renamed-object` keeps the plain id for the unread
+  rename.
+- `narrowed-condition`: a condition added to an object a component reads or an output of a component
+  read alone, or one replaced by another, so the builds the object is present in changed. A reader
+  may be a binary compiled against the baseline's headers, and in a build where the new condition is
+  false it looks for an object that is not there and does not link. DDD cannot weigh one condition
+  against another, so it takes a replacement as the builds changing, and it names the readers, or
+  says they are not known. A check has one severity, so a project's `-W changed-condition` relaxes
+  only the warning below and does not reach this error; the same narrowing of an object nobody
+  reads, and a condition going away, stay `changed-condition`.
 - `reused-name`: a name of the baseline now names a different object. Three things prove it,
   and a rename proves it from either end. Two ids stated under one name that differ prove it
   outright. So does the baseline's object under that name having already been paired, by `id`,
@@ -2183,67 +2211,67 @@ compile:
   When the baseline's object survives elsewhere in the candidate under a new name, the finding
   carries a note saying so, and when the object now under the name arrived there by a rename,
   a note names what the baseline called it; a swap carries both. A project that reuses names
-  deliberately relaxes the check with `-W reused-name=warning`. A structured variable with no
+  deliberately relaxes the check with `-W reused-name=warning`. An instance with no
   leaf is one of the names, and says it at the variable; a variable with leaves says it at
   each of its leaves' paths.
-- `missing-producer`: an object or a structured variable had a producer in the baseline, and the
-  candidate, given as a dumped dictionary, has a component that still reads it and none that
-  produces it. A dictionary dumped from a project that failed is written all the same, and with no producer
-  the object compared as `changed-owner` alone, a warning, and a replacement. It is the id `ddd check`
+- `missing-producer`: an object or an instance had a producer in the baseline, and the candidate,
+  given as a dumped dictionary, has a component that still reads it and none that produces it. A
+  dictionary dumped from a project that failed is written all the same, and with no producer the
+  object compared as `changed-owner` alone, a warning, and a replacement. It is the id `ddd check`
   gives the same fault ([section 4](#4-consistency-checks)), with its one severity and under the
-  run's own `-W`, so that a project that relaxes it has chosen to hold such objects, and it is said in
-  place of that pair's `changed-owner`, being the one fact. An object with no producer on both sides
-  is no change the comparison makes: a dump of a component read alone holds every input it reads so,
-  and a dictionary carries no mark of which a dump is. An input that arrived with no producer is
-  `added-object` alone. A candidate given as a description has it said by its analysis, and
-  `changed-owner` is not said beside it there either. The one exception is the floor of
+  run's own `-W`, so that a project that relaxes it has chosen to hold such objects, and it is said
+  in place of that pair's `changed-owner`, being the one fact. An object with no producer on both
+  sides is no change the comparison makes: a dump of a component read alone holds every input it
+  reads so, and a dictionary carries no mark of which a dump is. An input that arrived with no
+  producer is `added-object` alone. A candidate given as a description has it said by its analysis,
+  and `changed-owner` is not said beside it there either. The one exception is the floor of
   `ddd check --standalone`, which silences that analysis for what a component read alone was never
   shown and does not reach a producer the baseline had: the comparison then says it, once, as an
-  error whatever the floor says - the grade an output gone from a component read alone has, and
-  what fails the gate for a component that turns an output into an input - and a project's own
+  error whatever the floor says - the grade an output gone from a component read alone has, and what
+  fails the gate for a component that turns an output into an input - and a project's own
   `-W missing-producer=ignore` still silences it.
 - `removed-constant`: a constant of the baseline is gone. A reader that uses its macro no
   longer builds, so it is an error whether or not an object is dimensioned by it. A constant
   has no `id`, so one renamed is this finding for the old name and `added-constant` for the
   new one.
 
-Warnings, because behaviour or tooling changes while no consumer becomes wrong:
+Warnings, because behaviour or tooling changes while no consumer is certain to become wrong,
+`widened-limits` being the one where a consumer can:
 
-- `renamed-object`: an object of the baseline is offered under a different name and no
-  component read it; its `id`
-  is what says so ([section 3.3](#33-data-object-definition)). A rename that also changed
-  the interface **shall** report both findings rather than only one, and a baseline recorded
-  before an id existed on either side **shall** infer no rename - it is reported as a
-  removal and an addition, exactly as `missing-id` warns it would be
-  ([section 4](#4-consistency-checks)). Warning rather than error for an object nobody
-  reads: every consumer names the object it reads, so a rename that left one behind already
-  failed `ddd check`; what breaks is outside DDD's sight - calibration datasets, recordings, test scripts and requirement
-  documents keyed by the old spelling.
-- `removed-unused-object`: an object is gone that no component read, a structured variable
+- `renamed-object`: an object of the baseline is offered under a different name and no component
+  read it; its `id` is what says so ([section 3.3](#33-data-object-definition)). A rename that also
+  changed the interface **shall** report both findings rather than only one, and a baseline recorded
+  before an id existed on either side **shall** infer no rename - it is reported as a removal and an
+  addition, exactly as `missing-id` warns it would be ([section 4](#4-consistency-checks)). Warning
+  rather than error for an object nobody reads: every consumer names the object it reads, so a
+  rename that left one behind already failed `ddd check`; what breaks is outside DDD's sight -
+  calibration datasets, recordings, test scripts and requirement documents keyed by the old
+  spelling.
+- `removed-unused-object`: an object is gone that no component read, an instance
   with no leaf included.
-- `changed-storage`: the initial value, the volatility, the section or the measurement
-  raster ([section 3.10](#310-measurement-rasters)) of an object changed, or the event or cycle
-  of a raster, which are compared as entries by name and said at the raster, the cycle
-  by the period it resolves to and not by its spelling; a raster that came or went is not
-  said, because an object that names it says its own change of raster; `volatile` turned on for an
-  object a component reads or an output of a component read alone is `changed-interface` instead,
-  and turned off it is this check whoever reads. On a calibration object the
-  volatility also decides whether a tool can still change the value in a running target,
-  the section says literally which memory the object ends up in, and the raster which event
-  a measuring tool receives the value in. An `init` is compared as the storage it produces
-  and not as it was spelled: a scalar written for an array is the array it fills, and a
-  string's text is the character codes it stands for followed by the zeros that pad the
-  array ([section 3.3](#33-data-object-definition)), so a delivery that respells an initial
-  value without moving a byte of it replaces its predecessor. A scalar is the array it fills
-  only when every element of the array holds it: two tables that differ in any element,
-  such as a square map and its transpose, are two initial values, and the finding names the
-  first index where they part, the elements taken in the order C lays them out. A floating
-  point `-0.0` is not `0.0`, since the sign bit is a stored byte, so an initial value changing
-  from one to the other is a change; in an integer datatype `-0` is `0`. Both spellings are the tool's
-  own offer, and a finding naming them is what the description writes: the two values as
-  JSON, cut short past a few elements when the array is long, with the first index at which
-  they part named beside them. An object stating no `init` stores zeros, so adding `0`, `[0, 0]`
-  or `""` to one that had none moves no byte and is no change, in either direction.
+- `changed-storage`: the initial value, the volatility, the section or the measurement raster
+  ([section 3.10](#310-measurement-rasters)) of an object changed, or the event or cycle of a
+  raster, which are compared as entries by name and said at the raster, the cycle by the period it
+  resolves to and not by its spelling; a raster that came or went is not said, because an object
+  that names it says its own change of raster; `volatile` turned on for an object a component reads
+  or an output of a component read alone is `changed-interface` instead, and turned off it is this
+  check whoever reads. On a calibration object the volatility also decides whether a tool can still
+  change the value in a running target, the section says literally which memory the object ends up
+  in, and the raster which event a measuring tool receives the value in. An `init` is compared as
+  the storage it produces and not as it was spelled: a scalar written for an array is the array it
+  fills, and a string's text is the character codes it stands for followed by the zeros that pad the
+  array ([section 3.3](#33-data-object-definition)), so a delivery that respells an initial value
+  without moving a byte of it replaces its predecessor. A scalar is the array it fills only when
+  every element of the array holds it: two arrays that differ in any element, such as a square map
+  and its transpose, are two initial values, and the finding names the first index where they part,
+  the elements taken in the order C lays them out. A floating point `-0.0` is not `0.0`, since the
+  sign bit is a stored byte, so an initial value changing from one to the other is a change; in an
+  integer datatype `-0` is `0`. Two spellings are the tool's own offer, the scalar that fills a
+  whole array and the text a string's codes spell, and a finding naming them is what the description
+  writes: the two values as JSON, cut short past a few elements when the array is long, with the
+  first index at which they part named beside them. An object stating no `init` stores zeros, so
+  adding `0`, `[0, 0]` or `""` to one that had none moves no byte and is no change, in either
+  direction.
 - `narrowed-limits`: the physical limits got tighter, so calibrated data may no longer
   fit; it is the grade of calibration data and of a measurement nobody reads. The two ends
   are compared with the relative tolerance of `limits-out-of-range`
@@ -2261,9 +2289,9 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   the larger end's twelfth digit, twice the most such an end lies from that decimal.
   A `uint32` whose `max` goes from 4294967295 to 4294967291 is `narrowed-limits`, as is a
   `float64` whose `max` goes from 1000000 to 999999.9995.
-- `widened-limits`: the physical limits of a measurement somebody reads, or of an output measurement of a component read alone, got wider, so a reader sized for the range of the baseline may
-  meet a value it was not written for. The
-  ends are weighed as `narrowed-limits` weighs them.
+- `widened-limits`: the physical limits of a measurement somebody reads, or of an output measurement
+  of a component read alone, got wider, so a reader sized for the range of the baseline may meet a
+  value it was not written for. The ends are weighed as `narrowed-limits` weighs them.
 - `changed-owner`: another component produces the object now.
 - `changed-condition`: the preprocessor condition changed, namely the producer's, which is
   the one the dictionary records on the object
@@ -2271,12 +2299,12 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
   check whoever reads the object, because the object is then in every build; one added or
   replaced is this check only for an object nobody reads, and `narrowed-condition` where a
   component reads it or it is an output of a component read alone.
-- `changed-a2l`: the resolved A2L presentation changed, that is the export (compared as
-  resolved, [section 3.3.1](#331-one-object-several-declarations)), `format` or
-  `display_identifier`. The instance's name at the head of a composed `display_identifier`
-  is not a change of it, a rename of the variable being the leaf's `renamed-object` or `renamed-read-object`; one a
-  leaf's own member states has no such head. A changed unit is `changed-interface`, and
-  descriptions, of objects and of enumerators alike, are not compared.
+- `changed-a2l`: the resolved A2L presentation changed, that is the export (compared as resolved,
+  [section 3.3.1](#331-one-object-several-declarations)), `format` or `display_identifier`. The
+  instance's name at the head of a composed `display_identifier` is not a change of it, a rename of
+  the variable being the leaf's `renamed-object` or `renamed-read-object`; one a leaf's own member
+  states has no such head. A changed unit is `changed-interface`, and descriptions, of objects and
+  of enumerators alike, are not compared.
 - `project-mismatch`: the two dictionaries name different projects, so the baseline is
   probably not the predecessor of this candidate.
 - `missing-plugin`: the baseline or the candidate records a plugin
@@ -2296,51 +2324,49 @@ Warnings, because behaviour or tooling changes while no consumer becomes wrong:
 
 Information:
 
-- `added-object`: the candidate declares an object the baseline did not, a structured
-  variable with no leaf included.
+- `added-object`: the candidate declares an object the baseline did not, an instance with no
+  leaf included.
 - `added-constant`: the candidate declares a constant the baseline did not, which no reader
   of the baseline can be disturbed by.
-- `narrowed-read-limits`: the physical limits of a measurement somebody reads, or of an output measurement of a component read alone, got tighter, which is an information, because a reader still
-  gets values inside the range it was
-  written for.
+- `narrowed-read-limits`: the physical limits of a measurement somebody reads, or of an output
+  measurement of a component read alone, got tighter, which is an information, because a reader
+  still gets values inside the range it was written for.
 - `removed-input`: an input of a baseline that is a component read alone is gone: the
   component stops reading it, which harms nobody. Reported only for a component file, and
   with one severity whatever else the run grades.
 
-A `removed-object`, `removed-input` or `removed-unused-object` finding carries a note when exactly one
-addition in the candidate is identical to it in interface, storage and references, and
-under a different name: `'X' was added with an identical interface; if that was a rename, the
-id did not travel with it`. It asserts nothing and pairs nothing - the two may simply be
-different objects - and stays silent the moment more than one addition matches equally well.
-It stays silent too where a delivery offers more than a handful of additions alike in every
-one of those properties: a crowd no single candidate was going to come out of, and the note
-is advisory where the answer to it is not. A removed structured variable with no leaf carries
-no such note, since it has no interface to match an addition on. This is the only part of the
-feature that helps a
-project which never adopts `id` at all.
+A `removed-object`, `removed-input` or `removed-unused-object` finding carries a note when exactly
+one addition in the candidate is identical to it in interface, storage and references, and under a
+different name:
+`'X' was added with an identical interface; if that was a rename, the id did not travel with it`. It
+asserts nothing and pairs nothing - the two may simply be different objects - and stays silent the
+moment more than one addition matches equally well. It stays silent too where a delivery offers more
+than a handful of additions alike in every one of those properties: a crowd no single candidate was
+going to come out of, and the note is advisory where the answer to it is not. A removed instance
+with no leaf carries no such note, since it has no interface to match an addition on. This is the
+only part of the feature that helps a project which never adopts `id` at all.
 
-A member of a structured object ([section 3.7](#37-type-description)) has no declaration
-of its own to carry an `id`: it is paired by the `id` of its instance together with its
-path below the instance. Renaming the instance therefore keeps every member paired, each
-reported as a `renamed-object`, or a `renamed-read-object` where a component reads it, under its path, which is what a migration tool needs, while
-renaming a member of the *type* changes the path and is reported as a removal and an
-addition, exactly as an object without an `id` is, and as the changed layout of each
-variable whose layout holds the type. The gap is known; closing it would mean an identity
-on a type's member.
+A member of a structured object ([section 3.7](#37-type-description)) has no declaration of its own
+to carry an `id`: it is paired by the `id` of its instance together with its path below the
+instance. Renaming the instance therefore keeps every member paired, each reported as a
+`renamed-object`, or a `renamed-read-object` where a component reads it, under its path, which is
+what a migration tool needs, while renaming a member of the *type* changes the path and is reported
+as a removal and an addition, exactly as an object without an `id` is, and as the changed layout of
+each variable whose layout holds the type. The gap is known; closing it would mean an identity on a
+type's member.
 
-A structured object **shall** be compared as the variable it is and not only through its
-members. The variable answers for what no member carries - its `type` and its layout - and
-for what every member carries only because the variable states it: its `kind`, its array
-shape and its
-locality as interface, and its volatility, its section, its raster, its producer and its
-condition as storage and as their own findings. Each of those is therefore reported once,
-at the variable, where the declaration that states it is. Reported under the members
-instead, one edit on one declaration was one finding per member of the structure, and one
-per member of every element of an array of them, each naming a path for a change that is on
-one line. A member's own change is told at every path that reaches it, and the paths are in the
-order `ddd list` gives them, an index counted as a number - `[2]` before `[10]` - as are the
-removals, the additions and the renames. What is left at a member is what the member itself states: its datatype, its
-meaning, its shape, its width in bits and the A2L entry it asks for.
+A structured object **shall** be compared as the variable it is and not only through its members.
+The variable answers for what no member carries - its `type` and its layout - and for what every
+member carries only because the variable states it: its `kind`, its array shape and its locality as
+interface, and its volatility, its section, its raster, its producer and its condition as storage
+and as their own findings. Each of those is therefore reported once, at the variable, where the
+declaration that states it is. Reported under the members instead, one edit on one declaration was
+one finding per member of the structure, and one per member of every element of an array of them,
+each naming a path for a change that is on one line. A member's own change is told at every path
+that reaches it, and the paths are in the order `ddd list` gives them, an index counted as a
+number - `[2]` before `[10]` - as are the removals, the additions and the renames. What is left at a
+member is what the member itself states: its datatype, its meaning, its shape, its width in bits and
+the A2L entry it asks for.
 
 A structure holding only members of external types, at any depth, holds nothing DDD can see
 into, and its variable has no leaf. What a leaf says of a variable - that it is gone, that it
@@ -2374,8 +2400,10 @@ resolved.
 A dictionary of an older format is read with the defaults of that format: a baseline at
 format 3 or older states no `dimensions`, so shapes compare by value alone, those of a
 structure's members included; one at format 6 or older records no `plugins`, so
-`missing-plugin` cannot fire for it. Adopting a scalar type is not a change of interface,
-because the dictionary records the datatype a type resolves to
+`missing-plugin` cannot fire for it; and one at format 8 or older records no `point_counts`,
+so its curves, maps and axes read as `none`, the layout it described, and each of them the
+candidate resolves to `leading` is `changed-interface`. Adopting a scalar type is not a
+change of interface, because the dictionary records the datatype a type resolves to
 ([section 5.3](#53-data-dictionary)).
 
 ## 5 Generated artefacts
@@ -2442,10 +2470,11 @@ build system can declare its outputs without running the generator first:
 | --- | --- |
 | `<name>.jinja2` | `<name>`, once per project |
 | `_<name>.jinja2` | nothing; a helper the other templates **may** import |
-| `{component}<rest>.jinja2` | one file per component, the component's name replacing the placeholder |
+| any other name holding `{component}` | one file per component, the component's name replacing the placeholder |
 
-The component name replaces every occurrence of the placeholder verbatim, so a component
-`SensorHub` renders `{component}.h.jinja2` to `SensorHub.h`, and the case of a generated
+The component name replaces every occurrence of the placeholder verbatim, wherever in the name it
+stands, so a component `SensorHub` renders `{component}.h.jinja2` to `SensorHub.h` and
+`x_{component}.h.jinja2` to `x_SensorHub.h`, and the case of a generated
 file is the case of the component's name. A component's header, `<name>.h`, takes the place
 of a header of the C library or of an external type's wherever the include path finds it
 first, so `name-collision` refuses a component named after either, without regard to case,
@@ -2461,8 +2490,8 @@ by zero, a filter handed the wrong type - reported the same way rather than as a
 traceback. A template directory containing no template, and two artefacts claiming the same
 output path, are usage errors rather than findings ([section 7](#7-tool-interface)). A
 template is code: it is rendered in an unsandboxed template environment, so naming a
-template directory runs what is in it, exactly as naming a plugin runs its module ([section
-3.11](#311-plugins)).
+template directory runs what is in it, exactly as naming a plugin runs its module
+([section 3.11](#311-plugins)).
 
 Whatever the templates spell, the *data* they are given is fixed: measurements are writable
 variables and calibration objects are `const`, each of them additionally `volatile` when
@@ -2475,7 +2504,7 @@ reaches the hand written code that reads the object, so a project that turns `vo
 for an array finds that passing it to a helper typed for a plain `const` one no longer
 compiles, and re-types the helper; the cast that would silence it is itself refused by a
 warning set containing `-Wcast-qual`. Each object's unit, conversion and
-limits are offered as well, the values the a2l states for it, so that a project can write
+limits are offered as well, the values the A2L states for it, so that a project can write
 a scale macro of its own, and the example `{component}` template writes the factor and the
 offset of a linear conversion as two macros beside each input and output, so that a rescale
 changes the header every reader includes and the readers are compiled again; code that wrote
@@ -2490,19 +2519,24 @@ their enumerators, and the example templates emit a `typedef enum` for each; a v
 under an enum conversion is declared with its base datatype, the `typedef enum` being for
 the enumerators alone. A `string` object is declared as the byte array it is, and a text
 `init` is offered as a C string literal with `"`, `\` and `?` escaped, the rest of the
-array being zero by the rules of C. The headers of the external types in use
+array being zero by the rules of C. A curve, map or axis that stores its point counts ahead
+of its values is offered flat, as [section 3.3](#33-data-object-definition) declares it,
+with an initialiser even where it states no `init`. The headers of the external types in use
 ([section 3.7](#37-type-description)) are offered too, deduplicated and in the sorted order
-of the spellings the types files give, so the angle forms come first, and the example
+of the spellings the types files give, compared character by character, so that an angle
+form comes after a spelling that begins with a digit, a dot or a slash and before one that
+begins with a letter, and the example
 templates emit them as `#include` lines in the types header, so that a structure whose
 member comes from a hand written header compiles without the template being edited.
 
 The example templates generate the definitions into one file per project and the
 declarations into one header per component, and the build integration of
 [section 7.1](#71-build-system-integration) expects that arrangement. The asymmetry is
-deliberate: splitting the declarations is what enforces the access rules, because a
-component sees the objects it declared and a reference to any other global is an undeclared
-identifier, whereas splitting the definitions enforces nothing, because after linking there
-are only symbols. Three things argue for the single file instead.
+deliberate: splitting the declarations carries the scopes to the compiler, because in a
+source that includes its own component's header alone a reference to a global the component
+did not declare is an undeclared identifier, whereas splitting the definitions would carry
+nothing, because after linking there are only symbols. Three things argue for the single
+file instead.
 
 Every object has a definition site. The objects of a project partition by owner, so a file
 per owner would cover all of them but the ones no component owns, which arise whenever
@@ -2530,12 +2564,12 @@ does not contain.
 
 That holds for an archive and not for the linker's own collection of sections. A link with
 `--gc-sections` drops a definition no code references, with or without `-fdata-sections`,
-and an object nobody but the calibration tool reads goes with it: the a2l then
+and an object nobody but the calibration tool reads goes with it: the A2L then
 carries its object at address 0 or, given the image with `--image`, reports it
-`address-missing`. Linking the demo this way gave the same result on this host with
-`-fdata-sections` and without it. The example template `ddd_globals.c.jinja2` puts `DDD_RETAIN` before
-every definition, and it is empty unless the project defines it, so that the C is what it
-was. On ELF a project that links with `--gc-sections` defines it as
+`address-missing`. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46 gave the same
+result with `-fdata-sections` and without it. The example template `ddd_globals.c.jinja2`
+puts `DDD_RETAIN` before every definition, and it is empty unless the project defines it, so
+that the C is what it was. On ELF a project that links with `--gc-sections` defines it as
 `__attribute__((used, retain))`, which with gcc 15.2.0, binutils 2.46 and `-fdata-sections`
 kept every object of the demo where the empty macro kept none, and `used` alone kept none;
 it needs a gcc that knows `retain` and a binutils that keeps such a section. On PE gcc
@@ -2560,13 +2594,14 @@ locale's, and the paths a wildcard include matched sort the same way, by the cod
 their POSIX spelling: nothing in a generated file is ordered by what the platform running
 the tool thinks of a name. The one exception is an index within a member path, which counts
 as a number: the members of an array of structures run `cell[2]` before `cell[10]`, in the
-a2l's records and in its `GROUP` alike, and in the dictionary and `ddd list`. Whether two
+A2L's records and in its `GROUP` alike, and in the dictionary and `ddd list`. Whether two
 paths are the *same* file still follows the platform ([section 3.1](#31-project-description)),
 because that is a property of the file system rather than of the output.
-Files are written UTF-8 with LF line endings and no byte order mark - the A2L of
-[section 5.2](#52-a2l) is the one artefact that carries one, because its own format has no
-other way of stating an encoding - and a rendered file whose content has not changed is left
-untouched, so that a regeneration does not cascade into a rebuild.
+Files are written UTF-8 with LF line endings, and the tool gives none a byte order mark but the
+A2L of [section 5.2](#52-a2l), whose own format has no other way of stating an encoding. A rendered
+file whose content has not changed is left untouched, so that a regeneration does not cascade into
+a rebuild. A template that begins with a byte order mark hands it to the file it renders, the tool
+stripping none.
 
 Assignment of objects to freely chosen generated `.c`/`.h` files is *planned*.
 
@@ -2574,20 +2609,24 @@ Assignment of objects to freely chosen generated `.c`/`.h` files is *planned*.
 
 ASAM MCD-2 MC output containing:
 
-- `MEASUREMENT` for every measurement, `CHARACTERISTIC` for parameters, value blocks,
-  curves and maps, `AXIS_PTS` for axes. A value block under a `string` conversion is a
-  `CHARACTERISTIC` of type `ASCII` whose length is a `NUMBER`, deposited through the value
-  layout of its datatype, with `NO_COMPU_METHOD`, the raw range of the datatype as limits
-  and no `MATRIX_DIM`; a string measurement is the `UBYTE` or `SBYTE` array it is, with its
-  `MATRIX_DIM` and an `ANNOTATION` labelled `string` saying that the format has no string
-  measurement, which no version of it has.
+- `MEASUREMENT` for every measurement, `CHARACTERISTIC` for parameters, value blocks, curves and
+  maps, `AXIS_PTS` for axes, except for an object that states `export: false`, unless the closure
+  below brings it in, an object the build does not hold, a curve or a map whose axis the build
+  leaves out, and an instance, which reaches the file as its leaves. A value block under a `string`
+  conversion is a `CHARACTERISTIC` of type `ASCII` whose length is a `NUMBER`, deposited through the
+  value layout of its datatype, with `NO_COMPU_METHOD`, the raw range of the datatype as limits and
+  no `MATRIX_DIM`; a string measurement is the `UBYTE` or `SBYTE` array it is, with its `MATRIX_DIM`
+  and an `ANNOTATION` labelled `string` saying that the format has no string measurement, which no
+  version of it has.
 - `RECORD_LAYOUT` per datatype and storage category - the values of an object, the points of
   an axis, or, when a curve, map or axis resolves `point_counts` to `leading`, its own count
-  ahead of that same data; maps are stored row wise, that is the C declaration is `[y][x]`
-  and the A2L index mode is `ROW_DIR`. An axis layout states `INDEX_INCR DIRECT` and a value
+  ahead of that same data; maps are stored row wise, that is the C declaration is `[y][x]`,
+  or, for one that stores its point counts, holds the values in that order behind them, and
+  the A2L index mode is `ROW_DIR`. An axis layout states `INDEX_INCR DIRECT` and a value
   layout `ROW_DIR DIRECT`. A counted layout states `NO_AXIS_PTS_X` (and, for a map,
   `NO_AXIS_PTS_Y`) ahead of `FNC_VALUES` or `AXIS_PTS_X`, each in the object's own datatype,
-  matching the C declaration that puts the counts first; no `STATIC_RECORD_LAYOUT` is
+  matching the C declaration, which puts the counts first
+  ([section 3.3](#33-data-object-definition)); no `STATIC_RECORD_LAYOUT` is
   written for one, since a tool removing points compacts the data behind the new count.
 - `AXIS_DESCR` with `COM_AXIS` and `AXIS_PTS_REF` for the axis of a curve or map.
 - `COMPU_METHOD` shared between objects with the same conversion, unit and default display
@@ -2597,7 +2636,7 @@ ASAM MCD-2 MC output containing:
   and each gets its own method - and one `COMPU_VTAB` per enum a record in the file refers
   to; a string gets no method. An enum some declaration names and no exported record uses -
   the conversion of a bitfield member, say - is in the dictionary and not in the A2L, and
-  gets no table.
+  gets no `COMPU_VTAB`.
 - `IF_DATA XCP` on every `MEASUREMENT` whose object resolves to a measurement raster
   ([section 3.10](#310-measurement-rasters)), naming the raster's event channel in the
   `DEFAULT_EVENT_LIST` of a `DAQ_EVENT VARIABLE` block, so that a tool preselects the event
@@ -2630,8 +2669,8 @@ saying so ([section 6](#6-address-information)) - and holds one `PROJECT` holdin
 is the encoding declaration: ASAP2 1.6.1 section 1.5 says a reader detects the encoding from
 a byte order mark and otherwise reads the file as ISO-8859-1, and the `ENCODING` keyword that
 would say it in words arrives only with 1.7. Without the mark a unit such as `°C`, written UTF-8,
-reaches a tool as `Â°C` or stops its parser; no other artefact carries one
-([section 5.1](#51-c-code)). The `PROJECT` carries a
+reaches a tool as `Â°C` or stops its parser; the A2L alone is given a mark by the tool, and
+a template's own reaches the file it renders ([section 5.1](#51-c-code)). The `PROJECT` carries a
 `HEADER` stating the project description, the project name as `PROJECT_NO` and the
 generator with its version; the `MODULE` carries a `MOD_COMMON` stating the
 byte order and the alignments (1/2/4/8, floats 4/8 by default; with `--image`, the
@@ -2646,37 +2685,37 @@ state (`ddd generate a2l --byte-order little|big`, default little, emitted as
 and a tool reading multi byte values under the wrong one misreads every value, so a run that
 gave neither the option nor an image reports the default (`byte-order-defaulted`).
 
-Generated identifiers are deterministic: record layouts `RL_VALUES_<TYPE>` and
-`RL_AXIS_<TYPE>` per datatype and storage category, or, for one whose objects resolve
-`point_counts` to `leading`, `RL_MAP_COUNTED_<TYPE>`, `RL_CURVE_COUNTED_<TYPE>` and
-`RL_AXIS_COUNTED_<TYPE>`; computation methods `CM_<enum>`,
-`CM_LIN_<unit>` and `CM_IDENT_<unit>`, the unit slugged into identifier characters with
-`_2`, `_3` appended on a collision, and one `COMPU_VTAB` named `VTAB_<enum>` per enum a
-record refers to. The suffix is added when the generated name collides - two linear
-conversions in one unit, or one identity with a unit, or one linear conversion with whole
-`factor` and `offset`, used by an integer and by a float object - and the unsuffixed name
-goes to the method of the object whose record the file writes first: the measurements, then
-the axes, then the other calibration objects, curves and maps among them, the plain objects of each kind in the dictionary's name
-order and the structure members after them. An axis a curve reaches is met as an axis, not
-as the curve's, so a measurement that comes earlier in the file keeps the plain name. An
-enum is a `TAB_VERB` referring to its `COMPU_VTAB`.
-A linear conversion is a `RAT_FUNC` whose `COEFFS` state raw as a function of physical, so
-the stated slope is the inverse of `factor`. That is a choice: ASAP2 1.6.1 asks for
-`LINEAR` for a linear function, whose `COEFFS_LINEAR a b` would state physical as `a` times
-raw plus `b`, and DDD writes `RAT_FUNC` all the same: a file written by an earlier version
-keeps the type of its methods, and the choice is not an option of the tool. An identity with a unit is `IDENTICAL`, and
-one without a unit gets no method at all: the record says `NO_COMPU_METHOD`. What the
-description files do not carry is emitted neutrally: resolution and accuracy of a
-`MEASUREMENT` and the `MaxDiff` of a `CHARACTERISTIC` and of an `AXIS_PTS` are 0. The
-display format defaults to `%8.0` for an integer or `boolean` datatype under an identity
-or under a linear conversion whose `factor` and `offset` are whole numbers, and to `%8.3`
-otherwise. The default is stated on the `COMPU_METHOD`, so an object with no method
-(`NO_COMPU_METHOD`: an identity without a unit, or a string, which has neither
-([section 3.4](#34-conversions))) carries no format unless its own `format`
-states one ([section 3.3](#33-data-object-definition)), which is written on the record. An
-object stating no `description` carries its name as the A2L long identifier. Quoted
-strings escape backslash and quote and replace control characters by a space, and numbers
-are written in their shortest round trip form, an integral value without a decimal point.
+Generated identifiers are deterministic: record layouts `RL_VALUES_<TYPE>` and `RL_AXIS_<TYPE>` per
+datatype and storage category, or, for one whose objects resolve `point_counts` to `leading`,
+`RL_MAP_COUNTED_<TYPE>`, `RL_CURVE_COUNTED_<TYPE>` and `RL_AXIS_COUNTED_<TYPE>`; computation methods
+`CM_<enum>`, `CM_LIN_<unit>` and `CM_IDENT_<unit>`, the unit slugged into identifier characters with
+`_2`, `_3` appended on a collision, and one `COMPU_VTAB` named `VTAB_<enum>` per enum a record
+refers to. The suffix is added when the generated name collides - two linear conversions in one
+unit, or one identity with a unit, or one linear conversion with whole `factor` and `offset`, used
+by an integer and by a float object, or one enum met under two units - and the unsuffixed name goes
+to the method of the object whose record the file writes first: the measurements, then the axes,
+then the other calibration objects, curves and maps among them, the plain objects of each kind in
+the dictionary's name order and the structure members after them. An axis a curve reaches is met
+as an axis, not as the curve's, so a measurement that comes earlier in the file keeps the plain
+name. An enum is a `TAB_VERB` referring to its `COMPU_VTAB`. A linear conversion is a
+`RAT_FUNC` whose `COEFFS` state raw as a function of physical, so the stated slope is the inverse of
+`factor`. That is a choice: ASAP2 1.6.1 asks for `LINEAR` for a linear function, whose
+`COEFFS_LINEAR a b` would state physical as `a` times raw plus `b`, and DDD writes `RAT_FUNC` all
+the same: a file written by an earlier version keeps the type of its methods, and the choice is not
+an option of the tool. An identity with a unit is `IDENTICAL`, and one without a unit gets no method
+at all: the record says `NO_COMPU_METHOD`. What the description files do not carry is emitted
+neutrally: resolution and accuracy of a `MEASUREMENT` and the `MaxDiff` of a `CHARACTERISTIC` and of
+an `AXIS_PTS` are 0. The display format defaults to `%8.0` for an integer or `boolean` datatype
+under an identity or under a linear conversion whose `factor` and `offset` are whole numbers, and to
+`%8.3` otherwise, but for an enum's method, which is always `%8.0`. The default is stated on the
+`COMPU_METHOD`, so an object with no method (`NO_COMPU_METHOD`: an identity without a unit, or a
+string, which has neither ([section 3.4](#34-conversions))) carries no format unless its own
+`format` states one ([section 3.3](#33-data-object-definition)), which is written on the record. An
+object stating no `description` carries its name as the A2L long identifier. Quoted strings escape
+backslash and quote and replace control characters by a space, and numbers are written in their
+shortest round trip form, an integral value without a decimal point, but for the value of a
+`SYSTEM_CONSTANT`, which holds the constant spelled as [section 3.9](#39-constant-vocabulary) writes
+it, a fractional constant keeping its decimal point: a constant written `1e3` is `"1000.0"` there.
 
 Export is closed over references: an exported curve or map pulls the axes it refers to into
 the A2L, and an axis in the file, exported in its own right or pulled in, pulls the
@@ -2696,31 +2735,29 @@ of the file, which `condition-left-out` says at `info`. A curve or a map over an
 out goes with it, and since the build holds the curve or the map, `reference-left-out` names
 it at `warning` ([section 4](#4-consistency-checks)).
 
-A structured object ([section 3.3.2](#332-naming-a-declared-type)) reaches the A2L as one
-object per value-holding member, named by its C access path: an `Inlet` of the `Inlet_t`
-of [section 3.7](#37-type-description) contributes `Inlet.latest` and `Inlet.raw`, and a
-member that is itself a structure contributes its members beneath its own name. The path
-is at once the A2L name and the key of the address map ([section 6](#6-address-information)).
-`SYMBOL_LINK` names the linker symbol and the offset from it, as ASAP2 defines the record:
-with `--image`, `Inlet.cells[1].v` carries the variable's own symbol, `Inlet`, and the
-member's offset from that symbol's address in bytes, both taken from where the image placed
-the member. Before the link, and with an address map, which gives a symbol's address
-and nothing of a member's offset, the record of a member names its path at offset 0, and that
-is a path no linker map can answer. A tool that reads the debug information of the linked image
-may resolve it; no such tool was tried. A member of a measurement-kind object becomes a
-`MEASUREMENT`, and a member of a parameter-kind object becomes a `CHARACTERISTIC`, as
-`VALUE` when scalar and as `VAL_BLK` with `MATRIX_DIM` when an array. A member under
-a `string` conversion follows the string records of the first bullet of this section
-instead: a parameter-kind member is the `ASCII` characteristic with its `NUMBER`, and
-a measurement-kind member the byte array with its `ANNOTATION`. An array of
-structures is expanded element by element instead, one set of members per `[index]`,
-`Inlet[2].raw` for the third element. Members use the ordinary per-datatype
-`RECORD_LAYOUT`, the structure itself getting no record of its own, and the component's
-`GROUP` references the member paths. A member of an external type
-([section 3.7](#37-type-description)) reaches no A2L: the format cannot describe storage
-whose layout DDD does not know. A `bits` member reaches no A2L at all:
-`SYMBOL_LINK` can carry a byte offset but not a bit position, so a bitfield waits for a
-build to report both the word and the bits *(planned)*.
+A structured object ([section 3.3.2](#332-naming-a-declared-type)) reaches the A2L as one object per
+value-holding member, named by its C access path: an `Inlet` of the `Inlet_t` of
+[section 3.7](#37-type-description) contributes `Inlet.latest` and `Inlet.raw`, and a member that is
+itself a structure contributes its members beneath its own name. The path is at once the A2L name
+and the key of the address map ([section 6](#6-address-information)). `SYMBOL_LINK` names the linker
+symbol and the offset from it, as ASAP2 defines the record: with `--image`, `Inlet.cells[1].v`
+carries the variable's own symbol, `Inlet`, and the member's offset from that symbol's address in
+bytes, both taken from where the image placed the member. Before the link, and with an address map,
+which gives a symbol's address and nothing of a member's offset, the record of a member names its
+path at offset 0, and that is a path no linker map can answer. A tool that reads the debug
+information of the linked image may resolve it; no such tool was tried. A member of a
+measurement-kind object becomes a `MEASUREMENT`, and a member of a parameter-kind object becomes a
+`CHARACTERISTIC`, as `VALUE` when scalar and as `VAL_BLK` with `MATRIX_DIM` when an array. A member
+under a `string` conversion follows the string records of the first bullet of this section instead:
+a parameter-kind member is the `ASCII` characteristic with its `NUMBER`, and a measurement-kind
+member the byte array with its `ANNOTATION`. An array of structures is expanded element by element
+instead, one set of members per `[index]`, `Inlet[2].raw` for the third element. Members use the
+ordinary per-datatype `RECORD_LAYOUT`, the structure itself getting no record of its own, and the
+component's `GROUP` references the member paths. A member of an external type
+([section 3.7](#37-type-description)) reaches no A2L: the format cannot describe storage whose
+layout DDD does not know. A `bits` member reaches no A2L at all: `SYMBOL_LINK` can carry a byte
+offset but not a bit position. Carrying a bitfield waits for a build to report both the word and the
+bits *(planned)*.
 
 What the A2L cannot state itself - the `A2ML` that describes an `IF_DATA` (the format asks
 for it), a module level `IF_DATA`, the `EPK` and its `ADDR_EPK`, a `MEMORY_SEGMENT` - is the
@@ -2742,63 +2779,61 @@ Selectable output versions (1.5.1, 1.6, 1.7), `FUNCTION` and nested groups, a mo
 
 ### 5.3 Data dictionary
 
-`ddd dump` publishes the resolved project as one JSON document, the contract between the
-checking front end and every backend, DDD's own and a project's. Its `format` is `10`: a
-whole number of at least 1, written as a number and not as text, of which a reader
-**shall** refuse a higher one and reads a lower one with the defaults of that format
-([section 4.1](#41-comparing-two-deliveries)). A dictionary is read under the JSON rules a
-description file is read under ([section 3](#3-file-formats)) - a key spelled twice in one
-object is refused rather than resolved to its last spelling - because a document archived
-beside a delivery is as open to a hand edit as the description it was dumped from. Its
-schema is published by `ddd schema dictionary`. A reader of a delivery takes a file for a dictionary
-by its `format`, which every dump states: a file stating neither it, nor `project`, nor `component`
-is no delivery ([section 4.1](#41-comparing-two-deliveries)). The top level carries `format`, `name`,
-`description`, `source`
-(the file name of the root description), `components`, `objects`, `enums`, `constants`,
-`rasters`, `types`, `instances`, `leaves`, `plugins` and `extensions`.
+`ddd dump` publishes the resolved project as one JSON document, the contract between the checking
+front end and every backend, DDD's own and a project's. Its `format` is `10`: a whole number of at
+least 1, written as a number and not as text, of which a reader **shall** refuse a higher one and
+reads a lower one with the defaults of that format ([section 4.1](#41-comparing-two-deliveries)). A
+dictionary is read under the JSON rules a description file is read under
+([section 3](#3-file-formats)) - a key spelled twice in one object is refused rather than resolved
+to its last spelling - because a document archived beside a delivery is as open to a hand edit as
+the description it was dumped from. Its schema is published by `ddd schema dictionary`. A reader of
+a delivery takes a file for a dictionary by its `format`, which every dump states: a file stating
+neither it, nor `project`, nor `component` is no delivery
+([section 4.1](#41-comparing-two-deliveries)). The top level carries `format`, `name`,
+`description`, `source` (the file name of the root description), `components`, `objects`, `enums`,
+`constants`, `rasters`, `types`, `instances`, `leaves`, `plugins` and `extensions`.
 
-A component records `name`, `description`, `source` and its `declarations`, each a `name`,
-a `scope` and a `condition`; only declarations whose object resolved are listed. An object
-records what its producing declaration states, resolved: `name`, `id`, `extensions`,
-`kind`, `datatype`, `description`, `unit`, `conversion` with its `kind` spelled out,
-`limits` (`min`, `max`, the stated ones or the ones the datatype and conversion imply),
-`shape` (the numbers) and `dimensions` (the spelling, constant names kept), `init` as the
-declaration wrote it - a list nested one level per dimension, a scalar left a scalar even on
-an array, which is the broadcast the declaration states once and the reader repeats over
-`shape`, and the text of a string object where the declaration wrote text
-([section 3.4](#34-conversions)), which a consumer reads as the character codes it stands
+A component records `name`, `description`, `source` and its `declarations`, each a `name`, a `scope`
+and a `condition`; only declarations whose object resolved are listed. An object records what its
+producing declaration states, resolved: `name`, `id`, `extensions`, `kind`, `datatype`,
+`description`, `unit`, `conversion` with its `kind` spelled out, `limits` (`min`, `max`, the stated
+ones or the ones the datatype and conversion imply), `shape` (the numbers) and `dimensions` (the
+spelling, constant names kept), `init` as the declaration wrote it - a list nested one level per
+dimension, a scalar left a scalar even on an array, which is the broadcast the declaration states
+once and the reader repeats over `shape`, and the text of a string object where the declaration
+wrote text ([section 3.4](#34-conversions)), which a consumer reads as the character codes it stands
 for followed by the zeros that pad the array, exactly as a delivery comparison does
-([section 4.1](#41-comparing-two-deliveries)) - `section`, `raster` (the declaration's
-own, else its component's default), `volatile`,
-`condition` (the producer's), `references` (the objects this one names, keyed by the role it
-names them in - `axis` for a curve, `x_axis` and `y_axis` for a map, `input` for an axis -
-and `{}` on an object that names none), `owner` (the component producing it, `null` only
-where no component does, which a consistent project has none of, and which a delivery comparison
-says as `missing-producer` of a candidate whose object lost its producer ([section 4.1](#41-comparing-two-deliveries))), `consumers`, `local`,
-`point_counts` (`"none"` or `"leading"`, resolved for a curve, a map or an axis, `"none"`
-for every other kind) and `a2l` with `export` resolved to a boolean. An instance records `name`, `id`, `extensions`, `type`,
-`kind`, `description`, `shape`, `dimensions`, `volatile`, `section`, `raster`, `condition`,
-`owner`, `consumers`, `local` and `a2l`, and is the only record of a variable of a structure
-holding members of external types alone, which has no leaf: a delivery comparison reads the
-removal, the rename and the reuse of such a variable from it
-([section 4.1](#41-comparing-two-deliveries)); a leaf records `path`, `instance`, `instance_id`,
-`kind`, `datatype`, `description`, `unit`, `conversion`, `limits`, `shape`, `dimensions`,
-`bits`, `volatile`, `section`, `raster`, `condition`, `owner`, `consumers`, `local` and
-`a2l`, whose `export` is the instance's and the members' folded into one - true only where
-all are, so keeping a structure out of the A2L keeps every member of it out - while its
-`format` is the innermost one stated on the way down, none reaching a string, and its
-`display_identifier` the member's own, or the path that the members above it compose
-([section 3.7](#37-type-description)), as `V[1].J.b`: identifiers joined by dots, each with
-its indices. It is the one display identifier of the document that may hold more than one
-identifier, and it is held to no length. `types` lists the structures in dependency order
-with their members, which a delivery comparison reads the layout of a structured variable
-from, a dimension spelled by a constant being read at the value `constants` gives it
-([section 4.1](#41-comparing-two-deliveries)), an external member by its header as well;
-`enums` the enum conversions, one per name, the best documented variant; `constants` and
-`rasters` the declared entries, which a delivery comparison compares by name. The sections a
-project declares are not carried, so a change of a section's access or alignment is not
-compared until the dictionary carries them. Nothing in the
-document depends on the machine that wrote it.
+([section 4.1](#41-comparing-two-deliveries)) - `section`, `raster` (the declaration's own, else its
+component's default), `volatile`, `condition` (the producer's), `references` (the objects this one
+names, keyed by the role it names them in - `axis` for a curve, `x_axis` and `y_axis` for a map,
+`input` for an axis - and `{}` on an object that names none), `owner` (the component producing it,
+`null` only where no component does, which a consistent project has none of, and which a delivery
+comparison says as `missing-producer` of a candidate whose object lost its producer
+([section 4.1](#41-comparing-two-deliveries))), `consumers`, `local`, `point_counts` (`"none"` or
+`"leading"`, resolved for a curve, a map or an axis, `"none"` for every other kind; a table resolved
+to `"leading"` stores its counts ahead of its values ([section 3.3](#33-data-object-definition)),
+its `shape` and `init` being those of the values alone) and `a2l` with `export` resolved to a
+boolean. An instance records `name`, `id`, `extensions`, `type`, `kind`, `description`, `shape`,
+`dimensions`, `volatile`, `section`, `raster`, `condition`, `owner`, `consumers`, `local` and `a2l`,
+and is the only record of a variable of a structure holding members of external types alone, which
+has no leaf: a delivery comparison reads the removal, the rename and the reuse of such a variable
+from it ([section 4.1](#41-comparing-two-deliveries)); a leaf records `path`, `instance`,
+`instance_id`, `kind`, `datatype`, `description`, `unit`, `conversion`, `limits`, `shape`,
+`dimensions`, `bits`, `volatile`, `section`, `raster`, `condition`, `owner`, `consumers`, `local`
+and `a2l`, whose `export` is the instance's and the members' folded into one - true only where all
+are, so keeping a structure out of the A2L keeps every member of it out - while its `format` is the
+innermost one stated on the way down, none reaching a string, and its `display_identifier` the
+member's own, or the path that the members above it compose ([section 3.7](#37-type-description)),
+as `V[1].J.b`: identifiers joined by dots, each with its indices. It is the one display identifier
+of the document that may hold more than one identifier, and it is held to no length. `types` lists
+the structures in dependency order with their members, which a delivery comparison reads the layout
+of an instance from, a dimension spelled by a constant being read at the value `constants` gives it
+([section 4.1](#41-comparing-two-deliveries)), an external member by its header as well; `enums` the
+enum conversions, one per name, the best documented variant; `constants` and `rasters` the declared
+entries, which a delivery comparison compares by name, a raster carrying its period in nanoseconds
+as `cycle_ns` beside the `cycle` as written. The sections a project declares are not carried, so a
+change of a section's access or alignment is not compared until the dictionary carries them. Nothing
+in the document depends on the machine that wrote it.
 
 ## 6 Address information
 
@@ -2810,51 +2845,48 @@ identifier of an object or, for the member of a structured object, its access pa
 example `Inlet.latest` or `Inlet[2].raw`, exactly as the A2L names it
 ([section 5.2](#52-a2l)).
 
-`--image FILE` reads a linked ELF image, `ET_EXEC` or `ET_DYN`, and its DWARF debug
-information, versions 2 to 5: the images the reader of `ddd tool from-elf` reads
-([section 7.3](#73-toolbox)), any other being a usage error in that reader's words. The
-addresses of an `ET_DYN` image, which a position independent link writes, are offsets from
-where it loads: the A2L states them as they are, and `image-load-relative` says so at
-`info`. Each
-symbol the A2L states an address for is placed on its own. An object is the image's
-variable of that name with external linkage: the units describing one variable at one
-address, as `-fcommon` makes them, describe one variable, and a `static` of the same name
-never stands for it, every object a dictionary describes being a global. A member is found
-along its access path, typedefs and qualifiers seen through before each step: `.name` adds
-the member's offset within its structure, and `[i]`, one per dimension, `i` times the size
-of what the index steps over, so that an array of several dimensions is indexed row-major,
-as C lays it out. The type a path ends at is held to the declaration afterwards, as
-`elf-mismatch` ([section 4](#4-consistency-checks)). An object
-is placed where the image's symbol table holds an object symbol of its name at the address
-its debug information gives it, and where a section of the image holds that address: a
-linker that discards a unit under `--gc-sections` leaves one of two things: gold keeps the
-debug information of the unit and leaves each variable at its offset in the section it
-dropped; GNU ld drops it, and the reader holds no variable of that name. Where the symbol
-table holds no symbol of the name at that address and no section need lie there, the object
-is not placed. The linkers this is tested with are GNU ld 2.44, gold 2.44 and lld 19,
-the ones the fixtures of the suite are linked by; an image another linker wrote is read as
-these are, and no further. The A2L
-takes the byte order the image states: a `--byte-order` that agrees is accepted, and one
-that contradicts the image is a usage error. A symbol the image does not place keeps
-address `0x00000000` and is reported by `address-missing`
-([section 4](#4-consistency-checks)). Only where its object states a condition and the
-image defines no variable of that name, and holds no symbol of it, is the object taken for
-one the build left out of the A2L and reported by `condition-left-out` instead; every
-other reason below is a defect in what the build holds. Why a symbol is not placed is a
-note of the finding: the image
-holds no variable of that name, or only a `static` of it; the variable has no storage -
-only declared, folded into a constant, removed by the compiler or discarded by the linker,
-thread-local, or at no fixed address; its symbol table holds no object of that name at the
-address the debug information gives, as a linker leaves a variable of a unit it discarded,
-or no section of the image holds that address; a variable of a C++ namespace or class, which DDD does not read; the image's debug information only declares it while
-the symbol table holds it, the unit defining it built without `-g`, or the debug information
-split into `.dwo` files (`-gsplit-dwarf`), which the reader does not read; the name names globals
-at several addresses; its type has no member of that name, the C code and the declaration
-disagreeing; a step indexes what is not an array, or names a member of what is not a
-structure; the variable has no type, which `-g1` leaves; an index is out of range; where a step lies cannot be worked out from the image's
-debug information; or a step names a bitfield, whose bits an address cannot describe. An
-address outside `0 .. 0xFFFFFFFF` for a symbol the A2L states an address for is a usage
-error naming the symbol and the image, and nothing is written.
+`--image FILE` reads a linked ELF image, `ET_EXEC` or `ET_DYN`, and its DWARF debug information,
+versions 2 to 5: the images the reader of `ddd tool from-elf` reads ([section 7.3](#73-toolbox)),
+any other being a usage error in that reader's words. The addresses of an `ET_DYN` image, which a
+position independent link writes, are offsets from where it loads: the A2L states them as they are,
+and `image-load-relative` says so at `info`. Each symbol the A2L states an address for is placed on
+its own. An object is the image's variable of that name with external linkage: the units describing
+one variable at one address, as `-fcommon` makes them, describe one variable, and a `static` of the
+same name never stands for it, every object a dictionary describes being a global. A member is found
+along its access path, typedefs and qualifiers seen through before each step: `.name` adds the
+member's offset within its structure, and `[i]`, one per dimension, `i` times the size of what the
+index steps over, so that an array of several dimensions is indexed row-major, as C lays it out. The
+type a path ends at is held to the declaration afterwards, as `elf-mismatch`
+([section 4](#4-consistency-checks)). An object is placed where the image's symbol table holds an
+object symbol of its name at the address its debug information gives it, and where a section of the
+image holds that address: a linker that discards a unit under `--gc-sections` leaves one of two
+things: gold keeps the debug information of the unit and leaves each variable at its offset in the
+section it dropped; GNU ld drops it, and the reader holds no variable of that name. Where the symbol
+table holds no symbol of the name at that address and no section need lie there, the object is not
+placed. A toolchain that prefixes the names of C symbols, with an underscore say, therefore has none
+placed. The linkers this is tested with are GNU ld 2.44, gold 2.44 and lld 19, the ones the fixtures
+of the suite are linked by, and none of the toolchains they are built with prefixes the names of C
+symbols; an image another linker wrote is read as these are, and no further. The A2L takes the byte
+order the image states: a `--byte-order` that agrees is accepted, and one that contradicts the image
+is a usage error. A symbol the image does not place keeps address `0x00000000` and is reported by
+`address-missing` ([section 4](#4-consistency-checks)). Only where its object states a condition and
+the image defines no variable of that name, and holds no symbol of it, is the object taken for one
+the build left out of the A2L and reported by `condition-left-out` instead; every other reason below
+is a defect in what the build holds. Why a symbol is not placed is a note of the finding: the image
+holds no variable of that name, or only a `static` of it; the variable has no storage - only
+declared, folded into a constant, removed by the compiler or discarded by the linker, thread-local,
+or at no fixed address; its symbol table holds no object of that name at the address the debug
+information gives, as a linker leaves a variable of a unit it discarded, or no section of the image
+holds that address; a variable of a C++ namespace or class, which DDD does not read; the image's
+debug information only declares it while the symbol table holds it, the unit defining it built
+without `-g`, or the debug information split into `.dwo` files (`-gsplit-dwarf`), which the reader
+does not read; the name names globals at several addresses; its type has no member of that name, the
+C code and the declaration disagreeing; a step indexes what is not an array, or names a member of
+what is not a structure; the variable has no type, which `-g1` leaves; an index is out of range;
+where a step lies cannot be worked out from the image's debug information; or a step names a
+bitfield, whose bits an address cannot describe. An address outside `0 .. 0xFFFFFFFF` for a symbol
+the A2L states an address for is a usage error naming the symbol and the image, and nothing is
+written.
 
 The image is also the place where the description is held to the C that was compiled, which the
 generator cannot promise of what a project's own templates or a hand edit write. Each variable
@@ -2866,177 +2898,166 @@ it does not define, a consumer's `extern`, is held to the qualifiers of its kind
 where the image's debug information records it, which gcc's does for a variable a unit reads
 and clang's does not. The A2L is written from the description whatever the image holds.
 
-`--address-map FILE` names one flat JSON object mapping each symbol to its address, for an
-image the build reads itself - one without debug information, say. A symbol **shall** be
-stated once: a map naming one twice is a usage error rather than the last of the two
-addresses silently winning. The address is a JSON integer, or a string read as hexadecimal
-with a `0x` prefix and as decimal without one - those two spellings exactly, whatever
-whitespace surrounds them. The address of a symbol the project carries **must** fit an
-unsigned 32 bit
-`ECU_ADDRESS`: a map that is not a JSON
-object, a value that is neither of those two spellings, or an address outside
-`0 .. 0xFFFFFFFF` **for a symbol the A2L states an address for**, is a usage error and
-nothing is written. So is a file that is not UTF-8 text, as one Windows PowerShell's `>`
-writes is UTF-16, one nested deeper than the reader takes, and a number of more digits than
-the interpreter converts (4300 by default): each names the file. The address of any other symbol is never formatted into anything and is
-therefore not held to that range: extracting every defined symbol of an image - which is what
-[section 7.1](#71-build-system-integration) describes - legitimately yields entries a 32 bit
-field could not hold, and refusing them would make the two-run flow impossible to complete on
-a 64 bit host. The file **may** begin with a
-byte order mark, as a description file may ([section 3](#3-file-formats)): it is written by
-a build step, and on Windows that is exactly where one comes from. A key the project does
-not know is ignored, and an object the map does not
-cover keeps address `0x00000000` rather than failing the run: a map extracted from a linker
-output legitimately omits some objects, and `SYMBOL_LINK` names what a downstream tool
-resolves those it cares about by. An object that states a condition, of which the map names neither the
-object nor any member, is the exception: it is left out of the A2L, as it is for an image,
-because a map extracted from a linker output omits the objects a condition compiled away. A
-map that names the structure by its own name, as a symbol lister writes it, or some of its
+`--address-map FILE` names one flat JSON object mapping each symbol to its address, for an image the
+build reads itself - one without debug information, say. A symbol **must** be stated once: a map
+naming one twice is a usage error rather than the last of the two addresses silently winning. The
+address is a JSON integer, or a string: one that begins with `0x` or `0X` is read as hexadecimal,
+its digits in either case, and any other as decimal, of the ASCII digits `0` to `9` alone, whatever
+whitespace surrounds the string. In a string, a sign, a digit separator and a digit of another
+script are refused. A map that is not a JSON object is a usage error and nothing is written, and so
+is a value that is none of those spellings, under any key, and an address outside
+`0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS` is an unsigned 32
+bit field, and the address **must** fit it. So is a file that is not UTF-8 text, as one Windows
+PowerShell's `>` writes is UTF-16, one nested deeper than the reader takes, and a number written in
+decimal with more digits than the interpreter converts (4300 by default): each names the file. The
+address of any other symbol is never formatted into anything and is therefore not held to that
+range: extracting every defined symbol of an image - which is what
+[section 7.1](#71-build-system-integration) describes - legitimately yields entries a 32 bit field
+could not hold, and refusing them would make the two-run flow impossible to complete on a 64 bit
+host. The file **may** begin with a byte order mark, as a description file may
+([section 3](#3-file-formats)): it is written by a build step, and on Windows that is exactly where
+one comes from. Beyond the spelling of its value, a key the project does not know is ignored, and an
+object the map does not cover keeps address `0x00000000` rather than failing the run: a map
+extracted from a linker output legitimately omits some objects, and `SYMBOL_LINK` names what a
+downstream tool resolves those it cares about by. An object that states a condition, of which the
+map names neither the object nor any member, is the exception: it is left out of the A2L, as it is
+for an image, because a map extracted from a linker output omits the objects a condition compiled
+away. A map that names the structure by its own name, as a symbol lister writes it, or some of its
 members, holds the object, and the members it lacks are `address-missing`.
 
-A map with entries, or an image, that leaves an object of the A2L uncovered is
-`address-missing` ([section 4](#4-consistency-checks)), an object that states a condition among
-them wherever the build holds anything of it, one it holds nothing of being left out as above:
-a warning by default, an error under `--strict`, and a run that reports it as an error writes
-nothing rather than a file whose addresses it has just been told are incomplete, unless
-`--force` asks for the file anyway ([section 7](#7-tool-interface)). A run given neither, or
-given a map with no entry, has no address source: every address of its A2L is `0x00000000`,
-and no `address-missing` reports
-it, an empty map naming no object for the A2L to miss, and `--strict` does not fail it,
-so the file says so itself, on the line under `ASAP2_VERSION`:
-`/* written with no address source: every address below is 0x00000000 */`.
-`ddd generate a2l` writes the A2L alone - no C is rendered
-and no template directory is accepted - so the post-link run regenerates the A2L without
-touching the sources the image was built from. Reading IEEE-695 images, and cross-checking
-the type of each linked variable against its declaration, is *planned*.
+A map with entries, or an image, that leaves an object of the A2L uncovered is `address-missing`
+([section 4](#4-consistency-checks)), an object that states a condition among them wherever the
+build holds anything of it, one it holds nothing of being left out as above: a warning by default,
+an error under `--strict`, and a run that reports it as an error writes nothing rather than a file
+whose addresses it has just been told are incomplete, unless `--force` asks for the file anyway
+([section 7](#7-tool-interface)). A run given neither, or given a map with no entry, has no address
+source: every address of its A2L is `0x00000000`, and no `address-missing` reports it, an empty map
+naming no object for the A2L to miss, and `--strict` does not fail it, so the file says so itself,
+on the line under `ASAP2_VERSION`:
+`/* written with no address source: every address below is 0x00000000 */`. `ddd generate a2l` writes
+the A2L alone - no C is rendered and no template directory is accepted - so the post-link run
+regenerates the A2L without touching the sources the image was built from. Reading IEEE-695 images
+is *planned*.
 
 ## 7 Tool interface
 
-DDD is a command line tool, so that it can be driven from make, batch and CI jobs. It
-offers at least: checking a project (`ddd check`, [section 4](#4-consistency-checks));
-comparing two deliveries (`ddd compare`, the baseline before the candidate, or
-`ddd check --baseline` for both questions in one exit code; `--plugin` loading the plugins
-of an archived candidate, `--renames` writing the old-to-new name pairs to a file;
-[section 4.1](#41-comparing-two-deliveries)); generating the
-artefacts (`ddd generate`, the artefact named on the command line: `c`, `a2l`, `all` for
-the two built-in artefacts and the artefact of every plugin the project names that provides
-one, in one run, or the name of such a plugin for its artefact alone, each carrying only the
-options of what it produces - a plugin's artefact takes the output directory, `--dry-run`,
-`--force` and the severity and format options, and none of the built-in artefacts' own;
-`a2l` and `all` take `--byte-order`, one source of the addresses, `--image` or
-`--address-map` ([section 6](#6-address-information)), and `--a2l-module-fragment`
-([section 5.2](#52-a2l)), each refused with `--without a2l`;
-`all` additionally takes a repeatable `--without c|a2l`, which leaves that built-in
-artefact out of the run while still producing the plugins'. What it subtracts it subtracts
-entirely: the options of an artefact left out are refused rather than accepted and ignored,
-the one it needs is asked for only if it stayed, and a run left with nothing to write is
-refused rather than reporting success. Every artefact also takes `--dictionary FILE`, a path
-relative to the working directory, which writes the resolved dictionary - the text `ddd dump`
-prints - in the same write as the artefacts, all of them or none; it counts as something to
-write, and a path an artefact of the run is written to is refused, as is one the run read - a
-description or a plugin, the image, the address map, the a2l module fragment or any template under
-the template directory, at any depth - a dry run refusing it as a run does;
-[section 5](#5-generated-artefacts)); listing the resolved data objects (`ddd list`, as a
-table whose rows are sorted by variable name, stating the physical reading of a stated
-initial value beside the raw one, or, in JSON, as an object carrying `project`,
-`components` and `variables` beside the findings. A `components` entry is the component
-record of the dictionary and a `variables` entry the record of one data object or of one
-leaf of a structured one ([section 5.3](#53-data-dictionary)), so a row carries `path`,
-`instance` and `instance_id` where a plain one carries `id`; both shapes **shall** carry
-`name`, a leaf's being its access path, so that one key says what a row is about);
-reporting what a project can be asked to generate (`ddd artefacts`: `c`, `a2l`, then the
-plugins with a backend in the order the project names them, a plugin without a backend
-being named in a note instead - in JSON the listing is `artefacts`, one `{name, kind}` per
-entry with `kind` either `built-in` or `plugin`, and the note is
-`plugins_without_artefact` - its block being part of what the `c` templates render;
-given `--plugin` instead of a project it answers for those plugins beside the two built-in
-artefacts, and given neither it lists the built-in artefacts alone; what each artefact
-writes is not among them, since a plugin's file names follow from the resolved dictionary
-and a dry run of `ddd generate all` reports them);
-writing out the data dictionary itself (`ddd dump`, to stdout or, with `-o`, into a file
-written the way `generate` writes an artefact - the same bytes on every platform, left
-untouched when its content would not change - and left as it was where there is no
-dictionary to write: an error of the first stage ([section 4](#4-consistency-checks)) leaves
-none. Past that stage findings do not hold the dictionary back: `dump` prints one and
-`dump -o` writes one whatever the analysis reported, errors included, which is where it
-parts from `generate` ([section 5](#5-generated-artefacts)), and a build archiving a delivery
-therefore gates on the exit code rather than on the file
-appearing); writing an identity into every
-producing declaration that has none (`ddd id --assign FILE...`, editing the named
-description files textually, as `ddd gui` writes an edit - the new key goes right after the
-declaration's `name`, and is staged in a sibling file under a name of its own and renamed onto
-the description, which keeps its mode and, for a symbolic link, is the file the link names,
-so a run that dies leaves it as it was), so that a later `ddd compare`
-reports a rename as a rename rather than a removal and an unrelated addition - a
-declaration that already carries one is left untouched, so running it again changes
-nothing, an explicit `"id": null` is filled in place, a file that is not a component
-description is left alone, and a file that is not json as `ddd check` reads it - one that
-spells a key twice in an object, or holds `NaN`, among them - that nests more deeply than
-a position in it can be located, or that cannot be written back, a read-only file among
-them, is reported while the others are stamped, the run exiting 1, each with the reason it was
-skipped: `does not exist` for a file that is missing, the loader's own for a file that is not
-read as json, `changed while it was being
-stamped` for one saved while the command was at it, and `cannot be written` for the others, so
-that a read-only file is reported where it has an id to write into it, and a read-only file with
-nothing to stamp is left alone, the run exiting 0; an argument naming no file but holding one of
-`*`, `?` and `[` is read as a pattern, against the directory the run started in, as `cmd` and
-PowerShell, which leave it unexpanded, need it to be: its matches are sorted, `**` is read as an
-`includes` entry reads it, and a pattern matching no file is reported as such, the run exiting 1;
-printing the JSON schema of the file
-formats and of the dictionary (`ddd schema`, one kind to stdout or every kind written into
-a directory with `ddd schema all -o`, each file named `ddd_<kind>.schema.json`; `--plugin`
-closing the extension blocks over the named plugins' models); listing
-the description files a project is built out of
-(`ddd sources`, one absolute POSIX path per line, sorted by code point of that spelling as
-the matches of an `includes` entry are, which lets a build system
-re-run its configure step when one changes; in JSON the paths are a `sources` list
-beside the findings, and in text the findings follow the listing on stderr the same way;
-the plugin modules the project names ([section 3.11](#311-plugins)) are among them,
-each by the file it was imported from, and every `.py` file of one that is a package,
-so that an edited plugin re-runs the generation as an edited component does; a plugin
-named by a `.py` path is listed whether or not it imports, as a missing include is, and so is
-one named as a module, by the file the finder locates for it; under `--no-plugins`, one named
-as a module is listed only where its name holds no dot, since the finder imports the packages
-above a dotted name to locate it; a plugin that does not import
-or whose model raises is a `plugin-invalid` finding beside the listing (a missing one,
-`plugin-not-found`), so that the edit repairing it is heard of; `-W` and `--strict` grade
-those findings as they grade `check`'s, so that a check a build relaxed is not reported
-by it, and change neither the listing nor the exit code); recording
-how a
-build is configured to run DDD (`ddd build-info`,
-[section 3.6](#36-build-record)), so that a tool outside the build can apply the same
-project and the same severities; serving the checks to an editor over the Language Server
-Protocol (`ddd lsp`, [section 7.2](#72-editor-integration)); editing a project's description
-files in a browser on the developer's own computer, or, from a container, on its host once a
-fixed port is published there (`ddd gui`, a preview whose options are not yet part of this
-interface, which writes nothing under the build tree a project description is generated in,
-its build record beside it ([section 3.6](#36-build-record)): which files belong to such a
-project is `ddd_add_component`'s to say, [section 7.1](#71-build-system-integration); it
-writes no file that is read-only, on any system, and makes an edit in every file or in none
-against a refusal, though not against being killed while it writes); listing
-the available checks
-(`ddd checks`, each with its default severity, the unrelaxable ones marked, the ones that
-need every component of a project marked `(project)` and the ones that grade a delivery
-comparison marked `(comparison)`; in JSON a list rather than an object, one entry per check
-carrying `check`, `default_severity`, `description`, `overridable`,
-`needs_every_component` and `comparison`, the
-built-in ones in the order of the registry and then each `--plugin`'s checks in their
-declared order); reporting where its build system integration and its example templates
-live (`ddd cmake-dir`, `ddd templates-dir`; a piece not installed is a usage error);
-describing the C variables of a linked ELF image as declarations (`ddd tool from-elf`, the
-first tool of a toolbox, [section 7.3](#73-toolbox)); and
-printing its own version (`ddd --version`). Beside the command line, the package publishes
-a pre-commit hook, `ddd-id`, that runs `ddd id --assign` on the staged description files.
-The root handed to a command is a project or a single component file; a component alone is
-checked, listed and dumped with every check unless `--standalone` is given to `ddd check`,
-`ddd list` or `ddd dump`, which holds back the nine checks that need every component of a
-project, and every plugin check registered as needing one
-([section 4](#4-consistency-checks)), the
-same set the editor holds back ([section 7.2](#72-editor-integration)); an explicit `-W` on
-the same run still wins. Given a project root, `--standalone` holds the same checks back
-project-wide, which is rarely wanted, and a declaration one of them drops is
-`incomplete-project` all the same, the run having been handed every file the project lists
-([section 4](#4-consistency-checks)).
+DDD is a command line tool, so that it can be driven from make, batch and CI jobs. It offers at
+least:
+
+- `ddd check`: checking a project ([section 4](#4-consistency-checks)).
+- `ddd compare`: comparing two deliveries ([section 4.1](#41-comparing-two-deliveries)), the
+  baseline before the candidate, or `ddd check --baseline` for both questions in one exit code;
+  `--plugin` loading the plugins of an archived candidate, `--renames` writing the old-to-new name
+  pairs to a file.
+- `ddd generate`: generating the artefacts ([section 5](#5-generated-artefacts)), the artefact named
+  on the command line: `c`, `a2l`, `all` for the two built-in artefacts and the artefact of every
+  plugin the project names that provides one, in one run, or the name of such a plugin for its
+  artefact alone, each carrying only the options of what it produces - a plugin's artefact takes the
+  output directory, `--dry-run`, `--force` and the severity and format options, and none of the
+  built-in artefacts' own. `a2l` and `all` take `--byte-order`, one source of the addresses,
+  `--image` or `--address-map` ([section 6](#6-address-information)), and `--a2l-module-fragment`
+  ([section 5.2](#52-a2l)), each refused with `--without a2l`. `all` additionally takes a repeatable
+  `--without c|a2l`, which leaves that built-in artefact out of the run while still producing the
+  plugins'. What it subtracts it subtracts entirely: the options of an artefact left out are refused
+  rather than accepted and ignored, the one it needs is asked for only if it stayed, and a run left
+  with nothing to write is refused rather than reporting success. Every artefact also takes
+  `--dictionary FILE`, a path relative to the working directory, which writes the resolved
+  dictionary - the text `ddd dump` prints - in the same write as the artefacts, all of them or none;
+  it counts as something to write, and a path an artefact of the run is written to is refused, as is
+  one the run read - a description or a plugin, the image, the address map, the A2L module fragment
+  or any template under the template directory, at any depth - a dry run refusing it as a run does.
+- `ddd list`: listing the resolved data objects, as a table whose rows, sorted by variable name, are
+  the plain objects and the leaves of the instances, the instance itself being unlisted, stating the
+  physical reading of a stated initial value beside the raw one, or, in JSON, as an object carrying
+  `project`, `components` and `variables` beside the findings. A `components` entry is the component
+  record of the dictionary and a `variables` entry the record of one data object or of one leaf of a
+  structured one ([section 5.3](#53-data-dictionary)), so a row carries `path`, `instance` and
+  `instance_id` where a plain one carries `id`; both shapes **shall** carry `name`, a leaf's being
+  its access path, so that one key says what a row is about.
+- `ddd artefacts`: reporting what a project can be asked to generate: `c`, `a2l`, then the plugins
+  with a backend in the order the project names them, a plugin without a backend being named in a
+  note instead - in JSON the listing is `artefacts`, one `{name, kind}` per entry with `kind` either
+  `built-in` or `plugin`, and the note is `plugins_without_artefact` - its block being part of what
+  the `c` templates render. Given `--plugin` instead of a project it answers for those plugins
+  beside the two built-in artefacts, and given neither it lists the built-in artefacts alone. It
+  does not say which files an artefact is written to: a plugin's file names follow from the resolved
+  dictionary, and a dry run of `ddd generate all` reports them.
+- `ddd dump`: writing out the data dictionary itself, to stdout or, with `-o`, into a file written
+  the way `generate` writes an artefact - the same bytes on every platform, left untouched when its
+  content would not change - and left as it was where there is no dictionary to write:
+  an error of the first stage ([section 4](#4-consistency-checks)) leaves none. Past that
+  stage findings do not hold the dictionary back: `dump` prints one and `dump -o` writes one
+  whatever the analysis reported, errors included, which is where it parts from `generate`
+  ([section 5](#5-generated-artefacts)), and a build archiving a delivery therefore gates on the
+  exit code rather than on the file appearing.
+- `ddd id --assign FILE...`: writing an identity into every producing declaration that has none, so
+  that a later `ddd compare` reports a rename as a rename rather than a removal and an unrelated
+  addition. It edits the named description files textually - the new key goes right after
+  the declaration's `name`, and is staged in a sibling file under a name of its own and
+  renamed onto the description, which keeps its mode and, for a symbolic link, is the file
+  the link names, so a run that dies leaves it as it was. A declaration already carrying an identity
+  is left untouched, so running it again changes nothing, an explicit `"id": null` is filled in
+  place, a file that is not a component description is left alone, and a file that is not json as
+  `ddd check` reads it - one that spells a key twice in an object, or holds `NaN`, among them - that
+  nests more deeply than a position in it can be located, or that cannot be written back, a
+  read-only file among them, is reported while the others are stamped, the run exiting 1, each with
+  the reason it was skipped: `does not exist` for a file that is missing, the loader's own for a
+  file that is not read as json, `changed while it was being stamped` for one saved while the
+  command was at it, and `cannot be written` for the others, so that a read-only file is reported
+  where it has an id to write into it, and a read-only file with nothing to stamp is left alone, the
+  run exiting 0. An argument naming no file but holding one of `*`, `?` and `[` is read as a
+  pattern, against the directory the run started in, as `cmd` and PowerShell, which leave it
+  unexpanded, need it to be: its matches are sorted, `**` is read as an `includes` entry reads it,
+  and a pattern matching no file is reported as such, the run exiting 1.
+- `ddd schema`: printing the JSON schema of the file formats and of the dictionary, one kind to
+  stdout or every kind written into a directory with `ddd schema all -o`, each file named
+  `ddd_<kind>.schema.json`; `--plugin` closing the extension blocks over the named plugins' models.
+- `ddd sources`: listing the description files a project is built out of, one absolute POSIX path
+  per line, sorted by code point of that spelling as the matches of an `includes` entry are, which
+  lets a build system re-run its configure step when one changes. In JSON the paths are a `sources`
+  list beside the findings, and in text the findings follow the listing on stderr the same way. The
+  plugin modules the project names ([section 3.11](#311-plugins)) are among them, each by the file
+  it was imported from, and every `.py` file of one that is a package, so that an edited plugin
+  re-runs the generation as an edited component does. A plugin named by a `.py` path is listed
+  whether or not it imports, as a missing include is, and so is one named as a module, by the file
+  the finder locates for it. Under `--no-plugins`, one named as a module is listed only where its
+  name holds no dot, since the finder imports the packages above a dotted name to locate it. A
+  plugin that does not import or whose model raises is a `plugin-invalid` finding beside the listing
+  (a missing one, `plugin-not-found`), so that the edit repairing it is heard of. `-W` and
+  `--strict` grade those findings as they grade `check`'s, so that a check a build relaxed is not
+  reported by it, and change neither the listing nor the exit code.
+- `ddd build-info`: recording how a build is configured to run DDD
+  ([section 3.6](#36-build-record)), so that a tool outside the build can apply the same project and
+  the same severities.
+- `ddd lsp`: serving the checks to an editor over the Language Server Protocol
+  ([section 7.2](#72-editor-integration)).
+- `ddd gui`, a preview beyond what [section 7.4](#74-browser-interface) states: editing a project's
+  description files in a browser on the developer's own computer, or, from a container, on its host
+  once a fixed port is published there.
+- `ddd checks`: listing the available checks, each with its default severity, the unrelaxable ones
+  marked, the ones that need every component of a project marked `(project)` and the ones that grade
+  a delivery comparison marked `(comparison)`; in JSON a list rather than an object, one entry per
+  check carrying `check`, `default_severity`, `description`, `overridable`, `needs_every_component`
+  and `comparison`, the built-in ones in the order of the registry and then each `--plugin`'s checks
+  in their declared order.
+- `ddd cmake-dir`: reporting where its build system integration lives; a piece not installed is a
+  usage error.
+- `ddd templates-dir`: reporting where its example templates live; a piece not installed is a usage
+  error.
+- `ddd tool from-elf`, the first tool of a toolbox: describing the C variables of a linked ELF image
+  as declarations ([section 7.3](#73-toolbox)).
+- `ddd --version`: printing its own version.
+
+Beside the command line, the package publishes a pre-commit hook, `ddd-id`, that runs
+`ddd id --assign` on the staged description files. The root handed to a command is a project
+or a single component file; a component alone is checked, listed and dumped with every check
+unless `--standalone` is given to `ddd check`, `ddd list` or `ddd dump`, which holds back
+the nine checks that need every component of a project, and every plugin check registered
+as needing one ([section 4](#4-consistency-checks)), the same set the editor holds back
+([section 7.2](#72-editor-integration)); an explicit `-W` on the same run still wins.
+Given a project root, `--standalone` holds the same checks back project-wide, which is
+rarely wanted, and a declaration one of them drops is `incomplete-project` all the same, the run
+having been handed every file the project lists ([section 4](#4-consistency-checks)).
 
 `ddd check`, `ddd list`, `ddd dump`, `ddd sources`, `ddd compare` and `ddd lsp` take
 `--no-plugins`, which imports none of the plugins a project names and reports each as
@@ -3070,87 +3091,87 @@ as it refuses a `--host` it cannot serve; a build directory the first configure 
 yet is left out of the command.
 
 Every command that reports findings can produce machine readable JSON (`--format json`): a
-`diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` of
-`path`, `pointer`, `line` and `column`, and `notes` of the same shape, and a `summary`
-counting by severity. In plain text, a finding is written
-`path:line:column#pointer: severity[check]: message`, the pieces of the location present
-as far as they are known and its notes indented beneath it, each one line: a control
-character in either, a line feed or the escape that opens a terminal sequence, is written
-`\xNN`, where the JSON carries the text as it is; findings are ordered by severity, then path,
-then location, numeric parts of a pointer compared as numbers;
-findings at one location keep the order they were reported in; and a
-`ddd check` with no finding at all closes with an `ok:` line counting the objects and
-components it found consistent, and `compare` with a verdict line saying whether the
-candidate file can replace the baseline file ([section 4.1](#41-comparing-two-deliveries)).
-`generate` adds the files it wrote under `generated`, one `{path, status}` per file with
-`status` one of `created`, `updated`, `unchanged`, `removed` and `kept` - the last two being
-files an earlier run wrote that this one no longer writes, `removed` taken away and `kept` left
-in place because it no longer holds the bytes recorded for it, or cannot be read, which the
-text report names in a note ([section 5](#5-generated-artefacts)) - and `path` spelled as the
-run was asked for it,
-and `dump` keeps its stdout for the dictionary, reporting findings on stderr - with
-`--format json` the findings document goes there too, so stdout carries the dictionary
-alone in both formats; given `-o`, stdout stays empty and the report on stderr adds the file
-written under the same `generated` key, as `generate`'s does. Where a run stops short - at a
-project it could not resolve, or, for `generate`, at the errors that keep it from writing -
-`list` carries `project` null and `components` and `variables` empty, and `generate` carries
-`generated` empty, so that a script finds those keys on such a run too. What a command prints to
-stdout is flushed before its findings reach stderr, so that a run redirecting both into one
-file shows its listing, its dictionary or its source list ahead of the findings about it
-rather than behind them. Both streams carry UTF-8 on every system, and standard output ends
-each line with a line feed alone, on Windows as well, so that a listing read line by line
-carries no carriage return and `ddd dump > d.json` writes the bytes `ddd dump -o d.json`
-writes. Standard error writes a character it cannot encode as its escape, `\ud800` for a lone
-surrogate, so that a finding or a refusal of the command line quoting one is still said. The
-exit code distinguishes clean runs (0),
-findings (1), usage
-errors (2) and a run stopped by the user (130, the code a shell reports for a command killed
-by SIGINT: an interrupt ends the run with `ddd: interrupted` on stderr rather than with a
-traceback, and is not a finding). An `Exception` that no command reports in words
-ends the run at 2 with one line, `ddd: unexpected` and its type, followed by its
-traceback under `DDD_TRACEBACK` alone ([section 3.11](#311-plugins)), rather than
-at 1, which means findings. A closed pipe is not this run's error, and it changes no
-verdict either: a reader of the tool's standard output that stops reading - `ddd schema
-component | head -1` - or is gone before the first line ends the run at the code it would
-have ended at had the reader read on, so that a check of a project with errors still fails
-under `set -o pipefail` however early its reader stopped, and a command with no verdict to
-keep - `schema`, `checks`, `cmake-dir`, `--version` and `--help` among them - ends at 0. The
-run says nothing of the pipe its reader left; the traceback of a plugin's failure that
-`DDD_TRACEBACK` asks for still follows on standard error. A standard error whose reader has
-gone by the time the run writes its report there is never 0, since that report was not made:
-the run ends at 1 where it would have, and at 2 otherwise. The one line a usage error, an
-interrupt or an `Exception` no command reports in words ends a run with is given up where that
-reader has gone, and the run ends at the code it would have ended at: 130 for the interrupt,
-and 2 for the other two. That line is one line whatever its message holds, a control character
-in it written `\xNN` as in a finding; a command line the parser itself refuses is answered in
-the parser's own words instead, its usage and then its error, printed as it writes them.
-Every long option **must** be spelled in full; no abbreviation of one
-is accepted, so that adding an option cannot change what an existing command line means. A
-usage error raised by a step that follows the analysis - a plugin hook
-that raises, an override naming a plugin check that no loaded plugin registers, or one its
-plugin registers as fixed, which
-is held until the project is read ([section 3.11](#311-plugins)) and not held at all by a
-`ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to,
-an address map or an
-image that cannot be read, a `--renames` file, a dumped dictionary or an artefact that cannot be
-written, an output path naming a file the run itself read - `ddd dump -o`,
-`ddd compare --renames`, `ddd generate --dictionary` and an artefact of `ddd generate` each
-refuse one, as `ddd build-info -o` refuses the description it names, and `ddd schema -o` and
-`ddd build-info -o` refuse any path named `*.ddd.json`, naming it, since
-nothing DDD writes is ever a file it read - a `ddd compare --plugin` refused beside a
-*candidate* given as a project description, which names its own plugins
-([section 3.11](#311-plugins)), or a run that would write nothing - is printed after the
-findings gathered so far - a comparison's own findings and a baseline's carried errors
-included - are reported in the requested format first, because a failed run is exactly
-the run whose findings its reader needs; the exit code is still 2.
-`dump` reports them on stderr, as it reports everything. A findings exit is reserved for
-findings reported *as errors*: a run whose findings are all warnings is a clean run unless
-`--strict` says otherwise. `ddd sources`
-and `ddd artefacts` exit 0 whatever the findings, a plugin whose model raises among them,
-because what a project is built out of does not depend on whether it is consistent; they
-exit 1 only when the root cannot be read. A plugin's model that raises ends the other
-commands with exit 2 as a hook that raises does, the findings gathered first reported
-first, in json as the document.
+`diagnostics` list, each finding carrying `check`, `severity`, `message`, a `location` and `notes`,
+and a `summary` counting by severity. A `location` is `null` for a finding that has none, which the
+text report places at `<project>`; otherwise it is `path`, `pointer`, `line` and `column`, the last
+three `null` where they are not known. A note is a `message` and a `location` of that shape, `null`
+for a note that has none, and carries no `check` and no `severity`.
+In plain text, a finding is written `path:line:column#pointer: severity[check]: message`, the pieces
+of the location present as far as they are known and its notes indented beneath it, each one line: a
+control character in either, a line feed or the escape that opens a terminal sequence, is written
+`\xNN`, where the JSON carries the text as it is; findings are ordered by severity, then path, then
+location, numeric parts of a pointer compared as numbers; findings at one location keep the order
+they were reported in; and a `ddd check` with no finding at all closes with an `ok:` line that
+counts as variables the rows of `ddd list`, which hold plain objects and leaves and never an
+instance, and counts the components it found consistent, and `compare` with a verdict line saying
+whether the candidate file can replace the baseline file
+([section 4.1](#41-comparing-two-deliveries)). `generate` adds the files it wrote under `generated`,
+one `{path, status}` per file with `status` one of `created`, `updated`, `unchanged`, `removed` and
+`kept` - the last two being files an earlier run wrote that this one no longer writes, `removed`
+taken away and `kept` left in place because it no longer holds the bytes recorded for it, or cannot
+be read, which the text report names in a note ([section 5](#5-generated-artefacts)) - and `path`
+spelled as the run was asked for it, and `dump` and `tool from-elf` keep their stdout for their
+payload, the dictionary and the declarations, reporting findings on stderr - with `--format json`
+the findings document goes there too, so stdout carries the payload alone in both formats; given
+`-o`, stdout stays empty and the report on stderr adds the file written under the same `generated`
+key, as `generate`'s does. Where a run stops short - at a project it could not resolve, or, for
+`generate`, at the errors that keep it from writing - `list` carries `project` null and `components`
+and `variables` empty, and `generate` carries `generated` empty, so that a script finds those keys
+on such a run too. What a command prints to stdout is flushed before its findings reach stderr, so
+that a run redirecting both into one file shows its listing, its dictionary or its source list ahead
+of the findings about it rather than behind them.
+Both streams carry UTF-8 on every system, and standard output ends each line with a line feed alone,
+on Windows as well, so that a listing read line by line carries no carriage return and
+`ddd dump > d.json` writes the bytes `ddd dump -o d.json` writes. Standard error writes a character
+it cannot encode as its escape, `\ud800` for a lone surrogate, so that a finding or a refusal of the
+command line quoting one is still said. The exit code distinguishes clean runs (0), findings (1),
+usage errors (2) and a run stopped by the user (130, the code a shell reports for a command killed
+by SIGINT: an interrupt ends the run with `ddd: interrupted` on stderr rather than with a traceback,
+and is not a finding). The two commands that keep running end otherwise: `ddd gui` serves until it
+is interrupted and ends at 0 there, without that line, though an interrupt while it opens its
+project, before it serves, ends it at 130 with that line, as it ends every other command, and what
+it refuses before it serves is a usage error, 2 ([section 7.4](#74-browser-interface)); `ddd lsp`
+ends at 0 when `exit` follows `shutdown` or its input ends, and at 1 when `exit` comes without
+`shutdown` or what it reads cannot be read as the protocol ([section 7.2](#72-editor-integration)),
+and an interrupt that reaches it ends it at 130, as it ends every other command. An `Exception` that
+no command reports in words ends the run at 2 with one line, `ddd: unexpected` and its type,
+followed by its traceback under `DDD_TRACEBACK` alone
+([section 3.11](#311-plugins)), rather than at 1, which means findings. A closed pipe is not this
+run's error, and it changes no verdict either: a reader of the tool's standard output that stops
+reading - `ddd schema component | head -1` - or is gone before the first line ends the run at the
+code it would have ended at had the reader read on, so that a check of a project with errors still
+fails under `set -o pipefail` however early its reader stopped, and a command with no verdict to
+keep - `schema`, `checks`, `cmake-dir`, `--version` and `--help` among them - ends at 0. The run
+says nothing of the pipe its reader left; the traceback of a plugin's failure that `DDD_TRACEBACK`
+asks for still follows on standard error. A standard error whose reader has gone by the time the run
+writes its report there is never 0, since that report was not made: the run ends at 1 where it would
+have, and at 2 otherwise. The one line a usage error, an interrupt or an `Exception` no command
+reports in words ends a run with is given up where that reader has gone, and the run ends at the
+code it would have ended at: 130 for the interrupt, and 2 for the other two. That line is one line
+whatever its message holds, a control character in it written `\xNN` as in a finding; a command line
+the parser itself refuses is answered in the parser's own words instead, its usage and then its
+error, printed as it writes them. Every long option **must** be spelled in full; no abbreviation of
+one is accepted, so that adding an option cannot change what an existing command line means. A usage
+error raised by a step that follows the analysis - a plugin hook that raises, an override naming a
+plugin check that no loaded plugin registers, or one its plugin registers as fixed, which is held
+until the project is read ([section 3.11](#311-plugins)) and not held at all by a
+`ddd check --baseline` run whose project could not be opened, which has no plugin to hold it to, an
+address map or an image that cannot be read, a `--renames` file, a dumped dictionary or an artefact
+that cannot be written, an output path naming a file the run itself read - `ddd dump -o`,
+`ddd compare --renames`, `ddd generate --dictionary` and an artefact of `ddd generate` each refuse
+one, as `ddd build-info -o` refuses the description it names, and `ddd schema -o` and
+`ddd build-info -o` refuse any path named `*.ddd.json`, naming it, since nothing DDD writes is ever
+a file it read - a `ddd compare --plugin` refused beside a *candidate* given as a project
+description, which names its own plugins ([section 3.11](#311-plugins)), or a run that would write
+nothing - is printed after the findings gathered so far - a comparison's own findings and a
+baseline's carried errors included - are reported in the requested format first, because a failed
+run is exactly the run whose findings its reader needs; the exit code is still 2. `dump` reports
+them on stderr, as it reports everything. A findings exit is reserved for findings reported *as
+errors*: a run whose findings are all warnings is a clean run unless `--strict` says otherwise.
+`ddd sources` and `ddd artefacts` exit 0 whatever the findings, a plugin whose model raises among
+them, because what a project is built out of does not depend on whether it is consistent; they exit
+1 only when the root cannot be read. A plugin's model that raises ends the other commands with exit
+2 as a hook that raises does, the findings gathered first reported first, in json as the document.
 
 `ddd generate` with error findings writes nothing, because a stale artefact is
 preferable to a wrong one written halfway into a build, unless `--force` asks for the
@@ -3305,8 +3326,8 @@ file. Until then its `<target>.ddd` checks it as a component. The generation dep
 a template in a subdirectory is never rendered and may be imported or included - and on the
 list of them, which the configure step keeps in the build tree as `<stem>_ddd_templates.txt` and
 rewrites only when it differs, so that a template removed runs the generation, which takes back
-the file it rendered. Under a Makefile generator, which looks at no file again once a step has
-run, each of the two steps - the generation and the A2L's after the link - has a stamp in the
+the file it rendered. Under a Makefile generator, which decides what to run by the files' times
+alone, each of the two steps - the generation and the A2L's after the link - has a stamp in the
 output directory for its one output, touched by every run that succeeds: a run that changed
 nothing leaves the build after it nothing to do, and a file it left as it was compiles nothing
 again. Each file a step of the project may read by its path - the A2L, the dictionary and the
@@ -3341,7 +3362,7 @@ naming both.
 The remaining keywords mirror the command line: `TEMPLATE_DIRECTORY` (required,
 `--template-dir`), `OUTPUT_DIRECTORY` (`-o`, defaulting into the build tree), `BYTE_ORDER`,
 `A2L_MODULE_FRAGMENT` (`--a2l-module-fragment`, refused beside `NO_A2L`),
-`NO_A2L` - which subtracts the a2l from the run rather than narrowing it to
+`NO_A2L` - which subtracts the A2L from the run rather than narrowing it to
 the c artefact, so the plugins' artefacts are produced either way - `STRICT` and repeatable
 `SEVERITY` entries written
 `check=severity` ([section 4](#4-consistency-checks)), the latter two also recorded in the
@@ -3360,7 +3381,7 @@ over; a project that wants it in the editor's schema names it in the root file a
 Beside the generation step, the call defines a
 `<stem>_ddd_check` target that runs `ddd check` under the same severity policy, so that a
 CI job can check without generating, and a `<stem>_ddd_list` target that runs `ddd list`
-on the same project under the same policy, printing the table on the console. The path of
+on the same project under the same policy, printing the listing on the console. The path of
 the A2L, where the run writes one, is
 published as the image's `DDD_A2L` property. The generation also writes the resolved
 dictionary beside the artefacts as `<project name>.dictionary.json` - the name the A2L takes,
@@ -3418,13 +3439,21 @@ uses, whether for another object, an enum, an enumerator, a type or a constant, 
 rename that silently merges two objects compiles, links, and shares storage nobody intended
 to share, and refused for an external type that a project it reaches declares, since its name is
 the one the header defining it spells and a rename of the descriptions would leave that header
-defining the old one; and quick fixes that reconcile one key across the declarations of one
+defining the old one; renaming a memory section ([section 3.5](#35-memory-placement)) or a
+measurement raster ([section 3.10](#310-measurement-rasters)) from its entry, from any definition
+that names it or, for a raster, from a component's own default naming it, which rewrites the entry
+and every one of those together, since a rename that reached the entry alone would leave definitions
+naming a section or a raster nothing declares; renaming a unit from any place it is stated or from
+its entry in a units file, which, onto a unit that already exists, merges the two rather than
+refusing the collision; and quick fixes that reconcile one key across the declarations of one
 object, in either direction, including removing a key the others do not have - a declaration
 naming a declared type having every key the type fixes, as the checks read it - which change
 descriptions and never the code of the components that read the variable, and none of which is
-offered where writing it would leave a file the loader refuses; and, on a `missing-id`, a fix
+offered where writing it would leave a file the loader refuses; on a `missing-id`, a fix
 that gives the declaration an identity, writing what `ddd id --assign` would write and offered
-only where that finding is reported.
+only where that finding is reported; and, on an `unknown-unit`, a fix that adds the spelling to the
+vocabulary, and one for each close spelling that renames the unit to it, which is the rename `F2`
+makes from the unit.
 
 A rename is also refused, naming the file, and a quick fix is not offered, in two states where
 the project the edit would be computed from is not the project on disk: while an open document
@@ -3443,6 +3472,8 @@ project has been read whole and is found broken anew. A project is indexed from 
 a file a `schema` error dropped mid edit declares nothing as far as the index knows: the rename
 would rewrite every other file and leave that one holding the old name, and a fix would offer
 to remove a key "no other declaration has" while the unloaded producer states exactly that key.
+A unit's rename is refused in this second state only while a file of the project did not load at
+all: a file that loaded with an error is in the index, and does not stop it.
 A rename is refused as well, naming the document, while an open document of a project it
 reaches holds what its file on disk does not, since the rename is planned from
 the files and a mention typed and not saved is one it cannot see; and it is refused when it
@@ -3608,11 +3639,11 @@ client announced that it takes such a registration while the session runs; a cli
 asked for nothing, and a file changed behind the editor's back is read again at the next open or
 save. A description the client reports changed is checked again where its findings are on screen
 or a check ran from it, whatever is open, and while no document is open whether they are or not:
-with a document of another project open, a pull that mended a project nobody had open left its
-findings on screen as they were. A change of a build record is a change of which projects there are
-and of their severities: the records are searched for again, and the open documents and every file
-whose findings are on screen are checked again under them. A record is never checked as a
-description, nor is any other file the client reports that is not one.
+a pull that mends a project nobody has open clears its findings, whatever document is open. A
+change of a build record is a change of which projects there are and of their severities: the
+records are searched for again, and the open documents and every file whose findings are on screen
+are checked again under them. A record is never checked as a description, nor is any other file the
+client reports that is not one.
 
 A message body the server cannot parse is answered with the protocol's parse or
 invalid-request error and does not stop the server, and a request whose parameters are not
@@ -3659,7 +3690,7 @@ directories and offer to restart it: everything a reader sees is the tool's answ
 server asks the client itself for what it needs to hear of the files, so that an editor DDD
 ships nothing for is not at a disadvantage. It **shall** launch the server only in a workspace
 the reader has trusted, where the editor has such a notion: the server runs the plugins of
-every project it analyses ([section 3.11](#311-plugins)), so opening a repository is running
+every project it reads ([section 3.11](#311-plugins)), so opening a repository is running
 its python, and that is a decision the reader makes, not the extension. A server started with
 `--no-plugins` runs none of them.
 
@@ -3799,3 +3830,41 @@ can be read; an image whose code alone has none is read), an image whose DWARF h
 with zstd rather than zlib, a malformed `SYMBOL` and an `-o` naming the image - both refused
 before the image is read - and a pyelftools missing or older than 0.32 are usage errors,
 `2`.
+
+### 7.4 Browser interface
+
+`ddd gui` edits a project's description files in a browser. This section states what a project
+may rely on from it. The rest - its screens, the API its page asks and its options - is a preview,
+as `ddd gui` calls itself, and can change from one release to the next.
+
+It writes a description file only when the reader applies a change, or undoes one, and changes it
+textually, in its own layout, as `ddd id --assign` writes one ([section 7](#7-tool-interface)). A
+change writes only description files of the open project that lie under the directory `ddd gui`
+was started in or the project description's own, and creates only a description beside the
+project description, named in its includes once the change is made. An undo puts back the files
+of the change it undoes, and removes those it created.
+
+A change, and an undo, is written to every file or to none: a refusal leaves every file as it
+was, or names those it could not put back. Either is refused before any file is written where one
+of its files is read-only, on any system; so is a change where one of its files lies under the
+build tree the open project's description is generated in, its build record beside it
+([section 3.6](#36-build-record)), since which files belong to such a project is
+`ddd_add_component`'s to say ([section 7.1](#71-build-system-integration)). Killed while it
+writes, `ddd gui` has no refusal to put files back with: it can leave some of them written, the
+others as they were, and beside them the files it was staging.
+
+It runs what the project names, as `make` runs what a Makefile names: opening a project, and each
+analysis of it after, runs the plugins its descriptions name ([section 3.11](#311-plugins)), and
+comparing it with a baseline runs those the baseline's descriptions name. A change after which
+the descriptions would name other plugins - a `plugins` list changed, a file created naming
+plugins, or a description naming them brought in or dropped through `includes` - is refused
+before any file is written: that change is made in a text editor. Neither this refusal nor the
+one under a build tree applies to an undo, which puts the files of its change back as that change
+found them.
+
+By default it listens on this computer's loopback alone, at a port the system picks unless one is
+fixed. It listens on every interface only when asked to, for a container, and then only at a
+fixed port. Any other address it is asked for is refused before anything binds, a name being
+taken for the address it resolves to. It is asked where to listen through `--host` and `--port`:
+`--host 127.0.0.1`, the default, for the loopback, and `--host 0.0.0.0` for every interface. How
+the two are spelled stays part of the preview.

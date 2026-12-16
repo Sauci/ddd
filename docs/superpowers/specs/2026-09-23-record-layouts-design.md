@@ -1,5 +1,7 @@
 # Point counts stored ahead of a table
 
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+
 A project migrating an ECU data dictionary of some 15,000 objects to DDD found one gap between
 DDD's a2l and a usable one (`ddd-feature-request-record-layouts.md`, against 0.10.0). Its
 firmware stores the number of axis points *inside* every curve, map and axis, ahead of the data,

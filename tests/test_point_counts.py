@@ -27,13 +27,23 @@ from conftest import (
 )
 from ddd.backends.c.model import build_code_model
 from ddd.backends.c.options import COptions
-from ddd.cli import EXIT_OK, main
+from ddd.cli import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, main
 from ddd.compare import compare
 from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedObject
 from ddd.loading import load_workspace
+from ddd.lsp.diagnostics import collect
 from ddd.models import ComponentFile, ObjectKind, PointCounts, ProjectFile, stored_counts
+
+REFUSED = (
+    "project.point_counts: error[schema]: point_counts is stated by the root project, not by one "
+    "it includes\n    note: project.ddd.json#project.{key}: the root project"
+)
+"""How the loader refuses the key in a project another includes, after the file's name: where the
+key is written, the words, and the note at one key of the root of the run - its own
+``point_counts`` where it states one, ``key="point_counts"``, else its ``name``,
+``key="name"``."""
 
 
 def axis(
@@ -81,20 +91,36 @@ class TestTheProjectDefault:
         assert workspace is not None
         assert workspace.point_counts is PointCounts.NONE
 
-    def test_a_sub_project_may_state_the_default(self, tree: Path) -> None:
+    @staticmethod
+    def read(tree: Path, root: str = "project.ddd.json") -> tuple[PointCounts, list[str]]:
+        """The default the run resolves to, and each finding as ``ddd check`` prints it."""
+        bag = DiagnosticBag()
+        workspace = load_workspace(tree / root, bag)
+        assert workspace is not None, messages(bag)
+        return workspace.point_counts, [finding.render(tree.resolve()) for finding in bag]
+
+    @staticmethod
+    def refused(key: str) -> list[str]:
+        """The one finding of a run whose sub-project states the key, its note at the root's
+        ``key``."""
+        return ["sub.ddd.json#" + REFUSED.format(key=key)]
+
+    def test_a_sub_project_may_not_state_the_default(self, tree: Path) -> None:
+        """Alone in the run, its value would decide where every table of the run keeps its
+        counts, those of the components outside it too: refused where it is written, and the run
+        keeps the root's default."""
         write_tree(
             tree,
             {
-                "project.ddd.json": project("P", "sub.ddd.json"),
+                "project.ddd.json": project("P", "sub.ddd.json", "b.ddd.json"),
                 "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
                 "a.ddd.json": component("A"),
+                "b.ddd.json": component("B"),
             },
         )
-        workspace = load_workspace(tree / "project.ddd.json", DiagnosticBag())
-        assert workspace is not None
-        assert workspace.point_counts is PointCounts.LEADING
+        assert self.read(tree) == (PointCounts.NONE, self.refused("name"))
 
-    def test_a_second_file_stating_another_value_is_refused(self, tree: Path) -> None:
+    def test_a_sub_project_stating_another_value_is_refused(self, tree: Path) -> None:
         write_tree(
             tree,
             {
@@ -103,12 +129,9 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        bag = DiagnosticBag()
-        load_workspace(tree / "project.ddd.json", bag)
-        assert checks(bag) == ["schema"]
-        assert "point_counts is already stated as 'leading'" in messages(bag)
+        assert self.read(tree) == (PointCounts.LEADING, self.refused("point_counts"))
 
-    def test_a_second_file_stating_the_same_value_is_accepted(self, tree: Path) -> None:
+    def test_a_sub_project_stating_the_roots_own_value_is_refused_too(self, tree: Path) -> None:
         write_tree(
             tree,
             {
@@ -117,11 +140,77 @@ class TestTheProjectDefault:
                 "a.ddd.json": component("A"),
             },
         )
-        bag = DiagnosticBag()
-        workspace = load_workspace(tree / "project.ddd.json", bag)
-        assert workspace is not None, messages(bag)
-        assert checks(bag) == []
-        assert workspace.point_counts is PointCounts.LEADING
+        assert self.read(tree) == (PointCounts.LEADING, self.refused("point_counts"))
+
+    def test_the_note_names_the_root_however_deep_the_sub_project(self, tree: Path) -> None:
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "mid.ddd.json"),
+                "mid.ddd.json": project("M", "sub.ddd.json"),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        assert self.read(tree) == (PointCounts.NONE, self.refused("name"))
+
+    def test_a_file_states_it_in_a_run_it_is_the_root_of(self, tree: Path) -> None:
+        """Refused only where another project includes it: the same file, read as the root of a
+        run of its own, decides that run's default."""
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "sub.ddd.json"),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        assert self.read(tree, "sub.ddd.json") == (PointCounts.LEADING, [])
+        assert self.read(tree) == (PointCounts.NONE, self.refused("name"))
+
+    def test_the_refusal_is_an_error_no_override_relaxes(
+        self, tree: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "sub.ddd.json"),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="none"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        root = str(tree / "project.ddd.json")
+        assert main(["check", root]) == EXIT_FINDINGS
+        assert "sub.ddd.json#project.point_counts: error[schema]: " in capsys.readouterr().err
+        assert main(["check", root, "-W", "schema=warning"]) == EXIT_USAGE
+
+    @pytest.mark.parametrize(
+        ("stated", "key"), [({}, "name"), ({"point_counts": "leading"}, "point_counts")]
+    )
+    def test_the_editor_marks_one_key_of_the_root(
+        self, tree: Path, stated: dict[str, str], key: str
+    ) -> None:
+        """The language server publishes a finding again at each place its notes name, and
+        ``ddd gui`` groups findings the same way, so the root carries the refusal too: on its own
+        ``point_counts`` where it states one, else on its ``name``. Over the whole ``project``
+        object it would mark every line of a root that did nothing wrong."""
+        write_tree(
+            tree,
+            {
+                "project.ddd.json": project("P", "sub.ddd.json", **stated),
+                "sub.ddd.json": project("S", "a.ddd.json", point_counts="leading"),
+                "a.ddd.json": component("A"),
+            },
+        )
+        root = (tree / "project.ddd.json").resolve()
+        published = collect([], [root], tree.resolve())[root]
+        (marked,) = [entry for entry in published if entry["code"] == "schema"]
+        assert marked["message"] == (
+            "point_counts is stated by the root project, not by one it includes"
+        )
+        lines = root.read_text(encoding="utf-8").splitlines()
+        line = next(number for number, text in enumerate(lines) if f'"{key}":' in text)
+        assert marked["range"]["start"]["line"] == marked["range"]["end"]["line"] == line
 
 
 class TestTheStoredCounts:
@@ -259,6 +348,24 @@ class TestTheResolution:
         dictionary, bag = run_analysis(tree, tree_files)
         assert dictionary is not None, messages(bag)
         assert resolved(dictionary, "AX").point_counts is PointCounts.NONE
+
+    def test_the_dictionary_keeps_the_shape_and_the_init_of_the_values(self, tree: Path) -> None:
+        """The counts are the layout's, not the description's: a counted map records the shape
+        and the ``init`` its declaration states, as an uncounted one does."""
+        dictionary, bag = run_analysis(
+            tree,
+            files(
+                axis("AX", 2),
+                axis("AY", 3),
+                table("M", init=[[1, 2], [3, 4], [5, 6]]),
+                default="leading",
+            ),
+        )
+        assert dictionary is not None, messages(bag)
+        entry = resolved(dictionary, "M")
+        assert entry.point_counts is PointCounts.LEADING
+        assert entry.shape == (3, 2)
+        assert entry.init == ((1, 2), (3, 4), (5, 6))
 
     def test_a_format_8_dictionary_reads_back_as_none(self, tree: Path) -> None:
         dictionary, bag = run_analysis(tree, files(*TABLES, default="leading"))
@@ -483,6 +590,27 @@ class TestTheC:
         assert "const uint16_t AX[1 + (2)] = { 2U, 10U, 20U };" in source
         assert "const uint16_t C[1 + (2)] = { 2U };" in source
 
+    def test_a_scalar_init_fills_every_value_behind_the_counts(self, tree: Path) -> None:
+        source = generated(
+            tree, files(axis("AX", 3, init=[10, 20, 30]), curve("C", init=7), default="leading")
+        )["ddd_globals.c"]
+        assert "const uint16_t C[1 + (3)] = { 3U, 7U, 7U, 7U };" in source
+
+    def test_a_volatile_counted_table_keeps_both_qualifiers(self, tree: Path) -> None:
+        written = generated(
+            tree, files(axis("AX", 3, init=[10, 20, 30], volatile=True), default="leading")
+        )
+        definition = "const volatile uint16_t AX[1 + (3)] = { 3U, 10U, 20U, 30U };"
+        assert definition in written["ddd_globals.c"]
+        assert "extern const volatile uint16_t AX[1 + (3)];" in written["A.h"]
+
+    def test_an_init_writing_the_count_ahead_of_the_points_is_invalid(self, tree: Path) -> None:
+        """The counts are the tool's to write: an ``init`` states the values alone, and one that
+        adds the count ahead of them does not match the shape."""
+        _, bag = run_analysis(tree, files(axis("AX", 3, init=[3, 10, 20, 30]), default="leading"))
+        assert checks(bag).count("init-invalid") == 1
+        assert "'AX': init has 4 elements, expected 3" in messages(bag)
+
     def test_a_count_spelled_by_a_constant_is_written_by_name(self, tree: Path) -> None:
         tree_files = files(axis("AX", "NX"), axis("AY", "NY"), table("M"), default="leading")
         tree_files["project.ddd.json"]["project"]["includes"].append("k.ddd.json")
@@ -621,6 +749,34 @@ class TestCompare:
         compare(old, new, verdict)
         assert checks(verdict) == ["changed-interface"]
         assert "point_counts" in messages(verdict)
+
+    def test_a_format_8_baseline_reads_its_tables_as_none(self, tree: Path) -> None:
+        """A format 8 dictionary records no ``point_counts``: its tables read as ``none``, the
+        layout it described, so each one a candidate counts is a changed interface, and the
+        parameter beside it, ``none`` on both sides, is not."""
+        counted, bag = run_analysis(
+            tree,
+            files(
+                axis("AX", 8),
+                declare("local", "K", kind="parameter", init=1),
+                default="leading",
+            ),
+        )
+        assert counted is not None, messages(bag)
+        dumped = counted.model_dump(mode="json")
+        dumped["format"] = 8
+        for entry in dumped["objects"]:
+            del entry["point_counts"]
+        target = tree / "old.json"
+        target.write_text(json.dumps(dumped), encoding="utf-8")
+        old = load_dictionary(target, DiagnosticBag())
+        assert old is not None
+        verdict = DiagnosticBag(SeverityPolicy.from_strings(()))
+        compare(old, counted, verdict)
+        assert checks(verdict) == ["changed-interface"]
+        assert "'AX' is not the same object any more (point_counts: leading != none)" in (
+            messages(verdict)
+        )
 
     def test_an_unchanged_convention_is_not_a_finding(self, tree: Path) -> None:
         old, _ = run_analysis(tree / "old", files(axis("AX", 8), default="leading"))

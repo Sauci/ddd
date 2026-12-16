@@ -2,7 +2,8 @@
 
 - **Part:** 18b of the GUI work, in milestone 8, between the security review (part 18) and end-to-end
   breadth (part 19)
-- **Status:** design approved section by section; to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Approved:** section by section
 - **Depends on:** part 18 (pull request #79, merged into master as `ee8a7eb`)
 
 Part 18's final review found the one hole its own fixes left: `ddd gui`'s cookie is its token, and a

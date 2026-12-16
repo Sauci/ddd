@@ -34,7 +34,7 @@ temperature wrong by a factor of ten. The same drift reaches the calibration eng
 the a2l file that describes the scaling to the measurement and calibration tool is maintained
 by hand somewhere else again.
 
-DDD removes all three by turning the interface into an artefact rather than an agreement.
+DDD answers all three by turning the interface into an artefact rather than an agreement.
 Every component describes the variables it produces and consumes in a small json file, DDD
 checks that all components agree, and then DDD - not the component authors - writes the c code
 that declares and defines those variables, and the a2l file that describes them to the
@@ -44,11 +44,11 @@ measurement and calibration tools.
 Principles
 ----------
 
-Four principles decide everything else in the tool. They are worth reading before the file
+Five principles decide everything else in the tool. They are worth reading before the file
 formats, because most of the questions that come up later - "why can I not just declare it in
 my own header?", "why does DDD refuse two writers?", "why is the producer's definition the one
-that wins?", "why does DDD not decide what my generated header is called?" - are answered by
-one of them.
+that wins?", "why does DDD not decide what my generated header is called?", "where does ``ddd
+gui`` keep my project?" - are answered by one of them.
 
 Every component declares its data interface explicitly
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -136,14 +136,16 @@ their code. Restate the definition where each side should be made to state, and 
 what it expects: a deliberate duplication, paid for with one edit per file, which buys the
 check that notices when one side moves.
 
+.. _one-component-owns-each-variable:
+
 Exactly one component owns each variable
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Each declaration carries a scope, and a variable may be declared ``output`` by exactly one
 component. That component is the **producer** of the variable, and two consequences follow.
 
-The first is that a second writer becomes a build error rather than a race nobody notices, and
-that the error names both declarations before anything is compiled. The second is that when
+The first is that a second declared writer is a build error rather than a race nobody notices,
+and that the error names both declarations before anything is compiled. The second is that when
 two components describe the same variable differently, the disagreement has a resolution
 rather than a discussion: **the producer's declaration is the authoritative one.** It is the
 definition that gets generated, and the diagnostic points at the consumer that deviates from
@@ -165,9 +167,10 @@ example, whose whole point is to fail:
 
 Every finding names the file, the path inside it and the check that produced it, and the
 findings are collected rather than raised one at a time, so a single run tells an integrator
-everything that does not fit. The remaining three findings above belong to the scopes and are
-discussed below; :doc:`consistency_checks` covers the full list and how a project changes the
-severity of any of them.
+everything that does not fit. The remaining three findings above belong to the scopes:
+``missing-producer`` and ``local-conflict`` are met again below, and ``unused-output`` is an
+output that no component declares as an ``input``. :doc:`consistency_checks` covers the full list
+and how a project changes the severity of any of them.
 
 Ownership is what makes a project reviewable rather than merely consistent. For every variable
 there is one component, one file and one team answerable for what the value means.
@@ -175,30 +178,72 @@ there is one component, one file and one team answerable for what the value mean
 between two deliveries is a fact somebody needs to be told about even when both deliveries are
 internally consistent.
 
-Access rules are enforced by what is generated
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+One owner in the descriptions is not yet one definition in the image. DDD defines each variable
+once and reads no c code, so stopping a second definition is left to the linker. It refuses one
+where every unit is compiled with ``-fno-common``, as gcc does by default since release 10 and
+clang since release 11: a ``uint8_t ValueA;`` written by hand beside DDD's is then a multiple
+definition. With ``-fcommon`` the same line links, and so does one of another type: having no
+initialiser, it is merged into DDD's, and a unit that says ``uint32_t ValueA;`` goes on to
+write four bytes where DDD's definition has one. ``ddd generate a2l --image`` :ref:`reads the
+linked image <a2l-addresses>`, and reports the two sizes as ``elf-mismatch`` where that unit was
+compiled with ``-g``. A second ``uint8_t ValueA;`` agrees with DDD's, and neither that run nor
+the link tells of it, unless the link is given ``-Wl,--warn-common``. The page on :ref:`adopting
+DDD <adopting-old-definitions>` goes through the cases.
 
-A rule that depends on everybody remembering it is not a rule, so DDD does not ask components
-to respect the declared scopes. It generates the code so that respecting them is the path of
-least resistance and, optionally, the only path that compiles at all.
+.. _who-can-write-a-variable:
+
+Each component gets a header of its own declarations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A scope says what a component may do with a variable. The generated code carries part of that
+rule to the compiler, and a review of the code has to hold the rest.
 
 Every component gets one header containing the declarations of that component and nothing
 else, and that header is the only one a component is expected to include. There is deliberately
 no project wide header offering everything: ``ddd_globals.h`` declares every object of the
 project, but it exists so that the single definition file can be compiled with full prototype
-checking, and it says so in its own text rather than leaving the reader to guess. A component
-that includes its own header and nothing else cannot name ``BlockA``, which belongs to the
-user interface: the reference fails with an ordinary undeclared identifier error, at the point
-of the mistake, in the component that made it.
+checking, and it says so in its own text rather than leaving the reader to guess.
 
-What stops it from including ``UserInterface.h`` instead is a convention rather than the
+What a component's header allows its code depends on how the component declared the variable.
+Where the component's own code goes past that declaration, the last column has the line to look
+for:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 22 44
+
+   * - what it declared
+     - its header allows
+     - the line to look for
+   * - a measurement, as ``output`` or ``local``
+     - reading and writing
+     - none: the variable is its own
+   * - a measurement, as ``input``
+     - reading and writing
+     - the write, or whatever takes its address
+   * - calibration data, in any scope
+     - reading
+     - * a cast, pointer or call argument that drops the ``const``
+       * an ``extern`` written without it
+   * - nothing of that name
+     - nothing
+     - * ``ddd_globals.h`` or another component's header, included in the source or in a header
+         of the project's own
+       * an ``extern`` written by hand
+
+An owner can also hand its variable to others: a function of another component that ``SensorHub``
+calls with ``&ValueA`` can write the variable without naming it, and the line to look for is that
+call.
+
+``BlockA`` belongs to the user interface, and the controller declares nothing of that name: in a
+source that includes ``Controller.h`` alone it is an undeclared identifier. What stops the
+controller from including ``UserInterface.h`` as well is a convention rather than the
 compiler. The headers are generated side by side and travel as one include directory - that is
 what the :doc:`cmake integration <build_integration>` hands each component - so ``#include
 "UserInterface.h"`` from the controller's source compiles. What the build does guarantee is
 that the directory holds the headers of this image and no others, so an include that reaches
-across is at least an include of a component the image really links, and it is one line a
-reviewer can see. What the generated code does enforce by itself is below: a component's own
-header declares only what that component declared.
+across is at least an include of a component the image really links. The controller's own
+header has no ``BlockA`` in it:
 
 .. code-block:: c
 
@@ -228,16 +273,15 @@ header declares only what that component declared.
    /** Component local measurement of the controller [%] */
    extern int16_t ValueH;
 
-Visibility alone cannot stop a component from writing to a variable it legitimately reads,
-since a consumer needs the declaration in order to read it at all, and the generated headers
-leave it at that: they declare an input exactly as its producer defines it. A header that
-declared it ``const`` while the definition is not would leave two declarations of one object
-that c leaves undefined, so an optimising compiler could hand the reader a stale value. A write
-to a foreign variable is caught in review.
+An input is declared there exactly as its producer defines it, and calibration data is
+``const`` in every header: an assignment to the first compiles, and one to the second does not.
+A header that declared an input ``const`` while the definition is not would leave two
+declarations of one object that c leaves undefined, so an optimising compiler could hand the
+reader a stale value.
 
-The same principle runs through the rest of the tool. A component local variable is defined in
+The generator carries two more rules in the same way. A component local variable is defined in
 ``ddd_globals.c`` like any other, so that the project still has exactly one definition per
-object, but its declaration appears in the header of its owner and nowhere else. An axis that
+object, but its declaration is in the header of its owner and in no other component's. An axis
 a curve refers to is written to the a2l even when the axis itself was marked as not exported,
 because an ``AXIS_PTS_REF`` without the ``AXIS_PTS`` it points at would not be a valid a2l file
 and the calibration tool would reject the whole thing. In both cases the rule is carried by
@@ -255,16 +299,16 @@ with a post-processing script, so DDD does not: the c sources are rendered from 
 templates the project provides. ``ddd generate`` requires ``--template-dir`` on every run that
 renders c and falls back to nothing, ``ddd templates-dir`` prints a working set of examples to
 copy into a project and change, and a project renames a generated file by renaming the
-template that produces it. Even
-the file names above are the example templates': ``ddd_globals.h`` is called that because a
-template is called ``ddd_globals.h.jinja2``. :doc:`templates` describes the rules in full.
+template that produces it. Even the file names above are the example templates':
+``ddd_globals.h`` is called that because a template is called ``ddd_globals.h.jinja2``.
+:doc:`templates` describes the rules in full.
 
 Owning the presentation is not owning the rules. A component template is handed the
-declarations of its own component - already grouped by scope, already spelled in c - and the ownership, the visibility and
-the datatypes are settled before any template runs. The example templates write plain c
-comments because a comment convention is exactly the kind of decision this principle leaves to
-the project; one that documents its generated code differently, or not at all, changes the
-comment in the template and nothing else.
+declarations of its own component - already grouped by scope, already spelled in c - and
+the ownership, the visibility and the datatypes are settled before any template runs.
+The example templates write plain c comments because a comment convention is exactly the
+kind of decision this principle leaves to the project; one that documents its generated
+code differently, or not at all, changes the comment in the template and nothing else.
 
 The a2l file is the exception that proves the point. Its structure is dictated by ASAM rather
 than by a house style: a measurement and calibration tool rejects a ``COMPU_METHOD`` in the
@@ -276,6 +320,25 @@ dictionary: the ``A2ML`` that describes the ``IF_DATA`` blocks, a module level `
 them. A project hands the decision to DDD the way the c templates do, as a file of its own:
 ``--a2l-module-fragment`` (``A2L_MODULE_FRAGMENT`` in cmake) names a text file that is pasted,
 unchanged, at the head of the module.
+
+The project is its description files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+DDD helps to write the descriptions in an editor, through the language server ``ddd lsp``
+(:doc:`editor_integration`), and in a browser, through ``ddd gui``, which is a preview
+(:doc:`gui`). Neither keeps a project of its own, so there is nothing to import, to export or
+to keep in step. Both read what ``ddd check`` reads, and run its checks, with the severities of
+the build where one names the project. A change made with either is a change to the description
+files, in the layout each has, so it is reviewed, merged and reverted like one typed by hand.
+
+No description is written behind its author's back. The language server never writes one: an
+edit goes to the editor, to be saved or undone there as any other. ``ddd gui`` says which files
+a change writes, shows the lines on request, and writes them when the button of that change is
+pressed; where one of them was saved from elsewhere since the change was planned, it writes
+none (:ref:`gui-guide-writes`). Its undo holds fifty changes, and is emptied when another
+project is opened and when the server stops. On the command line, ``ddd id --assign`` edits the
+description files listed after it: each ``output`` or ``local`` declaration without an ``id``
+gets one, and nothing else changes (:doc:`command_line_interface`).
 
 
 Vocabulary
@@ -325,11 +388,15 @@ what a value is *for*, not what it controls.
      - the data object of a declaration naming a *structure* type: one c object whose members
        are data objects in their own right. It is a data object like any other - it has a
        producer, consumers and an ``id`` - and the dictionary records it as its own kind of
-       entry.
+       entry. These pages and the checks also say *structured variable* for it, and ``SPEC.md``,
+       the specification, *structured object*: the three are one thing.
    * - leaf
      - one member of an instance that holds a value, as the dictionary sees it: what appears
-       in ``ddd list``, in the a2l and in an address map. A member naming an external type is
-       opaque storage and is no leaf.
+       in ``ddd list``, in the a2l and in an address map. A ``bits`` member appears in the
+       first alone, since C takes no address of a bitfield, and a member that an
+       ``export: false`` keeps out of the a2l needs no address in the map either (see
+       :doc:`file_formats/types`). A member naming an external type is opaque storage and is
+       no leaf.
    * - access path
      - the c expression that reads a member of an instance - ``Inlet.latest``, or
        ``Inlet[2].raw`` for an element of an array of them - which is the name a leaf carries
@@ -338,6 +405,25 @@ what a value is *for*, not what it controls.
      - the resolved result: every object with its owner, its consumers, its shape and its
        limits worked out. It is the contract between the checking front end and the output
        backends, and DDD publishes it - see :doc:`data_dictionary`.
+   * - plan
+     - what ``ddd gui`` works out before it writes anything: the files a change would write, and
+       the lines it would remove from each and add to it. A panel says in one line which files the
+       change writes, :guilabel:`Show changes` shows the lines, and nothing is written until the
+       plan's button is pressed. See :doc:`gui`.
+   * - revision
+     - one analysis of the open project in ``ddd gui``: the files as that analysis read them and
+       the findings and the dictionary it made of them. The project is analysed again once a
+       change is written and when a file changes on disk, and each analysis is a new revision, of
+       which the newest is the one a page shows. See :doc:`gui`.
+   * - stale
+     - what a plan is refused as when the file no longer holds, at the place the plan points at,
+       what the newest revision found there - because it was saved from elsewhere since, say.
+       Nothing is written, and the plan can be made again once the project has been analysed
+       again. See :doc:`gui`.
+   * - Apply
+     - the label of the button that writes a plan, with the number of files it writes in it:
+       :guilabel:`Apply to 1 file`, :guilabel:`Apply to 2 files`. A panel may give the button its
+       own word for its change instead. One undo puts back what one Apply wrote. See :doc:`gui`.
 
 
 scope
@@ -355,9 +441,11 @@ interface in the project.
      - meaning
    * - ``input``
      - the component reads the object, and some other component has to produce it. An input
-       that nobody produces is reported as ``missing-producer``, because such a project would
-       link only if some hand written translation unit happened to define the symbol, and
-       that definition would be outside DDD's control.
+       that nobody produces is reported as ``missing-producer``. No description can say that
+       code DDD does not write defines the object, and with the check relaxed the object joins
+       a final group called ``<unresolved>``, which the example templates define like any
+       other, so a hand written definition beside it is a second one. :doc:`adopting` says what
+       that does at the link, and what a project keeping such a definition can do.
    * - ``output``
      - the component owns the object, and exactly one component may do so. Its declaration is
        the authoritative one, and the object appears in the headers of the consumers annotated
@@ -441,9 +529,9 @@ silently accepting it.
 Position in the build process
 -----------------------------
 
-DDD is a command line tool, so that it can be driven from make, from CMake, from a batch file
-or from a ci job, and it runs **twice per build**. Understanding why there are two runs
-explains most of what the build system integration does.
+DDD is a command line tool, so that it can be driven from :ref:`make <build-without-cmake>`, from
+CMake, from a batch file or from a ci job, and it runs **twice per build**. Understanding why
+there are two runs explains most of what the build system integration does.
 
 The first run happens before anything is compiled. It reads the project description, follows
 the includes, resolves the declarations of all components into one data dictionary, runs the
@@ -498,13 +586,15 @@ reproducible.
 Before the address map is applied every address in the a2l is ``0x00000000``; afterwards the
 objects named in the map carry their real address, and the ones that are not named keep zero
 and are reported once, as the ``address-missing`` warning above - which ``--strict`` turns
-into an error, so that a build whose map names some of the objects cannot ship an a2l with a
-hole in it. A map that names none of them is not reported, ``--strict`` or not, and the a2l
-says so itself.
-``SYMBOL_LINK`` is emitted in both cases, so a project that would rather patch the addresses
-into the a2l with a separate tool after linking can skip the second run entirely and still
-have the symbol names in the file. It names a linker symbol and the offset from it, which for a
-variable that is not a member is its own name at offset 0:
+into an error, so that a build run with it cannot ship an a2l with a hole in it. An object
+that states a condition, and of which the map names nothing, is left out of the file instead,
+as ``ValueG`` is above. A map without a single entry is no source of addresses: nothing is
+reported, ``--strict`` or not, and the a2l says so itself, under its ``ASAP2_VERSION``.
+
+``SYMBOL_LINK`` is emitted with a map and without one, so a project that would rather patch
+the addresses into the a2l with a separate tool after linking can skip the second run
+entirely and still have the symbol names in the file. It names a linker symbol and the
+offset from it, which for a variable that is not a member is its own name at offset 0:
 
 .. code-block:: text
 
@@ -572,6 +662,15 @@ and one build in a CMake project.
    runs ``ddd generate a2l`` and renders no c; a project that only wants the verdict, for
    instance in a merge request pipeline, runs ``ddd check`` and generates nothing.
 
+A build is not the only place DDD runs. ``ddd lsp`` runs behind an editor, and marks there,
+as descriptions are opened, saved or changed on disk, what ``ddd check`` would report
+(:doc:`editor_integration`). ``ddd gui`` serves a project to a browser until it is stopped
+(:doc:`gui`). ``ddd tool from-elf`` runs once, for a project whose variables are older than its
+descriptions: it reads them out of a linked image and prints their declarations, for the author
+to complete and paste into a component (:doc:`toolbox`).
+
+
+.. _how-the-tool-is-put-together:
 
 How the tool is put together
 ----------------------------
@@ -581,12 +680,18 @@ from the outside. It is the reason the tool can be relied on to say the same thi
 project in c as it says in a2l, and the reason a project can generate an output format DDD
 does not ship.
 
-Everything DDD knows about a project passes through a single artefact, the **data dictionary**.
-The front end - the file formats, the loader that follows the includes and the analysis that
-works out ownership, agreement and references - produces it, and mentions neither c nor a2l
-anywhere. The backends consume it, and never touch a description file, a glob or a check. The
-c backend knows what a ``uint16_t`` is and has never heard of a ``COMPU_METHOD``; the a2l
-backend knows what a ``UWORD`` is and has never heard of an include guard.
+What a backend learns about a project comes in a single artefact, the **data dictionary**. The
+front end - the file formats, the loader that follows the includes and the analysis that works
+out ownership, agreement and references - produces it, and writes neither c nor a2l. It knows
+enough of both to find in the descriptions what one of them could not hold: the names each
+reserves, such as ``while`` in c and ``VERSION`` in the a2l; the limits each sets, such as the
+three dimensions of ASAP2 1.6.1 and the range of a 32 bit ``int`` in c; and how each is written
+where a description states a piece of it, so that ``A &&`` is no ``condition`` and ``%8.3x`` no
+``format``. It also works out what a description asks of each: which objects the a2l describes
+and in which ``format``, under which preprocessor ``condition`` the c defines one, and which
+header declares an external type. The backends consume the dictionary, and never touch a
+description file, an include or a check. The c backend spells the ``uint16_t`` and the include
+guards, the a2l backend the ``UWORD`` and the ``COMPU_METHOD``, and neither imports the other.
 
 The two differ in where their templates come from, and that difference is the fourth principle
 in code. The c backend is handed a template directory and renders whatever it finds there, so
@@ -595,7 +700,7 @@ the shape of an a2l file is outside the *project*.
 
 .. uml::
 
-   package "front end - knows no output format" as front_end {
+   package "front end - writes no output format" as front_end {
        component "ddd.models\nthe json file formats,\nstorage sizes, value ranges" as models
        component "ddd.loading\nfiles, includes, globs" as loading
        component "ddd.analysis\nownership, agreement,\nreferences" as analysis
@@ -638,8 +743,39 @@ end imports a backend, if a backend reaches into the loader or the analysis, or 
 imports the other. The imports that break the table today are listed in that test, and the
 list only shrinks: a new one fails, and so does one that has been mended and is still on the
 list. The suite also fails if a spelling that belongs to a single output format - ``uint16_t``,
-``UWORD``, ``AXIS_PTS`` - appears anywhere in the file formats. :doc:`developer_documentation`
-describes those guards in detail.
+``UWORD``, ``AXIS_PTS`` - appears in the file formats, outside the two files that list the names
+c and the a2l keep for themselves. :doc:`developer_documentation` describes those guards in
+detail.
+
+Four more parts stand on the front end, beside the backends. It imports none of them, and none
+of them imports a backend. The edit layer adds how a description file is changed: a value at a
+time, in the layout the file has. The language server adds the protocol an editor speaks, and
+which project an open file belongs to. The browser interface adds the web server, the pages and
+the undo. The toolbox adds what a project had before its descriptions: it reads a linked image,
+and has the front end check the declarations it makes of it.
+
+.. uml::
+
+   folder "description files" as files
+   component "front end\nreads and checks" as front_end
+   component "edit layer\nhow a file is changed,\nin its own layout" as edit
+   component "toolbox\nddd tool from-elf" as toolbox
+   component "language server\nddd lsp" as lsp
+   component "browser interface\nddd gui" as gui
+   artifact "linked image" as image
+   rectangle "editor" as editor
+
+   files --> front_end
+   image --> toolbox
+   front_end --> toolbox
+   front_end --> edit
+   front_end --> lsp
+   front_end --> gui
+   edit --> lsp
+   edit --> gui
+   lsp --> editor: hands over the edit
+   editor --> files: saves
+   gui --> files: writes
 
 One last property of the front end is easier to appreciate here than in a reference page: the
 loader and the analysis never raise on a bad project. They collect as many findings as they

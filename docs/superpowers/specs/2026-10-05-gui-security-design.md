@@ -1,7 +1,8 @@
 # The security review of the GUI
 
 - **Part:** 18 of the GUI work, and the second of milestone 8
-- **Status:** design approved section by section; to be planned
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Approved:** section by section
 - **Depends on:** part 17 (pull request #77, merged into master as `a1da6ce`)
 
 Milestone 8 of `2026-09-17-web-gui-design.md` §5 is *"Hardening (large projects, security review,

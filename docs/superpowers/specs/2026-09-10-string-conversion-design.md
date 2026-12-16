@@ -1,7 +1,7 @@
 # String conversion
 
 - **Date:** 2026-09-10
-- **Status:** implemented and merged to master; unreleased
+- **Status:** [the index](../README.md) says whether this was carried out, and when
 - **Touches:** the models, the analysis, the data dictionary, the c backend, the a2l
   backend, the editor, the documentation and the demo
 

@@ -2483,6 +2483,72 @@ ddd_generate(img
         assert "PLUGINS cannot be given together with PROJECT" in run.stderr
 
 
+MARKING = """from pathlib import Path
+
+from ddd.plugins import Plugin
+
+Path(__file__).with_name("imported").touch()
+PLUGIN = Plugin(name="marking")
+"""
+"""A plugin whose module leaves a file beside it each time it is imported."""
+
+
+class TestWhatAConfigureImports:
+    """Importing a plugin runs it, so the plugins page and the ``PLUGINS`` row of the build page
+    say which calls of ``ddd_generate()`` do so when the build is configured, before anything is
+    built. ``PLUGINS`` alone does not: the generation is the first to import them. Beside
+    ``SCHEMA_DIRECTORY`` the step that writes the schemas does, and so does the ``ddd sources``
+    that reads a ``PROJECT``, at each configure.
+
+    One tree makes the three calls, each for an image of its own naming a plugin of its own, so
+    that one configure answers for all three; it is configured twice, the build page saying
+    *each*. No image has a component, and the one target built compiles nothing.
+    ``NO_PROPAGATE_HEADERS`` is what the module asks of every call where a build has several
+    images, whatever they import.
+    """
+
+    def test_a_call_that_writes_the_schemas_or_names_a_project_does(self, tmp_path: Path) -> None:
+        calls = {
+            "alone": 'PLUGINS "alone/marking.py"',
+            "schemas": 'PLUGINS "schemas/marking.py" '
+            'SCHEMA_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/written"',
+            "given": 'PROJECT "given/project.ddd.json"',
+        }
+        for image in calls:
+            (tmp_path / image).mkdir()
+            (tmp_path / image / "marking.py").write_text(MARKING, encoding="utf-8")
+        described = {"project": {"name": "Given", "includes": [], "plugins": ["marking.py"]}}
+        (tmp_path / "given" / "project.ddd.json").write_text(json.dumps(described), "utf-8")
+        (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        (tmp_path / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.30)\n"
+            "project(Marked LANGUAGES C)\n"
+            f'list(APPEND CMAKE_MODULE_PATH "{(ROOT / "cmake").as_posix()}")\n'
+            "include(Ddd)\n"
+            + "".join(
+                f"add_executable({image} main.c)\n"
+                f'ddd_generate({image} TEMPLATE_DIRECTORY "{TEMPLATES.as_posix()}" {call} '
+                "NO_PROPAGATE_HEADERS)\n"
+                for image, call in calls.items()
+            ),
+            encoding="utf-8",
+        )
+
+        def imported() -> set[str]:
+            """The images whose plugin was imported since the last look, which takes the files
+            away."""
+            left = {image for image in calls if (tmp_path / image / "imported").exists()}
+            for image in left:
+                (tmp_path / image / "imported").unlink()
+            return left
+
+        for _ in range(2):
+            configure(tmp_path, tmp_path / "build")
+            assert imported() == {"schemas", "given"}
+        build(tmp_path / "build", "alone_ddd_generation")
+        assert "alone" in imported()
+
+
 def cxx_compiler() -> list[str]:
     """``-DCMAKE_CXX_COMPILER=g++`` beside the gcc :func:`compiler` names, where it names one."""
     if shutil.which("cl") is None and (gcc := shutil.which("gcc")):
@@ -4240,3 +4306,348 @@ def test_the_module_reads_a_description_s_name_as_the_tool_does(tmp_path: Path) 
         name: "TRUE" if named_as_a_description(PurePosixPath(name).name) else "FALSE"
         for name in DESCRIPTION_NAMES
     }
+
+
+MAKEFILE_OPENING = "# GNU make, or mingw32-make on Windows."
+"""The first line of the build page's makefile, by which :func:`documented_block` finds it."""
+
+
+@dataclass(frozen=True)
+class MakeRun:
+    """One run of the page's makefile: what it printed, and whether it succeeded."""
+
+    code: int
+    output: str
+
+
+class TestTheMakefileOnTheBuildPage:
+    """The section for a build make drives gives a makefile, and this runs it rather than reads it.
+
+    The block is read out of the page, written into a copy of the cmake example's sources beside
+    the description and template directories, and run with the make and the compiler the rest of
+    this module builds with: GNU make and gcc on linux, ``mingw32-make`` and MinGW's gcc on
+    windows. What each host gets is asserted: the image's own story everywhere - the first build
+    generates, compiles and links, a second has nothing to do, an edit of a description
+    generates again and compiles what the change reaches - and the a2l where the toolchain links
+    ELF, as linux's does, or the step after the link refusing the image in the reader's words
+    where it links PE, as MinGW's does. A test that skipped would report success without having
+    run.
+    """
+
+    IMAGE = "build/firmware.elf"
+
+    @staticmethod
+    def project(tmp_path: Path) -> Path:
+        """The example's own sources and the page's makefile, beside the demo's descriptions and
+        the templates, which the makefile reaches by ``../demo`` and ``../templates``."""
+        source = tmp_path / "example"
+        shutil.copytree(EXAMPLES / "cmake", source)
+        (source / "CMakeLists.txt").unlink()
+        shutil.copytree(EXAMPLES / "demo", tmp_path / "demo")
+        shutil.copytree(TEMPLATES, tmp_path / "templates")
+        (source / "Makefile").write_text(documented_block(MAKEFILE_OPENING), encoding="utf-8")
+        return source
+
+    @staticmethod
+    def make(source: Path, *goals: str) -> MakeRun:
+        """One make in ``source``, then the tree set back, so that what is edited or written next
+        is newer to the second on a host whose make compares no finer."""
+        env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "PYTHONUTF8": "1"}
+        run = subprocess.run(
+            [make_program(), f"DDD={DDD}", *goals],
+            cwd=source,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        set_back(source.parent)
+        return MakeRun(run.returncode, run.stdout + run.stderr)
+
+    @staticmethod
+    def edit_a_description(source: Path) -> None:
+        """A change the generated c carries: a variable's description, written into its header."""
+        description = source.parent / "demo" / "components" / "controller.ddd.json"
+        text = description.read_text(encoding="utf-8")
+        phrase = "Measurement used as the input quantity of AxisA"
+        assert phrase in text, "the demo's controller no longer has that description"
+        description.write_text(text.replace(phrase, "Measurement used as the input of AxisA"))
+
+    @staticmethod
+    def a2l(source: Path) -> Path:
+        return source / "build" / "gen" / "DemoDevice.a2l"
+
+    def test_the_gcc_it_compiles_with_is_on_the_path(self) -> None:
+        assert shutil.which("gcc"), "the makefile on the page compiles with gcc"
+
+    def test_the_first_build_generates_compiles_and_links(self, tmp_path: Path) -> None:
+        source = self.project(tmp_path)
+        run = self.make(source, self.IMAGE)
+        assert run.code == 0, run.output
+        assert "generate c " in run.output, run.output
+        for name in ("main", "controller", "event_logger", "sensor_hub", "user_interface"):
+            assert f"-o build/{name}.o" in run.output, run.output
+        assert "-o build/ddd_globals.o" in run.output, run.output
+        assert f"-o {self.IMAGE}" in run.output, run.output
+        generated = source / "build" / "gen"
+        assert (generated / "ddd_globals.c").is_file()
+        assert (generated / "Controller.h").is_file()
+        assert (source / self.IMAGE).is_file()
+
+    def test_a_second_build_has_nothing_to_do(self, tmp_path: Path) -> None:
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        again = self.make(source, self.IMAGE)
+        assert again.code == 0, again.output
+        assert "generate" not in again.output, again.output
+        assert " -c " not in again.output, again.output
+        assert f"-o {self.IMAGE}" not in again.output, again.output
+
+    def test_an_edit_of_a_description_generates_again_and_compiles_what_it_reaches(
+        self, tmp_path: Path
+    ) -> None:
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        self.edit_a_description(source)
+        run = self.make(source, self.IMAGE)
+        assert run.code == 0, run.output
+        assert "generate c " in run.output, run.output
+        assert "-c components/controller.c " in run.output, run.output
+        assert f"-o {self.IMAGE}" in run.output, run.output
+        assert "components/sensor_hub.c" not in run.output, "its header did not change"
+        again = self.make(source, self.IMAGE)
+        assert "generate" not in again.output and " -c " not in again.output, again.output
+
+    def test_a_parallel_make_compiles_every_object_whose_header_changed(
+        self, tmp_path: Path
+    ) -> None:
+        """The headers the generation writes are no rule's outputs, so a make that runs rules
+        side by side looks at one before the generation has finished: after an edit it
+        compiled the globals alone and linked the stale objects of the components. The page's
+        makefile runs its rules one at a time, and the build after the edit is whole."""
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        self.edit_a_description(source)
+        run = self.make(source, "-j4", self.IMAGE)
+        assert run.code == 0, run.output
+        for name in ("controller", "event_logger", "user_interface", "ddd_globals"):
+            assert f"-o build/{name}.o" in run.output, run.output
+        again = self.make(source, self.IMAGE)
+        assert " -c " not in again.output, "the build left an object for the next one"
+
+    RECORD = "build/gen/ddd-build.json"
+    PROJECT_TEXT = "Demonstration project showing every kind of data object"
+
+    @staticmethod
+    def linked_elf(source: Path) -> bool:
+        """Whether the host's toolchain linked an ELF image, which is what DDD reads: the image's
+        own first four bytes say, as :meth:`FromTheImage.linked_elf` reads them - not make's exit
+        status, which a makefile that never wrote the a2l would leave at 0."""
+        image = source / TestTheMakefileOnTheBuildPage.IMAGE
+        assert image.is_file(), "the image goal left no image"
+        return image.read_bytes()[:4] == b"\x7fELF"
+
+    @staticmethod
+    def edit_the_projects_description(source: Path) -> None:
+        """An edit the a2l carries and no c file does: the project's own ``description``."""
+        project = source.parent / "demo" / "demo.ddd.json"
+        text = project.read_text(encoding="utf-8")
+        assert TestTheMakefileOnTheBuildPage.PROJECT_TEXT in text, "the demo's description moved"
+        project.write_text(
+            text.replace(TestTheMakefileOnTheBuildPage.PROJECT_TEXT, "Demonstration, every kind"),
+            encoding="utf-8",
+        )
+
+    def image_built(self, tmp_path: Path) -> tuple[Path, bool]:
+        """The project with its image goal built, and whether that image is ELF."""
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        return source, self.linked_elf(source)
+
+    def test_the_a2l_is_written_out_of_the_image_where_it_is_elf_and_refused_where_it_is_pe(
+        self, tmp_path: Path
+    ) -> None:
+        source, elf = self.image_built(tmp_path)
+        run = self.make(source)
+        if elf:
+            assert run.code == 0, run.output
+            assert "generate a2l " in run.output, run.output
+            assert self.a2l(source).is_file()
+            assert (source / self.RECORD).is_file()
+            again = self.make(source)
+            assert "generate" not in again.output and " -c " not in again.output, again.output
+        else:
+            assert run.code != 0, run.output
+            assert NOT_ELF in run.output, run.output
+            assert not self.a2l(source).exists()
+
+    def test_an_edit_that_reaches_the_a2l_and_no_c_file_writes_the_a2l_alone(
+        self, tmp_path: Path
+    ) -> None:
+        """The project's own description is in the a2l and in no generated c: the step after
+        the link runs again, the a2l holds the new text, and nothing is compiled or linked."""
+        source, elf = self.image_built(tmp_path)
+        if not elf:
+            assert NOT_ELF in self.make(source).output
+            return
+        assert self.make(source).code == 0
+        assert self.PROJECT_TEXT in self.a2l(source).read_text(encoding="utf-8")
+        self.edit_the_projects_description(source)
+        run = self.make(source)
+        assert run.code == 0, run.output
+        assert "generate a2l " in run.output, run.output
+        assert " -c " not in run.output and f"-o {self.IMAGE}" not in run.output, run.output
+        text = self.a2l(source).read_text(encoding="utf-8")
+        assert "Demonstration, every kind" in text
+        assert self.PROJECT_TEXT not in text
+
+    def test_generate_c_runs_at_each_make_after_an_edit_that_changes_none_of_what_it_writes(
+        self, tmp_path: Path
+    ) -> None:
+        """DDD writes no file whose content would not change, so ``ddd_globals.c`` stays older
+        than the description, and the rule that names it runs the generation again at each make
+        - and compiles and links nothing."""
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        self.edit_the_projects_description(source)
+        for _ in range(3):
+            run = self.make(source, self.IMAGE)
+            assert run.code == 0, run.output
+            assert "generate c " in run.output, run.output
+            assert " -c " not in run.output and f"-o {self.IMAGE}" not in run.output, run.output
+
+    def test_generate_a2l_runs_at_each_make_after_a_relink_that_leaves_every_variable_in_place(
+        self, tmp_path: Path
+    ) -> None:
+        """The a2l comes out as it was, so it is not written and stays older than the image,
+        until an edit changes it. Where the image is not ELF there is no a2l to see this of:
+        the host's step refuses the image, as the test above holds."""
+        source, elf = self.image_built(tmp_path)
+        if not elf:
+            assert NOT_ELF in self.make(source).output
+            return
+        assert self.make(source).code == 0
+        main = source / "main.c"
+        main.write_text(main.read_text(encoding="utf-8"), encoding="utf-8")
+        linked = self.make(source)
+        assert f"-o {self.IMAGE}" in linked.output and "generate a2l " in linked.output
+        for _ in range(2):
+            run = self.make(source)
+            assert "generate a2l " in run.output, run.output
+            assert " -c " not in run.output and f"-o {self.IMAGE}" not in run.output, run.output
+        self.edit_the_projects_description(source)
+        assert "generate a2l " in self.make(source).output
+        assert "generate a2l " not in self.make(source).output
+
+    def test_a_description_dropped_from_the_project_is_not_seen_until_the_generation_is_asked(
+        self, tmp_path: Path
+    ) -> None:
+        """Nothing is newer than the outputs, so make has nothing to do and the dropped
+        component's header stands. Removing ``ddd_globals.c`` has the next make generate again,
+        and the header goes, as every file the project no longer has."""
+        source = self.project(tmp_path)
+        extra = {
+            "component": {
+                "name": "Extra",
+                "interface": [
+                    declare("local", "ExtraCount"),
+                ],
+            }
+        }
+        description = tmp_path / "demo" / "components" / "extra.ddd.json"
+        description.write_text(json.dumps(extra, indent=2), encoding="utf-8")
+        assert self.make(source, self.IMAGE).code == 0
+        header = source / "build" / "gen" / "Extra.h"
+        assert header.is_file()
+        description.unlink()
+        run = self.make(source, self.IMAGE)
+        assert run.code == 0 and "generate" not in run.output, run.output
+        assert header.is_file()
+        (source / "build" / "gen" / "ddd_globals.c").unlink()
+        run = self.make(source, self.IMAGE)
+        assert run.code == 0 and "generate c " in run.output, run.output
+        assert not header.exists()
+
+    def test_a_generated_file_deleted_by_hand_stops_the_build_until_the_globals_are_deleted(
+        self, tmp_path: Path
+    ) -> None:
+        source = self.project(tmp_path)
+        assert self.make(source, self.IMAGE).code == 0
+        generated = source / "build" / "gen"
+        (generated / "ddd_types.h").unlink()
+        stopped = self.make(source, self.IMAGE)
+        assert stopped.code != 0 and "ddd_types.h" in stopped.output, stopped.output
+        (generated / "ddd_globals.c").unlink()
+        mended = self.make(source, self.IMAGE)
+        assert mended.code == 0, mended.output
+        assert (generated / "ddd_types.h").is_file()
+
+    def test_a_template_in_a_subdirectory_is_not_seen(self, tmp_path: Path) -> None:
+        """The module collects the templates recursively and ``wildcard`` does not. A template
+        of the directory's own level is seen: the control that the rule reads the templates."""
+        source = self.project(tmp_path)
+        parts = tmp_path / "templates" / "parts"
+        parts.mkdir()
+        part = parts / "note.jinja2"
+        part.write_text("{# a template nothing renders #}\n", encoding="utf-8")
+        assert self.make(source, self.IMAGE).code == 0
+        part.write_text("{# edited #}\n", encoding="utf-8")
+        assert "generate" not in self.make(source, self.IMAGE).output
+        macros = tmp_path / "templates" / "_macros.jinja2"
+        macros.write_text(macros.read_text(encoding="utf-8") + "{# edited #}\n", encoding="utf-8")
+        assert "generate c " in self.make(source, self.IMAGE).output
+
+    def test_the_record_is_written_once(self, tmp_path: Path) -> None:
+        """Nothing in it comes from what the project holds, so an edit of the project does
+        not write it again; deleting it does."""
+        source = self.project(tmp_path)
+        assert self.make(source, self.RECORD).code == 0
+        record = source / self.RECORD
+        written = record.read_bytes()
+        self.edit_the_projects_description(source)
+        run = self.make(source, self.RECORD)
+        assert run.code == 0 and "build-info" not in run.output, run.output
+        assert record.read_bytes() == written
+        record.unlink()
+        assert "build-info" in self.make(source, self.RECORD).output
+        assert record.read_bytes() == written
+
+    def test_no_rule_names_the_tool_and_the_a2l_does_not_read_the_templates(self) -> None:
+        rules = [
+            line
+            for line in documented_block(MAKEFILE_OPENING).splitlines()
+            if re.match(r"[^\s#>.][^=]*:(?!=)", line)
+        ]
+        assert rules, "no rule found"
+        assert not [rule for rule in rules if "$(DDD)" in rule], rules
+        (a2l,) = [rule for rule in rules if rule.startswith("$(GEN)/DemoDevice.a2l")]
+        assert "TEMPLATE" not in a2l and "$(DESCRIPTIONS)" in a2l, a2l
+        (generation,) = [rule for rule in rules if rule.startswith("$(GEN)/ddd_globals.c")]
+        assert "$(DESCRIPTIONS)" in generation and "$(TEMPLATE_FILES)" in generation, generation
+        (record,) = [rule for rule in rules if rule.startswith("$(GEN)/ddd-build.json")]
+        assert record.split(":", 1)[1].strip() == "| $(GEN)/ddd_globals.c", record
+
+    def test_the_check_target_checks_the_project(self, tmp_path: Path) -> None:
+        source = self.project(tmp_path)
+        run = self.make(source, "check")
+        assert run.code == 0, run.output
+        assert "consistent" in run.output, run.output
+
+    def test_no_recipe_line_asks_the_shell_for_anything_but_a_program_and_its_arguments(
+        self,
+    ) -> None:
+        """The lines run under ``/bin/sh`` on linux and under whatever shell ``mingw32-make``
+        takes on windows, which no one can run from here: each is one of the tools the page
+        names - ``$(DDD)``, ``$(CC)`` - and its arguments, with no shell syntax in them. They
+        start with ``>``, the makefile's ``.RECIPEPREFIX``: the page cannot carry a tab."""
+        recipes = [
+            line.removeprefix(">").strip()
+            for line in documented_block(MAKEFILE_OPENING).splitlines()
+            if line.startswith(">")
+        ]
+        assert ".RECIPEPREFIX = >" in documented_block(MAKEFILE_OPENING).splitlines()
+        assert len(recipes) == 7, recipes
+        for line in recipes:
+            assert line.split(" ", 1)[0] in {"$(DDD)", "$(CC)"}, line
+            bare = re.sub(r"\$[(@<][A-Za-z]*\)?", "", line)
+            assert not re.search(r"[&|;<>`'\"*?~\\]|\s\$\s", bare), line

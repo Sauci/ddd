@@ -194,9 +194,9 @@ Scalar types
      - ``min`` and ``max`` in physical units, derived from the datatype and the conversion when
        left out.
 
-A scalar type is agreement by naming rather than by copying. Three components consuming an
-engine speed each used to write out the datatype, the unit, the scaling and the limits, and
-DDD's job was to notice when one of the three was wrong. If all three say ``Speed_t`` instead,
+A scalar type is agreement by naming rather than by copying. Without one, three components
+consuming an engine speed each write out the datatype, the unit, the scaling and the limits,
+and DDD's job is to notice when one of the three is wrong. If all three say ``Speed_t`` instead,
 there is nothing left for them to disagree about - which is a check turned into a construction,
 and the reason the four keys above are exactly the ones a scalar type fixes. It is also a
 check given up: with one description there is no second one for ``ddd check`` to find
@@ -272,22 +272,25 @@ question of whether the answer is shared: a unit written on a member says it for
 that structure, and a ``Temperature_t`` says it once for everything in the project that names
 it. The ``a2l`` block sits on the member rather than on the structure because that is the
 granularity the file ends up with - keeping one member out of the a2l, or giving one member a
-display format, is a decision about that member alone. On a member that names a structure the
-block shapes every record below it: ``export: false`` keeps the whole subtree out of the a2l in
-every instance of the type, and nothing deeper brings a leaf back, an inner ``export: true``
-included; ``format`` reaches each leaf below it, but not a string; and a ``display_identifier`` stands for
-that member's own segment of the path of each record below it, so ``V[1].j.b`` with ``j`` displayed
-``J`` is displayed ``V[1].J.b``, and the identifiers of several members compose:
-``V.J[0].Inner.x`` for ``j`` displayed ``J`` and ``n`` below it ``Inner``. A deeper member that states
-its own ``format`` wins for its own subtree. A leaf's own ``display_identifier``, on a member that
-names no structure, is written as stated and not composed into a path, so the elements of an array of
-structures share it. Each identifier a member states is held as a name is, at the member that states
-it: ``a2l-keyword`` for a keyword, and ``a2l-unrepresentable`` past ``MAX_PARTIAL_IDENT``, or, for the
-composed identifier, past ``MAX_IDENT``. Two members displayed alike give records alike, and DDD does
-not warn of it, as it does not of two leaves so displayed. A member
-under a string conversion, its
-own or its type's, is a ``value`` member of exactly one dimension, and states no unit, limits
-or format, as a definition would not.
+display format, is a decision about that member alone. A member that holds a value, a ``bits``
+one among them, is a *leaf* of every structure it sits in, directly or further down, and a
+member of an external type is none. On a member that names a structure the ``a2l`` block shapes
+every record below it: ``export: false`` keeps the whole subtree out of the a2l in every
+instance of the type, and nothing deeper brings a leaf back, an inner ``export: true``
+included; ``format`` reaches each leaf below it, but not a string; and a ``display_identifier``
+stands for that member's own segment of the path of each record below it, so ``V[1].j.b`` with
+``j`` displayed ``J`` is displayed ``V[1].J.b``, and the identifiers of several members
+compose: ``V.J[0].Inner.x`` for ``j`` displayed ``J`` and ``n`` below it ``Inner``. A deeper
+member that states its own ``format`` wins for its own subtree. A leaf's own
+``display_identifier``, on a member that names no structure, is written as stated and not
+composed into a path, so the elements of an array of structures share it. Each identifier a
+member states is held as a name is, at the member that states it: ``a2l-keyword`` for a
+keyword, and ``a2l-unrepresentable`` past ``MAX_PARTIAL_IDENT``, or, for the composed
+identifier, past ``MAX_IDENT``. A member kept out of the a2l by ``export: false``, or below a
+member that is, is held for none of them. Two members displayed alike give records alike, and
+DDD does not warn of it, as it does not of two leaves so displayed. A member under a string
+conversion, its own or its type's, is a ``value`` member of exactly one dimension, and states
+no unit, limits or format, as a definition would not.
 
 What a member does not say
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -444,8 +447,8 @@ A variable of a declared type
 -----------------------------
 
 A component declares a structured variable by naming the structure: ``typename`` where a plain
-declaration states its ``datatype``, and everything else about the declaration is what it
-always was - the scope, the kind, the description, ``volatile``:
+declaration states its ``datatype``, and the scope, the kind, the description and ``volatile``
+as in any other declaration:
 
 .. code-block:: json
 
@@ -502,6 +505,24 @@ the declaration rather than to the members:
    DDD_RETAIN volatile Sensor_t Inlet;
    /** What the calibration tool may change about the inlet sensor */
    DDD_RETAIN const volatile SensorCal_t InletCal;
+
+A source reaches each member by its access path, as ``Inlet.latest.value`` does below, and the
+a2l names the leaf by the same path (see *Flattened into the a2l* below). This source is written by
+hand, not generated. It reads a member of ``latest`` and, of ``status``, a bitfield and an
+enumerator of the conversion of ``mode``; it builds against what ``examples/structures``
+generates:
+
+.. code-block:: c
+
+   #include "Monitoring.h"
+
+   uint16_t monitoring_reading(void)
+   {
+       if (Inlet.status.ready && Inlet.status.mode == MODE_RUNNING) {
+           return Inlet.latest.value;
+       }
+       return (uint16_t)Inlet.status.faultCount;
+   }
 
 Flattened into the a2l
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -572,8 +593,8 @@ the kind is the variable's and every leaf of one variable has it:
 Checks over the types
 ---------------------
 
-Four findings are specific to these files, and two that already existed now reach type names as
-well. All six are errors.
+Four of the checks below are about types alone, and ``reserved-identifier`` and
+``name-collision`` hold the names of variables and enums as well. All six are errors by default.
 
 .. list-table::
    :header-rows: 1
@@ -605,8 +626,8 @@ well. All six are errors.
      - a type name is a c keyword, is declared by one of the headers the generated code
        includes, starts with two underscores or with one underscore and a capital letter, or
        holds a double underscore, which DDD keeps for the names it generates. A structure
-       becomes a typedef in ``ddd_types.h``, at file scope, so the rule that already applied to
-       variable and enum names applies to it unchanged: a name starting with an underscore, or
+       becomes a typedef in ``ddd_types.h``, at file scope, so the rule on the names of
+       variables and enums applies to it unchanged: a name starting with an underscore, or
        a name of the C library such as ``time``, is refused too. A scalar type is no typedef,
        so it is held to the rest alone. An external type's name is refused only as a keyword,
        its header declaring it.
@@ -647,10 +668,11 @@ rather than one per level, and a declaration naming any of them is dropped exact
 naming a recursive structure is.
 
 A structure carries at most 100 000 leaves, and a variable that is an array of structures the
-same in total - its elements times the leaves of one - because the dictionary and the a2l carry
-an entry for every leaf; a wider structure is ``schema`` at the innermost type already
-over the limit, a wider array is ``schema`` at the ``dimensions`` of the declaration, and both
-are dropped the way a chain too deep is.
+same in total - its elements times the leaves of one - because each is an entry of the
+dictionary, and a record of the a2l too unless the a2l cannot describe it, as it cannot a ``bits``
+member; a wider structure is ``schema`` at the innermost type already over the limit, a wider array
+is ``schema`` at the ``dimensions`` of the declaration, and both are dropped the way a chain too
+deep is.
 
 A member's own shape is held to the caps of a declaration's - at most 64 dimensions and
 10 000 000 elements - counted over the member alone and not over the variables of its

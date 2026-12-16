@@ -3,12 +3,12 @@ Data dictionary
 
 The data dictionary is the resolved form of a project: every data object with its owner, its
 users, its shape, its limits and its scaling already worked out. It is the contract between
-the checking front end of DDD and its output backends, and it is the only thing they share.
-Everything before it - loading the description files, resolving the declarations, running
-the :doc:`consistency checks <consistency_checks>` - produces a dictionary; everything after
-it - the c backend, the a2l backend, whatever is added next - consumes one and nothing else.
-A backend therefore never reaches into the loader or into the analysis, and if it needs to
-know something, that something is a field of the dictionary rather than a second calculation
+the checking front end of DDD and its output backends: all that a backend is told about a
+project. Everything before it - loading the description files, resolving the declarations,
+running the :doc:`consistency checks <consistency_checks>` - produces a dictionary; everything
+after it - the c backend, the a2l backend, whatever is added next - consumes one. A backend
+therefore never reaches into the loader or into the analysis, and if it needs to know something
+about the project, that something is a field of the dictionary rather than a second calculation
 performed in a template.
 
 That arrangement is worth having for two reasons. The first is that two backends cannot
@@ -56,18 +56,18 @@ refuses the file, naming it, and a script writes it with ``-o`` instead, as desc
            },
    ...
 
-``ddd dump`` is the one command whose standard output *is* the payload, so its findings go
-to standard error and the redirection above works whether or not the project has any. A
-script writes the file with ``-o dictionary.json`` instead: the same text, as the same bytes
-on every platform, and a file whose content would not change is left untouched, so that what
-reads it does not run again for nothing - a redirection leaves the bytes to the shell, which
-is UTF-16 in Windows PowerShell 5.1, and empties the file before the tool has even started.
-A run that generates anyway writes it beside the artefacts with
-``ddd generate --dictionary``, in the same write as them, which is what the
-:doc:`cmake integration <build_integration>` does. The same file is what
-:doc:`comparing two deliveries <comparing_deliveries>` needs: archive the dictionary of a
-delivery next to its binary, and a later ``ddd compare`` can answer whether the next
-delivery may replace it, long after the sources of the first one have moved on.
+``ddd dump`` is one of two commands that report findings and keep them off standard output in json
+as well - ``ddd tool from-elf``, which prints declarations, is the other - so its findings go to
+standard error and the redirection above works whether or not the project has any. A script writes
+the file with ``-o dictionary.json`` instead: the same text, as the same bytes on every platform,
+and a file whose content would not change is left untouched, so that what reads it does not run
+again for nothing - a redirection leaves the bytes to the shell, which is UTF-16 in Windows
+PowerShell 5.1, and empties the file before the tool has even started. A run that generates anyway
+writes it beside the artefacts with ``ddd generate --dictionary``, in the same write as them, which
+is what the :doc:`cmake integration <build_integration>` does. The same file is what :doc:`comparing
+two deliveries <comparing_deliveries>` needs: archive the dictionary of a delivery next to its
+binary, and a later ``ddd compare`` can answer whether the next delivery may replace it, long after
+the sources of the first one have moved on.
 
 What is already resolved
 ------------------------
@@ -149,8 +149,7 @@ declared the object as an input, and ``local`` says whether the owner keeps it t
 This is what lets the c backend group the definitions by owning component and emit a header
 per component that contains that component's interface and nothing else, and what lets the
 a2l backend build one ``GROUP`` per component with something to export - without either of
-them knowing anything
-about scopes, ownership rules or how a disagreement between two components is settled.
+them working out who owns an object, or how a disagreement between two components is settled.
 Where components disagreed, the **producing component's declaration is the one that
 survives**: the analysis reports the disagreement against the deviating consumer and puts
 the producer's definition into the dictionary, so a backend never sees two versions of one
@@ -196,9 +195,10 @@ its data, in the object's own type - a 16 by 16 ``uint32`` map begins with its t
              nx = 16  ny = 16   then the 256 values
 
 ``point_counts`` says whether an object is stored that way. It takes ``"none"``, the
-ordinary layout, or ``"leading"``. It may be stated once, on the project, as the default for
-every curve, map and axis; a component may state it again to override that default for the
-curves, maps and axes *it defines* - the producing declaration, exactly as a component's
+ordinary layout, or ``"leading"``. The root project states it, as the default for every
+curve, map and axis of the run, and a sub-project stating it is refused as ``schema``; a
+component may state it again to override that default for the curves, maps and axes *it
+defines* - the producing declaration, exactly as a component's
 :doc:`raster <file_formats/rasters>` does. A reader of the object never influences it. A
 component read on its own - a standalone ``ddd dump``, ``list`` or ``generate`` of a
 component file - has no project to take a default from, so its tables resolve to

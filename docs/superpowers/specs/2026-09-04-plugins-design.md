@@ -1,7 +1,8 @@
 # Plugins
 
 - **Date:** 2026-09-04
-- **Status:** implemented and released in 0.8.0; plugin backends under `all` followed in 0.9.0
+- **Status:** [the index](../README.md) says whether this was carried out, and when
+- **Followed by:** plugin backends under `all`, in 0.9.0
 - **Touches:** the models, the loader, the analysis, the data dictionary, the diagnostics,
   the comparison, the generation, the cli, the language server, the published schemas
 

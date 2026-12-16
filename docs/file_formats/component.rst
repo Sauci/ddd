@@ -160,8 +160,8 @@ scope
 -----
 
 The scope is what turns a set of variable descriptions into an interface with rules. It says
-who owns a variable and who may see it, and DDD enforces both - the first through its checks,
-the second through what it puts into which generated header.
+who owns a variable and who may see it. DDD checks the first, and carries the second into the
+c code by what it puts into which generated header.
 
 .. list-table::
    :header-rows: 1
@@ -207,12 +207,13 @@ rule above appears in one run:
 What the scope does to the generated code
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Checks catch a wrong description; visibility catches wrong code. Every variable of the project
-is defined exactly once, in the definition file, but each component gets a header containing
-only what *it* declared, grouped by scope and annotated with who produces what. Those files
-are the project's own templates rendered - the example ones call them ``ddd_globals.c`` and
-``<Component>.h``, and :doc:`templates </templates>` explains how a project changes that. This
-is ``Controller.h`` from the demo, shortened to the parts that matter:
+Checks catch a wrong description; what a component's header leaves out lets the compiler catch
+one kind of wrong code, the use of a name the component never declared. Every variable of the
+project is defined exactly once, in the definition file, but each component gets a header
+containing only what *it* declared, grouped by scope and annotated with who produces what. Those
+files are the project's own templates rendered - the example ones call them ``ddd_globals.c``
+and ``<Component>.h``, and :doc:`templates </templates>` explains how a project changes that.
+This is ``Controller.h`` from the demo, shortened to the parts that matter:
 
 .. code-block:: c
 
@@ -250,14 +251,15 @@ also ``volatile`` only because every calibration object of the demo states
 ``"volatile": false``; a project whose tool retunes a running ecu states ``true`` and reads
 ``extern const volatile uint16_t ParameterA;`` here instead.
 
-A source file of ``Controller`` includes this one header and nothing else, so it simply has no
-way of naming a variable that belongs to ``SensorHub`` and was not declared as one of its own
-inputs - the access rule is enforced by the compiler rather than by review. Reading a foreign
-input is possible by construction, since that is what an input is; *writing* one still
-compiles here, because the declaration is not ``const``: a header that declared an input
-``const`` while the definition is not would leave two declarations of one object that c leaves
-undefined, so a write to a foreign input is a matter for review. The whole picture is on the
-:doc:`generated artefacts </generated_artefacts>` page.
+A source file of ``Controller`` that includes this one header and nothing else cannot name a
+variable that belongs to ``SensorHub`` and was not declared as one of its own inputs, since the
+name is an undeclared identifier there, which the compiler refuses. Reading a foreign input is
+possible by construction, since that is what an input is; *writing* one still compiles here,
+because the declaration is not ``const``: a header that declared an input ``const`` while the
+definition is not would leave two declarations of one object that c leaves undefined, so a write
+to a foreign input is a matter for review. The whole picture is on the :doc:`generated artefacts
+</generated_artefacts>` page, and the :ref:`concept page <who-can-write-a-variable>` says which
+line a reviewer looks for.
 
 condition
 ---------
@@ -296,10 +298,10 @@ comment on the ``#endif`` so that a long guarded region stays readable:
    DDD_RETAIN uint16_t ValueG = 1000U;
    #endif /* defined(FEATURE_X) */
 
-a2l has no notion of preprocessor conditions - the file describes one built image, and DDD
-generates it before the build has happened. The object is therefore exported anyway, with the
-condition written above it as a comment, so that a calibration engineer who cannot find the
-symbol in the image knows immediately why:
+a2l has no notion of preprocessor conditions: the file describes one built image. Before the link,
+with neither that image nor an address map with an entry to go by, DDD cannot tell whether the build
+will hold the object. It writes the record all the same, with the condition above it as a comment,
+so that a calibration engineer who cannot find the symbol in the image knows immediately why:
 
 .. code-block:: text
 
@@ -309,6 +311,10 @@ symbol in the image knows immediately why:
      ECU_ADDRESS 0x00000000
      SYMBOL_LINK "ValueG" 0
    /end MEASUREMENT
+
+Given the linked image, or a map with an entry, DDD leaves such an object out of the a2l where the
+build holds nothing of it, and says so as ``condition-left-out``: see
+:ref:`a2l-conditional-objects`.
 
 One expression, and nothing else
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -332,8 +338,8 @@ would let a description file put arbitrary preprocessor directives - an ``#undef
 ``#include``, a redefinition of a macro from a different component - inside the guarded region
 of a file that team never sees. A comment marker would close the trailing
 ``#endif /* ... */`` early and leave whatever followed it as live code. A backslash at the end
-splices the line the generator writes next into the ``#if`` itself, so ``defined(FEAT_X) \``
-turned the declaration below it into part of the condition, and the compiler stopped there.
+would splice the line the generator writes next into the ``#if`` itself: the declaration below
+``defined(FEAT_X) \`` would be part of the condition, and the compiler would stop there.
 ``??/`` is the same backslash to a compiler that reads trigraphs, as one does under
 ``-std=c11``, which replaces it before it joins any lines.
 None of them is something the author of one component should be able to do to everybody
@@ -491,25 +497,26 @@ Checking a component on its own
 
 ``ddd check`` and ``ddd generate`` accept a component file directly, which is what lets a team
 check its own description before integrating it into a project. The inputs of that component
-have no producer in such a run, by definition, so silence the check that would otherwise
-dominate the output:
+have no producer in such a run, by definition, and its outputs have no reader, so check it with
+``--standalone``:
 
 .. code-block:: text
 
-   $ ddd check examples/demo/components/controller.ddd.json -W missing-producer=ignore
-   examples/demo/components/controller.ddd.json#component.interface[2]: warning[unused-output]: 'ValueE' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[3]: warning[unused-output]: 'ValueF' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[4]: warning[unused-output]: 'StateA' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[5]: warning[unused-output]: 'StateName' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[6]: warning[unused-output]: 'ValueG' is written by component 'Controller' but declared as input by nobody
-   examples/demo/components/controller.ddd.json#component.interface[10]: warning[unused-output]: 'AxisA' is written by component 'Controller' but declared as input by nobody
-   6 warnings
+   $ ddd check examples/demo/components/controller.ddd.json --standalone
+   ok: 14 variables in 1 component are consistent
 
-``unused-output`` is the mirror image of the same situation and can be silenced the same way;
-it is a warning, so the run still exits zero. Everything else applies unchanged: the schema,
-the reserved identifiers, the references between curves, maps and axes, the initial values
-against the datatypes and against the shapes. What cannot be checked this way is precisely
-what the project is for - whether the other components agree.
+The flag holds back the checks that need every component of a project, ``missing-producer`` and
+``unused-output`` among them, and a ``-W`` naming one of them on the same run asks for it back:
+``--standalone -W unused-output=warning`` lists the outputs nobody reads. :ref:`The check
+reference <checks-a-component-on-its-own>` names them all. Everything else applies unchanged:
+the schema, the reserved identifiers, the references between the curves, maps and axes the file
+declares, the initial values against the datatypes and against the shapes. What cannot be
+checked this way is precisely what the project is for - whether the other components agree.
+
+``ddd generate`` has no such flag. To generate from a component, ignore with ``-W`` each check
+that stops the run and that ``--standalone`` would hold back: for the controller,
+``-W missing-producer=ignore`` is enough. A declaration dropped by a check ignored this way is
+in none of the files written, and the run says so on an ``incomplete-project`` line.
 
 The types and constants the component declares inline resolve in such a run, which is the
 practical payoff of the co-location: a self-contained library file answers ``ddd check`` and
@@ -528,6 +535,10 @@ leans on the project only for its sections, its rasters and one shared size:
    examples/vocabulary/pump.ddd.json#component.raster: error[unknown-raster]: component 'Pump' measures in '10ms', which is not a raster any file of this project declares
    6 errors
 
-   $ ddd check examples/vocabulary/pump.ddd.json -W unknown-section=ignore -W unknown-constant=ignore -W unknown-raster=ignore
-   examples/vocabulary/pump.ddd.json#component.interface[2].definition.dimensions[0]: info[incomplete-project]: the declaration of 'PressureTrend' by component 'Pump' is not in the data dictionary: the unknown-constant that says why is not reported, so nothing reading the dictionary - the listing, the dump, every backend - carries it either
-   1 info
+   $ ddd check examples/vocabulary/pump.ddd.json --standalone
+   ok: 3 variables in 1 component are consistent
+
+That run counts three of the file's four variables. It leaves out ``PressureTrend``, which is
+dimensioned by the shared size: the file does not declare that size, so the declaration is
+dropped from the dictionary. ``--standalone`` alone does not say so; the same run with
+``-W unknown-constant=warning`` names the variable.

@@ -1,15 +1,9 @@
 File formats
 ============
 
-Everything DDD reads is json, and every file it reads has to be named ``*.ddd.json``. Plain
-json says nothing about who owns a file: a repository of any size already contains
-``package.json``, ``compile_commands.json``, launch configurations and test fixtures, and a
-description that hides among them is a description nobody finds. The double extension makes a
-DDD file recognisable at a glance to a human, and matchable with a single pattern by a build
-script, an editor or a linter - which is also how a project collects its components in the
-first place, since ``"includes": ["components/*.ddd.json"]`` only works if the naming is a
-rule rather than a habit. A file with any other name is reported under the ``file-extension``
-check:
+Every description file DDD reads is json and has to be named ``*.ddd.json``, in upper or lower
+case, for the reason the first answer of :doc:`the FAQ </faq>` gives. One with any other name
+is reported under the ``file-extension`` check:
 
 .. code-block:: text
 
@@ -45,9 +39,11 @@ seven kinds: a file whose top level key is ``project`` is a
 :doc:`unit vocabulary <units>`, ``sections`` declares its
 :doc:`memory sections <sections>`, ``constants`` its
 :doc:`constant vocabulary <constants>`, and ``rasters`` its
-:doc:`measurement rasters <rasters>`. Nothing else appears at that level, and a file has
-to carry exactly one of them. They are named here in the order the tool itself lists them,
-which is the order the ``file-kind`` message below prints.
+:doc:`measurement rasters <rasters>`. They are named here in the order the tool itself lists
+them, which is the order the ``file-kind`` message below prints. A file has to carry exactly
+one of the seven. The one other key that may stand at that level is ``$schema``, by which an
+editor finds the schema of the file: DDD takes it there and ignores it (see
+:ref:`editor-schema`).
 
 Detecting the kind from the content rather than from the path is what lets ``includes`` name
 components and sub-projects in the same list, and what lets ``ddd check`` be pointed at either
@@ -66,16 +62,20 @@ the message, because the usual cause is a file that was never meant for DDD at a
    neither.ddd.json: error[file-kind]: missing top level key, one of 'project', 'component', 'types', 'units', 'sections', 'constants', 'rasters' (found: components, version)
    1 error
 
+.. _unknown-keys:
+
 Unknown keys are rejected
 -------------------------
 
 Every object in every description file is closed: a key DDD does not know is an error, not
 something quietly ignored. The reason is that the alternative fails silently and in the worst
 possible way. A misspelled ``definiton`` leaves a declaration without the definition it was
-meant to carry, and a misspelled ``limits`` puts the full range of the datatype into the a2l
-and lets a calibration engineer enter a value the software cannot handle - both from a file
-that looked perfectly correct in review. Closing the objects turns every one of those into a
-finding that names the offending key and points at it:
+meant to carry. A ``dimension`` instead of ``dimensions`` does not produce a smaller array, it
+produces a scalar, and neither the generated code nor the a2l would ever hint at why. A
+misspelled ``limits`` puts the full range of the datatype into the a2l and lets a calibration
+engineer enter a value the software cannot handle. Each comes from a file that looked perfectly
+correct in review. Closing the objects turns every one of those into a finding that names the
+offending key and points at it:
 
 .. code-block:: text
 
@@ -109,29 +109,61 @@ whether it may fold a calibration constant into the code that reads it.
    half-read file to draw conclusions from. The full list is on the
    :doc:`consistency checks </consistency_checks>` page.
 
-The json itself is read strictly as well. ``NaN``, ``Infinity`` and ``-Infinity``, which
-python's json reader would otherwise accept, are refused where they are written: none of them
-is json, and none of them survives the trip to an output, since there is no c literal and no
-a2l number for either. NaN is worse than merely unrepresentable, because every comparison
-against it is false, so a NaN limit would pass every range check in silence instead of failing
-one. A number no double has the bits for, such as ``1e-400``, is refused where it is written,
-naming it, for a related reason: python would read it as zero before the rule that a non-zero
-initial value which its storage rounds to zero is ``init-invalid`` could see it. An object that
-spells one key twice is refused at that key, since json would keep the last spelling in silence
-where a reader sees the first. A string holding one half of a surrogate pair without the other,
-an escape such as ``\ud83d`` alone, is refused where it is written as well, and a key holding
-one is named at the object holding it: python's reader keeps the half, and no utf-8 text holds
-it, so no file, report or answer DDD writes could carry it. A whole number of more digits than
-python converts, 4300 by default, is ``schema`` where it is written, since no datatype holds it,
-and nothing else of its file is read. Where the text after one of these is itself not json, or
-nests too deeply to read, there is no place to point at, and the refusal is said of the file;
-for such a whole number it is the text that is refused then, where it stops being json, or for
-its nesting. A UTF-8 byte order mark in front of the file is accepted, on the other hand,
-since it is what several Windows editors put there and the file is otherwise perfectly good
-json. What Windows PowerShell 5.1's ``>`` puts there is another mark, UTF-16's, and the file is
-no utf-8 at all: it is refused, naming the file, and a command that writes a file, such
-as ``ddd dump``, writes it with ``-o`` instead. A second mark after it is no json, and
-is refused at the start of the file.
+.. _strict-json:
+
+The json is read strictly
+-------------------------
+
+``NaN``, ``Infinity`` and ``-Infinity``, which python's json reader would otherwise accept, are
+refused where they are written: none of them is json, and none of them survives the trip to an
+output, since there is no c literal and no a2l number for either. NaN is worse than merely
+unrepresentable, because every comparison against it is false, so a NaN limit would pass every
+range check in silence instead of failing one. The rule holds for every number DDD reads - a
+limit, an initial value, a conversion factor or offset, a number in a plugin's ``extensions``
+block - and the finding points at the number:
+
+.. code-block:: text
+
+   $ ddd check infinity.ddd.json  # a file whose json holds Infinity as a limit
+   infinity.ddd.json#component.interface[0].definition.limits.max: error[json-syntax]: 'Infinity' is not valid json; DDD has no representation for it
+   1 error
+
+A literal such as ``1e400``, whose exponent puts it past every double, is json, and python's
+reader takes it for infinity: it is refused where it is written all the same, as ``schema``. A
+number no double has the bits for, such as ``1e-400``, is refused where it is written, naming it,
+for a related reason: python would read it as zero before the rule that a non-zero initial value
+which its storage rounds to zero is ``init-invalid`` could see it.
+
+No model of DDD reads an ``extensions`` block, so the loader looks at every number in one itself,
+before the plugin's model does, which would take infinity as a ``float`` and leave the dictionary
+to write it as ``null``. A whole number in a block is held to 64 bits as well, as every integer a
+description states is.
+
+Whole numbers are kept whole: a number is read as an ``int`` first and only then as a float,
+because the range of a 64 bit datatype does not survive a float, and a limit rendered as
+18446744073709551616 - one more than ``uint64`` can hold - is a value the calibration tool would
+refuse. A whole number of more digits than python converts, 4300 by default, is ``schema`` where
+it is written, since no datatype holds it, and nothing else of its file is read.
+
+An object that spells one key twice is refused at that key, since json would keep the last
+spelling in silence where a reader sees the first. A string holding one half of a surrogate pair
+without the other, an escape such as ``\ud83d`` alone, is refused where it is written as well, and
+a key holding one is named at the object holding it: python's reader keeps the half, and no utf-8
+text holds it, so no file, report or answer DDD writes could carry it.
+
+Where the text after one of these refusals is itself not json, or nests too deeply to read, there
+is no place to point at, and the refusal is said of the file; for a number refused as ``schema``
+it is the text that is refused then, where it stops being json, or for its nesting. A key spelled
+twice and half a surrogate pair are seen where the object holding them ends: where the text stops
+being json before that, it is refused for that instead.
+
+A UTF-8 byte order mark in front of the file is accepted, on the other hand, since it is what
+several Windows editors put there and the file is otherwise perfectly good json. A second mark
+after it is no json, and is refused at the start of the file. What Windows PowerShell 5.1's ``>``
+puts there is another mark, UTF-16's, and the file is no utf-8 at all: it is refused, naming the
+file, and a command that writes a file, such as ``ddd dump``, writes it with ``-o`` instead.
+
+.. _published-schemas:
 
 The schema is published
 -----------------------
@@ -160,12 +192,14 @@ validate the files without running DDD at all:
    $ ddd schema project -o project.schema.json
    wrote project.schema.json
 
+A schema written out with ``-o`` keeps the line endings exactly as generated, so one checked in
+from Windows does not differ from the same schema checked in from linux.
+
 The first seven describe the files you write; ``dictionary`` describes what DDD makes of them and
 is documented with the :doc:`data dictionary </data_dictionary>`. The closed objects described
-above appear in all of them as ``"additionalProperties": false``, so a validating editor
-rejects a misspelled key at the moment it is typed rather than at the next build; an
-``extensions`` block is the exception, open until ``--plugin`` closes it over the model of
-the plugin that owns it.
+above appear in all of them as ``"additionalProperties": false``, so a validating editor rejects
+a misspelled key at the moment it is typed rather than at the next build; an ``extensions`` block
+is the exception, open until ``--plugin`` closes it over the model of the plugin that owns it.
 
 What the schema carries
 ~~~~~~~~~~~~~~~~~~~~~~~

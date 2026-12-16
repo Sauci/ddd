@@ -290,8 +290,8 @@ A script or a client reading what the tool prints:
   - "A position independent image, an unreadable map and two debug options say what they are": a
     build that counts its findings sees `image-load-relative`, which `-W image-load-relative=ignore`
     silences; and a map that is not UTF-8, one nested deeper than the interpreter reads and one
-    holding an address of more digits than it converts are a usage error naming the file, exit 2,
-    where they were Python's own words or a traceback with exit 1.
+    holding an address written in decimal with more digits than it converts are a usage error naming
+    the file, exit 2, where they were Python's own words or a traceback with exit 1.
   - "A size past 65,535 is named, once, where it is declared": a script that read the text of such a
     warning, and its location, reads the new.
   - "A derived limit no longer stops short of the largest raw value": a script comparing the limits
@@ -1153,15 +1153,15 @@ A build of DDD from its sources, and a release of it:
   addresses without a word.  It is still read, and the new info `image-load-relative` says that its
   addresses are load relative: right for a project that adds its base, wrong for one that does not.
   A map that is not UTF-8, as PowerShell's redirection writes, one nested deeper than the
-  interpreter reads, and one holding an address of more digits than it converts, were Python's own
-  words or a traceback with exit 1; each is now a usage error naming the file, exit 2.  An image
-  built with `-gsplit-dwarf` places nothing and said its units had no `-g`; it now says the debug
-  information is in `.dwo` files the reader does not read, and a `-g1` image says the variable has
-  no type, and is still placed.  `ddd tool from-elf` now says the same of both, where it gave a
-  split image that advice too and called a `-g1` variable `void`.  Migrating costs a script that
-  matched the words such a map ended in, or took the traceback's exit 1 for findings, the new words
-  and exit 2; and a build that counts the findings of a run with `--image` meets one more, which `-W
-  image-load-relative=ignore` silences.
+  interpreter reads, and one holding an address written in decimal with more digits than it
+  converts, were Python's own words or a traceback with exit 1; each is now a usage error naming the
+  file, exit 2.  An image built with `-gsplit-dwarf` places nothing and said its units had no `-g`;
+  it now says the debug information is in `.dwo` files the reader does not read, and a `-g1` image
+  says the variable has no type, and is still placed.  `ddd tool from-elf` now says the same of
+  both, where it gave a split image that advice too and called a `-g1` variable `void`.  Migrating
+  costs a script that matched the words such a map ended in, or took the traceback's exit 1 for
+  findings, the new words and exit 2; and a build that counts the findings of a run with `--image`
+  meets one more, which `-W image-load-relative=ignore` silences.
 
 * **`ddd generate a2l --image` warns where the image holds a variable otherwise than its description
   says.**  The linked image is the only place a run sees the C that was compiled, and the addresses
@@ -1622,7 +1622,7 @@ A build of DDD from its sources, and a release of it:
 
 * **`ddd gui --host` takes the two addresses `ddd gui` listens on.**  `--host` takes `127.0.0.1`,
   the default, `0.0.0.0`, or a name resolving to either; any other host is refused, exit 2, before
-  anything binds, saying what to give instead: `ddd gui` listens on the loopback alone, at both of
+  anything binds, saying what to give instead.  `ddd gui` listens on the loopback alone, at both of
   its addresses, or on every interface.  `--help` and the command line page say so.  A `--host`
   naming any other address, a single interface of the container's own among them, gives `--host
   0.0.0.0` instead, its port published on the host's loopback, as the security page's section on a
@@ -3646,11 +3646,12 @@ A build of DDD from its sources, and a release of it:
   where two have to move.  Nothing is offered where the variable has no single producer - several
   components writing it, or none, leaves no owner to take a direction from; the variable's own
   panel, one click from the finding, still settles a value the reader chooses, naming any file that
-  would not load with it.  A key is offered only where one change settles it for every declaration
-  and leaves each of them loadable: never `kind`, the one key no edit may carry between
-  declarations, and not a key some declaration could neither take nor drop - one its named type
-  fixes, one its kind does not allow, or the `datatype`, `conversion` or `typename` its own storage
-  is made of.  Nothing to migrate.
+  would not load with it, and refuses one that a declaration cannot take, such as a second name for
+  its storage.  A key is offered only where one change settles it for every declaration and leaves
+  each of them loadable: never `kind`, the one key no edit may carry between declarations, and not a
+  key some declaration could neither take nor drop - one its named type fixes, one its kind does not
+  allow, or the `datatype`, `conversion` or `typename` its own storage is made of.  Nothing to
+  migrate.
 
 * **The editor no longer offers to unname a declaration's storage, or to name it twice.**  A
   definition states either a `datatype` with the `conversion` that goes with it or the `typename` of

@@ -4312,6 +4312,44 @@ class TestBranch13sEntriesSayOnlyWhatHolds:
         assert said not in piece_of_the_changelog(opens)
 
 
+class TestTheEntriesOnRefusalsSayWhatARunAnswers:
+    """What a run refuses, and in whose words, where an entry of the changelog tells of it."""
+
+    def test_a_map_is_refused_by_name_for_an_address_of_too_many_decimal_digits(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Python converts a decimal number of so many digits and no more, and a hexadecimal one
+        of any length."""
+        listed = tmp_path / "addresses.json"
+        arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path / "out")]
+        long = {"decimal": "9" * 5000, "hexadecimal": "0x" + "f" * 5000}
+        listed.write_text(json.dumps({"NoObject": long["decimal"]}), encoding="utf-8")
+        assert main([*arguments, "--address-map", str(listed)]) == EXIT_USAGE
+        assert f"{listed.as_posix()}: address of 'NoObject' has more than " in (
+            capsys.readouterr().err
+        )
+        listed.write_text(json.dumps({"NoObject": long["hexadecimal"]}), encoding="utf-8")
+        assert main([*arguments, "--address-map", str(listed)]) == EXIT_OK
+        lead = "A position independent image, an unreadable map and two debug options say what"
+        told = "one holding an address written in decimal with more digits than it converts"
+        assert told in piece_of_the_changelog(f"* **{lead}")
+        assert told in piece_of_the_changelog(f'- "{lead}')
+
+    def test_a_host_that_is_refused_is_told_what_to_give_and_the_entry_where_ddd_gui_listens(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["gui", "--host", "192.0.2.1"]) == EXIT_USAGE
+        refusal = capsys.readouterr().err
+        assert "; give --host 127.0.0.1, the default, " in refusal
+        assert ", or --host 0.0.0.0 " in refusal
+        assert "at both of its addresses" not in refusal
+        assert (
+            "any other host is refused, exit 2, before anything binds, saying what to give "
+            "instead. `ddd gui` listens on the loopback alone, at both of its addresses, or on "
+            "every interface."
+        ) in piece_of_the_changelog("* **`ddd gui --host` takes the two addresses")
+
+
 class TestTheReleaseNote:
     """The unreleased entries are held to the tree they describe.
 
@@ -22034,6 +22072,11 @@ class TestTheGuideToTheBrowserInterface:
             "the variable's panel settles the key the other way, or to a value its reader chooses, "
             "where ``settled_at`` has every declaration take it."
         ) in flattened(PAGES[DEVELOPER])
+        assert (
+            "still settles a value the reader chooses, naming any file that would not load with "
+            "it, and refuses one that a declaration cannot take, such as a second name for "
+            "its storage."
+        ) in piece_of_the_changelog("* **A `definition-mismatch` finding now carries a button")
 
     def test_every_section_of_the_closing_part_is_pointed_to_from_the_guide_above_it(self) -> None:
         """The closing part's opening sentence says the sections above point to it: each of its

@@ -1678,6 +1678,33 @@ own type checking and linting - nothing runs ``gui/bench/page.bench.ts`` outside
 itself. The generator both halves start from is checked on its own
 (``tests/test_generate_project.py``). Only the figures above are kept here.
 
+.. _building-the-editor-extension:
+
+Building the editor extension
+-----------------------------
+
+``editors/vscode`` is a launcher and stays one: what it shows is the answer of ``ddd lsp``, so a
+feature the server could serve belongs in the server, where every editor has it
+(:doc:`editor_integration`). Working on the extension takes Node.js 24 and DDD installed, because
+its tests include one that starts the real server through the command the extension builds, ``ddd
+lsp`` with the ``-b`` flags its settings produce. That is the half of the agreement between the
+extension and the command that neither side would otherwise notice breaking:
+
+.. code-block:: text
+
+   cd editors/vscode
+   npm ci
+   npm test            # compiles, then runs the tests
+   npm run package     # writes ddd-<version>.vsix
+
+The extension is not in the docker image, on purpose: a second toolchain there would cost everyone
+who only wants to compile c or build the documentation, and ci can put python and node side by
+side with two actions (:ref:`continuous-integration`). The ``extension`` job of every ci run
+uploads the ``.vsix`` as the artifact ``ddd-vscode-extension``, so that a change can be tried
+before there is a release. That artifact expires and needs a GitHub account to reach, so it is
+never what anybody is handed; a release attaches the file instead
+(:ref:`Delivering the editor extension <delivering-the-editor-extension>`).
+
 .. _continuous-integration:
 
 Continuous integration
@@ -2245,6 +2272,8 @@ In order, each step waiting for the one before it:
    states it until the next release commit, and its development builds number themselves after
    it: ``<next patch>.dev<run>`` after a release, and after a release candidate the next
    candidate's, ``0.12.0rc2.dev<run>`` after ``0.12.0rc1``.
+
+.. _delivering-the-editor-extension:
 
 Delivering the editor extension
 -------------------------------

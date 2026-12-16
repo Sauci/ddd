@@ -275,7 +275,8 @@ An edit reaching two files or more, a rename's or a quick fix's, is sent marked
 ``needsConfirmation`` to a client that announced both ``documentChanges`` and
 ``changeAnnotationSupport``, so that the client shows it before applying and saving it. The reader
 can then leave a file out of the edit, which applies it in part, by the reader's choice; a client
-that announced only one of the two is sent the edit unmarked, and applies it at once.
+that announced only one of the two is sent the edit unmarked, and applies it at once. VS Code shows
+such an edit in a preview first, so that nothing changes without being seen.
 
 **Quick fixes.** They change descriptions: the code of the components that read the variable is not
 touched, and the title of each fix reconciling a ``definition-mismatch`` says so, as the one a
@@ -461,7 +462,9 @@ and a types file all end in ``*.ddd.json`` and only the content says which is wh
    }
 
 With that binding in place the editor completes and validates the file while it is typed, and
-shows on hover the documentation :doc:`the schema carries <file_formats/index>`. There are two
+shows on hover the documentation :doc:`the schema carries <file_formats/index>`. An editor shows
+every hover it is offered, so the schema explains what ``datatype`` *is* while the hover of the
+server, described above, says what this particular object turned out to be. There are two
 ways to keep the schemas there, and the choice is about *when* they have to exist:
 
 * **Commit them.** An editor cannot bind to a file that is not there, so a colleague who clones
@@ -515,7 +518,12 @@ no network policy exception. That installs with ``code --install-extension
 ddd-<version>.vsix`` or through **Install from VSIX...** in the Extensions view, and updates
 no more automatically than any other file, so reinstall it when the python package is
 upgraded - the extension and the python package share a version number, and an update to one
-is worth the other.
+is worth the other. Nothing checks at run time that the two match: a mismatch usually still
+works, but a server older than the extension is the case nobody has tried.
+
+The server is ``ddd lsp``, so DDD has to be installed (``pip install ddd-tool``) where the editor
+can start it: on the ``PATH`` the editor sees, which is not always the terminal's - a virtual
+environment, usually - or at the path ``ddd.executable`` names.
 
 .. _editor-other-editors:
 

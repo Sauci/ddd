@@ -2152,14 +2152,6 @@ class TestWhichDescriptionAnswersForAFile:
                 "A file that is itself a project description is searched for above like any file",
             ),
         ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "checked through the outermost project description above it that includes it",
-                "a project description no description above includes is checked as the project "
-                "it is",
-            ),
-        ),
         "docs/faq.rst": (
             (ROOT / "docs" / "faq.rst").read_text(encoding="utf-8"),
             ("checked under the outermost containing project",),
@@ -2213,12 +2205,6 @@ class TestWhatARenameReaches:
     it finds the images, which refusals each project it reaches is asked, and what a refusal
     from another image names."""
 
-    FINDS: ClassVar[str] = (
-        "as long as the server finds both images for it: through their build records, or, "
-        "without records, through a project description above it."
-    )
-    """The extension's README words how a rename finds the second image of a file."""
-
     STATED: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
             SPEC,
@@ -2255,20 +2241,6 @@ class TestWhatARenameReaches:
                 "constant, a section, a raster or a unit that a file of both spells. "
                 f'{ASKED} - asked from one image, a name "already declared by this project" in '
                 f"the other sends the reader looking in the wrong one; {UNSAVED}",
-            ),
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "spelling it - in every project holding a file the rename rewrites, so a "
-                "component linked into two images is renamed with the readers of both, whichever "
-                f"image the file you start from is in, {FINDS} A name c reserves, one that is not "
-                "a usable identifier, or one a project it reaches already declares is refused "
-                "with the reason rather than half applied, naming the image it comes from - or its "
-                "project description, without a build record - when that is not yours. An "
-                "external type is not renamed at all, its name being the one the header defining "
-                "it spells, and that refusal names the image too where a project the rename "
-                "reaches declares the type so.",
             ),
         ),
     }
@@ -2781,13 +2753,6 @@ class TestWhatAConstantsRenameRewrites:
             "a declared constant from its entry or from any dimension or axis ``size`` spelling "
             "it. For those three",
         ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            "and a declared type or constant across its declaration and every `typename`, "
-            "dimension or `size` spelling it, and a constant across the word of every `condition` "
-            "spelling it - in every project",
-            "dimension or `size` spelling it - in every project",
-        ),
     }
     """Each page, what it says now, and what it said before, of the shapes alone."""
 
@@ -2844,13 +2809,6 @@ class TestAnExternalTypeIsNotRenamed:
                 "header defining the old name and stop the build at its first compile. It is "
                 "refused, naming the header, wherever a project the rename reaches declares the "
                 "type so.",
-            ),
-        ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "when that is not yours. An external type is not renamed at all, its name being "
-                "the one the header defining it spells, and that refusal names the image too",
             ),
         ),
         "docs/gui.rst": (
@@ -12486,17 +12444,6 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
             ),
             ("its producer and its consumers",),
         ),
-        "editors/vscode/README.md": (
-            (ROOT / "editors" / "vscode" / "README.md").read_text(encoding="utf-8"),
-            (
-                "limits derived from a datatype and a conversion, who writes it and who reads it "
-                "in every image holding the file, what an enum's numbers mean,",
-                "Where a plugin stops the analysis of one of the images holding the file, the "
-                "hover names that image, since who writes and reads the variable there is not "
-                "counted.",
-            ),
-            ("who writes it and who reads it, what an enum's numbers mean",),
-        ),
     }
     """Each page, what it says now, and what it said before of a hover's writers and readers."""
 
@@ -12702,11 +12649,6 @@ class TestTheExtensionStartsTheServerForADescription:
             "It starts the server once a description file is open or the workspace holds one, so "
             "that a json file of another name starts nothing,",
         ),
-        "editors/vscode/README.md": (
-            (EXTENSION / "README.md").read_text(encoding="utf-8"),
-            "It starts the server once a `*.ddd.json` is open or the workspace holds one, so a "
-            "json file of another name starts nothing,",
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))
@@ -12787,19 +12729,6 @@ class TestTheServerWatchesWhatItReads:
                 "or, while none is open, every file whose findings are on screen",
             ),
         ),
-        "editors/vscode/README.md": (
-            (EXTENSION / "README.md").read_text(encoding="utf-8"),
-            (
-                "Findings appear on open, on save, and when a description or a build record "
-                "changes on disk, for **every** file of the project",
-                "watches nothing itself: the server asks VS Code to watch the descriptions and the "
-                "build records, as it asks any editor that announced it takes such a registration "
-                "while the session runs.",
-                "works the same in any editor that can start a language server and watch the files "
-                "it asks for",
-            ),
-            ("Findings appear on open and on save,", "build records, as it asks any editor."),
-        ),
     }
 
     @pytest.mark.parametrize("page", sorted(SAID))
@@ -12839,6 +12768,130 @@ class TestTheServerWatchesWhatItReads:
             "The command is **DDD: Restart Language Server**, for picking up a newly installed "
             "tool, or a change of the settings, without reloading the window."
         ) in flattened(EDITOR_INTEGRATION)
+
+
+class TestTheExtensionsReadmeIsAPointer:
+    """Decision 25.2. The README ships in the extension's package and is the page a reader of an
+    extension reads: what it is, what it needs, the one risk of installing it, how it is installed,
+    its settings, and where the rest is said. What it no longer says is on the editor page and on
+    the developer page, which is where the pins of it are."""
+
+    README = (EXTENSION / "README.md").read_text(encoding="utf-8")
+    SITE = "https://sauci.github.io/ddd/latest/"
+
+    def test_it_is_a_short_page_whose_links_are_absolute(self) -> None:
+        """VS Code shows the file outside the repository, so a relative link goes nowhere."""
+        assert len(self.README.splitlines()) <= 45
+        links = re.findall(r"\]\(([^)]*)\)", self.README)
+        assert links
+        assert [link for link in links if not link.startswith("https://")] == []
+
+    def test_it_points_at_the_editor_page_and_the_developer_page_and_the_tracker(self) -> None:
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        assert f"]({self.SITE}editor_integration.html)" in self.README
+        assert f"]({self.SITE}developer_documentation.html#building-the-editor-extension)" in (
+            self.README
+        )
+        assert f"]({manifest['bugs']['url']})" in self.README
+        assert ".. _building-the-editor-extension:" in PAGES[DEVELOPER]
+        assert (ROOT / "docs" / "editor_integration.rst").is_file()
+
+    def test_the_table_holds_the_two_settings_the_manifest_contributes(self) -> None:
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        contributed = set(manifest["contributes"]["configuration"]["properties"])
+        rows = re.findall(r"^\| `(ddd\.[A-Za-z]+)` \|", self.README, flags=re.MULTILINE)
+        assert contributed == {"ddd.executable", "ddd.buildDirectories"}
+        assert sorted(rows) == sorted(contributed)
+
+    def test_it_says_what_must_be_installed_where_and_how_the_extension_is(self) -> None:
+        said = flattened(self.README)
+        assert (
+            "DDD has to be installed (`pip install ddd-tool`), at the extension's version, on the "
+            "PATH the editor sees, or named by the `ddd.executable` setting below."
+        ) in said
+        assert "it starts `ddd lsp`" in said
+        assert "everything on screen is that server's answer" in said
+        assert (
+            "Install it with `code --install-extension ddd-<version>.vsix`, or from the `...` "
+            "menu of the Extensions view with **Install from VSIX…**."
+        ) in said
+
+    def test_the_editor_page_says_the_two_versions_are_not_checked_and_where_ddd_is_found(
+        self,
+    ) -> None:
+        said = flattened(EDITOR_INTEGRATION)
+        assert (
+            "Nothing checks at run time that the two match: a mismatch usually still works, but a "
+            "server older than the extension is the case nobody has tried."
+        ) in said
+        assert (
+            "The server is ``ddd lsp``, so DDD has to be installed (``pip install ddd-tool``) "
+            "where the editor can start it: on the ``PATH`` the editor sees, which is not always "
+            "the terminal's - a virtual environment, usually - or at the path "
+            "``ddd.executable`` names."
+        ) in said
+
+    def test_the_editor_page_says_the_schema_and_the_server_each_hover(self) -> None:
+        assert (
+            "An editor shows every hover it is offered, so the schema explains what "
+            "``datatype`` *is* while the hover of the server, described above, says what this "
+            "particular object turned out to be."
+        ) in flattened(EDITOR_INTEGRATION)
+
+    def test_the_editor_page_says_vs_code_previews_an_edit_of_several_files(self) -> None:
+        assert (
+            "VS Code shows such an edit in a preview first, so that nothing changes without "
+            "being seen."
+        ) in flattened(EDITOR_INTEGRATION)
+
+    def test_the_developer_page_says_how_the_extension_is_built_and_what_it_stays(self) -> None:
+        page = PAGES[DEVELOPER]
+        section = flattened(
+            page.split(".. _building-the-editor-extension:", 1)[1].split(
+                ".. _continuous-integration:", 1
+            )[0]
+        )
+        assert (
+            "``editors/vscode`` is a launcher and stays one: what it shows is the answer of "
+            "``ddd lsp``, so a feature the server could serve belongs in the server, where every "
+            "editor has it"
+        ) in section
+        assert (
+            "its tests include one that starts the real server through the command the "
+            "extension builds, ``ddd lsp`` with the ``-b`` flags its settings produce."
+        ) in section
+        assert (
+            "The extension is not in the docker image, on purpose: a second toolchain there would "
+            "cost everyone who only wants to compile c or build the documentation, and ci can put "
+            "python and node side by side with two actions"
+        ) in section
+
+    def test_the_commands_it_shows_are_the_scripts_the_manifest_has_and_ci_runs(self) -> None:
+        """``npm ci``, ``npm test`` and ``npm run package``, on the node ci sets up."""
+        manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
+        assert {"test", "package"} <= set(manifest["scripts"])
+        section = (
+            PAGES[DEVELOPER]
+            .split(".. _building-the-editor-extension:", 1)[1]
+            .split(".. _continuous-integration:", 1)[0]
+        )
+        for command in ("npm ci", "npm test ", "npm run package "):
+            assert f"   {command}" in section
+        job = CI_WORKFLOW.split("\n  extension:\n", 1)[1].split("\n  gui:\n", 1)[0]
+        node = re.search(r'node-version: "(\d+)"', job)
+        assert node is not None
+        assert f"Node.js {node.group(1)} and DDD installed" in flattened(section)
+
+    def test_the_developer_page_names_the_artifact_ci_uploads(self) -> None:
+        job = CI_WORKFLOW.split("\n  extension:\n", 1)[1].split("\n  gui:\n", 1)[0]
+        uploaded = re.search(r"upload-artifact@\S+\s+with:\s+name: (\S+)", job)
+        assert uploaded is not None
+        assert uploaded.group(1) == "ddd-vscode-extension"
+        assert (
+            "uploads the ``.vsix`` as the artifact ``ddd-vscode-extension``, so that a change "
+            "can be tried before there is a release. That artifact expires and needs a GitHub "
+            "account to reach, so it is never what anybody is handed"
+        ) in flattened(PAGES[DEVELOPER])
 
 
 class TestTheFoldersAreFollowed:

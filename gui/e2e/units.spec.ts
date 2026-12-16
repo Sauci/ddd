@@ -702,9 +702,13 @@ test("no page reports a violation of its content security policy", async ({ page
   await undone.getByRole("button", { name: "Show changes" }).click();
   await expect(undone.locator(".hunk")).toBeVisible();
 
-  await panel.getByRole("combobox", { name: "Unit of ValueA" }).press("ArrowDown");
+  // Disabled while the panel reads the change just applied, the chooser takes no focus: a key
+  // pressed for it then would go to the button pressed last.
+  const chooser = panel.getByRole("combobox", { name: "Unit of ValueA" });
+  await expect(chooser).toBeEnabled();
+  await chooser.press("ArrowDown");
   await expect(page.getByRole("option", { name: "%", exact: true })).toBeVisible();
-  await panel.getByRole("combobox", { name: "Unit of ValueA" }).press("Escape");
+  await chooser.press("Escape");
 
   // The keys table's other rows and choosers (part 3), open on the page too.
   await panel.getByRole("row", { name: /^limits/ }).click();

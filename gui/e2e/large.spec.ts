@@ -1022,6 +1022,9 @@ test("Enter on a text no name spells exactly opens the list on what its answer h
   await offered.click();
   await expect(page).toHaveURL(/\/component\?file=[^&]*c00530\.ddd\.json&variable=C00530_O0000$/);
   await expect(goTo).toHaveValue("");
+  // The panel's heading takes the focus as the panel is drawn, a moment after the address names its
+  // variable. Once it has, the field given the focus back keeps it, and the text is typed there.
+  await expect(page.getByRole("heading", { name: "C00530_O0000", level: 2 })).toBeFocused();
 
   const none = page.getByRole("listbox").getByText("no variable matches", { exact: true });
   await goTo.pressSequentially("nothing like it");

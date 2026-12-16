@@ -546,6 +546,9 @@ test("a long name keeps Close in view and the page no wider than the window (16:
   await page.getByRole("button", { name: `Set the unit of ${variable}` }).click();
   const panel = page.getByRole("complementary", { name: variable });
   const close = panel.getByRole("button", { name: `Close ${variable}` });
+  // Measured once the keys are drawn: until the variable is read, another panel stands here,
+  // saying that it is being read, with a Close of its own, and it goes as this one is drawn.
+  await expect(panel.getByRole("grid", { name: `Keys of ${variable}` })).toBeVisible();
   await expect(close).toBeVisible();
   const [frame, button] = [await panel.boundingBox(), await close.boundingBox()];
   expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(
@@ -578,8 +581,11 @@ test("a panel's top border stands clear of the masthead's rule, on the Graph and
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(gui.address);
   const masthead = page.locator(".masthead");
-  /** The distance from the masthead's rule down to the panel's top border, in px. */
+  const keys = page.getByRole("grid", { name: "Keys of ValueA" });
+  /** The distance from the masthead's rule down to the panel's top border, in px: measured once the
+   * panel's keys are drawn, as another panel stands in its place until ValueA is read. */
   const clearance = async () => {
+    await expect(keys).toBeVisible();
     const [rule, panel] = [
       await masthead.boundingBox(),
       await page.locator("aside.panel").boundingBox(),

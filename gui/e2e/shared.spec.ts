@@ -104,7 +104,13 @@ test("a raster's event typed says it is planning while its plan is on its way", 
   const event = (await openEntry(page, vocabularyGui, "100ms")).getByRole("region", {
     name: "Event",
   });
-  const release = await held(page, "/api/raster-plan");
+  // The event's plan and no other: nothing in the project measures in 100ms, so its panel asks
+  // for the plan of its removal too, as soon as it is drawn, and a hold of the next plan asked for
+  // would take that one and let the event's through.
+  const release = await held(
+    page,
+    (url) => url.pathname === "/api/raster-plan" && url.searchParams.get("key") === "event",
+  );
   try {
     await event.getByRole("textbox", { name: "Event" }).fill("5");
     await expect(event.getByText("Planning…", { exact: true })).toBeVisible();

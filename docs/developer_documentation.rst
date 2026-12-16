@@ -311,12 +311,12 @@ The rows of ``models``, ``analysis``, ``edit`` and ``lsp`` say "how anything is 
 than "any output format" for a reason: five of the checks of the analysis weigh a name or a
 number against what an output format can carry. ``reserved-identifier`` and ``a2l-keyword``
 refuse a name the c or the a2l keeps for itself, and the models hold which names those are;
-``name-collision`` refuses two names that would be one in the generated c.
-``a2l-unrepresentable`` and ``init-invalid`` compare with limits, so ``analysis.py`` states the
-three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``int`` on a 32 bit
-target, and says so in the findings it reports. The edit layer and the language server ask the
-models about a new name as well, and turn one away that c keeps. What none of the four knows is
-how a ``MATRIX_DIM`` or an ``int`` is written, which is what the rows are about.
+``name-collision`` refuses two names that would be one in the generated c. ``a2l-unrepresentable``
+and ``init-invalid`` compare with limits, so ``analysis.py`` states the three dimensions
+``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``int`` on a 32 bit target, and says so
+in the findings it reports. The edit layer and the language server ask the models about a new name
+as well, and turn one away that c keeps. What none of the four knows is how a ``MATRIX_DIM`` or an
+``int`` is written, which is what the rows are about.
 
 The rows of the two backends are deliberately not symmetric. The a2l backend carries its own
 templates, because ASAP2 is a format ASAM defines and a project has nothing to decide about it;
@@ -1469,7 +1469,7 @@ Checking the pages
 runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``src/lib`` and
 ``src/state``. The screens are covered by ``npm run e2e``: Playwright drives the real
 ``ddd gui`` over a copy of ``examples/demo``, over copies of ``examples/vocabulary`` and
-``examples/structures`` that eight of the spec files serve instead, and over two projects it
+``examples/structures`` that other spec files serve instead, and over two projects it
 generates and serves the same way - ``gui/e2e/fixtures.ts``'s own ``vocabularyGui``,
 ``structuresGui``, ``generatedGui`` and ``chainedGui`` - each started with the interpreter
 ``DDD_PYTHON`` names, and ``PLAYWRIGHT_CHANNEL=msedge`` drives the installed Edge on a machine

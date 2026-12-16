@@ -1170,7 +1170,7 @@ can change.
 
 ``export`` is not compared at all. Which signals a calibration engineer needs to see is not the
 producer's to decide alone, so any component may ask for an object to reach the a2l and asking
-wins over declining - see :doc:`the component file format <file_formats/component>`.
+wins over declining - see :ref:`who-asks-for-an-export`.
 
 .. note::
    When *no* component produces a variable - which is reported on its own as

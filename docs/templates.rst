@@ -366,16 +366,14 @@ the number itself does not, which no check of the descriptions can see. The name
 double underscore because DDD refuses one, as a rule of its own rather than of c, in every name
 the generated c declares for a project - a variable, a type, a constant, an enumerator, a
 member - so none of those can be one of the macros; the values are parenthesised so that a
-negative offset cannot join the sign in front of it. The names are
-sound C, which reserves a name that begins with two underscores, or with one and a capital
-letter, but not one that holds two further in. C++ reserves that too, so a C++ unit including
-the header meets ``Speed__FACTOR`` as a name reserved to the implementation; a project whose
-readers are C++ renames the macros in the two lines of the ``scale`` macro of
-``_macros.jinja2`` that spell them. The example
-writes nothing for any other kind of conversion: an ``identity`` and a ``string`` have no
-scale, and the ``typedef enum`` of an ``enum`` is already in the types header. A project whose
-copied templates do not write the macros gains them by copying the two lines and the macro of
-``_macros.jinja2``.
+negative offset cannot join the sign in front of it. The names are sound C, which reserves a name
+that begins with two underscores, or with one and a capital letter, but not one that holds two
+further in. C++ reserves that too, so a C++ unit including the header meets ``Speed__FACTOR`` as
+a name reserved to the implementation; a project whose readers are C++ renames the macros in the
+two lines of the ``scale`` macro of ``_macros.jinja2`` that spell them. The example writes
+nothing for any other kind of conversion: an ``identity`` and a ``string`` have no scale, and the
+``typedef enum`` of an ``enum`` is already in the types header. A project whose copied templates
+do not write the macros gains them by copying the two lines and the macro of ``_macros.jinja2``.
 
 A component header
 ~~~~~~~~~~~~~~~~~~
@@ -483,8 +481,8 @@ archive's selective pull, but not out of the linker's collection of sections. A 
 ``--gc-sections`` drops a definition no code references, with or without ``-fdata-sections``,
 and an object nobody but the calibration tool reads goes with it: the a2l then
 carries its object at address 0 or, given the image with ``--image``, reports it
-``address-missing``. Linking the demo this way gave the same result on this host with
-``-fdata-sections`` and without it.
+``address-missing``. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46 gave the same
+result with ``-fdata-sections`` and without it.
 
 The example template ``ddd_globals.c.jinja2`` puts ``DDD_RETAIN`` before every definition, and
 it is empty unless the project defines it, so that the c is what it was without it. On ELF a

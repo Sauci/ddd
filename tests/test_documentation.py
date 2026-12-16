@@ -561,6 +561,14 @@ class TestTheCheckReference:
         assert [CHECKS[name].default_severity for name in borrowed] == [Severity.ERROR]
         assert "``missing-producer``, an error:" in flattened(below)
 
+    def test_the_paragraph_on_an_export_leads_to_who_asks_for_one(self) -> None:
+        assert (
+            "so any component may ask for an object to reach the a2l and asking wins over "
+            "declining - see :ref:`who-asks-for-an-export`."
+        ) in flattened(CONSISTENCY_CHECKS)
+        page = PAGES["docs/file_formats/variable_definition.rst"]
+        assert "\n.. _who-asks-for-an-export:\n\nWho asks for an export\n~~~~" in page
+
     def test_the_spec_lists_each_comparison_id_under_a_heading_of_its_severity(self) -> None:
         """SPEC 4.1 grades by list: errors, warnings, information. A bullet under another
         severity's heading tells its reader the wrong grade, and no other test reads where
@@ -1031,6 +1039,17 @@ class TestTheFileKinds:
             assert NUMBER_WORDS[word] == len(FILE_KINDS), (
                 f"{page} counts {word} description kinds; the loader knows {len(FILE_KINDS)}"
             )
+
+    def test_the_formats_page_names_the_kinds_in_the_order_the_message_prints(self) -> None:
+        section = titled_section(PAGES["docs/file_formats/index.rst"], "What kind of file this is")
+        order = (
+            "They are named here in the order the tool itself lists them, which is the order the "
+            "``file-kind`` message below prints."
+        )
+        listed, found, after = flattened(section).partition(order)
+        assert found
+        assert re.findall(r"``([a-z]+)``", listed) == list(FILE_KINDS)
+        assert f"one of {', '.join(map(repr, FILE_KINDS))} (found: " in after
 
     def test_the_file_kind_row_names_every_kind(self) -> None:
         """The row explaining the check enumerates what a top level key may be, in full."""
@@ -1785,6 +1804,39 @@ class TestTheDocumentationSite:
         blocks = a2l_template_blocks(depth=2)
         assert {"PROJECT", "HEADER", "MODULE", "MEASUREMENT", "GROUP"} <= set(blocks)
         assert sorted(set(blocks) - set(self.keyword_rows())) == []
+
+    def test_the_row_of_the_project_block_says_what_stands_before_it(self, tmp_path: Path) -> None:
+        """20:M10. A comment and the version, and a second comment where the run had no source of
+        addresses, as in the files written here without a map and with one."""
+        listed = tmp_path / "addresses.json"
+        listed.write_text(json.dumps({"ValueE": "0x20001000"}), encoding="utf-8")
+        before = []
+        for options in ([], ["--address-map", str(listed)]):
+            output = tmp_path / f"out{len(options)}"
+            assert main(["generate", "a2l", str(DEMO), "-o", str(output), *options]) == EXIT_OK
+            [file] = output.glob("*.a2l")
+            before.append(file.read_text(encoding="utf-8-sig").split("/begin PROJECT ")[0])
+        comments = [re.findall(r"/\*.*?\*/", text) for text in before]
+        assert [len(found) for found in comments] == [2, 1]
+        assert all(f"by ddd {__version__}." in found[0] for found in comments)
+        assert "no address source" in comments[0][1]
+        for text in before:
+            assert re.sub(r"/\*.*?\*/", "", text).split() == ["ASAP2_VERSION", "1", "61"]
+        assert (
+            "The block that holds the whole file, but for what stands before it: a comment saying "
+            "what generated the file, the ``ASAP2_VERSION`` line and, where the run had no source "
+            "of addresses, a second comment saying so."
+        ) in flattened(self.keyword_rows()["PROJECT"])
+
+    def test_the_row_of_json_tells_the_files_read_from_the_ones_written(self) -> None:
+        """An image, a template, a plugin and an a2l module fragment are read and are no json."""
+        page = flattened(PAGES["docs/acronyms.rst"])
+        assert (
+            "JavaScript Object Notation, the format of the description files, of the address map "
+            "and of the archived dictionary used as a comparison baseline, which DDD reads, and "
+            "of the dictionary and the machine readable diagnostics, which it writes."
+        ) in page
+        assert "every file DDD reads" not in page
 
     def test_the_words_of_the_fragment_each_have_a_row_of_their_own(self) -> None:
         """``A2ML``, ``EPK`` and ``MEMORY_SEGMENT`` are words DDD never writes, so no
@@ -3501,6 +3553,17 @@ class TestTheBuildPageServesABuildWithoutCMake:
     def test_the_section_says(self, claim: str) -> None:
         assert claim in self.section()
 
+    def test_the_late_build_the_section_points_at_is_where_it_says(self) -> None:
+        assert (
+            "the image links the stale object: the change arrives a build late, as that of an "
+            "undeclared header does under Ninja (see *The targets it creates*)."
+        ) in self.section()
+        page = PAGES["docs/build_integration.rst"]
+        assert (
+            "nothing declares them, and under Ninja a change of one reaches a component compiling "
+            "it a build late:"
+        ) in flattened(titled_section(page, "The targets it creates", "~"))
+
     def test_a_hand_written_description_states_what_the_generated_one_does_not(self) -> None:
         """The keys of a project, and the ones the cmake module writes into the description."""
         module = (ROOT / "cmake" / "Ddd.cmake").read_text(encoding="utf-8")
@@ -4851,10 +4914,11 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
             f"on pe gcc ignores {q}retain{q}, so the macro does not keep a definition there, and "
             "a reference to the object from code that is linked, or a linker script that keeps "
             "the section, does",
-            "linking the demo this way gave the same result on this host with "
+            "linking the demo this way with gcc 15.2.0 and gnu ld 2.46 gave the same result with "
             f"{q}-fdata-sections{q} and without it",
         ):
             assert sentence.lower() in text
+        assert "on this host" not in text
 
 
 class TestWhatTheToolboxSaysOfDisagreementsAndCplusplus:
@@ -5072,7 +5136,8 @@ class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:
         reported: list[str],
         written: bool,
     ) -> None:
-        """Of the demo's objects ``ValueG`` alone states a condition."""
+        """Of the demo's objects ``ValueG`` alone states a condition. ``ValueA``, which states
+        none and which no map here names, is written with each of them, at address 0."""
         arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path), "--byte-order", "little"]
         if addresses is not None:
             listed = tmp_path / "addresses.json"
@@ -5084,6 +5149,8 @@ class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:
         a2l = file.read_text(encoding="utf-8")
         condition = "/* only present in the build when: defined(FEATURE_X) */\n"
         assert (condition in a2l and "/begin MEASUREMENT ValueG " in a2l) is written
+        [unconditional] = re.findall(r"/begin MEASUREMENT ValueA .*?/end MEASUREMENT", a2l, re.S)
+        assert "ECU_ADDRESS 0x00000000\n" in unconditional
         _, version, *under = a2l.split("\n\n")[0].splitlines()
         assert version.startswith("ASAP2_VERSION ")
         sourceless = "/* written with no address source: every address below is 0x00000000 */"
@@ -5100,8 +5167,8 @@ class TestWhatThePagesSayOfAnObjectTheBuildLeftOut:
             "Before the link, with neither that image nor an address map with an entry to go by, "
             "DDD cannot tell whether the build will hold the object. It writes the record all the "
             "same, with the condition above it as a comment,",
-            "Given the linked image, or a map with an entry, DDD leaves an object out of the a2l "
-            "where the build holds nothing of it, and says so as ``condition-left-out``: see "
+            "Given the linked image, or a map with an entry, DDD leaves such an object out of the "
+            "a2l where the build holds nothing of it, and says so as ``condition-left-out``: see "
             ":ref:`a2l-conditional-objects`.",
         ):
             assert claim in component, claim
@@ -11255,6 +11322,37 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
             assert said[1:] == [
                 f"{name}.ddd.json: error[json-syntax]: {reason}" for name in ("broken", "deep")
             ]
+
+    @pytest.mark.parametrize(
+        "value", ['"A", "name": "B"', r'"\ud83d"'], ids=["a-key-twice", "half-a-pair"]
+    )
+    def test_what_is_seen_as_its_object_ends_is_not_seen_where_the_text_stops_inside_it(
+        self,
+        value: str,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A text that stops being json past the object is refused for what the object holds,
+        said of the file; one that stops inside it is refused for that, where it stops."""
+        inside = f'{{"project": {{"includes": [], "name": {value}, "x": ]'
+        past = f'{{"project": {{"includes": [], "name": {value}}}, "x": ]'
+        monkeypatch.chdir(write_tree(tmp_path, {"inside.ddd.json": inside, "past.ddd.json": past}))
+        said = []
+        for name in ("inside.ddd.json", "past.ddd.json"):
+            assert main(["check", name]) == EXIT_FINDINGS
+            said.append(capsys.readouterr().err.splitlines()[0])
+        assert said[0] == f"inside.ddd.json:1:{len(inside)}: error[json-syntax]: Expecting value"
+        assert said[1].startswith("past.ddd.json: error[json-syntax]: ")
+        assert "Expecting value" not in said[1]
+        assert (
+            "A repeated key and a lone surrogate are seen where the object holding them ends: "
+            "where the text stops being JSON before that, it is refused for that instead."
+        ) in self.SPEC_TEXT
+        assert (
+            "A key spelled twice and half a surrogate pair are seen where the object holding them "
+            "ends: where the text stops being json before that, it is refused for that instead."
+        ) in flattened(PAGES["docs/file_formats/index.rst"])
 
     def test_the_file_format_page_says_it(self) -> None:
         page = flattened(PAGES["docs/file_formats/index.rst"])
@@ -18610,6 +18708,45 @@ class TestSpecKeepsToItsTerms:
     def test_no_sentence_calls_an_instance_a_structured_variable(self) -> None:
         assert "structured variable" not in flattened(SPEC)
 
+    @pytest.mark.parametrize(
+        ("command", "code"),
+        [
+            ("check", EXIT_FINDINGS),
+            ("compare", EXIT_FINDINGS),
+            ("generate", EXIT_FINDINGS),
+            ("list", EXIT_FINDINGS),
+            ("dump", EXIT_FINDINGS),
+            ("tool from-elf", EXIT_FINDINGS),
+            ("sources", EXIT_OK),
+            ("artefacts", EXIT_OK),
+        ],
+    )
+    def test_an_error_fails_the_commands_the_row_of_a_finding_says_it_does(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, code: int
+    ) -> None:
+        """Each reports an error here: of a component with a key no format has, and the tool of
+        an image that holds no variable of the name it is asked for."""
+        files = {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json"]}},
+            "a.ddd.json": {"component": {"name": "A", "nothing": 1, "interface": []}},
+        }
+        root = str(write_tree(tmp_path, files) / "p.ddd.json")
+        image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
+        given = {
+            "compare": [root, root],
+            "generate": ["a2l", root, "-o", str(tmp_path / "out")],
+            "tool from-elf": [str(image), "Nothing"],
+        }.get(command, [root])
+        assert main([*command.split(), *given]) == code
+        printed = capsys.readouterr()
+        assert " error[" in printed.out + printed.err
+        [row] = re.findall(r"^\| \*\*finding\*\* \| (.+) \|$", SPEC, flags=re.M)
+        failing, sparing = (
+            re.findall(r"`ddd ([^`]+)`", part) for part in row.split(", and not that of ")
+        )
+        assert command in (failing if code == EXIT_FINDINGS else sparing)
+        assert (len(failing), len(sparing)) == (6, 2)
+
     def test_a2l_in_prose_is_the_format(self) -> None:
         """Every word ``a2l`` outside a code span, a link target or a file name is the format."""
         stale = []
@@ -19908,6 +20045,17 @@ class TestSpecSection7GivesEachCommandAnItemOfItsOwn:
             head = " ".join(words[:2]) if words[0] == "tool" else words[0]
             found.append((head, flattened(item)))
         return found
+
+    def test_the_item_of_artefacts_says_what_its_listing_lacks(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert (
+            "It does not say which files an artefact is written to: a plugin's file names follow "
+            "from the resolved dictionary, and a dry run of `ddd generate all` reports them."
+        ) in dict(self.items())["artefacts"]
+        assert main(["artefacts", "--format", "json"]) == EXIT_OK
+        listing = json.loads(capsys.readouterr().out)["artefacts"]
+        assert [set(entry) for entry in listing] == [{"name", "kind"}] * 2
 
     def test_the_lead_in_opens_the_list(self) -> None:
         assert flattened(self.OPENING[0]) == (
@@ -28310,6 +28458,24 @@ class TestWhoCanWriteAVariable:
         }.items():
             for claim in claims:
                 assert claim in flattened(PAGES[page]), claim
+
+
+class TestTheFindingsTheConceptPageShowsOfTheInconsistentExample:
+    """The page shows a run with five, goes through the first two where it shows them, and says of
+    the other three where they are met again."""
+
+    def test_the_three_it_leaves_are_met_again_or_explained(self) -> None:
+        shown, _, after = PAGES["docs/concept.rst"].partition("\n   4 errors, 1 warning\n")
+        run = shown.split("$ ddd check examples/inconsistent/project.ddd.json")[1]
+        left = re.findall(r"(?:error|warning)\[([a-z-]+)\]", run)[2:]
+        assert left == ["missing-producer", "local-conflict", "unused-output"]
+        _, found, below = flattened(after).partition(
+            "The remaining three findings above belong to the scopes: ``missing-producer`` and "
+            "``local-conflict`` are met again below, and ``unused-output`` is an output that no "
+            "component declares as an ``input``."
+        )
+        assert found
+        assert [check for check in left if f"``{check}``" in below] == left[:2]
 
 
 class TestOneDefinitionInTheImage:

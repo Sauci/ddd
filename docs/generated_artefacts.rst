@@ -483,9 +483,9 @@ What a tool's write then does was run as a hosted program (gcc 15.2.0, binutils 
 ``-O0``, ``-O2`` and ``-Os``, for ``const`` and ``const volatile`` alike, because both lie in
 ``.rodata``. With the page made writable first (``mprotect``, as an overlay or an emulation
 memory makes it for a tool), a plain ``const`` object reads 3 and ``apply(1)`` returns 3 at all
-three levels, while memory holds 7 at ``-O0`` and still 3 at ``-O2`` and ``-Os``. A ``const volatile`` object reads 7 and ``apply(1)`` returns 7 at all
-three. What a particular target does with a store to flash is the target's to say, and was not
-measured.
+three levels, while memory holds 7 at ``-O0`` and still 3 at ``-O2`` and ``-Os``. A
+``const volatile`` object reads 7 and ``apply(1)`` returns 7 at all three. What a particular
+target does with a store to flash is the target's to say, and was not measured.
 
 Where the object lies is a separate question, and ``volatile`` does not answer it:
 ``volatile`` does not move a value to RAM on any toolchain measured. The committed ELF images
@@ -606,17 +606,16 @@ than the status. Here the output directory did not exist yet, which is why every
 A run that does write writes every artefact or none. Each artefact the run has to write -
 an unchanged one is never touched, as above - is staged beside its target under the name
 ``<target>.ddd-staging``, and only once every one of them is staged are they renamed into
-place, one after the other. A failure
-to write one - a disk that filled up, a directory that stopped being writable - therefore
-leaves the others as they were, except one the run had already renamed over a file that
-existed before it, which keeps its new content, and a fifo or a device it had already written
-through, which keeps what reached it; the failure names the artefact and is a usage error. The
-staging name is fixed rather than random so that a staging file a crashed run left behind is
-taken away rather than accumulated, and it is a name no artefact of a project would carry:
-``.tmp`` is one people give real files. Since the name is DDD's own, what stands there is
+place, one after the other. A failure to write one - a disk that filled up, a directory that
+stopped being writable - therefore leaves the others as they were, except one the run had already
+renamed over a file that existed before it, which keeps its new content, and a fifo or a device it
+had already written through, which keeps what reached it; the failure names the artefact and is a
+usage error. The staging name is fixed rather than random so that a staging file a crashed run
+left behind is taken away rather than accumulated, and it is a name no artefact of a project would
+carry: ``.tmp`` is one people give real files. Since the name is DDD's own, what stands there is
 looked at first: a regular file or a symbolic link there is taken away, the link never followed,
-and the stage is made afresh, so that nothing is ever written through it; whatever else stands
-at that name - a directory - fails the run at once, naming the artefact.
+and the stage is made afresh, so that nothing is ever written through it; whatever else stands at
+that name - a directory - fails the run at once, naming the artefact.
 
 A target that is a symbolic link is followed: the file it names is the one written, staged
 beside it and renamed onto it, so that the link stays a link rather than turning into a copy

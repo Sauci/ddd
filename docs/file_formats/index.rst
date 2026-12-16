@@ -39,11 +39,11 @@ seven kinds: a file whose top level key is ``project`` is a
 :doc:`unit vocabulary <units>`, ``sections`` declares its
 :doc:`memory sections <sections>`, ``constants`` its
 :doc:`constant vocabulary <constants>`, and ``rasters`` its
-:doc:`measurement rasters <rasters>`. A file has to carry exactly one of the seven. The one
-other key that may stand at that level is ``$schema``, by which an editor finds the schema of
-the file: DDD takes it there and ignores it (see :ref:`editor-schema`). The seven are named
-here in the order the tool itself lists them, which is the order the ``file-kind`` message
-below prints.
+:doc:`measurement rasters <rasters>`. They are named here in the order the tool itself lists
+them, which is the order the ``file-kind`` message below prints. A file has to carry exactly
+one of the seven. The one other key that may stand at that level is ``$schema``, by which an
+editor finds the schema of the file: DDD takes it there and ignores it (see
+:ref:`editor-schema`).
 
 Detecting the kind from the content rather than from the path is what lets ``includes`` name
 components and sub-projects in the same list, and what lets ``ddd check`` be pointed at either
@@ -153,7 +153,9 @@ text holds it, so no file, report or answer DDD writes could carry it.
 
 Where the text after one of these refusals is itself not json, or nests too deeply to read, there
 is no place to point at, and the refusal is said of the file; for a number refused as ``schema``
-it is the text that is refused then, where it stops being json, or for its nesting.
+it is the text that is refused then, where it stops being json, or for its nesting. A key spelled
+twice and half a surrogate pair are seen where the object holding them ends: where the text stops
+being json before that, it is refused for that instead.
 
 A UTF-8 byte order mark in front of the file is accepted, on the other hand, since it is what
 several Windows editors put there and the file is otherwise perfectly good json. A second mark
@@ -195,10 +197,9 @@ from Windows does not differ from the same schema checked in from linux.
 
 The first seven describe the files you write; ``dictionary`` describes what DDD makes of them and
 is documented with the :doc:`data dictionary </data_dictionary>`. The closed objects described
-above appear in all of them as ``"additionalProperties": false``, so a validating editor
-rejects a misspelled key at the moment it is typed rather than at the next build; an
-``extensions`` block is the exception, open until ``--plugin`` closes it over the model of
-the plugin that owns it.
+above appear in all of them as ``"additionalProperties": false``, so a validating editor rejects
+a misspelled key at the moment it is typed rather than at the next build; an ``extensions`` block
+is the exception, open until ``--plugin`` closes it over the model of the plugin that owns it.
 
 What the schema carries
 ~~~~~~~~~~~~~~~~~~~~~~~

@@ -312,8 +312,9 @@ so that a calibration engineer who cannot find the symbol in the image knows imm
      SYMBOL_LINK "ValueG" 0
    /end MEASUREMENT
 
-Given the linked image, or a map with an entry, DDD leaves an object out of the a2l where the build
-holds nothing of it, and says so as ``condition-left-out``: see :ref:`a2l-conditional-objects`.
+Given the linked image, or a map with an entry, DDD leaves such an object out of the a2l where the
+build holds nothing of it, and says so as ``condition-left-out``: see
+:ref:`a2l-conditional-objects`.
 
 One expression, and nothing else
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

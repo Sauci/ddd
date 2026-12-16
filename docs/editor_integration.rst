@@ -77,13 +77,12 @@ every file that a run from the same place - a build's project, a description abo
 document read alone - reported on the last time and that no run reports on now: a component taken
 out of its project's ``includes`` is no longer the project's, and ``ddd check`` no longer reports
 on it. Any other file keeps its findings: a check from a file of another project says nothing of
-it, which is not saying it is fine. The
-server publishes for **every** file of the project rather than only the one on screen,
-because half of a disagreement is always in the other component, and each finding is also
-published at the locations of its notes - of two components declaring the same output,
-neither is the innocent one, so both carry a mark. A component linked into two images is
-checked under both, and one mistake in it is drawn once: two images reporting the same
-finding in the same words are not two mistakes. Where their severities differ they are
+it, which is not saying it is fine. The server publishes for **every** file of the project
+rather than only the one on screen, because half of a disagreement is always in the other
+component, and each finding is also published at the locations of its notes - of two components
+declaring the same output, neither is the innocent one, so both carry a mark. A component linked
+into two images is checked under both, and one mistake in it is drawn once: two images reporting
+the same finding in the same words are not two mistakes. Where their severities differ they are
 saying two different things, and both are published.
 
 The server asks the editor to watch every description file and every build record of the workspace,

@@ -179,7 +179,7 @@ A build that does not require them stops after the first run.
 | **access path** | the C expression that reads a member of a structured object, for example `Inlet.latest`, or `Inlet[2].raw` for an element of an array of structures; it is the name under which the A2L and the address map know the member ([section 5.2](#52-a2l)) |
 | **conversion** | the rule that maps the raw (implementation) value to the physical value |
 | **check** | one consistency rule, with a stable identifier and a default severity ([section 4](#4-consistency-checks)) |
-| **finding** | one reported violation of a check, located where it is written; a finding reported as an error fails every command that answers about a project's consistency, which is every command but `ddd sources` and `ddd artefacts` ([section 7](#7-tool-interface)) |
+| **finding** | one reported violation of a check, located where it is written; one reported as an error fails the run of `ddd check`, `ddd compare`, `ddd generate`, `ddd list`, `ddd dump` and `ddd tool from-elf`, and not that of `ddd sources` or `ddd artefacts`, which report findings as well ([section 7](#7-tool-interface)) |
 | **data dictionary** | the resolved result: every object with its owner, users, shape and limits worked out. It is the contract between the checking front end and the output backends, and DDD publishes it |
 | **delivery** | the archived data dictionary of one shipped state of a project; [section 4.1](#41-comparing-two-deliveries) compares two of them |
 
@@ -238,7 +238,9 @@ and none of its digits is read. Nothing else of its file is read either, so the 
 findings wait for the next run. Where the text after one of these refusals is not JSON, or nests
 deeper than the parser reads, there is no place to point at: the refusal is reported at the file,
 except that of a number refused as `schema`, for which the file is refused as its text stands -
-at the line and column where it stops being JSON, or for its nesting.
+at the line and column where it stops being JSON, or for its nesting. A repeated key and a lone
+surrogate are seen where the object holding them ends: where the text stops being JSON before that,
+it is refused for that instead.
 A file whose top level is not an object is `file-kind`. Unknown keys are rejected, with one
 exception: a top level `$schema` key **shall** be accepted and ignored, because it is the
 standard way an editor binds a JSON file to its schema and thereby turns the published
@@ -2564,10 +2566,10 @@ That holds for an archive and not for the linker's own collection of sections. A
 `--gc-sections` drops a definition no code references, with or without `-fdata-sections`,
 and an object nobody but the calibration tool reads goes with it: the A2L then
 carries its object at address 0 or, given the image with `--image`, reports it
-`address-missing`. Linking the demo this way gave the same result on this host with
-`-fdata-sections` and without it. The example template `ddd_globals.c.jinja2` puts `DDD_RETAIN` before
-every definition, and it is empty unless the project defines it, so that the C is what it
-was. On ELF a project that links with `--gc-sections` defines it as
+`address-missing`. Linking the demo this way with gcc 15.2.0 and GNU ld 2.46 gave the same
+result with `-fdata-sections` and without it. The example template `ddd_globals.c.jinja2`
+puts `DDD_RETAIN` before every definition, and it is empty unless the project defines it, so
+that the C is what it was. On ELF a project that links with `--gc-sections` defines it as
 `__attribute__((used, retain))`, which with gcc 15.2.0, binutils 2.46 and `-fdata-sections`
 kept every object of the demo where the empty macro kept none, and `used` alone kept none;
 it needs a gcc that knows `retain` and a binutils that keeps such a section. On PE gcc
@@ -2977,9 +2979,9 @@ least:
   note instead - in JSON the listing is `artefacts`, one `{name, kind}` per entry with `kind` either
   `built-in` or `plugin`, and the note is `plugins_without_artefact` - its block being part of what
   the `c` templates render. Given `--plugin` instead of a project it answers for those plugins
-  beside the two built-in artefacts, and given neither it lists the built-in artefacts alone. What
-  each artefact writes is not among them, since a plugin's file names follow from the resolved
-  dictionary and a dry run of `ddd generate all` reports them.
+  beside the two built-in artefacts, and given neither it lists the built-in artefacts alone. It
+  does not say which files an artefact is written to: a plugin's file names follow from the resolved
+  dictionary, and a dry run of `ddd generate all` reports them.
 - `ddd dump`: writing out the data dictionary itself, to stdout or, with `-o`, into a file written
   the way `generate` writes an artefact - the same bytes on every platform, left untouched when its
   content would not change - and left as it was where there is no dictionary to write:

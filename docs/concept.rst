@@ -167,9 +167,10 @@ example, whose whole point is to fail:
 
 Every finding names the file, the path inside it and the check that produced it, and the
 findings are collected rather than raised one at a time, so a single run tells an integrator
-everything that does not fit. The remaining three findings above belong to the scopes and are
-discussed below; :doc:`consistency_checks` covers the full list and how a project changes the
-severity of any of them.
+everything that does not fit. The remaining three findings above belong to the scopes:
+``missing-producer`` and ``local-conflict`` are met again below, and ``unused-output`` is an
+output that no component declares as an ``input``. :doc:`consistency_checks` covers the full list
+and how a project changes the severity of any of them.
 
 Ownership is what makes a project reviewable rather than merely consistent. For every variable
 there is one component, one file and one team answerable for what the value means.
@@ -298,16 +299,16 @@ with a post-processing script, so DDD does not: the c sources are rendered from 
 templates the project provides. ``ddd generate`` requires ``--template-dir`` on every run that
 renders c and falls back to nothing, ``ddd templates-dir`` prints a working set of examples to
 copy into a project and change, and a project renames a generated file by renaming the
-template that produces it. Even
-the file names above are the example templates': ``ddd_globals.h`` is called that because a
-template is called ``ddd_globals.h.jinja2``. :doc:`templates` describes the rules in full.
+template that produces it. Even the file names above are the example templates':
+``ddd_globals.h`` is called that because a template is called ``ddd_globals.h.jinja2``.
+:doc:`templates` describes the rules in full.
 
 Owning the presentation is not owning the rules. A component template is handed the
-declarations of its own component - already grouped by scope, already spelled in c - and the ownership, the visibility and
-the datatypes are settled before any template runs. The example templates write plain c
-comments because a comment convention is exactly the kind of decision this principle leaves to
-the project; one that documents its generated code differently, or not at all, changes the
-comment in the template and nothing else.
+declarations of its own component - already grouped by scope, already spelled in c - and
+the ownership, the visibility and the datatypes are settled before any template runs.
+The example templates write plain c comments because a comment convention is exactly the
+kind of decision this principle leaves to the project; one that documents its generated
+code differently, or not at all, changes the comment in the template and nothing else.
 
 The a2l file is the exception that proves the point. Its structure is dictated by ASAM rather
 than by a house style: a measurement and calibration tool rejects a ``COMPU_METHOD`` in the

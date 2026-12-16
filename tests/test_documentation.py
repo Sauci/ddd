@@ -44,7 +44,16 @@ import verify_symbols
 from packaging.version import Version
 from pydantic import BaseModel, ValidationError
 
-from conftest import DEMO, DESCRIPTION_NAMES, write_tree
+from conftest import (
+    A2L_WORD,
+    A2L_WORDS_NOT_ASAP2S,
+    DEMO,
+    DESCRIPTION_NAMES,
+    a2l_layout_words,
+    a2l_template_words,
+    a2l_writer_words,
+    write_tree,
+)
 from ddd import __version__
 from ddd import analysis as analysis_module
 from ddd import compare as compare_module
@@ -1424,6 +1433,46 @@ class TestTheDocumentationSite:
         acronyms = PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[0]
         terms = re.findall(r"^   \* - (.+)$", acronyms, flags=re.MULTILINE)[1:]
         assert terms == sorted(terms, key=str.lower), f"the acronyms table is out of order: {terms}"
+
+    @staticmethod
+    def keyword_table() -> str:
+        """The table of the a2l keywords, from the heading to the end of the page."""
+        return PAGES["docs/acronyms.rst"].split("\na2l keywords\n-", 1)[1]
+
+    def test_every_word_the_writer_spells_is_in_the_keyword_table(self) -> None:
+        """The table offers itself as one generated file, read from the top: a word the file
+        holds, which no row heads and no row names, leaves a reader holding the file with a
+        keyword the page does not know.
+
+        The words are what the writer spells: its template (the ``IF_DATA`` block too), the
+        string literals of its code and the entries of every record layout it makes. A row may
+        head a word or name it in its meaning, in a literal.
+        """
+        placeholders = {"NO_COMPU_METHOD", "NO_INPUT_QUANTITY"}
+        spelled = (
+            a2l_template_words()
+            | a2l_template_words(xcp=True)
+            | a2l_writer_words()
+            | a2l_layout_words()
+        ) - (A2L_WORDS_NOT_ASAP2S - placeholders)
+        assert {"MOD_PAR", "FNC_VALUES", "XCP", "ASCII", "ALIGNMENT_WORD"} <= spelled
+        literals = re.findall(r"``([^`]+)``", self.keyword_table())
+        named = {word for literal in literals for word in A2L_WORD.findall(literal)}
+        assert sorted(spelled - named) == []
+
+    def test_the_rows_of_the_frame_come_in_the_order_of_the_file(self) -> None:
+        """The outermost rows are read against the head of a generated file, which they follow."""
+        heads = re.findall(r"^   \* - ``([A-Z0-9_]+)``$", self.keyword_table(), flags=re.MULTILINE)
+        frame = ["ASAP2_VERSION", "PROJECT", "HEADER", "MODULE", "MOD_COMMON", "MOD_PAR"]
+        assert [head for head in heads if head in frame] == frame
+
+    def test_the_opening_says_which_rows_are_the_fragments_and_not_the_writers(self) -> None:
+        """``A2ML``, ``EPK`` and ``MEMORY_SEGMENT`` are rows for words DDD never writes."""
+        opening = flattened(self.keyword_table().split(".. list-table::", 1)[0])
+        written = a2l_template_words() | a2l_template_words(xcp=True) | a2l_layout_words()
+        for word in ("A2ML", "EPK", "MEMORY_SEGMENT"):
+            assert f"``{word}``" in opening
+            assert word not in written
 
 
 def table_rows(page: str, heading: str) -> dict[str, str]:
@@ -22892,7 +22941,7 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         "test_every_datatype_is_spelled_by_every_backend": "Datatype",
         "test_the_eleven_datatypes_are_what_a_datatype_may_be": "datatype",
         "test_a_datatype_that_is_none_is_said_as_pydantic_says_it": "datatype",
-        "test_it_holds_every_word_a_record_layout_spells": "Datatype",
+        "test_it_holds_every_word_a_record_layout_spells": "a2l_layout_words",
         "test_every_comparison_check_is_in_the_comparison_table": "comparison",
         "test_the_fixed_checks_are_counted_as_the_registry_counts_them": "overridable",
         "test_the_commands_said_to_take_format_json_are_the_ones_that_do": "commands_with",

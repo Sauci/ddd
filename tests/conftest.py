@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import functools
 import io
@@ -84,6 +85,82 @@ def placement(image: Path, name: str) -> tuple[str, bool]:
         (symbol,) = symbols.get_symbol_by_name(name)
         section = elf.get_section(symbol["st_shndx"])
         return section.name, bool(section["sh_flags"] & SH_FLAGS.SHF_WRITE)
+
+
+A2L_WORD: Final = re.compile(r"\b[A-Z][A-Z0-9_]*\b")
+"""What counts as a word of the a2l format in a line of the writer: capitals, digits and
+underscores."""
+
+A2L_WORDS_NOT_ASAP2S: Final = frozenset(
+    {
+        "ASAP2", "UTF", "NONE", "DEG", "MICRO", "OHM", "PCT",
+        "CM_", "CM_IDENT_", "CM_LIN_", "RL_", "RL_AXIS_", "RL_VALUES_", "VTAB_",
+        "NO_COMPU_METHOD", "NO_INPUT_QUANTITY",
+    }
+)  # fmt: skip
+"""What the writer's code spells in capitals that is not a keyword of ASAP2 1.6.1: the prefixes of
+the names it makes, the units' words, and the two placeholders it writes in a name's place."""
+
+
+def a2l_template_words(*, xcp: bool = False) -> set[str]:
+    """The words the a2l template spells, outside its substitutions, strings and comments.
+
+    The block of ``IF_DATA XCP`` is the metalanguage's and not ASAP2's, so it is left out
+    unless ``xcp`` asks for the words of that block alone."""
+    from ddd.backends import a2l as a2l_package
+
+    source = (Path(a2l_package.__file__).parent / "templates" / "project.a2l.jinja").read_text(
+        encoding="utf-8"
+    )
+    source = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", " ", source)
+    source = re.sub(r'"[^"]*"', " ", source)
+    source = re.sub(r"/\*.*?\*/", " ", source, flags=re.DOTALL)
+    block = re.search(r"/begin IF_DATA.*?/end IF_DATA", source, flags=re.DOTALL)
+    assert block is not None
+    if xcp:
+        return set(A2L_WORD.findall(block.group(0)))
+    return set(A2L_WORD.findall(source.replace(block.group(0), " ")))
+
+
+def a2l_writer_words() -> set[str]:
+    """The words in the string literals of the writer's own code (its docstrings left out): the
+    datatypes, the byte orders, the object and conversion types and the layouts' words."""
+    from ddd.backends import a2l as a2l_package
+
+    words: set[str] = set()
+    for name in ("model", "types", "options", "backend"):
+        path = Path(a2l_package.__file__).parent / f"{name}.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docstrings = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in docstrings
+            ):
+                words.update(A2L_WORD.findall(node.value))
+    return words
+
+
+def a2l_layout_words() -> set[str]:
+    """The words of every record layout the writer can make, one of each datatype and kind."""
+    from ddd.backends.a2l.model import _RecordLayoutBuilder
+    from ddd.models import Datatype, ObjectKind
+
+    builder = _RecordLayoutBuilder()
+    for datatype in Datatype:
+        if datatype is Datatype.BOOLEAN:
+            continue
+        builder.values(datatype)
+        builder.axis(datatype)
+        for kind in (ObjectKind.CURVE, ObjectKind.MAP, ObjectKind.AXIS):
+            builder.counted(kind, datatype)
+    return {
+        word
+        for layout in builder.layouts()
+        for entry in layout.entries
+        for word in A2L_WORD.findall(entry)
+    }
 
 
 def project(name: str = "TestProject", *includes: str, **extra: Any) -> dict[str, Any]:

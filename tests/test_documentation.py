@@ -10605,7 +10605,10 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         whole = json.dumps({"component": {"name": "A", "interface": interface}})
         whole = whole.replace('"@@"', number)
         broken = whole[:-1] + ', "x": ]'
-        deep = whole[:-1] + ', "x": ' + "[" * 100_000 + "]" * 100_000 + "}"
+        # How deep python's reader goes is the interpreter's, and on 3.14 the stack's: 200,000
+        # levels are past every one the suite runs on.
+        depth = 200_000
+        deep = whole[:-1] + ', "x": ' + "[" * depth + "]" * depth + "}"
         files = {"whole.ddd.json": whole, "broken.ddd.json": broken, "deep.ddd.json": deep}
         monkeypatch.chdir(write_tree(tmp_path, files))
         said = []

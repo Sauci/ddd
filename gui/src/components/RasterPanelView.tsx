@@ -1,14 +1,14 @@
 import type { PlanReply, RasterReply } from "../api/types";
 import { distinctFindings, keyedFindings } from "../lib/findings";
+import { baseName } from "../lib/paths";
 import type { Route } from "../lib/route";
 import { rasterRemovable, rasterRemoveBlocked, rasterUseRoute, rasterUseWhat } from "../lib/shared";
-import { baseName, consequence, PLANNING, planning, shownChanges } from "../lib/units";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { PanelTable } from "../ui/PanelTable";
 import { UpdatingNote } from "../ui/UpdatingNote";
-import { Changes } from "./Changes";
 import { FindingChip } from "./FindingChip";
+import { Outcome } from "./Outcome";
 
 /** A change this panel applies: one of the raster's three keys, a rename, or its removal - the
  * keys in the order `ddd.project_shared.RASTERS.keys` lists them, which is the order the panel
@@ -16,29 +16,20 @@ import { FindingChip } from "./FindingChip";
 export type RasterAction = "event" | "cycle" | "describe" | "rename" | "remove";
 
 /**
- * Where one change stands: its plan once it has come, and why it cannot be applied - the same
- * three facts `SectionPanelView` keeps its own five offers in (this panel's sibling, spec 5.2).
+ * Where one change stands: its plan once it has come, and why it cannot be applied - the same three
+ * facts `SectionPanelView` keeps its own five offers in (this panel's sibling).
  *
- * The fourth declaration of this shape, and the count the review that raised it asked to revisit
- * at. Kept, and here is the reason the other three do not give: typescript is structural, so an
- * object with these three fields satisfies all four of them, and no declaration has to be reached
- * for to build one. Four copies of a structural shape cannot come to disagree silently - one that
- * grew a field would be answered by the compiler, at the call sites of that panel and nowhere
- * else. That is not true of the duplications this branch was actually burned by, a key spelled
- * twice (`sectionSet`'s own doc measures it) and a route kind not pinned to the contract's: those
- * were values, which can disagree and did.
+ * This shape is declared in each of the four panels that offer changes - the unit, constant,
+ * section and raster panels - rather than shared: typescript is structural, so an object with these
+ * three fields satisfies all four of them, and no declaration has to be reached for to build one.
+ * Four copies of a structural shape cannot come to disagree silently - one that grew a field would
+ * be answered by the compiler, at the call sites of that panel and nowhere else. That is not true
+ * of duplicating a value, such as a key spelled twice (`sectionSet`'s own doc says how it is kept
+ * to one) or a route kind not pinned to the contract's: values can disagree, and nothing says so.
  *
- * What sharing costs is readable in `components/VariablePanelView.tsx`, which took the other road:
- * its `removal.offer` is typed by an import from `UnitPanelView`, so a reader asking what a
- * variable's removal offers is sent to a unit's panel to find out. That trip is the cost, and it
- * is the whole of it - the import itself is load-bearing and cannot simply be deleted.
- *
- * Both halves measured, one ablation each, `tsc --noEmit` after every one. Dropping
- * `components/VariablePanelView.tsx`'s own import fails: exit 1, `TS2304: Cannot find name 'Offer'`
- * at the `removal.offer` prop it types. Dropping `screens/VariablePanel.tsx`'s import together with
- * its `removalOffer` annotation passes: exit 0, no diagnostics, the literal being checked against
- * that prop either way. So one panel's props really are typed from another panel's file, and the
- * screen beneath it names the type for nothing.
+ * `components/VariablePanelView.tsx` types its `removal.offer` as `Offered<PlanReply>`
+ * (`lib/refusals.ts`), the shape every panel's offer has, so that a reader asking what a
+ * variable's removal offers is not sent to another panel's file to find out.
  *
  * A view's props are its own contract, and this one is three lines.
  */
@@ -52,7 +43,7 @@ export interface Offer {
    * yet answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's
    * answer, kept on screen in its place). `plan` is drawn, and Apply offered, only once this is
    * `false`; until then, with no refusal to say, the panel says `PLANNING` in its place
-   * (`planning`, lib/units.ts). */
+   * (`planning`, lib/plans.ts). */
   pending: boolean;
 }
 
@@ -92,13 +83,12 @@ export interface RasterPanelViewProps {
   /** Applying, or the server stopped: nothing can be changed or applied. */
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
-/** One raster's panel (spec 5.2 as this part extends it), drawn from what the api answered: a
- * picture of its props. */
+/** One raster's panel, drawn from what the api answered: a picture of its props. */
 export function RasterPanelView(props: RasterPanelViewProps) {
   const { reply, busy } = props;
   const outcome = (
@@ -150,18 +140,12 @@ export function RasterPanelView(props: RasterPanelViewProps) {
               `cycle` is a pattern over a count and a decade, not an enum there would be a list to
               offer from.
 
-              **The one field on this panel that does not round-trip, and it is left that way
-              knowingly.** `cycle` is `str | None` in the model and `None` is that acyclic raster;
-              `RasterReply.cycle` renders it `""`, so the panel shows a state it cannot write.
-              Emptying the field sends `'""'` and typing `null` sends `'"null"'`, and the model's
-              period rule refuses both - there is no path from here to `cycle: null`. A raster can
-              be made acyclic only at declaration time, where the add form omits the key entirely.
-
-              Not the same case as a section's Access, which is the comparison to resist: `access`
-              is required and its enum has no absent state, so clearing it is never a legitimate
-              intent and a section loses nothing. Here the intent is legitimate and unreachable.
-              What it wants is a deliberate answer about how a reader clears an optional string -
-              a change of its own, not a line added here. */}
+              **The one field on this panel that does not round-trip.** `cycle` is `str | None`
+              in the model and `None` is that acyclic raster; `RasterReply.cycle` renders it `""`,
+              so the panel shows a state it cannot write. Emptying the field sends `'""'` and
+              typing `null` sends `'"null"'`, and the model's period rule refuses both - there is
+              no path from here to `cycle: null`. A raster can be made acyclic only at
+              declaration time, where the add form omits the key entirely. */}
           <input
             type="text"
             value={props.cycle}
@@ -188,7 +172,8 @@ export function RasterPanelView(props: RasterPanelViewProps) {
           `uses.length === 0` written out here: the two ask one question in two voices - "is there
           anything to list" and "may this go" - and a raster nothing names must answer both the
           same way. Spelled twice, a second clause in `rasterRemovable` would leave this panel
-          saying nothing names the raster while refusing to remove it, in a file no gate runs. */}
+          saying nothing names the raster while refusing to remove it, in a file no unit test
+          reaches. */}
       {rasterRemovable(reply.uses) ? (
         <p className="quiet">Nothing in the project measures in {reply.name}.</p>
       ) : (
@@ -262,57 +247,5 @@ export function RasterPanelView(props: RasterPanelViewProps) {
         )}
       </section>
     </Panel>
-  );
-}
-
-/**
- * One change's part of the panel: why it cannot be applied, if it cannot; then, once its plan has
- * come, what it changes, the lines it changes once Show changes opens them, and the button that
- * applies it. Mirrors `SectionPanelView`'s own private `Outcome`, which mirrors
- * `ConstantPanelView`'s before it, for the same offers shape; kept local for the reason `Offer`
- * above is.
- */
-function Outcome({
-  offer,
-  label,
-  variant,
-  shown,
-  onShown,
-  onApply,
-  busy,
-}: {
-  offer: Offer | null;
-  label: (plan: PlanReply) => string;
-  variant: "primary" | "secondary";
-  shown: boolean;
-  onShown: (shown: boolean) => void;
-  onApply: () => void;
-  busy: boolean;
-}) {
-  if (offer === null) return null;
-  const { plan, refusal } = offer;
-  return (
-    <>
-      {refusal !== null && (
-        <p className="panel-refusal" role="status">
-          {refusal}
-        </p>
-      )}
-      {plan !== null && <p className="consequence">{consequence(plan.changes)}</p>}
-      {planning(offer) && <p className="consequence">{PLANNING}</p>}
-      {plan !== null && plan.changes.length > 0 && (
-        <>
-          {shown && <Changes changes={shownChanges(plan.changes)} />}
-          <div className="panel-actions">
-            <Button variant="link" onPress={() => onShown(!shown)}>
-              {shown ? "Hide changes" : "Show changes"}
-            </Button>
-            <Button variant={variant} isDisabled={busy || offer.pending} onPress={onApply}>
-              {label(plan)}
-            </Button>
-          </div>
-        </>
-      )}
-    </>
   );
 }

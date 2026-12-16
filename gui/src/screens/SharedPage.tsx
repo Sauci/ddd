@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { getShared, postEdit } from "../api/client";
+import { getShared } from "../api/client";
 import type { State } from "../api/types";
-import { useDebounced } from "../app/useDebounced";
-import { useKept } from "../app/useKept";
 import { SharedAddView } from "../components/SharedAddView";
 import { SharedTableView } from "../components/SharedTableView";
+import { useDebounced } from "../hooks/useDebounced";
+import { useKept } from "../hooks/useKept";
 import { unreadable } from "../lib/findings";
+import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import type { Route } from "../lib/route";
 import {
@@ -14,7 +15,6 @@ import {
   constantAdd,
   kindNamed,
   opensPanel,
-  planEdit,
   rasterAdd,
   rowKey,
   SHARED_KINDS,
@@ -24,7 +24,7 @@ import {
 } from "../lib/shared";
 import { planShown } from "../lib/typing";
 import { constantLabel, rasterLabel, sectionLabel } from "../lib/undo";
-import { planning } from "../lib/units";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { ConstantPanel, useConstantPlan } from "./ConstantPanel";
 import { RasterPanel, useRasterPlan } from "./RasterPanel";
@@ -59,22 +59,22 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/** The open project's Shared files tab (spec 5.1, as this part extends it): every constant, every
- * section and every raster it declares, across the homes each may be declared in, the panel of the
- * one selected, and the form that declares a new one of any of the three. */
+/** The open project's Shared files tab: every constant, every section and every raster it declares,
+ * across the homes each may be declared in, the panel of the one selected, and the form that
+ * declares a new one of any of the three. */
 export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props) {
   const revision = state?.revision;
   const shared = useQuery({
     queryKey: ["shared", revision],
     queryFn: () => getShared(),
     // The table stays while the next revision's entries are read: swapped for a loading line on
-    // every edit, it lost the reader's place and made the tab flash - as UnitsPage and TypesPage
-    // already do.
+    // every edit, the reader's place would go and the tab would flicker - as UnitsPage and
+    // TypesPage keep theirs.
     placeholderData: (previous) => previous,
   });
   const answer = useKept(shared, "shared");
-  // The entry whose panel closed because nothing declares it any longer (spec 5.4), named above
-  // the table until another row is selected or the reader leaves the tab.
+  // The entry whose panel closed because nothing declares it any longer, named above the table
+  // until another row is selected or the reader leaves the tab.
   const [gone, setGone] = useState<string | null>(null);
   // Whether the add form is open with nothing pre-filled and no vocabulary chosen, because the
   // reader pressed Declare an entry rather than following a route that already names one.
@@ -107,11 +107,10 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
     setHeld(next !== undefined && nextKind !== undefined ? rowKey(nextKind, next) : null);
     onName(next, nextKind);
   };
-  // A route naming one nothing declares also opens the add form, pre-filled with that name and
-  // with the chooser on the vocabulary the route named (spec: "the add form when the route names
-  // one that is not declared"); pressing Declare an entry opens the same form blank, with the
-  // chooser unset. Either way the table's own selection (`name`) clears first, so the two states
-  // are never both true of the same address.
+  // A route naming one nothing declares also opens the add form, pre-filled with that name and with
+  // the chooser on the vocabulary the route named; pressing Declare an entry opens the same form
+  // blank, with the chooser unset. Either way the table's own selection (`name`) clears first, so
+  // the two states are never both true of the same address.
   const addSeed = declaring ? "" : (name ?? "");
   const addKind = declaring ? undefined : kind;
   return (
@@ -125,12 +124,12 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
         <div>
           <SharedTableView
             reply={answer}
-            // Both halves of the address go to the table and both come back: a row is keyed by
-            // its vocabulary and its name together, so the row a reader clicked is the row that
+            // Both halves of the address go to the table and both come back: a row is keyed by its
+            // vocabulary and its name together, so the row a reader clicked is the row that
             // answers, even where a project declares a constant and a section under one spelling.
-            // Every kind the tab lists is a kind an address can name, this part's raster included;
-            // a row of one outside `SHARED_VOCABULARIES` would come back `undefined` from
-            // `selectionAt`, which leaves the address bare rather than opening another's panel.
+            // Every kind the tab lists is a kind an address can name, the raster included; a row of
+            // one outside `SHARED_VOCABULARIES` would come back `undefined` from `selectionAt`,
+            // which leaves the address bare rather than opening another's panel.
             selected={name !== undefined && kind !== undefined ? { kind, name } : undefined}
             onSelect={(next) => select(next?.name, next?.kind)}
             unreadable={missing.own}
@@ -147,13 +146,13 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
           // replies and write different keys, and the kind is the fact that says which - the
           // entry's own word, answered by the server and carried by the address.
           //
-          // A constant's is the fall-through arm, as it was when there were two, and nothing here
-          // is checked against `SharedKind` for exhaustiveness - a chain of ternaries registers no
-          // complaint from `tsc` for a kind it does not name, and no gate executes this file.
+          // A constant's is the fall-through arm, and nothing here is checked against `SharedKind`
+          // for exhaustiveness - a chain of ternaries registers no complaint from `tsc` for a kind
+          // it does not name, and no unit test reaches this file.
           //
-          // Measured, twice: adding a fourth kind to `Route` stops the build at exactly one place,
+          // Adding a fourth kind to `Route` stops the build at exactly one place,
           // `SHARED_VOCABULARIES`'s object literal in `lib/shared.ts`, which `valuesOf` types to
-          // force a key per kind - and widening that literal alone makes `tsc` exit 0 again with
+          // force a key per kind, and widening that literal alone makes `tsc` pass again with
           // nothing else to say. So that one literal is the whole of the compiler's help, and the
           // four kind chains below it are on their own.
           //
@@ -238,12 +237,12 @@ export function SharedPage({ state, name, kind, onName, stopped, onOpen }: Props
 }
 
 /**
- * The form that declares a new entry of any of the three vocabularies (design §4.3's `add`),
- * beside the table in the same place an entry's own panel opens: the table's own Declare an entry
- * button, or a route naming an entry nothing declares (`SharedPage` asks `opensPanel` which of
- * the two it draws). Modelled on `DeclarePanel.tsx`, the codebase's other "declare something new"
- * form - this one never sees spec 5.4's "gone" state, since there is no existing entry for a poll
- * of `GET /api/constant`, `GET /api/section` or `GET /api/raster` to lose.
+ * The form that declares a new entry of any of the three vocabularies (`add`), beside the table in
+ * the same place an entry's own panel opens: the table's own Declare an entry button, or a route
+ * naming an entry nothing declares (`SharedPage` asks `opensPanel` which of the two it draws).
+ * Modelled on `DeclarePanel.tsx`, the codebase's other "declare something new" form - this one
+ * never sees the "gone" state, since there is no existing entry for a poll of `GET /api/constant`,
+ * `GET /api/section` or `GET /api/raster` to lose.
  */
 function SharedAdd({
   seed,
@@ -272,7 +271,7 @@ function SharedAdd({
   const [raw, setRaw] = useState("");
   const [access, setAccess] = useState("");
   // Which kind of change `access` last held, a pick or typing - never inferred from the value
-  // itself, which both can leave in the very same shape (Ruling T12-3).
+  // itself, which both can leave in the very same shape.
   const [typedSection, setTypedSection] = useState(true);
   const [alignment, setAlignment] = useState("");
   const [event, setEvent] = useState("");
@@ -288,11 +287,10 @@ function SharedAdd({
   const constantRequest = kind === "constant" ? constantAdd(typed, raw) : null;
   const sectionRequest = kind === "section" ? sectionAdd(typed, access, alignment) : null;
   const rasterRequest = kind === "raster" ? rasterAdd(typed, event) : null;
-  // Every field but Access is plain, committing on every keystroke (`SharedAddView`'s own), so
-  // each of the three requests is debounced (spec §6, review fix round 1, Ruling T11-1: missing
-  // from this screen the first time round). Access, within the section request, is typed just
-  // as readily through its own chooser, but a pick of it takes effect at once instead (Ruling
-  // T12-3) - `typedSection` says which the latest change to that request was. Only one of the
+  // Every field but Access is plain, committing on every keystroke (`SharedAddView`'s own), so each
+  // of the three requests is debounced (as every typed field is). Access, within the section
+  // request, is typed just as readily through its own chooser, but a pick of it takes effect at
+  // once instead - `typedSection` says which the latest change to that request was. Only one of the
   // three is ever non-null at once (`kind` picks the vocabulary), so only one is ever actually
   // waiting.
   const askedConstant = useDebounced(constantRequest);
@@ -328,14 +326,15 @@ function SharedAdd({
               ? planEdit(constantPlan.data, constantLabel(constantRequest))
               : null;
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setRefusal(null),
     // Declared, the tab moves straight onto the new entry's own panel; the tab's rows and that
     // vocabulary's entries and plans change too, and are asked for again before anything else can
     // be applied. The keys are written from the kind itself rather than named per vocabulary:
     // they are `["constant" | "section" | "raster", ...]` and `["constant-plan" | "section-plan" |
-    // "raster-plan", ...]`, the very keys the three panels' hooks above are cached under.
+    // "raster-plan", ...]`, which the three plan hooks above are cached under and the panels' own
+    // plans share.
     onSuccess: async (_reply, declared) => {
       await Promise.all([
         queries.invalidateQueries({ queryKey: ["shared"] }),

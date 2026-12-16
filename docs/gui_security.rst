@@ -82,8 +82,10 @@ What it defends against
   writes on Windows, and so the bound on every system. Two of these refusals name the file
   to blame: ``GET /api/file``'s, of a file nested more than 99 levels deep, and
   ``GET /api/dictionary``'s, of the file stating an extension block nested more than 96
-  levels deep, or 98 among the project's own settings. Any other answer too deep is refused
-  without naming one. A ``POST`` whose ``Content-Length`` is no length is refused
+  levels deep, or 98 among the project's own settings. ``GET /api/component`` reads a
+  component's file as ``GET /api/file`` reads it, and refuses a file nested more than 99
+  levels deep in the same words. Any other answer too deep is refused without naming one. A
+  ``POST`` whose ``Content-Length`` is no length is refused
   ``400``, and one promising more than 1,048,576 bytes ``413``, however many digits it
   is written with, short of a header line too long to be read at all (below). Such a
   refusal closes its connection behind the answer, reading and throwing away what still
@@ -344,6 +346,12 @@ pages need none either; every route below needs the token as a header.
      - 
    * - ``GET``
      - ``/api/file``
+     - 
+     - 
+     - 
+     - 
+   * - ``GET``
+     - ``/api/component``
      - 
      - 
      - 

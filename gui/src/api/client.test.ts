@@ -1,17 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
-import { OwnEdits, ownEdits } from "../state/edits";
 import {
   ApiError,
   askedAgain,
   EDIT_BODY,
   getCellsPlan,
   getCompare,
+  getComponent,
   getConstant,
   getConstantPlan,
   getDeclarable,
   getDeclarationPlan,
   getDescriptionPlan,
-  getFile,
   getFiles,
   getFilesPlan,
   getFindings,
@@ -78,7 +77,8 @@ describe("requests to the server", () => {
   });
 
   test("a success whose body is not json is refused with a code of its own", async () => {
-    // Read as null, it reached a screen that read a property of it, and the page went blank.
+    // Read as null, it would reach a screen that reads a property of it, and the page would go
+    // blank.
     const answered = request("/api/file?path=a.ddd.json", {}, answering(200, '{"limit": NaN}'));
     await expect(answered).rejects.toBeInstanceOf(ApiError);
     await expect(answered).rejects.toMatchObject({
@@ -181,7 +181,7 @@ describe("requests to the server", () => {
     await openProject("C:/p/p.ddd.json", fetchImpl);
     await getState(null, undefined, fetchImpl);
     await getState(3, signal, fetchImpl);
-    await getFile("C:/p/a b.ddd.json", fetchImpl);
+    await getComponent("C:/p/a b.ddd.json", fetchImpl);
     await getGraph(fetchImpl);
     await getVariable("Value A", fetchImpl);
     await getUnits(fetchImpl);
@@ -272,17 +272,15 @@ describe("requests to the server", () => {
       { file: "/tmp/c.ddd.json", name: "ParameterA", description: "" },
       fetchImpl,
     );
-    // Noted into an instance of their own: this fetch's answer carries no number.
     await postEdit(
       {
         changes: [{ file: "a", fingerprint: "x", operations: [{ op: "remove", pointer: "a" }] }],
         label: "the unit of ValueA",
       },
       fetchImpl,
-      new OwnEdits(),
     );
     await getUndo(2, fetchImpl);
-    await postUndo(3, fetchImpl, new OwnEdits());
+    await postUndo(3, fetchImpl);
     await getValues("CurveA", fetchImpl);
     await getValuePlan({ name: "CurveA", at: "[2]", raw: 750 }, fetchImpl);
     await getValuePlan({ name: "ParameterA", at: "", raw: 4000 }, fetchImpl);
@@ -300,7 +298,7 @@ describe("requests to the server", () => {
       ],
       ["/api/state", { credentials: "omit" }],
       ["/api/state?after=3", { credentials: "omit", signal }],
-      ["/api/file?path=C%3A%2Fp%2Fa%20b.ddd.json", { credentials: "omit" }],
+      ["/api/component?file=C%3A%2Fp%2Fa%20b.ddd.json", { credentials: "omit" }],
       ["/api/graph", { credentials: "omit" }],
       ["/api/variable?name=Value%20A", { credentials: "omit" }],
       ["/api/units", { credentials: "omit" }],
@@ -487,11 +485,11 @@ describe("requests to the server", () => {
   });
 
   test("a table whose counts outgrow one address is refused, and nothing is asked", async () => {
-    // The server reads a request line of at most 65536 bytes and answers 414 beyond it, which
-    // the grid would show as `Request-URI Too Long` - true, and no use to a reader holding a
-    // table. Nine thousand five-digit counts cost five characters each and three more for the
-    // `%2C` before them, which is past the line on its own. A table that large is not one
-    // ddd gui takes (decision 3.6), and the sentence says how else to set it.
+    // The server reads a request line of at most 65536 bytes and answers 414 beyond it, which the
+    // grid would show as `Request-URI Too Long` - true, and no use to a reader holding a table.
+    // Nine thousand five-digit counts cost five characters each and three more for the `%2C` before
+    // them, which is past the line on its own. A table that large is not one ddd gui takes, and the
+    // sentence says how else to set it.
     const calls = recorded();
     const raw = Array.from({ length: 9000 }, () => 12345);
     const refused = getValuesPlan({ name: "Huge", raw }, calls.fetch);
@@ -528,7 +526,7 @@ describe("requests to the server", () => {
 
   test("any other ask whose address outgrows one request line is refused, naming its route", async () => {
     // A plan of any route asked by GET: a description of seventy thousand characters, which its
-    // query carries as they are. Sent, it was answered 414 and shown as `http-414`.
+    // query carries as they are. Sent, it would be answered 414 and shown as `http-414`.
     const calls = recorded();
     const description = "x".repeat(70_000);
     const refused = getDescriptionPlan(
@@ -580,6 +578,20 @@ describe("requests to the server", () => {
         "characters, and ddd gui reads at most 65521",
     });
     expect(calls.urls).toEqual([]);
+  });
+
+  test("getFindings writes its parameters in one order, whichever order they were given in", async () => {
+    const calls = recorded();
+    await getFindings(
+      { text: "t", check: "c", file: "f", severity: "error", limit: 5, offset: 10 },
+      calls.fetch,
+    );
+    expect(calls.urls).toEqual([
+      [
+        "/api/findings?offset=10&limit=5&severity=error&file=f&check=c&text=t",
+        { credentials: "omit" },
+      ],
+    ]);
   });
 
   test("an apostrophe in a query is asked for as %27, as a browser sends it", async () => {
@@ -642,13 +654,13 @@ describe("an edit's body", () => {
   });
 
   test("past that is refused before it is sent, naming the edit", async () => {
-    // Sent, it was refused before the server read it, and the connection closed with the rest of
-    // the body unread: on Windows a reset, which can lose the refusal, and the page read the
-    // server as not answering.
+    // Sent, it would be refused before the server read it, and the connection closed with the rest
+    // of the body unread: on Windows a reset, which can lose the refusal, and the page would read
+    // the server as not answering.
     const fetch = written();
     const edit = editOf(LIMIT + 1);
     expect(sent(edit)).toBe(8_388_609);
-    const refused = postEdit(edit, fetch, new OwnEdits());
+    const refused = postEdit(edit, fetch);
     await expect(refused).rejects.toBeInstanceOf(ApiError);
     await expect(refused).rejects.toMatchObject({
       status: 413,
@@ -664,7 +676,7 @@ describe("an edit's body", () => {
     const fetch = written();
     const edit = editOf(LIMIT);
     expect(sent(edit)).toBe(LIMIT);
-    await postEdit(edit, fetch, new OwnEdits());
+    await postEdit(edit, fetch);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[1]).toEqual({
       credentials: "omit",
@@ -680,7 +692,7 @@ describe("an edit's body", () => {
     const edit = editOf(LIMIT + 1, "·");
     expect(sent(edit)).toBe(8_388_609);
     expect(JSON.stringify(edit).length).toBeLessThan(LIMIT);
-    await expect(postEdit(edit, fetch, new OwnEdits())).rejects.toMatchObject({
+    await expect(postEdit(edit, fetch)).rejects.toMatchObject({
       status: 413,
       message:
         "the rename of 'Nm' to 'N·m' cannot be sent in one request: its body needs 8388609 " +
@@ -700,8 +712,8 @@ describe("any other ask's body", () => {
   });
 
   test("past that is refused before it is sent, naming its route and that route's own limit", async () => {
-    // Sent, it was refused 413 before the server read it, as an edit past its own was: the edit's
-    // 8 MiB is that route's alone, and every other reads 1 MiB.
+    // Sent, it would be refused 413 before the server read it, as an edit past its own is: the
+    // edit's 8 MiB is that route's alone, and every other reads 1 MiB.
     const fetch = answering(200, '{"edit": 3, "files": []}');
     const body = "x".repeat(LIMIT + 1);
     await expect(request("/api/undo", { method: "POST", body }, fetch)).rejects.toMatchObject({
@@ -867,9 +879,9 @@ describe("the token, as a header", () => {
   });
 
   test("a 401 keeps a token stored since the ask went out, and still signs the page out", async () => {
-    // Between this ask's send and its 401, another tab signed in and stored a newer token. The
-    // 401 is about the token this ask carried, which is stale; the newer one must survive it, or
-    // the tab that just signed in is signed straight back out (M-1).
+    // Between this ask's send and its 401, another tab signed in and stored a newer token. The 401
+    // is about the token this ask carried, which is stale; the newer one must survive it, or the
+    // tab that just signed in is signed straight back out.
     const kept = remembering();
     kept.set("stale");
     const out = signedOutStore();
@@ -902,73 +914,5 @@ describe("the token, as a header", () => {
     ).rejects.toMatchObject({ status: 409 });
     expect(kept.get()).toBe("t");
     expect(out.current()).toBe(false);
-  });
-});
-
-/** An edit as the page posts one: what it changes matters to none of the tests below. */
-const CHANGES: Changes = {
-  changes: [{ file: "a", fingerprint: "x", operations: [{ op: "remove", pointer: "a" }] }],
-  label: "the unit of ValueA",
-};
-
-const REFUSED = '{"error": "stale", "message": "a.ddd.json changed on disk"}';
-
-describe("the page's own edits", () => {
-  test("an edit answered notes the number the server gave it", async () => {
-    const edits = new OwnEdits();
-    await postEdit(CHANGES, answering(200, '{"edit": 4, "files": []}'), edits);
-    expect(edits.newest()).toBe(4);
-  });
-
-  test("an edit answered notes its label and the files it wrote, for the heading to say", async () => {
-    const edits = new OwnEdits();
-    const reply =
-      '{"edit": 4, "files": [{"path": "/p/a.ddd.json", "fingerprint": "f"}, ' +
-      '{"path": "/p/b.ddd.json", "fingerprint": "g"}]}';
-    await postEdit(CHANGES, answering(200, reply), edits);
-    expect(edits.last()).toEqual({
-      edit: 4,
-      write: {
-        kind: "wrote",
-        label: "the unit of ValueA",
-        files: ["/p/a.ddd.json", "/p/b.ddd.json"],
-      },
-    });
-  });
-
-  test("an undo answered notes the number the server gave it, and the edit it put back", async () => {
-    const edits = new OwnEdits();
-    await postUndo(3, answering(200, '{"edit": 5}'), edits);
-    expect(edits.newest()).toBe(5);
-    expect(edits.undone()).toEqual(new Map([[3, 5]]));
-    expect(edits.last()).toBeNull();
-  });
-
-  test("an undo answered notes what it put back, where told", async () => {
-    const edits = new OwnEdits();
-    const putBack = {
-      kind: "put back",
-      label: "the unit of ValueA",
-      files: ["/p/a.ddd.json"],
-    } as const;
-    await postUndo(3, answering(200, '{"edit": 5}'), edits, putBack);
-    expect(edits.last()).toEqual({ edit: 5, write: putBack });
-  });
-
-  test("an edit or an undo refused notes nothing", async () => {
-    const edits = new OwnEdits();
-    await expect(postEdit(CHANGES, answering(409, REFUSED), edits)).rejects.toBeInstanceOf(
-      ApiError,
-    );
-    await expect(postUndo(3, answering(409, REFUSED), edits)).rejects.toBeInstanceOf(ApiError);
-    expect(edits.newest()).toBe(0);
-    expect(edits.undone()).toEqual(new Map());
-  });
-
-  test("by default each is noted into the page's own", async () => {
-    await postEdit(CHANGES, answering(200, '{"edit": 2, "files": []}'));
-    expect(ownEdits.newest()).toBe(2);
-    await postUndo(2, answering(200, '{"edit": 3}'));
-    expect(ownEdits.newest()).toBe(3);
   });
 });

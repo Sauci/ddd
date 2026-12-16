@@ -97,8 +97,8 @@ export const AValueBlockOverIndices = () => (
   <View reply={VALUES_BLOCK} backTo="UserInterface" physical />
 );
 
-// Each field as wide as its column's longest number: 123456789 and 4000000000 whole, where fields
-// of one width showed 123456 and 400000, smaller numbers than the ones held.
+// Each field as wide as its column's longest number: 123456789 and 4000000000 whole, rather than
+// fields of one width showing 123456 and 400000, smaller numbers than the ones held.
 export const ABlockOfWideNumbers = () => (
   <View reply={VALUES_BLOCK_WIDE} backTo="UserInterface" physical />
 );
@@ -107,8 +107,8 @@ export const AScalarInitStatedOnce = () => (
   <View reply={VALUES_CURVE_B} backTo="UserInterface" physical />
 );
 
-// A scalar is a grid of one cell (16:I4): ParameterA's 3200 raw reads 800 Hz, with the toggle and
-// the cell and no table to paste into and no picture of one point.
+// A scalar is a grid of one cell: ParameterA's 3200 raw reads 800 Hz, with the toggle and the cell
+// and no table to paste into and no picture of one point.
 export const AScalarAsOneCell = () => (
   <View reply={VALUES_PARAMETER_A} backTo="Controller" physical />
 );
@@ -164,7 +164,7 @@ export const ARefusedCell = () => (
 );
 
 // 1,500 typed into CurveA's second cell: one and a half or fifteen hundred, which nothing in the
-// text says, so the offer asks which, one press away (15:M9) - and holds Apply back until it is.
+// text says, so the offer asks which, one press away - and holds Apply back until it is.
 export const ACommaThatCouldBeEither = () => (
   <View
     reply={VALUES_CURVE}
@@ -175,7 +175,7 @@ export const ACommaThatCouldBeEither = () => (
 );
 
 // Three of CurveA's elements typed 13, 14 and 15 ms and held together: each field shows what was
-// typed into it, and one sentence, one preview and one Apply cover all three (16:I3).
+// typed into it, and one sentence, one preview and one Apply cover all three.
 export const ThreeCellsTypedAsOneChange = () => (
   <View
     reply={VALUES_CURVE}
@@ -192,10 +192,10 @@ export const ThreeCellsTypedAsOneChange = () => (
   />
 );
 
-// Decision 15.1: a table pasted into CurveA's grid with its header row and column, as it is copied
-// off the drawn grid - AxisA's readings across the top, `CurveA (ms)` down the side - and its
-// values 12.5 to 7 ms: the sentence over the preview says the first row and column pasted are
-// taken for a header and not written.
+// A table pasted into CurveA's grid with its header row and column, as it is copied off the drawn
+// grid - AxisA's readings across the top, `CurveA (ms)` down the side - and its values 12.5 to 7
+// ms: the sentence over the preview says the first row and column pasted are taken for a header and
+// not written.
 export const ATablePastedWithItsHeader = () => (
   <View
     reply={VALUES_CURVE}
@@ -207,10 +207,10 @@ export const ATablePastedWithItsHeader = () => (
   />
 );
 
-// Part 17's own: ACellMidChange's 7.5 ms applied, its edit written and answered, its analysis not
-// landed yet. The server still answers the values from before it, and the grid holds what it wrote
-// (`holdOf`, `valuesShown`) - the undo offered after the way back, the findings said to be updating
-// where they are listed.
+// ACellMidChange's 7.5 ms applied, its edit written and answered, its analysis not landed yet. The
+// server still answers the values from before it, and the grid holds what it wrote (`holdOf`,
+// `valuesShown`) - the undo offered after the way back, the findings said to be updating where they
+// are listed.
 export function AnAppliedValueHeld() {
   const [physical, setPhysical] = useState(true);
   return (
@@ -251,15 +251,15 @@ export function AnAppliedValueHeld() {
   );
 }
 
-// Spec 6's own list, beyond the brief's: an absent init, and a grid nothing produces. An absent
-// init states no cell, so every cell is hollow (15:M7), where each read a greyed 0, and no picture
-// is drawn under them, where a line of those zeros was.
+// An absent init, and a grid nothing produces. An absent init states no cell, so every cell is
+// hollow, rather than a greyed 0, and no picture is drawn under them, rather than a line of those
+// zeros.
 
 export const AnAbsentInitHollow = () => <View reply={VALUES_VALUE_D} backTo="SensorHub" physical />;
 
-// 15:M7: CurveA's six columns over an AxisA stating three breakpoints, its file writing two values:
-// the grid draws the shape's six, the three past the axis's last unlabelled, and the four the file
-// does not write hollow - where it drew three cells and left the values past them unreachable.
+// CurveA's six columns over an AxisA stating three breakpoints, its file writing two values: the
+// grid draws the shape's six, the three past the axis's last unlabelled, and the four the file
+// does not write hollow - rather than three cells with the values past them unreachable.
 export const AShortInitOverAShortAxis = () => (
   <View
     reply={{
@@ -276,14 +276,23 @@ export const AShortInitOverAShortAxis = () => (
 );
 
 // No object in examples/demo answers with `file: null`, so this is BlockA's own reply with its
-// producing declaration taken away - a story drawing its own props, not a server's real answer.
-// `owner` goes with it: the analysis names no owner for a name nothing produces, and that is
-// what tells this grid from the one two producers leave, which keeps its owner and its numbers.
+// producing declaration taken away, and the sentence the server says it with - a story drawing its
+// own props, not a server's real answer. `owner` goes with it: the analysis names no owner for a
+// name nothing produces, which is the one cause of the two the sentence says.
 export const AReadOnlyGrid = () => (
-  <View reply={{ ...VALUES_BLOCK, file: null, owner: null }} backTo="UserInterface" physical />
+  <View
+    reply={{
+      ...VALUES_BLOCK,
+      file: null,
+      owner: null,
+      read_only: "nothing produces 'BlockA', so it has no values to set",
+    }}
+    backTo="UserInterface"
+    physical
+  />
 );
 
-// The fourth and last `stated`, with no picture until now: a text init draws no grid at all.
+// The fourth and last `stated`, with no picture: a text init draws no grid at all.
 export const ATextInit = () => <View reply={VALUES_SOFTWARE_LABEL} backTo="Controller" physical />;
 
 // Nor does a block holding a whole number past 2^53: its numbers reach the page as the doubles
@@ -292,10 +301,10 @@ export const ABlockTheGridCannotShow = () => (
   <View reply={VALUES_BLOCK_PAST_2_53} backTo="UserInterface" physical />
 );
 
-// Part 9's own story: the hint line under a writable grid, waiting for Ctrl-V - drawn straight
-// from `ValuesGridView` rather than through `View`, since nothing here is mid-paste yet. CurveA
-// rather than MapA, so its singular "Paste 1 row of 6" is a picture of its own rather than one
-// AMapWithBothHeaders' updated picture already shows.
+// The hint line under a writable grid, waiting for Ctrl-V - drawn straight from `ValuesGridView`
+// rather than through `View`, since nothing here is mid-paste yet. CurveA rather than MapA, so its
+// singular "Paste 1 row of 6" is a picture of its own rather than one AMapWithBothHeaders' updated
+// picture already shows.
 export function ATableWaitingForAPaste() {
   const [physical, setPhysical] = useState(true);
   return (
@@ -319,9 +328,9 @@ export function ATableWaitingForAPaste() {
   );
 }
 
-// Part 19c's own: CurveA's grid as its page keeps it once the read of the project's next
-// revision failed (`useKept`, spec 2026-10-21 §5) - the last grid read, under the server's own
-// sentence for a request it failed on, which the page draws under the heading (`banner`).
+// CurveA's grid as its page keeps it once the read of the project's next revision fails (`useKept`)
+// - the last grid read, under the server's own sentence for a request it failed on, which the page
+// draws under the heading (`banner`).
 export const AGridKeptUnderAFailedRead = () => (
   <View
     reply={VALUES_CURVE}
@@ -335,8 +344,8 @@ export const AGridKeptUnderAFailedRead = () => (
   />
 );
 
-// Part 10's own stories: the plot alone rather than the whole grid, since a grid's own picture
-// is already the ones above - `View` wraps `ValuesGridView`, these draw `ValuesPlotView` direct.
+// The plot alone rather than the whole grid, since a grid's own picture is already the ones above -
+// `View` wraps `ValuesGridView`, these draw `ValuesPlotView` direct.
 
 export const ACurvePlotted = () => <ValuesPlotView reply={VALUES_CURVE} physical />;
 
@@ -346,8 +355,8 @@ export const ACurvePlottedInRawCounts = () => (
 
 export const AMapAsAFamilyOfCurves = () => <ValuesPlotView reply={VALUES_MAP} physical />;
 
-// BlockA's own limits, 0 and 255, are its own extremes (spec 4) - the one fixture in this file
-// where both draw, ruled just inside the frame rather than clipped to its edge.
+// BlockA's own limits, 0 and 255, are its own extremes - the one fixture in this file where both
+// draw, ruled just inside the frame rather than clipped to its edge.
 export const ABlockPlottedWithBothLimits = () => <ValuesPlotView reply={VALUES_BLOCK} physical />;
 
 export const AFlatLineStatedOnce = () => <ValuesPlotView reply={VALUES_CURVE_B} physical />;

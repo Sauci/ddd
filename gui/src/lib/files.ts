@@ -1,17 +1,18 @@
 import type { FilesPlanRequest } from "../api/client";
 import type { FilesPlanReply, FilesReply, IncludedEntryReply, SourceFile } from "../api/types";
 import { relativeToProject } from "./findings";
-import { fileNames } from "./paths";
-import { baseName, consequence } from "./units";
-import { fileFindings, type Lead, type Part } from "./unloaded";
+import { baseName, fileNames } from "./paths";
+import { consequence } from "./plans";
+import type { Lead, Part } from "./route";
+import { fileFindings } from "./unloaded";
 
 /**
- * The line the Graph and the Table say over a project that includes no component (16:M13),
- * pointing at New file, on the Files tab, which writes one and adds it to the includes; `null`
- * where the project includes one, loaded or not, or while a file did not load - a component saved
- * half-written is of no kind, and a description that did not load included who knows what: the
- * banner under the masthead says which (`loadBanner`, lib/unloaded.ts). Left empty, the Graph drew
- * an empty grid and the Table a header, with no word of what to do next.
+ * The line the Graph and the Table say over a project that includes no component, pointing at New
+ * file, on the Files tab, which writes one and adds it to the includes; `null` where the project
+ * includes one, loaded or not, or while a file did not load - a component saved half-written is of
+ * no kind, and a description that did not load included who knows what: the banner under the
+ * masthead says which (`loadBanner`, lib/unloaded.ts). Left empty, the Graph drew an empty grid and
+ * the Table a header, with no word of what to do next.
  */
 export function emptyProjectLine(files: readonly SourceFile[]): Part[] | null {
   if (files.some((file) => file.kind === "component" || !file.loaded)) return null;
@@ -119,17 +120,18 @@ function totalOf(file: SourceFile | null): number {
   return file === null ? 0 : file.findings.error + file.findings.warning + file.findings.info;
 }
 
-/** The four cells a row of the Files tab draws (design §2) - the table's own picture of a row,
- * decided here so `FilesTableView` only draws it, never chooses it. */
+/** The four cells a row of the Files tab draws - the table's own picture of a row, decided here so
+ * `FilesTableView` only draws it, never chooses it. */
 export interface FileCells {
   /** A row's own line shows the entry as `includes` spells it (`IncludedEntryReply.entry`) - the
    * same text whether it names a file, a pattern, or nothing. A child shows the file it is about
    * instead, by its path relative to the project's own directory, or by its base name where a
-   * pattern reaches outside that directory (`relativeToProject`, `lib/findings.ts`) - spec §2's
-   * "beneath it every file it matched" is a file, not the component or vocabulary it happens to
-   * declare, which is why this is never `file?.name`: two rows of one file (a literal and a
-   * pattern's child) must read as the one file they are, and a matched file's own declared name is
-   * not always there to read besides (`file` is `null` where the revision has not read it yet). */
+   * pattern reaches outside that directory (`relativeToProject`, `lib/findings.ts`) - the row
+   * beneath a pattern stands for a file it matched, not the component or vocabulary the file
+   * happens to declare, which is why this is never `file?.name`: two rows of one file (a literal
+   * and a pattern's child) must read as the one file they are, and a matched file's own declared
+   * name is not always there to read besides (`file` is `null` where the revision has not read it
+   * yet). */
   entry: string;
   /** The file's own kind, or blank where the row has none: a pattern's own row, an entry naming
    * nothing, and a file the last analysis did not read alike - none has a `SourceFile` to read a
@@ -188,7 +190,7 @@ export function selectedIndices(rows: readonly FileRow[], selected: string): num
   return rows.flatMap((row, index) => (row.key === selected ? [index] : []));
 }
 
-// --- The three actions (design §3) ------------------------------------------------------------
+// --- The three actions ------------------------------------------------------------
 //
 // New file, Add and Remove each ask `GET /api/files-plan` as the reader types or selects, and show
 // the plan or the server's refusal in its own words: nothing below judges a name, a path or a
@@ -216,11 +218,11 @@ export function asksComponentName(kind: string): boolean {
  * - a mistake about the request, not a refusal a reader could act on, as `constantAdd`'s own doc
  * (`lib/shared.ts`) says of `add`'s.
  *
- * Everything else is sent as typed, and the server judges it once the reader pauses (debounced,
- * spec §6, `FilesPage.tsx`'s own `useDebounced`): a kind it creates no file of, a name
- * `FILE_NAME` does not take, a file there already, a component's name unusable or taken - each
- * refused in its own words, none of them restated here. Nothing is trimmed, since "  " is a name
- * the server refuses in words where the page would say nothing.
+ * Everything else is sent as typed, and the server judges it once the reader pauses (debounced, in
+ * `FilesPage.tsx`'s own `useDebounced`): a kind it creates no file of, a name `FILE_NAME` does not
+ * take, a file there already, a component's name unusable or taken - each refused in its own words,
+ * none of them restated here. Nothing is trimmed, since "  " is a name the server refuses in words
+ * where the page would say nothing.
  *
  * `component` travels for a component alone (`asksComponentName`), and travels empty too: the
  * server answers an empty one with "a new component needs a name, besides its file's", which is
@@ -253,7 +255,7 @@ export interface FileRemoval {
    * that key (`remove_plan`), refuses a file only a pattern brings in, naming the pattern, and
    * judges what is left - the page asks, and never decides on its own that Remove is possible. */
   request: Extract<FilesPlanRequest, { action: "remove" }>;
-  /** Where the row leads, beside its removal (`leadsOf`, 16:M20). */
+  /** Where the row leads, beside its removal (`leadsOf`). */
   leads: Lead[];
 }
 
@@ -277,8 +279,8 @@ export function fileRemoval(
 }
 
 /**
- * Where a row of the Files tab leads, by the file it is about as the analysis read it (16:M20),
- * where selecting it offered its removal alone:
+ * Where a row of the Files tab leads, by the file it is about as the analysis read it, where
+ * selecting it offered its removal alone:
  * - to its component's page, where its file is a component that loaded, named as a finding's
  *   panel names it (`routeLabel`, lib/findings.ts);
  * - to its findings, where its file has any - the Findings tab asked for its name
@@ -304,11 +306,11 @@ function leadsOf(file: SourceFile | null, names: ReadonlyMap<string, string>): L
   return leads;
 }
 
-/** Whether the Remove panel asks its plan now (P18b-10, spec §7). Its plan re-analyses the
- * project, running its plugins, so the row the page was loaded with - one a link from elsewhere
- * can name, or a bookmark, a typed address or a reload - waits for the reader's press; a row the
- * reader reached within the page, by the table, a link of its own, or a move back or forward from
- * another route (`arrivedAfter`, `lib/route.ts`), asks at once. */
+/** Whether the Remove panel asks its plan now. Its plan re-analyses the project, running its
+ * plugins, so the row the page was loaded with - one a link from elsewhere can name, or a bookmark,
+ * a typed address or a reload - waits for the reader's press; a row the reader reached within the
+ * page, by the table, a link of its own, or a move back or forward from another route
+ * (`arrivedAfter`, `lib/route.ts`), asks at once. */
 export function removalAsked(arrived: boolean, pressed: boolean): boolean {
   return !arrived || pressed;
 }
@@ -331,7 +333,7 @@ export interface FilePreview {
   /** For a removal a pattern left keeps the file in all the same, the sentence saying so
    * (`keptBy`); `null` otherwise. */
   kept: string | null;
-  /** What the change writes (`consequence`, `lib/units.ts`), as every panel's preview says it. */
+  /** What the change writes (`consequence`, `lib/plans.ts`), as every panel's preview says it. */
   consequence: string;
   /** What the button applying it says: for a removal, what the entry is taken out of - the
    * includes, as the constants panel's own says "Remove from the constants": not the project, which
@@ -385,8 +387,8 @@ function applyOf(plan: FilesPlanReply, removing: string | null): string | null {
 
 /** What the Remove preview says where an entry left keeps the file in the project all the same -
  * `FilesPlanReply.kept_by`, of the three values only a files plan carries the one this page frames
- * in words of its own (Rulings 19): `brings` is listed and `unjudged` drawn as they come - or
- * `null` where nothing left brings the file back.
+ * in words of its own: `brings` is listed and `unjudged` drawn as they come - or `null` where
+ * nothing left brings the file back.
  *
  * "The pattern", because nothing else can keep it: `remove_plan` takes out every entry whose key
  * is the file, and a literal entry's key is always the file it names, so what is left bringing it

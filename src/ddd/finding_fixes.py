@@ -1,18 +1,25 @@
 """The fixes a finding of ``ddd gui`` carries.
 
-Most checks have none: they name what is wrong, and the panel that owns the key is where a
-reader settles it. One has a fix with nowhere else to go - ``missing-id``, an identity for a
-producing declaration that states none - and this plans it as operations on json pointers, the
-form ``POST /api/edit`` applies.
+Two checks have any (:func:`fixes_for`); every other check names what is wrong, and the panel
+that owns the key is where a reader settles it. Each fix is planned as operations on json
+pointers, the form ``POST /api/edit`` applies, and the page previews it before anything is
+written (``GET /api/fix``).
 
-``ddd id`` hands the edit engine the same operation (:func:`ddd.identity.stamp`), and the
-language server offers the same fix as a text edit with a range, computed by :mod:`ddd.identity`
-from the same walk this reads: which declarations want an id, and what is written for each, is
-decided in one place, and only how the edit is spelled differs between the clients.
+``missing-id``'s, an identity for a producing declaration that states none, is the one fix a
+finding has nowhere else to offer. ``ddd id`` hands the edit engine the same operation
+(:func:`ddd.identity.stamp`), and the language server offers the same fix as a text edit with a
+range, computed by :mod:`ddd.identity` from the same walk this reads: which declarations want an
+id, and what is written for each, is decided in one place, and only how the edit is spelled
+differs between the clients.
 
-A list of fixes rather than one, so that the second check to grow a fix needs no new shape. A
-fix carries whatever files its decision names, and the page previews each before anything is
-written.
+``definition-mismatch``'s are reconciliations, in the one direction the producing component
+decides - a reader brought to its producer's value, or the producer's value given to its
+readers - and none where that direction does not exist, nor one that would not reach every
+declaration or would change none (:func:`_reconciled`): the variable's panel settles a key the
+other way, or to any value.
+
+A list of fixes rather than one, since a ``definition-mismatch`` carries one for each key its
+declaration disagrees on. A fix carries whatever files its decision names.
 """
 
 from __future__ import annotations
@@ -23,17 +30,18 @@ from typing import Final
 
 from ddd.editing import Operation
 from ddd.identity import stamp, unstamped
-from ddd.lsp.edits import WITHIN_DEFINITION, reconciliations
+from ddd.lsp.edits import reconciliations
 from ddd.lsp.navigation import Index
-from ddd.lsp.ranges import Document, read
+from ddd.pointers import WITHIN_DEFINITION
+from ddd.ranges import Document, read
 from ddd.variables import operations_for
 
 MISSING_ID: Final = "missing-id"
 """The one check whose fix the page has nowhere else to offer."""
 
 MISMATCH: Final = "definition-mismatch"
-"""Two components describing one variable differently - the finding this tool exists to file,
-and until now the one it could only describe."""
+"""Two components describing one variable differently: the finding this tool exists to file,
+whose fixes are reconciliations (:func:`_reconciled`)."""
 
 
 @dataclass(frozen=True, slots=True)

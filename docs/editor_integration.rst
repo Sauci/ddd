@@ -147,7 +147,12 @@ either, which the loader would refuse. An external type is not renamed at all, f
 from any ``typename``: its name is the one the header defining it spells, which no edit of a
 description reaches, so a rename would leave that header defining the old name and stop the build
 at its first compile. It is refused, naming the header, wherever a project the rename reaches
-declares the type so. A memory section is renamed from its entry in a
+declares the type so. A constant is refused the name of a structure's
+member too, which the header's definition of the constant would replace where the structure
+declares it; a variable, a type or an enum may take one. A scalar type's name is refused to a
+variable, a constant or a type by DDD's own rule, which keeps a project's types in one
+namespace with its variables and its constants - no generated file holds it, so c's namespace is
+not the reason given. A memory section is renamed from its entry in a
 :doc:`sections file <file_formats/sections>`, or from the ``section`` key of any definition
 placing its data there, and both ends are rewritten together: a rename reaching the entry
 alone would leave every one of those definitions naming a section nothing declares. A

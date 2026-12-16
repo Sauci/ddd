@@ -1199,6 +1199,10 @@ REFUSED = [
     ("/api/file", {"path": "/p/a\x00.ddd.json"}, "file takes ?path= as a file's path"),
     ("/api/file", {"path": "\\\\server\\share\\a.ddd.json"}, "file takes ?path= as a file's path"),
     ("/api/file", {"path": "a.ddd.json"}, "file takes ?path= as a file's path"),
+    ("/api/component", {}, "component takes ?file="),
+    ("/api/component", {"file": ""}, "component takes ?file="),
+    ("/api/component", {"file": "/p/a\x00.ddd.json"}, "component takes ?file= as a file's path"),
+    ("/api/component", {"file": "a.ddd.json"}, "component takes ?file= as a file's path"),
     *[(f"/api/{route}", {}, f"{route} takes ?name=") for route, _ in NAMED],
     *[(f"/api/{route}", {"name": ""}, f"{route} takes ?name=") for route, _ in NAMED],
     *[

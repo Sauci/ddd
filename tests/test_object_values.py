@@ -8,15 +8,19 @@ from pathlib import Path
 import pytest
 
 from conftest import component, declare, first_revision, project, write_tree
+from ddd import object_values as object_values_module
 from ddd.diagnostics import DiagnosticBag
 from ddd.editing import edit_text
 from ddd.findings_by_file import FindingsByFile
 from ddd.gui.session import Revision, Session
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
+from ddd.models import Datatype
+from ddd.models.common import InitProblem
 from ddd.object_values import (
     AXIS_REFERENCES,
     grid_of,
+    grids_opening,
     limits_refusal,
     no_grid_because,
     set_cell,
@@ -361,6 +365,45 @@ class TestWhatTheGridShows:
 
     def test_only_the_three_axis_references_are_axes(self) -> None:
         assert AXIS_REFERENCES == ("axis", "x_axis", "y_axis")
+
+
+class TestWhichGridsOpen:
+    """What a component's table asks of every declaration it has a row for: whether the values page
+    has a grid to draw of it, asked once for all of them."""
+
+    def test_a_name_is_among_them_exactly_where_its_grid_is_drawn(self, tmp_path) -> None:
+        """Each of the grid's refusals met, a name the project does not declare among them, and the
+        values it answers without a cell - a text init's, which the values page draws as text, and
+        a list for a declaration of no shape - and a grid drawn beside them."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("output", "Speed", unit="rpm"),
+                    declare("output", "Label", init="OFF"),
+                    declare("output", "Listed", init=[1, 2]),
+                    declare("output", "Cube", kind="value_block", dimensions=[2, 3, 4]),
+                    declare("output", "Deep", dimensions=[2], init=[[1], [2]]),
+                    declare("output", "Ax", kind="axis", size=2, init=[[1], 2]),
+                    declare("output", "OverAx", kind="curve", axis="Ax"),
+                ),
+            },
+        )
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert revision.dictionary is not None and revision.index is not None
+        names = ("Speed", "Label", "Listed", "Cube", "Deep", "Ax", "OverAx", "Nope")
+        drawn: set[str] = set()
+        for name in names:
+            try:
+                grid = grid_of(revision.dictionary, revision.index, name)
+            except PlanRefusalError:
+                continue
+            if grid.stated != "text" and (grid.shape or grid.rows):
+                drawn.add(name)
+        assert grids_opening(revision.dictionary, names) == drawn == {"Speed"}
+        assert grids_opening(revision.dictionary, ()) == frozenset()
 
 
 class TestChangingOne:
@@ -751,6 +794,48 @@ class TestChangingOne:
         assert plan.edits[0].operations[0].raw == "true"
         assert refused.value.message == "2 is not a valid bool"
 
+    def test_a_number_with_a_fraction_is_refused_a_boolean_as_the_check_refuses_it(
+        self, demo
+    ) -> None:
+        """``1.0`` on a ``boolean`` is ``init-invalid``, and the plan asks the check's own rule; the
+        page itself sends a boolean's count as 1 or 0."""
+        dictionary, built = demo
+        for raw in (1.0, 0.0):
+            with pytest.raises(PlanRefusalError) as refused:
+                set_cell(dictionary, built, "FlagA", "", raw, {})
+            assert refused.value.message == f"{raw!r} is not a valid bool"
+
+    def test_a_truth_value_is_refused_a_number_as_the_check_refuses_it(self, demo) -> None:
+        """The routes read ``?raw=`` as a number, which ``true`` is not; a caller of the plan in
+        python is held to the rule ``ddd check`` reads the file back by."""
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "CurveA", "[2]", True, {})
+        assert refused.value.message == (
+            "true is written as a truth value, but 'CurveA' has the numeric datatype uint16"
+        )
+
+    def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
+        self, demo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """2:M5: which way a value is wrong for its storage is ``init_problem``'s, the rule the
+        init check asks too; the grid's words for each way are its own, and nothing else is
+        refused but the page's own 2^53."""
+        dictionary, built = demo
+        asked: list[tuple[object, Datatype]] = []
+
+        def rule(value: float | int | bool, datatype: Datatype) -> InitProblem | None:
+            asked.append((value, datatype))
+            return InitProblem.OUT_OF_RANGE if value == 750 else None
+
+        monkeypatch.setattr(object_values_module, "init_problem", rule)
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "CurveA", "[2]", 750, {})
+        assert refused.value.message == "750 does not fit into uint16 (0 .. 65535)"
+        plan = set_cell(dictionary, built, "CurveA", "[2]", 70000, {})
+        assert plan.edits[0].operations[0].raw == "70000"
+        assert asked[:2] == [(750, Datatype.UINT16), (70000, Datatype.UINT16)]
+
     def test_a_float_past_its_precision_rounds_to_zero_and_is_refused(self, tmp_path) -> None:
         # Inside float32's magnitude and past its precision: the storage would hold zero, not
         # the value written, and analysis._check_init refuses it in the same words.
@@ -871,6 +956,46 @@ class TestAScalarIsSetAsOneCell:
         assert refused.value.message == (
             "'Twice' is produced in more than one place, so there is no one file to set it in"
         )
+
+    def test_a_read_only_grid_says_why_in_the_words_a_cell_and_a_table_are_refused_with(
+        self, tmp_path
+    ) -> None:
+        """One sentence, said once: the grid's own field is what ``set_cell`` and ``set_values``
+        refuse with, for each of the two causes, and is ``None`` where one declaration produces
+        the grid."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json", "b.ddd.json"),
+                "a.ddd.json": component(
+                    "A",
+                    declare("input", "Orphan", kind="value_block", dimensions=[2]),
+                    declare("output", "Twin", kind="value_block", dimensions=[2], init=[1, 2]),
+                    declare("output", "Solo", kind="value_block", dimensions=[2], init=[1, 2]),
+                ),
+                "b.ddd.json": component(
+                    "B", declare("output", "Twin", kind="value_block", dimensions=[2], init=[3, 4])
+                ),
+            },
+        )
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert revision.dictionary is not None and revision.index is not None
+        dictionary, built = revision.dictionary, revision.index
+        assert grid_of(dictionary, built, "Solo").read_only is None
+        for name, says in (
+            ("Orphan", "nothing produces 'Orphan', so it has no values to set"),
+            (
+                "Twin",
+                "'Twin' is produced in more than one place, so there is no one file to set it in",
+            ),
+        ):
+            grid = grid_of(dictionary, built, name)
+            assert (grid.file, grid.read_only) == (None, says)
+            with pytest.raises(PlanRefusalError) as cell:
+                set_cell(dictionary, built, name, "[0]", 1, {})
+            with pytest.raises(PlanRefusalError) as table:
+                set_values(dictionary, built, name, [[1, 2]], {})
+            assert cell.value.message == table.value.message == grid.read_only
 
     def test_a_scalar_whose_declaration_moved_is_refused_stale(self, tmp_path) -> None:
         one = declare("output", "One", init=1)
@@ -1009,7 +1134,7 @@ class TestSetValues:
         finally:
             session.stop()
         # Word for word what set_cell refuses the same grid with, which is what
-        # _no_single_producer's own docstring claims and what `readOnlyNote` shows on the page:
+        # `read_only_note` says and what the page draws of `ValuesReply.read_only`:
         # one condition, one sentence, wherever a reader meets it.
         assert refused.value.message == (
             "'Twice' is produced in more than one place, so there is no one file to set it in"
@@ -1395,6 +1520,193 @@ class TestSettingSeveral:
             with pytest.raises(PlanRefusalError) as refused:
                 self._plan(revision, name, [("[0]", 300), ("[9]", 5)])
             assert (refused.value.code, refused.value.message) == ("invalid", says)
+
+
+class TestAnAxisKeepsItsPointsRising:
+    """1:M4: a cell set, the cells typed together or a table pasted that would leave the points of
+    an axis not rising, where they rose before it, are refused, in the sentence ``init-invalid``
+    reports such points in; an axis whose points do not rise is mended a cell at a time, whatever
+    each cell leaves. AxisB of examples/demo is a ``uint8`` axis of four points, 0, 60, 140 and
+    200."""
+
+    FALLS = "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50"
+
+    @staticmethod
+    def _revision(tmp_path: Path, init: object = None, datatype: str = "uint8") -> Revision:
+        """A project of one component stating ``Ax``, an axis of four points of ``datatype``
+        initialised with ``init``, or stating none: its first revision."""
+        stated = {} if init is None else {"init": init}
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "a.ddd.json"),
+                "a.ddd.json": component(
+                    "A", declare("output", "Ax", datatype, kind="axis", size=4, **stated)
+                ),
+            },
+        )
+        return first_revision(tmp_path, tmp_path / "p.ddd.json")
+
+    @staticmethod
+    def _set(revision: Revision, at: str, raw: float) -> Plan:
+        assert revision.dictionary is not None and revision.index is not None
+        return set_cell(revision.dictionary, revision.index, "Ax", at, raw, {})
+
+    @staticmethod
+    def _init(plan: Plan) -> list[object]:
+        """The ``init`` the plan's one edit leaves its file stating."""
+        (edit,) = plan.edits
+        text = edit_text(edit.path.read_text(encoding="utf-8"), edit.operations)
+        init = _definition_of(text, "Ax")["init"]
+        assert isinstance(init, list)
+        return init
+
+    def test_a_cell_that_would_leave_the_points_falling_is_refused(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "AxisB", "[2]", 50, {})
+        assert (refused.value.code, refused.value.message) == ("invalid", self.FALLS)
+
+    def test_a_cell_that_would_leave_two_points_standing_still_is_refused(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "AxisB", "[2]", 60, {})
+        assert refused.value.message == (
+            "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 60"
+        )
+
+    def test_a_cell_that_keeps_them_rising_is_planned(self, demo) -> None:
+        dictionary, built = demo
+        plan = set_cell(dictionary, built, "AxisB", "[2]", 100, {})
+        assert [operation.raw for operation in plan.edits[0].operations] == ["100"]
+
+    def test_the_cells_typed_together_are_weighed_together(self, demo) -> None:
+        """Each would leave the points falling alone; set together, they rise."""
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cells(dictionary, built, "AxisB", [("[1]", 150)], {})
+        assert refused.value.message == (
+            "the points of axis 'AxisB' do not rise strictly: [1] is 150 and [2] is 140"
+        )
+        plan = set_cells(dictionary, built, "AxisB", [("[1]", 150), ("[2]", 170)], {})
+        assert [operation.raw for operation in plan.edits[0].operations] == ["150", "170"]
+
+    def test_a_table_pasted_is_weighed_whole(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_values(dictionary, built, "AxisB", [[0, 60, 50, 200]], {})
+        assert (refused.value.code, refused.value.message) == ("invalid", self.FALLS)
+        plan = set_values(dictionary, built, "AxisB", [[0, 10, 20, 30]], {})
+        assert [operation.raw for operation in plan.edits[0].operations] == ["[0, 10, 20, 30]"]
+
+    def test_a_value_the_datatype_cannot_hold_is_refused_for_that_first(self, demo) -> None:
+        dictionary, built = demo
+        with pytest.raises(PlanRefusalError) as refused:
+            set_cell(dictionary, built, "AxisB", "[2]", 300, {})
+        assert refused.value.message == "300 does not fit into uint8 (0 .. 255)"
+
+    def test_the_points_are_weighed_before_the_declaration_is_looked_for(self, tmp_path) -> None:
+        """The order the plans ask in: the values, then the declaration's place - here moved by
+        a declaration put in above it since the analysis."""
+        revision = self._revision(tmp_path, [0, 60, 140, 200])
+        other = declare(
+            "output", "Other", kind="value_block", datatype="uint8", dimensions=[3], init=[7, 8, 9]
+        )
+        axis = declare("output", "Ax", "uint8", kind="axis", size=4, init=[0, 60, 140, 200])
+        write_tree(tmp_path, {"a.ddd.json": component("A", other, axis)})
+        dictionary, built = revision.dictionary, revision.index
+        assert dictionary is not None and built is not None
+        falls = ("invalid", "the points of axis 'Ax' do not rise strictly: [1] is 60 and [2] is 50")
+        with pytest.raises(PlanRefusalError) as by_cell:
+            set_cell(dictionary, built, "Ax", "[2]", 50, {})
+        with pytest.raises(PlanRefusalError) as by_cells:
+            set_cells(dictionary, built, "Ax", [("[2]", 50)], {})
+        with pytest.raises(PlanRefusalError) as by_table:
+            set_values(dictionary, built, "Ax", [[0, 60, 50, 200]], {})
+        for refused in (by_cell, by_cells, by_table):
+            assert (refused.value.code, refused.value.message) == falls
+        with pytest.raises(PlanRefusalError) as rising:
+            set_cell(dictionary, built, "Ax", "[2]", 100, {})
+        assert rising.value.code == "stale"
+
+    @pytest.mark.parametrize(
+        ("init", "at", "raw", "written"),
+        [
+            ([0, 60, 140, 200], "[2]", 50, [0, 60, 50, 200]),
+            ([-30, -20, -10], "[3]", -15, [-30, -20, -10, -15]),
+        ],
+        ids=["a-cell-set-where-it-stands", "the-init-written-whole"],
+    )
+    def test_the_refusal_is_the_finding_the_check_files_of_the_points_refused(
+        self, tmp_path, init: list[int], at: str, raw: int, written: list[int]
+    ) -> None:
+        """The points refused, written into the file by hand, are reported in that very
+        sentence."""
+        with pytest.raises(PlanRefusalError) as refused:
+            self._set(self._revision(tmp_path, init, "sint16"), at, raw)
+        checked = self._revision(tmp_path, written, "sint16")
+        filed = [
+            one.diagnostic.message
+            for one in checked.findings
+            if one.diagnostic.check == "init-invalid"
+        ]
+        assert filed == [refused.value.message]
+
+    def test_a_cell_the_init_does_not_state_counts_as_the_zero_the_startup_code_makes(
+        self, tmp_path
+    ) -> None:
+        """Three points of four, below zero and rising, rise with the zero the startup code makes
+        of the fourth: one set where it stands is planned as the check weighs the three, and the
+        fourth written below the third is refused."""
+        revision = self._revision(tmp_path, [-30, -20, -10], "sint8")
+        assert self._init(self._set(revision, "[2]", 5)) == [-30, -20, 5]
+        assert self._init(self._set(revision, "[3]", -5)) == [-30, -20, -10, -5]
+        with pytest.raises(PlanRefusalError) as refused:
+            self._set(revision, "[3]", -15)
+        assert refused.value.message == (
+            "the points of axis 'Ax' do not rise strictly: [2] is -10 and [3] is -15"
+        )
+
+    @pytest.mark.parametrize(
+        ("init", "at", "raw", "left"),
+        [
+            ([0, 140, 60, 200], "[3]", 100, [0, 140, 60, 100]),
+            ([0, 140, 60, 200], "[2]", 150, [0, 140, 150, 200]),
+            ([0, 60], "[3]", 10, [0, 60, 0, 10]),
+            ([0, 60, 140, 300], "[1]", 150, [0, 150, 140, 300]),
+            (5, "[0]", 10, [10, 5, 5, 5]),
+            (None, "[3]", 10, [0, 0, 0, 10]),
+        ],
+        ids=[
+            "falling-as-written",
+            "falling-as-written-mended",
+            "short-of-two-points",
+            "a-point-its-storage-does-not-hold",
+            "a-scalar-filling-them",
+            "stating-no-init",
+        ],
+    )
+    def test_an_axis_whose_points_do_not_rise_is_mended_a_cell_at_a_time(
+        self, tmp_path, init: object, at: str, raw: int, left: list[int]
+    ) -> None:
+        """Every point it has weighed, a cell its init does not state as a zero: where they do
+        not rise, or one is a value its storage does not hold, each cell is planned whatever it
+        leaves."""
+        assert self._init(self._set(self._revision(tmp_path, init), at, raw)) == left
+
+    def test_only_an_axis_is_kept_rising(self, demo) -> None:
+        """A value block's values go up and down as they please: BlockA's rise, 0, 12, 28 and on,
+        and a third of 5 is planned whichever way it is set."""
+        dictionary, built = demo
+        by_cell = set_cell(dictionary, built, "BlockA", "[2]", 5, {})
+        assert [operation.raw for operation in by_cell.edits[0].operations] == ["5"]
+        by_cells = set_cells(dictionary, built, "BlockA", [("[2]", 5)], {})
+        assert [operation.raw for operation in by_cells.edits[0].operations] == ["5"]
+        table = [[0, 12, 5, 52, 84, 124, 180, 255]]
+        by_table = set_values(dictionary, built, "BlockA", table, {})
+        assert [operation.raw for operation in by_table.edits[0].operations] == [
+            "[0, 12, 5, 52, 84, 124, 180, 255]"
+        ]
 
 
 class TestAProducerMovedSinceTheAnalysis:

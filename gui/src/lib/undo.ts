@@ -11,8 +11,8 @@ import type { Mode } from "./declarations";
 import { relativeToProject } from "./findings";
 import { refusedRead } from "./kept";
 import { elementLabel } from "./objectValues";
+import { changedNames, type ShownChange } from "./plans";
 import { isStale } from "./refusals";
-import { changedNames, type ShownChange } from "./units";
 
 /** The longest label `POST /api/edit` takes; see `Changes.label` in src/ddd/gui/contract.py. */
 const LIMIT = 120;
@@ -158,9 +158,9 @@ export function fixLabel(finding: Finding, title: string): string {
 }
 
 /** A label as the api takes it: a long one cut short, so that no edit is ever refused for the
- * length of a name somebody chose. Counted and cut in code points, as the api counts the limit:
- * cut in UTF-16 units, a character past the plane of the first 65,536 - an emoji - was cut in
- * half, and the lone half refused the edit as json no file can hold (3:M5). */
+ * length of a name somebody chose. Counted and cut in code points, as the api counts the limit: cut
+ * in UTF-16 units, a character past the plane of the first 65,536 - an emoji - was cut in half, and
+ * the lone half refused the edit as json no file can hold. */
 function fitted(label: string): string {
   const points = [...label];
   return points.length <= LIMIT ? label : `${points.slice(0, LIMIT - 1).join("")}…`;
@@ -230,8 +230,8 @@ function same(one: UndoRefused, other: UndoRefused): boolean {
 /** `held` with `refused` after the others, and the very same list where it holds that refusal
  * already - the preview of an entry asked again is refused again in the same words, and said once -
  * or a `stale` refusal of the same entry: an entry the server took off with one is refused as no
- * longer on top by any ask after it, which would say its going twice (16:M23). The first stands,
- * the strip asking no entry's preview again while it holds one (`previewAsked`). */
+ * longer on top by any ask after it, which would say its going twice. The first stands, the strip
+ * asking no entry's preview again while it holds one (`previewAsked`). */
 export function holding(
   held: readonly UndoRefused[],
   refused: UndoRefused,
@@ -248,7 +248,7 @@ export function holding(
  * (`heldUnder`). The server took the entry off with that refusal, and asked again it refuses it as
  * no longer on top; or it keeps the entry where a file could not be read, which the reader asks to
  * read again once they have mended it. A revision landing keys the preview anew, and asked then,
- * the same entry was asked twice - its going said twice (16:M23). */
+ * the same entry was asked twice - its going said twice. */
 export function previewAsked(held: readonly UndoRefused[], entry: { at: number }): boolean {
   return !held.some((refused) => refused.stale && refused.at === entry.at);
 }
@@ -288,18 +288,18 @@ export interface Answering<T> {
 
 /** The answer an ask of `entry`'s preview gets without asking the server: the one the strip keeps
  * for that entry, else `null`. A revision landing while an answer is on its way keys the preview
- * anew, and asked of the server again then, the same entry was asked twice (16:M23); another
- * entry's answer is none of this one's. */
+ * anew, and asked of the server again then, the same entry was asked twice; another entry's answer
+ * is none of this one's. */
 export function answerOf<T>(answering: Answering<T> | null, entry: { at: number }): T | null {
   return answering !== null && answering.at === entry.at ? answering.answer : null;
 }
 
 /** What the strip keeps once `answer` has come: the very answer, `come`, where the strip holds the
  * `stale` refusal it came with (`held`), until the reader's next choice forgets it with what the
- * strip holds - decided at the ask, so that an ask in the frame before the refusal is drawn gets
- * it and sends nothing (16:M23); else nothing, where the answer kept was that one - an answer
- * come, or a refusal not held, the next revision asking the server again. An answer asked since,
- * of another entry, is kept as it is. */
+ * strip holds - decided at the ask, so that an ask in the frame before the refusal is drawn gets it
+ * and sends nothing; else nothing, where the answer kept was that one - an answer come, or a
+ * refusal not held, the next revision asking the server again. An answer asked since, of another
+ * entry, is kept as it is. */
 export function settledAnswering<T>(
   answering: Answering<T> | null,
   answer: T,
@@ -311,9 +311,9 @@ export function settledAnswering<T>(
 
 /** What the strip keeps of an answer through the reader's next choice in the strip: one still on
  * its way, which an ask of its entry gets, so that no second request for that entry leaves while
- * one is out, whatever the strip did meanwhile - closed, a revision landing, and opened again
- * (16:M23); nothing of one that has come, a held refusal's, which the choice lets go with what the
- * strip holds. */
+ * one is out, whatever the strip did meanwhile - closed, a revision landing, and opened again;
+ * nothing of one that has come, a held refusal's, which the choice lets go with what the strip
+ * holds. */
 export function onItsWay<T>(answering: Answering<T> | null): Answering<T> | null {
   return answering !== null && !answering.come ? answering : null;
 }
@@ -363,14 +363,14 @@ export interface UndoShown {
   reading: boolean;
   /** Whether the strip offers to read the files again, where it offers nothing to put back: the
    * preview of the entry on top was refused - the server's answer, not a failure - and the server
-   * keeps that entry, as it keeps one whose file could not be read (R22); or the strip asks no
-   * preview of it, holding a `stale` refusal of it (`previewAsked`). */
+   * keeps that entry, as it keeps one whose file could not be read; or the strip asks no preview of
+   * it, holding a `stale` refusal of it (`previewAsked`). */
   askAgain: boolean;
 }
 
 /**
- * What the Undo strip says and offers (16:M23): the refusals it holds (`held`), the state's entry
- * on top, and that entry's preview as its query has it (`asked`).
+ * What the Undo strip says and offers: the refusals it holds (`held`), the state's entry on top,
+ * and that entry's preview as its query has it (`asked`).
  *
  * - **An entry that has left the stack** - the server took it off, its preview or its Put back
  *   refused because the disk moved past it - is said, as no longer to be undone, for as long as
@@ -380,16 +380,16 @@ export interface UndoShown {
  *   refuses the next, an edit before it having written the same file. An entry left the stack is
  *   one above the state's top, numbers only ever growing, or any where the stack is empty.
  * - **A refusal held of an entry a newer one covers** - an edit a panel makes while the strip is
- *   open, or another window - goes unsaid, the newer one offered whole (branch 2, D0): the entry
- *   refused may come back to the top, and is offered whole then, its preview asked anew - `held`
- *   is what `heldUnder` leaves, which lets a `stale` refusal of it go as it comes back.
+ *   open, or another window - goes unsaid, the newer one offered whole: the entry refused may come
+ *   back to the top, and is offered whole then, its preview asked anew - `held` is what `heldUnder`
+ *   leaves, which lets a `stale` refusal of it go as it comes back.
  * - **The preview's own refusal** is said in its place, and nothing is offered to put back: asked
  *   again and refused, the preview before it is no longer what the undo would do. One refused
  *   `stale` is the strip's to hold as its entry's (`previewRefused`), and is said once. A preview
  *   that failed - the server failing on it, or not answering - was refused by nobody, and is said
  *   so, in a sentence of its own (`previewFailed`).
  * - **Beside a refusal held of the entry on top**, said as it stands, the strip offers that entry
- *   again, whole, and so its Put back (R22): the reader may mend the file - make it readable or
+ *   again, whole, and so its Put back: the reader may mend the file - make it readable or
  *   writable - and press again, with no need to close the strip, as a panel offers its plan beside
  *   a refusal held of its Apply (`offerShown`, lib/refusals.ts). Beside one that is not `stale` - a
  *   file that could not be written - as the revision on screen previews it, asked anew as each
@@ -398,10 +398,10 @@ export interface UndoShown {
  *   One the server took off is offered so until the state says it went.
  * - **Beside the preview's own refusal** of the entry on top - a refusal (`refusedRead`), the
  *   server keeping the entry, as it keeps one whose file could not be read - the strip offers to
- *   read the files again (R22): mended, the file is previewed there, and the entry offered whole
- *   once it is, never a Put back of files the strip has not read. A preview that failed - the
- *   server failing, or not answering - is asked again as the page's other failed reads are: at the
- *   next revision, or once the strip is closed and opened.
+ *   read the files again: mended, the file is previewed there, and the entry offered whole once it
+ *   is, never a Put back of files the strip has not read. A preview that failed - the server
+ *   failing, or not answering - is asked again as the page's other failed reads are: at the next
+ *   revision, or once the strip is closed and opened.
  */
 export function undoShown(
   held: readonly UndoRefused[],
@@ -443,11 +443,12 @@ export function undoButton(state: State | null): string | null {
   return undoable === null ? null : `Undo ${undoable.label}`;
 }
 
-/** What an undo would do, in one sentence naming the files, as part 1's consequence line names the
- * files a change is applied to: those it puts back, and apart from them those it takes away, which
- * its preview names gone - "Puts back 1 file: demo.ddd.json, and removes 1 file: units.ddd.json",
- * as the heading's line says them once the undo is answered (`writtenSentence`, 16:I13). Each file
- * is told apart among every file the undo writes (`changedNames`). */
+/** What an undo would do, in one sentence naming the files, as the `consequence` line of
+ * `lib/units.ts` names the files a change is applied to: those it puts back, and apart from them
+ * those it takes away, which its preview names gone - "Puts back 1 file: demo.ddd.json, and removes
+ * 1 file: units.ddd.json", as the heading's line says them once the undo is answered
+ * (`writtenSentence`). Each file is told apart among every file the undo writes (`changedNames`).
+ */
 export function undoConsequence(changes: readonly UndoneChange[]): string {
   const names = changedNames(changes);
   const back = changes.flatMap((change, at) => (change.gone ? [] : [`${names[at]}`]));
@@ -500,13 +501,13 @@ const LEFT_ALONE: ReadonlySet<unknown> = new Set([
 ]);
 
 /**
- * Whether a query is asked for again once an undo has put its files back (spec §6: the change
- * shows where it was made): only what the undo can change before its own analysis lands. An undo
- * can put back any edit - an interface, a vocabulary's entry, the project's own includes - and is
- * answered before its analysis, so the revision a screen keys its queries by moves only an
- * analysis later: every query drawing a file as it stands, a tab's rows, an entry's panel or a
- * plan whose fingerprints the undo spent is asked again now. What its analysis changes is asked
- * for once that lands, by the revision in its key (`LEFT_ALONE`).
+ * Whether a query is asked for again once an undo has put its files back (the change shows where it
+ * was made): only what the undo can change before its own analysis lands. An undo can put back any
+ * edit - an interface, a vocabulary's entry, the project's own includes - and is answered before
+ * its analysis, so the revision a screen keys its queries by moves only an analysis later: every
+ * query drawing a file as it stands, a tab's rows, an entry's panel or a plan whose fingerprints
+ * the undo spent is asked again now. What its analysis changes is asked for once that lands, by the
+ * revision in its key (`LEFT_ALONE`).
  */
 export function askedAgainAfterUndo(queryKey: readonly unknown[]): boolean {
   return !LEFT_ALONE.has(queryKey[0]);

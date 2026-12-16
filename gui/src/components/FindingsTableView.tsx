@@ -29,10 +29,10 @@ export interface FindingsTableViewProps {
    * identity for the life of the table: the box is watched again whenever it changes. Said once the
    * box stands where the table opens it (`opensAt`), and from then on. */
   onScroll: (scrollTop: number, height: number) => void;
-  /** Where the box is scrolled to as the table is drawn: the place the tab opens at (16:M16), once
-   * the spaces standing for the listing's rows are known (`opensAt`, lib/findingsWindow.ts), and
-   * `null` until then - the box would stop at the foot of what it holds. Read until the box has
-   * stood there: the table is drawn anew for each listing asked. */
+  /** Where the box is scrolled to as the table is drawn: the place the tab opens at, once the
+   * spaces standing for the listing's rows are known (`opensAt`, lib/findingsWindow.ts), and `null`
+   * until then - the box would stop at the foot of what it holds. Read until the box has stood
+   * there: the table is drawn anew for each listing asked. */
   opensAt: number | null;
 }
 
@@ -66,10 +66,10 @@ function walkTo(box: HTMLElement, grid: HTMLElement, index: number): void {
   watch.observe(grid, { childList: true, subtree: true });
 }
 
-/** The Findings tab's table (spec 5.1): a window of the project's findings, worst first - the
- * rows in view and a margin, between two spaces standing for the rows above and below, in a box
- * of its own that the table scrolls in, its header kept at the top. A picture of its props: which
- * rows those are is `lib/findingsWindow`'s to say. */
+/** The Findings tab's table: a window of the project's findings, worst first - the rows in view and
+ * a margin, between two spaces standing for the rows above and below, in a box of its own that the
+ * table scrolls in, its header kept at the top. A picture of its props: which rows those are is
+ * `lib/findingsWindow`'s to say. */
 export function FindingsTableView(props: FindingsTableViewProps) {
   const { rows, total, selected, onSelect, onScroll, opensAt } = props;
   const box = useRef<HTMLDivElement>(null);
@@ -86,7 +86,7 @@ export function FindingsTableView(props: FindingsTableViewProps) {
     onScroll(drawn.scrollTop, drawn.clientHeight);
   }, [opensAt, onScroll]);
   // Where the window last drew the row it selects: what a panel closing scrolls the window back to,
-  // once a scroll has taken the window past that row (`keepsWindow`, 16:I13).
+  // once a scroll has taken the window past that row (`keepsWindow`).
   const selectedAt = useRef<WindowRow | null>(null);
   useLayoutEffect(() => {
     const drawn = rows.find((row) => row.key === selected);

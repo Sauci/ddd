@@ -16,37 +16,34 @@ cannot be shown, and a change that cannot be made, raise a :class:`~ddd.plans.Pl
 ``not-found`` where the project declares no object of that name; ``invalid`` where the grid
 cannot be drawn - a shape of more dimensions than rows of cells, an init with a list where a
 number belongs or a number where a row belongs - or the change cannot be made: an element
-outside the shape, a value the datatype cannot hold, an object whose init is text, or no one
-declaration to write into; ``stale`` where the producing declaration's file no longer holds it
-where the index found it, having changed since the analysis read it.
+outside the shape, a value the datatype cannot hold, a change leaving the points of an axis that
+rise not rising, an object whose init is text, or no one declaration to write into; ``stale``
+where the producing declaration's file no longer holds it where the index found it, having
+changed since the analysis read it.
 """
 
 from __future__ import annotations
 
 import json
-import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, cast
 
+from ddd.analysis import points_not_rising
 from ddd.diagnostics import Diagnostic, Severity
 from ddd.editing import Operation
 from ddd.findings_by_file import FindingsByFile
-from ddd.ir import DataDictionary
+from ddd.ir import DataDictionary, ResolvedObject
 from ddd.lsp.navigation import Index, Site, changed_since, drift
-from ddd.lsp.ranges import Document, read
-from ddd.models.common import Datatype
+from ddd.models.common import Datatype, InitProblem, first_fall, init_problem
 from ddd.models.conversion import Conversion
-from ddd.models.objects import InitElement, InitValue, check_shape
+from ddd.models.objects import InitElement, InitValue, ObjectKind, check_shape
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.pointers import ELEMENT_INDEX, ELEMENT_INDICES
 from ddd.project_types import kind_of
+from ddd.ranges import Document, read
 from ddd.variables import declarations_of, located_on
-
-_ELEMENT: Final = re.compile(r"(?:\[[0-9]+\])+")
-"""An element's indices as the pointer writes them: each in brackets, ``[2]`` or ``[1][3]``."""
-
-_INDEX: Final = re.compile(r"\[([0-9]+)\]")
 
 EXACT: Final = 2**53
 """Where a double, the number the page holds, stops holding every whole number.
@@ -133,8 +130,8 @@ class Grid:
 
     owner: str | None
     """The component the analysis reads the values from, and ``None`` where nothing produces
-    this object at all - which is what tells a read-only grid nothing produces from one that
-    more than one declaration does, where an owner is named and :attr:`file` is still ``None``."""
+    this object at all: where more than one declaration does, an owner is named and :attr:`file`
+    is still ``None``. :attr:`read_only` says which of the two a read-only grid is."""
 
     file: str | None
     """The producing declaration's path, resolved and posix-separated; ``None`` where there is
@@ -147,30 +144,20 @@ class Grid:
     :mod:`ddd.gui.api` takes each producing declaration's place from the index, so that a
     grid several declarations produce lists the findings at every one's ``init``."""
 
+    read_only: str | None
+    """Why this grid can be read and not changed, in the sentence ``set_cell`` and ``set_values``
+    refuse a cell and a table with (:func:`read_only_note`), and ``None`` where one declaration
+    produces it, which is :attr:`file` being set."""
+
 
 def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
     """One object's grid, read from the resolved dictionary and the index.
 
     No document is read: every value here is already resolved, and where the change goes is
-    the index's answer.
+    the index's answer. Refused as :func:`_drawable` refuses, and drawn otherwise.
     """
-    resolved = dictionary.by_name.get(name)
-    if resolved is None:
-        raise PlanRefusalError("not-found", f"the project declares no '{name}'")
+    resolved = _drawable(dictionary.by_name, name)
     shape = tuple(resolved.shape)
-    if len(shape) > 2:
-        # `dimensions: [2, 3, 4]` is ordinary DDD - the loader takes it and no check reports
-        # it - and a grid is rows of cells and nothing deeper, which :attr:`Grid.rows`,
-        # :func:`_laid_out` and :func:`_element` all assume. Refused where the page can draw
-        # the sentence, rather than drawn a dimension short.
-        raise PlanRefusalError(
-            "invalid", f"'{name}' has {len(shape)} dimensions, and a grid draws at most two"
-        )
-    _fits(name, resolved.init, shape)
-    for position in AXIS_REFERENCES:
-        axis = dictionary.by_name.get(resolved.references.get(position) or "")
-        if axis is not None:
-            _fits(axis.name, axis.init, tuple(axis.shape))
     stated, rows = _laid_out(resolved.init, shape)
     axes = tuple(
         Axis(
@@ -222,7 +209,52 @@ def grid_of(dictionary: DataDictionary, built: Index, name: str) -> Grid:
         owner=resolved.owner,
         file=file,
         pointer=pointer,
+        read_only=read_only_note(name, sites),
     )
+
+
+def grids_opening(dictionary: DataDictionary, names: Iterable[str]) -> frozenset[str]:
+    """Which of ``names`` :func:`grid_of` draws a grid of, rather than refusing or answering values
+    with no cell to draw: each asked what it asks before it draws one (:func:`_drawable`) and
+    whether what its producer states has a cell (:func:`_states`), and nothing laid out. One
+    mapping of the dictionary's objects by name serves every name, since a component's table asks
+    this of each declaration it has a row for (:mod:`ddd.component_table`)."""
+    objects = dictionary.by_name
+    opening: set[str] = set()
+    for name in names:
+        try:
+            resolved = _drawable(objects, name)
+        except PlanRefusalError:
+            continue
+        if _states(resolved.init, tuple(resolved.shape))[1]:
+            opening.add(name)
+    return frozenset(opening)
+
+
+def _drawable(objects: Mapping[str, ResolvedObject], name: str) -> ResolvedObject:
+    """The object ``name``'s grid is drawn from, or every refusal of one :func:`grid_of` makes:
+    ``not-found`` where ``objects`` - the dictionary's, by name - hold no such object, and
+    ``invalid`` where its shape has more dimensions than a grid draws, or its init, or that of
+    an axis it is laid against, has a list where a number belongs or a number where a row
+    belongs (:func:`_fits`)."""
+    resolved = objects.get(name)
+    if resolved is None:
+        raise PlanRefusalError("not-found", f"the project declares no '{name}'")
+    shape = tuple(resolved.shape)
+    if len(shape) > 2:
+        # `dimensions: [2, 3, 4]` is ordinary DDD - the loader takes it and no check reports
+        # it - and a grid is rows of cells and nothing deeper, which :attr:`Grid.rows`,
+        # :func:`_laid_out` and :func:`_element` all assume. Refused where the page can draw
+        # the sentence, rather than drawn a dimension short.
+        raise PlanRefusalError(
+            "invalid", f"'{name}' has {len(shape)} dimensions, and a grid draws at most two"
+        )
+    _fits(name, resolved.init, shape)
+    for position in AXIS_REFERENCES:
+        axis = objects.get(resolved.references.get(position) or "")
+        if axis is not None:
+            _fits(axis.name, axis.init, tuple(axis.shape))
+    return resolved
 
 
 def no_grid_because(
@@ -413,6 +445,29 @@ def _breakpoints(init: InitValue | None) -> tuple[float, ...]:
     return tuple(cast(Iterable[float], init)) if isinstance(init, list | tuple) else ()
 
 
+def _states(
+    init: InitValue | None, shape: tuple[int, ...]
+) -> tuple[Literal["array", "scalar", "text", "none"], bool]:
+    """What the producer states of an object of ``shape``, and whether the grid has a cell for it.
+
+    Text is no grid of numbers, and a list written for an object of no shape, which
+    ``init-invalid`` reports, has no value to show: neither has a cell to draw. Everything else has
+    one, an object of no shape being one cell. :func:`_laid_out` lays the values out by this, and
+    :func:`grids_opening` asks the same of what a grid would draw, so that the two cannot differ.
+    """
+    if isinstance(init, str):
+        return "text", False
+    if not shape:
+        if init is None:
+            return "none", True
+        return "scalar", not isinstance(init, tuple)
+    if init is None:
+        return "none", True
+    if isinstance(init, list | tuple):
+        return "array", True
+    return "scalar", True
+
+
 def _laid_out(
     init: InitValue | None, shape: tuple[int, ...]
 ) -> tuple[Literal["array", "scalar", "text", "none"], tuple[tuple[float, ...], ...]]:
@@ -421,27 +476,26 @@ def _laid_out(
     A shapeless object - a plain measurement or parameter, most of a project - is one cell: its
     value, or the zero the startup code makes of none, as one row of one, which never reaches
     :func:`_filled`, which assumes at least one dimension to index. A boolean's ``true`` is the
-    count 1 it is stored as. A list written for an object of no shape, which ``init-invalid``
-    reports, has no value to show, and no row is drawn for it.
+    count 1 it is stored as. Text, and a list written for an object of no shape, have no cell
+    (:func:`_states`), and no row is drawn for them.
     """
-    if isinstance(init, str):
-        return "text", ()
+    stated, cells = _states(init, shape)
+    if not cells:
+        return stated, ()
     if not shape:
         if init is None:
-            return "none", ((0,),)
-        if isinstance(init, tuple):
-            return "scalar", ()
-        return "scalar", ((int(init) if isinstance(init, bool) else init,),)
-    if init is None:
-        return "none", _filled(0, shape)
-    if isinstance(init, list | tuple):
+            return stated, ((0,),)
+        return stated, ((int(init) if isinstance(init, bool) else cast(float, init),),)
+    if stated == "none":
+        return stated, _filled(0, shape)
+    if stated == "array":
         # A grid is never more than one row of one more level - what Grid.rows itself
         # assumes; InitElement's deeper nesting is for a shape `grid_of` has already refused
         # before anything reaches here.
         if len(shape) == 1:
-            return "array", (tuple(cast(Iterable[float], init)),)
-        return "array", tuple(tuple(cast(Iterable[float], row)) for row in init)
-    return "scalar", _filled(cast(float, init), shape)
+            return stated, (tuple(cast(Iterable[float], init)),)
+        return stated, tuple(tuple(row) for row in cast(Iterable[Iterable[float]], init))
+    return stated, _filled(cast(float, init), shape)
 
 
 def _filled(scalar: float, shape: tuple[int, ...]) -> tuple[tuple[float, ...], ...]:
@@ -474,8 +528,10 @@ def set_cell(
     value to show - text, and a list written for an object of no shape - has no cell for a value
     to sit in, refused here before ``at`` is checked against the empty shape.
 
-    Refused while the producing declaration's file no longer holds it where the index found it
-    (:func:`_in_place`): the cell set there would be another declaration's.
+    Refused where the object is an axis whose points rise and the cell would leave them not
+    rising (:func:`_rising_kept`), and while the producing declaration's file no longer holds it
+    where the index found it (:func:`_in_place`): the cell set there would be another
+    declaration's.
     """
     grid = grid_of(dictionary, built, name)
     if not grid.shape and not grid.rows:
@@ -483,21 +539,15 @@ def set_cell(
     if grid.stated == "text":
         raise PlanRefusalError("invalid", f"'{name}' is initialised with text, not with a grid")
     sites = built.producers.get(name) or []
-    if not sites:
-        raise PlanRefusalError("invalid", f"nothing produces '{name}', so it has no values to set")
-    if len(sites) > 1:
-        # The two causes of a read-only grid say different things, because only one of them is
-        # true at a time: here two declarations do produce it, and the refusal is that neither
-        # of them is *the* file - the analysis reads one of them for the values and the index
-        # need not name the same one first.
-        raise PlanRefusalError(
-            "invalid",
-            f"'{name}' is produced in more than one place, so there is no one file to set it in",
-        )
+    refusal = read_only_note(name, sites)
+    if refusal is not None:
+        raise PlanRefusalError("invalid", refusal)
     found = _element(at, grid.shape)
     datatype = Datatype(grid.datatype)
     _acceptable(raw, datatype, name)
     raw = _written(raw, datatype)
+    if grid.kind == ObjectKind.AXIS:
+        _rising_kept(grid, datatype, _points_after(grid, datatype, [(found[0], raw)]))
     site = sites[0]
     _in_place(site, name, cache)
     if not grid.shape:
@@ -546,8 +596,9 @@ def set_cells(
     producer or more than one; then an element of another number of indices than the shape's,
     which names no element of the object at all (:func:`_indices`); then every cell past the end
     of the shape and every value its datatype cannot hold, each named with its own reason as
-    :func:`set_values` names a table's (:func:`_all_of_them`); then a producing declaration no
-    longer where the index found it (:func:`_in_place`).
+    :func:`set_values` names a table's (:func:`_all_of_them`); then the points of an axis that
+    rise, left not rising by the cells together (:func:`_rising_kept`); then a producing
+    declaration no longer where the index found it (:func:`_in_place`).
     """
     grid = grid_of(dictionary, built, name)
     if not grid.shape:
@@ -555,8 +606,9 @@ def set_cells(
     if grid.stated == "text":
         raise PlanRefusalError("invalid", f"'{name}' is initialised with text, not with a grid")
     sites = built.producers.get(name) or []
-    if len(sites) != 1:
-        raise PlanRefusalError("invalid", _no_single_producer(name, sites))
+    refusal = read_only_note(name, sites)
+    if refusal is not None:
+        raise PlanRefusalError("invalid", refusal)
     found = [(_indices(at, grid.shape), at, raw) for at, raw in cells]
     datatype = Datatype(grid.datatype)
     offenders: list[tuple[str, str]] = []
@@ -572,6 +624,9 @@ def set_cells(
             offenders.append((label, refused.message))
     if offenders:
         raise PlanRefusalError("invalid", _all_of_them(offenders, name))
+    if grid.kind == ObjectKind.AXIS:
+        cells_set = [(element[0], raw) for element, _, raw in found]
+        _rising_kept(grid, datatype, _points_after(grid, datatype, cells_set))
     site = sites[0]
     _in_place(site, name, cache)
     written = read(site.path, cache).value_at(f"{site.pointer}.init")
@@ -621,7 +676,8 @@ def set_values(
     It always writes the whole ``init``, so where :func:`set_cell` reads whether the file already
     holds an array, this reads one thing alone through ``cache``: whether the producing
     declaration is still where the index found it (:func:`_in_place`), the table pasted over
-    another declaration's values otherwise.
+    another declaration's values otherwise. A table that would leave the points of an axis that
+    rise not rising is refused before that (:func:`_rising_kept`).
     """
     grid = grid_of(dictionary, built, name)
     # Shape before text, the order :func:`set_cell` asks them in: an object that is both - a
@@ -632,8 +688,9 @@ def set_values(
     if grid.stated == "text":
         raise PlanRefusalError("invalid", f"'{name}' is initialised with text, not with a grid")
     sites = built.producers.get(name) or []
-    if len(sites) != 1:
-        raise PlanRefusalError("invalid", _no_single_producer(name, sites))
+    refusal = read_only_note(name, sites)
+    if refusal is not None:
+        raise PlanRefusalError("invalid", refusal)
     wanted = (1, grid.shape[0]) if len(grid.shape) == 1 else (grid.shape[0], grid.shape[1])
     given = (len(rows), len(rows[0]) if rows else 0)
     # Ragged first, and in a sentence of its own: measured against `wanted` alone, a block of
@@ -661,9 +718,11 @@ def set_values(
                 offenders.append((_element_label(r, c, grid.shape), refused.message))
     if offenders:
         raise PlanRefusalError("invalid", _all_of_them(offenders, name))
+    written = [[_written(value, datatype) for value in row] for row in rows]
+    if grid.kind == ObjectKind.AXIS:
+        _rising_kept(grid, datatype, written[0])
     site = sites[0]
     _in_place(site, name, cache)
-    written = [[_written(value, datatype) for value in row] for row in rows]
     whole: list[float] | list[list[float]] = written[0] if len(grid.shape) == 1 else written
     operation = Operation("set", f"{site.pointer}.init", json.dumps(whole))
     return Plan((PlannedEdit(site.path, (operation,)),))
@@ -679,16 +738,17 @@ def _table(shape: tuple[int, int]) -> str:
     return f"{rows} row{'' if rows == 1 else 's'} of {columns}"
 
 
-def _no_single_producer(name: str, sites: Sequence[object]) -> str:
-    """Why a read-only grid cannot take a table, in the words part 8 refuses a cell with.
-
-    Both sentences are ``set_cell``'s own, word for word, and the page's ``readOnlyNote``
-    spells the same two: one condition said in three places wants one wording, and the
-    multi-producer one here was the only one of the three saying it differently.
-    """
+def read_only_note(name: str, sites: Sequence[object]) -> str | None:
+    """Why the grid of ``name``, produced at ``sites``, can be read and not changed, or ``None``
+    where exactly one declaration produces it: the one sentence a cell and a table are refused
+    with (:func:`set_cell`, :func:`set_values`) and :attr:`Grid.read_only` carries to the page,
+    which draws it as it comes. Nothing produces it, or more than one declaration does - the
+    two causes are never both true."""
     if not sites:
         return f"nothing produces '{name}', so it has no values to set"
-    return f"'{name}' is produced in more than one place, so there is no one file to set it in"
+    if len(sites) > 1:
+        return f"'{name}' is produced in more than one place, so there is no one file to set it in"
+    return None
 
 
 def _all_of_them(offenders: Sequence[tuple[str, str]], name: str) -> str:
@@ -757,11 +817,51 @@ def _written(raw: float, datatype: Datatype) -> float:
     return float(raw) if datatype.is_float else raw
 
 
+def _points_after(
+    grid: Grid, datatype: Datatype, cells: Sequence[tuple[int, float]]
+) -> list[float]:
+    """An axis's points as its ``init`` states them once ``cells`` - each a column and the raw
+    count given for it - are set the way :func:`set_cell` and :func:`set_cells` set them: each
+    where it stands while the init holds every one of them, and otherwise the whole init written
+    out to the shape with the zeros the startup code makes (:func:`_filled_out`)."""
+    listed = list(grid.rows[0])
+    if all(column < len(listed) for column, _ in cells):
+        points = listed
+    else:
+        points = _filled_out(grid.rows, grid.shape, datatype)[0]
+    for column, raw in cells:
+        points[column] = _written(raw, datatype)
+    return points
+
+
+def _rising_kept(grid: Grid, datatype: Datatype, after: Sequence[float]) -> None:
+    """Refuse a change that would leave the points of an axis not rising where they rose before
+    it, in the sentence ``init-invalid`` files of such points.
+
+    They rose before it where every point the axis has - a cell its init does not state being the
+    zero the startup code makes of it (:func:`_filled_out`) - is one its storage holds
+    (:func:`~ddd.models.common.init_problem`) and stands above the one before it
+    (:func:`~ddd.models.common.first_fall`). ``after`` is the points the init states once the
+    change is made, which the check weighs: refused, they are the finding it would file of them
+    (:func:`ddd.analysis.points_not_rising`). An axis whose points did not rise - written falling
+    or standing still, filled by a scalar, short of points whose zeros do not rise, or holding a
+    point its storage does not hold - is mended a cell at a time, whatever each cell leaves.
+    """
+    before = _filled_out(grid.rows, grid.shape, datatype)[0]
+    if any(init_problem(point, datatype) is not None for point in before):
+        return
+    if first_fall(before) is not None:
+        return
+    refused = points_not_rising(grid.name, after)
+    if refused is not None:
+        raise PlanRefusalError("invalid", refused)
+
+
 def _indices(at: str, shape: tuple[int, ...]) -> tuple[int, ...]:
     """The indices ``at`` names - ``[2]``, or ``[1][3]`` - one for each of the shape's dimensions,
     whether or not they fall inside it. Each is in brackets, as the pointer the edit is made at
     writes them: ``1`` is no element, where read as one it planned a key of its own, ``init1``."""
-    parts = _INDEX.findall(at) if _ELEMENT.fullmatch(at) else []
+    parts = ELEMENT_INDEX.findall(at) if ELEMENT_INDICES.fullmatch(at) else []
     if len(parts) != len(shape):
         raise PlanRefusalError("invalid", f"'{at}' is not an element of this object")
     return tuple(int(piece) for piece in parts)
@@ -797,36 +897,23 @@ def _in_place(site: Site, name: str, cache: dict[Path, Document]) -> None:
 def _acceptable(raw: float, datatype: Datatype, name: str) -> None:
     """What an init value is refused for, in the words the check refuses it with.
 
-    Read from :class:`~ddd.models.common.Datatype`'s own properties, which is where
-    ``ddd.analysis``'s own init check reads them: the rule a value is written by and the rule
-    it is read back by cannot then drift apart. The object's limits are deliberately not
-    weighed - the analysis weighs an init against them only to warn (``init-outside-limits``),
-    the storage holding the value, and a grid stricter than ``ddd check`` would leave cells a
-    person wrote by hand that it could not edit.
+    Which way a value is wrong for its storage is :func:`~ddd.models.common.init_problem`'s, the
+    rule ``ddd.analysis``'s own init check sorts an ``init`` by: the rule a value is written by is
+    the rule it is read back by, and only the words are this module's. The object's limits are
+    deliberately not weighed - the analysis weighs an init against them only to warn
+    (``init-outside-limits``), the storage holding the value, and a grid stricter than ``ddd
+    check`` would leave cells a person wrote by hand that it could not edit.
 
     One refusal is stricter than the check, and on purpose: a 64 bit integer is refused a whole
     number at or past :data:`EXACT`, which ``ddd check`` takes. The number the page sends there
     may be another it rounded - ``2**53`` stands for ``2**53 + 1`` too - and nothing here can tell
     which was meant. What it costs is the cells it leaves: a value past 2^53 is set in the
-    file, and the grid holding one says it cannot show it. Asked after the range, so that a
+    file, and the grid holding one says it cannot show it. Asked after the rule, so that a
     number the datatype cannot hold at all is still refused as not fitting.
     """
-    if datatype is Datatype.BOOLEAN:
-        if not isinstance(raw, bool) and raw not in (0, 1):
-            raise PlanRefusalError("invalid", f"{raw!r} is not a valid bool")
-        return
-    if datatype.is_integer and isinstance(raw, float):
-        raise PlanRefusalError(
-            "invalid",
-            f"{raw!r} is written as a fractional number, but '{name}' has the integer "
-            f"datatype {datatype.value}",
-        )
-    info = datatype.info
-    if not info.raw_min <= raw <= info.raw_max:
-        raise PlanRefusalError(
-            "invalid",
-            f"{raw} does not fit into {datatype.value} ({info.raw_min} .. {info.raw_max})",
-        )
+    way = init_problem(raw, datatype)
+    if way is not None:
+        raise PlanRefusalError("invalid", _refused_for(way, raw, datatype, name))
     if datatype.is_integer and abs(raw) >= EXACT:
         # Only a 64 bit integer reaches this: a narrower one holds no number this large, and
         # is refused it above as not fitting.
@@ -835,5 +922,24 @@ def _acceptable(raw: float, datatype: Datatype, name: str) -> None:
             f"{raw} is at or past {'-' if raw < 0 else ''}2^53, where the page cannot hold every "
             f"whole number exactly, so no {datatype.value} is set to it here",
         )
-    if datatype.rounds_to_zero(raw):
-        raise PlanRefusalError("invalid", f"{raw} rounds to zero in {datatype.value}")
+
+
+def _refused_for(way: InitProblem, raw: float, datatype: Datatype, name: str) -> str:
+    """What :func:`_acceptable` says of ``raw`` wrong for its storage in ``way``: every way is one
+    sentence for a ``boolean``, which holds a truth value and nothing else, as the check says it."""
+    if datatype is Datatype.BOOLEAN:
+        return f"{raw!r} is not a valid bool"
+    if way is InitProblem.TRUTH_VALUE:
+        return (
+            f"{json.dumps(raw)} is written as a truth value, but '{name}' has the numeric "
+            f"datatype {datatype.value}"
+        )
+    if way is InitProblem.FRACTION:
+        return (
+            f"{raw!r} is written as a fractional number, but '{name}' has the integer "
+            f"datatype {datatype.value}"
+        )
+    if way is InitProblem.OUT_OF_RANGE:
+        info = datatype.info
+        return f"{raw} does not fit into {datatype.value} ({info.raw_min} .. {info.raw_max})"
+    return f"{raw} rounds to zero in {datatype.value}"

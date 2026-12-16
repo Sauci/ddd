@@ -10,13 +10,14 @@ import math
 import sys
 from dataclasses import replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, Final, NamedTuple
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
 from conftest import (
     BLOCK_TOO_DEEP,
+    DESCRIPTION_NAMES,
     EXAMPLES,
     LONE,
     LONE_SAID,
@@ -38,24 +39,29 @@ from conftest import (
 from ddd import loading as loading_module
 from ddd.analysis import analyze
 from ddd.cli import EXIT_FINDINGS, EXIT_OK, main
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, SeverityPolicy
 from ddd.identity import NOWHERE_TO_POINT
 from ddd.loading import (
     FILE_KINDS,
     NESTED_TOO_DEEPLY,
     FileRead,
+    IncludePattern,
     Workspace,
     _Loader,
     _pattern_anchor,
     _read_float,
-    _report_validation_error,
+    description_stem,
     expand_include,
+    file_kind,
     fingerprint,
     included_files,
-    load_dictionary,
     load_workspace,
+    named_as_a_description,
     parse_json_text,
-    resolve_path,
+    read_include,
+    report_validation_error,
+    top_level_kind,
 )
 from ddd.lsp.diagnostics import _mirrors
 from ddd.models import (
@@ -68,6 +74,7 @@ from ddd.models import (
     UnitsFile,
     definition_problem,
 )
+from ddd.paths import resolve_path
 from ddd.pointers import parent_pointer, segments
 from test_plugins import naming_the_marker, ran, write_plugin
 
@@ -1092,6 +1099,82 @@ def test_both_top_level_keys(tree: Path) -> None:
 def test_top_level_array(tree: Path) -> None:
     _, bag = run_analysis(tree, {"project.ddd.json": [1, 2]})
     assert checks(bag) == ["file-kind"]
+
+
+DUMPED: Final = {"format": 1, "name": "P", "objects": [], "types": [], "constants": []}
+"""The top level of what ``ddd dump`` writes, as far as a reader of kinds looks: a ``format``, the
+``objects`` list, and keys a vocabulary states too."""
+
+
+class TestADescriptionsName:
+    """:func:`~ddd.loading.named_as_a_description`, the one test of a description's name that the
+    loader, ``ddd gui``, the language server and the command line ask, and the CMake module's and
+    the pre-commit hook's are held to (``test_cmake.py``, ``test_documentation.py``)."""
+
+    @pytest.mark.parametrize(("path", "named"), DESCRIPTION_NAMES.items())
+    def test_a_description_is_told_by_its_name_in_any_case(self, path: str, named: bool) -> None:
+        assert named_as_a_description(PurePosixPath(path).name) is named
+
+    @pytest.mark.parametrize(
+        ("name", "stem"),
+        [
+            ("controller.ddd.json", "controller"),
+            ("Controller.DDD.JSON", "Controller"),
+            ("logger.Ddd.Json", "logger"),
+            ("v1.3.ddd.json", "v1.3"),
+            ("package.json", "package.json"),
+        ],
+    )
+    def test_its_stem_is_its_name_without_the_suffix_in_any_case(
+        self, name: str, stem: str
+    ) -> None:
+        assert description_stem(name) == stem
+
+
+class TestWhatKindAFileIs:
+    """:func:`~ddd.loading.file_kind`, the loader's reading of a kind, which the loader, the
+    comparison of deliveries and the language server ask: one kind, or none for a file the loader
+    refuses with ``file-kind``."""
+
+    @pytest.mark.parametrize("kind", FILE_KINDS)
+    def test_a_file_stating_one_kind_is_of_that_kind(self, kind: str) -> None:
+        assert file_kind({kind: {}, "$schema": "x"}) == kind
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"project": {}, "component": {}},
+            {"component": {}, "types": []},
+            DUMPED,
+            {"format": 1, "objects": [], "component": {}},
+            {"components": []},
+            {},
+            [1, 2],
+            "text",
+            None,
+        ],
+        ids=[
+            "a project and a component",
+            "a component and its types",
+            "a dumped dictionary",
+            "a dumped dictionary stating a component",
+            "no kind",
+            "an empty object",
+            "an array",
+            "a string",
+            "nothing",
+        ],
+    )
+    def test_a_file_the_loader_refuses_for_its_kind_is_of_none(self, data: Any, tree: Path) -> None:
+        assert file_kind(data) is None
+        _, bag = run_analysis(tree, {"x.ddd.json": json.dumps(data)}, root="x.ddd.json")
+        assert checks(bag) == ["file-kind"]
+
+    def test_the_tolerant_reading_still_names_a_file_by_its_first_kind(self) -> None:
+        """What ``ddd gui`` names a file by: the two readings differ for the files above alone."""
+        assert top_level_kind({"project": {}, "component": {}}) == "project"
+        assert top_level_kind({"component": {}, "types": []}) == "component"
+        assert top_level_kind(DUMPED) == "types"
 
 
 def test_schema_error_points_at_the_offending_value(tree: Path) -> None:
@@ -2692,7 +2775,7 @@ def told_of(file: Path, kind: str, document: Any) -> list[str]:
     try:
         MODELS[kind].model_validate(document)
     except ValidationError as error:
-        _report_validation_error(file, error, bag, document=document)
+        report_validation_error(file, error, bag, document=document)
     return [finding.message for finding in bag]
 
 
@@ -3203,6 +3286,48 @@ class TestADoubleStarNamesDirectoriesAlone:
         assert expand_include(source, "components/**") == []
         with pytest.raises(ValueError, match=r"a '\*\*' is a whole path component"):
             expand_include(source, "components/**.ddd.json")
+
+
+class TestHowAnIncludeEntryIsRead:
+    """:func:`~ddd.loading.read_include`, the loader's one reading of an ``includes`` entry, which
+    its expansion and ``ddd gui``'s watch both ask: the file it names, tried first, and otherwise a
+    pattern walked from its own anchor."""
+
+    def test_an_entry_holding_no_wildcard_names_a_file_there_or_not(self, tree: Path) -> None:
+        source = tree / "p.ddd.json"
+        elsewhere = tree / "elsewhere" / "a.ddd.json"
+        assert read_include(source, "sub/a.ddd.json") == tree / "sub" / "a.ddd.json"
+        assert read_include(source, str(elsewhere)) == elsewhere
+
+    def test_an_entry_spelling_a_file_that_is_there_names_it_wildcards_and_all(
+        self, tree: Path
+    ) -> None:
+        write_tree(tree, {"v[2].ddd.json": component("V")})
+        assert read_include(tree / "p.ddd.json", "v[2].ddd.json") == tree / "v[2].ddd.json"
+
+    def test_a_pattern_is_walked_from_the_directory_of_the_description_naming_it(
+        self, tree: Path
+    ) -> None:
+        read = read_include(tree / "sub" / "p.ddd.json", "comps/**/*.ddd.json")
+        assert isinstance(read, IncludePattern)
+        assert (read.base, read.relative.parts) == (tree / "sub", ("comps", "**", "*.ddd.json"))
+
+    def test_an_absolute_pattern_is_walked_from_its_own_anchor(self, tree: Path) -> None:
+        pattern = tree / "lib" / "*.ddd.json"
+        read = read_include(tree / "sub" / "p.ddd.json", str(pattern))
+        assert isinstance(read, IncludePattern)
+        assert (read.base, read.relative.parts) == (Path(pattern.anchor), pattern.parts[1:])
+
+    def test_a_trailing_double_star_is_a_pattern(self, tree: Path) -> None:
+        """Read as one, naming directories alone, so that its expansion names no file."""
+        read = read_include(tree / "p.ddd.json", "comps/**")
+        assert isinstance(read, IncludePattern)
+        assert read.relative.parts == ("comps", "**")
+
+    @pytest.mark.parametrize("entry", ["comps/**.ddd.json", "a**", "**a/*.ddd.json"])
+    def test_a_double_star_among_other_characters_is_refused(self, tree: Path, entry: str) -> None:
+        with pytest.raises(ValueError, match=r"a '\*\*' is a whole path component"):
+            read_include(tree / "p.ddd.json", entry)
 
 
 class TestTheSourcesAreListedByCodePoint:

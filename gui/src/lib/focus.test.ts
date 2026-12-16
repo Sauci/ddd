@@ -274,7 +274,7 @@ describe("where the focus goes that a control took with it", () => {
 
   test("to the page's heading until it is enabled again, a field that asked and stands disabled", () => {
     // Compare's Baseline, its Enter asking and the page disabling the field until the answer comes:
-    // given the focus back then (ruling B11-40).
+    // given the focus back then.
     expect(landing({ taken: true, table: false, panel: "none", asks: true })).toBe("held");
   });
 

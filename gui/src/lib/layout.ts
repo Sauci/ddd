@@ -6,16 +6,16 @@ import { NODE_HEIGHT, NODE_WIDTH } from "./nodeSize";
 /**
  * A module placed on the canvas.
  *
- * It carries the module itself, not only its path: `laidOut` and `ranked` both place every
- * module they are given, so a position is never missing the module it belongs to at the moment
- * either makes one. `nodesOf` (`gui/src/lib/canvas.ts`) still looks a placed module back up by
- * path against the *current* modules, with its own fallback for one the lookup misses - which
- * happens only while a revision whose shape *did* change is still being laid out: the kept
- * placement from before it is drawn against the new modules on every render until the new layout
- * arrives, and a module it places that the new revision no longer carries is the one the lookup
- * misses; a module the new shape added is in no placement yet, and draws no node until its layout
- * arrives (review fix round 2, Minor 5a - once `shapeOf` is unchanged again, every placed path is
- * also a current one, and the lookup cannot miss).
+ * It carries the module itself, not only its path: `laidOut` and `ranked` both place every module
+ * they are given, so a position is never missing the module it belongs to at the moment either
+ * makes one. `nodesOf` (`gui/src/lib/canvas.ts`) still looks a placed module back up by path
+ * against the *current* modules, with its own fallback for one the lookup misses - which happens
+ * only while a revision whose shape *did* change is still being laid out: the kept placement from
+ * before it is drawn against the new modules on every render until the new layout arrives, and a
+ * module it places that the new revision no longer carries is the one the lookup misses; a module
+ * the new shape added is in no placement yet, and draws no node until its layout arrives (once
+ * `shapeOf` is unchanged again, every placed path is also a current one, and the lookup cannot
+ * miss).
  */
 export interface Placed {
   module: GraphModule;
@@ -28,10 +28,10 @@ export interface Placed {
  * saved wins over the one dagre computed.
  *
  * Every module is given to dagre and laid out - a moved module still occupies its slot in the
- * layout, so the ones that were not moved are placed exactly as if it had not been - and the
- * saved position is substituted afterwards, per spec 5.1. The modules are sorted by path before
- * they reach dagre, so that the two modules of an unconnected pair, which no edge orders, still
- * come out in the same relative place every time: one project always lays out the same way.
+ * layout, so the ones that were not moved are placed exactly as if it had not been - and the saved
+ * position is substituted afterwards. The modules are sorted by path before they reach dagre, so
+ * that the two modules of an unconnected pair, which no edge orders, still come out in the same
+ * relative place every time: one project always lays out the same way.
  */
 export function laidOut(
   modules: readonly GraphModule[],
@@ -59,17 +59,16 @@ export function laidOut(
   });
 }
 
-/** The space, in pixels, between two ranks and between two modules stacked within one - dagre's
- * own defaults (`ranksep`/`nodesep`), since `laidOut` sets neither of its own (review fix round
- * 2, Minor 4): a fallback placement spaces its grid the same amount dagre would have. */
+/** The space, in pixels, between two ranks and between two modules stacked within one - dagre's own
+ * defaults (`ranksep`/`nodesep`), since `laidOut` sets neither of its own: a fallback placement
+ * spaces its grid the same amount dagre would have. */
 const RANKSEP = 50;
 const NODESEP = 50;
 
 /**
- * Where every module goes when dagre cannot lay the graph out at all: a chain long enough
- * overflows its stack in the worker (review fix round 1, Critical 1 - about 908 modules deep
- * there, against about 1,772 on the main thread and 1,787 in Node, all measured the same way).
- * `ranked` never recurses, so it has no depth of its own to overflow at any size.
+ * Where every module goes when dagre cannot lay the graph out at all: a chain long enough overflows
+ * its stack in the worker. `ranked` never recurses, so it has no depth of its own to overflow at
+ * any size.
  *
  * A module's rank is its breadth-first distance along the flows from the modules nothing feeds -
  * every such module starts the one search at rank 0 together, a true multi-source breadth-first
@@ -79,15 +78,15 @@ const NODESEP = 50;
  * the same tolerance `nodesOf` has for a placement naming one `modules` no longer carries.
  *
  * A module left unranked after that sits on a cycle nothing outside the *unranked set* feeds -
- * review fix round 2, Minor 3: round 1 started each further pass from the smallest unranked
- * module by path, which can sit downstream of such a cycle rather than on it (`search` would
- * then reach it from the wrong side, running an edge that leaves the cycle backwards). The
- * smallest module of a *source* strongly connected component of what is left - one nothing
- * outside it, among the still-unranked modules, feeds - starts each further pass instead, found
- * with `sourceOrderedComponents` below: Kosaraju's algorithm, both of its passes iterative, so a
- * cycle has no depth of its own to overflow either. Within a rank, modules are ordered by path
- * and stacked top to bottom; ranks run left to right, dagre's own `NODE_WIDTH`/`NODE_HEIGHT`
- * sizing each box, `RANKSEP`/`NODESEP` the space between them.
+ * starting each further pass from the smallest unranked module by path would not do, since that
+ * module can sit downstream of such a cycle rather than on it (`search` would then reach it from
+ * the wrong side, running an edge that leaves the cycle backwards). The smallest module of a
+ * *source* strongly connected component of what is left - one nothing outside it, among the
+ * still-unranked modules, feeds - starts each further pass instead, found with
+ * `sourceOrderedComponents` below: Kosaraju's algorithm, both of its passes iterative, so a cycle
+ * has no depth of its own to overflow either. Within a rank, modules are ordered by path and
+ * stacked top to bottom; ranks run left to right, dagre's own `NODE_WIDTH`/`NODE_HEIGHT` sizing
+ * each box, `RANKSEP`/`NODESEP` the space between them.
  *
  * Two calls with the same modules and flows, in any order, rank and place them the same way:
  * `modules` is sorted by path before anything else reads it, a flow's own order never decides
@@ -255,12 +254,11 @@ function sourceOrderedComponents(
 }
 
 /**
- * The one judgement `gui/src/app/layoutWorker.ts` needs from `gui/src/lib`: dagre laying the
+ * The one judgement `gui/src/hooks/layoutWorker.ts` needs from `gui/src/lib`: dagre laying the
  * graph out, or - a `RangeError`, which is what dagre's own recursion throws once a chain is too
- * long for its stack - `ranked` laying it out by hand instead, marked `ranksOnly`. Any other
- * error is not this function's to answer; it is thrown onward, the worker's own concern once it
- * reaches there (review fix round 2, New Important 1 - the worker was deciding this itself,
- * untested, until now).
+ * long for its stack - `ranked` laying it out by hand instead, marked `ranksOnly`. Any other error
+ * is not this function's to answer; it is thrown onward, the worker's own concern once it reaches
+ * there. The judgement is made here, where a unit test reaches it, and not in the worker.
  */
 export function layoutOf(
   modules: readonly GraphModule[],
@@ -276,9 +274,9 @@ export function layoutOf(
 
 /**
  * `layoutOf`, measured on the timeline of the thread that makes it - the layout worker's own
- * (`gui/src/app/layoutWorker.ts`) - as one `performance.measure` named `LAYOUT_MEASURE`, from just
- * before `layoutOf` to just after it: the worker's layout alone, not the messages that carry its
- * request and its answer, nor the drawing after. A worker's entries stay on its own timeline,
+ * (`gui/src/hooks/layoutWorker.ts`) - as one `performance.measure` named `LAYOUT_MEASURE`, from
+ * just before `layoutOf` to just after it: the worker's layout alone, not the messages that carry
+ * its request and its answer, nor the drawing after. A worker's entries stay on its own timeline,
  * which the page's never sees; `gui/bench/page.bench.ts` reads them from the worker itself. A
  * layout `layoutOf` throws is not measured.
  */

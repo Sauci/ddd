@@ -1,19 +1,17 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
-  ApiError,
+  getComponent,
   getDeclarationPlan,
   getDescriptionPlan,
-  getFile,
   getSettle,
   getUnits,
   getVariable,
-  postEdit,
 } from "../api/client";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
-import type { Offer } from "../components/UnitPanelView";
+import type { PlanReply } from "../api/types";
 import { VariablePanelView } from "../components/VariablePanelView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
 import {
   type Applied,
   appliedHeld,
@@ -22,9 +20,11 @@ import {
   descriptionIn,
   descriptionShown,
 } from "../lib/description";
-import { planEdit } from "../lib/projectUnits";
+import { planEdit, planning } from "../lib/plans";
 import {
   heldOf,
+  isGone,
+  type Offered,
   offerShown,
   panelReads,
   panelShows,
@@ -34,34 +34,25 @@ import {
 } from "../lib/refusals";
 import { planShown, unsettled } from "../lib/typing";
 import { removeLabel, settleLabel } from "../lib/undo";
-import { editOf, outsideVocabulary, planning, textOf } from "../lib/units";
+import { outsideVocabulary, textOf } from "../lib/units";
 import {
   type Choice,
   type Held,
   heldFor,
   holdOn,
-  keyRows,
+  keySettling,
   labelOfRaw,
   limitsOf,
-  limitsRaw,
+  settleAsk,
   settledLabel,
-  settledRaw,
-  settleNote,
+  shownKey,
   staleHold,
-  startingRaw,
   variableDatatype,
 } from "../lib/variableKeys";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
-
-/** What a settle's preview is asked for: the key, and the json text to settle it on - a unit's
- * spelling, for one (`variableKeys.ts`'s own `startingRaw`) - `null` for "go from every
- * declaration", a value in its own right rather than "nothing to ask" (spec 5.1). */
-interface SettleRequest {
-  selected: string;
-  target: string | null;
-}
 
 interface Props {
   name: string;
@@ -83,7 +74,7 @@ interface Props {
    * tab, since the type is the project's rather than this variable's own. */
   onOpenType: (name: string) => void;
   /** Following a `dimensions` entry that names a constant to the Shared files tab, without a
-   * reload (spec 5.3). */
+   * reload. */
   onOpenConstant: (name: string) => void;
 }
 
@@ -124,12 +115,12 @@ export function VariablePanel({
     units,
   );
   const reply = answer.shown === "reply" ? answer.reply : undefined;
-  // Spec 5.5: a variable renamed or removed on disk - or named by an address no file declares,
-  // such as an old bookmark - is not declared any longer, and its panel closes. It says why on
-  // the page it was beside rather than in a panel of its own, which is about to go. While a file
-  // does not load the server cannot say that, and answers `unreadable` instead: the panel then
-  // stays, naming the file, and shows the variable again once the file loads.
-  const undeclared = variable.error instanceof ApiError && variable.error.code === "not-found";
+  // A variable renamed or removed on disk - or named by an address no file declares, such as an old
+  // bookmark - is not declared any longer, and its panel closes. It says why on the page it was
+  // beside rather than in a panel of its own, which is about to go. While a file does not load the
+  // server cannot say that, and answers `unreadable` instead: the panel then stays, naming the
+  // file, and shows the variable again once the file loads.
+  const undeclared = isGone(variable.error);
   useEffect(() => {
     if (undeclared) onUndeclared();
   }, [undeclared, onUndeclared]);
@@ -141,13 +132,13 @@ export function VariablePanel({
     queryFn:
       file === undefined ? skipToken : () => getDeclarationPlan({ action: "remove", file, name }),
   });
-  // This component's own file, as its page reads it - the same query, so the same answer - for the
-  // description the declaration states: `GET /api/variable` carries only the keys the declarations
-  // share, and a description is no such key, two components describing one variable in their own
-  // words. Asked for only on a component's page, as the removal is.
+  // This component's own table, as its page reads it - the same query, so the same answer - for
+  // the description the declaration states: `GET /api/variable` carries only the keys the
+  // declarations share, and a description is no such key, two components describing one variable
+  // in their own words. Asked for only on a component's page, as the removal is.
   const content = useQuery({
-    queryKey: ["file", file, revision],
-    queryFn: file === undefined ? skipToken : () => getFile(file),
+    queryKey: ["component", file, revision],
+    queryFn: file === undefined ? skipToken : () => getComponent(file),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === file ? previous : undefined,
   });
@@ -178,11 +169,11 @@ export function VariablePanel({
   // disagrees, can change as a revision lands, and another row is not given this one's sentence,
   // nor has its own Apply taken away by it.
   const [refused, setRefused] = useState<Refused<string | undefined> | null>(null);
-  // The removal's own "Show changes" and refusal - the two the key chooser keeps for settling,
-  // kept apart because the two write paths must not answer for each other. Its refusal, whatever
-  // its code, is held the way the offer always held one that was not stale: the offer withdraws
-  // Remove while it stands (P19b-24), so it goes when the reader settles a key, or closes the
-  // panel, the one choice left there - never with a revision.
+  // The removal's own "Show changes" and refusal - the two the key chooser keeps for settling, kept
+  // apart because the two write paths must not answer for each other. Its refusal, whatever its
+  // code, is held the way the offer always held one that was not stale: the offer withdraws Remove
+  // while it stands, so it goes when the reader settles a key, or closes the panel, the one choice
+  // left there - never with a revision.
   const [removalShown, setRemovalShown] = useState(false);
   const [removalRefused, setRemovalRefused] = useState<string | null>(null);
   // The description's own, the same three: what was typed - `undefined` until then, so the field
@@ -201,7 +192,7 @@ export function VariablePanel({
     file,
     name,
     from,
-    content.data === undefined ? null : descriptionIn(content.data.data, name),
+    content.data === undefined ? null : descriptionIn(content.data.declarations, name),
   );
   // The hold ends for good once the file read states something else (`appliedHeld`).
   const heldApplied = field === null ? undefined : appliedHeld(appliedDescription, field.stored);
@@ -214,66 +205,43 @@ export function VariablePanel({
     queryFn: describeAsked === null ? skipToken : () => getDescriptionPlan(describeAsked),
   });
   const shownDescription = planShown(describeAsked, describeRequested, describing);
-  // What the table actually offers to settle (`kind` aside): what a key remembered from a
-  // previous variable, or forced by `focusPicker`, has to be checked against before it is shown.
-  const rows = reply === undefined ? [] : keyRows(reply, null).filter((row) => row.settleable);
-  // The key actually shown: the reader's own choice, once made and still one the table lists;
-  // else the first row that disagrees - spec 5.1's own order, and what a red arrow on the canvas
-  // is about, since it opens this panel because something disagrees and a reader could settle it
-  // from there in one press; else none.
-  const selected =
-    picked === null
-      ? undefined
-      : picked !== undefined
-        ? rows.find((row) => row.key === picked)?.key
-        : rows.find((row) => row.disagrees)?.key;
-  // `limits` is the one key with fields of its own, and they are what the panel would write:
-  // the target is read back from them rather than kept beside them, so that what the two
-  // fields say and what Apply writes cannot drift apart. Two empty fields are "state nothing",
-  // which the list offers too; anything else that is not a range is not a value at all, and
-  // the chooser says so instead of previewing something the reader did not ask for.
+  // The key actually shown (`shownKey`): the reader's own choice, once made and still one the
+  // table lists to settle - what a key held over from a previous variable, or forced by
+  // `focusPicker`, is checked against - else the first row that disagrees, else none.
+  const selected = shownKey(reply, picked);
+  // `limits` is the one key with fields of its own, and they are what the panel would write
+  // (`keySettling`). Two empty fields are "state nothing", which the list offers too; anything
+  // else that is not a range is not a value at all, and the chooser says so instead of
+  // previewing something the reader did not ask for.
   if (staleHold(held, selected)) setHeld(undefined);
   const { chosen, typed, range: edited, changesShown } = heldFor(held, selected);
   const hold = (patch: Partial<Choice>) => setHeld((before) => holdOn(before, selected, patch));
   const typedLimits = edited?.typed ?? false;
-  const range =
-    edited ??
-    (selected === undefined || reply === undefined
-      ? { min: "", max: "" }
-      : limitsOf(startingRaw(reply, selected)));
   // The range is read by the datatype its declarations state (`variableDatatype`): a float's bound
   // as the double it is, any other's refused where the page would send another number.
   const datatype = reply === undefined ? "" : variableDatatype(reply);
-  // What the chooser would settle on, read before anything is asked for it (`settleNote`): a
-  // range the two fields do not make, or a unit with spaces around it (15:M10).
-  const chosenRaw =
-    selected === undefined || reply === undefined
-      ? null
-      : settledRaw(chosen, startingRaw(reply, selected));
-  const broken =
-    selected === undefined || reply === undefined
-      ? null
-      : settleNote(selected, range, datatype, chosenRaw);
-  const target =
-    selected === undefined || reply === undefined || broken !== null
-      ? null
-      : selected === "limits"
-        ? limitsRaw(range.min, range.max, datatype)
-        : chosenRaw;
+  // What the two fields hold, what the chooser would settle on, what is wrong with that - read
+  // before anything is asked for it: a range the two fields do not make, or a unit with spaces
+  // around it - and what Apply would write.
+  const {
+    range,
+    chosen: chosenRaw,
+    broken,
+    target,
+  } = keySettling(reply?.keys ?? [], selected, chosen, edited, datatype);
   // `target` is typed into directly while `selected` is `limits` (the two range fields commit on
-  // every keystroke, like every other plain field on this screen) and otherwise set discretely by
-  // a chooser's pick or Enter. `typedLimits` says which this one is (fix round 2: `selected` and
-  // `chosen`/`edited` alone cannot - a pick, including the first moment a `limits` row opens and
-  // reads its starting range, takes effect at once; only typing into Min or Max waits). `null`
-  // while there is nothing to ask for yet (`settleRequest`'s own doc); once there is, `target` on
-  // its own can still legitimately be `null` - "go from every declaration" - so the gate is
-  // `settleRequest` itself, never `target`.
-  const settleRequest: SettleRequest | null =
-    reply === undefined || selected === undefined || broken !== null ? null : { selected, target };
+  // every keystroke, like every other plain field on this screen) and otherwise set discretely by a
+  // chooser's pick or Enter. `typedLimits` says which this one is: `selected` and `chosen`/`edited`
+  // alone cannot - a pick, including the first moment a `limits` row opens and reads its starting
+  // range, takes effect at once; only typing into Min or Max waits. `null` while there is nothing
+  // to ask for yet (`SettleRequest`'s and `settleAsk`'s docs, `lib/variableKeys.ts`); once there
+  // is, `target` on its own can still legitimately be `null` - "go from every declaration" - so the
+  // gate is `settleRequest` itself, never `target`.
+  const settleRequest = settleAsk(selected, { broken, target });
   const askedSettle = useDebounced(settleRequest, typedLimits);
   // What the field reads while nothing is being typed (`settledLabel`), and whether what is typed
-  // is not that: text typed and left is no choice yet (decision 15.3), so while it stands nothing
-  // is previewed - the table above says nothing of the earlier value either - and Apply is withheld.
+  // is not that: text typed and left is no choice yet, so while it stands nothing is previewed -
+  // the table above says nothing of the earlier value either - and Apply is withheld.
   const fieldLabel =
     reply === undefined
       ? ""
@@ -289,9 +257,8 @@ export function VariablePanel({
         : () => getSettle(name, askedSettle.selected, askedSettle.target),
   });
   // The settle plan to draw, why its own fetch was refused if it was, and whether it may still
-  // change - `planShown`'s own, `lib/typing.ts` (review fix round 1): this screen has no
-  // separate `pending` flag of its own (unlike `UnitPanel`'s `Offer`), so `preview`/`refusal`
-  // below read `shownSettle` directly.
+  // change - `planShown`'s own, `lib/typing.ts`: this screen has no separate `pending` flag of its
+  // own (unlike `UnitPanel`'s `Offer`), so `preview`/`refusal` below read `shownSettle` directly.
   const shownSettle = planShown(askedSettle, settleRequest, preview);
   // What the settle offers beside a refusal, the one rule every panel follows (`offerShown`): a
   // refusal of its Apply, held for the key it was refused for, said over the plan asked again,
@@ -310,8 +277,8 @@ export function VariablePanel({
     setHeld(undefined);
     setRefused(null);
   };
-  // The unit cell of the component table hands the reader over to the unit's chooser, which is
-  // what `focusPicker` has always asked for; it now says which row to open as well.
+  // The unit cell of the component table hands the reader over to the unit's chooser, which is what
+  // `focusPicker` asks for, and it says which row to open as well.
   // biome-ignore lint/correctness/useExhaustiveDependencies: select is rebuilt every render and reads only state setters and the latest data.
   useEffect(() => {
     if (focusPicker !== null) select("unit");
@@ -326,23 +293,24 @@ export function VariablePanel({
   // Pressed for the key on screen, which the refusal, if any, is of (`pickedOnRefusal`).
   const apply = useMutation({
     mutationFn: (key: string) => {
-      const edit = preview.data === undefined ? null : editOf(preview.data, settleLabel(name, key));
+      const edit =
+        preview.data === undefined ? null : planEdit(preview.data, settleLabel(name, key));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
-    // The two write paths must not answer for each other (part 6's task 9 lesson): settling a
-    // key is about to change the very file a removal offer beside it reads, so starting one
-    // leaves neither the other's refusal nor its open diff on screen.
+    // The two write paths must not answer for each other: settling a key is about to change the
+    // very file a removal offer beside it reads, so starting one leaves neither the other's refusal
+    // nor its open diff on screen.
     onMutate: () => {
       setRemovalRefused(null);
       setRemovalShown(false);
       setDescriptionRefused(null);
       setDescriptionShownDiff(false);
     },
-    // The value chosen stays chosen: the panel then says there is nothing left to change. Let
-    // go, it fell back on the producer's value in the declarations still on screen, which are
-    // the ones the edit has just changed, and previewed undoing it. A success is a definite
-    // answer, so it clears any refusal an earlier attempt left.
+    // The value chosen stays chosen: the panel then says there is nothing left to change. Let go,
+    // it would fall back on the producer's value in the declarations still on screen, which are the
+    // ones the edit has just changed, and preview undoing it. A success is a definite answer, so it
+    // clears any refusal an earlier attempt left.
     onSuccess: () => {
       hold({ typed: undefined, changesShown: false });
       setRefused(null);
@@ -364,7 +332,7 @@ export function VariablePanel({
         queries.invalidateQueries({ queryKey: ["variable"] }),
         queries.invalidateQueries({ queryKey: ["units"] }),
         queries.invalidateQueries({ queryKey: ["settle", name] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["declarable"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
         queries.invalidateQueries({ queryKey: ["description-plan"] }),
@@ -377,7 +345,7 @@ export function VariablePanel({
           ? null
           : planEdit(shownDescription.plan, settleLabel(name, "description"));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     // The write paths must not answer for each other, as above: writing a description changes the
     // file the other two read, and moves the line the key chooser's open diff was planned against.
@@ -401,7 +369,7 @@ export function VariablePanel({
       Promise.all([
         queries.invalidateQueries({ queryKey: ["variable"] }),
         queries.invalidateQueries({ queryKey: ["settle", name] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["description-plan"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
       ]),
@@ -413,11 +381,11 @@ export function VariablePanel({
           ? null
           : planEdit(removal.data, removeLabel(name, from));
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     // Removing takes the whole declaration, so whatever the key chooser was showing is moot:
-    // `select` is the very function letting a row go already calls, and closes the chooser the
-    // same way, taking its refusal with it - the other half of the same part 6 lesson above.
+    // `select` is the very function letting a row go already calls, and closes the chooser the same
+    // way, taking its refusal with it - the other half of the same rule above.
     onMutate: () => {
       select(undefined);
       setDescriptionRefused(null);
@@ -438,7 +406,7 @@ export function VariablePanel({
     onSettled: () =>
       Promise.all([
         queries.invalidateQueries({ queryKey: ["variable"] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["declarable"] }),
         queries.invalidateQueries({ queryKey: ["declaration-plan"] }),
         queries.invalidateQueries({ queryKey: ["settle", name] }),
@@ -453,7 +421,7 @@ export function VariablePanel({
   // after the panel's own Apply or Remove, the old one stays drawn while the panel is busy -
   // until every query that edit asks again has answered - and the answer replaces it: refused,
   // where the edit wrote this file, until that edit's analysis has landed.
-  const removalOffer: Offer = {
+  const removalOffer: Offered<PlanReply> = {
     plan: removal.data ?? null,
     refusal: removalRefused ?? removal.error?.message ?? null,
     pending: false,
@@ -494,8 +462,8 @@ export function VariablePanel({
       // the note says why, rather than naming a value nothing would be settled on.
       typed={typed ?? fieldLabel}
       unsettled={unsettledText}
-      // Never the target: opening the list on the producer's value must still list everything,
-      // not just the entries that happen to contain it (spec 5.3, and part 1's own journey).
+      // Never the target: opening the list on the producer's value must still list everything, not
+      // just the entries that happen to contain it.
       narrow={typed ?? ""}
       onTyped={(text) => hold({ typed: text })}
       onChosen={(raw) => {
@@ -535,9 +503,9 @@ export function VariablePanel({
       onApply={() => {
         if (selected !== undefined) apply.mutate(selected);
       }}
-      // Left out on the project screen's own panel (`file` is `undefined` there, and so is
-      // `from`, since nothing in `variable.declarations` can match a file that names none):
-      // Task 7's optional prop then draws no offer at all.
+      // Left out on the project screen's own panel (`file` is `undefined` there, and so is `from`,
+      // since nothing in `variable.declarations` can match a file that names none): the panel then
+      // draws no offer at all.
       removal={
         file === undefined || from === undefined
           ? undefined

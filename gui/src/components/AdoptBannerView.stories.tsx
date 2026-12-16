@@ -25,6 +25,7 @@ function Tab({ units = UNADOPTED_UNITS, plan = ADOPTION, previewing = false }: P
       <AdoptBannerView
         adoptable={units.adoptable ?? 0}
         hasUnitsFile={hasUnitsFile(units)}
+        adopts={units.adopts}
         plan={plan}
         refusal={null}
         onShowChanges={() => setShown(true)}

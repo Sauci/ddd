@@ -71,6 +71,7 @@ from ddd.gui.session import (
     findings_with,
     walk_finds,
 )
+from ddd.loading import IncludePattern
 from ddd.lsp.diagnostics import Run, run_build
 
 REGISTERING_PLUGIN = """
@@ -275,6 +276,29 @@ class TestFindingProjects:
         for directory in (".git", "node_modules", "build", "cmake-build-debug", "out", "src"):
             write_tree(tmp_path / directory, {"p.ddd.json": project(directory)})
         assert [p.name for p in find_projects(tmp_path).projects] == ["src"]
+
+    def test_a_project_named_in_capitals_is_found_as_the_tool_reads_it(
+        self, tmp_path: Path
+    ) -> None:
+        """The walk reads a description's name without regard to case, as ``ddd check`` does:
+        ``P.DDD.JSON`` and ``l.Ddd.Json`` are listed, and an open of either is one the walk
+        finds."""
+        write_tree(tmp_path, {"src/P.DDD.JSON": project("P"), "lib/l.Ddd.Json": project("L")})
+        found = find_projects(tmp_path)
+        assert sorted((p.path.name, p.name) for p in found.projects) == [
+            ("P.DDD.JSON", "P"),
+            ("l.Ddd.Json", "L"),
+        ]
+        assert walk_finds(tmp_path, (tmp_path / "src" / "P.DDD.JSON").resolve())
+
+    def test_a_record_naming_its_project_in_capitals_offers_it(self, tmp_path: Path) -> None:
+        """A build record's project is read as a description by its name in any case: one the
+        build wrote into its own tree, where the walk does not go, is offered by its record."""
+        generated = tmp_path / "build" / "ddd" / "fw" / "FW.DDD.JSON"
+        write_tree(generated.parent, {generated.name: project("Fw")})
+        build_record(tmp_path, generated, image="fw")
+        (found,) = find_projects(tmp_path).projects
+        assert (found.path.name, found.name, found.images) == ("FW.DDD.JSON", "Fw", ("fw",))
 
     def test_the_walk_goes_four_directories_deep_and_no_further(self, tmp_path: Path) -> None:
         write_tree(tmp_path / "1/2/3/4", {"p.ddd.json": project("four")})
@@ -641,8 +665,9 @@ class TestOpening:
     def test_an_include_naming_several_files_leaves_the_error_on_the_description(
         self, tmp_path: Path
     ) -> None:
-        """A pattern does not say which of the files it matches could not be read, so none is
-        named for it: the description holding it stays the file that did not load."""
+        """A pattern does not say which of the files it matches could not be read, so the error
+        stays on the description holding it, the file to open to mend the entry, which did not
+        load; the file the analysis read bytes and no text from did not load either."""
         write_tree(
             tmp_path,
             {
@@ -655,7 +680,96 @@ class TestOpening:
         assert {f.path.name: f.loaded for f in revision.files} == {
             "p.ddd.json": False,
             "a.ddd.json": True,
-            "bad.ddd.json": True,
+            "bad.ddd.json": False,
+        }
+
+    def test_of_the_files_an_include_names_those_of_no_utf_8_did_not_load_and_do_not_parse(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The loader files a file's want of utf-8 at the entry naming it, and the analysis's own
+        record of each file it read tells which of the entry's files held no text: bytes read,
+        no document, and no error of the file's own saying why. Each of the others keeps the marks
+        it had: one whose text is no json, one stating no kind, each with an error of its own,
+        and one that could not be read, whose error at the entry marks none of them."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "lib/*.ddd.json"),
+                "lib/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+                "lib/cut.ddd.json": '{"component": ',
+                "lib/listed.ddd.json": [1, 2],
+                "lib/locked.ddd.json": component("K"),
+            },
+        )
+        utf_16 = b"\xff\xfe" + json.dumps(component("B")).encode("utf-16-le")
+        (tmp_path / "lib" / "bad.ddd.json").write_bytes(utf_16)
+        real = Path.read_bytes
+
+        def refusing(self: Path) -> bytes:
+            if self.name == "locked.ddd.json":
+                raise PermissionError(13, "Permission denied")
+            return real(self)
+
+        monkeypatch.setattr(Path, "read_bytes", refusing)
+        revision = first_revision(tmp_path, tmp_path / "p.ddd.json")
+        assert {f.path.name: (f.loaded, f.unparsed) for f in revision.files} == {
+            "p.ddd.json": (False, False),
+            "a.ddd.json": (True, False),
+            "bad.ddd.json": (False, True),
+            "cut.ddd.json": (False, True),
+            "listed.ddd.json": (False, False),
+            "locked.ddd.json": (True, False),
+        }
+        assert sorted((f.file.name, f.diagnostic.check) for f in revision.findings) == [
+            ("cut.ddd.json", "json-syntax"),
+            ("listed.ddd.json", "file-kind"),
+            ("p.ddd.json", "file-not-found"),
+            ("p.ddd.json", "json-syntax"),
+        ]
+
+    def test_a_file_saved_under_the_pattern_after_the_run_waits_for_the_next_analysis(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Which files an entry names is read from the disk when the session reads the entry's
+        error, after the run. A file saved under the pattern in between has no record of the run
+        to tell whether it held text, so the error leaves it unmarked and the revision has no row
+        for it; the next poll analyses again, and its row is there, of no utf-8 as the other is,
+        not loaded and unparsed."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "lib/*.ddd.json"),
+                "lib/a.ddd.json": component("A", declare("output", "Speed", unit="rpm")),
+            },
+        )
+        no_utf_8 = b"\xff\xfe{"
+        (tmp_path / "lib" / "bad.ddd.json").write_bytes(no_utf_8)
+        late = tmp_path / "lib" / "late.ddd.json"
+        real = module.run_project
+
+        def run(project_file: Path, *, includes: Sequence[str] | None = None) -> Run:
+            answer = real(project_file, includes=includes)
+            late.write_bytes(no_utf_8)
+            return answer
+
+        monkeypatch.setattr(module, "run_project", run)
+        session = Session(tmp_path)
+        session.open(tmp_path / "p.ddd.json")
+        monkeypatch.undo()
+        rows = {
+            "p.ddd.json": (False, False),
+            "a.ddd.json": (True, False),
+            "bad.ddd.json": (False, True),
+        }
+        opened = session.revision
+        assert opened is not None
+        assert {f.path.name: (f.loaded, f.unparsed) for f in opened.files} == rows
+        assert session.poll() is True
+        polled = session.revision
+        assert polled is not None
+        assert {f.path.name: (f.loaded, f.unparsed) for f in polled.files} == {
+            **rows,
+            "late.ddd.json": (False, True),
         }
 
     def test_a_load_error_that_names_no_place_is_the_file_it_is_filed_on(
@@ -671,6 +785,12 @@ class TestOpening:
     def test_a_file_that_cannot_be_read_is_described_as_empty(self, tmp_path: Path) -> None:
         described = module._described(tmp_path / "gone.ddd.json", [], None)
         assert (described.kind, described.fingerprint) == ("unknown", fingerprint(b""))
+
+    def test_a_file_described_without_saying_whether_it_loaded_is_shown_as_not_loaded(
+        self, tmp_path: Path
+    ) -> None:
+        described = module._described(tmp_path / "gone.ddd.json", [], None)
+        assert described.loaded is False
 
     def test_a_plugin_which_no_read_parses_is_fingerprinted_as_it_stands(
         self, tmp_path: Path
@@ -696,6 +816,15 @@ class TestOpening:
 
     def test_a_description_of_no_known_kind_is_unknown(self) -> None:
         assert module.kind_of(Path("x.ddd.json"), {"other": 1}) == "unknown"
+
+    def test_a_description_the_loader_refuses_for_its_kind_is_named_by_its_first(self) -> None:
+        """The tolerant reading (:func:`~ddd.loading.top_level_kind`), where the loader reads no
+        kind at all: a file stating two is named by the first, and a dumped dictionary by the
+        first vocabulary key it holds."""
+        both = {"project": {"name": "P"}, "component": {"name": "A"}}
+        assert module.kind_of(Path("x.ddd.json"), both) == "project"
+        dumped = {"format": 1, "name": "P", "objects": [], "types": [], "constants": []}
+        assert module.kind_of(Path("x.json"), dumped) == "types"
 
 
 def test_a_revision_keeps_the_index_its_analysis_built(tmp_path: Path) -> None:
@@ -2299,6 +2428,41 @@ class TestWhatThePollWatches:
         moved(tmp_path)
         assert session.poll() is False
 
+    def test_an_entry_the_loader_refuses_watches_no_directory(self, tmp_path: Path) -> None:
+        """``lib/**.ddd.json`` holds a ``**`` among other characters, which the loader refuses on
+        every python and the analysis reports as ``include-empty``: no file is read through it, so
+        no directory is watched for it, and a file saved in ``lib`` is no change."""
+        project_file = a_pattern_of_writers(tmp_path, "lib/**.ddd.json", "lib/w.ddd.json")
+        session = opened_and_settled(project_file)
+        assert "include-empty" in checks_of(session)
+        revision = session.revision
+        assert revision is not None and revision.watched == (record_beside(project_file),)
+        a_second_writer(tmp_path / "lib" / "v.ddd.json")
+        moved(tmp_path / "lib")
+        assert session.poll() is False
+
+    def test_the_watch_walks_a_pattern_from_where_the_loader_reads_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Whether an entry names a file or is a pattern, and where a pattern's walk starts, is
+        the loader's to say (:func:`ddd.loading.read_include`): read as starting in
+        ``elsewhere``, ``comps/*.ddd.json`` is watched there and not beside the project."""
+        project_file = a_pattern_of_writers(tmp_path, "comps/*.ddd.json", "comps/w.ddd.json")
+        real = session_module.read_include
+
+        def elsewhere(source: Path, entry: str) -> Path | IncludePattern:
+            read = real(source, entry)
+            if isinstance(read, Path):
+                return read
+            return replace(read, base=read.base / "elsewhere")
+
+        monkeypatch.setattr(session_module, "read_include", elsewhere)
+        revision = first_revision(tmp_path, project_file)
+        root = tmp_path.resolve()
+        assert revision.watched == tuple(
+            sorted({root / "elsewhere" / "comps", record_beside(project_file)})
+        )
+
     def test_a_pattern_the_platform_refuses_to_expand_is_analysed_all_the_same(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -3423,7 +3587,7 @@ class TestCreatingAFile:
     def test_a_created_path_the_system_will_not_resolve_is_confined_as_given(
         self, shared: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Resolved as the loader resolves a path (``ddd.loading.resolve_path``), which hands back
+        """Resolved as the loader resolves a path (``ddd.paths.resolve_path``), which hands back
         one the system will not look at rather than raise: Windows may answer a lookup with an
         error ``Path.resolve`` does not walk past, and resolved directly it failed the edit,
         ``500``. Its name was judged before, so nothing is left to the answer."""

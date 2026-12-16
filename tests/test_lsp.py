@@ -77,10 +77,11 @@ from ddd.lsp.protocol import (
     read_message,
     response,
 )
-from ddd.lsp.ranges import Document, differs_from_disk, read
 from ddd.lsp.server import Server, uri_to_path
 from ddd.lsp.units import rename_unit, text_edits, unit_drift, vocabulary_project
+from ddd.paths import told_apart
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.ranges import Document, differs_from_disk, read
 from test_plugins import SKIPPED, naming_the_marker, ran
 from test_variable_keys import edited
 
@@ -828,6 +829,16 @@ class TestDiagnostics:
             "unused-output",
         }
 
+    def test_a_file_stating_a_project_and_a_component_is_read_alone_and_refused(
+        self, tmp_path: Path
+    ) -> None:
+        """The loader reads such a file as no kind at all (:func:`~ddd.loading.file_kind`), so it
+        is no project to check as one: it is read alone, and refused there as it is everywhere."""
+        write_tree(tmp_path, {"both.ddd.json": {**project("P"), **component("A")}})
+        bag, _ = service._analyse_root(tmp_path / "both.ddd.json", {}, run_plugins=False)
+        assert checks(bag) == ["file-kind"]
+        assert bag.policy.standalone
+
     def test_a_file_no_project_claims_falls_back_to_reading_it_alone(self, tmp_path: Path) -> None:
         """A thin answer, but the only honest one when there is nothing else to read."""
         write_tree(tmp_path, {"lonely.ddd.json": component("A", declare("local", "X"))})
@@ -999,6 +1010,40 @@ class TestDiagnostics:
         assert list(found.failed) == [tmp_path / "project.ddd.json"]
         reports = service.collect([], [document], tmp_path)
         assert document in reports
+
+    def test_a_file_above_named_with_a_long_s_is_no_candidate(self, tmp_path: Path) -> None:
+        """The search above a document reads a name's case as the loader does, ASCII letters
+        alone: a long s is no ``s`` of ``.ddd.json`` to the loader, so a file named with one in
+        place of it holds no project the search reads, nor one it fails to read."""
+        named = "P.ddd.j" + chr(0x17F) + "on"
+        write_tree(
+            tmp_path,
+            {
+                named: project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "X")),
+            },
+        )
+        found = navigation.resolve_projects(tmp_path / "a.ddd.json", tmp_path)
+        assert (found.projects, found.failed) == ((), {})
+
+    def test_a_project_above_named_in_capitals_is_found_and_checks_the_document(
+        self, tmp_path: Path
+    ) -> None:
+        """The search above a document reads a description's name as the loader does, whatever
+        its case: ``P.DDD.JSON`` holding the component is found, and the component is checked
+        under it, its input read from nobody."""
+        write_tree(
+            tmp_path,
+            {
+                "P.DDD.JSON": project("P", "a.ddd.json"),
+                "a.ddd.json": component("A", declare("input", "X")),
+            },
+        )
+        document = tmp_path / "a.ddd.json"
+        found = navigation.resolve_projects(document, tmp_path)
+        assert [loaded.path.name for loaded in found.projects] == ["P.DDD.JSON"]
+        reports = service.collect([], [document], tmp_path)
+        assert "missing-producer" in {entry["code"] for entry in reports[document]}
 
     def test_a_project_that_could_not_be_read_is_named_even_with_no_build_record(
         self, tmp_path: Path
@@ -1652,7 +1697,7 @@ class TestNavigation:
         """A file is named by its name, as a refusal always named it, unless another of the list
         shares that name: then by its path from the first directory up that the two do not share,
         and in full where nothing short of that does, as for a file at the root."""
-        named = navigation.told_apart(
+        named = told_apart(
             [
                 Path("/w/one/units.ddd.json"),
                 Path("/w/two/units.ddd.json"),
@@ -1673,7 +1718,7 @@ class TestNavigation:
 
     def test_a_file_listed_twice_is_not_another_file_of_its_name(self) -> None:
         """The same path twice is one file twice, not two files to tell apart."""
-        assert navigation.told_apart(
+        assert told_apart(
             [Path("/w/a/u.ddd.json"), Path("/w/a/u.ddd.json"), Path("/w/b/u.ddd.json")]
         ) == ["a/u.ddd.json", "a/u.ddd.json", "b/u.ddd.json"]
 
@@ -2599,6 +2644,67 @@ class TestRename:
         built = index(load_workspace(root, DiagnosticBag()))
         assert "enumerator of enum 'SensorMode_t'" in str(rename_problem(built, "MODE_IDLE"))
         assert "name of enum 'SensorMode_t'" in str(rename_problem(built, "SensorMode_t"))
+
+    def members_tree(self, tmp_path: Path) -> Any:
+        """A structure with a member called ``rpm``, a scalar type, and a constant."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "types.ddd.json", "constants.ddd.json", "a.ddd.json"),
+                "types.ddd.json": types(
+                    struct_type("Pair_t", value_member("rpm")), scalar_type("Level_t")
+                ),
+                "constants.ddd.json": {"constants": [{"name": "OTHER", "value": 2}]},
+                "a.ddd.json": component("A", declare("output", "Speed", "uint16")),
+            },
+        )
+        return self.index_of(tmp_path / "p.ddd.json")
+
+    def test_a_constant_may_not_be_renamed_onto_a_structure_member(self, tmp_path: Path) -> None:
+        """The check refuses a constant named like a member, so the rename refuses it first,
+        before any file is rewritten."""
+        from ddd.lsp.navigation import rename_problem
+
+        problem = rename_problem(self.members_tree(tmp_path), "rpm", "constant")
+        assert problem == (
+            "'rpm' is a member of structure 'Pair_t'; a constant is a preprocessor definition "
+            "in the same header, and it replaces the member's name where the structure "
+            "declares it"
+        )
+
+    @pytest.mark.parametrize("kind", ["variable", "type", "enum"])
+    def test_a_name_other_than_a_constant_may_take_a_member_s_name(
+        self, tmp_path: Path, kind: str
+    ) -> None:
+        """A member has a namespace of its own in c; only a constant's text replaces it."""
+        from ddd.lsp.navigation import rename_problem
+
+        assert rename_problem(self.members_tree(tmp_path), "rpm", kind) is None
+
+    def test_a_member_is_no_part_of_what_a_variable_s_name_is_refused_for(
+        self, tmp_path: Path
+    ) -> None:
+        """``occupied`` holds the identifiers the headers spend, which a member is not."""
+        assert "rpm" not in self.members_tree(tmp_path).occupied
+
+    def test_a_name_kept_by_a_scalar_type_is_refused_on_ddd_s_own_rule(
+        self, tmp_path: Path
+    ) -> None:
+        """No generated file holds a scalar type's name, so the reason given is the rule DDD
+        keeps for itself and not the namespace c keeps."""
+        from ddd.lsp.navigation import rename_problem
+
+        built = self.members_tree(tmp_path)
+        for kind in ("variable", "constant", "type"):
+            assert rename_problem(built, "Level_t", kind) == (
+                "'Level_t' is the name of the type 'Level_t'; DDD keeps a project's types in "
+                "one namespace with its variables and its constants, a rule of its own"
+            )
+        # A structure's name is a typedef in the types header, which is c's reason.
+        assert rename_problem(built, "Pair_t") == (
+            "'Pair_t' is the name of the type 'Pair_t', which shares c's namespace with the "
+            "variables"
+        )
 
     def test_only_the_characters_between_the_quotes_are_replaced(self, tmp_path: Path) -> None:
         """Whatever else a project puts on the line is left exactly as it was."""
@@ -4228,6 +4334,54 @@ class TestPropagating:
         )
         assert reconciled(offered) == ["Apply this unit to 2 other declarations of 'Speed'"]
 
+    @pytest.mark.parametrize(
+        ("producer", "unit", "title"),
+        [
+            ("A.DDD.JSON", "1/min", "Use the unit declared in A"),
+            ("A.Ddd.Json", None, "Remove this unit, which A does not declare"),
+        ],
+    )
+    def test_a_producer_named_in_capitals_is_named_by_its_file_without_the_suffix(
+        self, tmp_path: Path, producer: str, unit: str | None, title: str
+    ) -> None:
+        """An offer names the producer by its file's stem, the suffix taken off in whatever case
+        it is spelt, as the tool reads a description's name."""
+        stated = {} if unit is None else {"unit": unit}
+        offered, _ = self.offer(
+            tmp_path,
+            "b.ddd.json",
+            "component.interface[0].definition.unit",
+            **{
+                producer: component("A", declare("output", "Speed", **stated)),
+                "b.ddd.json": component("B", declare("input", "Speed", unit="rpm")),
+            },
+        )
+        assert title in reconciled(offered)
+
+    @pytest.mark.parametrize(
+        ("unit", "title"),
+        [
+            ("1/min", "Use the unit declared in A"),
+            (None, "Remove this unit, which A does not declare"),
+        ],
+    )
+    def test_an_offer_names_a_file_without_the_suffix_by_its_stem(
+        self, tmp_path: Path, unit: str | None, title: str
+    ) -> None:
+        """A file whose name lacks the suffix is read all the same, under its ``file-extension``
+        finding, and an offer names the producer declared there by the file's stem."""
+        stated = {} if unit is None else {"unit": unit}
+        offered, _ = self.offer(
+            tmp_path,
+            "b.ddd.json",
+            "component.interface[0].definition.unit",
+            **{
+                "A.json": component("A", declare("output", "Speed", **stated)),
+                "b.ddd.json": component("B", declare("input", "Speed", unit="rpm")),
+            },
+        )
+        assert title in reconciled(offered)
+
     def test_a_key_nobody_else_states_can_be_removed(self, tmp_path: Path) -> None:
         """Two declarations disagree just as much when one of them says nothing.
 
@@ -4861,7 +5015,7 @@ class TestPositions:
         assert document.position(after_emoji)["character"] == len('  "unit": "°C 😀') + 1
 
 
-# The scanner ``ddd.lsp.ranges`` walked the text with before it matched regular expressions,
+# The scanner ``ddd.ranges`` walked the text with before it matched regular expressions,
 # copied from that module verbatim but for its names, as the oracle the tests below compare
 # ``Document`` with. Kept because the rewrite claims answers identical to this walk's, on every
 # text, and only the walk itself can say what it answered: an oracle written afresh could share
@@ -9595,7 +9749,7 @@ class TestErasingADuplicatedKey:
         """The parsed object keeps a key's first position; the text keeps its last. The
         neighbours have to be read off the text, or the cut runs backwards."""
         from ddd.lsp.edits import _erase
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         text = (
             '{"component": {"name": "A", "interface": [{"scope": "output", "definition": '
@@ -14235,7 +14389,7 @@ REGISTRATION: Final = {
                 "method": "workspace/didChangeWatchedFiles",
                 "registerOptions": {
                     "watchers": [
-                        {"globPattern": "**/*.ddd.json"},
+                        {"globPattern": "**/*.[dD][dD][dD].[jJ][sS][oO][nN]"},
                         {"globPattern": "**/ddd-build.json"},
                     ]
                 },
@@ -14244,7 +14398,7 @@ REGISTRATION: Final = {
     },
 }
 """What the server asks of a client that takes registrations while the session runs: to watch
-every description and every build record of the workspace."""
+every description of the workspace, named ``*.ddd.json`` in any case, and every build record."""
 
 
 def opening(*folders: Path, **workspace: Any) -> dict[str, Any]:

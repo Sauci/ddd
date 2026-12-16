@@ -7,9 +7,9 @@ import type {
   ListedFinding,
   State,
 } from "../api/types";
-import { namedAmong } from "./paths";
+import { baseName, namedAmong } from "./paths";
+import { planEdit } from "./plans";
 import { hrefOf, type Route } from "./route";
-import { baseName } from "./units";
 
 /**
  * Each finding of a list, paired with a React key stable across re-renders of that list.
@@ -76,8 +76,9 @@ const COUNTED = [
   ["info", "info", "infos"],
 ] as const satisfies readonly [keyof FindingCounts, string, string][];
 
-/** The tone of a chip for a severity (its word is the severity's own, `ddd check`'s), the one every chip of the page takes: an error and a warning
- * are their own, an info is the quiet one the design system calls neutral - never a warning's. */
+/** The tone of a chip for a severity (its word is the severity's own, `ddd check`'s), the one every
+ * chip of the page takes: an error and a warning are their own, an info is the quiet one the design
+ * system calls neutral - never a warning's. */
 export function toneOf(severity: Finding["severity"]): "error" | "warning" | "neutral" {
   return severity === "error" ? "error" : severity === "warning" ? "warning" : "neutral";
 }
@@ -87,8 +88,8 @@ export function findingsTotal(counts: FindingCounts): number {
   return counts.error + counts.warning + counts.info;
 }
 
-/** How a line counting findings ends while they may be about to change (spec 6): an edit is
- * waiting for its analysis, or an analysis runs. */
+/** How a line counting findings ends while they may be about to change: an edit is waiting for its
+ * analysis, or an analysis runs. */
 const UPDATING = " · updating";
 
 /** A count and its noun, singular for one and plural otherwise - none included. */
@@ -97,10 +98,10 @@ export function counted(count: number, one: string, many: string): string {
 }
 
 /** The line above a table of findings, from how many statements there are of each severity, each
- * once however many files it is filed on (decision 14.3): the Findings tab's from the state's, as
- * `ddd check` counts them, the Compare tab's from its reply's, as `ddd compare` does
- * (`compareLine`). Where `updating` - the counts may be about to change - it ends by saying so;
- * the Compare tab's, counting a reply of its own rather than the revision, never does. */
+ * once however many files it is filed on: the Findings tab's from the state's, as `ddd check`
+ * counts them, the Compare tab's from its reply's, as `ddd compare` does (`compareLine`). Where
+ * `updating` - the counts may be about to change - it ends by saying so; the Compare tab's,
+ * counting a reply of its own rather than the revision, never does. */
 export function findingCounts(counts: FindingCounts, updating: boolean): string {
   const total = findingsTotal(counts);
   const parts = COUNTED.filter(([severity]) => counts[severity] > 0).map(([severity, one, many]) =>
@@ -133,10 +134,10 @@ export function tableLine(counts: FindingCounts, updating: boolean): string {
  * Its key, the one thing a page of findings and a selection hold in common, is the server's, and
  * holds the finding's place (`ddd.gui.derived.content_of`): a declaration taken out above it, or
  * put in, moves its pointer, and the same finding comes back under another key. Where the key is
- * gone, the reply's first report of the same words - in the same file, at the same severity and
- * of the same check - is the finding at its new place, and is kept in its stead (15:M12). Of two
- * findings saying one sentence in one file, the panel then follows the first: the pointer, which
- * told them apart, is what moved.
+ * gone, the reply's first report of the same words - in the same file, at the same severity and of
+ * the same check - is the finding at its new place, and is kept in its stead. Of two findings
+ * saying one sentence in one file, the panel then follows the first: the pointer, which told them
+ * apart, is what moved.
  */
 export function selectionAfter(
   selected: ListedFinding | undefined,
@@ -190,12 +191,12 @@ export function routeLabel(finding: Finding, state: State): string | null {
   return `Open ${route.name}`;
 }
 
-/** A path named the way an `includes` entry would spell it - relative to the project
- * description's own directory - or, where it does not sit inside that directory at all, by its
- * base name: the fallback `routeLabel`'s `component` arm always takes, kept here for a path an
- * entry reached by a parent directory (`../`) rather than one beneath the project. Exported: the
- * Files tab's own `cellsOf` (`lib/files.ts`) names a pattern's matched file the very same way
- * (design §2, part 16), and imports this rather than a second copy of it. */
+/** A path named the way an `includes` entry would spell it - relative to the project description's
+ * own directory - or, where it does not sit inside that directory at all, by its base name: the
+ * fallback `routeLabel`'s `component` arm always takes, kept here for a path an entry reached by a
+ * parent directory (`../`) rather than one beneath the project. Exported: the Files tab's own
+ * `cellsOf` (`lib/files.ts`) names a pattern's matched file the very same way, and imports this
+ * rather than a second copy of it. */
 export function relativeToProject(path: string, project: string): string {
   const directory = project.slice(0, project.lastIndexOf("/") + 1);
   return path.startsWith(directory) ? path.slice(directory.length) : baseName(path);
@@ -208,37 +209,51 @@ export function relativeToProject(path: string, project: string): string {
 export function routeOf(finding: Finding): Route | null {
   const route = finding.route;
   if (route === null) return null;
-  if (route.kind === "unit" && route.name !== null) {
-    return { page: "project", view: "units", unit: route.name };
+  const kind = route.kind;
+  const name = route.name;
+  // Where a route that names nothing to open leads: the component's own page, as `component`
+  // does by kind.
+  const here: Route = { page: "component", file: finding.file };
+  switch (kind) {
+    case "component":
+      return here;
+    case "unit":
+      return name === null ? here : { page: "project", view: "units", unit: name };
+    case "variable":
+      return name === null ? here : { page: "component", file: finding.file, variable: name };
+    case "values":
+      return name === null
+        ? here
+        : { page: "component", file: finding.file, variable: name, view: "values" };
+    case "type":
+      return name === null ? here : { page: "project", view: "types", type: name };
+    case "constant":
+    case "section":
+    case "raster":
+      // The one route kind, whether or not the name is declared: `SharedPage` asks `isDeclared` of
+      // its own table and opens the panel or the pre-filled add form accordingly, which is also
+      // what `unknown-constant` and `unknown-section` need - the name either carries names nothing
+      // yet. One tab holds every shared vocabulary, which is what this rests on: one joining it
+      // takes this arm, with no further arm beside it.
+      return name === null ? here : { page: "project", view: "shared", kind, name };
+    case "file":
+      // The Files tab's own row, keyed by `name` exactly as `rowsOf` (lib/files.ts) keys a row:
+      // the resolved path `ddd.finding_routes.route_of`'s `FILE_CHECKS` branch answers, an
+      // entry's own key for `include-empty` or the file's own path for `empty-vocabulary`.
+      return name === null ? here : { page: "project", view: "files", path: name };
+    default:
+      // A kind this page has no case for, as a newer server can send, opens the component's
+      // page. Where the contract's kinds are all named above, the `never` parameter is satisfied;
+      // one it adds is a type error here until it has a case.
+      return openedAnyway(kind, here);
   }
-  if (route.kind === "variable" && route.name !== null) {
-    return { page: "component", file: finding.file, variable: route.name };
-  }
-  if (route.kind === "values" && route.name !== null) {
-    return { page: "component", file: finding.file, variable: route.name, view: "values" };
-  }
-  if (route.kind === "type" && route.name !== null) {
-    return { page: "project", view: "types", type: route.name };
-  }
-  if (
-    (route.kind === "constant" || route.kind === "section" || route.kind === "raster") &&
-    route.name !== null
-  ) {
-    // The one route kind, whether or not the name is declared (design §2 "the page decides"):
-    // `SharedPage` asks `isDeclared` of its own table and opens the panel or the pre-filled add
-    // form accordingly, which is also what `unknown-constant` and `unknown-section` need - the
-    // name either carries names nothing yet. One tab for all three vocabularies is the design
-    // decision this rests on, so a raster joining it widened this arm's condition, rather than
-    // adding a third one beside it.
-    return { page: "project", view: "shared", kind: route.kind, name: route.name };
-  }
-  if (route.kind === "file" && route.name !== null) {
-    // The Files tab's own row, keyed by `route.name` exactly as `rowsOf` (lib/files.ts) keys a
-    // row: the resolved path `ddd.finding_routes.route_of`'s `FILE_CHECKS` branch answers, an
-    // entry's own key for `include-empty` or the file's own path for `empty-vocabulary`.
-    return { page: "project", view: "files", path: route.name };
-  }
-  return { page: "component", file: finding.file };
+}
+
+/** Where a route of a kind this page does not know leads, `fallback`: the argument's type is
+ * `never` where every kind the contract has is handled, so a kind added to it fails the type
+ * check at the call. */
+function openedAnyway(_kind: never, fallback: Route): Route {
+  return fallback;
 }
 
 /** The address that route is written as, or `null` when the finding leads nowhere, or where no
@@ -249,7 +264,7 @@ export function routeHref(finding: Finding): string | null {
 }
 
 /** Whether a finding's route leads somewhere other than this very component's page - a link to
- * where the reader already is teaches nothing (spec 5.2). */
+ * where the reader already is teaches nothing. */
 export function leadsElsewhere(finding: Finding, file: string): boolean {
   const route = routeOf(finding);
   return (
@@ -258,8 +273,8 @@ export function leadsElsewhere(finding: Finding, file: string): boolean {
   );
 }
 
-/** Whether a finding's route names this very variable - the place already being looked at, so
- * it stays text rather than becoming a link (spec 5.2). */
+/** Whether a finding's route names this very variable - the place already being looked at, so it
+ * stays text rather than becoming a link. */
 export function namesThisVariable(finding: Finding, name: string): boolean {
   const route = routeOf(finding);
   return route !== null && route.page === "component" && route.variable === name;
@@ -273,26 +288,27 @@ export function namesThisVariable(finding: Finding, name: string): boolean {
  * Two lists because the tab can only speak for the first. `ddd.gui.session.kind_of` reads a file's
  * kind off its own top-level key, so a file nobody could parse has none to read and the server
  * answers `unknown` - correctly, since a constants file and a types file cannot be told apart when
- * neither could be read. Filtering by kind alone, as both tabs did, missed the commonest way a file
- * fails: an editor saving it half-written. The reader saw a table missing entries and nothing
- * saying why.
+ * neither could be read. Filtering by kind alone would miss the commonest way a file fails: an
+ * editor saving it half-written. The reader would see a table missing entries and nothing saying
+ * why.
  *
- * `kinds` rather than one: the Shared files tab holds three vocabularies in one table, each with
- * its own file kind, and a failed sections or rasters file must be named beside a failed constants
- * file rather than silently dropped because it was not the one kind the tab used to ask about
- * (ruling R1). Which three is not spelled here - `SharedPage` passes `SHARED_KINDS`, and that list
- * is the one fact saying which vocabularies the tab holds.
+ * `kinds` rather than one: the Shared files tab holds its vocabularies in one table, each with its
+ * own file kind, and a failed sections or rasters file must be named beside a failed constants
+ * file, where a filter on one kind would drop it silently. Which kinds is not spelled here -
+ * `SharedPage` passes `SHARED_KINDS`, and that list is the one fact saying which vocabularies the
+ * tab holds.
  *
- * Here rather than in each screen because a screen is a `.tsx` file, which no gate in this repo
- * executes - the filter that decides what a reader is told about a missing file belongs where its
- * tests can reach it. */
+ * Here rather than in each screen because a `.tsx` file is out of every unit test's reach (the
+ * journeys run the compiled pages) - the filter that decides what a reader is told about a missing
+ * file belongs where a unit test can reach it. */
 export function unreadable(
   state: State | null,
   kinds: readonly string[],
 ): { own: string[]; untold: string[] } {
   const missing = (state?.files ?? []).filter((file) => !file.loaded);
-  // Named all at once (`toldApartAll`), never one against all the others: 3,334 files that did not
-  // load took about two seconds to name, on each render of the tabs that ask.
+  // Named all at once (`toldApartAll`), never one against all the others: `toldApart` splits every
+  // other path for each path it names, so naming them pair by pair grows with the square of their
+  // number, on each render of the tabs that ask.
   const named = namedAmong(missing, (file) => file.path);
   return {
     own: named.filter(({ item }) => kinds.includes(item.kind)).map(({ name }) => name),
@@ -303,34 +319,31 @@ export function unreadable(
 /** The file kinds the page opens a screen on: a component's own page, and the tab each vocabulary
  * with one is listed in.
  *
- * Units, types, sections and rasters belong here and were missing in turn: each had a tab before
- * its own kind joined this set, and a reader whose finding led nowhere was told their file had no
- * page. What reaches this line for one of them now is a pointer the file has moved on from -
- * `duplicate-unit`, `duplicate-section` and `duplicate-raster`, the checks that used to arrive
- * here with somewhere to go, route to the unit, the section or the raster they name instead.
- * `empty-vocabulary` used to arrive here too, about the whole file; it no longer does, `routeOf`'s
- * own `file` arm (part 16) giving it a route to the Files tab before this line is ever read, the
- * same as `include-empty` already had nothing to do with this set - neither is filed inside a
- * component. */
+ * Units, types, sections and rasters belong here: each has a tab, and a reader whose finding led
+ * nowhere would be told their file had no page. What reaches this line for one of them is a pointer
+ * the file has moved on from - `duplicate-unit`, `duplicate-section` and `duplicate-raster` route
+ * to the unit, the section or the raster they name instead. `empty-vocabulary`, about the whole
+ * file, never arrives here, `routeOf`'s own `file` arm giving it a route to the Files tab before
+ * this line is ever read, as for `include-empty` - neither is filed inside a component. */
 const SHOWN = new Set(["component", "constants", "types", "units", "sections", "rasters"]);
 
 /** Why a finding leads nowhere, in the words the panel says it.
  *
- * The three the server answers `null` for are said in its own terms (`ddd.finding_routes`): a
- * file that did not load, a kind of file the page has no screen for, and a finding that names
- * no place at all - a check about the project, whose pointer is empty. A pointer that is one
- * top level key names the file's own list - the shape `empty-vocabulary` was drawn at, the list
- * being empty, until part 16 gave it its own route to the Files tab (`routeOf`'s `file` arm) -
- * and so the whole of what the file declares, which no panel shows. What is left is a
- * finding that does name a place the file no longer has: a declaration moved since the
- * analysis read it, or a unit no longer stated where it was. Neither is about the project, and
- * neither is a sentence to guess at, so the reason says only what is certain of both.
+ * The three the server answers `null` for are said in its own terms (`ddd.finding_routes`): a file
+ * that did not load, a kind of file the page has no screen for, and a finding that names no place
+ * at all - a check about the project, whose pointer is empty. A pointer that is one top level key
+ * names the file's own list - the shape `empty-vocabulary` is drawn at, the list being empty,
+ * though `routeOf`'s `file` arm gives that one a route to the Files tab - and so the whole of what
+ * the file declares, which no panel shows. What is left is a finding that does name a place the
+ * file no longer has: a declaration moved since the analysis read it, or a unit no longer stated
+ * where it was. Neither is about the project, and neither is a sentence to guess at, so the reason
+ * says only what is certain of both.
  *
  * `named` is how the caller names a file - the Findings tab names it as its panel's lines do, told
- * apart from another of its name by its path (16:M15).
+ * apart from another of its name by its path.
  *
- * A route the server did answer, to a name no address can carry (`hrefOf`, 15:I5), is said
- * first: such a finding leads somewhere, and no link can take the reader there. */
+ * A route the server did answer, to a name no address can carry (`hrefOf`), is said first: such a
+ * finding leads somewhere, and no link can take the reader there. */
 export function noRouteReason(
   finding: Finding,
   state: State,
@@ -367,19 +380,5 @@ export function placeOf(finding: Finding, fileName: (path: string) => string): s
  * label an undo of it would offer. */
 export function fixEdit(reply: FixReply, title: string, label: string): Changes | null {
   const chosen = reply.fixes.find((fix) => fix.title === title);
-  if (chosen === undefined) return null;
-  const changes = nonEmpty(
-    chosen.changes.flatMap(({ file, fingerprint, operations }) => {
-      const made = nonEmpty(operations);
-      return made === null ? [] : [{ file, fingerprint, operations: made }];
-    }),
-  );
-  return changes === null ? null : { changes, label };
-}
-
-/** As `editOf` in `./units` narrows a preview's operations: `Changes`' own are a non-empty
- * tuple, which a fix's plain array cannot be assigned to without this proof. */
-function nonEmpty<T>(items: readonly T[]): [T, ...T[]] | null {
-  const [first, ...rest] = items;
-  return first === undefined ? null : [first, ...rest];
+  return chosen === undefined ? null : planEdit(chosen, label);
 }

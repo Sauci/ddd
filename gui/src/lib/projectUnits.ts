@@ -1,23 +1,15 @@
-import type {
-  Changes,
-  PlanReply,
-  ProjectUnit,
-  UnitPlace,
-  UnitReply,
-  UnitsReply,
-} from "../api/types";
+import type { PlanReply, ProjectUnit, UnitPlace, UnitReply, UnitsReply } from "../api/types";
+import { baseName } from "./paths";
+import { consequence } from "./plans";
 import type { Route } from "./route";
-import { baseName, consequence, editOf, outsideVocabulary, type UnitSection } from "./units";
-
-/** The file adoption writes beside the project description (`ddd.lsp.units.ADOPTED`). */
-const ADOPTED = "units.ddd.json";
+import { outsideVocabulary, type UnitSection } from "./units";
 
 const OUTSIDE = "not in the vocabulary";
 
-/** The Units tab's rows in the order spec 5.1 gives: units with findings first, then the most
- * stated, then by spelling - code unit by code unit, as Python sorts them, so `RPM` comes before
- * `rpm` on every machine whatever its locale. A vocabulary entry nothing states is stated by
- * nothing, and so comes last among its kind. */
+/** The Units tab's rows in this order: units with findings first, then the most stated, then by
+ * spelling - code unit by code unit, as Python sorts them, so `RPM` comes before `rpm` on every
+ * machine whatever its locale. A vocabulary entry nothing states is stated by nothing, and so comes
+ * last among its kind. */
 export function unitRows(units: readonly ProjectUnit[]): ProjectUnit[] {
   return [...units].sort(
     (a, b) =>
@@ -36,6 +28,12 @@ export function statedBy(unit: ProjectUnit): string {
     counted(unit.members, "member"),
   ].filter((part) => part !== null);
   return parts.length === 0 ? "unused" : parts.join(", ");
+}
+
+/** Whether nothing states a unit: no variable, no type and no member. Its Stated by cell, which
+ * then reads "unused" (`statedBy`), is drawn quiet. */
+export function isUnused(unit: ProjectUnit): boolean {
+  return stated(unit) === 0;
 }
 
 /** The table's Description column: the vocabulary's description, "not in the vocabulary"
@@ -103,9 +101,9 @@ export function placeRoute(place: UnitPlace): Route {
   };
 }
 
-/** What the unit's state offers beside the rename, which it always offers (spec 5.2): a
- * description for a unit the vocabulary lists, its removal once nothing states it, and its
- * addition for a unit outside a vocabulary the project has. */
+/** What the unit's state offers beside the rename, which it always offers: a description for a unit
+ * the vocabulary lists, its removal once nothing states it, and its addition for a unit outside a
+ * vocabulary the project has. */
 export function offers(
   unit: ProjectUnit,
   hasVocabulary: boolean,
@@ -116,9 +114,9 @@ export function offers(
 
 /**
  * The rename picker's sections: the vocabulary's units first, in the order its files list them,
- * then the other units in use, the most stated first, then the text as typed - the unit itself
- * left out of all three, since renaming it onto itself changes nothing. Narrowed as part 1's
- * picker narrows, by what is typed, regardless of case.
+ * then the other units in use, the most stated first, then the text as typed - the unit itself left
+ * out of all three, since renaming it onto itself changes nothing. Narrowed by what is typed,
+ * regardless of case.
  */
 export function renameSections(unit: string, units: UnitsReply, narrow: string): UnitSection[] {
   const others = units.units.filter((row) => row.unit !== unit);
@@ -157,10 +155,9 @@ export function renameSections(unit: string, units: UnitsReply, narrow: string):
 }
 
 /**
- * What a rename changes, and what becomes of the vocabulary (spec 5.2): the files it writes,
- * then - where the project has a vocabulary - that the new spelling is listed already and the
- * two merge, that the unit's own entry is renamed too, or that the new spelling is not one of
- * the project's units.
+ * What a rename changes, and what becomes of the vocabulary: the files it writes, then - where the
+ * project has a vocabulary - that the new spelling is listed already and the two merge, that the
+ * unit's own entry is renamed too, or that the new spelling is not one of the project's units.
  */
 export function renameConsequence(
   plan: PlanReply,
@@ -205,13 +202,13 @@ export function hasUnitsFile(units: UnitsReply): boolean {
   return units.vocabulary !== null;
 }
 
-/** The adoption banner's sentence (spec 5.3), for a project whose units files list no unit: one
- * with none at all, whose units are free, or - `hasUnitsFile` - one whose units files declare
- * nothing, which opts it in all the same, so that every unit it states is outside the
- * vocabulary. Where the units go then is the server's to decide - the first units file the
- * description includes, or a new one where only a sub-project includes one - so the sentence
- * names no file. */
-export function adoptionSentence(adoptable: number, hasUnitsFile: boolean): string {
+/** The adoption banner's sentence, for a project whose units files list no unit: one with none at
+ * all, whose units are free, or - `hasUnitsFile` - one whose units files declare nothing, which
+ * opts it in all the same, so that every unit it states is outside the vocabulary. Where the units
+ * go then is the server's to decide - the first units file the description includes, or a new one
+ * where only a sub-project includes one - so that sentence names no file; the one for a project
+ * with no units file names the file adopting writes, `adopts` as `UnitsReply.adopts` sends it. */
+export function adoptionSentence(adoptable: number, hasUnitsFile: boolean, adopts: string): string {
   if (hasUnitsFile) {
     if (adoptable === 0) return "This project states no unit, so there is nothing to adopt.";
     return (
@@ -223,16 +220,9 @@ export function adoptionSentence(adoptable: number, hasUnitsFile: boolean): stri
   const opening = "This project has no units file, so no unit is checked against a vocabulary.";
   if (adoptable === 0) return `${opening} It states no unit, so there is nothing to adopt.`;
   return (
-    `${opening} Adopting writes ${ADOPTED} with the ${plural(adoptable, "unit")} in use and ` +
+    `${opening} Adopting writes ${adopts} with the ${plural(adoptable, "unit")} in use and ` +
     "includes it in the project: nothing is reported that is not reported today."
   );
-}
-
-/** The edit a plan comes to, exactly as `POST /api/edit` takes it - the `null` fingerprint of a
- * file it creates included - or `null` when there is nothing to change. A plan has the shape of
- * part 1's preview, and comes to its edit the same way. */
-export function planEdit(plan: PlanReply, label: string): Changes | null {
-  return editOf(plan, label);
 }
 
 /** How many variables, types and structure members state a unit. */

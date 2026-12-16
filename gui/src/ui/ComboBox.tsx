@@ -186,22 +186,21 @@ export function ComboBox({
           }}
         />
         {/* Named by its own label alone: React Aria names the button by it and by the field's label
-            too, so that a screen reader read out the label twice (16:M22). An empty reference
+            too, so that a screen reader would read out the label twice. An empty reference
             is how a prop of the button's own overrides the one React Aria gives it. */}
         {/* biome-ignore lint/a11y/useValidAriaValues: the empty list drops React Aria's own reference */}
         <AriaButton aria-label={`Show the choices for ${label}`} aria-labelledby="">
           ▾
         </AriaButton>
       </Group>
-      {/* Always drawn, empty while there is no note (`.combo-note:empty` takes no room): React
-          Aria ties a field to its description only if the description's element is there when
-          the field first draws, so a note drawn later was on screen and not the field's
-          description. */}
+      {/* Always drawn, empty while there is no note (`.combo-note:empty` takes no room): React Aria
+          ties a field to its description only if the description's element is there when the field
+          first draws, so a note drawn later would be on screen and not the field's description. */}
       <Text slot="description" className="combo-note">
         {note}
       </Text>
-      {/* No offset of React Aria's own: the gap under the field is ui.css's margin alone, the
-          chosen mockup's. Measured from the Group, React Aria's 8px would add to it. */}
+      {/* No offset of React Aria's own: the gap under the field is ui.css's margin alone. Measured
+          from the Group, React Aria's 8px would add to it. */}
       <Popover
         className={footnote === undefined ? "combo-popover" : "combo-popover footed"}
         offset={0}

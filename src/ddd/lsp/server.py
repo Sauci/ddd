@@ -4,7 +4,7 @@ What each answer is made of lives in the modules beside this one, where a test a
 the checks in :mod:`ddd.lsp.diagnostics`, the build records in :mod:`ddd.lsp.discovery`, the
 projects, their index and a rename's edits in :mod:`ddd.lsp.navigation`, the quick fixes in
 :mod:`ddd.lsp.edits`, a unit's plan in :mod:`ddd.lsp.units`, the hover in :mod:`ddd.lsp.hover`
-and every place in a text in :mod:`ddd.lsp.ranges`. What is decided here needs what the session
+and every place in a text in :mod:`ddd.ranges`. What is decided here needs what the session
 holds - the open documents, what is on screen, the folders, what has been read from disk since
 anything may have changed it: which messages are checked together, and when; which files a check
 publishes and which it withdraws; which folders and which files the session follows; and which
@@ -61,7 +61,7 @@ from ddd import __version__
 from ddd.build_info import BUILD_INFO_FILENAME, BuildInfo
 from ddd.editing import EditError
 from ddd.ir import DataDictionary
-from ddd.loading import DDD_SUFFIX
+from ddd.loading import DDD_SUFFIX, named_as_a_description
 from ddd.lsp.diagnostics import collect
 from ddd.lsp.discovery import build_files, load_builds
 from ddd.lsp.edits import QUICK_FIX, UNKNOWN_UNIT, Asked, Elsewhere, actions_across
@@ -90,7 +90,6 @@ from ddd.lsp.navigation import (
     rename_problem,
     renameable_at,
     subject_at,
-    told_apart,
     type_at,
     workspaces,
 )
@@ -110,14 +109,15 @@ from ddd.lsp.protocol import (
     response,
     write_message,
 )
-from ddd.lsp.ranges import Document, differs_from_disk, lines_differ, read
 from ddd.lsp.units import (
     rename_unit,
     text_edits,
     unit_drift,
     vocabulary_project,
 )
+from ddd.paths import told_apart
 from ddd.plans import Plan, PlanRefusalError
+from ddd.ranges import Document, differs_from_disk, lines_differ, read
 
 _DID_OPEN: Final = "textDocument/didOpen"
 _DID_CHANGE: Final = "textDocument/didChange"
@@ -140,8 +140,16 @@ _REGISTER: Final = "client/registerCapability"
 _WATCHER: Final = "ddd-watch"
 """The id of the server's one registration, the watcher, and of the request that asks for it."""
 
-_WATCHED: Final = (f"**/*{DDD_SUFFIX}", f"**/{BUILD_INFO_FILENAME}")
-"""What the watcher watches: every description of the workspace, and every build record."""
+
+def _in_any_case(text: str) -> str:
+    """A glob of ``text`` in any case: each letter a class of its two cases, which the protocol's
+    glob pattern spells as a range of characters, and the rest as it is."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.lower() != c.upper() else c for c in text)
+
+
+_WATCHED: Final = (f"**/*{_in_any_case(DDD_SUFFIX)}", f"**/{BUILD_INFO_FILENAME}")
+"""What the watcher watches: every description of the workspace, named ``*.ddd.json`` in any case
+as the loader reads a description's name, and every build record."""
 
 _DID_CHANGE_FOLDERS: Final = "workspace/didChangeWorkspaceFolders"
 """The client added workspace folders, or removed some, while the session runs."""
@@ -820,7 +828,7 @@ class Server:
         saving, the buffer is gone: lines typed above a key, unsaved, kept the key's finding that
         many lines below it on the disk, until the next check that reported on the file. Checked
         again, the findings are drawn in the disk's text. A buffer holding the file's lines drew
-        them where the disk has them, and costs no check (:func:`~ddd.lsp.ranges.lines_differ`).
+        them where the disk has them, and costs no check (:func:`~ddd.ranges.lines_differ`).
         """
         resolved = path.resolve()
         closed = self._open.pop(resolved, None)
@@ -861,7 +869,7 @@ class Server:
             )
             for change in changes
         ]
-        descriptions = [path for path in touched if path.name.lower().endswith(DDD_SUFFIX)]
+        descriptions = [path for path in touched if named_as_a_description(path.name)]
         documents = sorted(self._open)
         if documents:
             documents.extend(
@@ -1079,7 +1087,7 @@ class Server:
         that loaded with an error, as the files holding a block for a plugin that does not
         import do, has an error, which stops the project being analysed and did not stop it
         reading the file. Two files of one name are told apart by their paths
-        (:func:`~ddd.lsp.navigation.told_apart`).
+        (:func:`~ddd.paths.told_apart`).
         """
         if not loaded.unreadable:
             return None
@@ -1792,7 +1800,8 @@ class Server:
         a file a fix writes there, until none is new (:func:`~ddd.lsp.edits.actions_across`):
         the closure a rename reaches by (:meth:`_holding`), and a unit's rename planned as Rename
         Symbol plans it (:meth:`_unit_rename`). Nothing is offered while a file of a project the
-        fixes reach did not load (:meth:`_withheld`).
+        fixes reach did not load, or loaded with an error that stops its project being analysed
+        (:meth:`_withheld`).
         """
         path = self._document(message)
         cache = self._cache(path)
@@ -1837,11 +1846,12 @@ class Server:
         only now included, each indexed once; or ``None`` where one reached now may not be
         edited, which withholds every fix.
 
-        A project reached now may not be edited where a file of it did not load, as a project
-        holding the document may not (:meth:`_withheld`), or where the closure met a description
-        it could not read, which may hold one of the files, as a rename is refused for it
-        (:meth:`_unread_refusal`) - one the search for the document's own projects met is the
-        search's, and stops none of its fixes, as ever.
+        A project reached now may not be edited where a file of it did not load, or loaded with an
+        error that stops the project being analysed, as a project holding the document may not
+        (:meth:`_withheld`); nor where the closure met a description it could not read, which may
+        hold one of the files, as a rename is refused for it (:meth:`_unread_refusal`) - one the
+        search for the document's own projects met is the search's, and stops none of its fixes,
+        as ever.
         """
         before = len(reach.projects)
         reach.touch(files)
@@ -1866,7 +1876,8 @@ class Server:
 
     def _withheld(self, projects: Sequence[Loaded]) -> bool:
         """Whether the quick fixes are withheld because a file of one of these projects did not
-        load, saying why in the log where that has not been said.
+        load, or loaded with an error that stops its project being analysed (:meth:`_unreadable`),
+        saying why in the log where that has not been said.
 
         Withheld rather than refused with an error: a client asks for them at every move of the
         caret, and shows an error answer as a failed request each time, naming no file, where the

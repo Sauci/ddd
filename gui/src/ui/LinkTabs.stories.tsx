@@ -15,7 +15,7 @@ export const GraphOpen = () => (
 );
 
 /** The project screen's eight tabs in a window 375px wide, the page's own padding aside: they wrap
- * onto a second line rather than reach past its edge (16:M9). */
+ * onto a second line rather than reach past its edge. */
 export const Narrow = () => (
   <div style={{ width: 343 }}>
     <LinkTabs

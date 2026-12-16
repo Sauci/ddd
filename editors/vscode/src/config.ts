@@ -7,11 +7,26 @@
  * wiring.
  */
 
-/** How the name of a description ends. */
+/** How the name of a description ends, compared without regard to case, as the server reads one. */
 const SUFFIX = ".ddd.json";
 
-/** The documents the server is handed: a `*.ddd.json` on disk, read as json. */
-export const DESCRIPTIONS = { scheme: "file", language: "json", pattern: `**/*${SUFFIX}` } as const;
+/**
+ * A glob of `text` in any case: each letter a range of its two cases. VS Code's globs take such a
+ * range in a document selector, in a search of the workspace and in `workspaceContains`, and
+ * compare a name's case otherwise.
+ */
+function inAnyCase(text: string): string {
+  return [...text]
+    .map((c) => (c.toLowerCase() === c.toUpperCase() ? c : `[${c.toLowerCase()}${c.toUpperCase()}]`))
+    .join("");
+}
+
+/** The documents the server is handed: a `*.ddd.json` on disk, in any case, read as json. */
+export const DESCRIPTIONS = {
+  scheme: "file",
+  language: "json",
+  pattern: `**/*${inAnyCase(SUFFIX)}`,
+} as const;
 
 /** The smallest part of a vscode document the decision needs, so a test can stand in. */
 export interface Opened {
@@ -24,7 +39,7 @@ export function describes(document: Opened): boolean {
   return (
     document.uri.scheme === DESCRIPTIONS.scheme &&
     document.languageId === DESCRIPTIONS.language &&
-    document.uri.path.endsWith(SUFFIX)
+    document.uri.path.toLowerCase().endsWith(SUFFIX)
   );
 }
 

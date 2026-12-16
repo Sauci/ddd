@@ -83,14 +83,13 @@ describe("the window's measures", () => {
   });
 
   test("ui.css keeps a long table's own row from under its sticky header, by the same ROW_HEIGHT", () => {
-    // `.long`'s own `scroll-padding-top` is what stops a row the keyboard walks up to from
-    // landing under the sticky header instead of below it (fix round 1, Important 4) - pinned
-    // here the way the row height above is, since the window's own ROW_HEIGHT is the one number
-    // both this and `.findings-window`'s own scroll-padding-top answer to (fix round 2, New Minor
-    // 4). A long table's own row takes its height from the wrapper React Aria's `Virtualizer`
-    // sizes to the layout's own `rowHeight` instead of a CSS literal (fix round 1, Important 1) -
-    // pinned on `ui/Table.tsx`'s own source text instead, the one place every long table's
-    // `layoutOptions` are written (fix round 1, Minor 3).
+    // `.long`'s own `scroll-padding-top` is what stops a row the keyboard walks up to from landing
+    // under the sticky header instead of below it - pinned here the way the row height above is,
+    // since the window's own ROW_HEIGHT is the one number both this and `.findings-window`'s own
+    // scroll-padding-top answer to. A long table's own row takes its height from the wrapper React
+    // Aria's `Virtualizer` sizes to the layout's own `rowHeight` instead of a CSS literal - pinned
+    // on `ui/Table.tsx`'s own source text instead, the one place every long table's `layoutOptions`
+    // are written.
     const css = readFileSync(new URL("../styles/ui.css", import.meta.url), "utf8");
     const long = css.match(/\.react-aria-Table\.long\s*\{[^}]*\}/g) ?? [];
     expect(long.some((rule) => rule.includes(`scroll-padding-top: ${ROW_HEIGHT}px;`))).toBe(true);
@@ -210,8 +209,8 @@ describe("the rows the window draws", () => {
   });
 
   test("a file told apart from another of its name by its path, as the column draws it", () => {
-    // `left/gauge.ddd.json` and `right/gauge.ddd.json` are two rows of one name otherwise
-    // (16:M15). A file the project does not list keeps its own name.
+    // `left/gauge.ddd.json` and `right/gauge.ddd.json` are two rows of one name otherwise. A file
+    // the project does not list keeps its own name.
     const left = "C:/work/demo/left/gauge.ddd.json";
     const right = "C:/work/demo/right/gauge.ddd.json";
     const elsewhere = { ...listed(2), file: "C:/other/unlisted.ddd.json" };
@@ -259,7 +258,7 @@ describe("where the box stands for the listing asked", () => {
   });
 });
 
-describe("where the tab opens, drawn anew (16:M16)", () => {
+describe("where the tab opens, drawn anew", () => {
   const PROJECT = "C:/work/demo/demo.ddd.json";
   /** Scrolled to row 606 of the 15,000 `missing-id` findings, the one at row 610 opened. */
   const held = { project: PROJECT, text: "missing-id", top: 20_000, selected: listed(610) };
@@ -439,9 +438,9 @@ describe("which revision's rows the window draws", () => {
   });
 
   test("the rows size the box and the statements are what the line counts, each the drawn one's", () => {
-    // Decision 14.3: a disagreement filed on both of its files is two rows of the table and one
-    // statement of the line, as `ddd check` counts it - so 990 rows of 600 statements, and the
-    // last revision's 1000 of 700 while the newest's page is still to come.
+    // A disagreement filed on both of its files is two rows of the table and one statement of the
+    // line, as `ddd check` counts it - so 990 rows of 600 statements, and the last revision's 1000
+    // of 700 while the newest's page is still to come.
     const newest = windowOf(8, 990, [0], 600);
     const before = windowOf(7, 1000, [0], 700);
     expect(drawnWindow(newest, before)).toMatchObject({
@@ -491,8 +490,8 @@ describe("which revision's rows the window draws", () => {
   });
 
   test("a filter typed is a listing of its own, drawn once whole, the last kept till then", () => {
-    // 16:I14: the newest listing, of revision 7 filtered by `C00500`, 30 of its 1000 rows: until
-    // its first page has come, its total is not known, and the unfiltered listing stays drawn.
+    // The newest listing, of revision 7 filtered by `C00500`, 30 of its 1000 rows: until its first
+    // page has come, its total is not known, and the unfiltered listing stays drawn.
     const asked: RevisionWindow = { ...windowOf(7, 30, [], 30, "C00500", 1000), total: null };
     expect(drawnWindow(asked, last)).toBe(last);
     const come = windowOf(7, 30, [0], 30, "C00500", 1000);

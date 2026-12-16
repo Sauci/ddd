@@ -5,11 +5,11 @@ import type { Route } from "./route";
 import { namedFiles } from "./unloaded";
 
 /**
- * The masthead's go-to (16:I14): a variable found by a part of its name, over every component of
- * the project, where the tables draw only the rows in view and the browser's own find cannot reach
- * the rest. The names are the server's, from the index of the newest analysis (`GET /api/names`),
- * the name spelling the text exactly first, at most fifty of them; picking one opens its panel on
- * the page of the component producing it, or of the first declaring it where none does.
+ * The masthead's go-to: a variable found by a part of its name, over every component of the
+ * project, where the tables draw only the rows in view and the browser's own find cannot reach the
+ * rest. The names are the server's, from the index of the newest analysis (`GET /api/names`), the
+ * name spelling the text exactly first, at most fifty of them; picking one opens its panel on the
+ * page of the component producing it, or of the first declaring it where none does.
  */
 
 /** What the go-to is called, and reads while it is empty. */
@@ -21,11 +21,11 @@ export const FINDING_NAMES = "Finding names…";
 /** What the go-to's list says where no name holds what is typed. */
 export const NO_NAME = "no variable matches";
 
-/** What the go-to's list says where no name holds what is typed: `NO_NAME`, or, while files did
- * not load - `unread`, as the banner under the masthead names them (`unloadedNames`,
- * lib/unloaded.ts) - that no variable of a file that loaded matches, and which did not load. A name
- * only such a file declares is in no index (B11-28), and "no variable matches" was false of it, as
- * a removal's "no other component declares" was (16:I10): said in that sentence's words. */
+/** What the go-to's list says where no name holds what is typed: `NO_NAME`, or, while files did not
+ * load - `unread`, as the banner under the masthead names them (`unloadedNames`, lib/unloaded.ts) -
+ * that no variable of a file that loaded matches, and which did not load. A name only such a file
+ * declares is in no index, and "no variable matches" was false of it, as a removal's "no other
+ * component declares" was: said in that sentence's words. */
 export function noName(unread: readonly string[]): string {
   return unread.length === 0
     ? NO_NAME
@@ -90,8 +90,8 @@ export function goToRoute(reply: NamesReply | undefined, name: string): Route | 
 export type Entered = { go: Route } | "ask" | "list";
 
 /**
- * What Enter on `name`, the text the go-to holds, does (16:I14). Enter is a commit, which moves at
- * once (`useDebounced`): it goes to the name where the answer in hand holds it spelled exactly -
+ * What Enter on `name`, the text the go-to holds, does. Enter is a commit, which moves at once
+ * (`useDebounced`): it goes to the name where the answer in hand holds it spelled exactly -
  * `reply`, the text's own answer or an earlier text's, kept listed while the next is asked. Where
  * it does not, and the text's own answer (`own`) has not come, the text is asked for at once and
  * Enter waits for its answer; where that answer has come and does not hold it either, the list

@@ -3,9 +3,9 @@ import type { ConstantUse } from "../api/types";
 /**
  * The places that name a constant, one for each: a declaration whose dimension spells the constant
  * and whose condition spells it too is one place, where the server lists each spelling
- * (`ConstantUse`, one for each string naming it). Drawn as it lists them, the Used by table showed
- * the declaration twice, two rows of the same name leading to the same panel. The first spelling of
- * each stands, in the server's order.
+ * (`ConstantUse`, one for each string naming it). Drawn as it lists them, the Used by table would
+ * show the declaration twice, two rows of the same name leading to the same panel. The first
+ * spelling of each stands, in the server's order.
  */
 export function placesNaming(uses: readonly ConstantUse[]): ConstantUse[] {
   const seen = new Set<string>();
@@ -26,4 +26,13 @@ export function placesNaming(uses: readonly ConstantUse[]): ConstantUse[] {
 export function constantRemoveBlocked(name: string, places: number): string {
   const named = places === 1 ? "1 place names" : `${places} places name`;
   return `${named} ${name}, so it cannot be removed.`;
+}
+
+/** What a row of a constant's "Used by" table says under What: the component declaring the
+ * variable, or "member" for a structure's member - whose own name, in the row's first cell, says
+ * which member it is ("Sample_t.history"). No role is said, where a type's uses say one
+ * (`typeUseWhat`, lib/projectTypes.ts): a dimension naming a constant carries no role of its
+ * own. */
+export function constantUseWhat(use: ConstantUse): string {
+  return use.kind === "member" ? "member" : (use.component ?? "");
 }

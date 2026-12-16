@@ -1,15 +1,15 @@
-import type { PlanReply, SectionReply, SectionUse } from "../api/types";
+import type { PlanReply, SectionReply } from "../api/types";
 import { distinctFindings, keyedFindings } from "../lib/findings";
-import type { Route } from "../lib/route";
+import { baseName } from "../lib/paths";
+import { type Route, routeOfUse } from "../lib/route";
 import { SECTION_ACCESSES, sectionRemoveBlocked } from "../lib/shared";
-import { baseName, consequence, PLANNING, planning, shownChanges } from "../lib/units";
 import { Button } from "../ui/Button";
 import { ComboBox } from "../ui/ComboBox";
 import { Panel } from "../ui/Panel";
 import { PanelTable } from "../ui/PanelTable";
 import { UpdatingNote } from "../ui/UpdatingNote";
-import { Changes } from "./Changes";
 import { FindingChip } from "./FindingChip";
+import { Outcome } from "./Outcome";
 
 /** A change this panel applies: one of the section's three keys, a rename, or its removal - the
  * keys in the order `ddd.project_shared.SECTIONS.keys` lists them, which is the order the panel
@@ -17,8 +17,8 @@ import { FindingChip } from "./FindingChip";
 export type SectionAction = "access" | "alignment" | "describe" | "rename" | "remove";
 
 /**
- * Where one change stands: its plan once it has come, and why it cannot be applied - the same
- * three facts `ConstantPanelView` keeps its own four offers in (this panel's sibling, spec 5.2).
+ * Where one change stands: its plan once it has come, and why it cannot be applied - the same three
+ * facts `ConstantPanelView` keeps its own four offers in (this panel's sibling).
  *
  * Defined here rather than imported from there, for the reason that one is not imported from
  * `UnitPanelView`: a section's five write paths are this panel's own, and sharing the shape would
@@ -35,7 +35,7 @@ export interface Offer {
    * yet answered the one that has (`planShown`, `lib/typing.ts` - never an earlier request's
    * answer, kept on screen in its place). `plan` is drawn, and Apply offered, only once this is
    * `false`; until then, with no refusal to say, the panel says `PLANNING` in its place
-   * (`planning`, lib/units.ts). */
+   * (`planning`, lib/plans.ts). */
   pending: boolean;
 }
 
@@ -45,8 +45,7 @@ export interface SectionPanelViewProps {
   access: string;
   onAccess: (text: string) => void;
   /** The chooser's own pick or Enter, apart from typing (`onAccess`): a discrete commit, which
-   * `SectionPanel.tsx` takes at once rather than waiting out a pause as it does for typing
-   * (spec §6, Ruling T12-3). */
+   * `SectionPanel.tsx` takes at once rather than waiting out a pause as it does for typing. */
   onAccessPicked: (text: string) => void;
   /** What the Alignment field holds: what is being typed, else the entry's own whole number. */
   alignment: string;
@@ -77,13 +76,12 @@ export interface SectionPanelViewProps {
   /** Applying, or the server stopped: nothing can be changed or applied. */
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
 }
 
-/** One section's panel (spec 5.2 as part 14 extends it), drawn from what the api answered: a
- * picture of its props. */
+/** One section's panel, drawn from what the api answered: a picture of its props. */
 export function SectionPanelView(props: SectionPanelViewProps) {
   const { reply, busy } = props;
   const outcome = (
@@ -233,63 +231,4 @@ export function SectionPanelView(props: SectionPanelViewProps) {
       </section>
     </Panel>
   );
-}
-
-/**
- * One change's part of the panel: why it cannot be applied, if it cannot; then, once its plan has
- * come, what it changes, the lines it changes once Show changes opens them, and the button that
- * applies it. Mirrors `ConstantPanelView`'s own private `Outcome`, which mirrors `UnitPanelView`'s
- * before it, for the same offers shape; kept local for the reason `Offer` above is.
- */
-function Outcome({
-  offer,
-  label,
-  variant,
-  shown,
-  onShown,
-  onApply,
-  busy,
-}: {
-  offer: Offer | null;
-  label: (plan: PlanReply) => string;
-  variant: "primary" | "secondary";
-  shown: boolean;
-  onShown: (shown: boolean) => void;
-  onApply: () => void;
-  busy: boolean;
-}) {
-  if (offer === null) return null;
-  const { plan, refusal } = offer;
-  return (
-    <>
-      {refusal !== null && (
-        <p className="panel-refusal" role="status">
-          {refusal}
-        </p>
-      )}
-      {plan !== null && <p className="consequence">{consequence(plan.changes)}</p>}
-      {planning(offer) && <p className="consequence">{PLANNING}</p>}
-      {plan !== null && plan.changes.length > 0 && (
-        <>
-          {shown && <Changes changes={shownChanges(plan.changes)} />}
-          <div className="panel-actions">
-            <Button variant="link" onPress={() => onShown(!shown)}>
-              {shown ? "Hide changes" : "Show changes"}
-            </Button>
-            <Button variant={variant} isDisabled={busy || offer.pending} onPress={onApply}>
-              {label(plan)}
-            </Button>
-          </div>
-        </>
-      )}
-    </>
-  );
-}
-
-/** Where a use's row leads: the variable whose definition places its data here, on its component's
- * page. One shape only, where a constant's own `routeOfUse` has two - a section is named by a
- * definition and nowhere else (`SectionUse.kind`, always `"variable"`), so there is no structure
- * member to lead to a type instead. */
-function routeOfUse(use: SectionUse): Route {
-  return { page: "component", file: use.path, variable: use.name };
 }

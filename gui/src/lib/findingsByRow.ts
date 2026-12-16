@@ -4,14 +4,13 @@ import type { ListedFinding } from "../api/types";
  * A file's findings, grouped by the row of `rows` each one is within - the same test `within`
  * (`lib/pointer.ts`) makes of a single pointer and entry, answered for every row at once.
  *
- * `ComponentPage` once asked this per row - `findings.filter((finding) => within(finding.
- * pointer, at))`, `rows.length` of them over the very same `findings` array - which on a file of
- * 3,334 declarations and 4,167 findings cost 13.9 million `within` calls a render, three renders
- * an Apply (Task 11f). This walks each finding's pointer once, from its start, through its own
- * boundaries - each prefix ending right before a `.` or a `[`, the shortest first, and then the
- * pointer itself, exactly the set of `entry` values `within` would accept for it - and looks each
- * boundary up in a `Set` of `rows`, so the cost is O(findings × a pointer's own depth), never
- * O(rows × findings).
+ * Asking this per row - `findings.filter((finding) => within(finding.pointer, at))`, `rows.length`
+ * of them over the very same `findings` array - makes rows × findings `within` calls a render,
+ * which on a file of thousands of declarations and findings is millions, and several renders an
+ * Apply. This walks each finding's pointer once, from its start, through its own boundaries - each
+ * prefix ending right before a `.` or a `[`, the shortest first, and then the pointer itself,
+ * exactly the set of `entry` values `within` would accept for it - and looks each boundary up in a
+ * `Set` of `rows`, so the cost is O(findings × a pointer's own depth), never O(rows × findings).
  *
  * A row no finding ever lands on is left out of the answer rather than stored as an empty array:
  * a caller reads `byRow.get(row) ?? []`, which a large file's rows mostly do.
@@ -37,6 +36,12 @@ export function findingsByRow(
     }
   }
   return byRow;
+}
+
+/** Whether a row of a component's table is marked in error: one of its own findings is an error,
+ * whatever it holds beside it - a warning on the same declaration marks nothing away. */
+export function inError(own: readonly ListedFinding[]): boolean {
+  return own.some((finding) => finding.severity === "error");
 }
 
 /**

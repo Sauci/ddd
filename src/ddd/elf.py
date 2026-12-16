@@ -961,8 +961,8 @@ def _past(parent: _Node, fetch: Callable[[int], _Node], shown: str) -> int:
 
 def _bound_line_counts(stream: Any, offset: int, structs: Any, shown: str) -> None:
     """Refuse a DWARF 5 line program whose directory or file table names more entries than the
-    bytes after it could hold, before pyelftools allocates for them (finding 11:I6's line
-    header). Earlier line tables count neither table and so cannot overpromise this way.
+    bytes after it could hold, before pyelftools allocates for them. Earlier line tables count
+    neither table and so cannot overpromise this way.
     """
     stream.seek(offset)
     program_end = struct_parse(structs.Dwarf_initial_length("length"), stream) + stream.tell()

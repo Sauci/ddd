@@ -3,6 +3,7 @@ import { getProjects, openProject } from "../api/client";
 import {
   ALREADY_OPEN,
   isOpen,
+  listedName,
   listHeld,
   noProjectSentence,
   OPENING_RUNS_PLUGINS,
@@ -54,7 +55,7 @@ export function StartPage({
                     aria-current={here ? "true" : undefined}
                     onClick={() => (here ? onGo() : opening.mutate(project.path))}
                   >
-                    <span className="name">{project.name ?? "Unnamed project"}</span>
+                    <span className="name">{listedName(project.name)}</span>
                     <span className="path">{project.path}</span>
                     {project.images.length > 0 && (
                       <span className="quiet">built as {project.images.join(", ")}</span>

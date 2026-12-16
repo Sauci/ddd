@@ -64,15 +64,13 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from ddd.analysis import close_units
-from ddd.editing import EditError, TextEdit, member_addition, removal
+from ddd.editing import EditError, TextEdit, engine_edit, member_addition, removal
 from ddd.identity import stamp, unstamped
-from ddd.loading import parse_json_text
+from ddd.loading import description_stem, named_as_a_description, parse_json_text
 from ddd.lsp.navigation import Index, Site, renameable_at
-from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import (
     VocabularyProject,
     add_unit,
-    engine_edit,
     rename_unit,
     text_edits,
     unit_drift,
@@ -86,6 +84,8 @@ from ddd.models import (
 )
 from ddd.models.objects import FIXED_BY_A_TYPE, STORAGE_NAMES, storage_keys
 from ddd.plans import PlanRefusalError
+from ddd.pointers import WITHIN_DEFINITION
+from ddd.ranges import Document, read
 from ddd.value_identity import same_value
 
 PROPAGATED_KEYS: Final = frozenset(
@@ -168,22 +168,6 @@ UNKNOWN_UNIT: Final = frozenset({"unknown-unit"})
 
 Its own set for the reason :data:`UNIDENTIFIED` has one: these actions change the vocabulary, or
 every place a unit is stated, rather than one declaration to agree with another.
-"""
-
-
-WITHIN_DEFINITION: Final = re.compile(r"^component\.interface\[\d+\]\.definition")
-"""Anywhere inside one definition, however deep - the prefix names the definition."""
-
-
-WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
-"""Anywhere inside one declaration, definition or not - the prefix names the declaration.
-
-:data:`WITHIN_DEFINITION` names the definition a key belongs to; this names the declaration a
-finding is about, which is broader by exactly the keys a declaration carries beside its
-definition - ``scope`` and ``condition``. ``missing-producer`` and ``local-conflict`` are filed
-on the declaration itself, and a ``condition-mismatch`` on the condition or, stating none, on
-the declaration too - none of them under ``definition``, so :data:`WITHIN_DEFINITION` would miss
-every one.
 """
 
 
@@ -1057,7 +1041,7 @@ def settle(
     A key a declaration may leave to whoever states it (:data:`DEFERRED_KEYS`) is taken by none
     that leaves it, as the checker reads it. Where no declaration states it, every one has left it
     and nobody is there to state it: the producers state it then - every declaration of a
-    producing scope, both of two - and the readers go on leaving it to them (decision 3.3), not
+    producing scope, both of two - and the readers go on leaving it to them, not
     asked at all. Each was read through the type it names, so that a reader naming a type that
     states none leaves it as the analysis reads it, where asked it would have answered that its
     type fixes the key. With none producing the variable no declaration is the one to state it,
@@ -1370,8 +1354,19 @@ def _from_producer(
     decided = settled_at(built, here, name, key, raw, cache)
     if not isinstance(decided, Settled):
         return None
-    owner = producer.path.stem.removesuffix(".ddd")
-    return Reconciliation(f"Use the {key} declared in {owner}", key, Settlement((decided,), ()))
+    return Reconciliation(
+        f"Use the {key} declared in {_owner(producer.path)}", key, Settlement((decided,), ())
+    )
+
+
+def _owner(path: Path) -> str:
+    """The file a producer is declared in, as an offer names it: a description by its name less
+    the suffix in whatever case (:func:`~ddd.loading.description_stem`), and a file not named as
+    one - which the loader reads all the same, under its ``file-extension`` finding - by its stem
+    less a ``.ddd``, so ``A.json`` as ``A``."""
+    if named_as_a_description(path.name):
+        return description_stem(path.name)
+    return path.stem.removesuffix(".ddd")
 
 
 def _remove_here(
@@ -1440,7 +1435,7 @@ def _remove_here(
     if not isinstance(decided, Settled):
         return None
     where = (
-        f"which {producers[0].path.stem.removesuffix('.ddd')} does not declare"
+        f"which {_owner(producers[0].path)} does not declare"
         if len(producers) == 1
         else f"which no other declaration of '{name}' has"
     )

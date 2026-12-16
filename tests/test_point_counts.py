@@ -29,9 +29,10 @@ from ddd.backends.c.model import build_code_model
 from ddd.backends.c.options import COptions
 from ddd.cli import EXIT_OK, main
 from ddd.compare import compare
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag, SeverityPolicy
 from ddd.ir import DataDictionary, ResolvedObject
-from ddd.loading import load_dictionary, load_workspace
+from ddd.loading import load_workspace
 from ddd.models import ComponentFile, ObjectKind, PointCounts, ProjectFile, stored_counts
 
 

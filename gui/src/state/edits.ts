@@ -7,8 +7,8 @@ import type { NumberedWrite, Write } from "../lib/announcing";
  * which edit each of the page's undos put back, under the number the undo took: what tells the
  * values grid that the edit it holds was undone (`valuesShown`), since the undo is made in the
  * Undo strip, not in the grid. And what that newest write was, where it was told, for the
- * heading's line to say (`writtenSince`, 16:I13). One per page, beside the client that notes into
- * it; a test makes its own.
+ * heading's line to say (`writtenSince`). One per page, which `writeEdit` and `writeUndo`
+ * (state/writing.ts) note into; a test makes its own.
  */
 export class OwnEdits {
   #newest = 0;

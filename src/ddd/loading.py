@@ -16,7 +16,6 @@ from typing import Any, Final, Protocol
 from pydantic import BaseModel, ValidationError
 
 from ddd.diagnostics import DiagnosticBag, Location, index_order
-from ddd.ir import DICTIONARY_FORMAT, DataDictionary
 from ddd.models import (
     AnyDataObject,
     AnyType,
@@ -41,6 +40,7 @@ from ddd.models import (
 )
 from ddd.models.common import MAX_VALUE_DEPTH, nested_deeper_than, within_64_bits
 from ddd.models.refusals import TOO_LARGE, Place, quoted, refusals, written
+from ddd.paths import resolve_path
 from ddd.plugins import (
     Plugin,
     PluginError,
@@ -57,8 +57,30 @@ DDD_SUFFIX = ".ddd.json"
 
 In a large repository a plain ``*.json`` says nothing about who owns the file; the
 double extension makes a DDD description recognisable at a glance and lets build
-scripts and editors match them with a single pattern.
+scripts and editors match them with a single pattern. It is compared without regard to case
+(:func:`named_as_a_description`).
 """
+
+
+def named_as_a_description(name: str) -> bool:
+    """Whether a file of this name is a description by its name: it ends in :data:`DDD_SUFFIX`,
+    compared without regard to case as python lowers a name - a long s is no ``s`` of the
+    suffix, as it is none to the CMake module, the pre-commit hook and the editor, though a file
+    system ignoring case may take one for an ``s``.
+
+    The one test the loader's ``file-extension``, ``ddd gui``, the language server and the command
+    line ask of a name, or of a path whose name ends it. The CMake module and the pre-commit hook
+    spell it in their own languages, and their tests hold each to this one over a table of names.
+    """
+    return name.lower().endswith(DDD_SUFFIX)
+
+
+def description_stem(name: str) -> str:
+    """``name`` without :data:`DDD_SUFFIX`, however its case is spelt, or ``name`` as it is where
+    it is not named as a description (:func:`named_as_a_description`): what a component is named
+    by where its file says nothing more."""
+    return name[: -len(DDD_SUFFIX)] if named_as_a_description(name) else name
+
 
 _GLOB_CHARACTERS = frozenset("*?[")
 
@@ -234,7 +256,7 @@ def parse_json_text(text: str) -> Any:
     return data
 
 
-def _parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
+def parse_json(text: str, path: Path, bag: DiagnosticBag) -> dict[str, Any] | None:
     """One json object out of one file's text, or a finding saying why there is none.
 
     Every document DDD reads goes through here - a description file and an archived
@@ -647,14 +669,31 @@ def top_level_kind(data: Any) -> str | None:
     """The first of :data:`FILE_KINDS` at the top level of a document as :func:`parse_json_text`
     reads one, or ``None`` where it is no object or holds none of them.
 
-    Tolerant where the loader's own reading of a kind is not: a file stating two kinds is refused
-    with a ``file-kind`` finding, and still named by the first of them here. What ``ddd gui``
-    shows a file as (:func:`ddd.gui.session.kind_of`), by this one rule whether the file is one an
-    analysis read (:class:`FileRead`) or one a reader would add to the project.
+    Tolerant where the loader's own reading of a kind (:func:`file_kind`) is not: a file stating
+    two kinds is refused with a ``file-kind`` finding, and still named by the first of them here.
+    What ``ddd gui`` shows a file as (:func:`ddd.gui.session.kind_of`), by this one rule whether
+    the file is one an analysis read (:class:`FileRead`) or one a reader would add to the
+    project.
     """
     if isinstance(data, dict):
         return next((key for key in FILE_KINDS if key in data), None)
     return None
+
+
+def file_kind(data: Any) -> str | None:
+    """What a document is by the loader's own rule: the one of :data:`FILE_KINDS` its top level
+    states, or ``None`` - for a document that is no object, that ``ddd dump`` wrote, or that
+    states several kinds or none, each of which the loader refuses with ``file-kind``.
+
+    The reading a run, the comparison of deliveries (:mod:`ddd.deliveries`) and the language
+    server's choice between a project and a file read alone all ask, so that none of them takes
+    a file for a kind the loader would refuse it as. :func:`top_level_kind` is the tolerant
+    reading ``ddd gui`` names a file by, and differs from this one only for such a file.
+    """
+    if not isinstance(data, dict) or _is_a_dumped_dictionary(data):
+        return None
+    present = [key for key in FILE_KINDS if key in data]
+    return present[0] if len(present) == 1 else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1070,85 +1109,10 @@ def read_json_document(path: Path) -> dict[str, Any] | None:
     time. A 45 MB dump costs about a third of a second per pass.
     """
     quiet = DiagnosticBag()
-    text = _read_text(path, quiet, None)
+    text = read_text(path, quiet, None)
     if text is None:
         return None
-    return _parse_json(text, path, quiet)
-
-
-def load_dictionary(
-    path: Path, bag: DiagnosticBag, document: dict[str, Any] | None = None
-) -> DataDictionary | None:
-    """Read a data dictionary that ``ddd dump`` wrote earlier.
-
-    The counterpart of :func:`load_workspace`: it takes the resolved form rather than the
-    description files, which is what makes a published dictionary usable as a baseline long
-    after the sources of that delivery have moved on.
-
-    The path is resolved first, as the root of a workspace is: everything reported about
-    this file - that it does not exist, that its json is malformed, that its format is one
-    this version cannot read, that a field does not validate - is located at it, and the
-    ``location`` of a finding is an absolute path whether the caller typed one or not.
-
-    ``document`` is what :func:`read_json_document` already read out of that same file, so a
-    caller that had to look inside it to decide whose file it is does not pay for the read
-    and the parse twice. Left out - or ``None``, which is what that function answers for a
-    file it could not read at all - the file is read here, and the failure is reported.
-    """
-    path = resolve_path(path)
-    data = document
-    if data is None:
-        text = _read_text(path, bag, None)
-        if text is None:
-            return None
-
-        # Read through the same hooks a description file goes through, rather than handed to
-        # pydantic's own parser: that one has no ``object_pairs_hook``, so a dump spelling one
-        # key twice - ``"name": "P", "name": "Q"`` - kept the last spelling silently and came
-        # back as a delivery of a project the file says twice it is not. What a description
-        # may not do, an archived dictionary of the same project may not do either.
-        data = _parse_json(text, path, bag)
-        if data is None:
-            return None
-
-    # The version is read before the document is validated, not after. A dictionary from a
-    # later DDD is precisely one that carries fields this version does not know, and the
-    # contract forbids unknown fields - so validating first would answer "extra inputs are
-    # not permitted", which tells the reader nothing about what actually happened. Reading it
-    # anyway is not an option either: the parts this version does understand would compare
-    # clean and the rest would silently count as unchanged.
-    if not _dictionary_format_is_supported(data, path, bag):
-        return None
-
-    try:
-        return DataDictionary.model_validate(data)
-    except ValidationError as error:
-        # The document goes with the error, as it does for a description: without it every
-        # segment below the first is judged by its spelling alone, so a punctuated key under
-        # ``extensions`` was dropped from the pointer and two malformed blocks counted as
-        # one finding about the whole block.
-        _report_validation_error(path, error, bag, document=data)
-        return None
-
-
-def _dictionary_format_is_supported(data: dict[str, Any], path: Path, bag: DiagnosticBag) -> bool:
-    """Whether the ``format`` of a dumped dictionary is one this version can read.
-
-    Tolerant about everything except the version itself: a document carrying no ``format``, or
-    spelling it as something that is not a version at all, is left to the real validation to
-    report properly - the field is a strict whole number of at least 1, so a spelling this
-    cannot compare is refused there, with a pointer at the key.
-    """
-    found = data.get("format", DICTIONARY_FORMAT)
-    if not isinstance(found, int) or isinstance(found, bool) or found <= DICTIONARY_FORMAT:
-        return True
-    bag.add(
-        "schema",
-        f"this dictionary is in format {found}, and this DDD understands up to "
-        f"{DICTIONARY_FORMAT}; use a newer DDD to read it",
-        Location(path, "format"),
-    )
-    return False
+    return parse_json(text, path, quiet)
 
 
 def load_workspace(
@@ -1458,7 +1422,7 @@ class _Loader:
         if text is None:
             self._noted(path, data, None)
             return None
-        parsed = _parse_json(text, path, self._bag)
+        parsed = parse_json(text, path, self._bag)
         self._noted(path, data, parsed)
         return parsed
 
@@ -1469,7 +1433,7 @@ class _Loader:
             self._files_read[path] = FileRead.of(data, parsed)
 
     def _check_extension(self, path: Path) -> None:
-        if not path.name.lower().endswith(DDD_SUFFIX):
+        if not named_as_a_description(path.name):
             self._bag.add(
                 "file-extension",
                 f"'{path.name}' is a DDD description file and has to be named '*{DDD_SUFFIX}'",
@@ -1477,6 +1441,11 @@ class _Loader:
             )
 
     def _detect_kind(self, path: Path, data: dict[str, Any]) -> str | None:
+        """The file's kind as :func:`file_kind` reads it, and where it reads none, a ``file-kind``
+        finding saying why."""
+        stated = file_kind(data)
+        if stated is not None:
+            return stated
         if _is_a_dumped_dictionary(data):
             # Said before the count below, which would otherwise describe this file as a
             # vocabulary stating three kinds at once - "file has 'types' and 'constants' and
@@ -1491,7 +1460,8 @@ class _Loader:
             )
             return None
         present = [key for key in FILE_KINDS if key in data]
-        if len(present) > 1:
+        if present:
+            # Several: a file stating one has its kind, returned above.
             listed = " and ".join(f"'{key}'" for key in present)
             self._bag.add(
                 "file-kind",
@@ -1499,8 +1469,6 @@ class _Loader:
                 Location(path),
             )
             return None
-        if present:
-            return present[0]
         keys = ", ".join(sorted(data)) or "none"
         offered = ", ".join(f"'{kind}'" for kind in FILE_KINDS)
         self._bag.add(
@@ -2008,7 +1976,7 @@ class _Loader:
             with guarding_plugin_model(name, "validating an 'extensions' block"):
                 return model.model_validate(block)
         except ValidationError as error:
-            _report_validation_error(
+            report_validation_error(
                 location.path, error, self._bag, prefix=location.pointer, document=block
             )
         except PluginError as error:
@@ -2140,10 +2108,10 @@ class _Loader:
     def _report_validation_error(
         self, path: Path, error: ValidationError, document: Any = None
     ) -> None:
-        _report_validation_error(path, error, self._bag, document=document)
+        report_validation_error(path, error, self._bag, document=document)
 
 
-def _read_text(path: Path, bag: DiagnosticBag, origin: Location | None) -> str | None:
+def read_text(path: Path, bag: DiagnosticBag, origin: Location | None) -> str | None:
     """Read a file's text, reporting anything that stops it instead of raising: its bytes, by
     :func:`_read_bytes`, and the text they hold, by :func:`_text_of`."""
     data = _read_bytes(path, bag, origin)
@@ -2226,7 +2194,7 @@ def _read_bytes(path: Path, bag: DiagnosticBag, origin: Location | None) -> byte
     return None
 
 
-def _report_validation_error(
+def report_validation_error(
     path: Path,
     error: ValidationError,
     bag: DiagnosticBag,
@@ -2325,6 +2293,54 @@ levels deep on Windows, and pydantic's guard against recursion, which validates 
 that holds itself 99 levels deep on Windows and 255 elsewhere."""
 
 
+@dataclass(frozen=True, slots=True)
+class IncludePattern:
+    """An ``includes`` entry the loader reads as a pattern (:func:`read_include`)."""
+
+    base: Path
+    """The directory its walk starts in: the entry's own anchor joined onto the directory of the
+    description naming it (:func:`_pattern_anchor`)."""
+
+    relative: PurePath
+    """The pattern below :attr:`base`, whose names are matched in turn, a ``**`` only ever a whole
+    one of them."""
+
+
+def read_include(source: Path, entry: str) -> Path | IncludePattern:
+    """How the loader reads the ``includes`` entry ``entry`` of the description ``source``: the
+    file it names, where it holds no wildcard or where a file of its spelling exists, which is
+    tried first, and otherwise a pattern walked from its own anchor (:func:`expand_include` says
+    why).
+
+    Public so that what else follows an entry - ``ddd gui``'s watch of the directories a pattern
+    walks - reads it by the loader's own rule. A ``**`` among other characters is refused with
+    ``ValueError`` on every python, before pathlib is asked; whether a file of the entry's
+    spelling exists raises what pathlib raises asking it, an ``OSError`` on python 3.12 for a
+    name too long for the file system.
+    """
+    raw = Path(entry)
+    candidate = raw if raw.is_absolute() else source.parent / raw
+    # `is_file()` rather than `exists()` for the second half: a directory of that name is no
+    # more includable than a missing one, and reading it as a pattern is the better of the two
+    # answers, a pattern being what it looks like. It answers False rather than raising for a
+    # name the platform refuses outright, as every other reading here does.
+    if not any(character in entry for character in _GLOB_CHARACTERS) or candidate.is_file():
+        return candidate
+    # The anchor decides where a pattern starts, not is_absolute(): on Windows both the rooted
+    # '/shared/*.ddd.json' and the drive relative 'C:*.ddd.json' carry an anchor while
+    # reporting is_absolute() as false, and handing either to Path.glob unchanged makes
+    # pathlib refuse a non-relative pattern.
+    anchor = raw.anchor
+    relative = raw.relative_to(anchor) if anchor else raw
+    # A `**` is a whole path component naming directories, whichever python reads it: pathlib
+    # answers a trailing one with directories alone up to 3.12 and with files too from 3.13, and
+    # refuses a partial one (`**.ddd.json`) before 3.13 where 3.13 reads it as `*`. Decided here,
+    # before pathlib is asked, so that one project is one project on every python.
+    if any("**" in part and part != "**" for part in relative.parts):
+        raise ValueError("a '**' is a whole path component, never a part of a name")
+    return IncludePattern(_pattern_anchor(source.parent, raw), relative)
+
+
 def expand_include(
     source: Path, pattern: str, excluded: Collection[Path] = frozenset()
 ) -> list[Path]:
@@ -2349,31 +2365,12 @@ def expand_include(
     entry ending in one names no file, and one that holds it among other characters is refused
     with ``ValueError``, on every python.
     """
-    raw = Path(pattern)
-    candidate = raw if raw.is_absolute() else source.parent / raw
-    # `is_file()` rather than `exists()` for the second half: a directory of that name is no
-    # more includable than a missing one, and reading it as a pattern is the better of the two
-    # answers, a pattern being what it looks like. It answers False rather than raising for a
-    # name the platform refuses outright, as every other reading here does.
-    if not any(character in pattern for character in _GLOB_CHARACTERS) or candidate.is_file():
-        return [resolve_path(candidate)]
-
-    # The anchor decides where a pattern starts, not is_absolute(): on Windows both the rooted
-    # '/shared/*.ddd.json' and the drive relative 'C:*.ddd.json' carry an anchor while
-    # reporting is_absolute() as false, and handing either to Path.glob unchanged makes
-    # pathlib refuse a non-relative pattern.
-    anchor = raw.anchor
-    base = _pattern_anchor(source.parent, raw)
-    relative = raw.relative_to(anchor) if anchor else raw
-    # A `**` is a whole path component naming directories, whichever python reads it: pathlib
-    # answers a trailing one with directories alone up to 3.12 and with files too from 3.13, and
-    # refuses a partial one (`**.ddd.json`) before 3.13 where 3.13 reads it as `*`. Decided here,
-    # before pathlib is asked, so that one project is one project on every python.
-    if any("**" in part and part != "**" for part in relative.parts):
-        raise ValueError("a '**' is a whole path component, never a part of a name")
-    if relative.parts and relative.parts[-1] == "**":
+    read = read_include(source, pattern)
+    if isinstance(read, Path):
+        return [resolve_path(read)]
+    if read.relative.parts and read.relative.parts[-1] == "**":
         return []
-    found = list(dict.fromkeys(base.glob(relative.as_posix())))
+    found = list(dict.fromkeys(read.base.glob(read.relative.as_posix())))
     # Sorted by the POSIX spelling rather than by the Path, which compares as the platform
     # compares a path: case insensitively on Windows and by code point on Linux, so one project
     # loaded 'alpha' before 'Zeta' here and the other way round there, and the definition file
@@ -2421,34 +2418,6 @@ def _pattern_anchor[Directory: PurePath](directory: Directory, pattern: PurePath
     there was to fix.
     """
     return directory / pattern.anchor if pattern.anchor else directory
-
-
-def resolve_path(path: Path) -> Path:
-    """Absolute, symlink free path; works for files that do not exist yet.
-
-    A path the operating system refuses to even look at - one with a NUL byte in it, say -
-    is handed back unresolved rather than raising. Where that refusal surfaces is otherwise
-    a property of the platform: linux rejects such a path in ``resolve()`` while Windows
-    carries it as far as the read. Degrading here puts every one of them through the same
-    handler in :func:`_read_text`, so the run ends with one located finding on both. So is a
-    path ``resolve()`` cannot resolve for any other reason it raises: on Windows an error its
-    walk does not list, and on python 3.12 a loop of links, ``RuntimeError``, or a chain of
-    about a thousand, ``RecursionError``, both of which 3.13's walks past. On 3.12 an include
-    through such a loop ended ``ddd check`` in a traceback, and a request of ``ddd gui`` naming
-    a path through one was answered ``500``; every route of it resolves a path a request names
-    through here, but compare's baseline, which ``ddd.gui.compare`` resolves under a guard of its
-    own as wide, and a page's path, which is never resolved.
-
-    A leading ``~`` is left where it stands: expansion is the shell's, and a root named
-    ``~x.ddd.json`` was being looked for in user ``x``'s home directory, a path its author
-    never wrote.
-    """
-    try:
-        return Path(path).resolve()
-    except (OSError, ValueError, RuntimeError, RecursionError):
-        # One clause, so that every python's NUL test enters it; RecursionError is a
-        # RuntimeError already, and named for the chain of links 3.12 raises it on.
-        return Path(path)
 
 
 def _located(place: Place, *, said_last: bool = False) -> tuple[str, str]:

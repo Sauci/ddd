@@ -1,7 +1,7 @@
 import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
 import type { ModuleData } from "../lib/canvas";
 
-/** One component on the canvas: its name as a button, and a badge when it holds findings. */
+/** One module on the canvas: its name as a button, and a badge when it holds findings. */
 export function ModuleNode({ id, data }: NodeProps<Node<ModuleData>>) {
   const badge = data.errors > 0 ? data.errors : data.warnings;
   const tone = data.errors > 0 ? "error" : "warning";

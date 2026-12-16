@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ListedFinding } from "../api/types";
-import { findingsByRow } from "./findingsByRow";
+import { findingsByRow, inError } from "./findingsByRow";
 import { pointerOf, within } from "./pointer";
 
 /** A finding at `pointer`, distinguishable from another by `tag` alone - every other field is
@@ -114,13 +114,12 @@ describe("a file's findings, grouped by the row each is within", () => {
       };
     }
 
-    /** The name pool random pointers draw from - "unit" and "units" deliberately both in it, one
-     * a literal text-prefix of the other, so some trials probe the same near-miss shape as the
+    /** The name pool random pointers draw from - "unit" and "units" deliberately both in it, one a
+     * literal text-prefix of the other, so some trials probe the same near-miss shape as the
      * dedicated "unit is not a prefix of units" test above, beside the indices below probing the
-     * brief's own `[1]`-against-`[12]` shape. "1" and "12" too, keys spelled as numerals (the
-     * final review's fix wave, Task 11f's parked minor): a pointer through such a key - `a.1`,
-     * `a.12` - reads like an array index without being one, and a key's near miss, `.1` against
-     * `.12`, is drawn beside an index's. */
+     * `[1]`-against-`[12]` shape. "1" and "12" too, keys spelled as numerals: a pointer through
+     * such a key - `a.1`, `a.12` - reads like an array index without being one, and a key's near
+     * miss, `.1` against `.12`, is drawn beside an index's. */
     const NAMES = [
       "component",
       "interface",
@@ -184,5 +183,21 @@ describe("a file's findings, grouped by the row each is within", () => {
         }
       }
     });
+  });
+});
+
+describe("whether a row of a component's table is marked in error", () => {
+  const error = { ...finding("component.interface[0]", "e"), severity: "error" as const };
+  const warning = finding("component.interface[0]", "w");
+
+  test("an error among its findings marks it, whatever it holds beside", () => {
+    expect(inError([warning, error])).toBe(true);
+    expect(inError([error, warning])).toBe(true);
+    expect(inError([error])).toBe(true);
+  });
+
+  test("warnings alone mark nothing, and nor does a row with none", () => {
+    expect(inError([warning, warning])).toBe(false);
+    expect(inError([])).toBe(false);
   });
 });

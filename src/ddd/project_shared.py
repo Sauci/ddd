@@ -23,7 +23,6 @@ asks, so that arm is only reachable from a test - which is where it is covered.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,10 +34,18 @@ from ddd.diagnostics import Diagnostic
 from ddd.finding_routes import ABOUT_THE_DECLARATION
 from ddd.findings_by_file import FindingsByFile, Pair, noted_at
 from ddd.lsp.navigation import Index, Site, conditions_spelling, rename_problem
-from ddd.lsp.ranges import Document, read
 from ddd.models.constants import ConstantValue
 from ddd.models.rasters import CYCLE_COUNT_MAX, EVENT_MAX, RasterDeclaration
 from ddd.models.sections import SectionAccess, SectionDeclaration
+from ddd.pointers import (
+    CONDITION_SHAPE,
+    DECLARATION_SHAPE,
+    MEMBER_SHAPE,
+    PLACEMENT_KEY,
+    RASTER_DEFAULT,
+    RASTER_DEFINITION,
+)
+from ddd.ranges import Document, read
 from ddd.variables import component_of, declarations_of
 
 CONSTANT: Final = "constant"
@@ -79,10 +86,6 @@ class Vocabulary:
     may change and what judges each. Everything else - how a row is counted, how a use is found,
     how a rename reaches every naming site, how a file is created - is written once and takes one
     of these.
-
-    Part 13 wrote all of it concretely for constants and recorded the ruling that this part would
-    refactor rather than extend, so that the shape would be drawn from more than one real case. This
-    record is that shape, drawn from three.
     """
 
     kind: str
@@ -180,8 +183,8 @@ class Vocabulary:
 
     The entry is given because an event needs it: a panel asks for a plan on every keystroke, so a
     reader re-typing the event their raster already claims must not be told it is taken by
-    themselves. A name judge ignores it, which preserves what part 14 settled - a rename of a name
-    to itself is refused, and says nothing about a reader's real mistake either way.
+    themselves. A name judge ignores it, which keeps the rule that a rename of a name to itself is
+    refused, and says nothing about a reader's real mistake either way.
 
     The cache is given because :attr:`Index.rasters` maps a name to a :class:`Site` and **not** to
     its event: asking which raster claims one means reading each entry's own text, as
@@ -243,24 +246,6 @@ class Vocabulary:
                 "rename and add both ask it for unconditionally"
             )
             raise ValueError(msg)
-
-
-_DECLARATION_SHAPE: Final = re.compile(
-    r"^(component\.interface\[\d+\]\.definition)\.(?:dimensions\[\d+\]|size)$"
-)
-"""A declaration's own shape - an entry of its ``dimensions``, or the ``size`` of its axis - and
-the definition it belongs to, whose ``name`` names the variable."""
-
-_MEMBER_SHAPE: Final = re.compile(
-    r"^((?:component\.)?types\[\d+\])\.(members\[\d+\])\.dimensions\[\d+\]$"
-)
-"""A structure member's dimension, and the two halves of its address: the structure and the member.
-
-The ``component.`` prefix is optional because a component may declare its own types inline,
-alongside its interface, at ``component.types[i]`` rather than a types file's ``types[i]`` -
-exactly as :data:`ddd.project_types._MEMBER_TYPENAME` allows, and for the same reason:
-:mod:`ddd.loading` registers both homes under one name.
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,17 +318,17 @@ def located_on(
 
     Where a finding sits does not by itself say whose it is, and
     :data:`~ddd.finding_routes.ABOUT_THE_DECLARATION` is the one place that difference is written
-    down. This asks it for the same reason :func:`ddd.finding_routes.route_of` does, and asking it
-    in only one of the two is what the branch's final review caught: ``consumer-storage`` is filed
-    at a definition's ``section`` key, so it matched every pointer test here, and a section whose
-    name a consumer had wrongly stated showed ``1`` in the tab's Findings column and listed a
-    finding in its panel that routed away from it. That column is what a reader scans for what
-    needs attention; a count they can do nothing about is worse than no count.
+    down. This asks it for the same reason :func:`ddd.finding_routes.route_of` does, and the two
+    have to ask it alike: ``consumer-storage`` is filed at a definition's ``section`` key, so it
+    matches every pointer test here, and were this not asked, a section whose name a consumer had
+    wrongly stated would count the finding in the tab's Findings column and list it in its panel,
+    a finding routing away from that section. That column is what a reader scans for what needs
+    attention; a count they can do nothing about is worse than no count.
 
     And filed at a later entry repeating the name, which the loader refuses with a note naming the
     first (:func:`_repeats`): the panel the finding leads to is this entry's, the later one's name
     being this one's, and it lists the finding at both places it is filed - its note's, this
-    entry's own record, being the other - as a unit listed twice is listed (14:M8).
+    entry's own record, being the other - as a unit listed twice is listed.
 
     ``resolve`` resolves both paths compared; :func:`entry_findings` passes its findings' own
     (:meth:`ddd.findings_by_file.FindingsByFile.resolve`), which resolves no path a revision's
@@ -550,12 +535,6 @@ def uses_of(
     return vocabulary.uses(built, name, cache)
 
 
-_CONDITION_SHAPE: Final = re.compile(r"^(component\.interface\[\d+\])\.condition$")
-"""A declaration's own ``condition``, and the declaration it guards, whose definition's ``name``
-names the variable: where :func:`ddd.lsp.navigation.index` records a condition spelling a
-constant."""
-
-
 def _constant_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, ...]:
     """:data:`CONSTANTS`'s :attr:`~Vocabulary.uses`: a dimension entry, an axis size, or a
     structure member's dimension, in the order the index recorded them, then every condition
@@ -574,26 +553,26 @@ def _constant_uses(built: Index, name: str, cache: dict[Path, Document]) -> tupl
     found: list[Use] = []
     for site in built.constant_uses.get(name, ()):
         document = read(site.path, cache)
-        member = _MEMBER_SHAPE.match(site.pointer)
+        member = MEMBER_SHAPE.match(site.pointer)
         if member is not None:
             structure = document.value_at(f"{member.group(1)}.name")
             named = document.value_at(f"{member.group(1)}.{member.group(2)}.name")
             if isinstance(structure, str) and isinstance(named, str):
                 found.append(Use(site, "member", f"{structure}.{named}", None))
             continue
-        shape = _DECLARATION_SHAPE.match(site.pointer)
-        # `_DECLARATION_SHAPE` and `_MEMBER_SHAPE` between them cover exactly what
-        # `_DIMENSION_KEY` matches, which is the pointer shape navigation.index() writes here,
-        # and tests/test_project_shared.py pins the two patterns to that authority. A pointer
-        # neither matches would mean this module and `_DIMENSION_KEY` have drifted apart, not
-        # that the file holds anything unexpected - and undercounting a constant's uses
-        # silently is worse than failing loudly the moment the two fall out of step.
+        shape = DECLARATION_SHAPE.match(site.pointer)
+        # `DECLARATION_SHAPE` and `MEMBER_SHAPE` between them cover exactly what
+        # `DIMENSION_KEY` matches, which is the pointer shape navigation.index() writes here,
+        # and tests/test_project_shared.py pins the two patterns to that key. A pointer neither
+        # matches would mean the index and the grammar have drifted apart, not that the file
+        # holds anything unexpected - and undercounting a constant's uses silently is worse than
+        # failing loudly the moment the two fall out of step.
         assert shape is not None
         use = _declared_use(built, site, shape.group(1), cache)
         if use is not None:
             found.append(use)
     for site in built.condition_uses.get(name, ()):
-        guarded = _CONDITION_SHAPE.match(site.pointer)
+        guarded = CONDITION_SHAPE.match(site.pointer)
         # As above: navigation.index() records each declaration's own `condition` here, and
         # `test_the_condition_pattern_matches_what_the_index_records_of_a_condition` pins this
         # pattern to what it records.
@@ -618,17 +597,6 @@ def _declared_use(
     return None
 
 
-_PLACEMENT_SHAPE: Final = re.compile(r"^(component\.interface\[\d+\]\.definition)\.section$")
-"""The one shape that names a section - a definition's own ``section`` key - and the definition it
-belongs to, whose ``name`` names the variable placed there.
-
-One where a constant has three, and no second home: a section is a project wide vocabulary with no
-place inside a component the way a constant has ``component.constants``, which
-:data:`ddd.lsp.navigation._SECTION_KEY` is the authority for and
-``test_the_placement_pattern_matches_what_the_index_calls_a_placement`` pins this pattern to.
-"""
-
-
 def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, ...]:
     """:data:`SECTIONS`'s :attr:`~Vocabulary.uses`: every definition placing its data in the
     section, in the order the index recorded them.
@@ -647,10 +615,10 @@ def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple
     found: list[Use] = []
     for site in built.section_uses.get(name, ()):
         document = read(site.path, cache)
-        shape = _PLACEMENT_SHAPE.match(site.pointer)
-        # As in `_constant_uses`: `_SECTION_KEY` is the shape navigation.index() writes here, and
-        # the test named above pins this pattern to it. A pointer this fails to match would mean
-        # the two have drifted apart, and undercounting a section's uses silently is worse than
+        shape = PLACEMENT_KEY.match(site.pointer)
+        # As in `_constant_uses`: navigation.index() writes the pointer of each section use, and
+        # `PLACEMENT_KEY` must match it. A pointer it fails to match would mean the index and the
+        # grammar have drifted apart, and undercounting a section's uses silently is worse than
         # failing loudly the moment they do.
         assert shape is not None
         definition = shape.group(1)
@@ -668,16 +636,6 @@ def _section_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple
         if declared is not None:
             found.append(Use(site, "variable", variable, declared.component))
     return tuple(found)
-
-
-_RASTER_DEFAULT_SHAPE: Final = re.compile(r"^component\.raster$")
-"""A component's own default raster - the one use written outside any definition at all, and the
-first of the two shapes a raster may be named at."""
-
-_RASTER_DEFINITION_SHAPE: Final = re.compile(r"^(component\.interface\[\d+\]\.definition)\.raster$")
-"""A definition's own raster, and the definition it belongs to, whose ``name`` names the variable
-sampled on it - the second of the two shapes, read exactly as ``_PLACEMENT_SHAPE`` reads a
-section's one."""
 
 
 def _raster_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, ...]:
@@ -705,15 +663,15 @@ def _raster_uses(built: Index, name: str, cache: dict[Path, Document]) -> tuple[
     found: list[Use] = []
     for site in built.raster_uses.get(name, ()):
         document = read(site.path, cache)
-        if _RASTER_DEFAULT_SHAPE.match(site.pointer):
+        if RASTER_DEFAULT.match(site.pointer):
             component = component_of(document, site.path)
             found.append(Use(site, "component", component, component))
             continue
-        shape = _RASTER_DEFINITION_SHAPE.match(site.pointer)
-        # As in `_constant_uses` and `_section_uses`: `_RASTER_KEY` is the shape
+        shape = RASTER_DEFINITION.match(site.pointer)
+        # As in `_constant_uses` and `_section_uses`: `RASTER_KEY` is the shape
         # navigation.index() writes here, and
         # `test_the_two_raster_patterns_match_what_the_index_calls_a_raster_key` pins these two
-        # patterns to it. A pointer neither matches would mean this module and `_RASTER_KEY` have
+        # patterns to it. A pointer neither matches would mean the index and the grammar have
         # drifted apart, not that the file holds anything unexpected.
         assert shape is not None
         definition = shape.group(1)
@@ -900,10 +858,10 @@ annotation, for the reason :func:`_evented` gives.
 
 Its :attr:`Judgement.tail` names both halves of what the field refuses and takes the bound from
 :data:`~ddd.models.rasters.EVENT_MAX` rather than spelling it out, so the sentence follows the
-field if the field ever moves. ``a whole number the target offers as a channel``, which this task
-inherited from the plan, named neither: ``1e3`` *is* a whole number by value, and what refuses it
-is the spelling ``strict=True`` forbids - the one
-:attr:`ddd.models.rasters.RasterDeclaration.event` states itself as ``4``, not ``4.0``."""
+field if the field ever moves. A tail such as ``a whole number the target offers as a channel``
+would name neither: ``1e3`` *is* a whole number by value, and what refuses it is the spelling
+``strict=True`` forbids - the one :attr:`ddd.models.rasters.RasterDeclaration.event` states
+itself as ``4``, not ``4.0``."""
 
 
 def _cycled(value: Any) -> dict[str, Any]:
@@ -935,25 +893,22 @@ _CYCLE: Final[TypeAdapter[RasterDeclaration]] = TypeAdapter(
 model's own period rule, for the reason :func:`_cycled` gives.
 
 Its :attr:`Judgement.tail` names the period rule rather than the annotation, as :data:`_ALIGNMENT`'s
-names the power-of-two rule rather than ``int``. ``a json string, or nothing`` - the plan's wording,
-written before the ruling that made this wrap the model - was the annotation, and it made the one
-sentence a reader with a mistyped period ever sees refute itself: ``"potato" is not a cycle a raster
-may state ... : a json string, or nothing`` tells them to write what they just wrote. A tail that
-names the type can only ever describe what the adapter would have refused on its own, which for
-this key is not what refuses anything. The count comes from
+names the power-of-two rule rather than ``int``. A tail naming the annotation, ``a json string, or
+nothing``, would make the one sentence a reader with a mistyped period ever sees refute itself:
+``"potato" is not a cycle a raster may state ... : a json string, or nothing`` tells them to write
+what they just wrote. A tail that names the type can only ever describe what the adapter would
+have refused on its own, which for this key is not what refuses anything. The count comes from
 :data:`~ddd.models.rasters.CYCLE_COUNT_MAX`, and the rest is the sentence
 ``_cycle_is_a_period_xcp_carries`` answers in, so the tab and ``ddd check`` say the same thing.
 
-The trailing ``or nothing`` was that same defect surviving the correction that named it. A
-mistyped period was the case the rewording above was made for; **clearing the field** is the
-commoner keystroke and sends ``""``, so the sentence a reader met after asking for no cycle ended
-by telling them that no cycle was allowed. It was true of the *file* - ``cycle`` is ``str | None``,
-and a raster that is not cyclic is a real kind of raster - and false of the field, which cannot
-send it: :func:`ddd.shared_plans.set_entry` takes a key out only for a ``raw`` of ``None``, and
-``rasterRaw("cycle", "")`` in ``gui/src/lib/shared.ts`` answers ``'""'``. So the tail now says what
-an acyclic raster *is* - its entry with the key left out - and that no value set here reaches one.
-The behaviour stays open, and the plan's "What was left open" carries it; a sentence advertising
-the state the reader has just been refused is not a way to leave it open."""
+Nor does the tail end ``or nothing``. **Clearing the field** is a commoner keystroke than a
+mistyped period and sends ``""``, so a tail ending so would tell a reader who asked for no cycle
+that no cycle is allowed. That is true of the *file* - ``cycle`` is ``str | None``, and a raster
+that is not cyclic is a real kind of raster - and false of the field, which cannot send it:
+:func:`ddd.shared_plans.set_entry` takes a key out only for a ``raw`` of ``None``, and
+``rasterRaw("cycle", "")`` in ``gui/src/lib/shared.ts`` answers ``'""'``. So the tail says what
+an acyclic raster *is* - its entry with the key left out - and that no value set here reaches
+one, rather than offering the reader the state just refused."""
 
 
 def _raster_states(texts: Mapping[str, str]) -> str:
@@ -994,7 +949,7 @@ def _event_taken(
     """Why this event may not be claimed, or nothing if it may.
 
     The second judge of :data:`RASTERS`'s :attr:`~Vocabulary.taken`, and the reason that field is a
-    map where part 13 had a single name judge: a raster has two keys whose value is the project's
+    map rather than a single name judge: a raster has two keys whose value is the project's
     alone. What the model will take is a different question from what another raster has already
     got, and only the second needs an :class:`Index` to answer.
 
@@ -1003,12 +958,11 @@ def _event_taken(
     ``add`` passes ``None``, there being no entry yet for one to be exempt from.
 
     Which rasters there are is asked of the index, for the reason
-    :func:`ddd.shared_plans.remove_entry` gives about what is in use: reading text to answer a
-    question about meaning is the mistake part 11 filed against ``variable_keys._storage_of``.
-    What each of them *claims* cannot be asked of it - :attr:`ddd.lsp.navigation.Index.rasters`
-    maps a name to a :class:`Site` and not to its event - so the event is read from the entry's
-    own text through :func:`text_of`, which is why :attr:`Vocabulary.taken` hands a judge the
-    cache.
+    :func:`ddd.shared_plans.remove_entry` gives about what is in use: a question about meaning is
+    the index's to answer. What each of them *claims* cannot be asked of it -
+    :attr:`ddd.lsp.navigation.Index.rasters` maps a name to a :class:`Site` and not to its event -
+    so the event is read from the entry's own text through :func:`text_of`, which is why
+    :attr:`Vocabulary.taken` hands a judge the cache.
 
     ``wanted`` is parsed with no guard of its own. ``ddd.shared_plans._untaken`` asks this only
     after ``_judged`` has taken the same text through :data:`_EVENT`, so it is already json the

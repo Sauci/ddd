@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ApiError, ServerUnreachable } from "../api/client";
 import {
   heldOf,
+  isGone,
   isStale,
   offerShown,
   STALE as PAGE_STALE,
@@ -47,6 +48,16 @@ test("an Apply refused for a file changed on disk is stale, and no other refusal
   expect(isStale(new ApiError(409, "invalid", "refused"))).toBe(false);
   expect(isStale(new ServerUnreachable(new Error("refused")))).toBe(false);
   expect(isStale(new Error("stale"))).toBe(false);
+});
+
+test("an entity nothing declares any more is gone, and no other refusal says so", () => {
+  expect(isGone(new ApiError(404, "not-found", "the project declares no 'RPM'"))).toBe(true);
+  // A file that does not load cannot say whether the entity is gone: the panel stays.
+  expect(isGone(new ApiError(409, "unreadable", "pump.ddd.json does not load"))).toBe(false);
+  expect(isGone(new ApiError(409, "stale", "a.ddd.json changed on disk"))).toBe(false);
+  expect(isGone(new ServerUnreachable(new Error("refused")))).toBe(false);
+  expect(isGone(new Error("not-found"))).toBe(false);
+  expect(isGone(null)).toBe(false);
 });
 
 test("an Apply refused is said in the panel's own sentence where a file changed on disk", () => {
@@ -277,7 +288,7 @@ describe("what a panel shows once it reads the project's units beside its entity
   });
 
   test("its entity's answer, the units' read failed with nothing to draw from, it says so in its place", () => {
-    // Where it once said it was reading, for good.
+    // It says so, and not that it is reading, for good.
     expect(panelReads(reply, { data: undefined, error: failed })).toEqual({
       shown: "refusal",
       refusal: "ddd gui failed on this request",

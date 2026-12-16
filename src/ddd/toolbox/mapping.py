@@ -1,4 +1,4 @@
-"""From the C model of :mod:`ddd.elf` to DDD's spelling of it (section 4 of the design).
+"""From the C model of :mod:`ddd.elf` to DDD's spelling of it.
 
 Kinds, datatypes, conversions, dimensions and the ``struct`` entries of ``types``: what an
 image states exactly, it states. What DDD itself decides about the result - its caps, an

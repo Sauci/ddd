@@ -35,13 +35,15 @@ from ddd.addresses import load_address_map
 from ddd.backends import weigh_addresses
 from ddd.backends.c.literals import c_literal
 from ddd.cli import EXIT_FINDINGS, main
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import Diagnostic, DiagnosticBag, Location, Severity, index_order
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
-from ddd.loading import load_dictionary, load_workspace, resolve_path
+from ddd.loading import load_workspace
 from ddd.lsp.diagnostics import group_findings
 from ddd.models import Datatype
 from ddd.models.refusals import TOO_LARGE
 from ddd.models.reserved import C11_HEADER_NAMES
+from ddd.paths import resolve_path
 
 
 def pointers(bag: DiagnosticBag) -> list[str]:
@@ -1043,7 +1045,7 @@ class TestInputTheToolMustSurvive:
         about five hundred and three thousand levels python read the document and the scanner
         died on it. A document nobody can point into answers every question with nothing,
         which is what the callers already read an unparsable one as."""
-        from ddd.lsp.ranges import Document
+        from ddd.ranges import Document
 
         text = "[" * 600 + "]" * 600
         assert json.loads(text) is not None

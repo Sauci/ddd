@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,8 +33,13 @@ from typing import Any, Final, Literal
 
 from ddd.build_info import BuildInfo
 from ddd.diagnostics import DiagnosticBag, Location, Severity
-from ddd.loading import Workspace, included_files, load_workspace
-from ddd.lsp.ranges import Document, read
+from ddd.loading import (
+    DDD_SUFFIX,
+    Workspace,
+    included_files,
+    load_workspace,
+    named_as_a_description,
+)
 from ddd.models import (
     C_IDENTIFIER_PATTERN,
     IDENTIFIER_MAX_LENGTH,
@@ -49,86 +53,42 @@ from ddd.models import (
 from ddd.models.common import RASTER_NAME_LENGTH, RASTER_NAME_PATTERN, SECTION_NAME_PATTERN
 from ddd.models.reserved import reserved_by_c
 from ddd.plugins import PluginError
+from ddd.pointers import (
+    CONSTANT_ENTRIES,
+    CONSTANT_NAME,
+    DEFINITION_KEY,
+    DIMENSION_KEY,
+    INCLUDE_ENTRY,
+    PLACEMENT_KEY,
+    RASTER_KEY,
+    RASTER_NAME,
+    SECTION_NAME,
+    TYPE_ENTRIES,
+    TYPE_NAME,
+    TYPENAME_KEY,
+    UNIT_KEY,
+    WITHIN_DECLARATION,
+    WITHIN_TYPE,
+)
+from ddd.ranges import WORD, Document, read, word_spans
 
-_WITHIN_DECLARATION: Final = re.compile(r"^component\.interface\[\d+\]")
-"""Anywhere inside one declaration, however deep - the prefix names the declaration."""
-_TYPE_ENTRIES: Final = re.compile(r"^(?:component\.)?types\[")
-"""Inside a type entry, in either of its homes: a types file, or a component's own list."""
-_TYPE_ENTRY: Final = re.compile(r"^(?:component\.)?types\[\d+\]")
-"""One type entry, the prefix naming it; what a question about the whole entry starts from."""
-_CONSTANT_ENTRIES: Final = re.compile(r"^(?:component\.)?constants\[")
-"""Inside a constant entry, in a constants file or in a component's own list."""
 _INCLUDES: Final = "project.includes["
 
-_DEFINITION_KEY: Final = re.compile(
-    r"^component\.interface\[\d+\]\.definition\.(?:name|axis|x_axis|y_axis|input)$"
+_C_NAMESPACE: Final = "which shares c's namespace with the variables"
+"""What an identifier the generated headers declare is refused for: c keeps it in the namespace of
+the variables."""
+
+_OWN_NAMESPACE: Final = (
+    "DDD keeps a project's types in one namespace with its variables and its constants, a rule "
+    "of its own"
 )
-"""One of the keys naming a data object, *directly* under a definition.
-
-``name`` is among them on purpose: from the name of an ``input``, the jump the author wants is
-to whoever writes it, which is exactly the jump a reference key makes.
-
-Anchored rather than matched on the last segment of the pointer, which is how F2 on an enum's
-name or on one of its enumerators - ``definition.conversion.name``,
-``definition.conversion.enumerators[0].name`` - used to pass as the object's own name. So did
-any key an ``extensions`` block happens to spell that way, and a plugin may spell anything.
-"""
-
-_MEMBER: Final = r"(?:component\.)?types\[\d+\]\.members\[\d+\]"
-_DIMENSION_KEY: Final = re.compile(
-    rf"^(?:component\.interface\[\d+\]\.definition\.(?:dimensions\[\d+\]|size)"
-    rf"|{_MEMBER}\.dimensions\[\d+\])$"
-)
-"""Where a shape is written, and therefore where a constant name may be spelled."""
-
-_TYPENAME_KEY: Final = re.compile(
-    rf"^(?:component\.interface\[\d+\]\.definition|{_MEMBER})\.typename$"
-)
-"""The two homes of a ``typename``: a declaration, and a structure member."""
-
-_TYPE_NAME: Final = re.compile(r"^(?:component\.)?types\[\d+\]\.name$")
-_CONSTANT_NAME: Final = re.compile(r"^(?:component\.)?constants\[\d+\]\.name$")
-
-_SECTION_NAME: Final = re.compile(r"^sections\[\d+\]\.section$")
-_SECTION_KEY: Final = re.compile(r"^component\.interface\[\d+\]\.definition\.section$")
-"""The one place a definition places its data: a section is a project wide vocabulary, with
-no home inside a component the way a type or a constant may have one."""
-
-_RASTER_NAME: Final = re.compile(r"^rasters\[\d+\]\.raster$")
-_RASTER_KEY: Final = re.compile(
-    r"^(?:component\.raster|component\.interface\[\d+\]\.definition\.raster)$"
-)
-"""Where a raster is spelled: a definition's own, or the component's default for everything
-it produces - the one use written outside any definition at all."""
-
-_UNIT_KEY: Final = re.compile(
-    rf"^(?:(?:component\.interface\[\d+\]\.definition|(?:component\.)?types\[\d+\]|{_MEMBER}"
-    rf"|units\[\d+\])\.unit|units\[\d+\])$"
-)
-"""Where a unit is spelled: a declaration's ``unit``; a scalar type's or a structure member's, in
-a types file or in a component's own list; and an entry of a units file - the spelling on its
-own, or the ``unit`` of an object. The places ``unknown-unit`` checks, and the vocabulary it
-checks them against."""
+"""What a scalar type's name is refused for: no generated file holds it, so c's namespace is not
+the reason."""
 
 _BASE_DATATYPES: Final = frozenset(member.value for member in Datatype)
-"""The keys whose string value names a constant: one dimension entry, or an axis size."""
-
-_WORD: Final = re.compile(r"[\w$\u0300-\u036f\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]+")
-"""One word of a condition: a run of the characters an identifier holds there, as long as it goes -
-a letter or a digit of any script, the underscore, the dollar sign gcc and clang take in an
-identifier, and the combining marks C11's Annex D allows in one after its first character, from
-U+0300 to U+036F, U+1DC0 to U+1DFF, U+20D0 to U+20FF and U+FE20 to U+FE2F. ``CELLS`` is a word of
-``CELLS > 2`` and of ``defined(CELLS)``, and no word of ``MAX_CELLS``, ``CELLS2``, ``CELLS$1`` or
-``CELLS`` and a combining accent, each of which is a longer identifier holding it."""
-
-_JSON_CHARACTER: Final = re.compile(
-    r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\.|[^\\]"
-)
-"""One character of a json string as it is written between the quotes: an escape - the two of a
-surrogate pair, which json writes for a character beyond the basic plane, four hex digits, or the
-one character after the backslash - or the character itself. The pair is tried first: read half
-by half, a letter beyond the basic plane was two characters no identifier holds, and ``CELLS``
-after one read as a word."""
+"""The base datatypes' names (:class:`~ddd.models.common.Datatype`), which no declared type may
+take, whatever its case: the loader refuses such a type, and :func:`rename_problem` refuses the
+rename that would make one."""
 
 LOAD_CHECKS: Final = frozenset({"file-not-found", "json-syntax", "file-kind", "schema"})
 """The checks whose error on a file means that file did not load.
@@ -140,9 +100,6 @@ One notion for both clients: ``ddd gui`` shows such a file as not loaded, and a 
 _UNREAD_AT_THE_ENTRY: Final = frozenset({"file-not-found", "json-syntax"})
 """The checks the loader reports at the include entry naming a file it could not read - one that
 is not there, or holds no text - rather than in the file, which has no place to point into."""
-
-_INCLUDE_ENTRY: Final = re.compile(r"project\.includes\[\d+\]")
-"""Where it reports them: one entry of a project description's ``includes``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,15 +150,16 @@ class Index:
     """Constant name -> every dimension entry and axis size that spells it."""
 
     condition_uses: dict[str, list[Site]] = field(default_factory=dict)
-    """Constant name -> every declaration whose ``condition`` spells it as a word (:data:`_WORD`),
-    at that ``condition``, in the order the project lists its components.
+    """Constant name -> every declaration whose ``condition`` spells it as a word
+    (:data:`~ddd.ranges.WORD`), at that ``condition``, in the order the project lists its
+    components.
 
     Apart from :attr:`constant_uses` on purpose. A shape's string is the constant's name and
     nothing else, so a rename writes the new name over the whole of it, and a panel reads the
     variable it shapes; a condition is an expression, of which a rename rewrites the word alone
-    (:func:`word_spans`). A word is a constant only where the project declares one of that name -
-    the shipped templates define each constant as a macro in the types header, which ``#if``
-    reads - and any other word of a condition is a macro the build defines, or none.
+    (:func:`~ddd.ranges.word_spans`). A word is a constant only where the project declares one of
+    that name - the shipped templates define each constant as a macro in the types header, which
+    ``#if`` reads - and any other word of a condition is a macro the build defines, or none.
     """
 
     sections: dict[str, Site] = field(default_factory=dict)
@@ -230,11 +188,23 @@ class Index:
     """
 
     occupied: dict[str, str] = field(default_factory=dict)
-    """C identifier -> what already spends it, for identifiers that are not variables.
+    """Identifier -> why a variable, a constant or a type may not take it, for the identifiers
+    that are not variables.
 
-    Enumerators and enum names, both of which the types header emits and c keeps in the same
-    file scope namespace as the variables. The value is the phrase that goes in the refusal,
-    because "already taken" without saying by what leaves the author guessing.
+    The names of the declared types (a structure's and an external type's, which the generated
+    headers make typedef names; a scalar type's, which no generated file holds and which DDD
+    keeps from the others by a rule of its own), the declared constants, and the enum names and
+    enumerators of every enum, wherever it is written. The value is the rest of the refusal's
+    sentence after the identifier, because "already taken" without saying by what, and why that
+    is no use, leaves the author guessing.
+    """
+
+    members: dict[str, str] = field(default_factory=dict)
+    """Structure member name -> the phrase naming the first structure that has one.
+
+    Apart from ``occupied``, since a member shares no namespace with the variables: only a
+    constant, which the generated header defines as a preprocessor macro, replaces the member's
+    name where the structure declares it. A variable, a type or an enum may be called by one.
     """
 
     mentions: dict[str, list[Site]] = field(default_factory=dict)
@@ -337,10 +307,14 @@ def index(workspace: Workspace) -> Index:
             )
     for entry in workspace.types:
         built.types[entry.name] = Site(entry.path, entry.location().pointer)
-        built.occupied[entry.name] = f"the name of the type '{entry.name}'"
         if entry.external is not None:
             built.externals[entry.name] = entry.external.header
         declared = entry.declared
+        built.occupied[entry.name] = (
+            f"the name of the type '{entry.name}'; {_OWN_NAMESPACE}"
+            if isinstance(declared, ScalarType)
+            else f"the name of the type '{entry.name}', {_C_NAMESPACE}"
+        )
         if isinstance(declared, ScalarType):
             _occupy(built, declared.conversion)
             _unit_stated(built, declared.unit, entry.location("unit"), "type", entry.name)
@@ -348,6 +322,7 @@ def index(workspace: Workspace) -> Index:
         if structure is None:
             continue
         for position, member in enumerate(structure.members):
+            built.members.setdefault(member.name, f"a member of structure '{entry.name}'")
             _occupy(built, member.conversion)
             _unit_stated(
                 built,
@@ -370,11 +345,13 @@ def index(workspace: Workspace) -> Index:
                     )
     for constant in workspace.constants:
         built.constants[constant.name] = Site(constant.path, constant.location().pointer)
-        built.occupied[constant.name] = f"the name of the declared constant '{constant.name}'"
+        built.occupied[constant.name] = (
+            f"the name of the declared constant '{constant.name}', {_C_NAMESPACE}"
+        )
     # Once every constant is known, since a word of a condition is a constant's only where one is
     # declared; each word once a condition, which spelling it twice is still one use of.
     for site, condition in conditions:
-        for word in dict.fromkeys(_WORD.findall(condition)):
+        for word in dict.fromkeys(WORD.findall(condition)):
             if word in built.constants:
                 built.condition_uses.setdefault(word, []).append(site)
     # Neither a section nor a raster joins `occupied`. A constant's name reaches generated code
@@ -417,9 +394,11 @@ def _occupy(built: Index, conversion: Conversion | None) -> None:
     """
     if not isinstance(conversion, EnumConversion):
         return
-    built.occupied[conversion.name] = f"the name of enum '{conversion.name}'"
+    built.occupied[conversion.name] = f"the name of enum '{conversion.name}', {_C_NAMESPACE}"
     for enumerator in conversion.enumerators:
-        built.occupied[enumerator.name] = f"an enumerator of enum '{conversion.name}'"
+        built.occupied[enumerator.name] = (
+            f"an enumerator of enum '{conversion.name}', {_C_NAMESPACE}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -625,40 +604,9 @@ def named_at(check: str, location: Location) -> list[Path] | None:
     """The files the include entry at ``location`` names, by the loader's own reading of it,
     where ``check`` is one it reports there for a file it could not read; ``None`` for any other
     error, which is about the file it sits in."""
-    if check not in _UNREAD_AT_THE_ENTRY or not _INCLUDE_ENTRY.fullmatch(location.pointer):
+    if check not in _UNREAD_AT_THE_ENTRY or not INCLUDE_ENTRY.fullmatch(location.pointer):
         return None
     return included_files(location.path, read(location.path, {}).value_at(location.pointer))
-
-
-def told_apart(files: Iterable[Path]) -> list[str]:
-    """Each file as a sentence names it, in order: by its name alone, as a refusal always named a
-    file, unless another of ``files`` has that name too - then by its path from the first directory
-    up that the two do not share, and in full where nothing short of the root tells them apart.
-
-    Named by their names alone, a units file in each of two images' folders was
-    ``units.ddd.json`` twice, and a reader sent to fix it opened whichever one came first.
-
-    Walked over the segments of each path's posix spelling, so that its anchor - nothing before
-    the first slash for a root, a drive, a share's double slash - is one segment like any other,
-    and all of them together spell the path in full.
-    """
-    listed = [(file, file.as_posix().split("/")) for file in files]
-    # Counted rather than compared pair by pair: a project of thousands of files, named all at
-    # once for a filter over its findings, took seconds to compare each with every other.
-    ending: Counter[tuple[str, ...]] = Counter()
-    for _, segments in listed:
-        for depth in range(1, len(segments) + 1):
-            ending[tuple(segments[-depth:])] += 1
-    listing = Counter(file for file, _ in listed)
-    named = []
-    for file, segments in listed:
-        # The last segment is the name, so a file of another name stops the walk at once. Those
-        # equal to the file are the file itself, set aside.
-        depth = 1
-        while depth < len(segments) and ending[tuple(segments[-depth:])] > listing[file]:
-            depth += 1
-        named.append("/".join(segments[-depth:]))
-    return named
 
 
 def resolve_projects(
@@ -701,7 +649,7 @@ def resolve_projects(
     outermost: list[Loaded] = []
     for directory in _walked(document, root):
         found = []
-        for candidate in sorted(directory.glob("*.ddd.json")):
+        for candidate in _descriptions_in(directory):
             if candidate == resolved:
                 continue
             loaded = _read_once(candidate, failed, descriptions)
@@ -714,6 +662,18 @@ def resolve_projects(
             # would say everything twice, so the nearer one is dropped.
             outermost = found
     return Containing(tuple(outermost), failed)
+
+
+def _descriptions_in(directory: Path) -> list[Path]:
+    """The candidates of one directory of the search above a document: its ``*.ddd.json``, in any
+    case, as the loader reads a description's name, in sorted order. Of what the glob finds, the
+    loader's own test of a name keeps those it reads as a description: the glob ignores case in
+    every script, and takes a long s for the ``s`` of ``.json``, which the loader does not."""
+    return sorted(
+        path
+        for path in directory.glob(f"*{DDD_SUFFIX}", case_sensitive=False)
+        if named_as_a_description(path.name)
+    )
 
 
 def _walked(document: Path, root: Path | None) -> list[Path]:
@@ -752,7 +712,7 @@ def _held_above(
     failed: dict[Path, str] = {}
     holding: dict[tuple[Path, Path], list[Loaded]] = {}
     for directory, asked in asking.items():
-        for candidate in sorted(directory.glob("*.ddd.json")):
+        for candidate in _descriptions_in(directory):
             if asked == {candidate}:
                 # The one file whose walk reaches here is this candidate, which is not asked
                 # whether it holds itself.
@@ -907,7 +867,7 @@ def variable_at(document: Document, pointer: str) -> str | None:
     value = document.value_at(pointer)
     if not isinstance(value, str):
         return None
-    if _DEFINITION_KEY.match(pointer):
+    if DEFINITION_KEY.match(pointer):
         return value
     return None
 
@@ -923,7 +883,7 @@ def constant_at(document: Document, pointer: str) -> str | None:
     value = document.value_at(pointer)
     if not isinstance(value, str):
         return None
-    if _DIMENSION_KEY.match(pointer) or _CONSTANT_ENTRIES.match(pointer):
+    if DIMENSION_KEY.match(pointer) or CONSTANT_ENTRIES.match(pointer):
         return value
     return None
 
@@ -938,9 +898,9 @@ def type_at(document: Document, pointer: str) -> str | None:
     nothing, the way an unknown constant does.
     """
     value = document.value_at(pointer)
-    if isinstance(value, str) and _TYPENAME_KEY.match(pointer):
+    if isinstance(value, str) and TYPENAME_KEY.match(pointer):
         return value
-    entry = _TYPE_ENTRY.match(pointer)
+    entry = WITHIN_TYPE.match(pointer)
     if entry is None:
         return None
     name = document.value_at(f"{entry.group()}.name")
@@ -967,7 +927,7 @@ def subject_at(document: Document, pointer: str) -> str | None:
     named = variable_at(document, pointer)
     if named is not None:
         return named
-    within = _WITHIN_DECLARATION.match(pointer)
+    within = WITHIN_DECLARATION.match(pointer)
     if within is None:
         return None
     name = document.value_at(f"{within.group()}.definition.name")
@@ -995,9 +955,9 @@ def definition(built: Index, document: Document, path: Path, pointer: str) -> li
         # the type is what is under the pointer. A base datatype names no file, so it falls
         # through to the declaration jump, which is what somebody resting there expects.
         found = built.types.get(value)
-        if found is not None and (_TYPE_ENTRIES.match(pointer) or _TYPENAME_KEY.match(pointer)):
+        if found is not None and (TYPE_ENTRIES.match(pointer) or TYPENAME_KEY.match(pointer)):
             return [found]
-        if _TYPE_ENTRIES.match(pointer):
+        if TYPE_ENTRIES.match(pointer):
             return []
     name = subject_at(document, pointer)
     if name is not None:
@@ -1017,11 +977,11 @@ def references(built: Index, document: Document, pointer: str) -> list[Site]:
         found = built.constants.get(named)
         return [found, *built.constant_uses.get(named, ())] if found is not None else []
     value = document.value_at(pointer)
-    if isinstance(value, str) and (_TYPE_ENTRIES.match(pointer) or _TYPENAME_KEY.match(pointer)):
+    if isinstance(value, str) and (TYPE_ENTRIES.match(pointer) or TYPENAME_KEY.match(pointer)):
         declared = built.types.get(value)
         if declared is not None:
             return [declared, *built.type_uses.get(value, ())]
-        if _TYPE_ENTRIES.match(pointer):
+        if TYPE_ENTRIES.match(pointer):
             return []
     name = subject_at(document, pointer)
     if name is not None:
@@ -1072,17 +1032,17 @@ def renameable_at(document: Document, pointer: str) -> tuple[str, str] | None:
     variable = variable_at(document, pointer)
     if variable is not None:
         return ("variable", variable)
-    if _TYPENAME_KEY.match(pointer) or _TYPE_NAME.match(pointer):
+    if TYPENAME_KEY.match(pointer) or TYPE_NAME.match(pointer):
         return ("type", value)
-    if _DIMENSION_KEY.match(pointer) or _CONSTANT_NAME.match(pointer):
+    if DIMENSION_KEY.match(pointer) or CONSTANT_NAME.match(pointer):
         return ("constant", value)
-    if _SECTION_KEY.match(pointer) or _SECTION_NAME.match(pointer):
+    if PLACEMENT_KEY.match(pointer) or SECTION_NAME.match(pointer):
         return ("section", value)
-    if _RASTER_KEY.match(pointer) or _RASTER_NAME.match(pointer):
+    if RASTER_KEY.match(pointer) or RASTER_NAME.match(pointer):
         return ("raster", value)
     # The empty unit is no unit - a dimensionless value states none - so there is nothing
     # spelled there to rename.
-    if value and _UNIT_KEY.match(pointer):
+    if value and UNIT_KEY.match(pointer):
         return ("unit", value)
     return None
 
@@ -1132,36 +1092,6 @@ def conditions_spelling(built: Index, kind: str, name: str) -> list[Site]:
     if kind != "constant":
         return []
     return list(built.condition_uses.get(name, ()))
-
-
-def word_spans(document: Document, pointer: str, word: str) -> list[tuple[int, int]]:
-    """Where the string at ``pointer`` spells ``word`` as a word (:data:`_WORD`), as offsets into
-    the document's text: each time it does, in order, and none where no string is written there.
-
-    Found in the string as json reads it and placed in the text as it is written. An escape is one
-    character of the string and several of the text, so ``CELLS`` after a ``\\t`` or a ``\\"`` sits
-    further along in the file than in the condition, and ``C\\u0045LLS`` is the word too, its span
-    taking the escape with it.
-    """
-    span = document.text_span_of(pointer)
-    if span is None:
-        return []
-    written = list(_JSON_CHARACTER.finditer(document.text, *span))
-    read_as = "".join(_character(found.group()) for found in written)
-    return [
-        (written[found.start()].start(), written[found.end() - 1].end())
-        for found in _WORD.finditer(read_as)
-        if found.group() == word
-    ]
-
-
-def _character(written: str) -> str:
-    """The character one :data:`_JSON_CHARACTER` reads as: the escape decoded, as json reads it,
-    or the character itself."""
-    if written.startswith("\\"):
-        decoded: str = json.loads(f'"{written}"')
-        return decoded
-    return written
 
 
 def drift(
@@ -1247,12 +1177,9 @@ def rename_problem(built: Index, name: str, kind: str = "variable") -> str | Non
 
     A raster is judged by its own rule too, and leaves beside the section's: its name is the
     short name of an a2l ``EVENT``, not a c identifier, and none of the checks below apply to
-    it. Before this arm existed it fell through to them and answered wrong - ``10ms`` is no c
-    identifier and is a perfectly usable a2l short name. That wrong answer was latent before
-    part 14's third task and reachable after it: :func:`renameable_at` had no raster arm before
-    then, so it never answered ``("raster", …)`` and :meth:`ddd.lsp.server.Server._rename` could
-    not hand this function that kind at all. Teaching the index to see rasters is what made F2 on
-    one arrive here, so the rasters part owed this its arm beside the section's.
+    it - ``10ms`` is no c identifier and is a perfectly usable a2l short name.
+    :func:`renameable_at` answers ``raster`` for a raster's name, so F2 on one arrives here
+    through :meth:`ddd.lsp.server.Server._rename`.
     """
     if kind == "section":
         return _section_problem(built, name)
@@ -1278,7 +1205,15 @@ def rename_problem(built: Index, name: str, kind: str = "variable") -> str | Non
         # through would report the collision as a finding on the next check, which is the
         # right finding in the wrong place: by then it is spread over every file the rename
         # touched, and the author has to undo a rewrite rather than pick another name.
-        return f"'{name}' is {occupant}, which shares c's namespace with the variables"
+        return f"'{name}' is {occupant}"
+    holder = built.members.get(name) if kind == "constant" else None
+    if holder is not None:
+        # The check refuses a constant named like a member, and the next one would say so over
+        # every file the rename had rewritten.
+        return (
+            f"'{name}' is {holder}; a constant is a preprocessor definition in the same header, "
+            "and it replaces the member's name where the structure declares it"
+        )
     return None
 
 
@@ -1303,8 +1238,7 @@ def _section_problem(built: Index, name: str) -> str | None:
     ``duplicate-section`` is a check and not a schema error, so the format permits two sections
     under one name - but each carries its own ``access`` and ``alignment``, and a rename that
     merged them would silently move data into memory with different properties. The reader can
-    see the name is taken and pick another, which is the line part 14's design draws between what
-    the interface refuses and what it lets a check report.
+    see the name is taken and pick another.
     """
     if not re.fullmatch(SECTION_NAME_PATTERN, name):
         return f"'{name}' is not a usable linker section name"

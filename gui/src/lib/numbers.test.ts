@@ -192,15 +192,15 @@ describe("one rule for a comma, typed or pasted", () => {
 
 describe("pastedComma", () => {
   test("a block in which one value's comma can only be a decimal point reads every comma so", () => {
-    // 15:M9: a leading 0 is no grouping, so a comma locale's block of three decimals is one.
+    // A leading 0 is no grouping, so a comma locale's block of three decimals is one.
     expect(pastedComma(["0,125", "0,250", "0,500"])).toEqual({ meaning: "decimal" });
     expect(pastedComma(["0,5", "1,250", "2"])).toEqual({ meaning: "decimal" });
     expect(pastedComma(["1.234,5", "1,500"])).toEqual({ meaning: "decimal" });
   });
 
   test("a block in which one value's commas can only group thousands reads every comma so", () => {
-    // Fix round 1, M1: a comma that could be either reads as the others show theirs - `1,500`
-    // beside `1,234,567` is fifteen hundred, where it was asked about.
+    // A comma that could be either reads as the others show theirs - `1,500` beside `1,234,567` is
+    // fifteen hundred, where the reader would otherwise be asked about it.
     expect(pastedComma(["1,234,567", "1,500"])).toEqual({ meaning: "grouping" });
     expect(pastedComma(["1,234.5", "1,500", "2"])).toEqual({ meaning: "grouping" });
   });
@@ -221,8 +221,8 @@ describe("pastedComma", () => {
   });
 
   test("a block writing its comma both ways is refused in words naming no point", () => {
-    // M1: `1,234,567` groups thousands with its commas and `0,5` parts a fraction with its own;
-    // the block was refused as mixing '.' and ',', and it holds no '.'.
+    // `1,234,567` groups thousands with its commas and `0,5` parts a fraction with its own; the
+    // block is not said to mix '.' and ',', for it holds no '.'.
     expect(pastedComma(["1,234,567", "0,5"])).toEqual({ refusal: COMMA_BOTH_WAYS });
     expect(pastedComma(["1.234,5", "1,234,567"])).toEqual({ refusal: COMMA_BOTH_WAYS });
     expect(COMMA_BOTH_WAYS).toBe(
@@ -245,7 +245,7 @@ describe("typedComma", () => {
     expect(typedComma([])).toBeUndefined();
   });
 
-  test("and as thousands separators where one shows them to be, none showing both (M1)", () => {
+  test("and as thousands separators where one shows them to be, none showing both", () => {
     expect(typedComma(["1,234,567", "1,500"])).toBe("grouping");
     expect(typedComma(["1,234.5", "1,500"])).toBe("grouping");
     // Shown both ways, nothing decides: a cell that could be either is asked about.
@@ -276,7 +276,7 @@ describe("doubleOf", () => {
     expect(doubleOf(reading("1e400"))).toBe(Number.POSITIVE_INFINITY);
   });
 
-  test("an exponent past every double is an infinity or a zero on its side, never NaN (M2)", () => {
+  test("an exponent past every double is an infinity or a zero on its side, never NaN", () => {
     // The digits were spelled with their exponent, which from 1e21 on `String` writes `1e+21` -
     // and `Number` reads `1e1e+21` as NaN, which a cell then sent as a count.
     expect(doubleOf(decimal("1e1000000000000000000000"))).toBe(Number.POSITIVE_INFINITY);
@@ -287,7 +287,7 @@ describe("doubleOf", () => {
 });
 
 describe("an exponent past 10^15", () => {
-  test("is held at it, as far past every datatype and spelled as a number json reads (M2)", () => {
+  test("is held at it, as far past every datatype and spelled as a number json reads", () => {
     // `decimalText` wrote 1e1000000000000000000000 as `1e+1e+21`, no number at all, which a
     // size sent as its json.
     expect(read("1e1000000000000000000000")).toBe("1e+1000000000000000");
@@ -341,7 +341,7 @@ describe("jsonNumber", () => {
 
 describe("spelledNumber", () => {
   test("a number is read as readNumber reads it, and spelled as jsonNumber spells it", () => {
-    // What a range's bound is weighed by, and the text it is sent as (3:I1).
+    // What a range's bound is weighed by, and the text it is sent as.
     expect(spelledNumber("+1E3")).toEqual({ decimal: decimal("1000"), json: "1e3" });
     expect(spelledNumber("1,500", "decimal")).toEqual({ decimal: decimal("1.5"), json: "1.500" });
     expect(spelledNumber("1,500")).toEqual({ refusal: ambiguousComma("1,500"), ambiguous: true });
@@ -363,8 +363,8 @@ function linear(factor: number, offset = 0): Linear {
 
 describe("rawCount", () => {
   test.each([
-    // 3:M4: an exact half to the even count, as `round_physical` rounds, either side of zero -
-    // where `Math.round` made 2.5 3 and -2.5 -2.
+    // An exact half to the even count, as `round_physical` rounds, either side of zero - where
+    // `Math.round` would make 2.5 3 and -2.5 -2.
     { physical: "2.5", raw: 2 },
     { physical: "3.5", raw: 4 },
     { physical: "-2.5", raw: -2 },
@@ -383,8 +383,8 @@ describe("rawCount", () => {
   });
 
   test("a whole count is weighed against 2^53, not the physical value typed", () => {
-    // Task 1's n1: 1e16 at a factor of 1000 is 1e13 counts, which a sint64 holds; 10 at a
-    // factor of 1e-15 is 1e16, which the page cannot hold every neighbour of.
+    // 1e16 at a factor of 1000 is 1e13 counts, which a sint64 holds; 10 at a factor of 1e-15 is
+    // 1e16, which the page cannot hold every neighbour of.
     expect(rawCount(decimal("1e16"), linear(1000), "sint64")).toEqual({ raw: 1e13 });
     expect(rawCount(decimal("10"), linear(1e-15), "sint64")).toEqual({ past: 1 });
     expect(rawCount(decimal("-10"), linear(1e-15), "sint64")).toEqual({ past: -1 });
@@ -402,9 +402,9 @@ describe("rawCount", () => {
     expect(rawCount(decimal("1"), linear(0.5), "boolean")).toEqual({ raw: 2 });
   });
 
-  test("a boolean past 2^53 is past it, as a whole count is, and one rounding to zero is so (M2)", () => {
-    // 1e400 was sent as Infinity, which the server refused in python's own word for it, `inf`;
-    // 1e-400 was sent as 0, a false nobody typed.
+  test("a boolean past 2^53 is past it, as a whole count is, and one rounding to zero is so", () => {
+    // 1e400 is not sent as Infinity, which the server would refuse in python's own word for it,
+    // `inf`; nor 1e-400 as 0, a false nobody typed.
     expect(rawCount(decimal("1e400"), null, "boolean")).toEqual({ past: 1 });
     expect(rawCount(decimal("-1e400"), null, "boolean")).toEqual({ past: -1 });
     expect(rawCount(decimal("1e20"), linear(2), "boolean")).toEqual({ past: 1 });
@@ -416,8 +416,8 @@ describe("rawCount", () => {
   });
 
   test.each([
-    // 15:M5: the float its datatype stores nearest the exact count, as briefly as it reads back -
-    // where the double arithmetic planned 2.9999999999999996 and 6.999999999999999.
+    // The float its datatype stores nearest the exact count, as briefly as it reads back - where
+    // the double arithmetic planned 2.9999999999999996 and 6.999999999999999.
     { physical: "0.3", factor: 0.1, datatype: "float32", raw: 3 },
     { physical: "0.7", factor: 0.1, datatype: "float32", raw: 7 },
     { physical: "0.3", factor: 0.1, datatype: "float64", raw: 3 },
@@ -476,8 +476,8 @@ describe("rawCount", () => {
   });
 
   test("an exponent too far to work out digit by digit is held as far out, on its side of zero", () => {
-    // M2: a float rounds a tiny one to zero, which it is refused for - it was planned as 0, and one
-    // whose exponent reached 1e21 in size was said to be past what the float holds.
+    // A float rounds a tiny one to zero, which it is refused for - it is not planned as 0, and one
+    // whose exponent reaches 1e21 in size is not said to be past what the float holds.
     expect(rawCount(decimal("1e-2000"), null, "sint16")).toEqual({ raw: 0 });
     expect(rawCount(decimal("1e-2000"), null, "float64")).toEqual({ zero: true });
     expect(rawCount(decimal("-1e-1000000000000000000000"), null, "float32")).toEqual({
@@ -533,7 +533,7 @@ describe("floatReading", () => {
     expect(decimalText(floatReading(0, linear(1), "float32"))).toBe("0");
   });
 
-  test("a float32 reads as the float32 its file's number rounds to (fix round 1, M4)", () => {
+  test("a float32 reads as the float32 its file's number rounds to", () => {
     // Float32 data written out by a script spells 0.1f at double precision, 0.10000000149011612:
     // at a factor of 0.5 it read 0.05000000074505806, which typed back planned that float32 again.
     expect(decimalText(floatReading(0.10000000149011612, linear(0.5), "float32"))).toBe("0.05");
@@ -548,7 +548,7 @@ describe("floatReading", () => {
 
 describe("singleOf", () => {
   test.each([
-    // The float32 a file's number rounds to, as briefly as it reads back (M4).
+    // The float32 a file's number rounds to, as briefly as it reads back.
     { raw: 0.10000000149011612, single: 0.1 },
     { raw: 0.1, single: 0.1 },
     { raw: 0.123456789123, single: 0.12345679 },
@@ -569,8 +569,8 @@ describe("singleOf", () => {
 
 describe("significant", () => {
   test.each([
-    // 3:M4: an exact half to the even digit, as python's `format` and `round_physical` take it,
-    // where `toPrecision` takes it away from zero.
+    // An exact half to the even digit, as python's `format` and `round_physical` take it, where
+    // `toPrecision` takes it away from zero.
     { value: 1234567890.125, digits: 12, rounded: 1234567890.12 },
     { value: -1234567890.125, digits: 12, rounded: -1234567890.12 },
     { value: 1234567890.375, digits: 12, rounded: 1234567890.38 },

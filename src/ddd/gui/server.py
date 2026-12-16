@@ -78,10 +78,10 @@ from pathlib import Path
 from typing import Any, Final, cast
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from ddd.cli import EXIT_OK, EXIT_USAGE
 from ddd.file_names import device_named
 from ddd.gui.api import Api
 from ddd.gui.session import Session
+from ddd.names import EXIT_OK, EXIT_USAGE
 
 TOKEN_BYTES: Final = 32
 """Random bytes in the long-lived token, and in each single-use launch code: the same
@@ -100,7 +100,7 @@ few dozen bytes."""
 
 EDIT_BODY: Final = 8 * 1024 * 1024
 """The largest body ``POST /api/edit`` accepts, eight times :data:`MAX_BODY`: an Apply posts every
-change of its plan, each file's path, fingerprint and operations (15:I4). Every project the
+change of its plan, each file's path, fingerprint and operations. Every project the
 project's own generator makes (``tools/generate_project.py``) fits under it at 100,000
 declarations, whatever its shape and its density of findings, measured renaming the unit stated
 in the most files, as the benchmark's applied rename does (``tools/bench_gui.py``), at the
@@ -121,7 +121,7 @@ refused before it is read is drained by that."""
 
 LINGER_SECONDS: Final = 2.0
 """How long a connection closed with a body, or the rest of a refused request, still arriving is
-drained before its close (P18-31, :meth:`_Handler.send_error`): long enough for the client to
+drained before its close (:meth:`_Handler.send_error`): long enough for the client to
 read the answer it was written first, short enough that a sender who never stops holds its
 thread no longer than that."""
 
@@ -170,10 +170,10 @@ refusal."""
 HTTP_PORT: Final = 80
 """HTTP's own port, which a browser leaves out of an address it opens there, and so out of the
 ``Host`` and the ``Origin`` it sends: ``ddd gui --port 80`` prints its address without it, and
-takes the host without it for its own (12:M4)."""
+takes the host without it for its own."""
 
 SERVED_ON: Final = ("127.0.0.1", "0.0.0.0")
-"""The addresses ``ddd gui`` listens on, a ``--host`` resolving to one of them (12:M5, 9:M8):
+"""The addresses ``ddd gui`` listens on, a ``--host`` resolving to one of them:
 loopback's ``127.0.0.1`` alone, the default, or every interface, the wildcard ``0.0.0.0``, for a
 container, its port published on the host's loopback. Any other is refused before anything
 binds, exit 2, saying what to give instead."""
@@ -192,13 +192,13 @@ _IPV6_HELD: Final = (
     "another program holds port {port} on IPv6, where a browser opening localhost:{port} may "
     "reach it"
 )
-"""What :class:`IPv6HeldError` says: the port on IPv6, never an address (ruling P19a-30). The
+"""What :class:`IPv6HeldError` says: the port on IPv6, never an address. The
 other program's socket need not be on ``[::1]`` itself to refuse the hold, and a browser opening
 ``localhost`` reaches that program only if it listens on IPv6, hence "may"."""
 
 _IPV6_UNHELD: Final = "cannot hold [::1]:{port} beside it: {error}"
-"""What a hold that failed for any other reason says, the system's own words after it
-(P19a-12): no proof of another program, and no server without its hold either."""
+"""What a hold that failed for any other reason says, the system's own words after it: no
+proof of another program, and no server without its hold either."""
 
 CONTENT_TYPES: Final = {
     ".css": "text/css; charset=utf-8",
@@ -249,9 +249,9 @@ class _InlineScripts(HTMLParser):
 def page_policy(page: bytes) -> str:
     """The content security policy of every answer of a server serving ``page``: the base one in
     :data:`SECURITY_HEADERS`, and, where the page holds a script inline, ``script-src`` allowing
-    the server's own scripts and each inline one by its SHA-256 - never ``'unsafe-inline'``
-    (spec 2026-10-21 §6). The page's boot script is the one today: it asks for the page's own
-    module once more when the network failed it, which no code of that module can do.
+    the server's own scripts and each inline one by its SHA-256 - never ``'unsafe-inline'``.
+    The page's boot script is the one today: it asks for the page's own module once more when
+    the network failed it, which no code of that module can do.
 
     Hashed as a browser reads the script: its parser turns every CRLF, and every lone CR, into LF
     before a script runs, and a page's bytes may hold either - an ``index.html`` saved by an
@@ -310,7 +310,7 @@ def _head(kind: str, length: int, headers: dict[str, str] | None = None) -> dict
     answer's own, then the type and length of what it carries. Read by every answer
     :meth:`_Handler._send` writes, by the refusal :func:`_refuse` writes by hand, and by the
     answers ``http.server`` gives a request it cannot read or does not handle - 400, 414, 431,
-    501, 505 - which :meth:`_Handler.send_error` writes (12:M7), so that none can drift apart."""
+    501, 505 - which :meth:`_Handler.send_error` writes, so that none can drift apart."""
     return {
         **SECURITY_HEADERS,
         **(headers or {}),
@@ -345,11 +345,11 @@ def _linger(connection: socket.socket) -> None:
     a request the standard library refused (:meth:`_Handler.send_error`), and drain what
     arrives before the close - until the client closes, :data:`LINGER_SECONDS` pass, or
     :data:`MAX_BODY` bytes have been read, whichever is first - so that the close is no reset
-    that could throw the answer away before the client reads it (P18-31). The time is counted
-    once, from the start, and no read asks for more than what is left of :data:`MAX_BODY`
-    (P19a-11). Run on the connection's own thread (:meth:`_Handler.finish`), never on the one
-    that accepts (:func:`_refuse`), which every other connection waits behind. A client already
-    gone is let go without a word."""
+    that could throw the answer away before the client reads it. The time is counted once,
+    from the start, and no read asks for more than what is left of :data:`MAX_BODY`. Run on
+    the connection's own thread (:meth:`_Handler.finish`), never on the one that accepts
+    (:func:`_refuse`), which every other connection waits behind. A client already gone is
+    let go without a word."""
     with contextlib.suppress(OSError):
         connection.shutdown(socket.SHUT_WR)
         deadline = time.monotonic() + LINGER_SECONDS
@@ -372,21 +372,21 @@ class IPv6HeldError(OSError):
 
 def _held_beside(host: str, port: int) -> socket.socket | None:
     """The IPv6 hold: ``[::1]``, bound on ``port`` beside a loopback ``host`` and listened on,
-    on every system, for :meth:`GuiServer.serve_forever` to answer as it answers the IPv4 socket
-    (12:I1, ruling B7-2). A browser opening ``localhost`` may try ``[::1]`` first, and so
-    reaches this server itself, and no other program can listen on ``[::1]`` at that port. Never
-    the wildcard ``[::]``, which would answer on every IPv6 interface of the computer.
+    on every system, for :meth:`GuiServer.serve_forever` to answer as it answers the IPv4 socket.
+    A browser opening ``localhost`` may try ``[::1]`` first, and so reaches this server itself,
+    and no other program can listen on ``[::1]`` at that port. Never the wildcard ``[::]``,
+    which would answer on every IPv6 interface of the computer.
 
     ``None`` where nothing need or can be held: a host beyond loopback, or where the system says
     there is no IPv6 loopback - ``EAFNOSUPPORT`` making the socket, ``EADDRNOTAVAIL`` binding
     ``[::1]``. Raises :class:`IPv6HeldError` for a port another socket holds: ``EADDRINUSE``, or
     ``EACCES``, the errno CPython gives Windows' ``WSAEACCES``. Any other error is proof of
-    neither, and raises an ``OSError`` naming the address, the system's own words after it
-    (P19a-12): a server that cannot make its hold does not start without it. Each refusal's
-    message is the same on every system; the error the system raised is its cause.
+    neither, and raises an ``OSError`` naming the address, the system's own words after it: a
+    server that cannot make its hold does not start without it. Each refusal's message is the
+    same on every system; the error the system raised is its cause.
 
-    ``IPV6_V6ONLY``, so that it never touches IPv4. Otherwise bound as the IPv4 socket is
-    (ruling B7-10): ``SO_EXCLUSIVEADDRUSE`` on Windows (:data:`_EXCLUSIVE`), where a socket bound
+    ``IPV6_V6ONLY``, so that it never touches IPv4. Otherwise bound as the IPv4 socket is:
+    ``SO_EXCLUSIVEADDRUSE`` on Windows (:data:`_EXCLUSIVE`), where a socket bound
     without it can be shared by any that sets ``SO_REUSEADDR``, and ``SO_REUSEADDR`` wherever the
     IPv4 socket takes it (:attr:`GuiServer.allow_reuse_address`, everywhere but Windows). Linux
     lets a port be bound through the ``TIME_WAIT`` of a connection this server closed first only
@@ -549,8 +549,8 @@ class GuiServer(ThreadingHTTPServer):
     @property
     def origin(self) -> str:
         """This server's own origin, as a browser spells it: ``http://127.0.0.1`` and this
-        server's port - left out on :data:`HTTP_PORT`, as a browser leaves it out (12:M4). What
-        every address it prints or opens a browser on begins with."""
+        server's port - left out on :data:`HTTP_PORT`, as a browser leaves it out. What every
+        address it prints or opens a browser on begins with."""
         if self.port == HTTP_PORT:
             return "http://127.0.0.1"
         return f"http://127.0.0.1:{self.port}"
@@ -657,7 +657,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     default_request_version = "HTTP/1.1"
     """The version a request is answered in until its own is read: this server's own, so that
-    every answer is a status line and headers (12:M7) - a request line the standard library
+    every answer is a status line and headers - a request line the standard library
     refuses before it has read its version (:meth:`send_error`), and one naming none, as
     HTTP/0.9's did, among them. HTTP/0.9, the standard library's default, answers with neither,
     and so with none of the headers every answer here carries."""
@@ -687,7 +687,7 @@ class _Handler(BaseHTTPRequestHandler):
         ``Content-Length`` (:meth:`_content_length`), of at most :data:`MAX_BODY` whatever the
         route - an edit's own limit is read only once its token and origin are, as its body is.
         ``None`` - its connection closed after the answer instead - for one that is no length,
-        one past :data:`MAX_BODY`, or any ``Transfer-Encoding`` (P19a-10): a chunked body has no
+        one past :data:`MAX_BODY`, or any ``Transfer-Encoding``: a chunked body has no
         ``Content-Length``, and drained as a length of none, it would be left on the connection,
         to be read as the next request."""
         if "Transfer-Encoding" in self.headers:
@@ -751,7 +751,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _route(self, method: str) -> None:
         if self.headers.get("Host") not in self._own_hosts():
-            # Never stored, as no refusal here is (12:M7).
+            # Never stored, as no refusal here is.
             never_stored = {"Cache-Control": "no-store"}
             self._send(421, b"misdirected request", CONTENT_TYPES[".txt"], never_stored)
             return
@@ -788,7 +788,7 @@ class _Handler(BaseHTTPRequestHandler):
             body = self._body(MAX_BODY)
             if body is None:
                 return
-            # Drained by _body() (part 18's P18-31), then refused on its length before _exchange
+            # Drained by _body(), then refused on its length before _exchange
             # hands it to a parser: a body past OPEN_BODY never reaches json.loads, so no parser
             # runs on one big or deep enough to overflow a C stack and end the process. Anyone
             # who reaches the port can post here, no token needed, and a sign-in is sixty bytes.
@@ -813,7 +813,7 @@ class _Handler(BaseHTTPRequestHandler):
         if method == "POST":
             # An edit's own limit, past MAX_BODY, read here alone: once the request has shown the
             # token and this server's own origin, so that no request without them is read further
-            # than before (15:I4, EDIT_BODY).
+            # than before (EDIT_BODY).
             body = self._body(EDIT_BODY if url.path == "/api/edit" else MAX_BODY)
             if body is None:
                 return
@@ -828,11 +828,11 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _gone(self) -> bool:
         """Whether this connection's client has gone - closed its end, or reset it - while its
-        request waits: what a long poll asks between the slices it waits in (12:M3,
-        :meth:`ddd.gui.api.Api._snapshot_after`). A peek, which neither waits nor takes anything
-        off the connection: a client that sent more is still there, and what it sent is read as
-        its next request. The connection's deadline is put back as it was however the peek
-        ends."""
+        request waits: what a long poll asks between the slices it waits in
+        (:meth:`ddd.gui.api.Api._snapshot_after`). A peek, which neither waits nor takes
+        anything off the connection: a client that sent more is still there, and what it sent
+        is read as its next request. The connection's deadline is put back as it was however
+        the peek ends."""
         connection = self.connection
         connection.settimeout(0)
         try:
@@ -879,7 +879,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _own_hosts(self) -> tuple[str, ...]:
         """This server's own host, spelled each way a request may name it: by 127.0.0.1 and by
         localhost, each at this server's port - and on :data:`HTTP_PORT` each without it too, as
-        a browser names it there (12:M4). What the ``Host`` check of :meth:`_route` reads, and
+        a browser names it there. What the ``Host`` check of :meth:`_route` reads, and
         :meth:`_own_origins` is spelled from."""
         port = self._gui.port
         hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
@@ -932,7 +932,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "bad-request", "message": "Content-Length is no length"})
             return None
         # By its Content-Length alone, not _declared: a body sent with a Transfer-Encoding that
-        # comes this far is read as one of none, as it always was (P19a-10 left it so).
+        # comes this far is read as one of none.
         size = self._content_length(limit)
         if size is None:
             message = f"a request body is at most {limit} bytes"
@@ -990,7 +990,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command == "POST" and not self._body_read:
             # Refused before its body was read. A body this server would have read is read now
             # and thrown away: nothing of it is then read as the next request, and nothing is
-            # left unread to make closing the connection a reset (P18-31). One it would not - too
+            # left unread to make closing the connection a reset. One it would not - too
             # long, of no length to read by, or sent with a Transfer-Encoding - is left: the
             # answer says Connection: close, sent as a header, which also has the base class
             # close the connection once this is written, and what still arrives is drained
@@ -1013,15 +1013,15 @@ class _Handler(BaseHTTPRequestHandler):
         ``400``, ``414``, ``431``, ``501`` or ``505`` - written as it writes one: its reason in
         the status line, the page explaining it, escaped, and the connection closed behind it.
         But with the headers every answer of this server carries (:func:`_head`): the policy of
-        the page served, ``nosniff``, no referrer, and ``no-store`` as every refusal here has it
-        (12:M7). Nothing is logged, as nothing is by this server (:meth:`log_message`). Never by
-        way of :meth:`_send`: the request may be one whose headers were never read, and
-        :meth:`_send` reads them for a ``POST``'s body.
+        the page served, ``nosniff``, no referrer, and ``no-store`` as every refusal here has it.
+        Nothing is logged, as nothing is by this server (:meth:`log_message`). Never by way of
+        :meth:`_send`: the request may be one whose headers were never read, and :meth:`_send`
+        reads them for a ``POST``'s body.
 
         What follows the line it is refused at - the rest of a line too long, the headers after
         it, a body - is left unread, and drained before the close (:meth:`finish`), as a refusal
         of this server's own is: closed with it unread, the close is a reset, which can lose the
-        answer before the browser reads it (12:M7, the plan's *Left open* entry)."""
+        answer before the browser reads it."""
         self._linger = True
         short, long = self.responses.get(code, ("???", "???"))
         reason = short if message is None else message
@@ -1167,7 +1167,7 @@ def run(
     #
     # The empty host names no address: refused before anything resolves it, whatever a system
     # would answer for it, as any host is refused that resolves to neither address ddd gui
-    # listens on (12:M5, 9:M8) - before anything binds, and before the session starts.
+    # listens on - before anything binds, and before the session starts.
     if not host:
         print(f"ddd: --host is empty, which names no address; {_HOSTS_TAKEN}", file=sys.stderr)
         return EXIT_USAGE
@@ -1205,7 +1205,7 @@ def run(
     # The stdout the address goes to, taken before the analyser's thread starts. A plugin's hook
     # runs there with stdout bound to stderr (``ddd.plugins._call``), and
     # ``contextlib.redirect_stdout`` binds it for every thread: printed while a hook ran, the
-    # address went to stderr, where a program reading it from stdout never found it (P19c-18).
+    # address went to stderr, where a program reading it from stdout never found it.
     stdout = sys.stdout
     session = Session(Path.cwd(), build_directories)
     # Started before the project is opened, so that its first analysis runs on the analyser's

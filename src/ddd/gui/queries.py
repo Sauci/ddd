@@ -4,8 +4,7 @@ A query arrives as text, one value a key (:func:`ddd.gui.routes.one_value_each`)
 model says which keys it takes, and reads each value as the type it is: the model answers for
 form - a number's digits, a path's shape, json's depth - and the route's handler for meaning, as
 before. Every refusal a model makes is one sentence: the route's own, word for word, where it
-already said one about that key (Appendix A of ``docs/superpowers/plans/2026-10-05-gui-
-security.md``).
+already said one about that key.
 
 A plan route that takes one of several actions reads its query as one model per action, the
 ``action`` given choosing which (:class:`_Actions`): each action's model says what that action
@@ -49,8 +48,9 @@ from ddd.file_names import device_named
 from ddd.gui.depth import MAX_DEPTH, finite, text_depth
 from ddd.loading import NESTED_TOO_DEEPLY
 from ddd.lsp.edits import PROPAGATED_KEYS
+from ddd.pointers import QUERY_ELEMENTS, QUERY_INDEX_DIGITS
 
-MAX_DIGITS: Final = 9
+MAX_DIGITS: Final = QUERY_INDEX_DIGITS
 """The most digits a whole number of a query has: a page offset, a version, a cell's index -
 every one far below a billion, and ``int()`` of more than 4,300 digits raises."""
 
@@ -326,7 +326,7 @@ def json_value(text: str) -> object:
 
     What ``GET /api/declaration-plan`` reads a definition with, in its handler rather than its
     query: it refuses one in a sentence of its own, ``409``, which the declare panel shows as an
-    offer's refusal (ruling 5 of the security review's plan)."""
+    offer's refusal."""
     return parse_raw(_json(text))
 
 
@@ -454,6 +454,15 @@ class FileQuery(QueryModel):
 
     path: Annotated[str, file_path("file takes ?path= as a file's path")]
     """The description file to read, a file of the open project."""
+
+
+class ComponentQuery(QueryModel):
+    """What ``GET /api/component`` takes."""
+
+    missing: ClassVar[str] = "component takes ?file="
+
+    file: Annotated[str, file_path("component takes ?file= as a file's path")]
+    """The component whose table to answer, a description file of the open project."""
 
 
 class UndoQuery(QueryModel):
@@ -596,7 +605,7 @@ shell quotes in single ones."""
 def _unquoted(value: str) -> str:
     """``value`` without the pair of like quotes around it, where it has one (:data:`_QUOTES`), and
     otherwise as it is: one quote alone, or two unlike, are a path's own characters, as a file's
-    name may hold one (16:M3). Kept, the pair made a path relative to the root, its first quote
+    name may hold one. Kept, the pair made a path relative to the root, its first quote
     the path's first character, and a refusal named the root and the path one after the other."""
     if len(value) > 1 and value[0] == value[-1] and value[0] in _QUOTES:
         return value[1:-1]
@@ -1173,16 +1182,13 @@ class ValuePlanQuery(QueryModel):
     refusal of the count."""
 
 
-_ELEMENT: Final = re.compile(r"(?:\[(?:0|[1-9][0-9]{0,8})\])+")
-"""One element's indices as a pointer writes them: ``[2]``, or ``[1][3]`` - each a whole number of
-at most :data:`MAX_DIGITS` digits, written with no zero before it."""
-
-
 def _elements(value: object) -> str:
     """Elements' indices joined by commas, ``[0],[2]`` or ``[1][1],[1][3]``; anything else -
     the empty text, a piece of no element's form, a comma with nothing on either side - is
     refused. Whether each names an element of the object is the handler's question."""
-    if isinstance(value, str) and all(_ELEMENT.fullmatch(piece) for piece in value.split(",")):
+    if isinstance(value, str) and all(
+        QUERY_ELEMENTS.fullmatch(piece) for piece in value.split(",")
+    ):
         return value
     raise refusal("cells-plan takes ?at= as elements' indices joined by commas")
 

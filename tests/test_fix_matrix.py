@@ -36,8 +36,8 @@ from ddd.finding_fixes import fixes_for
 from ddd.loading import load_workspace
 from ddd.lsp.edits import PROPAGATED_KEYS, actions, loading_problem
 from ddd.lsp.navigation import LOAD_CHECKS
-from ddd.lsp.ranges import Document, read
 from ddd.models import ComponentFile, definition_problem
+from ddd.ranges import Document, read
 from test_lsp import rewritten_by
 
 DEFINITION = "component.interface[0].definition"

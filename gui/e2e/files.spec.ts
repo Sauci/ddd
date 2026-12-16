@@ -1,4 +1,11 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
@@ -137,6 +144,51 @@ test("the row a New file makes shows before the tab's next list of entries answe
     release();
   }
   await expect(page.getByRole("row", { name: "valve.ddd.json" })).toContainText("component");
+});
+
+/**
+ * The row an Add makes is keyed as `GET /api/files` will key it, through a directory link too: the
+ * file is added by a path through `link`, which leads to `real`, and the server's key for it is
+ * where the link leads. Held back as above, from the first list the tab has drawn until the row
+ * has shown, the list cannot say what the key is, so the key is the plan's: the row joins
+ * `State.files` once the edit's analysis has read the file, which names it by the same key, and
+ * reads what that analysis says of it rather than "not read by the last analysis". The link is a
+ * junction on Windows, which needs no right to make one.
+ */
+test("the row an Add makes through a directory link reads what the analysis says of its file, before the list answers", async ({
+  page,
+  vocabularyGui,
+}) => {
+  const real = join(vocabularyGui.directory, "real");
+  mkdirSync(real);
+  writeFileSync(
+    join(real, EXTRA),
+    JSON.stringify({ component: { name: "Extra", interface: [] } }),
+    "utf8",
+  );
+  symlinkSync(real, join(vocabularyGui.directory, "link"), "junction");
+  const through = `link/${EXTRA}`;
+
+  await page.goto(vocabularyGui.address);
+  await page.getByRole("link", { name: "Files", exact: true }).click();
+  await expect(page.getByRole("row", { name: UNITS })).toBeVisible();
+
+  const release = await held(page, "/api/files", { every: true });
+  try {
+    await page.getByRole("button", { name: "Add a file" }).click();
+    const adding = page.getByRole("complementary", { name: "Add a file" });
+    await adding.getByRole("textbox", { name: "Path" }).fill(through);
+    await expect(adding.getByText("Changes 1 file: project.ddd.json")).toBeVisible();
+    await adding.getByRole("button", { name: "Apply to 1 file" }).click();
+
+    const row = page.getByRole("row", { name: through });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("component");
+    await expect(row).not.toContainText("not read by the last analysis");
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("row", { name: through })).toContainText("component");
 });
 
 /**

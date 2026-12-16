@@ -417,6 +417,19 @@ A plugin's author:
     keeps no `parents`": a plugin that imports `ConversionRule` or `IDENTITY`, calls `to_raw`, reads
     `parents` of a loaded component or project, or orders two `Location`s by `<` or `sorted()`,
     drops them or sorts by a key.
+  - "Every module imports a name from the module that holds it: `ddd.lsp` re-exports nothing, and
+    the scanner, the exit codes, `resolve_path` and `load_dictionary` sit below both front ends":
+    a plugin or a script that imports one of the ten names `ddd.lsp` re-exported (`Server`,
+    `serve`, `uri_to_path`, `analyse`, `analyse_standalone`, `collect`, `build_files`, `discover`,
+    `load_builds`, `Document`), the module `ddd.lsp.ranges`, or `load_dictionary` from
+    `ddd.loading`, meets an import error, and imports it from the module the entry names; so does
+    one that imports `told_apart` from `ddd.lsp.navigation` or `WITHIN_DECLARATION` from
+    `ddd.lsp.edits`, or a private pattern of the language server, `project_shared` or the other
+    modules that held one.  Still resolving at the module that held them are the exit codes at
+    `ddd.cli`, `engine_edit` at `ddd.lsp.units`, `PLACEMENT_KEY` and the `WITHIN_*` patterns at
+    `ddd.finding_routes`, `WITHIN_DEFINITION` at `ddd.lsp.edits`, and `resolve_path` at
+    `ddd.loading` and `word_spans` at `ddd.lsp.navigation`, only because that module imports them
+    for its own use; take them from their new module.
 
 An editor, or a client of `ddd lsp`:
 
@@ -453,8 +466,14 @@ An editor, or a client of `ddd lsp`:
     and the fix is offered again.
   - "The server asks the client to watch the descriptions and the build records": a client that
     announces the dynamic registration of watched files drops any watcher of its own for the server,
-    which would send every change twice; one that does not is asked for nothing, and a file changed
-    behind it is read again at the next open or save.
+    which would send every change twice, and takes the glob of a description as the server spells
+    it, a range of characters for each letter, `**/*.[dD][dD][dD].[jJ][sS][oO][nN]`, so that a
+    description in any case is watched; one that does not announce it is asked for nothing, and a
+    file changed behind it is read again at the next open or save.
+  - "A constant is not named like a structure's member, and a scalar type's name is refused for
+    DDD's own rule": a rename of a constant onto the name of a structure's member is refused, and
+    is made with another name, or after the member is renamed; a script that matched the words of a
+    scalar type's refusal matches the new.
   - "A relative `ddd lsp -b` is read against each workspace folder": an editor that starts `ddd
     lsp -b <dir>` from a directory that is none of its workspace folders, meaning that directory,
     names it absolute.
@@ -576,6 +595,20 @@ A user of `ddd tool from-elf`:
     an edit whose file the reader put back by hand, byte for byte, after it changed on disk is not
     put back by the page, which has taken it off the stack; one whose file only could not be read or
     written stays.
+  - "`ddd gui` draws a description that does not parse as a module that did not load": a file of
+    no utf-8 that an include pattern names among others, which read as loaded, now counts as one
+    that does not load: a rename, a removal or a declaration that produces a name waits, as it does
+    for any such file, until it is repaired.
+  - "`ddd gui`'s values grid keeps the points of an axis rising": a reader edits an axis in the grid
+    by changes that each keep its points rising, or pastes the table whole, or writes the `init`
+    in its file.
+  - "A constant is not named like a structure's member, and a scalar type's name is refused for
+    DDD's own rule": a constant added on the Shared files tab, or renamed there, is not given the
+    name of a structure's member; a client that matched the words of a scalar type's refusal
+    matches the new.
+  - "A reader's file, and a type's answer, carry what their author wrote as written": a client of
+    `GET /api/type` that compared a key's text with a dump of its value compares the file's
+    spelling.
 
 An install and the tool's python:
 
@@ -1969,17 +2002,18 @@ A build of DDD from its sources, and a release of it:
   and a configure that rewrote only a build record left the old severities on screen until the next
   save, the record being no description.  Once the client says it is initialized, and where it
   announced `workspace.didChangeWatchedFiles.dynamicRegistration`, the server now registers a
-  watcher for `**/*.ddd.json` and `**/ddd-build.json`; a client that did not is asked for nothing,
-  and a file changed behind it is read again at the next open or save.  A change of a build record
-  forgets what was found and checks again, under the records as they now read, the open documents
-  and every file whose findings are on screen; a record, or any other file that is no description,
-  is never checked as one, which had given it a finding of its own.  A change reported for a
-  description named in capitals, which the loader reads, is checked with nothing open as well.  The
-  client's answer to the registration, a message carrying an id and no method, is answered with
-  nothing, where it was refused as a request of a method named `None`.  The extension makes no
-  watcher of its own any more.  Migrating costs a client author one thing: a client that announces
-  the dynamic registration needs no watcher of its own for the server, and one that keeps its own
-  sends every change twice.
+  watcher for every description, `*.ddd.json` in any case, spelt with a range of characters for each
+  letter, `**/*.[dD][dD][dD].[jJ][sS][oO][nN]`, and one for `**/ddd-build.json`; a client that did
+  not is asked for nothing, and a file changed behind it is read again at the next open or save.  A
+  change of a build record forgets what was found and checks again, under the records as they now
+  read, the open documents and every file whose findings are on screen; a record, or any other file
+  that is no description, is never checked as one, which had given it a finding of its own.  A
+  change reported for a description named in capitals, which the loader reads, is checked with
+  nothing open as well.  The client's answer to the registration, a message carrying an id and no
+  method, is answered with nothing, where it was refused as a request of a method named `None`.  The
+  extension makes no watcher of its own any more.  Migrating costs a client author one thing: a
+  client that announces the dynamic registration needs no watcher of its own for the server, and one
+  that keeps its own sends every change twice.
 
 * **The workspace folders the client adds or removes while the session runs are followed.**  The
   server announced no support for workspace folders, so a client sent no change of them: a document
@@ -2944,6 +2978,139 @@ A build of DDD from its sources, and a release of it:
   or one ring of thousands of structures, took seconds to minutes in `ddd check`, in the language
   server and in `ddd gui`.  Each is asked, walked and read once.  What the checks report, and in
   which order, is unchanged.  Nothing to migrate.
+
+* **A description is told by its name in any case, and a file by its kind, as the loader tells them
+  wherever the tool reads one.**  The loader has always read `*.ddd.json` without regard to case,
+  but the places that told a description by its name each spelt the suffix in lower case, so on a
+  file system that minds case a file named `P.DDD.JSON` was a description to `ddd check` and none to
+  the page, the editor, the pre-commit hook or the build.  Each now asks the loader's one rule.
+  `ddd gui`'s start page lists a project so named, a build record naming one offers it, and either
+  opens; a module of the Graph, a component that states no name and a shared raster's uses are named
+  by the file less the suffix in any case, `Broken` for `Broken.DDD.JSON`; the language server finds
+  a project so named above a document on a file system that minds case and checks the document under
+  it, and the offers that reconcile a unit name the producer by the same stem, "Use the unit
+  declared in A"; the server asks the client to watch every description in any case,
+  `**/*.[dD][dD][dD].[jJ][sS][oO][nN]`, beside `**/ddd-build.json`; the VS Code extension starts for
+  a workspace holding only such files and hands one to the server; `ddd_add_component()` registers
+  `logger.DDD.JSON` under Ninja and make alike, where it was a configure error; and the pre-commit
+  hook stamps a staged description so named.  Case is the ascii letters', alike for every reader:
+  the pre-commit hook, the build module, the extension, the loader, and the server where it looks
+  for a project over a document.  A file's kind is the loader's too: `ddd compare` no longer takes a
+  file stating a component beside another kind for a component read alone, but reads it under no
+  floor and leaves it to the loader's `file-kind` refusal, and `ddd lsp` takes a file with a project
+  key beside the key of another kind for no project, reading it alone, as the loader refuses it.
+  Nothing to migrate: a project that names its descriptions in lower case meets nothing, and one
+  that names one otherwise is met by the places that ignored it.
+
+* **`ddd gui` draws a description that does not parse as a module that did not load.**  A
+  description of the project whose text does not parse - cut short, a key spelled twice, bytes that
+  are no utf-8, such as UTF-16 as Windows PowerShell 5.1's `>` writes it or Windows-1252 - states no
+  kind, so the Graph drew nothing where the file was, and the file's own findings were the only sign
+  of it.  The Graph now draws it as a module named by the file's stem and marked not loaded, as it
+  draws a component that fails its model; a vocabulary file that does not parse is drawn so too, no
+  reading telling it from a component.  The project's own description, a file that parses and
+  states no kind, a file of another kind that fails its model, one that is not there and one that
+  cannot be read are no module.  The mark reaches a file an include pattern names among others as it
+  reaches one an entry names alone: its row on the Files tab reads not loaded, a refusal naming the
+  files that did not load names it beside the project's description, and the unit plans count it
+  among the files they did not read, where a file of no utf-8 so named read as loaded.  A rename, a
+  removal or a declaration that produces a name is therefore refused until such a file is repaired,
+  as it is for any file that does not load; nothing else to migrate.
+
+* **`ddd gui`'s values grid keeps the points of an axis rising.**  Where each point of an axis is
+  above the one before it and a value its storage holds, counting a cell the file does not state as
+  the zero the startup code makes of it, a cell typed, cells typed together or a table pasted that
+  would leave them not rising is refused as `invalid`, in the sentence `init-invalid` reports such
+  points in, for example `the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50`,
+  and nothing is written; the grid used to plan the change and let the check report it once it was
+  in the file.  An axis whose points do not rise as the file stands, or that holds a point its
+  storage does not hold, is mended a cell at a time, whatever each cell leaves, and a curve, a map
+  or any other object is as free as it was.  Migrating costs a reader who changes the points of an
+  axis in the grid the order of the cells, each change leaving them rising - the last point first to
+  raise them, the first to lower them - or pastes the table whole, or writes the `init` in the file.
+
+* **A constant is not named like a structure's member, and a scalar type's name is refused for
+  DDD's own rule.**  A constant is a preprocessor definition in the types header, so a member of the
+  same name is replaced where the structure declares it, and `name-collision` already reported it;
+  the rename of a constant, in the editor and on the page, and the Shared files tab's add of one,
+  let the name through to be reported over every file the rename had just rewritten.  Each now
+  refuses it, saying the structure the member belongs to and why.  A variable, a type or an enum may
+  still take a member's name.  A name a scalar type keeps is refused to a variable, a constant or a
+  type in the sentence that says DDD keeps a project's types in one namespace with its variables
+  and its constants, a rule of its own, where it gave c's namespace as the reason, no generated
+  file holding a scalar type's name; the names of a structure, an external type, an enum, an
+  enumerator and a constant keep c's.  Migrating costs a rename onto a member's name another name,
+  or the member another one first, and a script that matched the old words of a scalar type's
+  refusal the new.
+
+* **A reader's file, and a type's answer, carry what their author wrote as written.**  A reader
+  `ddd gui` wrote from its producer's declaration was written through a parsed copy of it, so `°C`
+  arrived as its json escape and `1e-1` and `-4.0e1` as `0.1` and `-40.0`; and `GET /api/type`
+  answered each key it fixes as json dumped from a parsed value.  The definition of a reader is
+  now copied from its producer's file key by key, in the producer's order and with the id still
+  after the `name`, and the type route answers the text of each key as the file spells it, `"°C"`
+  and `{"factor": 1e-1 ...}`.  What a plan builds itself is written as it was given as well: the
+  declare panel's declaration, which wrote a non-ascii character as an escape, keeps each
+  character the form sent, as a description and a new file's content already did.  Migrating costs
+  a client that compared the text of a key of `GET /api/type` with a dump of its value the file's
+  spelling to compare, and a reader's file written again shows the producer's spelling where it
+  showed the escape.
+
+* **A component's table in `ddd gui` reads the server's rows, and its Unit column and its Shape
+  button follow the values page.**  The page read the component's raw file and decided each row
+  itself.  `GET /api/component` now answers the component's name and a row for each declaration of
+  its interface, each worked out by the code that answers the same question elsewhere, and the table
+  draws them as they come; a file that does not load is answered with its reason, in
+  `GET /api/file`'s words, which the table's banner shows.  The route is read under the policy
+  `GET /api/file` has, and a file nested too deep is refused in the same words.  Where the open
+  project's own description does not load, the route answers no name and no rows, and the table has
+  none.  The Unit column shows the unit a declaration means, its own or the one the type it names
+  fixes, where it read none for a declaration that names a type, and the shape spells its dimensions
+  as the Types tab spells a member's.  The Shape text is a button to the declaration's page exactly
+  where the server draws a grid with a cell of the declaration, and plain text elsewhere: a curve, a
+  map or an axis that names a structure is plain text, and so is every row while the project does
+  not resolve (a file that does not parse, or a datatype the schema refuses), a declaration with an
+  `init` its shape cannot hold, one the analysis dropped - a dimension naming a constant nothing
+  declares, or a curve over an axis it dropped - one initialised with text, and one of no shape
+  initialised with a list, a reader of any of them included, so that a consumer of a variable its
+  producer initialises with text has no button where it had one.  A variable produced in more than
+  one place keeps its button at each producer and at a reader, and only an edit of it is refused; a
+  grid that holds a whole number of 2^53 or more opens its page all the same, and the page says why
+  it draws none; a declaration naming a type has its button without waiting for the project's types;
+  a row with no shape to read has none.  Nothing to migrate.
+
+* **The page takes the Files tab's row, the reason a grid is read-only and the adopted file from
+  the server's replies.**  The page held a row added on the Files tab by its own join of the
+  path, restated the reason a grid cannot be changed and spelt the name of the file adopting a
+  vocabulary writes.  `FilesPlanReply` now carries `appended`, the row an add or a create makes as
+  `GET /api/files` will list it, and `removed`, the key a remove takes out; `ValuesReply` carries
+  `read_only`, the sentence that says why a grid can be read and not changed, `null` where one
+  declaration produces the object; and `UnitsReply` names the file in `adopts`.  A row the Files
+  tab adds for a path that runs through a link, whether the link names a directory or a file and
+  with a `..` after it or without, or, on Windows, for a file spelt in other capitals than its own,
+  is keyed as the list keys it.  Its kind therefore shows once the analysis has read the file;
+  before, the row stood as an unread file until the list had answered.  A file made with New file
+  was keyed so already.  The fields are added and none is renamed or removed.  Nothing to
+  migrate.
+
+* **Every module imports a name from the module that holds it: `ddd.lsp` re-exports nothing, and
+  the scanner, the exit codes, `resolve_path` and `load_dictionary` sit below both front ends.**
+  `ddd.lsp` states no name: `Server`, `serve` and `uri_to_path` are `ddd.lsp.server`'s, `analyse`,
+  `analyse_standalone` and `collect` are `ddd.lsp.diagnostics`', `build_files`, `discover` and
+  `load_builds` are `ddd.lsp.discovery`'s, and `Document` is `ddd.ranges`'.  The json scanner,
+  `ddd.lsp.ranges`, is the module `ddd.ranges`, whole, with `word_spans` and the word pattern, now
+  public as `WORD`, which `ddd.lsp.navigation` held; `engine_edit` is `ddd.editing`'s and not
+  `ddd.lsp.units`'; `EXIT_OK`, `EXIT_FINDINGS`, `EXIT_USAGE` and `EXIT_INTERRUPTED` are
+  `ddd.names`' and not `ddd.cli`'; `resolve_path`, which `ddd.loading` held, and `told_apart`,
+  which `ddd.lsp.navigation` held, are `ddd.paths`'; and `load_dictionary` is `ddd.deliveries`'
+  and not `ddd.loading`'.  Nothing re-exports a name from the place it left: a module that still
+  imports one for its own use is no place to take it from, and `import ddd.lsp.ranges` and
+  `from ddd.lsp import serve` fail.  The patterns that read a description's json pointer are one
+  set in `ddd.pointers`, from eleven modules, `finding_routes`' `PLACEMENT_KEY` and `WITHIN_*` and
+  `ddd.lsp.edits`' `WITHIN_DEFINITION` among them, the private ones of the language server,
+  `project_shared` and the rest become public there, and the two spellings of an index's bound are
+  one.  A project, a description, a template and a command line migrate nothing; a plugin or a
+  script that imports one of these names writes the new one.
 
 * **A file that cannot be written is refused before anything is, on every system, and what is
   written is synced.**  On Windows a read-only file was staged, refused at the rename after

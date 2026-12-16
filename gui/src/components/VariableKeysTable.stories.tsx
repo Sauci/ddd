@@ -12,7 +12,7 @@ interface Props {
 }
 
 /** The table over one scenario's fixtures, holding which row is open itself, as VariablePanel
- * will (Task 6). */
+ * does. */
 function View({ variable, preview = null, initialSelected }: Props) {
   const [selected, setSelected] = useState<string | undefined>(initialSelected);
   return (

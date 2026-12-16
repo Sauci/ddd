@@ -880,6 +880,30 @@ test("a value the datatype cannot hold is refused, and nothing is written", asyn
   expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
 });
 
+// 1:M4: an axis whose points rise keeps them rising. AxisB's are 0, 60, 140 and 200 in raw counts;
+// a third point of 50 would stand below the second, and the cell is refused in the sentence `ddd
+// check` reports such points in, while one between its neighbours is offered.
+test("a value that would leave an axis's points falling is refused, and nothing is written", async ({
+  page,
+  gui,
+}) => {
+  const before = readFileSync(join(gui.directory, CONTROLLER));
+  await openValues(page, gui.address, "AxisB");
+  await page.getByRole("button", { name: "Raw" }).click();
+  const offer = page.getByRole("region", { name: "Set the cell" });
+
+  await typed(page.getByRole("textbox", { name: "element 3" }), "50");
+  await expect(offer.getByRole("status")).toHaveText(
+    "the points of axis 'AxisB' do not rise strictly: [1] is 60 and [2] is 50",
+  );
+  await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(0);
+  expect(readFileSync(join(gui.directory, CONTROLLER)).equals(before)).toBe(true);
+
+  await typed(page.getByRole("textbox", { name: "element 3" }), "100");
+  await expect(offer.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Apply to 1 file" })).toBeVisible();
+});
+
 // Past 2^53 a double, the number the page holds, no longer holds every whole number, and the grid
 // read and planned from one: a uint64 block whose file holds 9007199254740993 and
 // 18446744073709551615 came over the wire as 9007199254740992 and 18446744073709551616 and was drawn
@@ -2093,9 +2117,23 @@ test("an object initialised with text says so on its values page, which only a r
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Show the values of StateName" })).toHaveCount(0);
 
-  // UserInterface reads it and states no init - a reader cannot see its producer's - so its row
-  // offers the grid, and the grid it opens says what the producer wrote.
-  await openValues(page, gui.address, "StateName", "UserInterface");
+  // UserInterface reads it and states no init, and its row offers no grid either: the producer's
+  // text is what the server sees, so the Shape cell reads 16 as plain text. The page that says
+  // what the producer wrote is still reached by its address.
+  await page.goto(gui.address);
+  await page.getByRole("button", { name: "UserInterface", exact: true }).click();
+  await expect(page.getByRole("rowheader", { name: "StateName", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: "StateName", exact: true }).getByRole("gridcell", {
+      name: "16",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show the values of StateName" })).toHaveCount(0);
+  const address = new URL(page.url());
+  address.searchParams.set("variable", "StateName");
+  address.searchParams.set("view", "values");
+  await page.goto(address.toString());
   await expect(
     page.getByRole("heading", { name: "StateName", level: 1, exact: true }),
   ).toBeVisible();
@@ -2516,7 +2554,7 @@ test("the description field shows what an Apply wrote while the file is still be
   const apply = describing.getByRole("button", { name: "Apply to 1 file" });
   await expect(apply).toBeVisible();
 
-  const release = await held(page, "/api/file", { every: true });
+  const release = await held(page, "/api/component", { every: true });
   try {
     await apply.click();
     await expect

@@ -13,15 +13,10 @@ link names, staged under a name of its own and looked at once more right before 
 into place - and one the loader refuses, a key spelled twice or ``NaN``, left as it is. The
 engine writes the key right after the declaration's ``name``.
 
-The text positions come from :mod:`ddd.lsp.ranges`, which is a json-pointer-to-text utility
+The text positions come from :mod:`ddd.ranges`, which is a json-pointer-to-text utility
 that happens to live under the language server; the command reuses it rather than growing a
 second scanner that would drift from it.
 
-That import is deferred into :func:`assign` rather than made at the top, for two reasons that
-point the same way. Importing ``ddd.lsp.ranges`` runs the package's ``__init__``, which brings
-up the whole language server - a cost ``ddd id`` has no use for and a dependency a command
-line tool should not have on an editor service. And the server's own quick fix reads
-:func:`unstamped` and :func:`stamp` from here, so a module level import would close a cycle.
 Only :func:`assign` touches the filesystem; everything above it works on a document it is handed.
 """
 
@@ -30,7 +25,7 @@ from __future__ import annotations
 import json
 import secrets
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from ddd.editing import (
     STALE,
@@ -41,12 +36,11 @@ from ddd.editing import (
     Operation,
     apply_changes,
 )
-from ddd.loading import fingerprint, parse_json_text, resolve_path
+from ddd.loading import fingerprint, parse_json_text
 from ddd.models.common import OBJECT_ID_ALPHABET, OBJECT_ID_LENGTH
 from ddd.models.component import Scope
-
-if TYPE_CHECKING:
-    from ddd.lsp.ranges import Document
+from ddd.paths import resolve_path
+from ddd.ranges import Document
 
 _PRODUCING = (Scope.OUTPUT.value, Scope.LOCAL.value)
 """Spelled as the raw strings a description carries, not as ``Scope`` itself.
@@ -158,10 +152,8 @@ def assign(path: Path) -> int | Skipped:
     new bytes beside the file it writes and renames them onto it, which on the link's own name
     replaces the link with a copy and leaves the file the link names as it was - a description
     shared between projects, forked in silence. Resolved as the loader and ``ddd gui`` resolve
-    a path (:func:`ddd.loading.resolve_path`).
+    a path (:func:`ddd.paths.resolve_path`).
     """
-    from ddd.lsp.ranges import Document
-
     path = resolve_path(path)
     # The bytes as they are: their fingerprint is what the engine checks the edit against, and
     # a byte order mark is the engine's to keep. Read as the loader reads a description, not as

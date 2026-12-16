@@ -1,31 +1,18 @@
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import {
-  ApiError,
-  getUnit,
-  getUnitPlan,
-  getUnits,
-  postEdit,
-  type UnitPlanRequest,
-} from "../api/client";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
-import { type Offer, type UnitAction, UnitPanelView } from "../components/UnitPanelView";
-import { offers, planEdit } from "../lib/projectUnits";
-import {
-  heldOf,
-  offerShown,
-  panelReads,
-  panelShows,
-  type Refused,
-  refusalOf,
-} from "../lib/refusals";
+import { getUnit, getUnitPlan, getUnits, type UnitPlanRequest } from "../api/client";
+import { type UnitAction, UnitPanelView } from "../components/UnitPanelView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
+import { offers } from "../lib/projectUnits";
+import { isGone, panelReads, panelShows } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { planShown, unsettled } from "../lib/typing";
+import { unsettled } from "../lib/typing";
 import { unitLabel } from "../lib/undo";
 import { Banner } from "../ui/Banner";
 import { Panel } from "../ui/Panel";
 import { UpdatingNote } from "../ui/UpdatingNote";
+import { type PlanRoute, useOffers, usePlanQuery } from "./useOffers";
 
 interface Props {
   name: string;
@@ -40,25 +27,17 @@ interface Props {
   onOpen: (route: Route) => void;
 }
 
-/**
- * One plan, asked for again at every revision - an Apply spends the fingerprints it carries - and
- * not asked for at all while `request` is `null`.
- *
- * Keeps no placeholder while the next is asked for: a description is debounced before `request`
- * ever reaches this hook (`useDebounced`, spec §6), and `planShown` (`lib/typing.ts`) never
- * trusts a placeholder's own answer, so one kept here would never be drawn - a `keep` option once
- * did exactly that (fix round 2's own finding), which is why there is none now.
- */
+/** How this panel's plans are asked for (`useOffers`). */
+const UNIT_PLANS: PlanRoute<UnitPlanRequest> = { key: "unit-plan", ask: getUnitPlan };
+
+/** One of this panel's plans, asked for as `useOffers` asks its own: the tabs that ask a plan
+ * outside the panel call this, so that the panel's Apply leaves it out of date as well. */
 export function usePlan(request: UnitPlanRequest | null, revision: number | undefined) {
-  return useQuery({
-    queryKey: ["unit-plan", request, revision],
-    queryFn: request === null ? skipToken : () => getUnitPlan(request),
-  });
+  return usePlanQuery(UNIT_PLANS, request, revision);
 }
 
 /** One unit's panel: where it is stated, its vocabulary entry, and a spelling to rename it to. */
 export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, onOpen }: Props) {
-  const queries = useQueryClient();
   const updating = useUpdating();
   const reply = useQuery({
     queryKey: ["unit", name, revision],
@@ -81,11 +60,11 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // Set once this panel renamed or removed its unit: the unit is then gone because the reader
   // asked, and the panel moves on without the tab saying that it disappeared.
   const moving = useRef(false);
-  // Spec 5.4: a unit renamed or removed from outside - or named by an address nothing states or
-  // lists, such as an old bookmark - is gone, and its panel closes, the tab saying why. While a
-  // file does not load the server cannot say that, and answers `unreadable` instead: the panel
-  // then stays, naming the file, and shows the unit again once the file loads.
-  const gone = reply.error instanceof ApiError && reply.error.code === "not-found";
+  // A unit renamed or removed from outside - or named by an address nothing states or lists, such
+  // as an old bookmark - is gone, and its panel closes, the tab saying why. While a file does not
+  // load the server cannot say that, and answers `unreadable` instead: the panel then stays, naming
+  // the file, and shows the unit again once the file loads.
+  const gone = isGone(reply.error);
   useEffect(() => {
     if (gone && !moving.current) onGone();
   }, [gone, onGone]);
@@ -94,16 +73,11 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
   // reads the vocabulary's description.
   const [description, setDescription] = useState<string | undefined>(undefined);
   // The spelling chosen to rename the unit to, `null` until one is; and what is being typed into
-  // the picker, `undefined` whenever its list is closed - the field then reads the spelling
-  // chosen, else the unit's own, as part 1's picker reads the unit settled on.
+  // the picker, `undefined` whenever its list is closed - the field then reads the spelling chosen,
+  // else the unit's own, as `UnitPicker` reads the unit settled on.
   const [to, setTo] = useState<string | null>(null);
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const [shown, setShown] = useState<UnitAction | null>(null);
-  // The one action refused, if any, in the tab's own words (`refusalOf`): held until the reader
-  // chooses again - another Apply, a description typed, a spelling chosen - whatever its code, a
-  // file changed on disk included, and never let go by a revision landing (`Refused`,
-  // lib/refusals.ts).
-  const [failed, setFailed] = useState<Refused<UnitAction> | null>(null);
   // What the filter of the places holds: this unit's, the panel being drawn anew for another.
   const [places, setPlaces] = useState("");
 
@@ -127,37 +101,30 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
     rename: to === null ? null : { action: "rename", unit: name, to },
   };
   // Description is the one field here typed into directly (a plain field, committing on every
-  // keystroke), so it is the one debounced (spec §6): a panel's first ask of it is immediate, and
-  // only a later one waits. Add and remove are never typed into - `offers` offers each outright
-  // once the unit's own state says so - and the rename picker commits only on a spelling picked
-  // or typed and confirmed with Enter (`UnitPanelView`'s own `UnitPicker`), never on a keystroke
-  // of its own: `to` only ever holds a whole, deliberate choice, so there is no keystroke for any
-  // of the three to wait on, and `asked`'s own entries for them are `requests`' outright.
+  // keystroke), so it is the one debounced: a panel's first ask of it is immediate, and only a
+  // later one waits. Add and remove are never typed into - `offers` offers each outright once the
+  // unit's own state says so - and the rename picker commits only on a spelling picked or typed and
+  // confirmed with Enter (`UnitPanelView`'s own `UnitPicker`), never on a keystroke of its own:
+  // `to` only ever holds a whole, deliberate choice, so there is no keystroke for any of the three
+  // to wait on, and `asked`'s own entries for them are `requests`' outright.
   const asked: Record<UnitAction, UnitPlanRequest | null> = {
     describe: useDebounced(requests.describe),
     add: requests.add,
     remove: requests.remove,
     rename: requests.rename,
   };
-  const plans = {
-    describe: usePlan(asked.describe, revision),
-    add: usePlan(asked.add, revision),
-    remove: usePlan(asked.remove, revision),
-    rename: usePlan(asked.rename, revision),
-  };
-  const apply = useMutation({
-    mutationFn: (action: UnitAction) => {
-      const plan = plans[action].data;
-      const request = requests[action];
-      const edit =
-        plan === undefined || request === null ? null : planEdit(plan, unitLabel(request));
-      if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
-    },
-    onMutate: () => setFailed(null),
+  const { offer, apply, forget } = useOffers({
+    route: UNIT_PLANS,
+    requests,
+    asked,
+    revision,
+    label: unitLabel,
+    // An Apply changes the unit's places, the tab's rows and every plan, whose fingerprints the
+    // edit spent.
+    invalidate: ["unit", "units", "unit-plan"],
     // Renamed, the unit is the new spelling now, and the tab opens its panel; removed, it is gone
-    // as the reader asked. Neither is the unit disappearing that spec 5.4 has the tab announce.
-    onSuccess: (_reply, action) => {
+    // as the reader asked. Neither is the unit disappearing that the tab announces.
+    onApplied: (action) => {
       setShown(null);
       if (action === "rename" && to !== null) {
         moving.current = true;
@@ -167,31 +134,12 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
         onMoved(undefined);
       }
     },
-    onError: (error, action) => setFailed({ about: action, text: refusalOf(error) }),
-    // An Apply changes the unit's places, the tab's rows and every plan, whose fingerprints the
-    // edit spent: they are asked for again, and nothing can be applied until they answer. The
-    // description saved is let go only then, so that the field goes from what was typed straight
-    // to the vocabulary's new description, and never back through the old one.
-    onSettled: async (_reply, error, action) => {
-      await Promise.all([
-        queries.invalidateQueries({ queryKey: ["unit"] }),
-        queries.invalidateQueries({ queryKey: ["units"] }),
-        queries.invalidateQueries({ queryKey: ["unit-plan"] }),
-      ]);
-      if (error === null && action === "describe") setDescription(undefined);
+    // A field saved is let go only once the invalidations have answered, so it goes from what was
+    // typed straight to the entry's new text, and never back through the old one.
+    onSettled: (action, applied) => {
+      if (applied && action === "describe") setDescription(undefined);
     },
   });
-  /** Where a change stands: its plan, and why it was refused - on Apply, else when asked for.
-   * `plan`/`refusal`/`pending` are `planShown`'s own, `lib/typing.ts` (review fix round 1):
-   * `null`/`null`/pending while the debounced request has not caught up with what the fields now
-   * say, or while the answer is an earlier request's kept as a placeholder - never a plan, nor
-   * its own fetch refusal, for text the reader has since typed past. What it offers beside a
-   * refusal is the one rule every panel follows (`offerShown`): a refusal of its Apply said over
-   * the plan asked again, and nothing to apply beside its plan's own refusal. Never held back for
-   * `add`/`remove`/`rename` beyond their own query settling, whose `asked` entries are never
-   * behind `requests`'. */
-  const offer = (action: UnitAction): Offer =>
-    offerShown(heldOf(failed, action), planShown(asked[action], requests[action], plans[action]));
 
   if (gone) return null;
   if (answer.shown === "refusal") {
@@ -226,7 +174,7 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
       description={description ?? row.description ?? ""}
       onDescription={(text) => {
         setDescription(text);
-        setFailed(null);
+        forget();
       }}
       typed={typed ?? to ?? name}
       // Never the spelling chosen: opening the picker on it must still list everything.
@@ -236,10 +184,10 @@ export function UnitPanel({ name, revision, stopped, onClose, onGone, onMoved, o
         // The unit's own spelling renames nothing: choosing it goes back to no rename at all.
         setTo(chosen === name ? null : chosen);
         setTyped(undefined);
-        setFailed(null);
+        forget();
       }}
       onPickerClosed={() => setTyped(undefined)}
-      // Text typed into the picker and left there is no spelling chosen yet (decision 15.3).
+      // Text typed into the picker and left there is no spelling chosen yet.
       unsettled={unsettled(typed, to ?? name)}
       to={to}
       // Nothing is said of a description left as it is: `offer("describe")` already draws

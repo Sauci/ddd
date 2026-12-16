@@ -6,10 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { type FilesPlanRequest, getFiles, getFilesPlan, postEdit } from "../api/client";
+import { type FilesPlanRequest, getFiles, getFilesPlan } from "../api/client";
 import type { FilesPlanReply, State } from "../api/types";
-import { useDebounced } from "../app/useDebounced";
-import { useKept } from "../app/useKept";
 import {
   AddFileView,
   FileActionsView,
@@ -17,6 +15,8 @@ import {
   RemoveFileView,
 } from "../components/FileActionsView";
 import { FilesTableView } from "../components/FilesTableView";
+import { useDebounced } from "../hooks/useDebounced";
+import { useKept } from "../hooks/useKept";
 import {
   type FileRemoval,
   fileAdd,
@@ -26,13 +26,13 @@ import {
   rowsOf,
 } from "../lib/files";
 import { type FilesHold, filesHoldAfter, filesHoldOf, filesShown } from "../lib/filesHold";
+import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import type { Route } from "../lib/route";
-import { planEdit } from "../lib/shared";
 import { planShown } from "../lib/typing";
 import { filesLabel } from "../lib/undo";
-import { planning } from "../lib/units";
 import { ownEdits } from "../state/edits";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 
 interface Props {
@@ -42,35 +42,34 @@ interface Props {
   path: string | undefined;
   /** Whether the route is still the one the page was loaded with (`useRoute`'s third value): the
    * Remove panel of the row it names then waits for the reader's press before asking its plan
-   * (`removalAsked`, P18b-10). */
+   * (`removalAsked`). */
   arrived: boolean;
   onPath: (path: string | undefined) => void;
   /** The server stopped: nothing can be applied. */
   stopped: boolean;
-  /** Following where a row leads - its component's page, its findings, why its file did not load
-   * (16:M20): the route, which the app navigates to. */
+  /** Following where a row leads - its component's page, its findings, why its file did not load:
+   * the route, which the app navigates to. */
   onOpen: (route: Route) => void;
 }
 
-/** The open project's Files tab (design §2 and §3): the root project's own `includes`, one row per
- * entry, a pattern's matched files indented beneath it; above it New file and Add a file, each
- * opening its form beside the table, and beside it the Remove panel of the row selected. Fetches
- * `GET /api/files` itself and re-reads it on each new revision, the way every other tab's own
- * screen does.
+/** The open project's Files tab: the root project's own `includes`, one row per entry, a pattern's
+ * matched files indented beneath it; above it New file and Add a file, each opening its form beside
+ * the table, and beside it the Remove panel of the row selected. Fetches `GET /api/files` itself
+ * and re-reads it on each new revision, the way every other tab's own screen does.
  *
- * The row its own New file or Add makes shows at once, and the row its own Remove takes out goes
- * at once (spec §3, Rulings F2 and F6): the edit answered, the tab holds what the applied plan
- * changed (`filesHoldOf`) and draws the answer with it (`filesShown`) until an answer shows it,
- * the page's own undo puts it back, or an answer of a revision including the edit comes
- * (`filesHoldAfter`). An edit refused holds nothing, and its row stays as it was. */
+ * The row its own New file or Add makes shows at once, and the row its own Remove takes out goes at
+ * once: the edit answered, the tab holds what the applied plan changed (`filesHoldOf`) and draws
+ * the answer with it (`filesShown`) until an answer shows it, the page's own undo puts it back, or
+ * an answer of a revision including the edit comes (`filesHoldAfter`). An edit refused holds
+ * nothing, and its row stays as it was. */
 export function FilesPage({ state, path, arrived, onPath, stopped, onOpen }: Props) {
   const revision = state?.revision;
   const files = useQuery({
     queryKey: ["files", revision],
     queryFn: () => getFiles(),
     // The table stays while the next revision's entries are read: swapped for a loading line on
-    // every edit, it lost the reader's place and made the tab flash - as every other tab's own
-    // table already keeps its place across a poll.
+    // every edit, the reader's place would go and the tab would flicker - as every other tab's own
+    // table keeps its place across a poll.
     placeholderData: (previous) => previous,
   });
   const answer = useKept(files, "files");
@@ -157,12 +156,12 @@ export function FilesPage({ state, path, arrived, onPath, stopped, onOpen }: Pro
  *
  * Keyed `["files-plan", ...]`, apart from every other tab's plans, so that invalidating these on an
  * edit throws none of theirs away. Never kept on screen while the next is asked for: New file's and
- * Add's fields are debounced as a whole (spec §6) rather than kept, since a plan kept through a
- * refusal would come back as the plan of a request the reader has typed past once the debounced
- * request moved on - React Query hands a placeholder the last plan that came, not the last one
- * asked. `SharedAdd`'s own three plans are debounced the very same way and keep none either -
- * `useConstantPlan`, `useSectionPlan` and `useRasterPlan` (called from there as much as from the
- * three panels that otherwise own them) have no `keep` option to ask for one with (fix round 2).
+ * Add's fields are debounced as a whole rather than kept, since a plan kept through a refusal would
+ * come back as the plan of a request the reader has typed past once the debounced request moved
+ * on - React Query hands a placeholder the last plan that came, not the last one asked.
+ * `SharedAdd`'s own three plans are debounced the very same way and keep none either -
+ * `useConstantPlan`, `useSectionPlan` and `useRasterPlan`, which only that add form calls, have no
+ * `keep` option to ask for one with; nor has `useOffers`, through which each panel asks its plans.
  */
 function useFilesPlan(request: FilesPlanRequest | null, revision: number | undefined) {
   return useQuery({
@@ -198,20 +197,18 @@ function useFilesApply(
   const queries = useQueryClient();
   const [refused, setRefused] = useState<string | null>(null);
   // The plan on screen: the query's own, or, while a revision's is asked, the one the revision
-  // before answered for the same request (`useKept`, the request its question). A revision
-  // reaching the page asks every plan again, and the tab drew no Apply until the plan came, so a
-  // press made in that moment was lost, with no request and no sentence: it is taken now, the plan
-  // on screen posted, applied where its files are as it read them and refused as stale where they
-  // are not. None of a request typed past, nor any once a plan was refused.
+  // before answered for the same request (`useKept`, the request its question). A revision reaching
+  // the page asks every plan again, and a press on Apply meanwhile still sends the plan on screen:
+  // it applies where the files are as that plan read them, and is refused as stale where they are
+  // not. None of a request typed past, nor any once a plan is refused.
   const onScreen = useKept(plan, JSON.stringify(asked));
   // The plan to offer, and why its own fetch was refused if it was - `planShown`'s own,
-  // `lib/typing.ts` (review fix round 1): `null`/`null` while `asked` has not caught up with
-  // `request` - never a plan, nor its own fetch refusal, for text the reader has since typed past.
+  // `lib/typing.ts`: `null`/`null` while `asked` has not caught up with `request` - never a plan,
+  // nor its own fetch refusal, for text the reader has since typed past.
   const shown = planShown(asked, request, { ...plan, data: onScreen });
   const apply = useMutation({
-    // Answers the plan it posted, and the request it was asked with, beside the edit's own
-    // answer: what the tab holds is read off the very plan applied, whatever the query holds by
-    // the time the answer comes.
+    // Answers the plan it posted beside the edit's own answer: what the tab holds is the very
+    // plan applied's own row and key, whatever the query holds by the time the answer comes.
     mutationFn: async () => {
       const applied = onScreen;
       const edit =
@@ -221,11 +218,11 @@ function useFilesApply(
       if (edit === null || request === null || applied === undefined) {
         throw new Error("there is nothing to change");
       }
-      return { reply: await postEdit(edit), applied, requested: request };
+      return { reply: await writeEdit(edit), applied };
     },
     onMutate: () => setRefused(null),
-    onSuccess: ({ reply, applied, requested }) => {
-      onHeld(filesHoldOf(reply.edit, applied, project, requested));
+    onSuccess: ({ reply, applied }) => {
+      onHeld(filesHoldOf(reply.edit, applied, project));
       onApplied();
     },
     onError: (error) => setRefused(refusalOf(error)),
@@ -244,7 +241,7 @@ function useFilesApply(
     apply,
     plan: offer.plan,
     refusal: offer.refusal,
-    /** Whether the plan is on its way (`planning`, lib/units.ts). A removal waiting for the
+    /** Whether the plan is on its way (`planning`, lib/plans.ts). A removal waiting for the
      * reader's press draws the press in place of its preview, and says nothing of it. */
     planning: planning(offer),
     /** The reader chose again: what an earlier Apply was refused for says nothing of this plan. */
@@ -252,13 +249,13 @@ function useFilesApply(
   };
 }
 
-/** New file's form, holding its three fields; its plan is debounced as each is typed (spec §6),
- * except a pick of Kind, which takes effect at once like every other pick (Ruling T12-3): File
- * name and Component name are always typed, but Kind commits by a pick as readily as by typing
- * (`NewFileView`'s own chooser), and `typedKind` says which the latest change was - never
- * inferred from the value itself, which a pick and typing can both leave in the very same shape
- * (the same reason `VariablePanel`'s `typedLimits` and `DeclarePanel`'s `typedEdit` keep their
- * own record rather than following the field). */
+/** New file's form, holding its three fields; its plan is debounced as each is typed, except a pick
+ * of Kind, which takes effect at once like every other pick: File name and Component name are
+ * always typed, but Kind commits by a pick as readily as by typing (`NewFileView`'s own chooser),
+ * and `typedKind` says which the latest change was - never inferred from the value itself, which a
+ * pick and typing can both leave in the very same shape (the same reason `VariablePanel`'s
+ * `typedLimits` and `DeclarePanel`'s `typedEdit` keep their own record rather than following the
+ * field). */
 function NewFile({
   project,
   creatable,
@@ -328,8 +325,8 @@ function NewFile({
   );
 }
 
-/** Add's form, holding its path; its plan is debounced as it is typed (spec §6): the plain Path
- * field (`AddFileView`'s own) commits on every keystroke. */
+/** Add's form, holding its path; its plan is debounced as it is typed: the plain Path field
+ * (`AddFileView`'s own) commits on every keystroke. */
 function AddFile({
   project,
   revision,
@@ -375,10 +372,10 @@ function AddFile({
   );
 }
 
-/** The selected row's Remove panel. Its plan is asked for as soon as the row is selected within
- * the page, and on the reader's press for the row the page was loaded with (`removalAsked`,
- * P18b-10): that plan re-analyses the project, running its plugins, and the address the page was
- * loaded with may have been chosen by a link from elsewhere. */
+/** The selected row's Remove panel. Its plan is asked for as soon as the row is selected within the
+ * page, and on the reader's press for the row the page was loaded with (`removalAsked`): that plan
+ * re-analyses the project, running its plugins, and the address the page was loaded with may have
+ * been chosen by a link from elsewhere. */
 function RemoveFile({
   removal,
   arrived,

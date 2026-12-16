@@ -1,8 +1,17 @@
-import type { PlanReply, TypeReply, TypeUse, UnitsReply } from "../api/types";
+import type { PlanReply, TypeReply, UnitsReply } from "../api/types";
 import { distinctFindings, keyedFindings, routeOf } from "../lib/findings";
-import { keyRowsOfType, memberRows } from "../lib/projectTypes";
-import type { Route } from "../lib/route";
-import { baseName, consequence, PLANNING, shownChanges, textOf } from "../lib/units";
+import { baseName } from "../lib/paths";
+import { consequence, PLANNING, shownChanges } from "../lib/plans";
+import {
+  activeWrite,
+  descriptionDraft,
+  keyRowsOfType,
+  memberRows,
+  typeMeta,
+  typeUseWhat,
+} from "../lib/projectTypes";
+import { type Route, routeOfUse } from "../lib/route";
+import { typeUnit } from "../lib/variableKeys";
 import { Button } from "../ui/Button";
 import { Panel } from "../ui/Panel";
 import { PanelTable } from "../ui/PanelTable";
@@ -41,7 +50,7 @@ export interface TypePanelViewProps {
   /** The preview of whichever change is pending, or `null` while there is none. */
   preview: PlanReply | null;
   /** Whether that preview is asked for and has not come, with no refusal to say: the panel then
-   * says `PLANNING` where its consequence stands (`planning`, lib/units.ts). */
+   * says `PLANNING` where its consequence stands (`planning`, lib/plans.ts). */
   planning?: boolean;
   changesShown: boolean;
   onChangesShown: (shown: boolean) => void;
@@ -51,8 +60,8 @@ export interface TypePanelViewProps {
   refusal: string | null;
   busy: boolean;
   onClose: () => void;
-  /** Whether the findings may be about to change (spec 6): the panel says so where it lists them,
-   * also while it lists none - an edit may be about to bring the first. */
+  /** Whether the findings may be about to change: the panel says so where it lists them, also while
+   * it lists none - an edit may be about to bring the first. */
   updating?: boolean;
   /** When the chooser's list opens: once it is typed into, or asked for with ArrowDown or the arrow
    * (`input`, left out), or as its field takes the focus (`focus`), for a story to photograph the
@@ -60,36 +69,20 @@ export interface TypePanelViewProps {
   pickerTrigger?: "input" | "focus" | undefined;
 }
 
-/** What a kind is called on the page: the file says `struct`, a reader reads "structure" - the
- * same three words `lib/projectTypes.ts` keeps for the tab's own table, kept here too since this
- * panel reads one type alone and has no reason to import a table row's shaping for one field. */
-const KIND_WORDS: Record<string, string> = {
-  scalar: "scalar",
-  struct: "structure",
-  external: "external",
-};
-
-/** One type's panel (spec 5.2), drawn from what the api answered: a picture of its props. */
+/** One type's panel, drawn from what the api answered: a picture of its props. */
 export function TypePanelView(props: TypePanelViewProps) {
   const { type, units, selected, preview, refusal, renameTo, busy } = props;
   const keyRows = keyRowsOfType(type);
   const selectedRow = keyRows.find((row) => row.key === selected);
-  const kindWord = KIND_WORDS[type.kind] ?? "unknown";
-  // Any of the panel's three write paths can be what `preview`/`refusal` are about: a key
-  // chosen, a rename typed, or - the one the props carry no marker for - the description edited
-  // away from the type's own. Without this, a description-only edit could never be previewed or
-  // applied: `selected` and `renameTo` both stay at their nothing-pending value throughout.
-  const pending =
-    selected !== undefined || renameTo !== null || props.description !== type.description;
-  // An external type fixes nothing a chooser edits (`keys` is empty, like a structure's) but its
-  // header is the one fact that makes it external at all, so the meta line carries it - the same
-  // place `unitMeta`/`typesTitle` already pack a quick fact onto the line under a title.
-  const meta =
-    type.header === null
-      ? `${kindWord} · ${baseName(type.file)}`
-      : `${kindWord} · ${baseName(type.file)} · ${type.header}`;
+  // Any of the panel's three write paths can be what `preview`/`refusal` are about (`activeWrite`):
+  // a key chosen, a rename typed, or - the one the props carry no marker for - the description
+  // edited away from the type's own. Without the last, a description-only edit could never be
+  // previewed or applied: `selected` and `renameTo` both stay at their nothing-pending value
+  // throughout.
+  const described = descriptionDraft(props.description, type.description) !== null;
+  const pending = activeWrite(selected, renameTo, described) !== null;
   return (
-    <Panel title={type.name} meta={meta} onClose={props.onClose}>
+    <Panel title={type.name} meta={typeMeta(type)} onClose={props.onClose}>
       <section className="panel-offer" aria-label="Description">
         <label className="panel-field">
           Description
@@ -134,7 +127,7 @@ export function TypePanelView(props: TypePanelViewProps) {
               key={selectedRow.key}
               offer={selectedRow.offer}
               owner={type.name}
-              inPlay={new Map([[unitOf(type), []]])}
+              inPlay={new Map([[typeUnit(type.keys), []]])}
               keyName={selectedRow.key}
               units={units}
               typed={props.typed}
@@ -217,7 +210,7 @@ export function TypePanelView(props: TypePanelViewProps) {
                   </Button>
                 </td>
                 <td className="quiet">{baseName(use.path)}</td>
-                <td>{whatOf(use)}</td>
+                <td>{typeUseWhat(use)}</td>
               </tr>
             ))}
           </tbody>
@@ -290,28 +283,4 @@ export function TypePanelView(props: TypePanelViewProps) {
       )}
     </Panel>
   );
-}
-
-/** What a use's row says under What: the component and role for a variable's declaration, the
- * one word for a structure member - `type.members[i].member` already says which kind of member,
- * so this is only ever the noun, never "value" or "bits". */
-function whatOf(use: TypeUse): string {
-  return use.kind === "member" ? "member" : `${use.component ?? ""} · ${use.role ?? ""}`;
-}
-
-/** Where a use's row leads: a variable's panel on its component's page, or - a member's `name`
- * always being `"<Type>.<member>"` (the api's own `TypeUse.name` doc) - the type holding it. */
-function routeOfUse(use: TypeUse): Route {
-  if (use.kind === "variable") {
-    return { page: "component", file: use.path, variable: use.name };
-  }
-  const dot = use.name.indexOf(".");
-  return { page: "project", view: "types", type: dot === -1 ? use.name : use.name.slice(0, dot) };
-}
-
-/** The one unit a type states, for the key chooser's `inPlay` - the picker's first section then
- * reads exactly as a variable's, whose declarations state it instead. */
-function unitOf(type: TypeReply): string | null {
-  const offer = type.keys.find((entry) => entry.key === "unit");
-  return textOf(offer?.values[0]?.raw);
 }

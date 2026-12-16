@@ -23,10 +23,11 @@ from typing import Any, Final
 from ddd.diagnostics import Diagnostic
 from ddd.difflib_lock import ONE_THREAD_IN_DIFFLIB
 from ddd.editing import UNREADABLE, EditError, Operation, TextEdit, edit_spans
+from ddd.loading import description_stem
 from ddd.lsp.edits import PROPAGATED_KEYS, Settlement, Unsettled, loading_problem
 from ddd.lsp.navigation import Index, Site
-from ddd.lsp.ranges import Document, read
 from ddd.models.objects import FIXED_BY_A_TYPE, TypeConversions
+from ddd.ranges import Document, read
 
 ROLES: Final = (("output", "produces"), ("input", "reads"), ("local", "local"))
 """What a declaration's scope says its component does with the variable."""
@@ -57,6 +58,15 @@ class Declared:
     type_name: str | None
     fixed: Mapping[str, str]
     """The json text of each key of :data:`ddd.models.objects.FIXED_BY_A_TYPE` the type states."""
+
+    def says(self, key: str) -> str | None:
+        """The json text of what this declaration says ``key`` is: its own where it states one,
+        else what the type it names fixes, and ``None`` where neither says anything. A
+        declaration naming a type states none of what the type fixes, so the type's answer is
+        the declaration's: what the variable's panel lists as each declaration's value
+        (:mod:`ddd.variable_keys`), and the unit of a declaration's row in a component's table
+        (:mod:`ddd.component_table`)."""
+        return self.stated.get(key, self.fixed.get(key))
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,22 +100,30 @@ def declarations_of(built: Index, name: str, cache: dict[Path, Document]) -> tup
     """
     found: list[Declared] = []
     for site in built.declarations.get(name, ()):
-        document = read(site.path, cache)
-        if document.value_at(f"{site.pointer}.name") != name:
+        if read(site.path, cache).value_at(f"{site.pointer}.name") != name:
             continue
-        typename = document.value_at(f"{site.pointer}.typename")
-        type_name = typename if isinstance(typename, str) else None
-        found.append(
-            Declared(
-                site=site,
-                component=component_of(document, site.path),
-                role=role_of(document.value_at(f"{_entry(site)}.scope")),
-                stated=_stated(document, site.pointer, ("kind", *sorted(PROPAGATED_KEYS))),
-                type_name=type_name,
-                fixed=_fixed(built, type_name, cache),
-            )
-        )
+        found.append(declared_at(built, site.path, site.pointer, cache))
     return tuple(found)
+
+
+def declared_at(built: Index, path: Path, pointer: str, cache: dict[Path, Document]) -> Declared:
+    """The declaration whose definition ``path`` holds at ``pointer`` -
+    ``component.interface[N].definition`` - as its file states it now, whatever name it states:
+    what :func:`declarations_of` reads of each declaration the index recorded, and what a
+    component's table reads of each of its own (:mod:`ddd.component_table`), whether the index
+    recorded it or not. The type it names is read where the index recorded that type."""
+    document = read(path, cache)
+    typename = document.value_at(f"{pointer}.typename")
+    type_name = typename if isinstance(typename, str) else None
+    site = Site(path, pointer)
+    return Declared(
+        site=site,
+        component=component_of(document, path),
+        role=role_of(document.value_at(f"{_entry(site)}.scope")),
+        stated=_stated(document, pointer, ("kind", *sorted(PROPAGATED_KEYS))),
+        type_name=type_name,
+        fixed=_fixed(built, type_name, cache),
+    )
 
 
 def located_on(
@@ -484,7 +502,7 @@ def _within(pointer: str, entry: str) -> bool:
 def component_of(document: Document, path: Path) -> str:
     """The component's name, or ``path``'s own name when the file never states one."""
     named = document.value_at("component.name")
-    return named if isinstance(named, str) else path.name.removesuffix(".ddd.json")
+    return named if isinstance(named, str) else description_stem(path.name)
 
 
 def role_of(scope: Any) -> str:

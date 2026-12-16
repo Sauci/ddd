@@ -1,15 +1,14 @@
 import type { SourceFile, UnitPlace } from "../api/types";
 import { countText } from "./numbers";
-import { shownPath } from "./paths";
-import { baseName } from "./units";
+import { baseName, shownPath } from "./paths";
 
 /**
- * The filters of the long tables (16:I14): the Table tab's components, a component's
- * declarations, a unit's places and the Findings tab's findings. A table drawing only the rows in
- * view holds the others nowhere in the document, so the browser's own find cannot reach them; a
- * filter leaves the rows holding what is typed, and a line beside it says how many it leaves of how
- * many. The rows of the first three are the page's, filtered here. The Findings tab's are the
- * server's pages, asked for with the same text (`pageQuery`, lib/findingsWindow.ts).
+ * The filters of the long tables: the Table tab's components, a component's declarations, a unit's
+ * places and the Findings tab's findings. A table drawing only the rows in view holds the others
+ * nowhere in the document, so the browser's own find cannot reach them; a filter leaves the rows
+ * holding what is typed, and a line beside it says how many it leaves of how many. The rows of the
+ * first three are the page's, filtered here. The Findings tab's are the server's pages, asked for
+ * with the same text (`pageQuery`, lib/findingsWindow.ts).
  *
  * One rule for every table, the Graph's search's and the pickers': a row holds the text where one
  * of its texts contains it, whatever its case. A row the filter leaves is the very row it was, so
@@ -30,10 +29,9 @@ export function filterText(typed: string): string {
   return typed.trim();
 }
 
-/** What a component page's filter holds (16:I14): the text typed into it (`filtering`), on the
- * page of the component it was typed on, and nothing on another's - the page stays drawn from one
- * component to the next, a finding's link or the go-to, and each component starts with no filter
- * of its own. */
+/** What a component page's filter holds: the text typed into it (`filtering`), on the page of the
+ * component it was typed on, and nothing on another's - the page stays drawn from one component to
+ * the next, a finding's link or the go-to, and each component starts with no filter of its own. */
 export function filterOn(filtering: { file: string; text: string }, file: string): string {
   return filtering.file === file ? filtering.text : "";
 }
@@ -95,10 +93,10 @@ export function placeKey(site: UnitPlace): string {
 
 /**
  * How many rows a filtered table puts back at a time, where its filter widened leaves more rows
- * than it draws (16:I14, fix round 1). React Aria builds the rows put back into the table's
- * collection in one commit, which no key typed meanwhile can interrupt: put back at once, a
- * unit's 12,500 places held the key emptying their filter past the 100 ms a key may take. A
- * thousand at a time, each in a commit of its own, the next once the last is drawn.
+ * than it draws. React Aria builds the rows put back into the table's collection in one commit,
+ * which no key typed meanwhile can interrupt: put back at once, a unit with thousands of places
+ * would hold the key emptying their filter past the 100 ms a key may take. A thousand at a time,
+ * each in a commit of its own, the next once the last is drawn.
  */
 export const ROWS_PUT_BACK = 1000;
 
@@ -130,10 +128,10 @@ export function rowsDrawnNext<T>(
   return next.length === shown.length ? shown : next;
 }
 
-/** Whether a filtered table has rows still to put back (16:I13): the rows it draws, as
- * `rowsDrawnNext` hands them, are not yet the very rows its filter leaves, which it hands once the
- * table lacks none. A table whose rows come back before the one holding the focus moves that row's
- * place under it, so that a panel closing gives the focus back to its row once they are all back. */
+/** Whether a filtered table has rows still to put back: the rows it draws, as `rowsDrawnNext` hands
+ * them, are not yet the very rows its filter leaves, which it hands once the table lacks none. A
+ * table whose rows come back before the one holding the focus moves that row's place under it, so
+ * that a panel closing gives the focus back to its row once they are all back. */
 export function rowsToCome<T>(shown: readonly T[], drawn: readonly T[]): boolean {
   return drawn !== shown;
 }
@@ -155,8 +153,8 @@ export function tableDrawn(typed: string, shown: number): boolean {
 
 /** The line beside a filter: how many rows it leaves of how many the table has - `3 of 1,166
  * components` - or `no component matches`; nothing while nothing is typed. It counts the table's
- * rows, where the line above a table of findings counts the statements they make (decision 14.3),
- * and that line goes on counting the whole project's. */
+ * rows, where the line above a table of findings counts the statements they make, and that line
+ * goes on counting the whole project's. */
 export function filterLine(
   typed: string,
   shown: number,

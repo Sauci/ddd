@@ -45,9 +45,9 @@ describe("where the token is kept", () => {
   });
 
   test("the page's own keeper uses localStorage, which every tab of its origin reads", () => {
-    // The maintainer's choice (spec, section 10): the token is kept for every tab, for the run,
-    // and not per tab in sessionStorage. Vitest runs in node, where there is no window, so the
-    // page's own keeper is handed one here, and the token it kept is cleared before it goes.
+    // The token is kept for every tab, for the run, and not per tab in sessionStorage. Vitest runs
+    // in node, where there is no window, so the page's own keeper is handed one here, and the token
+    // it kept is cleared before it goes.
     const storage = memoryStorage();
     vi.stubGlobal("window", { localStorage: storage });
     try {

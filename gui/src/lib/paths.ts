@@ -1,12 +1,12 @@
 /**
- * A file's path as the Table tab's File column shows it (part 17's task 9, Ruling T9-5): relative
- * to the directory of the project's own description, the way an `includes` entry is spelled -
- * `components/controller.ddd.json` - rather than absolute. An absolute path leads with every
- * directory down to the project, the same on every row, and a one-line cell cut at its end then
- * loses the part that differs, the file's own name; a relative one starts where the rows start to
- * differ. A file above that directory keeps a `../` for each level up, as an `includes` entry
- * reaching it would; a file on another root - another drive or another share, on Windows - has no
- * relative path at all, and keeps its absolute one.
+ * A file's path as the Table tab's File column shows it: relative to the directory of the project's
+ * own description, the way an `includes` entry is spelled - `components/controller.ddd.json` -
+ * rather than absolute. An absolute path leads with every directory down to the project, the same
+ * on every row, and a one-line cell cut at its end then loses the part that differs, the file's own
+ * name; a relative one starts where the rows start to differ. A file above that directory keeps a
+ * `../` for each level up, as an `includes` entry reaching it would; a file on another root -
+ * another drive or another share, on Windows - has no relative path at all, and keeps its absolute
+ * one.
  *
  * Both paths arrive absolute and posix-separated (`State.project`, `SourceFile.path`: the server
  * writes `as_posix()` of each), so a Windows path arrives as `C:/work/demo/a.ddd.json` and a
@@ -40,7 +40,7 @@ function rootLength(parts: readonly string[]): number {
 
 /**
  * `path` as a sentence naming the files `among` names it - what the server's own sentences answer
- * (`ddd.lsp.navigation.told_apart`), so that one file is one name on the page and in a refusal:
+ * (`ddd.paths.told_apart`), so that one file is one name on the page and in a refusal:
  * by its name alone, as a sentence always named a file, unless another of `among` has that name
  * too, and then by its path from the first directory up that the two do not share, or in full
  * where nothing short of the root tells them apart.
@@ -67,8 +67,8 @@ export function toldApart(path: string, among: readonly string[]): string {
  * those equal to it aside, as `toldApart` sets `path` itself aside. Two runs of a different number
  * of parts never read alike (a part holds no `/`), so a path shorter than a depth ends alike with
  * none there, as `endsAlike` finds. The banner under the masthead names every file of the project
- * that did not load (lib/unloaded.ts), on each render: compared pair by pair, the 3,334 files of a
- * project whose every component failed took seconds to name.
+ * that did not load (lib/unloaded.ts), on each render, so a project whose every component failed
+ * has many to name: compared pair by pair, that grows with the square of their number.
  */
 export function toldApartAll(paths: readonly string[]): string[] {
   return namedAmong(paths, (path) => path).map((each) => each.name);
@@ -109,7 +109,7 @@ export function namedAmong<T>(
  * The names the Findings tab's File column draws, by path: each of `paths` as `toldApartAll` names
  * it among them all. A file the project does not list is named by `baseName` where it is drawn;
  * what the server's text filter matches is the same (`_file_names`, gui/api.py), so that a reader
- * typing a name as the column shows it finds the row (16:M15).
+ * typing a name as the column shows it finds the row.
  */
 export function fileNames(paths: readonly string[]): ReadonlyMap<string, string> {
   return new Map(namedAmong(paths, (path) => path).map((each) => [each.item, each.name] as const));
@@ -135,4 +135,9 @@ function counted(counts: ReadonlyMap<string, number>, key: string): number {
 /** Whether two paths end in the same `depth` parts - all of one that has fewer. */
 function endsAlike(theirs: readonly string[], parts: readonly string[], depth: number): boolean {
   return theirs.slice(-depth).join("/") === parts.slice(-depth).join("/");
+}
+
+/** A file's own name, from the absolute posix path the api speaks. */
+export function baseName(file: string): string {
+  return file.slice(file.lastIndexOf("/") + 1);
 }

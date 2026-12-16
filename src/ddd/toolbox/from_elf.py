@@ -1,9 +1,8 @@
 """``ddd tool from-elf``: the DDD declarations of the C variables a linked ELF image describes.
 
-Section 7.3 of ``SPEC.md`` states the rules, and the design they came from is
-``docs/superpowers/specs/2026-09-30-toolbox-from-elf-design.md``. :func:`describe` selects the
-variables (:mod:`~ddd.toolbox.selection`), maps their types (:mod:`~ddd.toolbox.mapping`),
-reads their initial values (:mod:`~ddd.toolbox.values`) and has DDD check the result
+Section 7.3 of ``SPEC.md`` states the rules. :func:`describe` selects the variables
+(:mod:`~ddd.toolbox.selection`), maps their types (:mod:`~ddd.toolbox.mapping`), reads their
+initial values (:mod:`~ddd.toolbox.values`) and has DDD check the result
 (:mod:`~ddd.toolbox.checked`).
 """
 

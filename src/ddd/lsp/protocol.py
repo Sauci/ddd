@@ -1,12 +1,14 @@
 """The wire format a language client speaks: json-rpc in a header framed envelope.
 
-Hand written rather than taken from a library, which is a decision worth stating. What a
-diagnostics-only server has to understand is six messages, and the framing below is the whole
-of it; against that, a dependency would have to be a runtime extra - the two runtime
-dependencies of this package are a deliberate claim the tests enforce - and its handlers are
-registered through decorators that a coverage gate of 100% has to reach somehow. If the
-surface later grows completion, hover and rename, taking a library then is a smaller decision
-than owning a protocol implementation from the start would have been.
+Hand written rather than taken from a library, which is a decision worth stating. The server
+reads the lifecycle's messages, the notifications that open, change, save and close a
+document, the workspace's changes of watched files and of folders, and the requests for a
+definition, references, a hover, a rename's preparation, the rename itself and code actions;
+it writes diagnostics and log lines, and asks the client to register a watcher. All of them
+travel in the framing and the envelopes below. Against a library, a dependency would have to
+be a runtime extra - the runtime dependencies of this package are a deliberate claim the
+tests enforce - and its handlers are registered through decorators that a coverage gate of
+100% has to reach somehow.
 
 Bytes rather than text on purpose: ``Content-Length`` counts encoded bytes, so a header read
 off a stream that has already decoded utf-8 would be a byte count applied to characters, and

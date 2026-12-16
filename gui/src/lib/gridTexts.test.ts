@@ -21,6 +21,7 @@ const BLOCK: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: "user_interface.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -112,7 +113,7 @@ describe("gridTexts", () => {
     expect(reads() - afterReading).toBeLessThanOrEqual(8);
   });
 
-  test("a grid past the readings the page keeps is read once, not on every drawing (15:M8)", () => {
+  test("a grid past the readings the page keeps is read once, not on every drawing", () => {
     const reply = floats(1, 60_000);
     const first = gridTexts(reply, [], true, 60_000);
     // The readings were let go whole on the way: a drawing that read each cell again would read

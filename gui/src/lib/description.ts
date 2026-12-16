@@ -1,23 +1,17 @@
-import { pointerOf, valueAt } from "./pointer";
-import { asList, asText } from "./values";
-
 /** The line a variable's panel says what it does not do in, and where that is done: a variable is
  * renamed - the language server rewrites every place that names it - and moved to another scope
  * in its file, in the editor. */
 export const EDITED_ELSEWHERE =
   "Renaming the variable and changing its scope are done in its file, in the editor.";
 
-/** The description the declaration of `name` states in a component file's parsed content (`GET
- * /api/file`): the empty text where it states none, which is the model's own default, and `null`
- * where the file declares no such variable - or has no interface, or did not parse. */
-export function descriptionIn(data: unknown, name: string): string | null {
-  const entries = asList(valueAt(data, "component.interface"));
-  for (let index = 0; index < entries.length; index += 1) {
-    const at = pointerOf(["component", "interface", index, "definition"]);
-    if (valueAt(data, `${at}.name`) === name)
-      return asText(valueAt(data, `${at}.description`)) ?? "";
-  }
-  return null;
+/** The description the declaration of `name` states, in the rows of a component's table (`GET
+ * /api/component`): the empty text where it states none, which is the model's own default, and
+ * `null` where the file declares no such variable - or has no interface, or did not load. */
+export function descriptionIn(
+  rows: readonly { name: string | null; description: string }[],
+  name: string,
+): string | null {
+  return rows.find((row) => row.name === name)?.description ?? null;
 }
 
 /** What an Apply wrote, held while the file read since still holds what it was before. */
@@ -37,8 +31,8 @@ export function appliedHeld(applied: Applied | undefined, stored: string): Appli
 /** What the description field shows: the text typed into it, the empty text of a field cleared
  * included; else what the last Apply wrote while the file read since still states what it did
  * before - an edit shows at once, and the field never reverts to the old text for the round trip
- * that reads the file again (spec 2026-09-30 §6); else the declaration's own. Once the file read
- * states anything else - the new text, or an undo's - the hold has ended. */
+ * that reads the file again; else the declaration's own. Once the file read states anything else -
+ * the new text, or an undo's - the hold has ended. */
 export function descriptionShown(
   typed: string | undefined,
   stored: string,

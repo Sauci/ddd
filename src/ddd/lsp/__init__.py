@@ -7,22 +7,7 @@ project resolved - which is what this package brings into the editor.
 
 It does not replace the published schemas. They keep doing structure, this does meaning, and
 an editor runs both against one document without either knowing about the other.
+
+Nothing is imported here: a module under this package is loaded by importing it, and importing one
+of them does not bring up the server.
 """
-
-from ddd.lsp.diagnostics import analyse, analyse_standalone, collect
-from ddd.lsp.discovery import build_files, discover, load_builds
-from ddd.lsp.ranges import Document
-from ddd.lsp.server import Server, serve, uri_to_path
-
-__all__ = [
-    "Document",
-    "Server",
-    "analyse",
-    "analyse_standalone",
-    "build_files",
-    "collect",
-    "discover",
-    "load_builds",
-    "serve",
-    "uri_to_path",
-]

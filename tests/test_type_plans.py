@@ -23,8 +23,8 @@ from conftest import (
 from ddd.diagnostics import DiagnosticBag
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document, read
 from ddd.plans import Plan, PlanRefusalError
+from ddd.ranges import Document, read
 from ddd.type_plans import rename_type, set_key
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"

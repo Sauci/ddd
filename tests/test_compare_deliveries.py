@@ -793,6 +793,36 @@ class TestADescriptionBaselineTakesTheProjectsRelaxationsAlone:
         assert resolved is not None and len(bag) == 0
 
 
+class TestADescriptionStatingTwoKinds:
+    """A file stating a project and a component at once is a description the loader refuses
+    (``file-kind``), on either side of a comparison and in the loader's own words: it states a
+    project, so the comparison's refusal of a file stating neither is not its."""
+
+    BOTH: ClassVar[dict[str, Any]] = {**project("P", "a.ddd.json"), **component("A")}
+
+    def test_its_refusal_names_both_kinds(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tmp_path, {**CLEAN, "both.ddd.json": self.BOTH})
+        both = str(tmp_path / "both.ddd.json")
+        assert main(["compare", str(tmp_path / "p.ddd.json"), both]) == EXIT_FINDINGS
+        report = capsys.readouterr().err
+        assert "file has 'project' and 'component' at the top level" in report
+        assert "neither a dumped dictionary" not in report
+
+    def test_it_is_read_under_no_floor(self, tmp_path: Path) -> None:
+        """The floor of a component read alone is for a file the loader reads as one component
+        (:func:`~ddd.loading.file_kind`), which this is not."""
+        write_tree(tmp_path, {"both.ddd.json": self.BOTH})
+        bag = DiagnosticBag()
+        reading = Reading()
+        both = tmp_path / "both.ddd.json"
+        assert read_dictionary(both, bag, reading, floor_when_alone=True) is None
+        assert reading.refusal is Refusal.DESCRIPTION
+        assert [diagnostic.check for diagnostic in bag] == ["file-kind"]
+        assert not bag.policy.standalone
+
+
 class TestAJsonHoldingOnlyANameIsNoDelivery:
     """A lone ``name`` used to validate as an empty dictionary, the stamp of the format being a
     field with a default: every object of the other side was an addition, or a removal. A file

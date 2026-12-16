@@ -100,7 +100,7 @@ export function appliesOver(shown: ValuesReply, state: Pick<State, "revision">):
  * server's answer.
  *
  * `GET /api/values` answers from what the last analysis read, and an edit is answered once
- * written, before its analysis (spec 5): for one analysis after an Apply the server still answers
+ * written, before its analysis: for one analysis after an Apply the server still answers
  * the values from before it, as though the Apply had failed. So the grid shows what the Apply
  * wrote until an answer of a revision including it has come: of the first revision the page saw
  * include it (`landed`, which `holdAfter` stamps), or, the moment that revision arrives, of the

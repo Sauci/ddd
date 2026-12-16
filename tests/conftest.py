@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -14,7 +15,7 @@ import sys
 import threading
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 import pytest
 
@@ -31,16 +32,42 @@ from ddd.backends import (
 )
 from ddd.build_info import BUILD_INFO_FILENAME, BuildInfo, build_info_text
 from ddd.diagnostics import DiagnosticBag, SeverityPolicy
-from ddd.gui.session import Revision, Session, Snapshot
 from ddd.ir import DataDictionary
 from ddd.loading import load_workspace
-from ddd.lsp.navigation import Index, index
-from ddd.lsp.protocol import read_message, write_message
 from ddd.models.common import OBJECT_ID_ALPHABET, OBJECT_ID_LENGTH
+
+if TYPE_CHECKING:
+    # The editors' modules, named for annotations only. Importing them here would load the
+    # language server and the browser interface into every test of the core, which is what
+    # tests/test_layers.py holds the core's own modules to never doing; each helper below that
+    # needs one imports it where it uses it.
+    from ddd.gui.session import Revision, Session, Snapshot
+    from ddd.lsp.navigation import Index
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 DEMO = EXAMPLES / "demo" / "demo.ddd.json"
 INCONSISTENT = EXAMPLES / "inconsistent" / "project.ddd.json"
+
+DESCRIPTION_NAMES: Final[Mapping[str, bool]] = {
+    "components/controller.ddd.json": True,
+    "components/Controller.DDD.JSON": True,
+    "components/logger.Ddd.Json": True,
+    "a.dDd.JsOn": True,
+    "v1.3.ddd.json": True,
+    "components/controller.json": False,
+    "package.json": False,
+    "ddd.json": False,
+    "a.ddd.json.bak": False,
+    "a.DDD.JSON~": False,
+    "a.ddd.jsonc": False,
+    "a_ddd.json": False,
+    "a.ddd-json": False,
+    "src/main.c": False,
+}
+"""Paths named as a description, in every case, and paths named as nothing of the sort, each with
+whether it is one: the table the tool's test of a description's name
+(:func:`ddd.loading.named_as_a_description`), the CMake module's and the pre-commit hook's are held
+to."""
 
 
 def placement(image: Path, name: str) -> tuple[str, bool]:
@@ -258,6 +285,53 @@ LOCAL_BESIDE_OUTPUT: Final = {
 reader that keeps one object of its own: the project reports nothing, and ``Out`` is all ``R`` may
 read of it. ``Loc`` declared in ``R``, in any scope, is a ``local-conflict``."""
 
+TABLED: Final = {
+    "p.ddd.json": project("P", "types.ddd.json", "c.ddd.json", "a.ddd.json", "b.ddd.json"),
+    "types.ddd.json": types(
+        scalar_type("Speed_t", unit="rpm"),
+        struct_type("Sample_t"),
+        {"type": "external", "name": "Driver_t", "header": "driver.h"},
+    ),
+    "c.ddd.json": {"constants": [{"name": "N", "value": 3}]},
+    "a.ddd.json": component(
+        "A",
+        declare("output", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
+        declare("output", "Meas", typename="Speed_t"),
+        declare("output", "Ax", kind="axis", datatype="uint8", size=3, init=[1, 2, 3]),
+        declare("output", "OverStruct", kind="curve", typename="Sample_t", axis="Ax"),
+        declare("output", "Sampled", typename="Sample_t"),
+        declare("output", "Cube", kind="value_block", dimensions=[2, 2, "N"]),
+        declare("output", "Own", unit="1/min", description="the engine's own speed"),
+        declare("local", "Driven", typename="Driver_t"),
+        declare("output", "Label", init="OFF"),
+    ),
+    "b.ddd.json": component(
+        "B",
+        declare("input", "Own", typename="Speed_t"),
+        declare("input", "Block", kind="value_block", typename="Speed_t", dimensions=[4]),
+    ),
+}
+"""Two components whose tables hold 3:I3's cases: a value block naming a scalar type with
+dimensions, whose grid opens; a measurement naming that type, which means the type's unit; and a
+curve naming a structure, whose grid is refused. Beside them an axis; a measurement of a
+structure; a block of three dimensions, one a constant's name; a measurement of its own unit and
+description; a local naming an external type; and a measurement whose init is text, which the
+values page draws as text. ``B`` reads ``Own`` naming the scalar type, whose unit is not the
+producer's, and ``Block`` as it is written."""
+
+NAMED_BY_NO_TEXT: Final = {
+    "component": {
+        "name": "B",
+        "interface": [
+            {"scope": "input", "definition": {"name": ["Own"], "kind": ["measurement"]}},
+            {"scope": "input", "definition": {"name": {"Own": 1}, "kind": "measurement"}},
+        ],
+    }
+}
+"""A component whose two declarations are named by no text - a list, its kind a list too, and an
+object - which the tests save over :data:`TABLED`'s ``b.ddd.json`` once the project is analysed,
+so that its dictionary still resolves."""
+
 
 def write_tree(base: Path, files: Mapping[str, Any]) -> Path:
     """Write a mapping of relative path -> json document (or raw string).
@@ -288,6 +362,8 @@ def without_ids(text: str) -> str:
 
 def built_of(tmp_path: Path, **files: Any) -> tuple[Index, Path]:
     """The index of a project including every file given, and the root they were written under."""
+    from ddd.lsp.navigation import index
+
     write_tree(tmp_path, {"p.ddd.json": project("P", *files), **files})
     workspace = load_workspace(tmp_path / "p.ddd.json", DiagnosticBag())
     assert workspace is not None
@@ -509,6 +585,8 @@ def compiled(directory: Path, source: str) -> subprocess.CompletedProcess[str]:
 
 def framed(*messages: dict[str, Any]) -> io.BytesIO:
     """The messages as a client would put them on the wire."""
+    from ddd.lsp.protocol import write_message
+
     stream = io.BytesIO()
     for message in messages:
         write_message(stream, message)
@@ -529,6 +607,8 @@ def session(*messages: dict[str, Any]) -> io.BytesIO:
 
 def sent(stream: io.BytesIO) -> list[dict[str, Any]]:
     """Everything the server wrote, read back off the wire."""
+    from ddd.lsp.protocol import read_message
+
     stream.seek(0)
     received = []
     while (message := read_message(stream)) is not None:
@@ -669,6 +749,8 @@ def first_revision(root: Path, project_file: Path) -> Revision:
     project, so revision 1; two where the first read a file opening does not stamp - a
     sub-project's, as on examples/demo, or a plugin - and its revision asked for the second, so
     revision 2."""
+    from ddd.gui.session import Session
+
     session = Session(root)
     session.open(project_file)
     revision = session.revision
@@ -676,25 +758,42 @@ def first_revision(root: Path, project_file: Path) -> Revision:
     return revision
 
 
-class Gated(Session):
-    """A session whose analyses are counted, announce that they have begun, and wait at a gate
-    the test opens: what lets a test land an edit while an analysis runs without sleeping."""
+@functools.cache
+def _gated() -> type[Session]:
+    """The class :data:`Gated` names, built on the first ask: it derives from the session of
+    ``ddd gui``, which loading this module must not import: the tests of the core load it too."""
+    from ddd.gui.session import Session
 
-    def __init__(self, root: Path, build_directories: Sequence[Path] = ()) -> None:
-        # Polling an hour apart: the poller start() starts never polls while a test runs.
-        super().__init__(root, build_directories, poll_interval=3600)
-        self.begun = threading.Semaphore(0)
-        self.gate = threading.Event()
-        self.analyses = 0
+    class Gated(Session):
+        """A session whose analyses are counted, announce that they have begun, and wait at a
+        gate the test opens: what lets a test land an edit while an analysis runs without
+        sleeping."""
 
-    def _analysed(self, project: Path) -> Revision:
-        self.analyses += 1
-        self.begun.release()
-        assert self.gate.wait(timeout=10), "the test never opened the gate"
-        return super()._analysed(project)
+        def __init__(self, root: Path, build_directories: Sequence[Path] = ()) -> None:
+            # Polling an hour apart: the poller start() starts never polls while a test runs.
+            super().__init__(root, build_directories, poll_interval=3600)
+            self.begun = threading.Semaphore(0)
+            self.gate = threading.Event()
+            self.analyses = 0
+
+        def _analysed(self, project: Path) -> Revision:
+            self.analyses += 1
+            self.begun.release()
+            assert self.gate.wait(timeout=10), "the test never opened the gate"
+            return super()._analysed(project)
+
+    return Gated
 
 
-def begun(session: Gated) -> None:
+def __getattr__(name: str) -> Any:
+    """``Gated``, built when a test first imports it (PEP 562): the three suites of ``ddd gui``
+    that name it keep their ``from conftest import Gated``."""
+    if name == "Gated":
+        return _gated()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def begun(session: Any) -> None:
     """Wait until one more analysis has begun."""
     assert session.begun.acquire(timeout=10), "no analysis began"
 

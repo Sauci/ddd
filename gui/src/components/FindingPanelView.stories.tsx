@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Finding, FixReply, State } from "../api/types";
 import { noRouteReason, placeOf, routeHref, routeLabel } from "../lib/findings";
-import { baseName } from "../lib/units";
+import { baseName } from "../lib/paths";
 import {
   DEFINITION_MISMATCH,
   DEFINITION_MISMATCH_FIX,
@@ -32,8 +32,8 @@ interface Props {
 }
 
 /** The panel over one scenario's fixtures, with its own choice and Show changes: `label`, `href`
- * and `reason` are what `../lib/findings` says of the finding, exactly as the tab itself will
- * ask before handing them down. */
+ * and `reason` are what `../lib/findings` says of the finding, exactly as the tab itself asks
+ * before handing them down. */
 function View({
   finding,
   state,
@@ -76,12 +76,10 @@ export const LeadsToAUnit = () => <View finding={UNKNOWN_RPM_FINDING} state={PRO
  * `component.raster`, so the file it was filed in is UserInterface's, and the thing to go and fix
  * is the raster it names. The button therefore reads "Open 20ms" and not "Open UserInterface".
  *
- * This story is the only photograph in the interface of a finding leading to a raster, and it
- * exists because the fixture behind it was wrong: UNKNOWN_RASTER carried a component route until
- * this part's last task, which `RASTER_CHECKS` had already stopped the server from answering. With
- * no story rendering it, `routeLabel` and `routeHref` changed under the fix and not one reference
- * image moved - the table draws no route at all, and every other panel story names a different
- * finding. A fixture no photograph looks at is a fixture nothing checks. */
+ * This story is the only photograph in the interface of a finding leading to a raster: with no
+ * story rendering it, a change to `routeLabel` and `routeHref` would move no reference image - the
+ * table draws no route at all, and every other panel story names a different finding. A fixture no
+ * photograph looks at is a fixture nothing checks. */
 export const LeadsToARaster = () => <View finding={UNKNOWN_RASTER} state={PROJECT_FINDINGS} />;
 
 export const LeadsNowhere = () => <View finding={DID_NOT_LOAD} state={PROJECT_FINDINGS} />;
@@ -92,8 +90,8 @@ export const LeadsNowhereAtALine = () => <View finding={HALF_WRITTEN} state={PRO
 
 /** The other way a finding leads nowhere, and the one its place does not explain: an
  * `empty-vocabulary` is filed at the file's own list - still there, empty - so it is about the
- * whole of bench.ddd.json, which no panel shows. Reached by elimination, the reason read "there
- * is nothing at that place any more" about a place the file plainly has. */
+ * whole of bench.ddd.json, which no panel shows. Reached by elimination, the reason would read
+ * "there is nothing at that place any more" about a place the file plainly has. */
 export const AboutAWholeFile = () => <View finding={EMPTY_RASTERS} state={EMPTIED_FINDINGS} />;
 
 export const WithAFix = () => <View finding={MISSING_ID} state={PROJECT_FINDINGS} fixes={ID_FIX} />;

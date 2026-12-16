@@ -37,14 +37,15 @@ import subprocess
 import sys
 import sysconfig
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
 import pytest
 from build_address_fixtures import ORACLE, PROJECT, SYMBOLS, addresses_of, oracle_of, root_of
 
-from conftest import EXAMPLES, declare
+from conftest import DESCRIPTION_NAMES, EXAMPLES, declare
 from ddd import __version__
+from ddd.loading import named_as_a_description
 from test_cli import NO_ADDRESS_SOURCE, a2l_addresses
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -467,9 +468,8 @@ class Shape:
     ``PLUGINS`` when collected, written into its ``plugins`` when hand written."""
 
     logger_file: str = "logger.ddd.json"
-    """The name of the logger's description in ``components/``, whose case the tool does not
-    mind - though ``ddd_add_component`` does, so only a hand written project spells it
-    otherwise."""
+    """The name of the logger's description in ``components/``, whose case neither the tool nor
+    ``ddd_add_component`` minds."""
 
     address_map: bool = False
     """The a2l takes its addresses from ``ADDRESS_MAP``, the map the build page's recipe extracts
@@ -514,6 +514,10 @@ IN_CAPITALS = Shape(
 )
 """A hand written project whose logger's description is spelled in capitals, as a project kept
 on a filesystem that does not mind may have it."""
+
+REGISTERED_IN_CAPITALS = Shape(logger_file="logger.DDD.JSON")
+"""The components collected from the link graph, the logger's description registered on its
+target spelled in capitals."""
 
 LINKING_MORE_THAN_IT_NAMES = Shape(project=True, spare_linked=True)
 """A hand written project whose components register too, for their own check targets, and
@@ -1184,6 +1188,24 @@ class TestTheBuildAfterAnEdit:
         the widened ``Sample`` reaches its reader in one build."""
         story = Story(tmp_path, IN_CAPITALS, generator)
         assert story.build().code == 0
+        story.describe("uint16")
+        story.write_sensor(1234)
+        widened = story.build()
+        assert widened.code == 0, widened.output
+        assert "logger.c" in widened.compiled, widened.output
+        assert widened.printed == "logged 1234"
+
+    @pytest.mark.parametrize("generator", STORY_GENERATORS)
+    def test_a_description_registered_in_capitals_is_collected_and_declared(
+        self, tmp_path: Path, generator: str
+    ) -> None:
+        """``ddd_add_component`` reads a registered file's name as the tool does, whatever its
+        case: ``logger.DDD.JSON`` is registered, collected into the image's project, and names
+        ``Logger``, whose header is declared, and the widened ``Sample`` reaches its reader in one
+        build."""
+        story = Story(tmp_path, REGISTERED_IN_CAPITALS, generator)
+        first = story.build()
+        assert first.code == 0, first.output
         story.describe("uint16")
         story.write_sensor(1234)
         widened = story.build()
@@ -4194,3 +4216,27 @@ def test_a_c_compiler_this_module_builds_with_exists() -> None:
         "no C compiler on the path: cmake needs one to configure, and every test in this "
         "module configures. Install MinGW's gcc or run from an MSVC developer shell"
     )
+
+
+def test_the_module_reads_a_description_s_name_as_the_tool_does(tmp_path: Path) -> None:
+    """``ddd_add_component`` refuses a file not named as a description by the module's own test of
+    a name, held here to the tool's (:func:`ddd.loading.named_as_a_description`) over the table the
+    pre-commit hook's test reads too: in any case, and nothing the tool does not read as one."""
+    module = (ROOT / "cmake" / "Ddd.cmake").as_posix()
+    calls = "".join(
+        f'_ddd_is_description(named "{name}")\nmessage(STATUS "named {name} ${{named}}")\n'
+        for name in DESCRIPTION_NAMES
+    )
+    script = tmp_path / "names.cmake"
+    script.write_text(f'include("{module}")\n{calls}', encoding="utf-8")
+    run = cmake(f"-DDDD_EXECUTABLE={DDD.as_posix()}", "-P", str(script), cwd=tmp_path)
+    assert run.returncode == 0, run.stdout + run.stderr
+    said = dict(
+        line.removeprefix("-- named ").rsplit(" ", 1)
+        for line in run.stdout.splitlines()
+        if line.startswith("-- named ")
+    )
+    assert said == {
+        name: "TRUE" if named_as_a_description(PurePosixPath(name).name) else "FALSE"
+        for name in DESCRIPTION_NAMES
+    }

@@ -6,8 +6,8 @@ Transport-neutral, like :mod:`ddd.project_types` beside it. A rename is the edit
 an external type is not renamed at all, and :func:`~ddd.lsp.navigation.rename_problem` why a
 name may not be used, each in the sentence the editor shows. What is not borrowed is
 ``rename_edits``, which answers text edits with ranges: the interface plans operations on json
-pointers, the way part 4's identity fix does, so that one engine writes every change ``ddd gui``
-makes and one undo puts it back.
+pointers, as the fix giving a declaration its id does (:mod:`ddd.finding_fixes`), so that one
+engine writes every change ``ddd gui`` makes and one undo puts it back.
 
 ``rename_edits``'s own ``drifted`` has its counterpart here, the same question asked of the disk
 rather than of a buffer (:func:`~ddd.lsp.navigation.drift`): the index is of the files as the last
@@ -21,7 +21,10 @@ What a key is set to is asked of the models as the entry would be left
 (:func:`ddd.models.type_problem`), the question a variable's settlement asks of a definition
 (:func:`ddd.lsp.edits.loading_problem`), and of the entry as it stands: a value bringing the entry
 a refusal it did not carry is refused before it is planned, in the models' words, rather than
-written into a types file that would then take every type it declares with it.
+written. Such a refusal is one of two, each a ``schema`` error no severity turns down: the
+models' own, which stops the types file loading and takes every type it declares with it, and
+the analysis's of a scalar type whose derived range runs past the largest float, which leaves
+the file loading.
 
 Each change answers a :class:`~ddd.plans.Plan`, one edit per file, sorted by path, or raises a
 :class:`~ddd.plans.PlanRefusalError`: ``invalid`` where the change cannot be made - a key this
@@ -49,10 +52,10 @@ from ddd.lsp.navigation import (
     rename_problem,
     rename_sites,
 )
-from ddd.lsp.ranges import Document, read
 from ddd.models import type_problem
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_types import kind_of, type_in_place
+from ddd.ranges import Document, read
 
 SETTABLE: Final[Mapping[str, frozenset[str]]] = {
     "scalar": frozenset({"description", "datatype", "unit", "conversion", "limits"}),

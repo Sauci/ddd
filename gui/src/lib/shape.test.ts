@@ -79,9 +79,9 @@ test("React Flow draws only the nodes in view above VISIBLE_ONLY_ABOVE modules",
   expect(visibleOnly(VISIBLE_ONLY_ABOVE + 1)).toBe(true);
 });
 
-// Review fix round 1, Important 2: the two tests above compare only against the constant itself,
-// so changing its value left them green - pin the literal value React Flow's own culling turns
-// on at, not only its relationship to whatever the constant happens to be.
+// The two tests above compare only against the constant itself, so changing its value would leave
+// them green - pin the literal value React Flow's own culling turns on at, not only its
+// relationship to whatever the constant happens to be.
 test("React Flow draws every node whole at exactly 200 modules", () => {
   expect(visibleOnly(200)).toBe(false);
 });

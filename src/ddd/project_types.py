@@ -14,8 +14,6 @@ asks, so that arm is only reachable from a test - which is where it is covered.
 
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,19 +22,9 @@ from typing import Any, Final
 from ddd.diagnostics import Diagnostic
 from ddd.findings_by_file import FindingsByFile, Pair, noted_at
 from ddd.lsp.navigation import Index, Site
-from ddd.lsp.ranges import Document, read
+from ddd.pointers import MEMBER_TYPENAME
+from ddd.ranges import Document, read
 from ddd.variables import declarations_of
-
-_MEMBER_TYPENAME: Final = re.compile(
-    r"^((?:component\.)?types\[\d+\])\.(members\[\d+\])\.typename$"
-)
-"""A member's ``typename``, and the two halves of its address: the structure, and the member.
-
-The ``component.`` prefix is optional because a component may declare its own types inline,
-alongside its interface, at ``component.types[i]`` rather than a types file's own ``types[i]``
-(:mod:`ddd.loading` registers both the same way, under one name). ``ddd.lsp.navigation``'s own
-``_MEMBER`` matches the same two homes, for the same reason.
-"""
 
 SCALAR_KEYS: Final = ("datatype", "unit", "conversion", "limits")
 """What a scalar type fixes, in the order the panel lists it."""
@@ -125,6 +113,14 @@ def row_of(
     )
 
 
+def listed_kind(built: Index, name: str, cache: dict[Path, Document]) -> str:
+    """The kind the Types tab lists the type ``name`` with (:attr:`TypeRow.kind`): ``scalar``,
+    ``external`` or ``struct``, ``""`` where the place the index recorded no longer names it
+    (:func:`type_in_place`), and ``""`` for a name the index holds no type of - what a
+    component's table asks of the type a declaration names (:mod:`ddd.component_table`)."""
+    return _said(built, name, cache)[0] if name in built.types else ""
+
+
 def _said(built: Index, name: str, cache: dict[Path, Document]) -> tuple[str, str]:
     """What a type's row reads of its own entry, its kind and its description - two empty strings
     where the place the index recorded no longer names it (:func:`type_in_place`).
@@ -165,7 +161,7 @@ def uses_of(built: Index, name: str, cache: dict[Path, Document]) -> tuple[Use, 
     found: list[Use] = []
     for site in built.type_uses.get(name, ()):
         document = read(site.path, cache)
-        within = _MEMBER_TYPENAME.match(site.pointer)
+        within = MEMBER_TYPENAME.match(site.pointer)
         if within is not None:
             owner = document.value_at(f"{within.group(1)}.name")
             member = document.value_at(f"{within.group(1)}.{within.group(2)}.name")
@@ -202,7 +198,7 @@ def located_in_type(
     loader's refusal of a later entry repeating its name (:data:`REPEATED`), filed at that entry
     in another file and naming this one's record by its note. The panel that refusal leads to is
     this type's, the later entry's name being this one's, and it lists the refusal at both places
-    it is filed, its note's being this entry's own (14:M8).
+    it is filed, its note's being this entry's own.
 
     ``resolve`` resolves both paths compared; :func:`type_findings` passes its findings' own
     (:meth:`ddd.findings_by_file.FindingsByFile.resolve`), which resolves no path a revision's
@@ -252,7 +248,8 @@ def type_in_place(built: Index, name: str, cache: dict[Path, Document]) -> bool:
 
 
 def fixed_by(built: Index, name: str, cache: dict[Path, Document]) -> dict[str, str]:
-    """What the type states, as the json text it is written as, per key."""
+    """What the type states, as the json text it is written as, per key: each value's characters
+    as they stand in the file, so a unit and a number are spelt as their author spelt them."""
     site = built.types.get(name)
     if site is None:
         return {}
@@ -261,9 +258,12 @@ def fixed_by(built: Index, name: str, cache: dict[Path, Document]) -> dict[str, 
     keys = ("description", *SCALAR_KEYS) if kind == "scalar" else ("description", "header")
     stated: dict[str, str] = {}
     for key in keys:
-        value = document.value_at(f"{site.pointer}.{key}")
-        if value is not None:
-            stated[key] = json.dumps(value)
+        pointer = f"{site.pointer}.{key}"
+        if document.value_at(pointer) is not None:
+            written = document.raw_at(pointer)
+            # A value that is read is a value the scan placed.
+            assert written is not None
+            stated[key] = written
     return stated
 
 
@@ -288,10 +288,8 @@ def _member(entry: dict[str, Any]) -> dict[str, Any]:
     is answered before the next analysis files its finding, and what the file holds there is not
     an answer. A ``name`` that is no text reads ``""``, a ``member`` that is neither of the two
     reads ``value``, a ``typename``, ``datatype``, ``unit`` or ``bits`` of the wrong kind reads
-    ``None`` and ``dimensions`` that is no list reads none; a dimension is an integer or the
-    name of a declared constant, and the column shows either as text.
+    ``None`` and ``dimensions`` that is no list reads none (:func:`dimension_texts`).
     """
-    sized = entry.get("dimensions")
     bits = entry.get("bits")
     return {
         "name": _text(entry.get("name")) or "",
@@ -300,8 +298,16 @@ def _member(entry: dict[str, Any]) -> dict[str, Any]:
         "datatype": _text(entry.get("datatype")),
         "unit": _text(entry.get("unit")),
         "bits": bits if isinstance(bits, int) and not isinstance(bits, bool) else None,
-        "dimensions": tuple(str(each) for each in sized) if isinstance(sized, list) else (),
+        "dimensions": dimension_texts(entry.get("dimensions")),
     }
+
+
+def dimension_texts(sized: object) -> tuple[str, ...]:
+    """Each dimension of ``sized``, a ``dimensions`` as a file states it, as text: a dimension is
+    an integer or the name of a declared constant, and either is shown as text; none where
+    ``sized`` is no list. How the Types tab spells a member's (:func:`members_of`), and a
+    component's table a declaration's (:mod:`ddd.component_table`)."""
+    return tuple(str(each) for each in sized) if isinstance(sized, list) else ()
 
 
 def _text(value: object) -> str | None:

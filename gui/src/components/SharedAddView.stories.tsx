@@ -66,9 +66,8 @@ function FormStory({
  * first thing this form has to be told. */
 export const NothingChosenYet = () => <FormStory />;
 
-/** The chooser on constants, as `unknown-constant`'s route leaves it (spec 5.3): the name filled
- * in from the address, a name and a value to state, and no value typed yet, so nothing is
- * previewed. */
+/** The chooser on constants, as `unknown-constant`'s route leaves it: the name filled in from the
+ * address, a name and a value to state, and no value typed yet, so nothing is previewed. */
 export const DeclaringAConstant = () => <FormStory vocabulary="constants" typed="PRESSURE_CELLS" />;
 
 /** The chooser on sections, where the same form asks for three fields instead of two: both keys

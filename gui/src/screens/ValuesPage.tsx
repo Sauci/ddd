@@ -1,19 +1,19 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { getCellsPlan, getValuePlan, getValues, getValuesPlan, postEdit } from "../api/client";
+import { getCellsPlan, getValuePlan, getValues, getValuesPlan } from "../api/client";
 import type { State, ValuesReply } from "../api/types";
-import { useUpdating } from "../app/updating";
-import { useDebounced } from "../app/useDebounced";
-import { useKept } from "../app/useKept";
-import { useWritten } from "../app/useWritten";
 import { ValuesGridView } from "../components/ValuesGridView";
+import { useUpdating } from "../hooks/updating";
+import { useDebounced } from "../hooks/useDebounced";
+import { useKept } from "../hooks/useKept";
+import { useWritten } from "../hooks/useWritten";
+import { backToName } from "../lib/announcing";
 import { drawable, type Pasted, pasted, type TypedCell } from "../lib/objectValues";
-import { planEdit } from "../lib/projectUnits";
+import { planEdit, planning } from "../lib/plans";
 import { offerShown, refusalOf } from "../lib/refusals";
 import { planOffered, typedOffer, typedPlan, withComma, withTyped } from "../lib/typedCells";
 import { gated, planShown } from "../lib/typing";
 import { pasteLabel, valuesLabel } from "../lib/undo";
-import { planning } from "../lib/units";
 import {
   appliesOver,
   holdAfter,
@@ -24,6 +24,7 @@ import {
   writtenBy,
 } from "../lib/valuesHold";
 import { ownEdits } from "../state/edits";
+import { writeEdit } from "../state/writing";
 import { Banner } from "../ui/Banner";
 import { Button } from "../ui/Button";
 import { PageHeading } from "../ui/PageHeading";
@@ -33,8 +34,8 @@ import { UndoStrip } from "./UndoStrip";
 interface Props {
   /** The object whose values this grid shows - the route's own `variable`. */
   name: string;
-  /** The file the route was opened from - the route's own `file`, not necessarily the object's
-   * own producer (spec 5.4): what names and is returned to by "Back to". */
+  /** The file the route was opened from - the route's own `file`, not necessarily the object's own
+   * producer: what names and is returned to by "Back to". */
   file: string;
   state: State;
   stopped: boolean;
@@ -42,11 +43,11 @@ interface Props {
 }
 
 /**
- * The open project's values grid (spec 5.4): one object's `init` against its axes, read fresh at
- * every revision, with the mutation that sets the cells typed into it, held together as one plan
- * (`typedCells.ts`, decision 16.2), or a whole pasted table of them (part 9). `ValuesGridView`
- * draws all of it from props - the raw/physical toggle, the cells typed into and Show changes
- * live here, the way `ValuesGridView.stories.tsx`'s own `View` keeps them for a story.
+ * The open project's values grid: one object's `init` against its axes, read fresh at every
+ * revision, with the mutation that sets the cells typed into it, held together as one plan
+ * (`typedCells.ts`), or a whole pasted table of them. `ValuesGridView` draws all of it from props -
+ * the raw/physical toggle, the cells typed into and Show changes live here, the way
+ * `ValuesGridView.stories.tsx`'s own `View` keeps them for a story.
  *
  * Two refusals are this screen's own rather than the component's: `GET /api/values` refused the
  * name - it is declared no longer, or its shape is more than a grid draws - or it has no cell for
@@ -55,23 +56,22 @@ interface Props {
  * is `ValuesGridView`'s own sentence to say, not repeated here. A scalar is a grid of one cell,
  * typed into and planned as any cell is. Each of them keeps the heading and the way back.
  *
- * Cells typed into and a table pasted are two ways to reach the same mutation (spec 3's "a
- * paste is a second way to reach `init`"), so only one owns the preview, the sentence and Apply
- * at a time: `pastedRows` and `typed` are cleared by each other's own action - a table pasted
- * takes the place of every cell typed before it, and a cell typed after it takes the table's -
- * and `shownPlan`/`shownSentence`/`label` below choose between the two once, rather than at each
- * prop. One value pasted into a cell is a cell typed (`pastedValue`, decision 15.2): its field
+ * Cells typed into and a table pasted are two ways to reach the same mutation, so only one owns the
+ * preview, the sentence and Apply at a time: `pastedRows` and `typed` are cleared by each other's
+ * own action - a table pasted takes the place of every cell typed before it, and a cell typed after
+ * it takes the table's - and `shownPlan`/`shownSentence`/`label` below choose between the two once,
+ * rather than at each prop. One value pasted into a cell is a cell typed (`pastedValue`): its field
  * hands it over through `onTyped`, never `onPaste`, and it joins the cells typed before it.
  *
- * What an Apply wrote shows at once (spec 6): `GET /api/values` answers what the last analysis
- * read, so while the grid stays open it holds the values its own Apply wrote - and, once the Undo
- * strip puts that Apply back, the values from before it - until an answer of a revision including
- * that edit has come, when the hold ends (`valuesShown`, stamped by `holdAfter`). The hold is the
- * open grid's own: a grid left and opened again within the analysis shows the server's answer,
- * under the note, until the analysis lands. No Apply is planned over an older revision's answer
- * kept on screen (`appliesOver`), so the values a hold keeps from before its Apply are the page's
- * revision's own; over what the grid holds of its own Apply, the server refuses a plan
- * `analysing` until that Apply is analysed.
+ * What an Apply wrote shows at once: `GET /api/values` answers what the last analysis read, so
+ * while the grid stays open it holds the values its own Apply wrote - and, once the Undo strip puts
+ * that Apply back, the values from before it - until an answer of a revision including that edit
+ * has come, when the hold ends (`valuesShown`, stamped by `holdAfter`). The hold is the open grid's
+ * own: a grid left and opened again within the analysis shows the server's answer, under the note,
+ * until the analysis lands. No Apply is planned over an older revision's answer kept on screen
+ * (`appliesOver`), so the values a hold keeps from before its Apply are the page's revision's own;
+ * over what the grid holds of its own Apply, the server refuses a plan `analysing` until that Apply
+ * is analysed.
  */
 export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   const queries = useQueryClient();
@@ -79,11 +79,11 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // What the heading says the page last wrote, on this variable's grid.
   const writtenLine = useWritten(`${file} ${name}`);
   const revision = state.revision;
-  // The component named by the file the route carries - "Back to" both says and returns to the
-  // same place, which the object's own owner cannot always promise (spec 5.4). Resolved once,
-  // for every branch below to share, from `State.files`' own `name` - the answer to `GET
-  // /api/state` already carries it, so this asks the server for nothing new.
-  const backTo = state.files.find((entry) => entry.path === file)?.name ?? "component";
+  // The component named by the file the route carries - "Back to" both says and returns to the same
+  // place, which the object's own owner cannot always promise. Resolved once, for every branch
+  // below to share, from `State.files`' own `name` - the answer to `GET /api/state` already carries
+  // it, so this asks the server for nothing new.
+  const backTo = backToName(state.files, file);
   const values = useQuery({
     queryKey: ["values", name, revision],
     queryFn: () => getValues(name),
@@ -117,10 +117,10 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   // Without the paste side of that, a failure left over from an earlier cell apply would sit under
   // a perfectly good pasted table.
   const [failed, setFailed] = useState<string | null>(null);
-  // A pasted table's counts, row-major, or `null` where nothing has been pasted; and the
-  // sentence a pasted block was refused with, if any - the two ways `onPaste` below can answer,
-  // from Task 2's `Pasted`. Held apart from the typed cells so a paste and a typed cell never
-  // both hold something (each clears the other's state below).
+  // A pasted table's counts, row-major, or `null` where nothing has been pasted; and the sentence a
+  // pasted block was refused with, if any - the two ways `onPaste` below can answer, from `Pasted`.
+  // Held apart from the typed cells so a paste and a typed cell never both hold something (each
+  // clears the other's state below).
   const [pastedRows, setPastedRows] = useState<number[][] | null>(null);
   const [pasteRefusal, setPasteRefusal] = useState<string | null>(null);
   // The block last pasted, as the clipboard held it and in the reading it was pasted in, and the
@@ -129,8 +129,8 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   const [pastedText, setPastedText] = useState<{ text: string; physical: boolean } | null>(null);
   const [pasteAmbiguous, setPasteAmbiguous] = useState<string | null>(null);
   // Whether the block pasted had its first row and column taken for a header, which the sentence
-  // over its preview says (`Pasted.header`, decision 15.1). Read only while a pasted block owns the
-  // offer, and set by every block read (`keepPasted`), so nothing else clears it.
+  // over its preview says (`Pasted.header`). Read only while a pasted block owns the offer, and set
+  // by every block read (`keepPasted`), so nothing else clears it.
   const [pasteHeader, setPasteHeader] = useState(false);
   // What a block pasted, or read again with the meaning of its comma, answers (`pasted`), kept in
   // one place: its counts or its refusal, the value whose comma it asks about, and its header.
@@ -149,18 +149,17 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   const offered = shown === undefined ? null : typedOffer(typed, shown);
   const changes = offered === null ? null : offered.changes;
   const cellRequest = shown === undefined || changes === null ? null : typedPlan(shown, changes);
-  // A cell is typed into character by character, so its plan is debounced (spec §6): the request
-  // changes on every keystroke the same way every other plain field in this part does, one
-  // `useDebounced` call covering every cell, as `VariablePanel`'s own settle request is. A pasted
-  // table is not: `pastedRows` is set once, by the one paste event, never a stream of keystrokes
-  // to wait out, so `table` below keeps asking for its plan at once, as every query in this file
-  // did before this task. Task 8's own `appliesOver` gate (`current`) is applied after the
-  // debounce, never before it (`gated`, Ruling T12b-1): it closes as a revision lands, so the
-  // query never asks for cells over the older answer kept on screen, from the very render the key
-  // it shares with `revision` changes in; and once an answer of the new revision has come and it
-  // opens again, the cells typed before are asked for at once - nothing was typed meanwhile to
-  // wait out. One element is asked of `value-plan`, several of `cells-plan`: each a `set` at its
-  // own pointer, the rest of the file as it is.
+  // A cell is typed into character by character, so its plan is debounced: the request changes on
+  // every keystroke the same way every other plain field on the page does, one `useDebounced` call
+  // covering every cell, as `VariablePanel`'s own settle request is. A pasted table is not:
+  // `pastedRows` is set once, by the one paste event, never a stream of keystrokes to wait out, so
+  // `table` below keeps asking for its plan at once, as every other query in this file does. The
+  // `appliesOver` gate (`current`) is applied after the debounce, never before it (`gated`): it
+  // closes as a revision lands, so the query never asks for cells over the older answer kept on
+  // screen, from the very render the key it shares with `revision` changes in; and once an answer
+  // of the new revision has come and it opens again, the cells typed before are asked for at once -
+  // nothing was typed meanwhile to wait out. One element is asked of `value-plan`, several of
+  // `cells-plan`: each a `set` at its own pointer, the rest of the file as it is.
   const debouncedCell = useDebounced(cellRequest);
   const askedCell = gated(debouncedCell, cellRequest, current);
   const plan = useQuery({
@@ -173,8 +172,8 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
           : () => getValuePlan({ name, at: askedCell.cell.at, raw: askedCell.cell.raw }),
   });
   // The cell plan to draw, why its own fetch was refused if it was, and whether it may still
-  // change - `planShown`'s own, `lib/typing.ts` (review fix round 1): this grid has no separate
-  // `pending` flag of its own, so `shownPlan`/`shownSentence` below read `shownCell` directly.
+  // change - `planShown`'s own, `lib/typing.ts`: this grid has no separate `pending` flag of its
+  // own, so `shownPlan`/`shownSentence` below read `shownCell` directly.
   const shownCell = planShown(askedCell, cellRequest, plan);
   // A pasted table's own preview, keyed on the counts themselves so a second, different paste
   // asks again - the same shape `plan` above already takes for one cell, and `getValuesPlan`
@@ -188,16 +187,15 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   });
 
   // One offer under the grid at a time: whichever of the two was last acted on owns the preview,
-  // the sentence and Apply. `pastedRows` is cleared when a cell is typed into and `typed` when
-  // a block is pasted (both below), so these never both hold something. `pasteRefusal` alone -
-  // `pastedRows` still `null` - is still a paste: a block the parser itself refuses (a wrong
-  // shape, a cell that is not a number) never reaches `pastedRows` at all, since `Pasted` (Task
-  // 2's) holds exactly one of the two. Gating on `pastedRows` alone would fall through to the
-  // cell's own refusal chain below, silently dropping the parser's own sentence for a paste that
-  // was never a cell to begin with - driving it through a real browser (`values.spec.ts`'s own
-  // "a block of the wrong shape is refused and nothing is written") is what actually found this.
+  // the sentence and Apply. `pastedRows` is cleared when a cell is typed into and `typed` when a
+  // block is pasted (both below), so these never both hold something. `pasteRefusal` alone -
+  // `pastedRows` still `null` - is still a paste: a block the parser itself refuses (a wrong shape,
+  // a cell that is not a number) never reaches `pastedRows` at all, since `Pasted` holds exactly
+  // one of the two. Gating on `pastedRows` alone would fall through to the cell's own refusal chain
+  // below, silently dropping the parser's own sentence for a paste that was never a cell to begin
+  // with.
   const pasting = pastedRows !== null || pasteRefusal !== null;
-  // Whether a pasted table's plan is on its way (`planning`, lib/units.ts): asked at once, as
+  // Whether a pasted table's plan is on its way (`planning`, lib/plans.ts): asked at once, as
   // `table` is keyed; a typed cell's is on its way once its debounce and its gate let it.
   const shownTable = planShown(
     pastedRows === null || !current ? null : pastedRows,
@@ -221,7 +219,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
       })
     : offerShown(failed, shownCell);
   // A plan that changes nothing is no offer at all (`planOffered`): the server answers one with no
-  // file to change (15:M4).
+  // file to change.
   const shownPlan = planOffered(offer.plan);
   const offerPlanning = planning(offer);
   const shownSentence = offer.refusal;
@@ -240,7 +238,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
     mutationFn: (_applied: { before: ValuesReply; written: Written }) => {
       const edit = shownPlan === null || label === null ? null : planEdit(shownPlan, label);
       if (edit === null) throw new Error("there is nothing to change");
-      return postEdit(edit);
+      return writeEdit(edit);
     },
     onMutate: () => setFailed(null),
     // Applying clears the cells typed into or the table being pasted and, with them, the plan
@@ -257,7 +255,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
       setPasteAmbiguous(null);
       return Promise.all([
         queries.invalidateQueries({ queryKey: ["values"] }),
-        queries.invalidateQueries({ queryKey: ["file"] }),
+        queries.invalidateQueries({ queryKey: ["component"] }),
         queries.invalidateQueries({ queryKey: ["value-plan"] }),
         queries.invalidateQueries({ queryKey: ["values-plan"] }),
       ]);
@@ -268,9 +266,9 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   if (answer === undefined) {
     if (values.isError) {
       // Every refusal keeps the heading and the way back, not only the object removed from under
-      // the reader (spec 5.4): a grid this cannot draw - a shape of more dimensions than rows of
-      // cells - is reached by a typed address or by a finding filed on its own init, and a bare
-      // banner would leave the reader on a page holding nothing but the sentence.
+      // the reader: a grid this cannot draw - a shape of more dimensions than rows of cells - is
+      // reached by a typed address or by a finding filed on its own init, and a bare banner would
+      // leave the reader on a page holding nothing but the sentence.
       return (
         <section>
           <div className="heading">
@@ -293,7 +291,7 @@ export function ValuesPage({ name, file, state, stopped, onBack }: Props) {
   if (!drawable(reply) && reply.stated !== "text") {
     // A list written for an object of no shape: no cell for a value to sit in, the same words
     // `object_values.py`'s own `set_cell` refuses one with - reached by a finding on it or a
-    // typed address: the Shape column offers no button for one (`shapeColumn`).
+    // typed address: the Shape column offers no button for one, its row saying no grid opens.
     return (
       <section>
         <div className="heading">

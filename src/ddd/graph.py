@@ -3,9 +3,9 @@
 Transport neutral, and the only place that decides what counts as a disagreement between two
 components: everything before this module is a dictionary, the index of where the project writes
 each name, and the diagnostics, and everything after it is a page or an endpoint drawing what this
-returns. Task 2 is the only caller; it turns a revision's files into :class:`Module` and pairs
-each finding with the file it is filed on, so that this module never has to import ``ddd.gui`` to
-do its own job.
+returns. ``GET /api/graph`` (:mod:`ddd.gui.api`) is the only caller; it turns a revision's files
+into :class:`Module` and pairs each finding with the file it is filed on, so that this module
+never has to import ``ddd.gui`` to do its own job.
 """
 
 from __future__ import annotations
@@ -87,8 +87,11 @@ def graph_of(
         return Graph(sorted_modules, ())
 
     # Assumes distinct names among loaded modules; two sharing one would collapse here, the
-    # later one in path order silently winning.
-    paths_by_component = {module.name: module.path for module in sorted_modules if module.loaded}
+    # later one in path order silently winning. Keyed by `str | None` so that an object's
+    # owner is looked up as it stands: `None`, no module's name, finds none.
+    paths_by_component: dict[str | None, PurePosixPath] = {
+        module.name: module.path for module in sorted_modules if module.loaded
+    }
     objects_by_pair = _objects_by_pair(
         (*dictionary.objects, *dictionary.instances), paths_by_component
     )
@@ -113,7 +116,7 @@ def graph_of(
 
 def _objects_by_pair(
     objects: tuple[ResolvedObject | ResolvedInstance, ...],
-    paths_by_component: dict[str, PurePosixPath],
+    paths_by_component: dict[str | None, PurePosixPath],
 ) -> dict[_ModulePair, set[str]]:
     """Every producing-consuming pair one of ``objects`` puts a flow between, and their names.
 
@@ -125,13 +128,12 @@ def _objects_by_pair(
     it, and that finding does not drop the declaration - it stays in ``consumers`` beside
     ``local=True``, so this is checked on its own rather than assumed from ``consumers`` being
     empty. An object with no owner, an owner or a consumer no module has, or a consumer that
-    is its own owner, likewise contributes nothing to that pair.
+    is its own owner, likewise contributes nothing to that pair: an owner of ``None`` is looked
+    up as any other is, and no module has that name.
     """
     pairs: dict[_ModulePair, set[str]] = {}
     for data_object in objects:
         if data_object.local:
-            continue
-        if data_object.owner is None:
             continue
         source = paths_by_component.get(data_object.owner)
         if source is None:
@@ -181,7 +183,7 @@ def _declared_object(declared: Mapping[Site, str], location: Location | None) ->
     Read by its place, never by its position among the declarations the analysis kept: those
     leave out every one it drops - a repeated name, an unknown type, a curve over a dropped
     axis - so that past the first dropped, a position names the declaration after the one meant,
-    or one that flows nowhere, and the disagreement leaves the arrow it is about (14:M2).
+    or one that flows nowhere, and the disagreement leaves the arrow it is about.
 
     ``None`` when the finding has no place, when the pointer does not have that shape, or when
     the index records no declaration there: the disagreement is still built, only unable to say

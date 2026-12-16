@@ -75,9 +75,9 @@ test("every module becomes a node carrying what its box draws", () => {
   expect(nodes.every((node) => node.type === "module" && !node.data.faded)).toBe(true);
 });
 
-// Review fix round 2, Finding 7: a node without these is mounted at least once to be measured
-// regardless of whether it was ever in view. Pinned by the literal numbers the re-review read
-// off the real DOM: target (-3, 21), source (177, 21), each 6×6.
+// A node without these is mounted at least once to be measured, regardless of whether it was ever
+// in view. Pinned by the literal numbers the DOM shows: target (-3, 21), source (177, 21), each
+// 6×6.
 test("every node carries its own measured size and both handles from the start", () => {
   const [node] = nodesOf([placedAt(A, 0, 0)], [A], () => undefined);
   expect(node?.measured).toEqual({ width: 180, height: 48 });
@@ -117,9 +117,8 @@ test("a module not yet placed draws no node, until the layout that places it arr
   expect(nodes.map((node) => node.id)).toEqual([A.path]);
 });
 
-// Review fix round 1, Important 2: the two tests above pin only the findings counts, which left
-// `loaded` and `name` free to be read from the placement's own (possibly stale) module instead
-// of the current one, unnoticed.
+// The two tests above pin only the findings counts, which would leave `loaded` and `name` free to
+// be read from the placement's own (possibly stale) module instead of the current one, unnoticed.
 test("a node's loaded flag comes from the modules given now, never from when it was placed", () => {
   const placedWhileLoaded: Placed = { module: { ...A, loaded: true }, x: 0, y: 0 };
   const unloadedNow: GraphModule = { ...A, loaded: false };
@@ -373,8 +372,8 @@ test("an arrow is bright only while both of its ends are, and open only while it
   expect(shownEdges(edges, null, null)).toEqual(edges);
 });
 
-// Review fix round 2, New Important 2: MIN_ZOOM pinned by the literal 0.5, not by comparing the
-// constant against itself the way passing it as openingViewport's own minZoom argument would.
+// MIN_ZOOM pinned by the literal 0.5, not by comparing the constant against itself the way passing
+// it as openingViewport's own minZoom argument would.
 test("MIN_ZOOM is React Flow's own default, 0.5", () => {
   expect(MIN_ZOOM).toBe(0.5);
 });
@@ -440,10 +439,10 @@ test("openingViewport fits the whole placement capped at maxZoom when it fits wi
   expect(result).toEqual({ x: 160, y: 352, zoom: 2 });
 });
 
-// The final review's fix wave (Ruling T10-5, Minor 2): the boundary itself is the fit's. Two
-// modules 2,148 px apart make bounds 2,328 px wide; 1,280 px less React Flow's own padding at 0.1
-// (58 px each side, floored) leaves 1,164 px, so the zoom that fits them is exactly MIN_ZOOM - the
-// fit, centred at x 58, where the first rank alone would open at x 595.
+// The boundary itself is the fit's. Two modules 2,148 px apart make bounds 2,328 px wide; 1,280 px
+// less React Flow's own padding at 0.1 (58 px each side, floored) leaves 1,164 px, so the zoom that
+// fits them is exactly MIN_ZOOM - the fit, centred at x 58, where the first rank alone would open
+// at x 595.
 test("openingViewport fits the whole placement when it fits at exactly minZoom", () => {
   const placed = [placedAt(A, 0, 0), placedAt(B, 2148, 0)];
   const result = openingViewport(placed, { width: 1280, height: 800 }, MIN_ZOOM);
@@ -461,12 +460,13 @@ test("openingViewport centres the first rank at minZoom when the whole graph wou
   expect(result).toEqual({ x: 595, y: 388, zoom: 0.5 });
 });
 
-// 16:I11: a graphic that carries meaning wants 3:1 on its ground, and `--rule` on `--canvas` is 1.17:1.
+// A graphic that carries meaning wants 3:1 on its ground, which `--rule` on `--canvas` does not
+// give.
 test("an arrow that agrees is drawn in the quiet ink, as dark as the page's own quiet text", () => {
   expect(STROKE.agreed).toBe("var(--ink-quiet)");
 });
 
-// 16:M19: the viewport's flights take 300 ms, and none for a reader who asked for less motion.
+// The viewport's flights take 300 ms, and none for a reader who asked for less motion.
 test("the viewport flies for 300 ms, and for no time at all under reduced motion", () => {
   expect(flightOf(false)).toBe(300);
   expect(flightOf(true)).toBe(0);

@@ -18,10 +18,10 @@ interface State {
 }
 
 /**
- * The page's one error boundary (15:I5), under the masthead and the banners, around the main
- * region: a screen that throws while it is drawn - a reply it cannot draw, say - takes with it what
- * the main region held and nothing above it, so that the masthead, the banners and the address stay
- * as they were. Without it React unmounted the whole page, leaving `#root` empty and saying nothing.
+ * The page's one error boundary, under the masthead and the banners, around the main region: a
+ * screen that throws while it is drawn - a reply it cannot draw, say - takes with it what the main
+ * region held and nothing above it, so that the masthead, the banners and the address stay as they
+ * were. Without it React would unmount the whole page, leaving `#root` empty and saying nothing.
  *
  * Let go when the route changes, so that the page the reader goes to is drawn, and one that throws
  * again is caught again. Compared as the object `useRoute` holds, which stays the one it was last

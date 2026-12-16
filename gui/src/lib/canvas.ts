@@ -1,11 +1,11 @@
 /**
  * What the canvas draws, decided away from the screen that draws it.
  *
- * `GraphPage` used to hold these joins itself, where the frontend's 100 % gate does not reach -
- * so two of their fallbacks were unreachable and unnoticed, one of them able to put an absolute
- * path into an accessible name that spec 4.2 says the page never shows. They are pure functions
- * over the endpoint's answer, so they belong here with tests: the screen is left with the state
- * and the wiring, which Playwright covers.
+ * These joins are pure functions over the endpoint's answer, so they live here under the unit
+ * tests, whose coverage gate does not reach a screen: an unreachable fallback in a screen goes
+ * unnoticed, and one of them could put an absolute path into an accessible name, which the page
+ * never shows. The screen is left with the state and the wiring: the journeys run them with the
+ * compiled page, but hold only what they assert.
  */
 
 import {
@@ -34,9 +34,8 @@ export function flightOf(reducedMotion: boolean): number {
   return reducedMotion ? 0 : FLIGHT;
 }
 
-/** React Flow's own default, given explicitly to `<ReactFlow>` so `openingViewport` always
- * agrees with what it is deciding against (review fix round 1, Ruling T10-2). Pinned by the
- * literal 0.5 in canvas.test.ts (review fix round 2, New Important 2). */
+/** React Flow's own default, given explicitly to `<ReactFlow>` so `openingViewport` always agrees
+ * with what it is deciding against. Pinned by the literal 0.5 in canvas.test.ts. */
 export const MIN_ZOOM = 0.5;
 /** React Flow's own default `maxZoom`, which `<ReactFlow>` is left to use: `openingViewport` caps
  * its fit at the same, so the view it opens on is one React Flow itself would allow. Pinned by
@@ -90,9 +89,9 @@ export function stateOf(severity: FlowData["severity"]): "error" | "warning" | "
   return severity === "error" || severity === "warning" ? severity : "agreed";
 }
 
-/** What each state paints with; `info` and `ignore` leave the arrow plain, as spec 4.4 says. An
- * arrow that agrees is drawn in `--ink-quiet`, whose contrast on the canvas is 4.92:1 - a graphic
- * that carries meaning wants 3:1 - where `--rule`, which it was drawn in, reads 1.17:1. */
+/** What each state paints with; `info` and `ignore` leave the arrow plain. An arrow that agrees is
+ * drawn in `--ink-quiet`, whose contrast on the canvas is the 3:1 a graphic that carries meaning
+ * wants, which `--rule` does not reach. */
 export const STROKE: Record<ReturnType<typeof stateOf>, string> = {
   error: "var(--error)",
   warning: "var(--warning)",
@@ -100,13 +99,13 @@ export const STROKE: Record<ReturnType<typeof stateOf>, string> = {
 };
 
 /**
- * A layout's positions with the reader's saved ones laid over them: a saved position wins for
- * its module, and every other one is left exactly where it was placed - the same substitution
- * `laidOut` makes when it is given the saved positions directly (spec 5.1), done here instead
- * because the worker that makes the layout (`gui/src/app/layoutWorker.ts`) always asks `laidOut`
- * with none, so that its answer does not depend on which browser asks and can be reused for it
- * unchanged. A saved position for a module the placement does not carry changes nothing, the
- * same way `laidOut` itself ignores one for a module that no longer exists.
+ * A layout's positions with the reader's saved ones laid over them: a saved position wins for its
+ * module, and every other one is left exactly where it was placed - the same substitution `laidOut`
+ * makes when it is given the saved positions directly, done here instead because the worker that
+ * makes the layout (`gui/src/hooks/layoutWorker.ts`) always asks `laidOut` with none, so that its
+ * answer does not depend on which browser asks and can be reused for it unchanged. A saved position
+ * for a module the placement does not carry changes nothing, the same way `laidOut` itself ignores
+ * one for a module that no longer exists.
  */
 export function withSavedPositions(
   placed: readonly Placed[],
@@ -127,12 +126,12 @@ const HANDLE_SIZE = 6;
 
 /**
  * The two handles every module node carries from the moment it is first built - a target on the
- * left, a source on the right, `ModuleNode.tsx`'s own two `<Handle>`s - derived from the node's
- * own size and the handle's: centred on each vertical edge, `HANDLE_SIZE` square. Review fix
- * round 2, Finding 7: without these (and `measured`, `nodesOf`'s own doc), React Flow cannot
- * compute a node's `handleBounds` without first mounting it to measure the DOM - which it does
- * for every node still missing them, regardless of `onlyRenderVisibleElements`, the one render
- * `onlyRenderVisibleElements` is meant to spare a reader at all above `VISIBLE_ONLY_ABOVE`.
+ * left, a source on the right, `ModuleNode.tsx`'s own two `<Handle>`s - derived from the node's own
+ * size and the handle's: centred on each vertical edge, `HANDLE_SIZE` square. Without these (and
+ * `measured`, `nodesOf`'s own doc), React Flow cannot compute a node's `handleBounds` without first
+ * mounting it to measure the DOM - which it does for every node still missing them, regardless of
+ * `onlyRenderVisibleElements`, the one render `onlyRenderVisibleElements` is meant to spare a
+ * reader at all above `VISIBLE_ONLY_ABOVE`.
  */
 function handlesOf(): NodeHandle[] {
   const y = (NODE_HEIGHT - HANDLE_SIZE) / 2;
@@ -165,12 +164,10 @@ function handlesOf(): NodeHandle[] {
  * still being made - draws none either, until the layout that places it arrives.
  *
  * `measured` and `handles` are given from the start, every box the same known size
- * (`NODE_WIDTH`/`NODE_HEIGHT`, `.module`'s own CSS) and the same two handles
- * (`handlesOf`) - review fix round 2, Finding 7: without them, React Flow mounts every node at
- * least once to measure it regardless of whether `onlyRenderVisibleElements` would otherwise
- * have culled it, which at 3,333 modules peaked the DOM at all of them and cost two long tasks
- * over 100 ms; with them, confirmed by hand, the peak falls to the few actually in view and
- * neither task remains.
+ * (`NODE_WIDTH`/`NODE_HEIGHT`, `.module`'s own CSS) and the same two handles (`handlesOf`): without
+ * them, React Flow mounts every node at least once to measure it regardless of whether
+ * `onlyRenderVisibleElements` would otherwise have culled it, so a large project's DOM would peak
+ * at all of its modules; with them, the peak is the few actually in view.
  */
 export function nodesOf(
   placed: readonly Placed[],
@@ -223,7 +220,7 @@ function boundsOf(placed: readonly Placed[]): {
 /** Whether the canvas's view is still the one last fitted (the opening view, or what `Fit` set it
  * to) and not one the reader made by panning or zooming: the same to within half a pixel and a
  * thousandth of a zoom, the slack of an animation's last frame. A panel opening beside the canvas
- * fits it again only while this holds; a view the reader chose is theirs (16:M22). */
+ * fits it again only while this holds; a view the reader chose is theirs. */
 export function isFittedView(viewport: Viewport, fitted: Viewport | null): boolean {
   return (
     fitted !== null &&
@@ -235,7 +232,7 @@ export function isFittedView(viewport: Viewport, fitted: Viewport | null): boole
 
 /** Whether a view of the canvas, at `viewport` in a box of `size`, leaves any placed module's box
  * partly or wholly past the box's edge: what a panel opening beside the canvas does to the view it
- * had, narrowing the box under it, so that the far modules are cut until `Fit` (16:M22). */
+ * had, narrowing the box under it, so that the far modules are cut until `Fit`. */
 export function modulesCut(
   placed: readonly Placed[],
   viewport: Viewport,
@@ -251,13 +248,11 @@ export function modulesCut(
 }
 
 /**
- * Where the canvas should open, and what `Fit` returns it to - review fix round 2, item 1
- * (continuing round 1's Ruling T10-2, which this replaces): applied as `defaultViewport` on React
- * Flow's first mount, with `fitView` never asked for (`GraphPage`'s `fitView={false}`), rather
- * than raced against it: `fitView` does not resolve until a `ResizeObserver` delivers every
- * node's own measured size - a later task, not a guarantee about which of the two runs first
- * (confirmed by hand: with another page brought to the front right after the click, the order
- * reversed in most openings on a fresh server).
+ * Where the canvas should open, and what `Fit` returns it to: applied as `defaultViewport` on React
+ * Flow's first mount, with `fitView` never asked for (`GraphPage`'s `fitView={false}`), rather than
+ * raced against it: `fitView` does not resolve until a `ResizeObserver` delivers every node's own
+ * measured size - a later task, so which of the two runs first is no guarantee, and it can go
+ * either way when another page is brought to the front right after the click.
  *
  * `placed` is the placement *as drawn* - the reader's saved positions already laid over it
  * (`withSavedPositions`), not the bare layout - so a module the reader moved is where this
@@ -267,10 +262,9 @@ export function modulesCut(
  * It is either the fit - every module in view, centred, `fitView`'s own result had it run - when
  * the whole placement fits at `minZoom` or above, or, when it would not, the first rank instead:
  * the modules at the lowest x anyone in `placed` sits at, the leftmost column the layout makes,
- * centred at exactly `minZoom`. A layout wide enough for the first to fail (confirmed on
- * 10000-many-clean, a long, shallow chain) leaves the *fitted*, clamped middle with no module in
- * it at all - every module sits along one edge, not spread through the centre - which the first
- * rank, by construction, never can.
+ * centred at exactly `minZoom`. A layout wide enough for the first to fail (a long, shallow chain)
+ * leaves the *fitted*, clamped middle with no module in it at all - every module sits along one
+ * edge, not spread through the centre - which the first rank, by construction, never can.
  *
  * `size` is the canvas element's own measured box; `getViewportForBounds` is React Flow's own
  * arithmetic for fitting a rectangle of world units into one of screen pixels, reused here so
@@ -310,16 +304,16 @@ export function openingViewport(
 /**
  * Every flow as an arrow, carrying the two modules' names rather than their paths.
  *
- * `onReached` is called with the arrow's id when the reader's pointer or keyboard arrives on it
- * and with `null` when it leaves, which is what opens and closes the tooltip. `onOpen` is called
- * with the id on a click, or on Enter or Space, which is what opens the panel beside the canvas
- * (spec 5.4). Both handlers ride in `domAttributes` because React Flow owns the group they
- * belong on, spreading it after its own `onClick` and `onKeyDown` there - so `onOpen`'s handlers
- * replace React Flow's click-to-select and its Enter, Space and Escape keyboard selection
- * outright, which costs this canvas nothing, since it never otherwise turns an edge "selected".
- * `ariaLabel` replaces the default that would otherwise announce the arrow as its two file paths;
- * `ariaRole` marks as a button only the arrow choosing it would open something on, spec 5.4's "a
- * red or orange arrow is a button" - one whose ends agree needs no role of its own.
+ * `onReached` is called with the arrow's id when the reader's pointer or keyboard arrives on it and
+ * with `null` when it leaves, which is what opens and closes the tooltip. `onOpen` is called with
+ * the id on a click, or on Enter or Space, which is what opens the panel beside the canvas. Both
+ * handlers ride in `domAttributes` because React Flow owns the group they belong on, spreading it
+ * after its own `onClick` and `onKeyDown` there - so `onOpen`'s handlers replace React Flow's
+ * click-to-select and its Enter, Space and Escape keyboard selection outright, which costs this
+ * canvas nothing, since it never otherwise turns an edge "selected". `ariaLabel` replaces the
+ * default that would otherwise announce the arrow as its two file paths; `ariaRole` marks as a
+ * button only the arrow choosing it would open something on - a red or orange arrow is a button -
+ * one whose ends agree needs no role of its own.
  */
 export function edgesOf(
   graph: GraphReply,
@@ -457,12 +451,12 @@ export function searchLine(modules: readonly GraphModule[], search: string): str
 }
 
 /**
- * What the canvas says over a revision that resolved no dictionary (spec 5.6), whose modules it
- * draws without arrows: why. Where files did not load - `unloaded`, as `unloadedNames` names them
+ * What the canvas says over a revision that resolved no dictionary, whose modules it draws without
+ * arrows: why. Where files did not load - `unloaded`, as `unloadedNames` names them
  * (lib/unloaded.ts) - that is why: such a file leaves every read of the project with an error, and
- * said as "no dictionary" alone, it named neither file nor cause (16:I9). Otherwise only that there
- * is none: a plugin that raised and a constant declared twice leave none too, which the graph does
- * not tell apart. Where the project's own description is what did not load (`described`,
+ * said as "no dictionary" alone, it would name neither file nor cause. Otherwise only that there is
+ * none: a plugin that raised and a constant declared twice leave none too, which the graph does not
+ * tell apart. Where the project's own description is what did not load (`described`,
  * `descriptionAlone`), nothing past it was read and the canvas draws no module at all: it says
  * that, rather than that modules are drawn without arrows.
  */
@@ -502,9 +496,8 @@ export function fadedNodes(
 /**
  * The arrows with their fading and their tooltip brought up to date, unchanged ones kept.
  *
- * An arrow is bright only while both of its ends are, which is spec 5.4 for a search - "every
- * arrow that does not join two modules still shown" - and, for a hover, every arrow that leaves
- * the neighbourhood.
+ * An arrow is bright only while both of its ends are, for a search - every arrow that does not join
+ * two modules still shown dims - and, for a hover, every arrow that leaves the neighbourhood does.
  */
 export function shownEdges(
   edges: readonly FlowEdgeType[],
@@ -532,8 +525,8 @@ export interface Size {
 /**
  * Where a point of the canvas's own space, an arrow's middle, is in the window: React Flow's
  * viewport transform (`[x, y, zoom]`) applied to it, and the canvas's own corner added. An arrow's
- * tooltip is drawn in the window's space rather than the canvas's (16:M11), so that it keeps its
- * size at every zoom and is not cut by the canvas's edge; this is what it is placed by.
+ * tooltip is drawn in the window's space rather than the canvas's, so that it keeps its size at
+ * every zoom and is not cut by the canvas's edge; this is what it is placed by.
  */
 export function windowPointOf(
   point: Point,
@@ -546,7 +539,7 @@ export function windowPointOf(
 
 /** Whether `point` lies within `box`, edges included. An arrow's tooltip is drawn only while the
  * arrow's middle is within the canvas: one scrolled or panned out of it points at nothing, and
- * would float over the page (16:M11). */
+ * would float over the page. */
 export function insideBox(point: Point, box: Point & Size): boolean {
   return (
     point.x >= box.x &&

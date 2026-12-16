@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import ast
+import importlib
 import inspect
+from pathlib import Path
+from typing import Final, get_args
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from ddd.gui import contract, queries
+from ddd.gui import api, contract, queries
+from ddd.plans import PlanRefusalCode
+from ddd.variables import SETTLE_CODES
 
 
 def _public_models() -> list[type[BaseModel]]:
@@ -432,8 +438,8 @@ class TestTheContractSaysWhatHolds:
             "error in every run the revision was made from - a plugin that raised, a file that "
             "did not parse or match its shape, a constant declared twice - and it is the only "
             "thing that tells that apart from a project whose modules genuinely share nothing: "
-            "both answer their modules and no flows, and spec section 5.6 asks the page to say "
-            "so only for the first."
+            "both answer their modules and no flows, and only for the first does the page say "
+            "that the project has no dictionary."
         )
 
     def test_a_finding_says_where_it_leads_and_where_it_leads_nowhere(self) -> None:
@@ -556,11 +562,188 @@ class TestTheContractSaysWhatHolds:
             "Every request and every answer but a refusal is a model of :mod:`ddd.gui.contract`"
         ) in said
         assert (
-            'A refusal is the one body that is no model: ``{"error": code, "message": text}``, '
-            "two strings that ``_error`` alone builds, which the page reads as its ``ApiError`` "
-            "and ``gui/src/generated/api.ts`` does not declare."
+            'A refusal is the one body that no handler builds as a model: ``{"error": code, '
+            '"message": text}``, two strings that ``_error`` alone builds, which '
+            ":class:`~ddd.gui.contract.Refusal` declares for ``gui/src/generated/api.ts`` and "
+            "the page reads as its ``ApiError``."
         ) in said
         assert (
             "never hand-assembled into a ``dict``, a refusal alone excepted: "
-            '``{"error": code, "message": text}``, two strings no model declares'
+            '``{"error": code, "message": text}``, two strings no model builds, which '
+            ":class:`Refusal` declares for the page"
         ) in _flat(contract.__doc__)
+
+
+SOURCE_ROOT: Final = Path(str(contract.__file__)).parents[2]
+"""``src/``: where the modules the codes are read out of live."""
+
+
+def _module_of(path: Path) -> object:
+    """The imported module a source file is, so that a constant a call names is read as it is."""
+    relative = path.relative_to(SOURCE_ROOT).with_suffix("")
+    parts = relative.parts[:-1] if relative.name == "__init__" else relative.parts
+    return importlib.import_module(".".join(parts))
+
+
+def _code_at(module: object, node: ast.expr) -> str | None:
+    """The code an argument spells: a string literal, or a constant of the module it names."""
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    value = getattr(module, node.id, None) if isinstance(node, ast.Name) else None
+    return value if isinstance(value, str) else None
+
+
+def _codes_passed(path: Path, *, edit_errors: bool) -> dict[str, set[str]]:
+    """The codes one source file writes, by the way it writes them:
+
+    ``"parameter"``: a literal, or a constant, passed to a parameter named ``code`` of a function
+    the file defines (``_error``, ``_refusal``), by position or by the keyword ``code``;
+    ``"body"``: an ``{"error": ...}`` written by hand; ``"edit error"``: the code of an
+    ``EditError(...)`` it builds, asked for only where ``edit_errors`` says so.
+    """
+    module = _module_of(path)
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    placed = {
+        node.name: [argument.arg for argument in node.args.args].index("code")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and "code" in [a.arg for a in node.args.args]
+    }
+    found: dict[str, set[str]] = {"parameter": set(), "body": set(), "edit error": set()}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, "id", getattr(node.func, "attr", None))
+            arguments: list[ast.expr] = [
+                keyword.value for keyword in node.keywords if keyword.arg == "code"
+            ]
+            if name in placed and len(node.args) > placed[name]:
+                arguments.append(node.args[placed[name]])
+            found["parameter"] |= {
+                code for code in (_code_at(module, a) for a in arguments) if code is not None
+            }
+            if edit_errors and name == "EditError" and node.args:
+                code = _code_at(module, node.args[0])
+                if code is not None:
+                    found["edit error"].add(code)
+        if isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if isinstance(key, ast.Constant) and key.value == "error":
+                    code = _code_at(module, value)
+                    if code is not None:
+                        found["body"].add(code)
+    return found
+
+
+def _written_by_way() -> dict[str, set[str]]:
+    """Every code the server writes, read off its own sources, by the way it is written: what the
+    gui's modules pass to a ``code`` parameter or write as an ``error`` by hand, the code of every
+    ``EditError`` built anywhere in the package (the ones outside :data:`ddd.gui.api.REFUSALS` are
+    answered ``500``, with their own code), the edit refusals a page can act on, the codes a
+    settlement is refused with, and the four of a plan's refusal, which ``_refusal`` passes on."""
+    ways: dict[str, set[str]] = {
+        "parameter": set(),
+        "body": set(),
+        "edit error": set(),
+        "refusals": set(api.REFUSALS),
+        "settlement": set(SETTLE_CODES.values()),
+        "plan": set(get_args(PlanRefusalCode)),
+    }
+    gui = Path(str(contract.__file__)).parent
+    for path in sorted(SOURCE_ROOT.glob("ddd/**/*.py")):
+        found = _codes_passed(path, edit_errors=True)
+        ways["edit error"] |= found["edit error"]
+        if path.parent == gui:
+            ways["parameter"] |= found["parameter"]
+            ways["body"] |= found["body"]
+    return ways
+
+
+class TestARefusalCodeIsOneTheServerWrites:
+    """The codes a refusal carries are a ``Literal`` of the contract, which the page's
+    ``ApiError.code`` is typed by, so that every code the page compares against is one the server
+    writes. Held from the server's side by reading what it writes, in every way it writes a code
+    that this reads (:func:`_written_by_way`)."""
+
+    @staticmethod
+    def _written() -> set[str]:
+        return set().union(*_written_by_way().values())
+
+    def test_each_way_the_measure_reads_is_pinned_by_a_code_it_finds(self) -> None:
+        """A way that read nothing would hold nothing: every way has a code asserted to come from
+        it, and three of them find a code no other way does (a literal passed on, a body written by
+        hand and a settlement's), which is asserted too."""
+        ways = _written_by_way()
+        others = {
+            way: set().union(*(codes for other, codes in ways.items() if other != way))
+            for way in ways
+        }
+        # A literal passed to ``_error`` (the parameter), a body ``server.py`` writes by hand, and
+        # a settlement's code, which no call spells.
+        assert "no-project" in ways["parameter"]
+        assert "busy" in ways["body"]
+        assert "fixed-by-type" in ways["settlement"]
+        # A constant a call names: ``analysing`` is ``api.ANALYSING``, passed by name.
+        assert "analysing" in ways["parameter"]
+        assert "analysing" in ways["edit error"]
+        # The edit refusals a page can act on, and the codes of the ``EditError`` calls.
+        assert {"unwritable", "generated", "plugins"} <= ways["refusals"]
+        assert "unverified" in ways["edit error"]
+        # A plan's four are modelled from ``PlanRefusalCode``, not read off a source.
+        assert "stale" in ways["plan"]
+        # These three each find a code that no other way finds. The others overlap with them, and
+        # the plan's four are modelled rather than read.
+        for way in ("parameter", "body", "settlement"):
+            assert ways[way] - others[way], way
+        assert len(self._written()) >= 12
+
+    def test_the_literal_holds_every_code_the_server_writes_and_no_other(self) -> None:
+        assert set(get_args(contract.RefusalCode)) == self._written()
+
+    def test_the_contract_spells_a_plan_s_four_by_the_name_that_holds_them(self) -> None:
+        """``ddd.plans`` spells them once. The contract's literal opens with the name
+        ``PlanRefusalCode``, and no word after it repeats one of the four."""
+        tree = ast.parse(Path(str(contract.__file__)).read_text(encoding="utf-8"))
+        literal = next(
+            node.value
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and [getattr(target, "id", None) for target in node.targets] == ["RefusalCode"]
+        )
+        assert isinstance(literal, ast.Subscript)
+        arguments = literal.slice.elts if isinstance(literal.slice, ast.Tuple) else []
+        assert [getattr(argument, "id", None) for argument in arguments[:1]] == ["PlanRefusalCode"]
+        others = [getattr(argument, "value", None) for argument in arguments[1:]]
+        assert others
+        assert not set(others) & set(get_args(PlanRefusalCode))
+        assert set(get_args(PlanRefusalCode)) <= set(get_args(contract.RefusalCode))
+
+    def test_the_page_s_types_declare_a_refusal_with_that_literal(self) -> None:
+        schema = contract.api_schema()["$defs"]["Refusal"]
+        assert sorted(schema["properties"]) == ["error", "message"]
+        assert sorted(schema["properties"]["error"]["enum"]) == sorted(
+            get_args(contract.RefusalCode)
+        )
+
+
+class TestASectionAccessIsTheModelsOwn:
+    """3:I4: the page's type of a section's access is generated from the contract, which names the
+    model's own enum rather than spelling its two words again."""
+
+    def test_the_contract_names_the_enum_the_model_states(self) -> None:
+        from ddd.models import sections
+
+        assert contract.SectionAccess is sections.SectionAccess
+        assert {"SectionAccess", "SectionAccesses"} <= set(contract.__all__)
+
+    def test_the_page_s_types_publish_it_with_both_words_in_the_model_s_order(self) -> None:
+        from ddd.models.sections import SectionAccess
+
+        schema = contract.api_schema()["$defs"]
+        assert schema["SectionAccess"]["enum"] == [access.value for access in SectionAccess]
+        assert schema["SectionAccess"]["enum"] == ["read-write", "read-only"]
+
+    def test_a_section_s_own_access_stays_the_text_its_file_states(self) -> None:
+        """Narrowed to the enum, a reply for a file stating another word would fail to build."""
+        reply = contract.SectionReply.model_fields["access"]
+        assert reply.annotation is str
+        listed = contract.SectionAccesses(accesses=tuple(contract.SectionAccess))
+        assert [str(access) for access in listed.accesses] == ["read-write", "read-only"]

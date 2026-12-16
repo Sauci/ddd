@@ -56,3 +56,19 @@ BYTE_ORDERS: Final = ("little", "big")
 The first is the default. :class:`ddd.backends.ByteOrder` is the enum that turns one of these
 into what the a2l writes, and a test holds the two together.
 """
+
+EXIT_OK: Final = 0
+"""What the command line ends with when the run found nothing wrong."""
+
+EXIT_FINDINGS: Final = 1
+"""What it ends with when the run found something wrong with what it was asked to read."""
+
+EXIT_USAGE: Final = 2
+"""What it ends with when the command itself was wrong, as against the project it names."""
+
+EXIT_INTERRUPTED: Final = 130
+"""What a shell reports for a command killed by SIGINT, and what Ctrl-C ends a run with.
+
+Distinct from the findings and usage codes on purpose: a script that stops a long run by hand
+must not read the result as a project with errors.
+"""

@@ -22,9 +22,9 @@ from ddd.finding_routes import UNIT_CHECKS
 from ddd.findings_by_file import FindingsByFile, Pair
 from ddd.loading import keeping_order
 from ddd.lsp.navigation import Index, Site, UnitSite
-from ddd.lsp.ranges import Document, read
 from ddd.lsp.units import VocabularyProject, adoption, listing_files
 from ddd.plans import PlannedEdit, PlanRefusalError
+from ddd.ranges import Document, read
 from ddd.variables import Planned, declarations_of, lines_replaced, planned, role_of
 
 

@@ -9,9 +9,11 @@ import {
   parseRoute,
   type Route,
   replacing,
+  routeOfUse,
   shownLastAfter,
   tabHref,
   takesWindow,
+  variableInPlace,
 } from "./route";
 
 test.each([
@@ -239,7 +241,7 @@ test.each([
     { page: "component", file: "C:/p/a.ddd.json", variable: "CurveA", view: "values" },
   ],
   [
-    // No variable, so there is nothing to open a grid on: today's plain component page.
+    // No variable, so there is nothing to open a grid on: the plain component page.
     "/component",
     "?file=C%3A%2Fp%2Fa.ddd.json&view=values",
     { page: "component", file: "C:/p/a.ddd.json" },
@@ -291,7 +293,7 @@ test.each([
 });
 
 /** The two halves of a surrogate pair, each alone a string no address can carry: a json file can
- * state one as an escape, and the loader reads it as it is (15:I5). */
+ * state one as an escape, and the loader reads it as it is. */
 const HIGH = String.fromCharCode(0xd800);
 const LOW = String.fromCharCode(0xdc00);
 
@@ -333,7 +335,7 @@ const ROW = parseRoute("/project", "?view=files&path=C%3A%2Fp%2Fa.ddd.json");
 
 test("a move through history that leaves the route as it was keeps the page's arrival", () => {
   // A fragment navigation fires `popstate` with the path and the query as they were, and any window
-  // holding a handle on this one - a cross-origin opener among them - can make one (ruling P19a-19).
+  // holding a handle on this one - a cross-origin opener among them - can make one.
   expect(
     arrivedAfter(true, ROW, parseRoute("/project", "?view=files&path=C%3A%2Fp%2Fa.ddd.json")),
   ).toBe(true);
@@ -371,8 +373,8 @@ const findings = (text?: string): Route =>
 const HELD: Held = { route: findings("controller.ddd.json"), arrived: false, followings: 3 };
 
 test("a link followed is a following, and a selection or a filter's text the page writes is none", () => {
-  // 16:I9: the Findings tab is drawn anew at each following, from the text its address asks for,
-  // and left as it is while the address follows what the reader types into its filter.
+  // The Findings tab is drawn anew at each following, from the text its address asks for, and left
+  // as it is while the address follows what the reader types into its filter.
   expect(heldGoingTo(HELD, findings("sensor"), true)).toEqual({
     route: findings("sensor"),
     arrived: false,
@@ -425,8 +427,8 @@ test("going to the address the page is at replaces its entry in the history, as 
 });
 
 test.each([
-  // The Graph and a component's values grid take the window; the 1,100 px measure stays for the rest
-  // (decision 16.4).
+  // The Graph and a component's values grid take the window; the 1,100 px measure stays for the
+  // rest.
   [{ page: "project", view: "graph" }, true],
   [{ page: "project", view: "graph", variable: "ValueA" }, true],
   [{ page: "component", file: "/p/a.ddd.json", variable: "ValueA", view: "values" }, true],
@@ -438,7 +440,7 @@ test.each([
   expect(takesWindow(route)).toBe(takes);
 });
 
-/** The pages of the demo last shown (16:M16), noted by `shownLastAfter`. */
+/** The pages of the demo last shown, noted by `shownLastAfter`. */
 const DEMO = "C:/work/demo/demo.ddd.json";
 const CONTROLLER = "C:/work/demo/components/controller.ddd.json";
 
@@ -485,7 +487,7 @@ test("a page that is no tab leaves what was noted, and the tab noted already is 
 });
 
 test("a tab whose address cannot carry what it selects is told apart by its names", () => {
-  // A unit named by half of a surrogate pair alone (15:I5), which no address carries.
+  // A unit named by half of a surrogate pair alone, which no address carries.
   const lone: Route = { page: "project", view: "units", unit: `${HIGH}x` };
   const noted = shownLastAfter(null, DEMO, lone);
   expect(noted).toEqual({ project: DEMO, tab: lone, findings: findings() });
@@ -518,4 +520,40 @@ test("the Findings tab leads back to its address last shown, of the project show
   expect(findingsLeadsTo(null, DEMO)).toEqual(findings());
   expect(findingsLeadsTo(noted, "C:/work/demo/second/second.ddd.json")).toEqual(findings());
   expect(findingsLeadsTo(noted, null)).toEqual(findings());
+});
+
+test("a use by a variable leads to the variable's panel on its component's page", () => {
+  const path = "C:/work/demo/components/sensing.ddd.json";
+  expect(routeOfUse({ kind: "variable", path, name: "InletCal" })).toEqual({
+    page: "component",
+    file: path,
+    variable: "InletCal",
+  });
+});
+
+test("a use by a structure's member leads to the type holding the member, on the Types tab", () => {
+  const path = "C:/work/demo/types.ddd.json";
+  expect(routeOfUse({ kind: "member", path, name: "Sample_t.history" })).toEqual({
+    page: "project",
+    view: "types",
+    type: "Sample_t",
+  });
+  // A member's name always holds its type's; one without a dot leads to the name as it stands.
+  expect(routeOfUse({ kind: "member", path, name: "Sample_t" })).toEqual({
+    page: "project",
+    view: "types",
+    type: "Sample_t",
+  });
+});
+
+test("a finding's link opens a variable's panel in place, and any other leaves the page", () => {
+  const file = "C:/work/demo/components/pump.ddd.json";
+  expect(variableInPlace({ page: "component", file, variable: "Speed" })).toBe("Speed");
+  expect(
+    variableInPlace({ page: "component", file, variable: "Speed", view: "values" }),
+  ).toBeNull();
+  expect(variableInPlace({ page: "component", file })).toBeNull();
+  expect(variableInPlace({ page: "project", view: "units", unit: "rpm" })).toBeNull();
+  expect(variableInPlace({ page: "project", view: "graph", variable: "Speed" })).toBeNull();
+  expect(variableInPlace(null)).toBeNull();
 });

@@ -1,27 +1,30 @@
 import { expect, describe as group, test } from "vitest";
 import type { PlannedChange, SettleReply, UnitsReply, VariableDeclaration } from "../api/types";
+import { baseName } from "./paths";
 import {
-  baseName,
   changedNames,
   consequence,
-  declaredUnits,
-  editOf,
-  enteredUnit,
   FILES_NAMED,
   hunkLines,
-  outsideVocabulary,
+  hunkWhere,
   PLANNING,
-  pickerSections,
+  planEdit,
   planning,
-  rawOf,
   sentenceKeys,
   settleConsequence,
   shownChanges,
+  unloadableOf,
+} from "./plans";
+import {
+  declaredUnits,
+  enteredUnit,
+  outsideVocabulary,
+  pickerSections,
+  rawOf,
   textOf,
   unitLabel,
   unitOfDeclaration,
   unitRefusal,
-  unloadableOf,
 } from "./units";
 
 const HUB = "C:/w/components/sensor_hub.ddd.json";
@@ -78,6 +81,7 @@ const FREE: UnitsReply = {
   ],
   units: [row("%", 3), row("Hz", 4), row("rpm", 1)],
   adoptable: 3,
+  adopts: "units.ddd.json",
 };
 const UNITS_FILE = "C:/w/units.ddd.json";
 const VOCABULARY: UnitsReply = {
@@ -89,6 +93,7 @@ const VOCABULARY: UnitsReply = {
   used: [{ unit: "rpm", variables: 1 }],
   units: [row("Nm", 0, null, [UNITS_FILE]), row("rpm", 1, "rotational speed", [UNITS_FILE])],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 const ONE_FILE: SettleReply = {
   revision: 1,
@@ -291,7 +296,7 @@ group("what a preview says and sends", () => {
   });
 
   test("two files of one name are told apart by their paths, among every file the change writes", () => {
-    // `left/gauge.ddd.json` and `right/gauge.ddd.json` read `gauge.ddd.json` twice (16:M15).
+    // `left/gauge.ddd.json` and `right/gauge.ddd.json` read `gauge.ddd.json` twice.
     const files = (...paths: string[]) => paths.map((file) => ({ ...ONE_FILE_CHANGE, file }));
     expect(consequence(files("/p/left/gauge.ddd.json", "/p/right/gauge.ddd.json"))).toBe(
       "Changes 2 files: left/gauge.ddd.json, right/gauge.ddd.json",
@@ -392,6 +397,12 @@ group("what a preview says and sends", () => {
     ]);
   });
 
+  test("a hunk stands at its line, or under the word its file is named by", () => {
+    const hunk = { line: 14, before: ["a"], after: ["b"] };
+    expect(hunkWhere({ file: CONTROLLER, hunks: [hunk], note: null }, hunk)).toBe("line 14");
+    expect(hunkWhere({ file: CONTROLLER, hunks: [hunk], note: "new" }, hunk)).toBe("new");
+  });
+
   test("a hunk reads as its lines taken out, then its lines put in", () => {
     expect(hunkLines({ line: 14, before: ["a", "b"], after: ["c"] })).toEqual([
       { key: "-14", sign: "-", text: "a" },
@@ -401,7 +412,7 @@ group("what a preview says and sends", () => {
   });
 
   test("the edit a preview comes to is what POST /api/edit takes, hunks left behind", () => {
-    expect(editOf(ONE_FILE, "the unit of ValueA")).toEqual({
+    expect(planEdit(ONE_FILE, "the unit of ValueA")).toEqual({
       changes: [
         {
           file: CONTROLLER,
@@ -411,9 +422,9 @@ group("what a preview says and sends", () => {
       ],
       label: "the unit of ValueA",
     });
-    expect(editOf({ revision: 1, changes: [] }, "the unit of ValueA")).toBeNull();
+    expect(planEdit({ revision: 1, changes: [] }, "the unit of ValueA")).toBeNull();
     expect(
-      editOf(
+      planEdit(
         { revision: 1, changes: [{ ...ONE_FILE_CHANGE, operations: [] }] },
         "the unit of ValueA",
       ),
@@ -421,7 +432,7 @@ group("what a preview says and sends", () => {
   });
 });
 
-group("a unit with spaces around it (15:M10)", () => {
+group("a unit with spaces around it", () => {
   test("is refused in the words the Units tab refuses the spelling with", () => {
     expect(unitRefusal("V ")).toBe("'V ' has spaces around it");
     expect(unitRefusal(" V")).toBe("' V' has spaces around it");

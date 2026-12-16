@@ -7,6 +7,7 @@ import type {
   UnitReply,
   UnitsReply,
 } from "../api/types";
+import { planEdit } from "./plans";
 import {
   adoptionAsked,
   adoptionOffered,
@@ -14,10 +15,10 @@ import {
   descriptionOf,
   findingCheck,
   hasUnitsFile,
+  isUnused,
   offers,
   placeRole,
   placeRoute,
-  planEdit,
   renameConsequence,
   renameSections,
   statedBy,
@@ -27,6 +28,8 @@ import {
 } from "./projectUnits";
 
 const UNITS_FILE = "C:/w/units.ddd.json";
+/** What `UnitsReply.adopts` says adopting writes. */
+const ADOPTS = "units.ddd.json";
 const MORE_UNITS = "C:/w/more_units.ddd.json";
 const CONTROLLER = "C:/w/components/controller.ddd.json";
 const PUMP = "C:/w/components/pump.ddd.json";
@@ -75,6 +78,7 @@ const VOCABULARY: UnitsReply = {
   ],
   units: ROWS,
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 // The same project without its units file: every unit is free, and adoption would list them.
 const FREE: UnitsReply = {
@@ -89,6 +93,7 @@ const FREE: UnitsReply = {
     row("V", { variables: 2 }),
   ],
   adoptable: 5,
+  adopts: "units.ddd.json",
 };
 // The same project with its units file emptied: the file still opts it in, so every unit it
 // states is outside the vocabulary with a finding, and adopting would list them in a units file.
@@ -186,6 +191,15 @@ group("the table", () => {
     expect(statedBy(unit)).toBe(sentence);
   });
 
+  test("a unit nothing states is unused, and one anything at all states is not", () => {
+    expect(isUnused(DEGC)).toBe(true);
+    expect(isUnused(RPM)).toBe(false);
+    expect(isUnused(NM)).toBe(false);
+    expect(isUnused(row("N", { members: 1 }))).toBe(false);
+    expect(isUnused(row("N·m", { types: 1, members: 1 }))).toBe(false);
+    expect(isUnused(row("m/s", { variables: 1, types: 2, members: 3 }))).toBe(false);
+  });
+
   test("the description is the vocabulary's, and says so of a unit outside it", () => {
     expect(descriptionOf(RPM_LISTED, true)).toBe("rotational speed");
     expect(descriptionOf(NM, true)).toBe("");
@@ -244,8 +258,8 @@ group("a unit's panel", () => {
   });
 
   test("a place leads to the page of what states the unit, as the other panels' rows lead", () => {
-    // A variable to its panel on its component's page, a scalar type and a structure member -
-    // named `Type.member` - to the type's own (16:M22).
+    // A variable to its panel on its component's page, a scalar type and a structure member - named
+    // `Type.member` - to the type's own.
     expect(placeRoute(place("variable", PUMP, { name: "EngineSpeed" }))).toEqual({
       page: "component",
       file: PUMP,
@@ -383,7 +397,7 @@ group("what a plan says and sends", () => {
     );
   });
 
-  test("renaming onto a spelling no vocabulary lists says so, as part 1's picker does", () => {
+  test("renaming onto a spelling no vocabulary lists says so", () => {
     expect(renameConsequence(ONE_FILE, MS, "s", VOCABULARY)).toBe(
       "Changes 1 file: controller.ddd.json. Not one of this project's units.",
     );
@@ -395,17 +409,23 @@ group("what a plan says and sends", () => {
     );
   });
 
+  test("the banner names the file the server says adopting writes, and no other", () => {
+    expect(adoptionSentence(2, false, "vocabulary.ddd.json")).toContain(
+      "Adopting writes vocabulary.ddd.json with the 2 units in use",
+    );
+  });
+
   test("the banner says what adopting writes, and that nothing more will be reported", () => {
-    expect(adoptionSentence(8, false)).toBe(
+    expect(adoptionSentence(8, false, ADOPTS)).toBe(
       "This project has no units file, so no unit is checked against a vocabulary. " +
         "Adopting writes units.ddd.json with the 8 units in use and includes it in the " +
         "project: nothing is reported that is not reported today.",
     );
-    expect(adoptionSentence(1, false)).toContain("with the 1 unit in use");
+    expect(adoptionSentence(1, false, ADOPTS)).toContain("with the 1 unit in use");
   });
 
   test("a project stating no unit has nothing to adopt, and the banner says so", () => {
-    expect(adoptionSentence(0, false)).toBe(
+    expect(adoptionSentence(0, false, ADOPTS)).toBe(
       "This project has no units file, so no unit is checked against a vocabulary. " +
         "It states no unit, so there is nothing to adopt.",
     );
@@ -416,12 +436,12 @@ group("what a plan says and sends", () => {
     // adopting fills the first the description includes rather than writing a second. Nor does
     // it name that file: the page reads units files out of every file the project read, and the
     // server out of the description's own includes, so only "a units file" is true of both.
-    expect(adoptionSentence(5, true)).toBe(
+    expect(adoptionSentence(5, true, ADOPTS)).toBe(
       "No unit this project states is in its vocabulary. Adopting lists the 5 units in use " +
         "in a units file: nothing is reported that is not reported today.",
     );
-    expect(adoptionSentence(1, true)).toContain("lists the 1 unit in use");
-    expect(adoptionSentence(0, true)).toBe(
+    expect(adoptionSentence(1, true, ADOPTS)).toContain("lists the 1 unit in use");
+    expect(adoptionSentence(0, true, ADOPTS)).toBe(
       "This project states no unit, so there is nothing to adopt.",
     );
   });

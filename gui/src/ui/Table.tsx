@@ -17,14 +17,13 @@ import { selectsText } from "../lib/pressing";
 
 // React Aria's table, row selection and keyboard navigation included, under the page's own
 // styles in ui.css: the one place a screen takes its table from. `Virtualizer` and `TableLayout`
-// are React Aria's own too (part 17's task 9): wrapped around a table, they draw only the rows in
-// view, which is how every long table but the Findings one is drawn - that one keeps its own
-// hand-made window (lib/findingsWindow.ts, part 17's task 7). `LongTable` below is the one place
-// that wrapping is written (fix round 1, Minor 3): every long table drew it by hand before, eight
-// times over. `Table` is React Aria's with the words of its cells selectable (16:M21).
+// are React Aria's own too: wrapped around a table, they draw only the rows in view, which is how
+// every long table but the Findings one is drawn - that one keeps its own hand-made window
+// (lib/findingsWindow.ts). `LongTable` below is the one place that wrapping is written, so no
+// screen repeats it. `Table` is React Aria's with the words of its cells selectable.
 export { Cell, Column, Row, TableBody, TableHeader };
 
-/** What a table asks of React Aria so that the words of its cells can be selected (16:M21): its rows
+/** What a table asks of React Aria so that the words of its cells can be selected: its rows
  * selected as a press on them ends, not as it goes down - a drag over a row's words, which selects
  * them, is pressed on the row the whole while, and its panel opened under it. React Aria's own
  * option, which its table hands each row (`useGrid`'s `shouldSelectOnPressUp`), though the types of
@@ -32,7 +31,7 @@ export { Cell, Column, Row, TableBody, TableHeader };
 const SELECTED_ON_PRESS_UP = { shouldSelectOnPressUp: true };
 
 /**
- * Watches the presses of `grid`'s rows for one that selected the words of its cells (16:M21). React
+ * Watches the presses of `grid`'s rows for one that selected the words of its cells. React
  * Aria turns text selection off on the row pressed while the press lasts (`usePress`'s
  * `disableTextSelection`), which a cell's own `user-select` (ui.css) turns on again within it; and
  * whether the press began a selection, and the selection holds words of its row as it ends, is
@@ -78,7 +77,7 @@ function handTo<T>(ref: Ref<T> | undefined, element: T | null): void {
 }
 
 /** React Aria's table, whose cells' words the reader can select without the row pressed opening
- * what it leads to (16:M21) - a path to copy, a message, a unit - as a panel's words always could
+ * what it leads to - a path to copy, a message, a unit - as a panel's words always could
  * be: every table the page draws is this one, `LongTable`'s among them. Its rows are selected as a
  * press on them ends (`SELECTED_ON_PRESS_UP`), and a press that selected words opens nothing
  * (`watchSelecting`); the element it draws is handed to `ref`. */
@@ -99,10 +98,9 @@ export function Table({ ref, ...props }: ComponentProps<typeof AriaTable>) {
 }
 
 /** React Aria's own class, with one or more of a table's own beside it, since ui.css selects on
- * both: a string on its own would replace React Aria's rather than join it. Every long table once
- * wrote this itself; `LongTable` below is now the only one that still needs to (fix round 1,
- * Minor 3) - a screen that wants a class on a `Row`, `Cell` or `Column` still calls this directly,
- * since those vary by row or cell in a way `LongTable` itself cannot know. */
+ * both: a string on its own would replace React Aria's rather than join it. `LongTable` below calls
+ * it for the table's own class; a screen that wants a class on a `Row`, `Cell` or `Column` calls
+ * it directly, since those vary by row or cell in a way `LongTable` itself cannot know. */
 export function also(...names: (string | undefined)[]) {
   return ({ defaultClassName }: { defaultClassName: string | undefined }) =>
     [defaultClassName, ...names].filter((name) => name).join(" ");
@@ -110,8 +108,8 @@ export function also(...names: (string | undefined)[]) {
 
 export interface LongTableProps extends ComponentProps<typeof Table> {
   /** An extra class beside `.long`, for a table that wants its own look on top of it - the unit
-   * panel's own places table reuses `.panel-declarations` this way (fix round 1, Minor 5), rather
-   * than a rule of its own repeating what that class already says. */
+   * panel's own places table reuses `.panel-declarations` this way, rather than a rule of its own
+   * repeating what that class already says. */
   className?: string;
   /** Whether a widened filter is still putting its rows back (`rowsToCome`, lib/filter.ts): a panel
    * closing gives the focus back to its row once they are all back (`selectedRowFocus`). */
@@ -124,16 +122,16 @@ const ROWS_TO_COME = "data-rows-to-come";
 
 /**
  * React Aria's own layout of a long table, keeping the row the table's focus is on drawn where it
- * now stands (16:I14). React Aria draws that row wherever it is, out of view too, at its place
- * among the rows it last laid out - and it lays out the rows of the box's view and those it has
- * shown, no further. A widened filter puts rows back before the focused row and moves it on, past
- * every row laid out: React Aria then drew the row standing at the focused one's old place
- * instead, in the focused row's own element, so that the row shown focused, and named to a screen
- * reader, was that other one, and Tab back into the table went to it, while the row the arrow keys
- * go on from was drawn nowhere. Where the focused row is not among the rows just laid out, every
- * row is laid out here, as React Aria lays them out for a row it never laid out, the one End goes
- * to: its own test for that one compares the area laid out with the table's, which the box's view,
- * wider than the table, fills before the rows below it are reached.
+ * stands. React Aria draws that row wherever it is, out of view too, at its place among the rows
+ * it last laid out - and it lays out the rows of the box's view and those it has shown, no
+ * further. A widened filter puts rows back before the focused row and moves it on, past every row
+ * laid out: React Aria would then draw the row standing at the focused one's old place instead,
+ * in the focused row's own element, so that the row shown focused, and named to a screen reader,
+ * would be that other one, and Tab back into the table would go to it, while the row the arrow
+ * keys go on from would be drawn nowhere. Where the focused row is not among the rows just laid
+ * out, every row is laid out here, as React Aria lays them out for a row it never laid out, the
+ * one End goes to: its own test for that one compares the area laid out with the table's, which
+ * the box's view, wider than the table, fills before the rows below it are reached.
  */
 class FocusedRowLayout<T> extends TableLayout<T> {
   override update(context: Parameters<TableLayout<T>["update"]>[0]): void {
@@ -167,14 +165,13 @@ class FocusedRowLayout<T> extends TableLayout<T> {
  * anew as its collection changes, without the long table being drawn again. */
 const states = new WeakMap<Element, { readonly current: TableRenderProps["state"] | null }>();
 
-/** Every long table but the Findings one (part 17's task 9, design §6; fix round 1, Minor 3):
- * `Virtualizer` and `TableLayout` around a `Table`, `.long` merged onto React Aria's own class
- * rather than replacing it, `ROW_HEIGHT` for both the row and the heading - the one place this
- * shape is written, rather than eight copies that could each drift apart. A screen gives this
- * what `Table` always took - `aria-label`, the selection props, `children` - and, where it wants
- * one, an extra `className` of its own, merged in beside `.long`. Its state, which React Aria hands
- * the class's render props, is kept by its grid (16:I13); its layout keeps the row its focus is on
- * drawn where it stands (`FocusedRowLayout`, 16:I14). */
+/** Every long table but the Findings one: `Virtualizer` and `TableLayout` around a `Table`,
+ * `.long` merged onto React Aria's own class rather than replacing it, `ROW_HEIGHT` for both the
+ * row and the heading - the one place this shape is written, rather than a copy in each screen
+ * that could drift apart. A screen gives this what `Table` takes - `aria-label`, the selection
+ * props, `children` - and, where it wants one, an extra `className` of its own, merged in beside
+ * `.long`. Its state, which React Aria hands the class's render props, is kept by its grid; its
+ * layout keeps the row its focus is on drawn where it stands (`FocusedRowLayout`). */
 export function LongTable({ className, rowsToCome = false, ...props }: LongTableProps) {
   const grid = useRef<HTMLTableElement | HTMLDivElement>(null);
   const state = useRef<TableRenderProps["state"] | null>(null);
@@ -221,8 +218,8 @@ export function keepsWindow(grid: Element, window: OwnWindow): void {
 }
 
 /**
- * Gives the focus back to the row keyed `key`, at `index`, that a table's own window has let go
- * (16:I13): the window's box takes the focus at once, the window is scrolled back to the row
+ * Gives the focus back to the row keyed `key`, at `index`, that a table's own window has let go:
+ * the window's box takes the focus at once, the window is scrolled back to the row
  * (`scrolledTo`), and the row takes the focus once it is drawn - unless the reader has moved the
  * focus out of the box meanwhile. Where the window draws another finding at that place, a revision
  * having moved this one on, the table takes the focus instead, and gives it to the row it
@@ -250,7 +247,7 @@ function backToRow(grid: HTMLElement, box: HTMLElement, key: string, index: numb
 }
 
 /**
- * What gives the focus to the row `grid` selects, or `null` where it can give it none (16:I13): a
+ * What gives the focus to the row `grid` selects, or `null` where it can give it none: a
  * long table gives it to the row it holds, drawn or out of view - React Aria draws its focused row
  * and, from the keyboard, scrolls it into view - and none to a row its filter leaves out; a table
  * with a window of its own to the row it draws, or, the window having let it go, to that row once

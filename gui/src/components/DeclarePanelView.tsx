@@ -8,11 +8,13 @@ import {
   modeOf,
   nameList,
   requires,
+  scopeOf,
   scopesOf,
+  scopeWord,
   statedValues,
   stillNeeded,
 } from "../lib/declarations";
-import { shownChanges } from "../lib/units";
+import { shownChanges } from "../lib/plans";
 import { Button } from "../ui/Button";
 import { ComboBox } from "../ui/ComboBox";
 import { Panel } from "../ui/Panel";
@@ -48,24 +50,6 @@ export interface DeclarePanelViewProps {
   onClose: () => void;
 }
 
-/** How the page words each scope, as `lib/declarations.ts`'s own `ROLE` words it for the
- * consequence sentence - kept here too, the way `TypePanelView`'s `KIND_WORDS` keeps
- * `projectTypes.ts`'s three words rather than importing them for one field. */
-const SCOPE_WORDS: Record<string, string> = {
-  output: "produces",
-  input: "reads",
-  local: "keeps to itself",
-};
-
-/** What the scope field settles on from its text: the scope whose word spells it exactly - so
- * confirming an untouched field with Enter, or typing a word out by hand, lands on the same raw
- * scope picking it would - else the text itself, a scope the roles do not name spelled as given
- * (`declareSentence`'s own fallback). Without this, `onEnter`/`onInputChange` would feed the
- * field's worded text back as the raw value the rest of the form reads `props.scope` as. */
-function scopeOf(scopes: string[], text: string): string {
-  return scopes.find((scope) => (SCOPE_WORDS[scope] ?? scope) === text) ?? text;
-}
-
 /** `KeyChooser`'s `unit` and `limits` editors never appear in this form - `keysOf` excludes both
  * keys, since no kind requires either to become a loadable declaration (`declarations.ts`) - so
  * these satisfy its props' types without ever being read. */
@@ -75,19 +59,20 @@ const NO_UNITS: UnitsReply = {
   used: [],
   units: [],
   adoptable: null,
+  adopts: "",
 };
 const NO_RANGE = { min: "", max: "" };
 /** A declaration being drafted has nothing else stating it yet. */
 const NOTHING_IN_PLAY = new Map<string | null, string[]>();
 
-/** The panel that adds a declaration (spec 5.2), drawn from what the api answered: a picture of
- * its props. One name field rather than two verbs: a listed name reads, with the producer's own
- * keys; a name nobody has declared grows a kind and that kind's keys. */
+/** The panel that adds a declaration, drawn from what the api answered: a picture of its props. One
+ * name field rather than two verbs: a listed name reads, with the producer's own keys; a name
+ * nobody has declared grows a kind and that kind's keys. */
 export function DeclarePanelView(props: DeclarePanelViewProps) {
   const { reply } = props;
   const mode = modeOf(props.typed, reply.names);
   const scopeChoices = scopesOf(props.typed, reply);
-  // Text left in a key's field is no value yet (decision 15.3): no plan and no Add until it is.
+  // Text left in a key's field is no value yet: no plan and no Add until it is.
   const unsettledForm = formUnsettled(props.kind, reply, props.typed_, props.values);
   const needs = stillNeeded(
     props.typed,
@@ -114,7 +99,7 @@ export function DeclarePanelView(props: DeclarePanelViewProps) {
         />
         <ComboBox
           label="Scope"
-          inputValue={SCOPE_WORDS[props.scope] ?? props.scope}
+          inputValue={scopeWord(props.scope)}
           onInputChange={(text) => props.onScope(scopeOf(scopeChoices, text))}
           sections={[
             {
@@ -122,7 +107,7 @@ export function DeclarePanelView(props: DeclarePanelViewProps) {
               title: "Scope",
               choices: scopeChoices.map((scope) => ({
                 id: scope,
-                label: SCOPE_WORDS[scope] ?? scope,
+                label: scopeWord(scope),
                 detail: "",
               })),
             },

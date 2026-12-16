@@ -2,8 +2,7 @@ import type { GraphFlow } from "../api/types";
 
 /**
  * The modules to keep bright when one is hovered: itself, and whatever it produces for or reads
- * from - spec 5.4, "every module and arrow that is not the module or one of its direct
- * neighbours" fades.
+ * from; every module and arrow that is not the module or one of its direct neighbours fades.
  *
  * Direct means one flow away in either direction: a module two steps down a chain is not a
  * neighbour, which is the whole point of the fading on a canvas of two hundred modules.

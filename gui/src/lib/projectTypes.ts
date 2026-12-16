@@ -1,4 +1,5 @@
-import type { TypeMember, TypeReply, TypesReply, VariableKeyOffer } from "../api/types";
+import type { TypeMember, TypeReply, TypesReply, TypeUse, VariableKeyOffer } from "../api/types";
+import { baseName } from "./paths";
 import { shortValue } from "./variableKeys";
 
 /** What a kind is called on the page: the file says `struct`, a reader reads "structure". */
@@ -7,6 +8,12 @@ const KIND_WORDS: Record<string, string> = {
   struct: "structure",
   external: "external",
 };
+
+/** The word for a type's kind, in the tab's table and on a type's panel alike (`KIND_WORDS`), and
+ * "unknown" for a kind the page has no word for. */
+export function kindWord(kind: string): string {
+  return KIND_WORDS[kind] ?? "unknown";
+}
 
 export interface TypeRowShown {
   name: string;
@@ -19,7 +26,7 @@ export interface TypeRowShown {
 
 /** Every type as the table draws it, in the order the server sorted them. */
 export function typeRows(reply: TypesReply): TypeRowShown[] {
-  return reply.types.map((entry) => ({ ...entry, kindWord: KIND_WORDS[entry.kind] ?? "unknown" }));
+  return reply.types.map((entry) => ({ ...entry, kindWord: kindWord(entry.kind) }));
 }
 
 /** What the tab's meta line says: how many types, and how many of each kind there are any of. */
@@ -30,6 +37,15 @@ export function typesTitle(reply: TypesReply): string {
     .filter(([, count]) => count > 0)
     .map(([kind, count]) => `${count} ${plural(KIND_WORDS[kind] as string, count)}`);
   return `${reply.types.length} ${plural("type", reply.types.length)} · ${counted.join(", ")}`;
+}
+
+/** The line under a type's name on its panel: the word for its kind and its file's own name, and
+ * for an external type its header too - an external type fixes nothing a chooser edits, and its
+ * header is the one fact that makes it external. "scalar · types.ddd.json", "external ·
+ * types.ddd.json · sensor.h". */
+export function typeMeta(type: Pick<TypeReply, "kind" | "file" | "header">): string {
+  const meta = `${kindWord(type.kind)} · ${baseName(type.file)}`;
+  return type.header === null ? meta : `${meta} · ${type.header}`;
 }
 
 export interface TypeKeyRow {
@@ -89,10 +105,50 @@ export function memberRows(reply: TypeReply): TypeMemberRow[] {
   }));
 }
 
+/** What a row of a type's "Where it is used" says under What: the component declaring the
+ * variable and what it does with it, or the one word "member" for a structure's member - never
+ * which kind of member, a value or bits, which the structure's own Members table says. A
+ * constant's uses say no role (`constantUseWhat`, lib/constantUses.ts). */
+export function typeUseWhat(use: TypeUse): string {
+  return use.kind === "member" ? "member" : `${use.component ?? ""} · ${use.role ?? ""}`;
+}
+
+/** One of the three writes a type's panel offers: a key it fixes, its description, or its name. */
+export type TypeWrite = "key" | "describe" | "rename";
+
+/** The description a type's panel would write, `null` while there is none: the text in its field
+ * once it differs from the type's own, `typed` being `undefined` until anything is typed there. An
+ * emptied field is a description too. What `activeWrite` takes as `described`, where it is not
+ * `null`. */
+export function descriptionDraft(
+  typed: string | undefined,
+  own: string | undefined,
+): string | null {
+  return typed !== undefined && typed !== own ? typed : null;
+}
+
+/**
+ * Which of a type's panel's three writes is previewed and applied, `null` while none is: a key's
+ * row open comes first, then a new name typed, then the description edited away from the type's
+ * own (`described`). Typing a name clears the description and the row, and editing the description
+ * clears the name and the row, so those two never stand together. Opening a row clears neither:
+ * a name or a description typed before it waits behind the open row, still in its field, and is
+ * previewed again once the row is closed. That is the one case the order decides.
+ */
+export function activeWrite(
+  selected: string | undefined,
+  renameTo: string | null,
+  described: boolean,
+): TypeWrite | null {
+  if (selected !== undefined) return "key";
+  if (renameTo !== null) return "rename";
+  return described ? "describe" : null;
+}
+
 /** A noun in the count it is asked for: `plural("type", 1)` is `"type"`, `plural("type", 2)` is
- * `"types"`. `lib/units.ts` and `lib/undo.ts` each already spell their own single noun's plural
- * inline; this tab counts four - `type` and each of the three kinds - which is worth one shared
- * helper instead of four. */
+ * `"types"`. `lib/plans.ts`, `lib/units.ts` and `lib/undo.ts` each already spell their own single
+ * noun's plural inline; this tab counts four - `type` and each of the three kinds - which is worth
+ * one shared helper instead of four. */
 function plural(noun: string, count: number): string {
   return count === 1 ? noun : `${noun}s`;
 }

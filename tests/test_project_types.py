@@ -21,11 +21,12 @@ from ddd.diagnostics import CHECKS, Diagnostic, DiagnosticBag, Location, Severit
 from ddd.findings_by_file import FindingsByFile
 from ddd.loading import load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.project_types import (
     REPEATED,
+    dimension_texts,
     fixed_by,
     kind_of,
+    listed_kind,
     located_in_type,
     members_of,
     row_of,
@@ -33,6 +34,7 @@ from ddd.project_types import (
     type_rows,
     uses_of,
 )
+from ddd.ranges import Document
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -172,6 +174,41 @@ def _repeating(
         Location(file, pointer),
         notes=(("first declared here", Location(first, there)),),
     )
+
+
+class TestTheKindATypeIsListedWith:
+    """What a component's table asks of the type a declaration names, to tell a number from a
+    structure: the Types tab's own word for it."""
+
+    def test_it_is_the_kind_its_row_lists(self, built, cache) -> None:
+        rows = {row.name: row.kind for row in type_rows(built, FindingsByFile(()), cache)}
+        assert {name: listed_kind(built, name, cache) for name in rows} == rows
+        assert set(rows.values()) == {"scalar", "external", "struct"}
+
+    def test_a_name_no_type_holds_is_listed_with_none(self, built, cache) -> None:
+        assert listed_kind(built, "Nothing_t", cache) == ""
+
+    def test_a_type_whose_place_holds_another_now_is_listed_with_none(
+        self, tmp_path, cache
+    ) -> None:
+        """The structure taken out from above the scalar type: the place recorded for the
+        structure holds the scalar type until the analysis reads the file again, whose kind is
+        not the structure's, and the scalar type's own place holds nothing."""
+        write_tree(
+            tmp_path,
+            {
+                "p.ddd.json": project("P", "types.ddd.json"),
+                "types.ddd.json": types(struct_type("S_t"), scalar_type("Speed_t")),
+            },
+        )
+        built = index(load_workspace(tmp_path / "p.ddd.json", DiagnosticBag()))
+        write_tree(tmp_path, {"types.ddd.json": types(scalar_type("Speed_t"))})
+        assert kind_of(built, "S_t", cache) == "scalar"
+        assert (listed_kind(built, "S_t", cache), listed_kind(built, "Speed_t", cache)) == ("", "")
+
+    def test_a_dimension_is_spelled_as_text_and_what_is_no_list_as_none(self) -> None:
+        assert dimension_texts([4, "N"]) == ("4", "N")
+        assert dimension_texts("4") == dimension_texts(None) == ()
 
 
 class TestATypeDeclaredTwice:
@@ -394,6 +431,27 @@ class TestWhatATypeStates:
         assert stated["unit"] == '"degC"'
         assert json.loads(stated["conversion"]) == {"factor": 0.1, "offset": -40}
         assert json.loads(stated["limits"]) == {"min": -40, "max": 150}
+
+    def test_a_scalar_states_its_keys_as_its_author_wrote_them(self, tmp_path, cache) -> None:
+        """The json text of each key is the text of the file: the unit's characters and the
+        numbers' spellings arrive as written."""
+        (tmp_path / "p.ddd.json").write_text(
+            json.dumps({"project": {"name": "P", "includes": ["t.ddd.json"]}}), encoding="utf-8"
+        )
+        (tmp_path / "t.ddd.json").write_text(
+            '{"types": [{"type": "scalar", "name": "Temp_t", "datatype": "sint16", '
+            '"unit": "\N{DEGREE SIGN}C", '
+            '"conversion": {"kind": "linear", "factor": 1e-1, "offset": 0}, '
+            '"limits": {"min": -4.0e1, "max": 1.5e2}}]}',
+            encoding="utf-8",
+        )
+        built = index(load_workspace(tmp_path / "p.ddd.json", DiagnosticBag()))
+        assert fixed_by(built, "Temp_t", cache) == {
+            "datatype": '"sint16"',
+            "unit": '"\N{DEGREE SIGN}C"',
+            "conversion": '{"kind": "linear", "factor": 1e-1, "offset": 0}',
+            "limits": '{"min": -4.0e1, "max": 1.5e2}',
+        }
 
     def test_an_external_states_its_header_and_no_datatype(self, built, cache) -> None:
         stated = fixed_by(built, "DriverStatus_t", cache)

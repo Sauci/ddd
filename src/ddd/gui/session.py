@@ -85,15 +85,17 @@ from ddd.loading import (
     FileRead,
     fingerprint,
     included_files,
+    named_as_a_description,
     parse_json_text,
-    resolve_path,
+    read_include,
     top_level_kind,
 )
 from ddd.lsp.diagnostics import Run, finding_identity, group_findings, run_build, run_project
 from ddd.lsp.discovery import BUILD_DIRECTORY_PATTERNS, build_files, discover, load_builds
 from ddd.lsp.navigation import LOAD_CHECKS, Index, named_at
-from ddd.lsp.ranges import Document
+from ddd.paths import resolve_path
 from ddd.plugins import changed_since_imported, plugin_files
+from ddd.ranges import Document
 
 KINDS: Final = FILE_KINDS
 """The top-level keys that say what a description file is, as the loader reads them: the
@@ -101,10 +103,6 @@ loader's own, which :func:`kind_of` tells a file's kind by."""
 
 SEARCH_DEPTH: Final = 4
 """How many directories below the start the search for project descriptions goes."""
-
-DESCRIPTION_SUFFIX: Final = ".ddd.json"
-"""How the name of a project description ends: the walk's finds, and the only files a build record
-may name as its project for the start page to read."""
 
 UNKNOWN: Final = (-1, -1)
 """The stamp of a path whose modification time and size were not taken before an analysis read
@@ -128,8 +126,8 @@ PLUGINS: Final = "plugins"
 they name now (:func:`refuse_plugins`): a change of a description's ``plugins`` list, a created
 file whose document names plugins, or a change of ``includes`` that brings in or drops a
 description naming plugins. Answered 409. ``ddd gui`` runs what a project names, as ``make`` runs
-what a Makefile names, so the token names no code the descriptions do not name already (decision
-M7); each shape says what the reader changes in a text editor instead."""
+what a Makefile names, so the token names no code the descriptions do not name already; each
+shape says what the reader changes in a text editor instead."""
 
 _PLUGINS_SAID: Final = "ddd gui does not change which plugins the project's descriptions name; "
 """What every :data:`PLUGINS` refusal opens with: ``ddd gui`` names no plugin the project's
@@ -164,8 +162,8 @@ _HOME_DIRECTORY: Final = "CMAKE_HOME_DIRECTORY:INTERNAL="
 the one entry :func:`_source_tree` reads."""
 
 _WILDCARDS: Final = frozenset("*?[")
-"""The characters that make an ``includes`` entry a pattern, as the loader reads one
-(:func:`ddd.loading.expand_include`): an entry holding none names a file."""
+"""The characters that make a name of an ``includes`` pattern one matched rather than looked up,
+as the loader's walk reads it (:func:`ddd.loading.expand_include`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +231,12 @@ class SourceFile:
     warnings: int
     infos: int
 
+    unparsed: bool = False
+    """Whether its text does not parse: the loader read its bytes and found no document in them -
+    no utf-8, no json, or json it refuses (:data:`_UNPARSED`, :func:`_unloaded`) - so that no
+    reading tells what it is. The Graph draws such a file as the component it may be, the
+    project's own description apart (:func:`ddd.gui.api._is_a_module`)."""
+
 
 @dataclass(frozen=True, slots=True)
 class Filed:
@@ -253,7 +257,7 @@ class Revision:
     findings: tuple[Filed, ...]
     statements: tuple[int, int, int]
     """How many errors, warnings and informational findings the analysis made, as ``ddd check``
-    counts them (decision 14.3): once however many files :attr:`findings` files one on - a
+    counts them: once however many files :attr:`findings` files one on - a
     disagreement on each of the files it concerns - and as often as the run filing it most often
     does, however many runs made it (:func:`_statements`)."""
 
@@ -295,7 +299,7 @@ class Revision:
     What they guard is ``GET /api/file``'s reads, and the files an edit writes and a plan
     previews, each named by its path (:func:`source_path`, :func:`served_path`): a description
     file of the project outside them is refused, ``404``, saying where ``ddd gui`` would have to
-    be started to reach it (12:M2). They are no boundary around what the project's analysis reads.
+    be started to reach it. They are no boundary around what the project's analysis reads.
     What a project includes is the project's own business - a directory up is where a shared
     vocabulary lives - and an edit may add any file to its ``includes``: the analysis then reads
     that file wherever it lies, as ``ddd check`` does, and every route answering from the
@@ -316,7 +320,7 @@ class Revision:
 
     resolved_paths: Mapping[Path, Path] = field(default_factory=dict)
     """Each path this revision names - each file's and each finding's - and what it resolves to
-    by the loader's own rule (:func:`ddd.loading.resolve_path`), resolved once, by the analysis
+    by the loader's own rule (:func:`ddd.paths.resolve_path`), resolved once, by the analysis
     that made it: a request about the revision looks a path up here rather than resolving it
     again, a system call for each directory of the path, each of which waits out any busy
     thread's turn of the interpreter. Empty for a revision made any other way - a test's - whose
@@ -397,6 +401,10 @@ class FileContent:
     fingerprint: str
     data: Any
     error: str | None
+    text: str | None
+    """The text ``data`` was parsed from, decoded; ``None`` where the file was not read or did
+    not parse. What ``GET /api/component`` reads its rows of, so that they are of the bytes this
+    verdict judged, the file read once."""
 
 
 def _readable_project(project: str, *served: Path) -> bool:
@@ -412,9 +420,11 @@ def _readable_project(project: str, *served: Path) -> bool:
     request is served (:attr:`Revision.served`), the open project's own directory among them, and
     so does the record beside the open project's description that says how it is generated
     (:func:`_generated`): a project whose build records name it by a network path in its own
-    directory is fed by the builds those records describe, as a request may name a path there."""
+    directory is fed by the builds those records describe, as a request may name a path there.
+    Named ``*.ddd.json`` in any case, as the loader reads a description's name
+    (:func:`~ddd.loading.named_as_a_description`)."""
     directories = tuple(directory.as_posix() for directory in served)
-    return project.endswith(DESCRIPTION_SUFFIX) and is_a_path(project, directories)
+    return named_as_a_description(project) and is_a_path(project, directories)
 
 
 def _offering(records: Iterable[BuildInfo], *served: Path) -> list[BuildInfo]:
@@ -495,8 +505,8 @@ def walk_finds(root: Path, path: Path) -> bool:
     descriptions under ``root``, asked of that one path rather than walked for: it lies under
     ``root`` by directories the walk goes into - real ones, neither a symbolic link nor a
     junction, that it can list, ``root`` among them, none of them left out, no deeper than
-    :data:`SEARCH_DEPTH` - it is named ``*.ddd.json``, and it is a project description as it
-    stands now. A project a build record offers is not asked
+    :data:`SEARCH_DEPTH` - it is named ``*.ddd.json``, in any case, and it is a project
+    description as it stands now. A project a build record offers is not asked
     about: the walk finds it by reading the records, and one outside ``root`` only a record
     offers.
 
@@ -507,7 +517,7 @@ def walk_finds(root: Path, path: Path) -> bool:
     if not path.is_relative_to(base):
         return False
     *directories, name = path.relative_to(base).parts or ("",)
-    if not name.endswith(DESCRIPTION_SUFFIX) or len(directories) > SEARCH_DEPTH:
+    if not named_as_a_description(name) or len(directories) > SEARCH_DEPTH:
         return False
     if any(_skipped(directory) for directory in directories):
         return False
@@ -746,17 +756,22 @@ class Session:
         Parsed by the loader's rule, like every file the session reads: python's own reader
         takes ``NaN``, which went to the page as a value no browser's parser reads, and a key
         spelled twice, which showed the page a file ``ddd check`` refuses as though it loaded.
+        The text it parsed is kept (:attr:`FileContent.text`), for a reader of the file that must
+        not read it a second time.
         """
         target = source_path(self._required(), path)
         try:
             data = target.read_bytes()
         except OSError as error:
-            return FileContent(target, fingerprint(b""), None, f"{target} cannot be read: {error}")
+            reason = f"{target} cannot be read: {error}"
+            return FileContent(target, fingerprint(b""), None, reason, None)
         try:
-            parsed = parse_json_text(data.decode("utf-8-sig"))
+            text = data.decode("utf-8-sig")
+            parsed = parse_json_text(text)
         except ValueError as error:
-            return FileContent(target, fingerprint(data), None, f"{target} is not json: {error}")
-        return FileContent(target, fingerprint(data), parsed, None)
+            reason = f"{target} is not json: {error}"
+            return FileContent(target, fingerprint(data), None, reason, None)
+        return FileContent(target, fingerprint(data), parsed, None, text)
 
     def edit(self, changes: Sequence[FileChange], label: str) -> tuple[int, tuple[Written, ...]]:
         """Make an edit of description files of the open project, ask for its analysis, and
@@ -773,7 +788,7 @@ class Session:
         whose document names plugins, or bring in or drop a description naming plugins through a
         change of ``includes`` is refused before a file is touched, so the reader makes such a
         change in a text editor, never through the page. ``ddd gui`` runs what a project names,
-        as ``make`` runs what a Makefile names (decision M7), and a description that does not
+        as ``make`` runs what a Makefile names, and a description that does not
         load runs none of the plugins it names, whichever way an edit leaves it. Each change is
         judged whole before the next, read once as it would leave its file: a file it creates for
         what it is, then for the plugins it names.
@@ -985,9 +1000,16 @@ class Session:
         _tell_changed_plugins(runs, plugins)
         grouped, covered = _grouped(runs, project)
         registered = {info.identifier: info for run in runs for info in run.bag.registered.values()}
-        unloaded = _unloaded(grouped)
+        unloaded = _unloaded(grouped, read=read)
+        unparsed = _unloaded(grouped, _UNPARSED, read)
         files = tuple(
-            _described(path, grouped.get(path, ()), read.get(path), path in unloaded)
+            _described(
+                path,
+                grouped.get(path, ()),
+                read.get(path),
+                unloaded=path in unloaded,
+                unparsed=path in unparsed,
+            )
             for path in sorted(covered)
         )
         findings = _filed(grouped)
@@ -1315,7 +1337,7 @@ def source_path(revision: Revision, path: Path) -> Path:
     What this does not bound, what the analysis reads of such a file, :attr:`Revision.served`
     says.
 
-    Resolved as the loader resolves a path (:func:`ddd.loading.resolve_path`), which hands one it
+    Resolved as the loader resolves a path (:func:`ddd.paths.resolve_path`), which hands one it
     cannot resolve back as given, to be no file of the project: on python 3.12 a loop of links
     made ``Path.resolve`` raise, which answered the request ``500``.
     """
@@ -1507,7 +1529,7 @@ def _refuse_generated(revision: Revision, changes: Sequence[FileChange]) -> None
 
 def refuse_plugins(revision: Revision, changes: Sequence[FileChange]) -> None:
     """Refuse an edit after which the open project would name plugins other than it names now,
-    before any file is touched (decision M7): a change of a description's ``plugins`` list, the
+    before any file is touched: a change of a description's ``plugins`` list, the
     project's or a sub-project's; a created file whose document names plugins; or a change of
     ``includes`` that brings in or drops a description naming plugins. So the token names no code
     the descriptions do not name already - ``ddd gui`` runs what a project names, as ``make`` runs
@@ -1570,10 +1592,13 @@ def _listed(data: Any, key: str) -> tuple[str, ...]:
     lists none, or the document is no project: a list the loader refuses with a ``schema`` error,
     one that is no list, names nothing, and neither does an entry that is no string.
 
-    The one reading of those lists the session makes, so that its walks cannot come to two
-    answers about one description: the plugins guard (:func:`_refuse_plugin_change`,
-    :func:`_subtree_names_plugins`), what a revision watches (:func:`_watched`,
-    :func:`_expanded_by`), and the files a project's own includes name (:func:`named_by`).
+    The one reading of those lists the session makes of a parsed document, so that its walks
+    cannot come to two answers about one description: the plugins guard
+    (:func:`_refuse_plugin_change`, :func:`_subtree_names_plugins`), what a revision watches
+    (:func:`_watched`, :func:`_expanded_by`), and the files a project's own includes name
+    (:func:`named_by`). :func:`_included` reads the project description's ``includes`` apart,
+    off the text an edit would leave it holding, to tell whether a file the edit creates is
+    named there.
 
     Ordered, so that a reorder of ``plugins`` - which reorders the hooks that run - is a change.
     Order is held within one list alone: a reorder of ``includes`` is allowed, bringing in and
@@ -1617,7 +1642,7 @@ def _confined(revision: Revision, pending: FileChange, changes: Sequence[FileCha
 
     A file to be created has had its name judged already, as every one of the edit has
     (:func:`_creatable`). Its path is resolved as the loader resolves one
-    (:func:`ddd.loading.resolve_path`), and so is each other change's, to find the project
+    (:func:`ddd.paths.resolve_path`), and so is each other change's, to find the project
     description among them: a path the system will not resolve is handed back as given rather
     than raised on."""
     if pending.fingerprint is not None:
@@ -1665,7 +1690,7 @@ def _refuse_created_kind(change: FileChange, after: Any) -> None:
     # writes (:data:`ddd.loading.DDD_SUFFIX`). kind_of reads a name that is not a plugin's by its
     # content alone, so this is what keeps a valid description from being written under any other
     # name.
-    if not change.path.name.lower().endswith(DDD_SUFFIX):
+    if not named_as_a_description(change.path.name):
         raise EditError(
             INVALID,
             f"{change.path.as_posix()} cannot be created: ddd gui names a description it "
@@ -1709,47 +1734,101 @@ def _files_read(runs: Sequence[Run], indexed: Run | None) -> dict[Path, FileRead
     return read
 
 
-def _unloaded(grouped: Mapping[Path, Sequence[Diagnostic]]) -> set[Path]:
-    """The files an error of one of :data:`~ddd.lsp.navigation.LOAD_CHECKS` says did not load: the
-    file it is filed on, but for one the loader reports at the include entry naming a single file
-    it could not read, which is about that file - the description holding the entry read and
-    matched its shape, and listed as the one that did not load it sent the reader to repair the
-    wrong file, where the file named was the one missing. An entry naming several files does not
-    say which of them could not be read, and the error stays the description's."""
+_UNPARSED: Final = frozenset({"json-syntax", "schema"})
+"""The checks of :data:`~ddd.lsp.navigation.LOAD_CHECKS` whose error on a file no reading tells the
+kind of says the loader read no document from its text: no utf-8, no json, or json the loader
+refuses - a number of more digits than python reads among it (:func:`ddd.loading.parse_json`).
+The other two say such a file was read to a document stating no kind (``file-kind``), or never
+read at all (``file-not-found``)."""
+
+
+def _unloaded(
+    grouped: Mapping[Path, Sequence[Diagnostic]],
+    checks: frozenset[str] = LOAD_CHECKS,
+    read: Mapping[Path, FileRead] | None = None,
+) -> set[Path]:
+    """The files an error of one of ``checks`` - every one of
+    :data:`~ddd.lsp.navigation.LOAD_CHECKS`, or some of them - says did not load: the file it is
+    filed on, but for one the loader reports at the include entry naming a single file it could not
+    read, which is about that file - the description holding the entry read and matched its shape,
+    and listed as the one that did not load it sent the reader to repair the wrong file, where the
+    file named was the one missing.
+
+    An error at an entry naming several files stays the description's, the file to open to mend
+    the entry. A ``json-syntax`` error there is about the entry's files that held no text as well,
+    which the analysis's own record of each file it read tells (``read``, :func:`_held_no_text`):
+    the loader files it at the entry for a file whose bytes are no utf-8, that file having no place
+    to point into, so each such file of the entry did not load either. A ``file-not-found`` there
+    marks none of the entry's files."""
     unloaded: set[Path] = set()
     for path, found in grouped.items():
         for finding in found:
-            if finding.check not in LOAD_CHECKS or finding.severity is not Severity.ERROR:
+            if finding.check not in checks or finding.severity is not Severity.ERROR:
                 continue
             named = None
             if finding.location is not None:
                 named = named_at(finding.check, finding.location)
             if named is not None and len(named) == 1:
                 unloaded.add(named[0])
-            else:
-                unloaded.add(path)
+                continue
+            unloaded.add(path)
+            if named is not None and finding.check == "json-syntax" and read is not None:
+                unloaded.update(file for file in named if _held_no_text(file, grouped, read))
     return unloaded
 
 
+_NO_BYTES: Final = fingerprint(b"")
+"""What :class:`~ddd.loading.FileRead` records of a file that could not be read: the fingerprint
+of no bytes at all."""
+
+
+def _held_no_text(
+    file: Path, grouped: Mapping[Path, Sequence[Diagnostic]], read: Mapping[Path, FileRead]
+) -> bool:
+    """Whether the analysis read bytes of ``file`` and no text from them, by its own record of the
+    file (``read``): bytes it read, none of which came to a document, and no error of
+    :data:`~ddd.lsp.navigation.LOAD_CHECKS` filed on the file to say why - as one is of text that
+    is no json, of json the loader refuses, and of a document stating no kind. A file that could
+    not be read is recorded as holding no bytes, and one no run read has no record."""
+    record = read.get(file)
+    if record is None or record.kind is not None or record.fingerprint == _NO_BYTES:
+        return False
+    return not any(
+        finding.check in LOAD_CHECKS and finding.severity is Severity.ERROR
+        for finding in grouped.get(file, ())
+    )
+
+
 def _described(
-    path: Path, findings: Iterable[Diagnostic], read: FileRead | None, unloaded: bool = False
+    path: Path,
+    findings: Iterable[Diagnostic],
+    read: FileRead | None,
+    *,
+    unloaded: bool = True,
+    unparsed: bool = False,
 ) -> SourceFile:
     """One file of a revision, as its analysis read it (``read``) and never as the disk holds it
     once the analysis is over: a save landing in between holds other bytes than the ones the
     findings and the index are of. A file no run's read parsed has no such record and is read as
-    it stands (:func:`_as_it_stands`). ``unloaded`` is :func:`_unloaded`'s say of this file."""
+    it stands (:func:`_as_it_stands`). ``unloaded`` is :func:`_unloaded`'s say of this file, and
+    ``unparsed`` its say under the checks of :data:`_UNPARSED` alone, which a file a reading tells
+    the kind of - one failing its model - has parsed all the same. Both are passed by name, and
+    ``unloaded`` left out says the file did not load, so that no file is shown as loaded for want
+    of an answer; the session gives both (:meth:`Session._analysed`)."""
     listed = list(findings)
     if read is None:
         read = _as_it_stands(path)
+    kind = _kind_shown(path, read.kind)
     return SourceFile(
         path=path,
-        kind=_kind_shown(path, read.kind),
+        kind=kind,
         name=read.name,
         loaded=not unloaded,
         fingerprint=read.fingerprint,
         errors=sum(1 for f in listed if f.severity is Severity.ERROR),
         warnings=sum(1 for f in listed if f.severity is Severity.WARNING),
         infos=sum(1 for f in listed if f.severity is Severity.INFO),
+        unparsed=unparsed and kind == "unknown",
     )
 
 
@@ -1791,7 +1870,7 @@ def _kind_shown(path: Path, stated: str | None) -> str:
 
 def _descriptions(root: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
     """The project descriptions under ``root`` the walk finds, and the ``*.ddd.json`` files it
-    could not read with why (:func:`_unread`)."""
+    could not read with why (:func:`_unread`), a name ending so in any case among them."""
     found: list[Path] = []
     unread: list[tuple[Path, str]] = []
     for directory, subdirectories, files in root.walk():
@@ -1805,7 +1884,7 @@ def _descriptions(root: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
             if depth < SEARCH_DEPTH and not _skipped(name) and not (directory / name).is_junction()
         ]
         for name in files:
-            if not name.endswith(DESCRIPTION_SUFFIX):
+            if not named_as_a_description(name):
                 continue
             data, why = _unread(directory / name)
             if why is not None:
@@ -1901,7 +1980,7 @@ def _watched(
     passed over: finding its file can import its parents, running code no analysis ran - a
     description that does not validate loads none of the plugins it names. So is a path the
     system will not resolve, for each reason ``Path.resolve`` raises that the loader's
-    :func:`~ddd.loading.resolve_path` lists - a NUL in it, on Windows an error its walk does not
+    :func:`~ddd.paths.resolve_path` lists - a NUL in it, on Windows an error its walk does not
     list, on python 3.12 a loop of links or a chain of them, whose ``RecursionError`` is a
     ``RuntimeError`` already. It names no file to watch, and raised here, it ended every analysis
     where a description that does not validate names it, ``ddd check`` reporting that
@@ -1972,20 +2051,22 @@ def _expanded_in(source: Path, entry: str) -> set[Path]:
     ``../shared/*.ddd.json`` leaves the directory holding the project's checkout unwatched, a
     sibling clone made there no change either. Nothing for an entry naming a file,
     wildcard characters and all, which the loader reads before it reads the entry as a pattern
-    and the revision stamps as one of its files; nothing either for a pattern pathlib refuses,
-    which the analysis reports as ``include-empty``. Each directory is spelled as the loader's
-    walk finds it, under the directory the walk starts in, so that two analyses stamp one
-    spelling."""
-    if not any(character in entry for character in _WILDCARDS):
+    and the revision stamps as one of its files; nothing either for an entry the loader refuses,
+    a ``**`` among other characters, or a pattern pathlib refuses to expand, which the analysis
+    reports as ``include-empty``. Each directory is spelled as the loader's walk finds it, under
+    the directory the walk starts in, so that two analyses stamp one spelling."""
+    # Whether the entry names a file or is a pattern, and where a pattern's walk starts, is the
+    # loader's to decide (`ddd.loading.read_include`): the watch walks what the analysis reads.
+    try:
+        read = read_include(source, entry)
+    except (OSError, ValueError):
+        # No file is read through an entry the loader refuses, nor through one naming a file no
+        # path can hold - python 3.12 raises asking whether a name too long for the file system
+        # is a file - and there is nothing to stamp for either.
         return set()
-    raw = Path(entry)
-    # The loader's own reading of the entry: tried as a file first, and a pattern's walk starting
-    # at its own anchor joined onto the description's directory (`ddd.loading._pattern_anchor`).
-    candidate = raw if raw.is_absolute() else source.parent / raw
-    if os.path.isfile(candidate):  # noqa: PTH113
+    if isinstance(read, Path):
         return set()
-    base = source.parent / raw.anchor if raw.anchor else source.parent
-    parts = (raw.relative_to(raw.anchor) if raw.anchor else raw).parts
+    base, parts = read.base, read.relative.parts
     expanded: set[Path] = set()
     # The paths the name at each depth is matched in, or looked up at.
     level = [base]
@@ -2128,9 +2209,9 @@ def stamped(paths: Iterable[Path]) -> dict[Path, tuple[int, int] | None]:
     How this session decides a file has changed, without a file watcher the standard library
     does not have: taken again and compared with what was taken before. Shared with
     :mod:`ddd.gui.compare`, which asks the same question of a baseline's own files, rather than
-    read a second way there - a baseline may perfectly well *be* the open project's description
-    (spec 2026-09-26-gui-compare-design.md §3), and two readings of "has this file changed"
-    disagreeing about one file is exactly the answer nobody could explain.
+    read a second way there - a baseline may perfectly well *be* the open project's description,
+    and two readings of "has this file changed" disagreeing about one file is exactly the
+    answer nobody could explain.
     """
     signature: dict[Path, tuple[int, int] | None] = {}
     for path in paths:

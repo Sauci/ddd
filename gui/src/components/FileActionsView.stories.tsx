@@ -255,8 +255,8 @@ export const AddRefusedAsAPatternsFile = () => (
 
 /** Add refused for the plugins it would bring in (constructed: the tree of
  * `TestAFilesPlanAsksThePluginsRefusal`): sub.ddd.json is a project description naming the plugin
- * x.py, and `ddd gui` changes no plugins list the project's descriptions name (decision M7), so the
- * plan is refused before the reader presses, in the server's words, with nothing to apply. */
+ * x.py, and `ddd gui` changes no plugins list the project's descriptions name, so the plan is
+ * refused before the reader presses, in the server's words, with nothing to apply. */
 export const AddRefusedAsADescriptionNamingPlugins = () => (
   <AddFile
     reply={PLUGINS_FILES}
@@ -275,8 +275,8 @@ export const RemoveRefusedForTheErrorItWouldLeave = () => (
 
 /** Remove waiting, over examples/vocabulary: constants.ddd.json's row is the one the page was
  * loaded with - a link from elsewhere, a bookmark, a typed address or a reload chose it - so its
- * plan, which re-analyses the project with its plugins, is not asked until the reader presses
- * Plan its removal (P18b-10). Nothing asked, nothing refused: no plan, and no Remove button. */
+ * plan, which re-analyses the project with its plugins, is not asked until the reader presses Plan
+ * its removal. Nothing asked, nothing refused: no plan, and no Remove button. */
 export const RemoveWaiting = () => (
   <Remove selected={VOCABULARY_CONSTANTS} waiting={() => undefined} />
 );

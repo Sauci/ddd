@@ -20,7 +20,7 @@ export function beforeAnalysis(failed: string | null, stopped: boolean): string 
   return failed === null && !stopped ? ANALYSING : null;
 }
 
-/** Whether the findings on screen may be about to change (spec §6): an analysis is asked for or
+/** Whether the findings on screen may be about to change: an analysis is asked for or
  * running, or the page's own last edit is newer than the revision it holds - which covers the
  * moment between an edit's answer and the state saying it is being analysed. Never before the
  * project's first analysis has landed: there is no finding on screen to update, and the page says

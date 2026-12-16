@@ -9,20 +9,30 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from conftest import built_of, checks, component, declare, project, run_analysis, write_tree
+from conftest import (
+    built_of,
+    checks,
+    component,
+    declare,
+    project,
+    run_analysis,
+    struct_type,
+    types,
+    value_member,
+    write_tree,
+)
 from ddd import project_shared
 from ddd.diagnostics import DiagnosticBag, Location, Severity
 from ddd.editing import FileChange, Operation, edit_text, fingerprint
 from ddd.gui.session import Session
 from ddd.loading import included_files, load_workspace
 from ddd.lsp.navigation import Index, index
-from ddd.lsp.ranges import Document
 from ddd.lsp.units import VocabularyProject, vocabulary_project
-from ddd.plans import Plan, PlannedEdit, PlanRefusalError
+from ddd.plans import Plan, PlannedEdit, PlanRefusalError, json_text
 from ddd.project_shared import RASTERS, SECTIONS, Vocabulary
+from ddd.ranges import Document
 from ddd.shared_plans import (
     CONSTANTS_FILE,
-    _raw,
     add_entry,
     remove_entry,
     rename_entry,
@@ -40,7 +50,7 @@ class TestWhichFilesAnEntryNames:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Forced rather than found: a NUL byte in a literal entry never reaches this function's
-        own `except` at all, since :func:`~ddd.loading.resolve_path` swallows exactly that
+        own `except` at all, since :func:`~ddd.paths.resolve_path` swallows exactly that
         exception one frame further in and hands back an unresolved path instead - so the one
         arm this test can still reach is the pattern branch's, forced the way
         `test_unit_plans.py`'s own `test_an_entry_the_loader_cannot_expand_names_no_units_file`
@@ -576,13 +586,12 @@ class TestRemoving:
 
 
 def test_a_value_travels_as_the_json_text_it_would_be_written_as() -> None:
-    """`_raw` has no caller in this module: `set_entry` and `remove_entry` both carry the
-    text their caller already gave them, exactly because re-serialising a value is the mistake
-    this module's own docstring warns against. It is written here for `rename_entry` and
-    `add_entry` to share, which is why it is tested directly - a degree sign is what
-    `json.dumps`'s default would escape, and the escaped spelling is not what this exists to
-    prevent."""
-    assert _raw("30\N{DEGREE SIGN}") == '"30\N{DEGREE SIGN}"'
+    """`json_text` has no caller in this module's tests but `rename_entry` and `add_entry`:
+    `set_entry` and `remove_entry` both carry the text their caller already gave them, exactly
+    because re-serialising a value is the mistake this module's own docstring warns against. It
+    is tested directly - a degree sign is what `json.dumps`'s default would escape, and the
+    escaped spelling is not what this exists to prevent."""
+    assert json_text("30\N{DEGREE SIGN}") == '"30\N{DEGREE SIGN}"'
 
 
 class TestRenaming:
@@ -676,6 +685,14 @@ class TestRenaming:
             rename_entry(project_shared.CONSTANTS, built, "TREND_SAMPLES", to, cache)
         assert raised.value.code == "invalid"
         assert because in raised.value.message
+
+    def test_a_constant_is_not_renamed_onto_a_structure_member(self, tmp_path: Path) -> None:
+        files = {**TWO_HOMES, "t.ddd.json": types(struct_type("Pair_t", value_member("rpm")))}
+        built = _index(tmp_path, files)
+        with pytest.raises(PlanRefusalError) as raised:
+            rename_entry(project_shared.CONSTANTS, built, "TREND_SAMPLES", "rpm", {})
+        assert raised.value.code == "invalid"
+        assert raised.value.message.startswith("'rpm' is a member of structure 'Pair_t'")
 
     def test_a_name_no_file_declares_is_not_found(self, tmp_path: Path) -> None:
         built = _index(tmp_path, TWO_HOMES)
@@ -831,6 +848,20 @@ class TestAnEntryMovedSinceTheIndex:
 
 
 class TestDeclaringOne:
+    def test_a_constant_may_not_be_named_like_a_structure_member(self, tmp_path: Path) -> None:
+        """The tab asks the editor's judge, so a constant it declares is refused as a rename is:
+        the check would report the name against the structure's member."""
+        files = {**TWO_HOMES, "t.ddd.json": types(struct_type("Pair_t", value_member("rpm")))}
+        built = _index(tmp_path, files)
+        cache: dict[Path, Document] = {}
+        found = vocabulary_project(
+            tmp_path / "p.ddd.json", project_shared.CONSTANTS.containers[0], (), cache, skims=False
+        )
+        with pytest.raises(PlanRefusalError) as raised:
+            add_entry(project_shared.CONSTANTS, built, found, "rpm", {"value": "8"}, cache)
+        assert raised.value.code == "invalid"
+        assert raised.value.message.startswith("'rpm' is a member of structure 'Pair_t'")
+
     def test_it_is_appended_to_the_first_constants_file_the_project_includes(
         self, tmp_path: Path
     ) -> None:
@@ -1591,11 +1622,15 @@ class TestSectionRefusals:
             (
                 PlannedEdit(
                     (tmp_path / "a.ddd.json").resolve(),
-                    (Operation("set", "component.interface[0].definition.section", _raw(".nvm")),),
+                    (
+                        Operation(
+                            "set", "component.interface[0].definition.section", json_text(".nvm")
+                        ),
+                    ),
                 ),
                 PlannedEdit(
                     (tmp_path / "s.ddd.json").resolve(),
-                    (Operation("set", "sections[0].section", _raw(".nvm")),),
+                    (Operation("set", "sections[0].section", json_text(".nvm")),),
                 ),
             )
         )
@@ -1947,13 +1982,15 @@ class TestRasterRefusals:
                 PlannedEdit(
                     (tmp_path / "a.ddd.json").resolve(),
                     (
-                        Operation("set", "component.raster", _raw("5ms")),
-                        Operation("set", "component.interface[0].definition.raster", _raw("5ms")),
+                        Operation("set", "component.raster", json_text("5ms")),
+                        Operation(
+                            "set", "component.interface[0].definition.raster", json_text("5ms")
+                        ),
                     ),
                 ),
                 PlannedEdit(
                     (tmp_path / "r.ddd.json").resolve(),
-                    (Operation("set", "rasters[0].raster", _raw("5ms")),),
+                    (Operation("set", "rasters[0].raster", json_text("5ms")),),
                 ),
             )
         )

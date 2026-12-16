@@ -1,9 +1,8 @@
 import { type MouseEvent, useRef } from "react";
 import type { FilesPlanReply } from "../api/types";
 import { asksComponentName, type FileRemoval, previewOf } from "../lib/files";
-import { hrefOf, type Route } from "../lib/route";
-import { PLANNING, shownChanges } from "../lib/units";
-import type { Lead } from "../lib/unloaded";
+import { PLANNING, shownChanges } from "../lib/plans";
+import { hrefOf, type Lead, type Route } from "../lib/route";
 import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { ComboBox } from "../ui/ComboBox";
@@ -16,9 +15,9 @@ export interface FileActionsViewProps {
 }
 
 /**
- * The Files tab's two actions that start from no row (design §3): New file and Add a file, above
- * the table, each opening its form beside it where a row's own panel would open. Remove starts
- * from a row instead - selecting one opens `RemoveFileView` - so it has no button here.
+ * The Files tab's two actions that start from no row: New file and Add a file, above the table,
+ * each opening its form beside it where a row's own panel would open. Remove starts from a row
+ * instead - selecting one opens `RemoveFileView` - so it has no button here.
  */
 export function FileActionsView({ onNewFile, onAddFile }: FileActionsViewProps) {
   return (
@@ -36,9 +35,9 @@ export function FileActionsView({ onNewFile, onAddFile }: FileActionsViewProps) 
 /**
  * Where one of the three actions stands: its plan once it has come, and why it cannot be applied -
  * the two facts `ConstantPanelView`'s own `Offer` keeps for each of a constant's changes, less its
- * `pending`: these plans are never kept on screen while the next is asked for, as `SharedAdd`'s
- * own three - debounced the same way (spec §6) - keep none of theirs either (fix round 2). What
- * `pending` would say of a plan on its way, `planning` says.
+ * `pending`: these plans are never kept on screen while the next is asked for, as `SharedAdd`'s own
+ * three - debounced the same way - keep none of theirs either. What `pending` would say of a plan
+ * on its way, `planning` says.
  */
 export interface FileOffer {
   /** The plan; `null` while it is being asked for, when it was refused, and while the form does
@@ -49,7 +48,7 @@ export interface FileOffer {
    * was; `null` when neither was (`offerShown`, `lib/refusals.ts`, chose which). */
   refusal: string | null;
   /** Whether the plan is asked for and has not come: the preview then says `PLANNING` where its
-   * consequence stands, while it says no refusal (`planning`, lib/units.ts). */
+   * consequence stands, while it says no refusal (`planning`, lib/plans.ts). */
   planning?: boolean;
 }
 
@@ -64,8 +63,7 @@ export interface NewFileViewProps {
   kind: string;
   onKind: (text: string) => void;
   /** The chooser's own pick or Enter, apart from typing (`onKind`): a discrete commit, which
-   * `FilesPage.tsx` takes at once rather than waiting out a pause as it does for typing (spec
-   * §6, Ruling T12-3). */
+   * `FilesPage.tsx` takes at once rather than waiting out a pause as it does for typing. */
   onKindPicked: (text: string) => void;
   /** What the File name field holds: the name before `.ddd.json`, which the server adds. */
   name: string;
@@ -83,11 +81,11 @@ export interface NewFileViewProps {
 }
 
 /**
- * New file (design §3): a kind, a name, and a component's name for a component - then the plan
- * the server makes of them, or its refusal, asked for again once the reader pauses (debounced,
- * spec §6 - `FilesPage.tsx`'s own concern, not this picture of props); applied the way every
- * other panel applies its own. Nothing here judges a name: a name with a dot, a file there
- * already, a component's name taken are each the server's to refuse, in its words.
+ * New file: a kind, a name, and a component's name for a component - then the plan the server makes
+ * of them, or its refusal, asked for again once the reader pauses (debounced - `FilesPage.tsx`'s
+ * own concern, not this picture of props); applied the way every other panel applies its own.
+ * Nothing here judges a name: a name with a dot, a file there already, a component's name taken are
+ * each the server's to refuse, in its words.
  */
 export function NewFileView(props: NewFileViewProps) {
   return (
@@ -171,11 +169,11 @@ export interface AddFileViewProps {
 }
 
 /**
- * Add a file (design §3): a path, then the plan the server makes of it, asked for again once the
- * reader pauses (debounced, spec §6 - `FilesPage.tsx`'s own concern, not this picture of props) -
- * with the errors the server counts the file bringing, listed as it lists them, and never refused
- * for them: the spec's "informs rather than refuses". Where the server could not judge what the
- * file brings, its own sentence says so, drawn as it comes; nothing here says it in other words.
+ * Add a file: a path, then the plan the server makes of it, asked for again once the reader pauses
+ * (debounced - `FilesPage.tsx`'s own concern, not this picture of props) - with the errors the
+ * server counts the file bringing, listed as it lists them, and never refused for them: an add
+ * informs the reader of them and does not refuse. Where the server could not judge what the file
+ * brings, its own sentence says so, drawn as it comes; nothing here says it in other words.
  */
 export function AddFileView(props: AddFileViewProps) {
   return (
@@ -229,18 +227,18 @@ export interface RemoveFileViewProps {
 }
 
 /**
- * A row's own panel (design §3's Remove): where the row leads - its component's page, its findings,
- * or why its file did not load (`fileRemoval`'s `leads`, 16:M20) - and the plan the server makes of
- * taking its entry out of the includes, asked for as soon as the row is selected within the page,
- * or the server's refusal in its own words - a file whose declarations something uses, naming the
- * first error it would leave; a file only a pattern brings in, naming the pattern. The page never
- * decides on its own whether Remove is possible: the button is drawn under a plan the server made,
- * and nowhere else.
+ * A row's own panel (Remove): where the row leads - its component's page, its findings, or why its
+ * file did not load (`fileRemoval`'s `leads`) - and the plan the server makes of taking its entry
+ * out of the includes, asked for as soon as the row is selected within the page, or the server's
+ * refusal in its own words - a file whose declarations something uses, naming the first error it
+ * would leave; a file only a pattern brings in, naming the pattern. The page never decides on its
+ * own whether Remove is possible: the button is drawn under a plan the server made, and nowhere
+ * else.
  *
- * The row the page was loaded with waits instead (`waiting`, P18b-10): its plan re-analyses the
- * project, running its plugins, so the panel waits - saying only that what removing the row would
- * change is planned when the reader asks - and offers the press that asks it. The press leaves the
- * keyboard's focus on the region it was in (ruling P19a-20).
+ * The row the page was loaded with waits instead (`waiting`): its plan re-analyses the project,
+ * running its plugins, so the panel waits - saying only that what removing the row would change is
+ * planned when the reader asks - and offers the press that asks it. The press leaves the keyboard's
+ * focus on the region it was in.
  *
  * An allowed removal carries, where there is one, the server's sentence saying it was not judged,
  * and the pattern that keeps the file in the project all the same - of the three values only a
@@ -296,9 +294,9 @@ export function RemoveFileView(props: RemoveFileViewProps) {
   );
 }
 
-/** Where a row leads (16:M20), each lead a link drawn as the page's buttons are - a finding's panel
- * draws its own so - followed without a reload, as the tabs are, and its words alone where no
- * address can carry the name it leads to (`hrefOf`). Nothing where the row leads nowhere. */
+/** Where a row leads, each lead a link drawn as the page's buttons are - a finding's panel draws
+ * its own so - followed without a reload, as the tabs are, and its words alone where no address can
+ * carry the name it leads to (`hrefOf`). Nothing where the row leads nowhere. */
 function Leads({ leads, onFollow }: { leads: readonly Lead[]; onFollow: (to: Route) => void }) {
   if (leads.length === 0) return null;
   return (
@@ -332,10 +330,10 @@ function Leads({ leads, onFollow }: { leads: readonly Lead[]; onFollow: (to: Rou
  * what `previewOf` (`lib/files.ts`) says it draws beside the plan - the errors the server counts an
  * added file bringing, the server's sentence where the change could not be judged, the pattern
  * keeping a removed file in - then what the change writes, its lines once Show changes opens them,
- * and the button applying it, where `previewOf` says there is one. The shape of
- * `ConstantPanelView`'s own `Outcome`, with the three lines only a files plan carries. What is
- * drawn, and in what words, is `previewOf`'s to decide; only whether the changes are open is this
- * view's, being the reader's own toggle.
+ * and the button applying it, where `previewOf` says there is one. The shape of the panels' shared
+ * `Outcome` (`Outcome.tsx`), with the three lines only a files plan carries. What is drawn, and in
+ * what words, is `previewOf`'s to decide; only whether the changes are open is this view's, being
+ * the reader's own toggle.
  */
 function Preview({
   offer,

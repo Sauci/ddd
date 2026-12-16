@@ -23,10 +23,10 @@ export interface CellChange {
 }
 
 /** The cells typed into, with `cell` in its place: its earlier text replaced where it was typed
- * into before, else added - in the grid's own order, row by row, whatever order they were typed
- * in. The grid holds every cell typed into until an Apply writes them or a pasted table takes
- * their place, each showing what was typed into it (decision 16.2): a second cell typed used to
- * put the first back as it was, with nothing said. */
+ * into before, else added - in the grid's own order, row by row, whatever order they were typed in.
+ * The grid holds every cell typed into until an Apply writes them or a pasted table takes their
+ * place, each showing what was typed into it: a second cell typed does not put the first back as it
+ * was, with nothing said. */
 export function withTyped(cells: readonly TypedCell[], cell: TypedCell): TypedCell[] {
   const others = cells.filter((held) => held.row !== cell.row || held.column !== cell.column);
   return [...others, cell].sort((a, b) => a.row - b.row || a.column - b.column);
@@ -78,7 +78,7 @@ export type TypedOffer =
 
 /**
  * What `cells`, typed into the grid of `reply`, offer: together they make one plan, one Apply and
- * one entry in the undo stack (decision 16.2).
+ * one entry in the undo stack.
  *
  * A refused cell withholds the plan of every other, since one Apply writes them all: one cell
  * alone is refused in its own sentence, as it always was, and among several the cell refused is
@@ -87,9 +87,8 @@ export type TypedOffer =
  * Otherwise each cell sets the raw count its text comes to, read in the reading it was typed in:
  * none where it is empty, which is a cell nothing has been typed into yet, or where the count is
  * the value its file holds there - a cell typed back sets nothing, and drops out of the plan. A
- * `float32`'s value is the float32 its file's number rounds to (`sameCount`): typed back in
- * fewer digits than a file spelling it at double precision, it is the same value (fix round 1,
- * M4).
+ * `float32`'s value is the float32 its file's number rounds to (`sameCount`): typed back in fewer
+ * digits than a file spelling it at double precision, it is the same value.
  */
 export function typedOffer(cells: readonly TypedCell[], reply: ValuesReply): TypedOffer {
   const refused = cells.flatMap((cell) => {
@@ -213,7 +212,7 @@ export function commaAsked(offer: TypedOffer | null, pasted: string | null): str
 
 /** The plan as the offer draws it: none for a plan that changes nothing - a table pasted over the
  * values the file writes, spelled as it spells them - which the server answers with no file to
- * change (15:M4): an Apply that wrote the file as it was would only have left an undo behind. */
+ * change: an Apply that wrote the file as it was would only have left an undo behind. */
 export function planOffered(plan: PlanReply | null): PlanReply | null {
   return plan !== null && plan.changes.length > 0 ? plan : null;
 }

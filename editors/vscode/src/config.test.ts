@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as path from "node:path";
 import { test } from "node:test";
 
 import {
@@ -51,13 +53,26 @@ test("a workspace holding a description wants the server with nothing open", asy
   assert.equal(await wanted([document("/w/package.json")], holdingOne), true);
 });
 
-test("only a *.ddd.json on disk, read as json, is handed to the server", () => {
-  // What the client's document selector claims, and what the workspace is searched for.
-  assert.deepEqual(DESCRIPTIONS, { scheme: "file", language: "json", pattern: "**/*.ddd.json" });
+test("only a *.ddd.json on disk, in any case, read as json, is handed to the server", () => {
+  // What the client's document selector claims, and what the workspace is searched for: each
+  // letter of the suffix a range of its two cases, as the server reads a description's name.
+  assert.deepEqual(DESCRIPTIONS, {
+    scheme: "file",
+    language: "json",
+    pattern: "**/*.[dD][dD][dD].[jJ][sS][oO][nN]",
+  });
+});
+
+test("the manifest activates the extension on a workspace holding what the selector claims", () => {
+  const manifest = JSON.parse(readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+  assert.ok(manifest.activationEvents.includes(`workspaceContains:${DESCRIPTIONS.pattern}`));
 });
 
 test("a description is a document the server is handed: a *.ddd.json on disk, read as json", () => {
   assert.equal(describes(document("/w/parts/a.ddd.json")), true);
+  // Its name compared without regard to case, as the server compares it.
+  assert.equal(describes(document("/w/parts/A.DDD.JSON")), true);
+  assert.equal(describes(document("/w/parts/a.Ddd.Json")), true);
   assert.equal(describes(document("/w/parts/a.json")), false);
   assert.equal(describes(document("/w/parts/ddd.json")), false);
   // A version of one from the source control history, and one read in another language: the

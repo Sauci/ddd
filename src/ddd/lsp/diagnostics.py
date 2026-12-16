@@ -36,11 +36,11 @@ from ddd.diagnostics import (
     UnknownCheckError,
 )
 from ddd.ir import DataDictionary
-from ddd.loading import FileRead, load_workspace
+from ddd.loading import FileRead, file_kind, load_workspace
 from ddd.lsp.navigation import Descriptions, Index, Loaded, resolve_projects
 from ddd.lsp.navigation import index as index_of
-from ddd.lsp.ranges import Document, read
 from ddd.plugins import PluginError
+from ddd.ranges import Document, read
 
 SOURCE: Final = "ddd"
 """What the editor shows next to each finding, so its origin is never in doubt."""
@@ -175,9 +175,10 @@ def _analyse_root(
 
 
 def _declares_a_project(path: Path, cache: dict[Path, Document]) -> bool:
-    """Whether the file is a project file, keyed on what the loader keys the kind on."""
-    data = read(path, cache).data
-    return isinstance(data, dict) and "project" in data
+    """Whether the file is a project file, by the loader's own reading of a kind
+    (:func:`~ddd.loading.file_kind`): one stating a project beside another kind is none, and is
+    read alone, where the loader refuses it as it does everywhere."""
+    return file_kind(read(path, cache).data) == "project"
 
 
 def _analysed(loaded: Loaded) -> tuple[DiagnosticBag, frozenset[Path]]:
@@ -299,7 +300,7 @@ def collect(
     client's text, though: ``buffers`` holds the text of every document the client has open, by
     its resolved path, and a finding about one is drawn where that text holds its key - over the
     nearest key around it that the text holds where it does not, and at the top of a text that is
-    not json (:meth:`~ddd.lsp.ranges.Document.range_of`). Drawn at the disk's place, a squiggle
+    not json (:meth:`~ddd.ranges.Document.range_of`). Drawn at the disk's place, a squiggle
     landed on whatever the text held there once lines were typed above it, unsaved.
 
     ``reported``, where given, takes which files each run reported on, by the resolved path of

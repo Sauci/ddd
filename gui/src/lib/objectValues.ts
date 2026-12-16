@@ -19,12 +19,11 @@ import {
 
 /** A conversion as the server hands it over: its kind and whatever that kind states.
  *
- * Not the brief's `{ kind: string; factor?: number; offset?: number }`: `Conversion` is
- * `dict[str, Any]` on the Python side (`ValuesReply.conversion`, `GridAxis.conversion`), so the
- * generated type is an index signature, `{ [k: string]: unknown }` - not assignable to a type
- * with a required `kind`. This takes the shape the reply actually has, the idiom
- * `gui/src/lib/variableKeys.ts:202`'s `conversion(fields: Record<string, unknown>)` already
- * uses for the same dict. */
+ * Not `{ kind: string; factor?: number; offset?: number }`: `Conversion` is `dict[str, Any]` on the
+ * Python side (`ValuesReply.conversion`, `GridAxis.conversion`), so the generated type is an index
+ * signature, `{ [k: string]: unknown }` - not assignable to a type with a required `kind`. This
+ * takes the shape the reply actually has, the idiom `conversion(fields: Record<string, unknown>)`
+ * of `lib/variableKeys.ts` already uses for the same dict. */
 type Conversion = Record<string, unknown>;
 
 /** One field of a conversion, narrowed to a number: anything that is not one, `undefined`
@@ -76,16 +75,16 @@ export function heldReadings(): number {
 }
 
 /** How a raw count of `datatype` reads in raw: the count, a `float32`'s as the float32 its file's
- * number rounds to, as briefly as it reads back (`singleOf`, fix round 1, M4) - float32 data a
- * script spelled at double precision, `0.10000000149011612`, reads 0.1. */
+ * number rounds to, as briefly as it reads back (`singleOf`) - float32 data a script spelled at
+ * double precision, `0.10000000149011612`, reads 0.1. */
 export function rawText(raw: number, datatype: string): string {
   return String(datatype === "float32" ? singleOf(raw) : raw);
 }
 
 /**
- * How a raw count of `datatype` reads in physical under `conversion` (15:M6), never cut at twelve
- * significant digits - 1234567890123 is 1234567890123, where twelve digits read 1234567890120 -
- * and never with the tail of the double arithmetic - 255 counts of 0.03 are 7.65, not
+ * How a raw count of `datatype` reads in physical under `conversion`, never cut at twelve
+ * significant digits - 1234567890123 is 1234567890123, where twelve digits read 1234567890120 - and
+ * never with the tail of the double arithmetic - 255 counts of 0.03 are 7.65, not
  * 7.6499999999999995. A whole datatype's count reads as the count times the factor, plus the
  * offset, exactly; a float's as the shortest decimal whose own raw count is the same float again
  * (`floatReading`). Anything but a linear conversion reads as the count itself (`rawText`).
@@ -167,18 +166,18 @@ export function columnAxis(reply: ValuesReply) {
   return axisOf(reply, "x_axis") ?? axisOf(reply, "axis");
 }
 
-/** What an object or an axis is called beside its own numbers: `AxisA (Hz)` over the readings
- * its conversion makes, and the bare `AxisA` over raw counts - which are counts and not Hz, so
- * a unit there would be a label the numbers under it contradict. Spec 5.2 labels both edges of
- * every grid it draws, because the header converts by the axis's rule and the values by the
- * object's - two different units, and nothing else on the screen says which belongs to which. */
+/** What an object or an axis is called beside its own numbers: `AxisA (Hz)` over the readings its
+ * conversion makes, and the bare `AxisA` over raw counts - which are counts and not Hz, so a unit
+ * there would be a label the numbers under it contradict. Both edges of every grid it draws are
+ * labelled, because the header converts by the axis's rule and the values by the object's - two
+ * different units, and nothing else on the screen says which belongs to which. */
 export function labelled(name: string, unit: string, physical: boolean): string {
   return physical && unit !== "" ? `${name} (${unit})` : name;
 }
 
-/** The label in the corner, above the row labels (spec 5.2): the axis the rows are laid
- * against for a map - `AxisB (%)` - and the axis the columns are laid against for a single
- * row, where `AxisA (Hz)` sits over `CurveA (ms)`. `""` for a grid laid against indices. */
+/** The label in the corner, above the row labels: the axis the rows are laid against for a map -
+ * `AxisB (%)` - and the axis the columns are laid against for a single row, where `AxisA (Hz)` sits
+ * over `CurveA (ms)`. `""` for a grid laid against indices. */
 export function cornerLabel(reply: ValuesReply, physical: boolean): string {
   if (reply.shape.length === 1) {
     const columns = columnAxis(reply);
@@ -188,31 +187,22 @@ export function cornerLabel(reply: ValuesReply, physical: boolean): string {
   return rows === undefined ? "" : labelled(rows.name, rows.unit, physical);
 }
 
-/** The label above the column header, naming the axis the columns are laid against - spec
- * 5.2's `AxisA (Hz) →` over a map, whose own corner is taken by the rows' axis. `""` for a
- * single row, whose corner names that axis itself, and for columns laid against indices. */
+/** The label above the column header, naming the axis the columns are laid against - `AxisA (Hz) →`
+ * over a map, whose own corner is taken by the rows' axis. `""` for a single row, whose corner
+ * names that axis itself, and for columns laid against indices. */
 export function columnAxisLabel(reply: ValuesReply, physical: boolean): string {
   if (reply.shape.length === 1) return "";
   const columns = columnAxis(reply);
   return columns === undefined ? "" : labelled(columns.name, columns.unit, physical);
 }
 
-/** Why this grid cannot be written, or `null` where it can be: the two sentences
- * `object_values.set_cell` refuses each cause with, since a grid with no file to write into
- * has one cause or the other and never both. `owner` tells them apart - it is `null` only
- * where nothing produces the object at all, which the Python side measures and pins. */
-export function readOnlyNote(reply: ValuesReply): string | null {
-  if (reply.file !== null) return null;
-  if (reply.owner === null) return `nothing produces '${reply.name}', so it has no values to set`;
-  return `'${reply.name}' is produced in more than one place, so there is no one file to set it in`;
-}
-
 /** 2^53, where a double - the number the page holds - stops holding every whole number. Past it
  * `Number` reads a whole number as a double beside it, saying nothing: `9007199254740993` as
- * `9007199254740992`. Planned from what it read, that was written as `9007199254740992`; and
- * `18446744073709551615`, the most a uint64 holds, read as 2^64, was refused as a number that does
- * not fit, which nobody typed. A 64 bit mask written in hexadecimal lost its low bits the same way,
- * before hexadecimal was refused as no decimal notation (`numbers.ts`). */
+ * `9007199254740992`. Planned from what it read, that number would be written as
+ * `9007199254740992`; and `18446744073709551615`, the most a uint64 holds, read as 2^64, would be
+ * refused as a number that does not fit, which nobody typed. A 64 bit mask written in hexadecimal
+ * would lose its low bits the same way; `numbers.ts` refuses hexadecimal, its grammar being decimal
+ * notation, so it never reaches here. */
 const EXACT = 2n ** 53n;
 
 /** How many digits 2^53 is written in, `9007199254740992`: a whole part of fewer is inside it,
@@ -247,9 +237,8 @@ export function wholePast(text: string): string | null {
  * is its significant digits times ten to its exponent, so its whole part has `wholeDigits` digits -
  * none, or fewer, for a number under one - and is compared with 2^53 itself only where those are
  * sixteen, the one length that falls either side of it. Past 2^53 by a fraction,
- * `9007199254740992.5`, is past it. Measured on 4,096 fractional cells, reading their numbers this
- * way costs about a millisecond, four or five times what `Number` alone takes; asking `BigInt` of
- * every cell, which throws for a fraction, took over twenty. */
+ * `9007199254740992.5`, is past it. The digits are read rather than asking `BigInt` of every cell:
+ * `BigInt` throws for a fraction, and here only a number of sixteen whole digits reaches it. */
 function sideOf(decimal: Decimal): -1 | 0 | 1 {
   const { negative, digits, exponent } = decimal;
   const wholeDigits = digits.length + exponent;
@@ -312,9 +301,9 @@ function rawRead(decimal: Decimal, said: string, datatype: string): CellRead {
 
 /** The raw count `decimal`, typed in physical into a cell of `reply`, writes (`rawCount`), or the
  * sentence it is refused with, naming it as `said`. A whole datatype's count is weighed against
- * ±2^53, not the value typed (task 1's n1: 1e16 at a factor of 1000 is 1e13, inside it), and a
- * float's against what its datatype holds. A fraction is the conversion's to round, the decimal
- * holding every digit of it. */
+ * ±2^53, not the value typed (1e16 at a factor of 1000 is 1e13, inside it), and a float's against
+ * what its datatype holds. A fraction is the conversion's to round, the decimal holding every digit
+ * of it. */
 function physicalRead(decimal: Decimal, said: string, reply: ValuesReply): CellRead {
   const linear = linearOf(reply.conversion);
   const count = rawCount(decimal, linear, reply.datatype);
@@ -336,13 +325,12 @@ function same(a: Decimal, b: Decimal): boolean {
 }
 
 /**
- * One bound of a range typed for `datatype`, read as a cell of it reads a number (task 1's n3): the
- * double the page sends, or the sentence it is refused with, naming it as `said`. A float's bound
- * is the double it is, however it is spelled - 1e19 among them, which digits past 2^53 once
- * refused - but none past the most the float holds, nor one rounding to zero in it. Any other
- * datatype's is refused past ±2^53 in every spelling, an exponent's too, and wherever the double
- * would send another number than the one typed: a fraction it cannot hold, which from 2^51 on it
- * sent rounded.
+ * One bound of a range typed for `datatype`, read as a cell of it reads a number: the double the
+ * page sends, or the sentence it is refused with, naming it as `said`. A float's bound is the
+ * double it is, however it is spelled - 1e19 among them - but none past the most the float holds,
+ * nor one rounding to zero in it. Any other datatype's is refused past ±2^53 in every spelling, an
+ * exponent's too, and wherever the double would send another number than the one typed: a fraction
+ * it cannot hold.
  */
 export function boundRead(
   decimal: Decimal,
@@ -424,13 +412,12 @@ export function noGridNote(reply: ValuesReply): string | null {
   return `'${reply.unshown}' holds a whole number at or past ±2^53, ${INEXACT}, so the grid cannot show it`;
 }
 
-/** A pasted block, read against the object the grid is showing. Exactly one of `rows` and
- * `refusal` is set, so a reader narrows on `refusal === null` and needs no fallback for the
- * other; `ambiguous` is the value whose comma could be a decimal point or a thousands separator,
- * where that is what is refused - the choice of what it means is offered for it. `header` says
- * whether the block's first row and column were taken for a header, and are not written, which
- * the sentence over its preview says (`pasteSentence`, decision 15.1): never of a refused block,
- * which writes nothing. */
+/** A pasted block, read against the object the grid is showing. Exactly one of `rows` and `refusal`
+ * is set, so a reader narrows on `refusal === null` and needs no fallback for the other;
+ * `ambiguous` is the value whose comma could be a decimal point or a thousands separator, where
+ * that is what is refused - the choice of what it means is offered for it. `header` says whether
+ * the block's first row and column were taken for a header, and are not written, which the sentence
+ * over its preview says (`pasteSentence`): never of a refused block, which writes nothing. */
 export type Pasted =
   | { rows: number[][]; header: boolean; refusal: null; ambiguous: null }
   | { rows: null; header: false; refusal: string; ambiguous: string | null };
@@ -546,7 +533,7 @@ export function pasted(
 
 /** Whether a paste holds no text at all - nothing, or an image alone, its `text/plain` empty - and
  * so changes nothing, as no text field takes it: the cell it is pasted into keeps what was typed
- * there, and the grid reads no table of it (decision 15.2). */
+ * there, and the grid reads no table of it. */
 export function nothingPasted(text: string): boolean {
   return text === "";
 }
@@ -556,10 +543,10 @@ export function nothingPasted(text: string): boolean {
  * aside - what a spreadsheet puts on the clipboard for one cell copied - or `null` for anything
  * more, a block, which replaces every value (`pasted`), and for a paste of no text at all
  * (`nothingPasted`), which the browser drops nothing of into the cell. One value pasted into a cell
- * sets that cell as if it were typed there, held with the cells typed before it (decision 15.2):
- * read as a table, it was refused as one of the wrong shape, and the cells typed went with it. The
- * text is the cell's as it was pasted, which the cell reads as it reads one typed - a spreadsheet's
- * empty cell too, its line break alone, which is a cell nothing is typed into.
+ * sets that cell as if it were typed there, held with the cells typed before it: read as a table,
+ * it would be refused as one of the wrong shape, and the cells typed would go with it. The text is
+ * the cell's as it was pasted, which the cell reads as it reads one typed - a spreadsheet's empty
+ * cell too, its line break alone, which is a cell nothing is typed into.
  */
 export function pastedValue(text: string): string | null {
   if (nothingPasted(text)) return null;
@@ -569,7 +556,7 @@ export function pastedValue(text: string): string | null {
 
 /** The line under the grid saying what shape a paste wants - the only way the feature is
  * discoverable, and the hint that stops the commonest refusal before it happens - and that one
- * value pasted into a cell sets that cell (`pastedValue`, decision 15.2). */
+ * value pasted into a cell sets that cell (`pastedValue`). */
 export function pasteHint(reply: ValuesReply): string {
   const [rows, columns] = wanted(reply);
   return (
@@ -594,12 +581,12 @@ function indices(count: number): string[] {
 type GridAxis = ValuesReply["axes"][number];
 
 /**
- * The labels of `count` columns, or rows, laid against `axis` - `count` the object's own shape
- * (15:M7): a breakpoint labels its own column and nothing more, so an axis stating fewer
- * breakpoints than the shape leaves the columns past its last one unlabelled, rather than drawing
- * the grid narrower than the object and leaving its values past them unreachable; and an axis
- * stating more labels no column past the shape. An axis stating none at all - a `size` with no
- * `init` - is laid out as no axis is, by the indices, rather than as a header of no columns.
+ * The labels of `count` columns, or rows, laid against `axis` - `count` the object's own shape: a
+ * breakpoint labels its own column and nothing more, so an axis stating fewer breakpoints than the
+ * shape leaves the columns past its last one unlabelled, rather than drawing the grid narrower than
+ * the object and leaving its values past them unreachable; and an axis stating more labels no
+ * column past the shape. An axis stating none at all - a `size` with no `init` - is laid out as no
+ * axis is, by the indices, rather than as a header of no columns.
  */
 function laidAgainst(axis: GridAxis | undefined, count: number, physical: boolean): string[] {
   if (axis === undefined || axis.breakpoints.length === 0) return indices(count);
@@ -618,7 +605,7 @@ export function columnHeader(reply: ValuesReply, physical: boolean): string[] {
 }
 
 /** The label down the side of each row, one for each row the object's shape has: the object's own
- * `name (unit)` for a single row, which is what spec 5.2 draws beside its values, and a map's y
+ * `name (unit)` for a single row, which is what the grid draws beside its values, and a map's y
  * axis's readings where it states them, else indices (`laidAgainst`). */
 export function rowHeader(reply: ValuesReply, physical: boolean): string[] {
   // A scalar's one row is the object itself, as a single row's is.
@@ -630,8 +617,8 @@ export function rowHeader(reply: ValuesReply, physical: boolean): string[] {
 }
 
 /** The value the file states at a cell, or `undefined` where it states none there: an object that
- * states nothing, whose zeros are the startup code's, or a row too short to reach the cell - a
- * cell its shape has and the file does not hold, which the grid draws hollow (15:M7). */
+ * states nothing, whose zeros are the startup code's, or a row too short to reach the cell - a cell
+ * its shape has and the file does not hold, which the grid draws hollow. */
 export function statedValue(reply: ValuesReply, row: number, column: number): number | undefined {
   return reply.stated === "none" ? undefined : reply.rows[row]?.[column];
 }
@@ -657,19 +644,19 @@ export interface TypedCell {
 }
 
 /** What a comma that could be either means in `cell`, one of the cells typed into a grid: what the
- * reader said of this cell's, where they said - an answer given stands, whatever a cell typed
- * later shows (fix round 1, M1: `0,5` typed after made a `1,500` said to group thousands 1.5) -
- * else the reading `typed` shows, where it shows one (`typedComma`). */
+ * reader said of this cell's, where they said - an answer given stands, whatever a cell typed later
+ * shows (`0,5` typed after does not make a `1,500` said to group thousands 1.5) - else the reading
+ * `typed` shows, where it shows one (`typedComma`). */
 export function commaOf(typed: readonly TypedCell[], cell: TypedCell): CommaMeaning | undefined {
   return cell.comma ?? typedComma(typed.map((held) => held.typed));
 }
 
-/** What one cell's field shows. A cell typed into shows what was typed, in the reading it was
- * typed in; in the other, the count its text comes to, read as the grid now reads - so that
- * turning the grid from physical to raw neither changes what a typed cell sets nor shows a
- * physical number among raw counts - or the text itself, where it comes to no count. Any other
- * cell shows its raw count, or what that count reads as in physical; one the file does not state
- * (`statedValue`) shows nothing, where it read 0 as though the file held it (15:M7). */
+/** What one cell's field shows. A cell typed into shows what was typed, in the reading it was typed
+ * in; in the other, the count its text comes to, read as the grid now reads - so that turning the
+ * grid from physical to raw neither changes what a typed cell sets nor shows a physical number
+ * among raw counts - or the text itself, where it comes to no count. Any other cell shows its raw
+ * count, or what that count reads as in physical; one the file does not state (`statedValue`) shows
+ * nothing, where it read 0 as though the file held it. */
 export function cellText(
   reply: ValuesReply,
   typed: readonly TypedCell[],
@@ -721,11 +708,11 @@ export function physicalReading(raw: number, reply: ValuesReply): string {
 }
 
 /** The sentence above a pasted table's preview, as `cellSentence` is a cell's: what is about to
- * happen, so that a reader who pasted physical values and sees raw counts in the hunks is told
- * the two are one change and not two - and, where the table's first row and column were taken for
- * a header (`header`, `Pasted.header`), that they are not written (decision 15.1): a block of the
- * size a header makes is read so whatever it holds, and a reader who meant something else learns
- * it here, before opening Show changes. */
+ * happen, so that a reader who pasted physical values and sees raw counts in the hunks is told the
+ * two are one change and not two - and, where the table's first row and column were taken for a
+ * header (`header`, `Pasted.header`), that they are not written: a block of the size a header makes
+ * is read so whatever it holds, and a reader who meant something else learns it here, before
+ * opening Show changes. */
 export function pasteSentence(reply: ValuesReply, header: boolean): string {
   const replaces = `Replaces every value of ${reply.name}`;
   if (!header) return replaces;

@@ -1,4 +1,4 @@
-"""Which variables of an image the command line asks for (section 3.1 of the design)."""
+"""Which variables of an image the command line asks for."""
 
 from __future__ import annotations
 

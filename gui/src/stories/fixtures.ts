@@ -38,8 +38,7 @@ import type {
   VariableReply,
 } from "../api/types";
 
-// Paths as the spec's own examples spell them (docs/superpowers/specs/2026-09-18-gui-units-
-// design.md, 4.3): absolute and posix, on a Windows checkout.
+// Absolute and posix paths, on a Windows checkout.
 const SENSOR_HUB = "C:/work/demo/components/sensor_hub.ddd.json";
 const CONTROLLER = "C:/work/demo/components/controller.ddd.json";
 const USER_INTERFACE = "C:/work/demo/components/user_interface.ddd.json";
@@ -92,7 +91,7 @@ const DATATYPES = [
   "float64",
 ];
 
-/** ValueA as the mockups show it: SensorHub produces %, Controller reads rpm, one finding;
+/** ValueA as the stories show it: SensorHub produces %, Controller reads rpm, one finding;
  * Controller's conversion (×1) disagrees with the other two's (×0.5) as well, so a preview
  * carrying the producer's conversion onto it (PREVIEW_CONVERSION) is a real settlement, not a
  * no-op. Besides those two, a datatype, limits and volatile every declaration agrees about. */
@@ -637,6 +636,7 @@ export const FREE_UNITS: UnitsReply = {
   ],
   units: [row("%", 3), row("Hz", 4), row("V", 3), row("degC", 1), row("rpm", 1)],
   adoptable: 5,
+  adopts: "units.ddd.json",
 };
 
 const UNITS_FILE = "C:/work/demo/units.ddd.json";
@@ -658,9 +658,10 @@ export const VOCABULARY: UnitsReply = {
     row("rpm", 1, "rotational speed, revolutions per minute", [UNITS_FILE]),
   ],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 
-/** The one-hunk preview of chosen-design.html's "Show changes": controller.ddd.json, line 14. */
+/** The one-hunk preview of "Show changes": controller.ddd.json, line 14. */
 export const ONE_FILE: SettleReply = {
   revision: 7,
   changes: [
@@ -679,8 +680,7 @@ export const ONE_FILE: SettleReply = {
 /** Every declaration already agrees: nothing to change. */
 export const NOTHING: SettleReply = { revision: 7, changes: [], unloadable: [] };
 
-// The Units tab of part 2's mockups (docs/superpowers/specs/2026-09-19-gui-units-project/), whose
-// DemoDevice states nine units, two of them outside its vocabulary.
+// The Units tab's project: DemoDevice states nine units, two of them outside its vocabulary.
 
 /** RPM, outside the vocabulary: Controller reads EngineSpeed in it and the type Speed_t states
  * it, each with an `unknown-unit` finding. */
@@ -692,7 +692,7 @@ export const LISTED_RPM = row("rpm", 2, "rotational speed, revolutions per minut
 /** kPa, which the vocabulary lists and nothing states. */
 export const UNUSED_KPA = row("kPa", 0, "pressure", [UNITS_FILE]);
 
-/** The mockups' project: its vocabulary, and the nine units it states or lists. */
+/** The Units tab's project: its vocabulary, and the nine units it states or lists. */
 export const PROJECT_UNITS: UnitsReply = {
   revision: 7,
   vocabulary: [
@@ -726,6 +726,7 @@ export const PROJECT_UNITS: UnitsReply = {
     UNUSED_KPA,
   ],
   adoptable: null,
+  adopts: "units.ddd.json",
 };
 
 /** The same project before it had a units file: its eight units in use, none of them checked. */
@@ -737,6 +738,7 @@ export const UNADOPTED_UNITS: UnitsReply = {
     .filter((unit) => unit !== UNUSED_KPA)
     .map((unit) => ({ ...unit, description: null, files: [], findings: 0 })),
   adoptable: 8,
+  adopts: "units.ddd.json",
 };
 
 /** The same project with a units file that declares nothing - what taking the last unit nothing
@@ -995,8 +997,8 @@ export const FILLING: PlanReply = {
   ],
 };
 
-// The Findings tab (spec 5.1, 5.2): one finding of each severity, one leading to a variable, one
-// to a unit, one to a component, and one leading nowhere because its file did not load.
+// The Findings tab: one finding of each severity, one leading to a variable, one to a unit, one to
+// a component, and one leading nowhere because its file did not load.
 
 /** SensorHub's ValueA, the one declaration with no id: leads to its variable's panel, and is the
  * finding `ID_FIX` carries a fix for. `missing-id`'s own default is info
@@ -1041,11 +1043,7 @@ export const UNKNOWN_RPM_FINDING: Finding = {
  *
  * The name travels whether or not a file declares it, which is the point of the route rather than
  * a flaw in it: `SharedPage` asks `isDeclared` of the table it already has, finds nothing, and
- * opens the add form pre-filled with `20ms` - the very declaration ADD_RASTER below previews.
- *
- * This route read `{ kind: "component", name: null }` until this part's last task, which was true
- * when it was written and stopped being true when `RASTER_CHECKS` landed: the Findings tab's
- * stories were depicting a route the server could no longer answer. */
+ * opens the add form pre-filled with `20ms` - the very declaration ADD_RASTER below previews. */
 export const UNKNOWN_RASTER: Finding = {
   file: USER_INTERFACE,
   check: "unknown-raster",
@@ -1116,7 +1114,7 @@ export const HALF_WRITTEN: Finding = {
   route: null,
 };
 
-/** The project of spec 6's screenshots: every severity, every route a finding can lead to, and
+/** The project of the reference screenshots: every severity, every route a finding can lead to, and
  * one whose file did not load - pump.ddd.json, still listed as the analysis last read it. Its
  * findings, in the revision's own order, which is by file: controller's `unknown-unit` (error)
  * and `storage-mismatch` (warning), pump's `schema` (error), sensor_hub's `missing-id` (info),
@@ -1196,10 +1194,9 @@ export const PROJECT_FINDINGS_PAGE: FindingsReply = {
 const BENCH = "C:/work/demo/bench.ddd.json";
 
 /** `empty-vocabulary` on that file, filed at `rasters` - its own list, which is still there,
- * empty. Until part 16 it led nowhere, the finding being about the whole file rather than about a
- * place the file had moved on from; `routeOf`'s own `file` arm now sends it to that file's own row
- * on the Files tab instead (`ddd.finding_routes.FILE_CHECKS`). The check's own default is info
- * (`src/ddd/diagnostics.py`). */
+ * empty. The finding is about the whole file rather than about a place in it, so `routeOf`'s own
+ * `file` arm sends it to that file's own row on the Files tab (`ddd.finding_routes.FILE_CHECKS`).
+ * The check's own default is info (`src/ddd/diagnostics.py`). */
 export const EMPTY_RASTERS: Finding = {
   file: BENCH,
   check: "empty-vocabulary",
@@ -1294,15 +1291,16 @@ export const DEFINITION_MISMATCH: Finding = {
  * declaration writes the keys: datatype, then unit (`reconciliations`' `wanted`).
  *
  * ValueE's real second reader is EventLogger (`examples/demo/subsystems/logging/
- * event_logger.ddd.json`), not SensorHub, which has no ValueE declaration at all - confirmed by
- * `grep -n ValueE examples/demo/components/*.ddd.json examples/demo/subsystems/logging/
- * *.ddd.json`. EventLogger's ValueE is its own first interface entry
- * (`component.interface[0].definition`, `event_logger.ddd.json:10`), stating the producer's own
- * datatype (`uint16`, real, line 13) but - fictionally, the disagreement this story exists to
- * show - the wrong unit. Taking the datatype therefore reaches UserInterface alone; taking the
- * unit reaches both files that still say `kHz`, in `operations_for`'s own path-sorted order
- * (`components/...` before `subsystems/...`) - a consumer's fix widened to every declaration of
- * the variable, not left at the one the finding is filed on (`_across`). */
+ * event_logger.ddd.json`), not SensorHub, which has no ValueE declaration at all (`grep -l ValueE
+ * examples/demo/components/*.ddd.json examples/demo/subsystems/logging/*.ddd.json` names the
+ * Controller's, the UserInterface's and EventLogger's files, not sensor_hub.ddd.json).
+ * EventLogger's ValueE is its own first interface entry (`component.interface[0].definition`,
+ * `event_logger.ddd.json:10`), stating the producer's own datatype (`uint16`, real, line 13) but
+ * - fictionally, the disagreement this story exists to show - the wrong unit. Taking the datatype
+ * therefore reaches UserInterface alone; taking the unit reaches both files that still say `kHz`,
+ * in `operations_for`'s own path-sorted order (`components/...` before `subsystems/...`) - a
+ * consumer's fix widened to every declaration of the variable, not left at the one the finding is
+ * filed on (`_across`). */
 export const DEFINITION_MISMATCH_FIX: FixReply = {
   revision: 7,
   fixes: [
@@ -1364,12 +1362,11 @@ export const DEFINITION_MISMATCH_FIX: FixReply = {
 /** UserInterface's ValueF disagreeing with Controller on `kind` alone - the one of the three
  * reasons a `definition-mismatch` carries no fix that a reader can actually see in the panel:
  * `kind` is absent from `PROPAGATED_KEYS` (`ddd.lsp.edits`), so `reconciliations` never
- * considers it as a candidate key and no chooser can settle it either. Confirmed by running the
- * real pipeline rather than predicting it: a two-component project stating `ValueF` as
- * `"measurement"` in one and `"parameter"` in the other files exactly one `definition-mismatch`,
- * message `"'ValueF' is declared differently by component 'UserInterface' than by 'Controller'
- * (kind: parameter != measurement)"`, and `ddd.finding_fixes.fixes_for("definition-mismatch",
- * ...)` on it answers `()`.
+ * considers it as a candidate key and no chooser can settle it either. A two-component project
+ * stating `ValueF` as `"measurement"` in one and `"parameter"` in the other files exactly one
+ * `definition-mismatch`, message `"'ValueF' is declared differently by component
+ * 'UserInterface' than by 'Controller' (kind: parameter != measurement)"`, and
+ * `ddd.finding_fixes.fixes_for("definition-mismatch", ...)` on it answers `()`.
  *
  * Grounded the same way as `DEFINITION_MISMATCH`: ValueF is Controller's fourth interface entry,
  * its second with `"scope": "output"` (`component.interface[3].definition`,
@@ -1442,8 +1439,8 @@ export const LONG_TOTAL = 2000;
  * per input slot, numbered the same way: an odd-numbered slot is written as an output `_X` that
  * nobody reads, and an even-numbered one reads an even-numbered output - so every odd-numbered
  * `_O` output is read by nobody either. In each component's file, its unread `_O` outputs, then its
- * `_X` ones; and the files in order. Checked against a run of the generator: the first hundred are
- * the hundred that run's first page answered. */
+ * `_X` ones; and the files in order. The first hundred are the hundred the generator's first page
+ * answers. */
 function longFindings(count: number): ListedFinding[] {
   const found: ListedFinding[] = [];
   let numbered = 0;
@@ -1591,9 +1588,9 @@ export const PROJECT_TYPES: TypesReply = {
 /** A project that declares none, for the story that says so. */
 export const NO_TYPES: TypesReply = { revision: 7, types: [] };
 
-// One type's own panel (spec 5.2), modelled on examples/structures/types.ddd.json - not
-// transcribed from it, as PROJECT_TYPES already is not: the same six types, the same names and
-// descriptions, Sensor_t's two components renamed to this file's own Windows-style paths.
+// One type's own panel, modelled on examples/structures/types.ddd.json - not transcribed from it,
+// as PROJECT_TYPES already is not: the same six types, the same names and descriptions, Sensor_t's
+// two components renamed to this file's own Windows-style paths.
 
 /** Sensor_t is declared by two components: Sensing produces Inlet, Monitoring reads it - the
  * "Where it is used" table's two rows sharing one name, told apart by component and role. */
@@ -1734,11 +1731,10 @@ export const MASK_TYPE: TypeReply = {
   findings: [],
 };
 
-/** Sensor_t filed as the second of two types sharing its name - Sensing's own inline types list,
- * left over from before types.ddd.json existed, still declares one too. The panel's Findings
- * section (part 4) needs a type carrying a real finding to be drawn at all; the table's own
- * fixture already counts one against Status_t (`PROJECT_TYPES`), so a structure carrying one
- * here is the same story told in full. */
+/** Sensor_t filed as the second of two types sharing its name - Sensing's own inline types list
+ * also declares one. The panel's Findings section needs a type carrying a real finding to be drawn
+ * at all; the table's own fixture already counts one against Status_t (`PROJECT_TYPES`), so a
+ * structure carrying one here is the same story told in full. */
 const DUPLICATE_SENSOR: Finding = {
   file: TYPES,
   check: "duplicate-type",
@@ -1873,9 +1869,7 @@ export const UNIT_TAKEN_OFF: PlanReply = {
   ],
 };
 
-// Part 7's declare panel (spec 5.2): the real `GET /api/declarable` answer for examples/demo's
-// Controller, transcribed from .superpowers/sdd/2026-09-23-gui-declarations/declarable-
-// controller.json rather than written by hand.
+// The declare panel: the real `GET /api/declarable` answer for examples/demo's Controller.
 
 /** One key a new declaration may state, as the endpoint offers it: nothing is in play yet, so
  * every key's `values` is empty and nothing disagrees. */
@@ -1984,16 +1978,15 @@ export const DECLARABLE: DeclarableReply = {
     },
   ] satisfies KindForm[],
   scopes: ["output", "input", "local"],
-  // Measured: `examples/demo` declares no constants, so a dimension of BlockC is a number
+  // `examples/demo` declares no constants, so a dimension of BlockC is a number
   // typed and nothing else. `DimensionsField`'s own stories carry the other case.
   constants: [],
 };
 
-// ValuesGridView (docs/superpowers/plans/2026-09-23-gui-values.md, task 5): GET /api/values
-// answers, measured off the running server against examples/demo rather than read off its files
-// directly - a file's own conversion is not what it reads back as once resolved (see task-5-
-// brief.md's own prerequisites table, and objectValues.test.ts's own CurveA/MapA/BlockA answers,
-// which these mirror field for field under this file's own C:/work/demo paths).
+// ValuesGridView: GET /api/values answers, as the running server gives them for examples/demo
+// rather than as its files read - a file's own conversion is not what it reads back as once
+// resolved (see objectValues.test.ts's own CurveA/MapA/BlockA answers, which these mirror
+// field for field under this file's own C:/work/demo paths).
 
 /** AxisA: Hz, ×0.25, the six points CurveA, CurveB and MapA's x_axis all read through - and, for
  * `position: "axis"`, MapA's y_axis is never this: an axis's own reference is never an axis. */
@@ -2039,6 +2032,7 @@ export const VALUES_CURVE: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2067,6 +2061,7 @@ export const VALUES_MAP: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2090,6 +2085,7 @@ export const VALUES_BLOCK: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: USER_INTERFACE,
+  read_only: null,
   findings: [],
 };
 
@@ -2139,6 +2135,7 @@ export const VALUES_AXIS: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2162,6 +2159,7 @@ export const VALUES_CURVE_B: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: USER_INTERFACE,
+  read_only: null,
   findings: [],
 };
 
@@ -2187,6 +2185,7 @@ export const VALUES_VALUE_D: ValuesReply = {
   maximum_text: null,
   owner: "SensorHub",
   file: SENSOR_HUB,
+  read_only: null,
   findings: [],
 };
 
@@ -2210,6 +2209,7 @@ export const VALUES_SOFTWARE_LABEL: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2310,6 +2310,7 @@ export const VALUES_PARAMETER_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: CONTROLLER,
+  read_only: null,
   findings: [],
 };
 
@@ -2333,6 +2334,7 @@ export const VALUES_VALUE_C: ValuesReply = {
   maximum_text: null,
   owner: "SensorHub",
   file: SENSOR_HUB,
+  read_only: null,
   findings: [],
 };
 
@@ -2423,18 +2425,17 @@ export const DESCRIPTION_REMOVED_PLAN: PlanReply = {
   ],
 };
 
-// The Compare tab (spec 2026-09-26-gui-compare-design.md §6): can examples/demo replace a
-// baseline delivery archived somewhere under this session's own root? Every finding `compare`
-// itself reports is filed at one shared location, the candidate's own project file with an
-// empty pointer (`ddd.gui.compare.compared`'s own `where(revision.project)`) - never a place
-// `route_of` can answer for, which is why each of them carries `file: DEMO, pointer: ""` alike
-// (`../lib/compare`'s own docstring). The baseline's own findings carry no such rule -
-// `read_baseline` forwards them from wherever its own analysis filed them, prefixed
-// `"in the baseline: "` - so BASELINE_ROOT gives this one a directory of its own that mirrors
-// examples/demo's own layout, which is what lets its file share a display name with the
-// candidate's real sensor_hub.ddd.json: the exact case `../lib/compare`'s module docstring
-// names, and the reason the File column reads this row `the baseline's sensor_hub.ddd.json`
-// rather than plain `sensor_hub.ddd.json`.
+// The Compare tab: can examples/demo replace a baseline delivery archived somewhere under this
+// session's own root? Every finding `compare` itself reports is filed at one shared location, the
+// candidate's own project file with an empty pointer (`ddd.gui.compare.compared`'s own
+// `where(revision.project)`) - never a place `route_of` can answer for, which is why each of them
+// carries `file: DEMO, pointer: ""` alike (`../lib/compare`'s own docstring). The baseline's own
+// findings carry no such rule - `read_baseline` forwards them from wherever its own analysis filed
+// them, prefixed `"in the baseline: "` - so BASELINE_ROOT gives this one a directory of its own
+// that mirrors examples/demo's own layout, which is what lets its file share a display name with
+// the candidate's real sensor_hub.ddd.json: the exact case `../lib/compare`'s module docstring
+// names, and the reason the File column reads this row `the baseline's sensor_hub.ddd.json` rather
+// than plain `sensor_hub.ddd.json`.
 
 /** Where the baseline of CANNOT_REPLACE is archived: a project description under the session
  * root, shaped like examples/demo itself. */
@@ -2551,8 +2552,7 @@ export const CANNOT_REPLACE: CompareReply = {
 
 /** A delivery the comparison finds nothing against, which the open project still cannot replace:
  * PROJECT_FINDINGS' own three errors, which the verdict counts as `ddd compare`'s exit code does
- * (14:I1) - three rows, each its own statement there, so `own_errors` and the state's statements
- * agree. */
+ * - three rows, each its own statement there, so `own_errors` and the state's statements agree. */
 export const CANNOT_REPLACE_FOR_ITS_OWN_ERRORS: CompareReply = {
   revision: 7,
   verdict: false,
@@ -2563,18 +2563,18 @@ export const CANNOT_REPLACE_FOR_ITS_OWN_ERRORS: CompareReply = {
   renames: [],
 };
 
-/** A baseline typed outside the directory `ddd gui` was started in - one of the spec's own four
- * refusals (§6), settled before `read_baseline` is ever asked to read anything
- * (`ddd.gui.compare._resolved_baseline`), in the words the tab says its reach in (16:M3). */
+/** A baseline typed outside the directory `ddd gui` was started in - one of the tab's own
+ * refusals, settled before `read_baseline` is ever asked to read anything
+ * (`ddd.gui.compare._resolved_baseline`), in the words the tab says its reach in. */
 export const REFUSED_OUTSIDE_ROOT =
   "the baseline 'C:/archives/demo.ddd.json' is outside the directory ddd gui was started in, " +
   "'C:/work/demo'";
 
-// examples/vocabulary's own two constants (spec 5.1): TREND_SAMPLES in constants.ddd.json,
-// PRESSURE_CELLS declared inline in pump.ddd.json - modelled on it, not transcribed, as
-// PROJECT_TYPES already is not: the real project uses each constant once, but PRESSURE_CELLS is
-// used twice here, so the "Used by" column's plural ("2 places") has a row to draw beside
-// TREND_SAMPLES's singular ("1 place").
+// examples/vocabulary's own two constants: TREND_SAMPLES in constants.ddd.json, PRESSURE_CELLS
+// declared inline in pump.ddd.json - modelled on it, not transcribed, as PROJECT_TYPES already is
+// not: the real project uses each constant once, but PRESSURE_CELLS is used twice here, so the
+// "Used by" column's plural ("2 places") has a row to draw beside TREND_SAMPLES's singular ("1
+// place").
 
 /** Declared in constants.ddd.json, a constants file. `SharedEntry` carries no file, so nothing in
  * the row itself says so - which is the point the BothHomes story makes. */
@@ -2595,16 +2595,16 @@ const PRESSURE_CELLS: SharedEntry = {
   findings: 0,
 };
 
-/** Both homes a constant may be declared in, listed in the one table (spec 5.1): sorted by name,
- * as `GET /api/shared` sorts them, since both share the one kind the project declares today. */
+/** Both homes a constant may be declared in, listed in the one table: sorted by name, as
+ * `GET /api/shared` sorts them, since both share the one kind the project declares. */
 export const PROJECT_SHARED: SharedReply = {
   revision: 7,
   entries: [PRESSURE_CELLS, TREND_SAMPLES],
 };
 
 /** TREND_SAMPLES carrying a finding. `SharedEntry.findings` is a count, not a list - it is filed
- * inside the entry or at any shape naming it (spec 4.2), and `dimension-value` is the latter: a
- * value no longer an array length, filed at PressureTrend's own `dimensions[0]`, not at the
+ * inside the entry or at any shape naming it, and `dimension-value` is the latter: a
+ * value that is not an array length, filed at PressureTrend's own `dimensions[0]`, not at the
  * constant's entry. */
 export const SHARED_WITH_FINDING: SharedReply = {
   revision: 7,
@@ -2614,15 +2614,15 @@ export const SHARED_WITH_FINDING: SharedReply = {
 /** A project that declares no constants, for the story that says so and offers to declare one. */
 export const NO_SHARED: SharedReply = { revision: 7, entries: [] };
 
-/** constants.ddd.json did not load: TREND_SAMPLES's entry is in no index and so in no row (spec
- * 5.4), but PRESSURE_CELLS still lists, declared inline in pump.ddd.json rather than in the file
- * that failed. */
+/** constants.ddd.json did not load: TREND_SAMPLES's entry is in no index and so in no row, but
+ * PRESSURE_CELLS still lists, declared inline in pump.ddd.json rather than in the file that
+ * failed. */
 export const SHARED_MISSING_FILE: SharedReply = { revision: 7, entries: [PRESSURE_CELLS] };
 
-// examples/vocabulary's own two sections (spec 5.1 as part 14 extends it): .fast_ram in
-// sections.ddd.json, tightly coupled memory PumpSpeed and ManifoldPressure both place themselves
-// in, and .calib, the one section TorqueLimit does (examples/vocabulary/pump.ddd.json) - modelled
-// on it, not transcribed, the way TREND_SAMPLES and PRESSURE_CELLS already are not.
+// examples/vocabulary's own two sections: .fast_ram in sections.ddd.json, tightly coupled memory
+// PumpSpeed and ManifoldPressure both place themselves in, and .calib, the one section TorqueLimit
+// does (examples/vocabulary/pump.ddd.json) - modelled on it, not transcribed, the way TREND_SAMPLES
+// and PRESSURE_CELLS already are not.
 
 /** .fast_ram: read-write, four byte aligned, two definitions placing themselves in it. Its States
  * cell ("read-write, align 4") is chosen, like .calib's, to be nothing a constant's own cell
@@ -2645,11 +2645,10 @@ const CALIB: SharedEntry = {
   findings: 0,
 };
 
-/** The two vocabularies part 14 shipped, in the one table (spec 5.1, extended by that part): the
- * same TREND_SAMPLES and PRESSURE_CELLS as PROJECT_SHARED, beside both sections - sorted kind then
- * name, as `GET /api/shared` answers them (`project_shared.shared_rows`), so every constant's row
- * precedes every section's. Two of the three the tab holds now; SHARED_ALL_VOCABULARIES below is
- * the one that shows all of them, and this is the table it grew from. */
+/** Constants and sections in the one table: the same TREND_SAMPLES and PRESSURE_CELLS as
+ * PROJECT_SHARED, beside both sections - sorted kind then name, as `GET /api/shared` answers them
+ * (`project_shared.shared_rows`), so every constant's row precedes every section's.
+ * SHARED_ALL_VOCABULARIES below is the one that shows all three kinds the tab holds. */
 export const SHARED_BOTH_KINDS: SharedReply = {
   revision: 7,
   entries: [PRESSURE_CELLS, TREND_SAMPLES, CALIB, FAST_RAM],
@@ -2665,9 +2664,9 @@ export const SHARED_SECTION_FINDING: SharedReply = {
 
 /** The smallest table that still holds a constant and a section both: TREND_SAMPLES, declared in
  * constants.ddd.json with nothing declared in its other home - no PRESSURE_CELLS-style inline
- * constant here - beside .fast_ram alone. No raster, which is what keeps it the smallest: the
- * point is one row per vocabulary, and the two that were here when it was written are the two
- * whose States cells it sets against each other. */
+ * constant here - beside .fast_ram alone. No raster, which is what keeps it the smallest: the point
+ * is one row per vocabulary, and a constant and a section are the two whose States cells it sets
+ * against each other. */
 export const SHARED_ONE_OF_EACH: SharedReply = {
   revision: 7,
   entries: [TREND_SAMPLES, FAST_RAM],
@@ -2688,12 +2687,12 @@ export const SHARED_ONE_SPELLING: SharedReply = {
   ],
 };
 
-// examples/vocabulary's own three rasters (spec 5.1, extended by this part): 1ms, 10ms and 100ms
+// examples/vocabulary's own three rasters: 1ms, 10ms and 100ms
 // (examples/vocabulary/rasters.ddd.json) - modelled on it, not transcribed, the way TREND_SAMPLES,
 // PRESSURE_CELLS, FAST_RAM and CALIB above already are not. Their States cells are real too:
 // `ddd.project_shared._raster_states` composes "event {event}, {cycle}", or "event {event}" alone
-// where an entry states no cycle (src/ddd/project_shared.py:813-830) - RASTER_1MS and RASTER_10MS
-// below are the first shape, CRANK_RASTER the second.
+// where an entry states no cycle - RASTER_1MS and RASTER_10MS below are the first shape,
+// CRANK_RASTER the second.
 
 /** 1ms: event 0, cyclic (rasters.ddd.json:4). PumpSpeed's own definition is its one real use
  * (pump.ddd.json:34, `"raster": "1ms"` inside `component.interface[0].definition`) - measuring
@@ -2707,16 +2706,15 @@ const RASTER_1MS: SharedEntry = {
 };
 
 /** 10ms: event 1, cyclic (rasters.ddd.json:5). Pump's own component default is its one real use
- * (pump.ddd.json:6, `"raster": "10ms"` inside `component` itself) - measured against the plan's
- * own claim that 10ms is used twice, which the controller's ruling corrects: no raster in the
- * shipped example is named both ways, and this is the one use 10ms really has.
+ * (pump.ddd.json:6, `"raster": "10ms"` inside `component` itself): no raster in the shipped
+ * example is named both ways, and this is the one use 10ms really has.
  *
- * The citation that stood here said `grep -rn '"raster"' examples/vocabulary` answers exactly two
- * lines. Run, it answers five, and the difference is the thing worth knowing: the same key spells
- * two different facts. Three of the five are in rasters.ddd.json, where `"raster"` is a name being
- * declared (`RASTERS.name_key`); the other two are in pump.ddd.json, where it is a reference to
- * one. Only the second kind is a use, so the uses are two - and they name different rasters, 1ms
- * on PumpSpeed's definition and 10ms as Pump's default, which is what leaves each with one.
+ * `grep -rn '"raster"' examples/vocabulary` answers five lines, and the thing worth knowing is
+ * that the same key spells two different facts. Three of the five are in rasters.ddd.json, where
+ * `"raster"` is a name being declared (`RASTERS.name_key`); the other two are in pump.ddd.json,
+ * where it is a reference to one. Only the second kind is a use, so the uses are two - and they
+ * name different rasters, 1ms on PumpSpeed's definition and 10ms as Pump's default, which is what
+ * leaves each with one.
  *
  * Its States cell ("event 1, 10ms") is nothing a constant's own ("16") or a section's own
  * ("read-write, align 4") could be mistaken for - part of the point AllThreeVocabularies exists
@@ -2754,14 +2752,14 @@ const CRANK_RASTER: SharedEntry = {
   findings: 0,
 };
 
-/** Every vocabulary the tab holds, in the one table (spec 5.1, extended by this part): the same
- * four entries SHARED_BOTH_KINDS shows, beside all three of examples/vocabulary's own rasters -
- * sorted kind then name, as `GET /api/shared` answers them (`shared_rows`): every constant's row,
- * then every raster's ("raster" sorts between "constant" and "section"), then every section's.
- * Within the rasters, a plain string sort and not a numeric one - `sorted(["1ms", "10ms",
- * "100ms"])` answers `["100ms", "10ms", "1ms"]` in python exactly as it does here, "0" sorting
- * before "m" at the second character each time - so this is the order `GET /api/shared` would
- * really answer, not a mistake to straighten out. This is the story this part exists for. */
+/** Every vocabulary the tab holds, in the one table: the same four entries SHARED_BOTH_KINDS shows,
+ * beside all three of examples/vocabulary's own rasters - sorted kind then name, as
+ * `GET /api/shared` answers them (`shared_rows`): every constant's row, then every raster's
+ * ("raster" sorts between "constant" and "section"), then every section's. Within the rasters, a
+ * plain string sort and not a numeric one - `sorted(["1ms", "10ms", "100ms"])` answers
+ * `["100ms", "10ms", "1ms"]` in python exactly as it does here, "0" sorting before "m" at the
+ * second character each time - so this is the order `GET /api/shared` would really answer, not a
+ * mistake to straighten out. This is the one story that shows the whole tab at once. */
 export const SHARED_ALL_VOCABULARIES: SharedReply = {
   revision: 7,
   entries: [PRESSURE_CELLS, TREND_SAMPLES, RASTER_100MS, RASTER_10MS, RASTER_1MS, CALIB, FAST_RAM],
@@ -2783,7 +2781,7 @@ export const SHARED_RASTER_CYCLES: SharedReply = {
   entries: [RASTER_10MS, CRANK_RASTER],
 };
 
-// --- ConstantPanelView (Task 8, spec 5.2/5.4) -------------------------------------------------
+// --- ConstantPanelView ------------------------------------------------------------------------
 //
 // examples/vocabulary's own TREND_SAMPLES (constants.ddd.json, value 16), with a second use
 // invented - Sensor_t.history, the structure member STRUCT_TYPE above already carries a
@@ -2827,10 +2825,10 @@ export const CONSTANT_REPLY: ConstantReply = {
 };
 
 /** `dimension-value`, filed at PressureTrend's own dimension rather than at the constant's entry
- * (measured on examples/vocabulary with TREND_SAMPLES's `value` changed to `2.5`: `ddd check`
- * then says "'PressureTrend' is dimensioned by 'TREND_SAMPLES', whose value is 2.5; a dimension
- * is a whole number of at least 1"). `ConstantReply.findings` carries both the entry's own and
- * its uses' (design §4.2), which is how this one reaches a panel that never touches pump.ddd.json. */
+ * (with TREND_SAMPLES's `value` in examples/vocabulary set to `2.5`, `ddd check` says
+ * "'PressureTrend' is dimensioned by 'TREND_SAMPLES', whose value is 2.5; a dimension is a whole
+ * number of at least 1"). `ConstantReply.findings` carries both the entry's own and its uses',
+ * which is how this one reaches a panel that never touches pump.ddd.json. */
 const DIMENSION_VALUE: Finding = {
   file: PUMP,
   check: "dimension-value",
@@ -2846,14 +2844,14 @@ const DIMENSION_VALUE: Finding = {
 };
 
 /** The same constant set to a value no shape can use: a legal edit of a legal file, so it is
- * reported rather than refused (design §4.5) - the state this tab exists to let a reader fix. */
+ * reported rather than refused - the state this tab exists to let a reader fix. */
 export const CONSTANT_BAD_VALUE: ConstantReply = {
   ...CONSTANT_REPLY,
   value: "2.5",
   findings: [DIMENSION_VALUE],
 };
 
-/** A constant nothing names: Remove is offered rather than refused (§4.5 refuses it only while a
+/** A constant nothing names: Remove is offered rather than refused (it is refused only while a
  * shape still names it), which needs a constant of its own - TREND_SAMPLES is named twice above. */
 export const CONSTANT_UNUSED: ConstantReply = {
   revision: 7,
@@ -2890,7 +2888,7 @@ export const REMOVE_CONSTANT: PlanReply = {
   ],
 };
 
-// --- SectionPanelView and SharedAddView (Task 8, spec 5.2/5.4) --------------------------------
+// --- SectionPanelView and SharedAddView -------------------------------------------------------
 //
 // examples/vocabulary's own .fast_ram (sections.ddd.json: read-write, four byte aligned), with a
 // third definition invented - SensorHub's InletPressure - so that a panel showing three of them
@@ -3012,9 +3010,9 @@ export const SECTION_CALIB: SectionReply = {
  * after the last, with the two keys `add` requires and the empty description the api supplies
  * itself (`_declared`), which the panel this form opens onto is where a reader fills in.
  *
- * Transcribed from a real plan, not imagined: `GET /api/section-plan?action=add` over a copy of
- * examples/vocabulary answers this insert, and an entry whose access lost its quotes or whose
- * alignment gained them would be a story showing a file the loader refuses. */
+ * A real plan: `GET /api/section-plan?action=add` over a copy of examples/vocabulary answers this
+ * insert, and an entry whose access lost its quotes or whose alignment gained them would be a
+ * story showing a file the loader refuses. */
 export const ADD_SECTION: PlanReply = {
   revision: 7,
   changes: [
@@ -3062,11 +3060,11 @@ const RASTER_10MS_PUMP_DEFAULT: RasterUse = {
 
 /** The invented second use, in a second component: SensorHub's InletPressure measured in 10ms.
  *
- * Constructed, and this is the fixture the controller's ruling calls constructed: the shipped
- * example has no raster with two uses at all. `grep -rn '"raster"' examples/vocabulary` answers
- * five lines - three declarations in rasters.ddd.json, where the key spells a name, and two uses
- * in pump.ddd.json, where it spells a reference - and those two uses name different rasters, 10ms
- * as Pump's default and 1ms on PumpSpeed's definition.
+ * Constructed: the shipped example has no raster with two uses at all.
+ * `grep -rn '"raster"' examples/vocabulary` answers five lines - three declarations in
+ * rasters.ddd.json, where the key spells a name, and two uses in pump.ddd.json, where it spells a
+ * reference - and those two uses name different rasters, 10ms as Pump's default and 1ms on
+ * PumpSpeed's definition.
  *
  * Invented all the same, and for the reason `RasterUse.kind` carries two words: a panel listing
  * only definitions would draw an empty table for the real 10ms, whose one use is a component
@@ -3095,8 +3093,8 @@ export const RASTER_REPLY: RasterReply = {
   findings: [],
 };
 
-/** 100ms: the one raster of the shipped example nothing names at all (the controller's ruling
- * confirms it against the files), so Remove is offered rather than refused. */
+/** 100ms: the one raster of the shipped example nothing names at all, so Remove is offered rather
+ * than refused. */
 export const RASTER_UNUSED: RasterReply = {
   revision: 7,
   name: "100ms",
@@ -3205,15 +3203,16 @@ export const ADD_RASTER: PlanReply = {
   ],
 };
 
-// --- FilesTableView (part 16, design §2) -------------------------------------------------------
+// --- FilesTableView ----------------------------------------------------------------------------
 //
 // examples/vocabulary's own project.ddd.json: PumpDevice's five includes, in the order it lists
 // them - units.ddd.json, sections.ddd.json, constants.ddd.json and rasters.ddd.json beside
 // pump.ddd.json itself, every one a literal entry naming an existing file, no pattern and no
 // sub-project among them. `ddd check examples/vocabulary/project.ddd.json` answers "ok: 4
-// variables in 1 component are consistent", so every finding count below is 0 - the other five
-// stories each construct the one thing the shipped example has none of: a pattern, an entry
-// naming nothing, a sub-project, two rows of one key, and a route naming no row at all.
+// variables in 1 component are consistent", so every finding count below is 0 - the other stories
+// each construct something the shipped example has none of: a long table, a route naming no row at
+// all, a selected row whose key another row shares, a sub-project, a file the last analysis did
+// not read, an entry naming nothing, and a pattern.
 
 /** examples/vocabulary's own project.ddd.json - a fresh path rather than DEMO above, which is a
  * different project (examples/demo's own demo.ddd.json) sharing this file's one fake directory. */
@@ -3253,7 +3252,7 @@ function cleanFile(
 
 /** `ddd.file_plans.CREATABLE`: the kinds New file offers, as `FilesReply.creatable` sends them -
  * a reply's field here as in the page, which reads the list off the reply rather than restating
- * it (the plan's Rulings 26). */
+ * it. */
 const FILES_CREATABLE = ["component", "types", "units", "constants", "sections", "rasters"];
 
 /** The project's own list (true to examples/vocabulary, as the block comment above says): five
@@ -3298,8 +3297,8 @@ export const FILES_SOURCE_MISSING: readonly SourceFile[] = PROJECT_SOURCE_FILES.
 
 // A pattern with its matched files (constructed: every one of examples/vocabulary's own five
 // entries is literal, so a glob is invented here) - "sensors/*.ddd.json" brings in two more
-// components, the shape `files.test.ts`'s own rowsOf fixtures already use, now drawn: the
-// pattern's own row carries no file, and each match is a child row indented beneath it.
+// components, the shape `files.test.ts`'s own rowsOf fixtures use, drawn: the pattern's own row
+// carries no file, and each match is a child row indented beneath it.
 
 const SENSORS_INLET = "C:/work/demo/sensors/inlet.ddd.json";
 const SENSORS_OUTLET = "C:/work/demo/sensors/outlet.ddd.json";
@@ -3330,9 +3329,8 @@ export const FILES_WITH_PATTERN_SOURCES: readonly SourceFile[] = [
  * `include-empty`, which is a pattern's own word - matching no file, or unable to expand at all -
  * never a plain path's; `IncludedEntryReply.findings`'s own docstring and `finding_routes.py`
  * both say so, and `ddd check` on a project listing a missing plain path answers exactly
- * `error[file-not-found]`, measured), no kind to draw (`rowsOf` gave the row no `SourceFile` of
- * its own, having no file to join) and `cellsOf`'s own "names no file" for its State - spec §2's
- * "shows as such". */
+ * `error[file-not-found]`), no kind to draw (`rowsOf` gave the row no `SourceFile` of
+ * its own, having no file to join) and `cellsOf`'s own "names no file" for its State. */
 const MISSING_ENTRY: IncludedEntryReply = {
   index: 5,
   entry: "missing.ddd.json",
@@ -3349,8 +3347,8 @@ export const FILES_WITH_MISSING: FilesReply = {
 
 /** A sub-project row (constructed: examples/vocabulary includes no other project) - a nested
  * description, a literal entry exactly as pump.ddd.json's own is, its `SourceFile.kind` "project"
- * and drawn no differently from any other kind, its own includes not expanded (design §2).
- * Managing its own includes belongs to opening it as a project (design §6). */
+ * and drawn no differently from any other kind, its own includes not expanded.
+ * Managing its own includes belongs to opening it as a project. */
 const SUBSYSTEM_PROJECT = "C:/work/demo/subsystem/subsystem.ddd.json";
 
 const SUBSYSTEM_ENTRY: IncludedEntryReply = {
@@ -3372,13 +3370,12 @@ export const FILES_WITH_SUBPROJECT_SOURCES: readonly SourceFile[] = [
   cleanFile(SUBSYSTEM_PROJECT, "project", "Subsystem", "h"),
 ];
 
-/** A selected row (`selectedIndices`, lib/files.ts: a route's own `path` selects every row of
- * that key, which can be more than one) - constructed, and deliberately narrow: "*.ddd.json"
- * stands for a pattern that would in fact match every file beside it, thinned here to
- * pump.ddd.json alone so the photograph shows the one thing this story exists for. pump.ddd.json's
- * own key now belongs to two rows - its literal entry's own, and this pattern's one child - and
- * selecting it marks both, leaving the pattern's own summary row (a different key,
- * `"C:/work/demo/*.ddd.json"`) bare. */
+/** A selected row (`selectedIndices`, lib/files.ts: a route's own `path` selects every row of that
+ * key, which can be more than one) - constructed, and deliberately narrow: "*.ddd.json" stands for
+ * a pattern that would in fact match every file beside it, thinned here to pump.ddd.json alone so
+ * the photograph shows the one thing this story exists for. pump.ddd.json's own key belongs to two
+ * rows - its literal entry's own, and this pattern's one child - and selecting it marks both,
+ * leaving the pattern's own summary row (a different key, `"C:/work/demo/*.ddd.json"`) bare. */
 const CATCH_ALL_PATTERN: IncludedEntryReply = {
   index: 5,
   entry: "*.ddd.json",
@@ -3394,17 +3391,16 @@ export const FILES_SHARED_KEY: FilesReply = {
 };
 
 /** A path no row of `PROJECT_FILES` carries (a sub-project's own `include-empty` or
- * `empty-vocabulary` can route here, naming a place only that sub-project's own table would list -
- * the plan's What was left open, "Routes that lead nowhere") - selecting it marks nothing, which
- * is not an error. */
+ * `empty-vocabulary` can route here, naming a place only that sub-project's own table would list) -
+ * selecting it marks nothing, which is not an error. */
 export const NOTHING_AT_THAT_PATH = "C:/work/demo/subsystem/nested.ddd.json";
 
-// A long table (part 17's task 9, brief step 3): "components/*.ddd.json" - spelled exactly as
-// tools/generate_project.py writes it - matching 3,000 files, a round number standing for the
-// "many" shape's own component count at 100,000 declarations (30 declarations a component, so
-// 100,000 / 30 is 3,333 or 3,334, measured). The same imagined project `longFindings` above
-// draws its own long table from, its components numbered and spelled the same way, each one as
-// clean as `PROJECT_FILES`' own five - a table this long is the story, not a finding on it.
+// A long table: "components/*.ddd.json" - spelled exactly as tools/generate_project.py writes it -
+// matching 3,000 files, a round number standing for the "many" shape's own component count at
+// 100,000 declarations (30 declarations a component, so 100,000 / 30 is 3,333 or 3,334). The same
+// imagined project `longFindings` above draws its own long table from, its components numbered and
+// spelled the same way, each one as clean as `PROJECT_FILES`' own five - a table this long is the
+// story, not a finding on it.
 
 const LONG_PATTERN_COUNT = 3000;
 
@@ -3433,16 +3429,16 @@ export const FILES_LONG_SOURCES: readonly SourceFile[] = LONG_PATTERN_FILES.map(
   cleanFile(path, "component", `C${String(at).padStart(5, "0")}`, String(at)),
 );
 
-// --- FileActionsView (part 16, design §3) ------------------------------------------------------
+// --- FileActionsView ---------------------------------------------------------------------------
 //
 // What the running api answered, over the tree the test it names in tests/test_gui_api.py builds or
 // over a copy of examples/vocabulary, the temporary directory replaced by the fake one each fixture
 // spells: `GET /api/files-plan`'s plans and refusals and `GET /api/files`' entries whole - only the
 // revision of examples/vocabulary's plans set to match the table beside them - and, in the four
 // `*_SOURCES`, `GET /api/state`'s files less the project description's own, which no row of these
-// tables is about. Nothing is composed for a story. A sentence a test pins whole names that test, and
-// is the test's own text: where the page shows one of the server's refusals or its `unjudged`, the
-// story shows the server's sentence and no other.
+// tables is about. Nothing is composed for a story. A sentence a test pins whole names that test,
+// and is the test's own text: where the page shows one of the server's refusals or its
+// `unjudged`, the story shows the server's sentence and no other.
 
 /** examples/vocabulary's project.ddd.json as the api read it on a fresh copy of the example: what
  * `POST /api/edit` would check the plans below against. */
@@ -3476,61 +3472,88 @@ function createdFile(file: string, lines: readonly string[]): PlannedChange {
   };
 }
 
-/** A plan with nothing beside its changes - `unjudged`, `brings` and `kept_by` all empty - as
- * `GET /api/files-plan` answers every create. */
-function planned(changes: PlannedChange[]): FilesPlanReply {
-  return { revision: PROJECT_FILES.revision, changes, unjudged: null, brings: [], kept_by: null };
+/** A plan with nothing beside its changes and the row it appends - `unjudged`, `brings`,
+ * `kept_by` and `removed` all empty - as `GET /api/files-plan` answers every create: the sixth
+ * entry of examples/vocabulary's includes, naming `file` beside the description. */
+function planned(changes: PlannedChange[], file: string): FilesPlanReply {
+  return {
+    revision: PROJECT_FILES.revision,
+    changes,
+    unjudged: null,
+    brings: [],
+    kept_by: null,
+    appended: literalEntry(5, file, `C:/work/demo/${file}`),
+    removed: null,
+  };
 }
 
 // New file on each kind, over examples/vocabulary: the changes in the order the api sorts them,
 // by path - the new file first where its name sorts before project.ddd.json, second where after.
 
 /** A component, `valve.ddd.json` declaring `Valve`: a name and an empty interface. */
-export const CREATE_COMPONENT: FilesPlanReply = planned([
-  vocabularyAppended("valve.ddd.json"),
-  createdFile("C:/work/demo/valve.ddd.json", [
-    "{",
-    '  "component": {',
-    '    "name": "Valve",',
-    '    "interface": []',
-    "  }",
-    "}",
-  ]),
-]);
+export const CREATE_COMPONENT: FilesPlanReply = planned(
+  [
+    vocabularyAppended("valve.ddd.json"),
+    createdFile("C:/work/demo/valve.ddd.json", [
+      "{",
+      '  "component": {',
+      '    "name": "Valve",',
+      '    "interface": []',
+      "  }",
+      "}",
+    ]),
+  ],
+  "valve.ddd.json",
+);
 
 /** A types file, `sizes.ddd.json`, declaring nothing. */
-export const CREATE_TYPES: FilesPlanReply = planned([
-  vocabularyAppended("sizes.ddd.json"),
-  createdFile("C:/work/demo/sizes.ddd.json", ["{", '  "types": []', "}"]),
-]);
+export const CREATE_TYPES: FilesPlanReply = planned(
+  [
+    vocabularyAppended("sizes.ddd.json"),
+    createdFile("C:/work/demo/sizes.ddd.json", ["{", '  "types": []', "}"]),
+  ],
+  "sizes.ddd.json",
+);
 
 /** A units file, `more_units.ddd.json`, declaring nothing: examples/vocabulary has units.ddd.json
- * already, so the project is opted in and a second units file is created empty (design §3) -
+ * already, so the project is opted in and a second units file is created empty -
  * `TestCreatingAFile.test_a_units_file_of_a_project_a_sub_project_opted_in_is_created_empty` pins
  * the same empty file where the units file is a sub-project's. */
-export const CREATE_UNITS: FilesPlanReply = planned([
-  createdFile("C:/work/demo/more_units.ddd.json", ["{", '  "units": []', "}"]),
-  vocabularyAppended("more_units.ddd.json"),
-]);
+export const CREATE_UNITS: FilesPlanReply = planned(
+  [
+    createdFile("C:/work/demo/more_units.ddd.json", ["{", '  "units": []', "}"]),
+    vocabularyAppended("more_units.ddd.json"),
+  ],
+  "more_units.ddd.json",
+);
 
 /** A constants file, `limits.ddd.json`, declaring nothing - the whole answer pinned by
  * `TestCreatingAFile.test_a_vocabulary_file_is_previewed_declaring_nothing`, its revision aside. */
-export const CREATE_CONSTANTS: FilesPlanReply = planned([
-  createdFile("C:/work/demo/limits.ddd.json", ["{", '  "constants": []', "}"]),
-  vocabularyAppended("limits.ddd.json"),
-]);
+export const CREATE_CONSTANTS: FilesPlanReply = planned(
+  [
+    createdFile("C:/work/demo/limits.ddd.json", ["{", '  "constants": []', "}"]),
+    vocabularyAppended("limits.ddd.json"),
+  ],
+  "limits.ddd.json",
+);
 
 /** A sections file, `memory.ddd.json`, declaring nothing. */
-export const CREATE_SECTIONS: FilesPlanReply = planned([
-  createdFile("C:/work/demo/memory.ddd.json", ["{", '  "sections": []', "}"]),
-  vocabularyAppended("memory.ddd.json"),
-]);
+export const CREATE_SECTIONS: FilesPlanReply = planned(
+  [
+    createdFile("C:/work/demo/memory.ddd.json", ["{", '  "sections": []', "}"]),
+    vocabularyAppended("memory.ddd.json"),
+  ],
+  "memory.ddd.json",
+);
 
 /** A rasters file, `tasks.ddd.json`, declaring nothing. */
-export const CREATE_RASTERS: FilesPlanReply = planned([
-  vocabularyAppended("tasks.ddd.json"),
-  createdFile("C:/work/demo/tasks.ddd.json", ["{", '  "rasters": []', "}"]),
-]);
+export const CREATE_RASTERS: FilesPlanReply = planned(
+  [
+    vocabularyAppended("tasks.ddd.json"),
+    createdFile("C:/work/demo/tasks.ddd.json", ["{", '  "rasters": []', "}"]),
+  ],
+  "tasks.ddd.json",
+);
 
 /** New file refused over examples/vocabulary, a component named as `pump.ddd.json`'s own:
  * `TestCreatingAFile.test_a_refused_creation_says_why[a component's name taken]` pins it whole,
@@ -3540,7 +3563,7 @@ export const COMPONENT_NAME_TAKEN = "this project has a component called 'Pump' 
 // A first units file (constructed: the tree of `TestCreatingAFile.test_a_first_units_file_lists_
 // every_unit_the_project_states`) - a project whose one component states `rpm` and `%` and which
 // has no units file anywhere, so the file created lists both rather than making each an
-// `unknown-unit` (design §3). The test pins the file's text; the rest was read off the same run.
+// `unknown-unit`. The test pins the file's text; the rest is what the server answers for that tree.
 
 const FIRST_UNITS_PROJECT = "C:/work/first/p.ddd.json";
 const FIRST_UNITS_A = "C:/work/first/a.ddd.json";
@@ -3591,6 +3614,8 @@ export const CREATE_FIRST_UNITS: FilesPlanReply = {
   unjudged: null,
   brings: [],
   kept_by: null,
+  appended: literalEntry(1, "units.ddd.json", "C:/work/first/units.ddd.json"),
+  removed: null,
 };
 
 // Add (constructed: tests/test_gui_api.py's ADDABLE) - a root listing a.ddd.json and the pattern
@@ -3664,6 +3689,8 @@ export const ADD_BRINGING: FilesPlanReply = {
     },
   ],
   kept_by: null,
+  appended: literalEntry(2, "b.ddd.json", "C:/work/addable/b.ddd.json"),
+  removed: null,
 };
 
 /** lib/l.ddd.json refused, the pattern bringing it in already: pinned whole by
@@ -3721,7 +3748,7 @@ export const REMOVE_LEAVES_AN_ERROR =
 // reading 'Speed', which only lib/b.ddd.json would write, and that file saved half-written: it did
 // not load, so not every analysis of the project ran to its end, and removing it is allowed without
 // a judgement - judged, it would be refused for the `missing-producer` its reader is left with, an
-// error of an analysis the reader never saw (the plan's ruling 2).
+// error of an analysis the reader never saw.
 
 const READER_PROJECT = "C:/work/reader/p.ddd.json";
 const READER_A = "C:/work/reader/a.ddd.json";
@@ -3784,6 +3811,8 @@ export const REMOVE_UNJUDGED: FilesPlanReply = {
     "cannot be judged",
   brings: [],
   kept_by: null,
+  appended: null,
+  removed: READER_BROKEN,
 };
 
 // Remove kept in by a pattern (constructed: the tree of `TestRemovingAFile.test_a_file_a_pattern_
@@ -3826,7 +3855,7 @@ export const KEPT_SOURCES: readonly SourceFile[] = [
 ];
 
 /** The literal entry removed, the pattern keeping the file in: `kept_by` and the operation pinned
- * by that test; the hunk read off the same run. */
+ * by that test; the hunk is what the server answers for it. */
 export const REMOVE_KEPT: FilesPlanReply = {
   revision: 1,
   changes: [
@@ -3846,4 +3875,6 @@ export const REMOVE_KEPT: FilesPlanReply = {
   unjudged: null,
   brings: [],
   kept_by: "*.ddd.json",
+  appended: null,
+  removed: KEPT_A,
 };

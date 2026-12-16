@@ -21,9 +21,9 @@ from pydantic import ValidationError
 
 from conftest import checks, component, declare, project, run_analysis, struct_type, types
 from ddd.cli import EXIT_OK, main
+from ddd.deliveries import load_dictionary
 from ddd.diagnostics import DiagnosticBag
 from ddd.ir import DICTIONARY_FORMAT, DataDictionary
-from ddd.loading import load_dictionary
 from ddd.models import A2lObjectOptions, LeafA2lOptions
 
 FINDING = re.compile(r"\b(?:error|warning|info)\[")

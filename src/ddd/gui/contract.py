@@ -14,16 +14,16 @@ Three things follow from that:
   which is what replaces the hand-written checks ``api.py`` used to make.
 * A response model is built once a request is answered, then written as ``model_dump(mode="json")``
   by :func:`ddd.gui.depth.written` - never hand-assembled into a ``dict``, a refusal alone
-  excepted: ``{"error": code, "message": text}``, two strings no model declares - so the shape a
-  test asserts on is the shape the schema below describes.
+  excepted: ``{"error": code, "message": text}``, two strings no model builds, which
+  :class:`Refusal` declares for the page - so the shape a test asserts on is the shape the schema
+  below describes.
 * :func:`api_schema` is the one json schema of the whole api, the way ``ddd schema`` is the one
   json schema of a description file; ``gui/scripts/schemas.mjs`` turns it into
-  ``gui/src/generated/api.ts`` the same way it turns ``ddd schema all`` into the types of the
-  description files, so a model added here without a page type fails the suite rather than the
-  frontend build.
+  ``gui/src/generated/api.ts``, the page's one set of generated types, so a model added here
+  without a page type fails the suite rather than the frontend build.
 
 The api is internal - the page and the server ship in one wheel - so this is not published by
-``ddd schema``: see spec section 6.5.
+``ddd schema``.
 """
 
 from __future__ import annotations
@@ -35,6 +35,8 @@ from pydantic.json_schema import GenerateJsonSchema, models_json_schema
 
 from ddd.diagnostics import Severity
 from ddd.gui import queries
+from ddd.models.sections import SectionAccess
+from ddd.plans import PlanRefusalCode
 
 __all__ = [
     "BroughtError",
@@ -44,6 +46,8 @@ __all__ = [
     "CheckInfo",
     "ChecksReply",
     "CompareReply",
+    "ComponentReply",
+    "ComponentRow",
     "ConstantReply",
     "ConstantUse",
     "DeclarableName",
@@ -82,8 +86,12 @@ __all__ = [
     "PlannedOperation",
     "ProjectType",
     "ProjectUnit",
+    "Refusal",
+    "RefusalCode",
     "RefusedBuild",
     "Renamed",
+    "SectionAccess",
+    "SectionAccesses",
     "SessionInfo",
     "SettleReply",
     "SharedEntry",
@@ -116,6 +124,30 @@ __all__ = [
 ]
 
 
+RefusalCode = Literal[
+    PlanRefusalCode,
+    "unverified",
+    "unwritable",
+    "analysing",
+    "generated",
+    "plugins",
+    "fixed-by-type",
+    "no-project",
+    "not-a-project",
+    "bad-request",
+    "method-not-allowed",
+    "busy",
+    "internal",
+    "forbidden",
+    "too-large",
+    "unauthorised",
+]
+"""Every code a refusal of ``ddd gui``'s api carries as its ``error``: the four a change that cannot
+be planned is refused with (:data:`ddd.plans.PlanRefusalCode`), spelt there once, and the ones the
+edit engine, a settlement, the session and the server add. The page's ``ApiError.code`` is typed by
+it, so that a code compared against is one the server writes."""
+
+
 class _Frozen(BaseModel):
     """Base of every contract model: immutable, and refusing a key it does not declare."""
 
@@ -132,6 +164,16 @@ class _Request(_Frozen):
     """
 
     model_config = ConfigDict(strict=True)
+
+
+class Refusal(_Frozen):
+    """The body of a refusal, whatever the status: what the page reads as its ``ApiError``."""
+
+    error: RefusalCode
+    """What kind of refusal: the code the page acts on."""
+
+    message: str
+    """The sentence the refusal is shown with."""
 
 
 # --- GET /api/session, POST /api/open --------------------------------------------------------
@@ -472,6 +514,76 @@ class FileContent(_Frozen):
     """Why ``data`` is ``None``, or ``None`` when it parsed."""
 
 
+# --- GET /api/component ----------------------------------------------------------------------
+
+
+class ComponentRow(_Frozen):
+    """One row of what ``GET /api/component`` answers for a component's table: a declaration of
+    its interface, as its file states it now (``ddd.component_table.DeclarationRow``)."""
+
+    pointer: str
+    """Dotted path of the declaration inside its file, ``component.interface[N]``: where a
+    finding on it is filed."""
+
+    scope: str | None
+    """The ``scope`` the entry states - ``input``, ``output`` or ``local`` in a file that loads;
+    ``None`` where it states no text there."""
+
+    name: str | None
+    """The ``name`` its definition states; ``None`` where that is no text, and then no grid
+    opens."""
+
+    kind: str | None
+    """The ``kind`` its definition states; ``None`` where it states no text there."""
+
+    type: str | None
+    """The ``datatype`` it states, or the ``typename``; ``None`` for neither."""
+
+    unit: str
+    """The unit it means: its own, or the one the type it names fixes, as ``GET /api/variable``
+    lists each declaration's; ``""`` for none."""
+
+    shape: str | None
+    """Its shape as text: its ``dimensions``, each as ``GET /api/type`` spells a member's, joined
+    by a multiplication sign between two spaces; the kind's own word for an axis, a curve or a
+    map; ``scalar`` for a number of no dimensions; ``None`` for anything else - a structure, an
+    external type, or no storage at all."""
+
+    grid: bool
+    """Whether ``GET /api/values`` answers with a grid that has a cell to draw of this
+    declaration: not a refusal, not text, and with a shape or a row to lay cells in. ``False`` too
+    where ``shape`` is ``None``. A grid holding a whole number the page cannot show exactly (at or
+    past 2^53) is still one: it opens, and says why it draws none."""
+
+    description: str
+    """What the declaration says it is; ``""`` where it says nothing."""
+
+
+class ComponentReply(_Frozen):
+    """What ``GET /api/component`` answers of a component's file: its name and the rows of its
+    table, or why the file cannot be read, in ``GET /api/file``'s words."""
+
+    revision: int
+    """The revision whose resolved dictionary says which grids open."""
+
+    path: str
+    """Absolute, posix-separated path of the file."""
+
+    name: str | None
+    """The name the component states; ``None`` where it states none, where the file did not
+    parse, and, ``error`` being ``None``, where the open project's index was not built, its own
+    description not loading."""
+
+    declarations: tuple[ComponentRow, ...]
+    """One for each entry of its interface, in the file's order; empty where ``error`` says why
+    the file was not read, and empty too, ``error`` being ``None``, where the open project's index
+    was not built."""
+
+    error: str | None
+    """Why the file was not read, as ``GET /api/file`` says it (``FileContent.error``); ``None``
+    when it parsed."""
+
+
 # --- GET /api/dictionary -------------------------------------------------------------------
 
 
@@ -496,10 +608,11 @@ class DictionaryReply(_Frozen):
 
 
 class GraphModule(_Frozen):
-    """One module of the project graph: a component, as the canvas draws it."""
+    """One module of the project graph, as the canvas draws it: a component, or a description whose
+    text does not parse, which no reading tells from one."""
 
     path: str
-    """Absolute, posix-separated path of the component's description file."""
+    """Absolute, posix-separated path of the module's description file."""
 
     name: str
     """The component's name, or the file's stem when it did not load or states none."""
@@ -536,7 +649,7 @@ class GraphFlow(_Frozen):
     """Absolute, posix-separated path of the module that owns the objects that flow.
 
     Named ``source`` here - ``from`` is a python keyword - and carried under its alias, so
-    that the json this answers with spells the key the way spec section 4.5 does.
+    that the json this answers with spells the key ``from``.
     """
 
     to: str
@@ -564,12 +677,13 @@ class GraphReply(_Frozen):
     ``False`` is a read that reported an error in every run the revision was made from - a plugin
     that raised, a file that did not parse or match its shape, a constant declared twice - and it
     is the only thing that tells that apart from a project whose modules genuinely share nothing:
-    both answer their modules and no flows, and spec section 5.6 asks the page to say so only for
-    the first.
+    both answer their modules and no flows, and only for the first does the page say that the
+    project has no dictionary.
     """
 
     modules: tuple[GraphModule, ...]
-    """Every component of the project, sorted by path."""
+    """Every component of the project, and every description of it but its own whose text does
+    not parse, sorted by path."""
 
     flows: tuple[GraphFlow, ...]
     """Every flow between two modules, sorted by source then target."""
@@ -796,6 +910,10 @@ class UnitsReply(_Frozen):
     adoption's own plan is made by, so the page offers adopting exactly where the plan comes to
     one."""
 
+    adopts: str
+    """The name of the file adopting a vocabulary writes, beside the project description:
+    :data:`ddd.lsp.units.ADOPTED`, sent so that the page never has to restate it."""
+
 
 # --- GET /api/unit --------------------------------------------------------------------------
 
@@ -950,7 +1068,9 @@ class FixReply(_Frozen):
 class PlanReply(_Frozen):
     """What each plan route answers - ``GET /api/unit-plan``, ``type-plan``, ``constant-plan``,
     ``section-plan``, ``raster-plan``, ``declaration-plan``, ``description-plan``, ``value-plan``,
-    ``cells-plan`` and ``values-plan`` - the preview of one change of what the route plans."""
+    ``cells-plan`` and ``values-plan`` - the preview of one change of what the route plans. The
+    Files tab's ``files-plan`` answers one too, as :class:`FilesPlanReply`, with what its change
+    would bring."""
 
     revision: int
     """The revision this preview was computed from."""
@@ -1053,14 +1173,17 @@ class TypeReply(_Frozen):
 
     keys: tuple[VariableKeyOffer, ...]
     """What a scalar fixes - ``datatype``, ``unit``, ``conversion``, ``limits`` - in that order,
-    each offering what part 3's chooser draws. Empty for a structure and an external, which fix
-    nothing a chooser edits."""
+    each offered as a variable's key is, with the chooser its row opens (:class:`VariableKeyOffer`).
+    Empty for a structure and an external, which fix nothing a chooser edits."""
 
     uses: tuple[TypeUse, ...]
     members: tuple[TypeMember, ...]
     """A structure's members in the file's order; empty for the other two kinds."""
 
     findings: tuple[Finding, ...]
+    """Every finding that is the type's own (:func:`ddd.project_types.located_in_type`): filed
+    inside its entry, and the loader's refusal of a later entry in another file repeating its
+    name, filed at that entry with a note naming this one."""
 
 
 # --- GET /api/shared, GET /api/constant, GET /api/section, GET /api/raster -------------------
@@ -1197,6 +1320,19 @@ class SectionUse(_Frozen):
     :class:`ConstantUse.component` reports, rather than a home a section can be named from."""
 
 
+class SectionAccesses(_Frozen):
+    """The accesses a section's entry may state, which the section panel's chooser offers.
+
+    A model only so that the api's schema names the enum: :data:`SectionAccess` is the model's own
+    (:class:`ddd.models.sections.SectionAccess`), spelt there once, and the page's type of it is
+    generated from this name. :attr:`SectionReply.access` stays text, for it carries what a file
+    states, whatever that is.
+    """
+
+    accesses: tuple[SectionAccess, ...]
+    """Each access, in the order the chooser lists them."""
+
+
 class SectionReply(_Frozen):
     """What ``GET /api/section`` answers: one memory section's panel.
 
@@ -1253,7 +1389,7 @@ class RasterUse(_Frozen):
     pointer: str
     """Dotted path of the ``raster`` key inside that file: ``component.raster`` for a component's
     own default, ``component.interface[i].definition.raster`` for a definition's own - the two
-    shapes :data:`ddd.lsp.navigation._RASTER_KEY` spells."""
+    shapes :data:`ddd.pointers.RASTER_KEY` spells."""
 
     kind: Literal["variable", "component"]
     """Which of the two the use is. Wider than :class:`SectionUse.kind`, and the widening is the
@@ -1460,6 +1596,22 @@ class FilesPlanReply(PlanReply):
     :attr:`ddd.file_plans.FilePlan.kept_by`, passed on as the plan computed it; ``None`` for a
     remove nothing left brings the file back by, and always for an add and a create."""
 
+    appended: IncludedEntryReply | None
+    """For an add and a create, the row the plan appends to the root's ``includes``, as
+    ``GET /api/files`` will list it once the edit is made - its place in the list, its words, its
+    key, the files it brings and no finding of its own, the file the plan creates counting as
+    there - made by the rule that lists the entries (:func:`ddd.file_plans.entry_at`), so that
+    an entry through a link, or in other capitals than its file's where the file system ignores
+    them, is keyed exactly as the list keys it. ``None`` for a remove, and where the plan
+    appends no entry to the root's description. The page holds this row until the list shows it,
+    and decides nothing of what it says."""
+
+    removed: str | None
+    """For a remove, the key of every entry the plan takes out, as ``GET /api/files`` keys the
+    row the plan was asked by - the very key those entries have, whatever spelling the request
+    named it with (:attr:`ddd.file_plans.FilePlan.removed_key`). ``None`` for an add and a
+    create. The page leaves out the entries of this key until the list no longer has them."""
+
 
 # --- GET /api/declarable ---------------------------------------------------------------------
 
@@ -1592,12 +1744,18 @@ class ValuesReply(_Frozen):
     why."""
 
     owner: str | None
-    """Component owning the object; ``None`` only when nothing produces it at all, which is
-    what tells that read-only grid from the one more than one producer leaves."""
+    """Component owning the object; ``None`` only when nothing produces it at all. Where more than
+    one producer leaves a grid read-only an owner is named; :attr:`read_only` says which it is."""
 
     file: str | None
     """Absolute, posix-separated path of the producing declaration; ``None`` where there is not
     exactly one of them, which is a grid that can be read and not changed."""
+
+    read_only: str | None
+    """Why that grid can be read and not changed, in the sentence the plans of a cell and of a table
+    are refused with (:func:`ddd.object_values.read_only_note`) - nothing produces the
+    object, or more than one declaration does - which the page draws as it comes; ``None`` where
+    exactly one declaration produces it, which is :attr:`file` being set."""
 
     findings: tuple[Finding, ...]
     """Every finding filed at the ``init`` of a declaration producing the object - of each one,
@@ -1866,12 +2024,14 @@ class _ApiSchema(GenerateJsonSchema):
 
 
 _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]], ...] = (
+    (Refusal, "serialization"),
     (SessionInfo, "serialization"),
     (Found, "serialization"),
     (OpenRequest, "validation"),
     (State, "serialization"),
     (FindingsReply, "serialization"),
     (FileContent, "serialization"),
+    (ComponentReply, "serialization"),
     (DictionaryReply, "serialization"),
     (GraphReply, "serialization"),
     (ChecksReply, "serialization"),
@@ -1891,6 +2051,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (SharedReply, "serialization"),
     (ConstantReply, "serialization"),
     (SectionReply, "serialization"),
+    (SectionAccesses, "serialization"),
     (RasterReply, "serialization"),
     (FilesReply, "serialization"),
     (FilesPlanReply, "serialization"),
@@ -1902,6 +2063,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (queries.StateQuery, "validation"),
     (queries.FindingsQuery, "validation"),
     (queries.FileQuery, "validation"),
+    (queries.ComponentQuery, "validation"),
     (queries.UndoQuery, "validation"),
     (queries.VariableQuery, "validation"),
     (queries.NamesQuery, "validation"),
@@ -1927,7 +2089,7 @@ _ENDPOINTS: tuple[tuple[type[BaseModel], Literal["validation", "serialization"]]
     (queries.ValuesPlanQuery, "validation"),
     (queries.CompareQuery, "validation"),
 )
-"""Every request and response of spec section 6.5, with the schema pydantic builds for each:
+"""Every request and response of the api, with the schema pydantic builds for each:
 ``"validation"`` for a request, read for the shape a caller must send; ``"serialization"`` for
 a response, read for the shape ``model_dump(mode="json")`` produces - the two differ wherever a
 field has a default. A route's query is a request too: the model it reads its query as
@@ -1938,16 +2100,17 @@ union too.
 
 Nothing else needs listing: every other model above is reachable from one of these and is
 published under ``$defs`` regardless, :class:`Operation` and :class:`Severity` included, and
-each action's model under its plan route's union.
+each action's model under its plan route's union. :class:`SectionAccesses` is the exception: a
+model that exists to give the schema its enum's name, reachable from no route, so it is
+listed here.
 """
 
 
 def api_schema() -> dict[str, Any]:
     """The json schema of the whole ``ddd gui`` api, every model of it under ``$defs``.
 
-    What ``gui/scripts/schemas.mjs`` reads to write ``gui/src/generated/api.ts``, the way it
-    reads ``ddd schema all`` to write the types of the description files. Not one schema per
-    endpoint: a page building one request out of several answers, an edit out of a finding's
+    What ``gui/scripts/schemas.mjs`` reads to write ``gui/src/generated/api.ts``. Not one schema
+    per endpoint: a page building one request out of several answers, an edit out of a finding's
     pointer, needs the whole vocabulary in one file with one name per shape, which is what a
     single document under ``$defs`` gives it and eight separate ones would not.
     """

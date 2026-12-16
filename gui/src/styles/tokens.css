@@ -1,5 +1,4 @@
-/* The page's one set of tokens (docs/superpowers/specs/2026-09-18-gui-units-design.md, 5.1):
-   nothing else in the page holds a colour or a size. */
+/* The page's one set of tokens: nothing else in the page holds a colour or a size. */
 :root {
   --ink: #1d2a2f;
   --ink-quiet: #5b6b71;

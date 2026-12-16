@@ -28,7 +28,6 @@ and what the second has more of is what the change would break. It counts a find
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from collections import Counter
@@ -43,11 +42,10 @@ from ddd.diagnostics import Diagnostic, Location, Severity
 from ddd.editing import Operation
 from ddd.file_names import device_named, uncreatable
 from ddd.findings_by_file import Pair
-from ddd.loading import included_files, resolve_path
+from ddd.loading import included_files
 from ddd.lsp.diagnostics import finding_identity
-from ddd.lsp.navigation import Index, told_apart
-from ddd.lsp.ranges import Document, read
-from ddd.lsp.units import VocabularyProject, created_beside, entry_appended
+from ddd.lsp.navigation import Index
+from ddd.lsp.units import VocabularyProject, created_beside, entry_appended, entry_written
 from ddd.models.common import Identifier
 from ddd.models.reserved import (
     external_header_key,
@@ -55,7 +53,9 @@ from ddd.models.reserved import (
     names_a_c_library_header,
     reserved_by_c,
 )
-from ddd.plans import PlannedEdit, PlanRefusalError
+from ddd.paths import resolve_path, told_apart
+from ddd.plans import PlannedEdit, PlanRefusalError, json_text
+from ddd.ranges import Document, read
 
 
 def new_errors(before: Sequence[Pair], after: Sequence[Pair]) -> tuple[Pair, ...]:
@@ -227,7 +227,7 @@ def _place(diagnostic: Diagnostic) -> tuple[object, ...]:
 CREATABLE: Final = ("component", "types", "units", "constants", "sections", "rasters")
 """The kinds :func:`create_plan` makes a file of, in the order a reader is to be offered them.
 Not ``project``: a sub-project's own includes belong to opening it, and are out of the Files
-tab's reach (spec §6)."""
+tab's reach."""
 
 FILE_NAME: Final = re.compile(r"[A-Za-z0-9_-]+")
 """A name a new file may take, before ``.ddd.json`` is added: one or more of the letters ``a``
@@ -303,6 +303,11 @@ class FilePlan:
     names where the entry leads, which a link on the way can make a path no entry spells. Empty
     for an addition."""
 
+    removed_key: Path | None = None
+    """For a removal, the key every entry taken out has, as :func:`included_entries` makes it - the
+    one the list of entries names those rows by, whatever spelling the removal was asked with.
+    ``None`` for an addition."""
+
 
 def included_entries(project: Path, cache: dict[Path, Document]) -> tuple[IncludedEntry, ...]:
     """The root's ``includes``, each entry in order: read off the description when asked, not
@@ -316,8 +321,7 @@ def included_entries(project: Path, cache: dict[Path, Document]) -> tuple[Includ
 
     An ``includes`` that is not a list has no entries here, and an entry that is not a string is
     no row, the loader refusing both with a ``schema`` error; the entries that are strings keep
-    the index they have in the list. The filter on ``files`` is a statement in a loop rather
-    than a comprehension's, which coverage.py counts no branch in.
+    the index they have in the list.
     """
     described = resolve_path(project)
     listed = read(described, cache).value_at("project.includes")
@@ -327,13 +331,48 @@ def included_entries(project: Path, cache: dict[Path, Document]) -> tuple[Includ
     for index, entry in enumerate(listed):
         if not isinstance(entry, str):
             continue
-        key = resolve_path(described.parent / entry)
-        files: list[Path] = []
-        for file in included_files(described, entry):
-            if file.is_file():
-                files.append(file)
-        found.append(IncludedEntry(index, entry, key.is_file(), key, tuple(files)))
+        found.append(entry_at(described, index, entry))
     return tuple(found)
+
+
+def entry_at(
+    described: Path, index: int, entry: str, creating: Collection[Path] = ()
+) -> IncludedEntry:
+    """The entry ``entry`` at ``index`` of the includes of ``described`` (resolved), as
+    :func:`included_entries` makes it, and the one place an entry's key and files are made: a row
+    of the list and the row a plan appends cannot come to two answers.
+
+    ``creating`` is the files a plan creates, which the disk does not hold yet: an entry naming
+    one names a file all the same, and brings it, as it will once the edit is made. The filter on
+    ``files`` is a statement in a loop rather than a comprehension's, which coverage.py counts no
+    branch in."""
+    key = resolve_path(described.parent / entry)
+    files: list[Path] = []
+    for file in included_files(described, entry):
+        if file.is_file() or file in creating:
+            files.append(file)
+    return IncludedEntry(index, entry, key.is_file() or key in creating, key, tuple(files))
+
+
+def appended_entry(project: Path, edits: Sequence[PlannedEdit]) -> IncludedEntry | None:
+    """The entry ``edits`` append to the root's ``includes``, as :func:`included_entries` will
+    list it once they are made, or ``None`` where they append none - a removal's.
+
+    Read off the operation :func:`ddd.lsp.units.entry_appended` made, by
+    :func:`ddd.lsp.units.entry_written`, and made an entry by :func:`entry_at`, the rule the list
+    itself makes one by: an entry through a link, in other capitals than the file's on a system
+    that ignores them, or rooted, is keyed as the list keys it, never as the entry's own text
+    joins to the description's directory. A file ``edits`` create counts as there."""
+    described = resolve_path(project)
+    creating = frozenset(resolve_path(edit.path) for edit in edits if edit.creates)
+    for edit in edits:
+        if resolve_path(edit.path) != described or not edit.operations:
+            continue
+        written = entry_written(edit.operations[0])
+        if written is None:
+            return None
+        return entry_at(described, written[0], written[1], creating)
+    return None
 
 
 def create_plan(
@@ -408,7 +447,7 @@ def create_plan(
     if (described.parent / filename).exists():
         raise PlanRefusalError("invalid", f"{filename} is there already, beside {described.name}")
     content = _content(described, kind, component, taken, units, built, checks_units=checks_units)
-    edits = created_beside(described, filename, json.dumps(content, ensure_ascii=False), cache)
+    edits = created_beside(described, filename, json_text(content), cache)
     return tuple(sorted(edits, key=lambda edit: edit.path.as_posix()))
 
 
@@ -682,6 +721,7 @@ def remove_plan(project: Path, path: Path, cache: dict[Path, Document]) -> FileP
             tuple(left.entry for left in kept),
             kept_by=brought_by,
             removed=tuple(gone.entry for gone in removed),
+            removed_key=key,
         )
     if brought_by is not None:
         raise PlanRefusalError(

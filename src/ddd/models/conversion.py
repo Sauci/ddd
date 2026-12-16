@@ -466,8 +466,8 @@ def physical_range(conversion: Conversion, raw_min: float, raw_max: float) -> tu
     the ``uint16`` carrying it would be an invitation to enter a value it cannot hold.
 
     The range is written into the A2L and into the dumped dictionary, where a calibration tool
-    enforces it and an engineer reads it, so it holds every raw count's physical value
-    (decision 8.3): the tail of the arithmetic comes off a short decimal, as it always did -
+    enforces it and an engineer reads it, so it holds every raw count's physical value: the tail
+    of the arithmetic comes off a short decimal, as it always did -
     ``uint8`` under ``{"factor": 0.03}`` states ``7.65``, not ``7.6499999999999995`` - and an
     end that really has more digits keeps them (:func:`_derived_end`). The identity states the
     raw ends themselves, which are kept as they are: ``float32`` stops at ``FLT_MAX``.

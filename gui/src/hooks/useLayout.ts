@@ -12,19 +12,20 @@ import {
 import { shapeOf } from "../lib/shape";
 
 /**
- * The graph's layout, made once per shape and off the main thread (design doc §6, Ruling 2): one
- * worker for the page's whole life, or one more in place of one that failed to start, asked
- * again only when `shapeOf` changes - never for a revision that only changes a module's findings
- * counts or `loaded`, or a flow's objects, severity or disagreements.
+ * The graph's layout, made once per shape and off the main thread: one worker for the page's whole
+ * life, or one more in place of one that failed to start, asked again only when `shapeOf` changes -
+ * never for a revision that only changes a module's findings counts or `loaded`, or a flow's
+ * objects, severity or disagreements.
  *
- * Glue only (Global Constraints: "no decision may live in a .tsx file... a src/app hook is glue
- * only"): `shapeOf`, `withAnswer` and `createdAgain` are `gui/src/lib`'s own, under the Vitest
- * gate. This hook decides nothing - it only tracks which shape it currently wants (`wanted`,
- * written by the posting effect and read by the worker's handlers to tell a stale answer from
- * the one they are waiting for) and which `modules`/`flows` go with it (`latest`, read by that
- * same effect so it does not also have to depend on `modules`/`flows` themselves - depending on
- * them would repost on every revision whose *shape* did not change, exactly the layout this hook
- * exists to avoid making again).
+ * Glue only, by the page's rule for every hook of `src/hooks` and every `.tsx` file: none is to
+ * hold a decision of the page's domain, or anything else a test ought to reach. `shapeOf`,
+ * `withAnswer` and `createdAgain` are `src/lib`'s own, under the unit tests' coverage gate. This
+ * hook decides nothing - it only tracks which shape it currently wants (`wanted`, written by the
+ * posting effect and read by the worker's handlers to tell a stale answer from the one they are
+ * waiting for) and which `modules`/`flows` go with it (`latest`, read by that same effect so it
+ * does not also have to depend on `modules`/`flows` themselves - depending on them would repost on
+ * every revision whose *shape* did not change, exactly the layout this hook exists to avoid making
+ * again).
  */
 export function useLayout(
   modules: readonly GraphModule[],
@@ -32,10 +33,10 @@ export function useLayout(
 ): { placed: Placed[] | null; ranksOnly: boolean; error: string | null } {
   const [state, setState] = useState<LayoutState>(INITIAL_LAYOUT_STATE);
   const worker = useRef<Worker | null>(null);
-  // Memoised (review fix round 1, Minor 5): `shapeOf` walks every module and arrow, building a
-  // string of up to a few megabytes on a large project, and this hook's caller re-renders on
-  // every hover and keystroke over the canvas - recomputing it only when `modules`/`flows`
-  // themselves have a new identity (a new revision) keeps that walk off those renders.
+  // Memoised: `shapeOf` walks every module and arrow, building a long string on a large project,
+  // and this hook's caller re-renders on every hover and keystroke over the canvas - recomputing it
+  // only when `modules`/`flows` themselves have a new identity (a new revision) keeps that walk off
+  // those renders.
   const shape = useMemo(() => shapeOf(modules, flows), [modules, flows]);
   // Mirrors this render's own `modules`/`flows`, written unconditionally below rather than read
   // from the posting effect's own closure: that effect runs only when `shape` changes, and
@@ -65,8 +66,8 @@ export function useLayout(
         setState((current) => withAnswer(current, event.data, wanted.current));
       };
       // A worker that fails to start, or dies - including a stale URL from before a rebuild
-      // answering something that is not JavaScript at all (Minor 3) - fires this instead of ever
-      // answering a message; without it the page is left on "Laying the project out…" for good.
+      // answering something that is not JavaScript at all - fires this instead of ever answering
+      // a message; without it the page is left on "Laying the project out…" for good.
       created.onerror = () => {
         if (createdAgain({ again, answered })) {
           // Let go first, as the cleanup below does: a second error this worker had already

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   ALREADY_OPEN,
   isOpen,
+  listedName,
   listHeld,
   noProjectSentence,
   OPENING_RUNS_PLUGINS,
@@ -69,7 +70,7 @@ test("a start page with no project says none could be read where the walk met so
 });
 
 test("the project the page has open is the one the list marks, and pressed, is gone to", () => {
-  // Opened again, it was analysed anew and its undo list emptied, nothing said.
+  // Opened again, it would be analysed anew and its undo list emptied, nothing said.
   expect(isOpen("/work/demo/demo.ddd.json", "/work/demo/demo.ddd.json")).toBe(true);
   expect(ALREADY_OPEN).toBe("Already open");
 });
@@ -83,4 +84,12 @@ test("every other project the list offers is opened, and none is while none is o
 
 test("the start page says that opening a project runs the plugins its descriptions name", () => {
   expect(OPENING_RUNS_PLUGINS).toBe("Opening a project runs the plugins its descriptions name.");
+});
+
+test("the list names a project by the name its description gives it", () => {
+  expect(listedName("DemoDevice")).toBe("DemoDevice");
+});
+
+test("the list calls a project whose description gives no name an unnamed project", () => {
+  expect(listedName(null)).toBe("Unnamed project");
 });

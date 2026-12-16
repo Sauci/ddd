@@ -277,3 +277,10 @@ def test_the_page_says_a_wait_for_the_state_gives_its_slot_back_once_the_page_ha
         "the page is still there, and gives its slot back once it is not - reloaded, or its tab "
         "closed." in _prose()
     )
+
+
+def test_the_page_says_a_component_s_table_refuses_a_file_too_deep_as_a_file_is_refused() -> None:
+    assert (
+        "``GET /api/component`` reads a component's file as ``GET /api/file`` reads it, and "
+        "refuses a file nested more than 99 levels deep in the same words." in _prose()
+    )

@@ -1,6 +1,6 @@
 import type { CompareReply, Finding, State } from "../api/types";
 import { counted, type FindingRow, findingCounts, keyedFindings, noRouteReason } from "./findings";
-import { baseName } from "./units";
+import { baseName } from "./paths";
 
 /**
  * Why a comparison's finding leads nowhere, said only where it does - a row that names a place
@@ -8,13 +8,12 @@ import { baseName } from "./units";
  *
  * Three kinds of row, and which one this is is known structurally rather than guessed:
  *
- * - **the baseline's own findings**, marked route-less at the source whatever their path
- *   resolves to - even one naming a file of the open project, which comparing a project against
- *   itself makes legal (spec 2026-09-26-gui-compare-design.md §3). Answered first, before
- *   anything reads `state`, because that is the case `noRouteReason` cannot answer: asked of a
- *   baseline finding whose file *is* a live, loaded component of the open project, with a
- *   pointer that still names a declaration there, it would answer "there is nothing at that
- *   place any more", which is false - there is something there, this finding is simply not
+ * - **the baseline's own findings**, marked route-less at the source whatever their path resolves
+ *   to - even one naming a file of the open project, which comparing a project against itself makes
+ *   legal. Answered first, before anything reads `state`, because that is the case `noRouteReason`
+ *   cannot answer: asked of a baseline finding whose file *is* a live, loaded component of the open
+ *   project, with a pointer that still names a declaration there, it would answer "there is nothing
+ *   at that place any more", which is false - there is something there, this finding is simply not
  *   about it.
  * - **`compare`'s own findings**, filed at the candidate's project file with an empty pointer,
  *   which is how a check about the whole delivery reports itself. `noRouteReason` would call
@@ -71,26 +70,26 @@ export function compareRows(reply: CompareReply): CompareRow[] {
     .sort((one, other) => rank[one.finding.severity] - rank[other.finding.severity]);
 }
 
-/** The line above the Compare tab's table: the statements the reply's two lists make, each once
- * as `ddd compare` counts them (decision 14.3), where the table lists a baseline's disagreement on
- * each file it concerns (`compareRows`). Never ending in "updating": it counts a reply of its own,
- * not the revision. */
+/** The line above the Compare tab's table: the statements the reply's two lists make, each once as
+ * `ddd compare` counts them, where the table lists a baseline's disagreement on each file it
+ * concerns (`compareRows`). Never ending in "updating": it counts a reply of its own, not the
+ * revision. */
 export function compareLine(reply: CompareReply): string {
   return findingCounts(reply.statements, false);
 }
 
 /**
- * What the Compare tab says under a verdict that counts the open project's own errors (14:I1): that
- * the project has some, how many, that the verdict counts them as `ddd compare`'s exit code does,
- * and where they are listed - the comparison's table lists none of them, and a project whose every
+ * What the Compare tab says under a verdict that counts the open project's own errors: that the
+ * project has some, how many, that the verdict counts them as `ddd compare`'s exit code does, and
+ * where they are listed - the comparison's table lists none of them, and a project whose every
  * error is its own was told it cannot replace the baseline above a line saying there was nothing to
  * report. `null` for a project with none (`CompareReply.own_errors` at 0).
  *
- * Counted as the Findings tab's line counts them, each once (`State.statements`, decision 14.3),
- * where `state` is of the revision the reply was read from: `own_errors` counts a disagreement on
- * each file it concerns, two where that line says one, and so says only whether there are any. Of
- * another revision - the server answered from one the page has not followed yet - the line says the
- * project has errors of its own, and no count.
+ * Counted as the Findings tab's line counts them, each once (`State.statements`), where `state` is
+ * of the revision the reply was read from: `own_errors` counts a disagreement on each file it
+ * concerns, two where that line says one, and so says only whether there are any. Of another
+ * revision - the server answered from one the page has not followed yet - the line says the project
+ * has errors of its own, and no count.
  */
 export function ownErrorsLine(reply: CompareReply, state: State): string | null {
   if (reply.own_errors === 0) return null;
@@ -118,10 +117,10 @@ export interface Ask {
  * (`baselineOf`), numbered one more than the ask before it, whatever either baseline is.
  *
  * A baseline asked for again is therefore a new query, sent again, and the server reads the file as
- * it now stands: a query keyed on the path alone was served from the answer the page held, and a
- * refusal for a file that did not exist then, or a verdict for a delivery written over since,
- * stood until the path - or the project - changed. A baseline that comes back after another is no
- * exception: no number repeats, so nothing is answered from an older ask.
+ * it now stands: a query keyed on the path alone would be served from the answer the page held, and
+ * a refusal for a file that did not exist then, or a verdict for a delivery written over since,
+ * would stand until the path - or the project - changed. A baseline that comes back after another
+ * is no exception: no number repeats, so nothing is answered from an older ask.
  */
 export function nextAsk(previous: Ask | null, typed: string): Ask {
   return { baseline: baselineOf(typed), number: (previous?.number ?? 0) + 1 };
@@ -132,8 +131,8 @@ export function nextAsk(previous: Ask | null, typed: string): Ask {
  * under the root the server would find - and without the pair of like quotes round it, double or
  * single, that it may have been copied with: Windows' Copy as path writes double ones, a shell's
  * quoting single ones. A quote alone, or two unlike, are the path's own characters. The server
- * reads a baseline so too (`_unquoted`, src/ddd/gui/queries.py, 16:M3); this is the path asked for,
- * which the verdict names (`verdictLine`).
+ * reads a baseline so too (`_unquoted`, src/ddd/gui/queries.py); this is the path asked for, which
+ * the verdict names (`verdictLine`).
  */
 export function baselineOf(typed: string): string {
   const trimmed = typed.trim();
@@ -148,20 +147,20 @@ export function asksNothing(typed: string): boolean {
   return baselineOf(typed) === "";
 }
 
-/** The verdict drawn of a comparison, naming the baseline it was asked for (16:M2): the field may
- * hold another typed since and not asked, whose verdict this is not. `verdict` is the reply's,
- * whether the open project can replace that baseline, as `ddd compare` exits on. */
+/** The verdict drawn of a comparison, naming the baseline it was asked for: the field may hold
+ * another typed since and not asked, whose verdict this is not. `verdict` is the reply's, whether
+ * the open project can replace that baseline, as `ddd compare` exits on. */
 export function verdictLine(verdict: boolean, baseline: string): string {
   return `This project ${verdict ? "can" : "cannot"} replace the baseline '${baseline}'.`;
 }
 
 /**
- * What the Compare tab holds while another tab is shown (16:M2): what its field holds and the
- * comparison last asked for - the verdict being that ask's answer, keyed by it - so that leaving
- * the tab and coming back finds both as they were left. Held in the page's memory, above the tab,
- * and never in the address, which a link or a bookmark would carry to another page; and of one
- * project, `project`, its description's path as the state names it: another project's tab starts
- * with nothing (`heldFor`), the verdict being about this one.
+ * What the Compare tab holds while another tab is shown: what its field holds and the comparison
+ * last asked for - the verdict being that ask's answer, keyed by it - so that leaving the tab and
+ * coming back finds both as they were left. Held in the page's memory, above the tab, and never in
+ * the address, which a link or a bookmark would carry to another page; and of one project,
+ * `project`, its description's path as the state names it: another project's tab starts with
+ * nothing (`heldFor`), the verdict being about this one.
  */
 export interface CompareHeld {
   readonly project: string;

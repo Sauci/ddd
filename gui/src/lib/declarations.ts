@@ -1,3 +1,4 @@
+import type { DeclarationPlanRequest } from "../api/client";
 import type { DeclarableName, DeclarableReply, VariableKeyOffer } from "../api/types";
 import { countText, decimalText, readNumber } from "./numbers";
 import { unsettled } from "./typing";
@@ -7,12 +8,30 @@ import { shortValue } from "./variableKeys";
 /** Which of the two verbs the name field has landed on. */
 export type Mode = "unchosen" | "read" | "declare";
 
-/** How the page words each scope, as ROLES words it on every other screen. */
-const ROLE: Record<string, string> = {
+/** The declare form's word for each scope. For an output and an input, the word the server gives
+ * the role in every answer that names one, "produces" and "reads"; for a local scope, "keeps to
+ * itself", where the server, and every other screen with it, says "local". One table for the form's
+ * Scope field, the list under it and the sentence above the preview. */
+const SCOPE_WORDS: Record<string, string> = {
   output: "produces",
   input: "reads",
   local: "keeps to itself",
 };
+
+/** The word the declare form shows for a scope (`SCOPE_WORDS`); a scope the roles do not name is
+ * spelled as given. */
+export function scopeWord(scope: string): string {
+  return SCOPE_WORDS[scope] ?? scope;
+}
+
+/** The scope the Scope field settles on from the text it holds. The field shows each scope by its
+ * word, and the form reads the scope itself, so the text is read back: the scope whose word it
+ * spells exactly - which is where Enter on a field left as it was, or a word typed out in full,
+ * lands, as a pick of that scope would - else the text as it stands, for a scope the roles do not
+ * name. */
+export function scopeOf(scopes: readonly string[], text: string): string {
+  return scopes.find((scope) => scopeWord(scope) === text) ?? text;
+}
 
 export function chosenName(typed: string, names: DeclarableName[]): DeclarableName | null {
   return names.find((entry) => entry.name === typed) ?? null;
@@ -38,10 +57,10 @@ export function followedScope(current: string, scopes: readonly string[]): strin
 
 /** The keys a kind asks for when it is declared new: what a *loadable* declaration needs, not
  * everything the kind accepts. `unit`, `limits` and a composed `conversion` are left for the key
- * chooser to add afterwards, the way part 3 already leaves them for any other declaration - no
- * kind requires them. Required keys first (`volatile` always, plus whichever of `dimensions`,
- * `size`, `axis`, `x_axis` or `y_axis` this kind needs), then `datatype` and `typename` - the
- * storage a declaration must name exactly one of - each group in the server's order. */
+ * chooser to add afterwards, the way any other declaration leaves them - no kind requires them.
+ * Required keys first (`volatile` always, plus whichever of `dimensions`, `size`, `axis`, `x_axis`
+ * or `y_axis` this kind needs), then `datatype` and `typename` - the storage a declaration must
+ * name exactly one of - each group in the server's order. */
 export function keysOf(kind: string, reply: DeclarableReply): VariableKeyOffer[] {
   const keys = reply.kinds.find((entry) => entry.kind === kind)?.keys ?? [];
   const required = keys.filter((key) => key.carried[0]?.required === true);
@@ -137,8 +156,14 @@ export function declareSentence(
     return `Reads ${typed} as ${whose} declares it.`;
   }
   if (kind === "") return `Choose a kind for ${typed}.`;
-  const role = ROLE[scope] ?? scope;
-  return `Declares ${typed}, a ${kind} this component ${role}.`;
+  return `Declares ${typed}, a ${kind} this component ${scopeWord(scope)}.`;
+}
+
+/** The name a component's page gives a declaration in its table: the one it states, else its
+ * number among the file's declarations, the first being 1 - "declaration 3". The row's header,
+ * what the filter matches, and what the row's selection and its press go by. */
+export function declarationName(name: string | null, index: number): string {
+  return name ?? `declaration ${index + 1}`;
 }
 
 /** What removing one declaration leaves behind, from what the panel already holds: the other
@@ -146,10 +171,10 @@ export function declareSentence(
  *
  * The panel holds the declarations of the files that loaded alone. While a file did not load -
  * `unread`, as the banner under the masthead names them (`unloadedNames`, lib/unloaded.ts) - one
- * left alone says no other file that loaded declares it, and which did not load (16:I10), as the
- * server says of a name no file that loaded declares: "no other component declares" it was false
- * of a name the file that did not load still read, which then failed the project once it loaded.
- * The components named as still holding it do, and are named as they are. */
+ * left alone says no other file that loaded declares it, and which did not load, as the server says
+ * of a name no file that loaded declares: "no other component declares" would be false of a name
+ * the file that did not load still reads, which would then fail the project once it loaded. The
+ * components named as still holding it do, and are named as they are. */
 export function removalSentence(
   variable: { name: string; declarations: { component: string; role: string }[] },
   from: string,
@@ -192,8 +217,8 @@ export function requires(key: VariableKeyOffer): boolean {
   return key.carried[0]?.required === true;
 }
 
-/** Whether the text typed into a key's field is not the value the form states for it
- * (`unsettled`, lib/typing.ts, decision 15.3). */
+/** Whether the text typed into a key's field is not the value the form states for it (`unsettled`,
+ * lib/typing.ts). */
 export function keyUnsettled(
   key: string,
   typed: Record<string, string | undefined>,
@@ -223,6 +248,27 @@ export function statedValues(
 ): Record<string, string> {
   const raw = dimensionsRaw(dimensions);
   return raw === null ? values : { ...values, dimensions: raw };
+}
+
+/** The plan the declare form asks for, from what it says: `null` while the file's answer has not
+ * come, while no name is chosen, or while a new name's definition cannot be written yet
+ * (`definitionOf` - a required key unstated, a value that is not json). A name the project already
+ * declares is read in the scope chosen; a new one is declared there, its value block's rows folded
+ * in among the values stated (`statedValues`). */
+export function declarationRequest(
+  file: string,
+  mode: Mode,
+  typed: string,
+  kind: string,
+  scope: string,
+  values: Record<string, string>,
+  dimensions: string[],
+  reply: DeclarableReply | undefined,
+): DeclarationPlanRequest | null {
+  if (reply === undefined || mode === "unchosen") return null;
+  if (mode === "read") return { action: "read", file, name: typed, scope };
+  const definition = definitionOf(typed, kind, statedValues(values, dimensions), reply);
+  return definition === null ? null : { action: "declare", file, scope, definition };
 }
 
 /** The one line saying what a new declaration still needs before the form can add it, `null`
@@ -255,11 +301,10 @@ export function stillNeeded(
   return lines.length === 0 ? null : lines.join(" ");
 }
 
-/** How many names the Name list draws at most. React Aria draws every entry of a list it is
- * handed, and the list was drawn whole: over the journeys' generated project of 20,000
- * declarations, C00000's opened on 14,968 names, every one of them in the document, and typing
- * narrowed none. Past fifty the line under them says how many more match, and to type to narrow
- * them (`nameList`). */
+/** How many names the Name list draws at most. React Aria draws every entry of a list it is handed,
+ * so a list drawn whole would put every name of a project of thousands of declarations in the
+ * document. Past fifty the line under them says how many more match, and to type to narrow them
+ * (`nameList`). */
 export const NAMES_SHOWN = 50;
 
 /** One name the Name list offers: the variable, with its kind and the component producing it. */

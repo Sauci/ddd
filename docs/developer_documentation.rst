@@ -16,46 +16,140 @@ ownership ends up being re-implemented, slightly differently, in a jinja templat
 Layers
 ------
 
+``tests/test_layers.py`` holds the layers below as data, and each row of this table is one of
+its rows, in its order: the layers with nothing below them first, ``python -m ddd`` last. A
+module may import the layers its row names, and a module of the same layer only where the row
+names that layer too: a leaf imports no ``ddd`` module at all. ``ddd.lsp.*`` stands for every
+module under ``ddd.lsp``.
+
 .. list-table::
    :header-rows: 1
-   :widths: 22 39 39
+   :widths: 9 22 21 24 24
 
    * - layer
+     - modules
+     - may import
      - knows about
      - does not know about
-   * - ``src/ddd/models/``
+   * - ``leaf``
+     - ``ddd.build_info``, ``ddd.difflib_lock``, ``ddd.elf``, ``ddd.file_names``, ``ddd.names``,
+       ``ddd.paths``, ``ddd.pointers``
+     - nothing: not even another leaf
+     - ELF images and DWARF 2 to 5 (``elf``), how a pointer and a path are spelt, the names
+       Windows keeps for itself, the lock on ``difflib``, the spellings the command line is built
+       from, and what a build tells an editor
+     - DDD: no leaf imports a ``ddd`` module
+   * - ``scanner``
+     - ``ddd.ranges``
+     - ``leaf``
+     - where a json pointer points in the text of a document
+     - anything of DDD but how a pointer is spelt
+   * - ``models``
+     - ``ddd.models``, ``ddd.models.*``
+     - ``leaf``, ``models``
      - the json file formats, storage sizes, value ranges
-     - c, a2l
-   * - ``src/ddd/loading.py``
-     - files, includes, globs, encodings
-     - what the data means
-   * - ``src/ddd/analysis.py``
-     - ownership, agreement between components, references
-     - how anything is rendered
-   * - ``src/ddd/ir.py``
+     - c, a2l, the loader
+   * - ``diagnostics``
+     - ``ddd.diagnostics``
+     - ``leaf``, ``models``
+     - the severity policy and the registry of every check
+     - the loader, the analysis, any backend
+   * - ``facade``
+     - ``ddd``
+     - ``diagnostics``
+     - what the package offers by its name: ``Diagnostic``, ``DiagnosticBag``, ``Severity`` and
+       the version
+     - everything else
+   * - ``ir``
+     - ``ddd.ir``
+     - ``leaf``, ``models``, ``diagnostics``
      - **the contract**: the resolved data dictionary
      - how it is rendered
-   * - ``src/ddd/plugins.py``
+   * - ``plugins``
+     - ``ddd.plugins``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``
      - the plugin contract: the blocks, the hooks
      - the loader, the analysis, any backend
-   * - ``src/ddd/backends/c/``
+   * - ``loading``
+     - ``ddd.loading``
+     - ``leaf``, ``models``, ``diagnostics``, ``plugins``
+     - files, includes, globs, encodings
+     - what the data means
+   * - ``analysis``
+     - ``ddd.addresses``, ``ddd.agreement``, ``ddd.analysis``, ``ddd.compare``,
+       ``ddd.deliveries``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``
+     - ownership, agreement between components, references; whether one dictionary may replace
+       another; a build's addresses and the image that places each symbol; a delivery as it was
+       handed over
+     - how anything is rendered
+   * - ``backend_base``
+     - ``ddd.backends.base``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``
+     - what every backend is and gets: the ``Backend`` protocol
+     - any output format, the loader, the checks
+   * - ``backend_c``
+     - ``ddd.backends.c``, ``ddd.backends.c.*``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_c``
      - ``uint16_t``, literals, include guards, rendering the project's templates
      - a2l, the loader, the checks, what the generated files are called
-   * - ``src/ddd/backends/a2l/``
+   * - ``backend_a2l``
+     - ``ddd.backends.a2l``, ``ddd.backends.a2l.*``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_a2l``
      - ``UWORD``, compu methods, record layouts, its own templates
      - c, the loader, the checks
-   * - ``src/ddd/lsp/``
-     - the language server protocol, a document's bytes and positions in it
-     - any output format
-   * - ``src/ddd/elf.py``
-     - ELF images, DWARF 2 to 5, C types, the variables of static storage
-     - DDD: it imports no ``ddd`` module
-   * - ``src/ddd/addresses.py``
-     - a build's addresses: the map a build writes, and where an image places each symbol
-     - any output format: what an ``ECU_ADDRESS`` holds is the a2l backend's to weigh
-   * - ``src/ddd/toolbox/``
+   * - ``backends``
+     - ``ddd.backends``
+     - ``leaf``, ``models``, ``diagnostics``, ``ir``, ``backend_base``, ``backend_c``,
+       ``backend_a2l``, ``backends``
+     - the two backends, offered under one name
+     - the loader, the analysis
+   * - ``toolbox``
+     - ``ddd.toolbox``, ``ddd.toolbox.*``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``toolbox``
      - turning what a project already has into DDD descriptions, once
-     - where its output goes, any output format
+     - where its output goes, any output format, the edit layer
+   * - ``edit``
+     - ``ddd.editing``, ``ddd.component_table``, ``ddd.declaration_plans``, ``ddd.file_plans``,
+       ``ddd.finding_fixes``, ``ddd.finding_routes``, ``ddd.findings_by_file``, ``ddd.graph``,
+       ``ddd.identity``, ``ddd.object_values``, ``ddd.plans``, ``ddd.project_shared``,
+       ``ddd.project_types``, ``ddd.project_units``, ``ddd.shared_plans``, ``ddd.type_plans``,
+       ``ddd.value_identity``, ``ddd.variable_keys``, ``ddd.variables``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``edit``
+     - changing a description file as a person would, in its own layout, and what is built on
+       that: the plans, the read models of a project's tabs and graph, the finders of findings
+     - how an editor or a browser asks for a change; any output format. Today it still imports
+       the language server's shared half: the ratchet below holds those pairs
+   * - ``lsp``
+     - ``ddd.lsp``, ``ddd.lsp.*``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``edit``, ``facade``, ``lsp``
+     - the language server protocol, finding the projects a file belongs to, and what an editor
+       underlines and offers
+     - any output format, the browser interface
+   * - ``gui``
+     - ``ddd.gui``, ``ddd.gui.*``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``edit``, ``facade``, ``gui``
+     - what ``ddd gui`` serves: the project a session has open, the requests the page may make
+       and their answers, and the web server that sends the compiled pages
+     - any output format. Today it still imports the language server's shared half: the ratchet
+       below holds those pairs
+   * - ``cli``
+     - ``ddd.cli``
+     - ``leaf``, ``scanner``, ``models``, ``diagnostics``, ``ir``, ``plugins``, ``loading``,
+       ``analysis``, ``backend_base``, ``backend_c``, ``backend_a2l``, ``backends``,
+       ``toolbox``, ``edit``, ``lsp``, ``gui``, ``facade``, ``cli``
+     - the arguments, and which pieces a command assembles
+     - what any of those pieces does inside
+   * - ``entry``
+     - ``ddd.__main__``
+     - ``cli``
+     - ``python -m ddd``
+     - everything but the command line
 
 The analysis row says "how anything is rendered" rather than "any output format" for a
 reason: two of the checks are about what an output format can carry, so the module states
@@ -63,39 +157,66 @@ the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``
 32 bit target, and says so in the findings it reports. What it does not know is how a
 ``MATRIX_DIM`` or an ``int`` is written, which is what the row is about.
 
-The last two backend rows are deliberately not symmetric. The a2l backend carries its own templates,
-because ASAP2 is a format ASAM defines and a project has nothing to decide about it; the c
-backend carries none, because what generated c looks like is a house style. It is constructed
+The rows of the two backends are deliberately not symmetric. The a2l backend carries its own
+templates, because ASAP2 is a format ASAM defines and a project has nothing to decide about it;
+the c backend carries none, because what generated c looks like is a house style. It is constructed
 with the template directory ``--template-dir`` names, works out what to render from the file
 names it finds there, and therefore does not know before a run which files that run produces.
 Those naming rules are part of the interface a project depends on: :doc:`templates` documents
 them, and the module docstring of ``src/ddd/backends/c/backend.py`` states them again next to
 the code that implements them.
 
-Six smaller modules sit beside them. ``diagnostics.py`` holds the severity policy and the
-registry of every check, and is what both the loader and the analysis report through.
-``compare.py`` answers the directional question of whether one dictionary may replace
-another, and is the second consumer of the contract next to the backends. ``cli.py`` is the
-only module that knows about argument parsing, exit codes and where output goes; it is also
-where the backends a ``ddd generate`` run uses are assembled, and it reaches every layer
-above through an import inside the handler that needs it rather than at the top of the file,
-so that ``ddd --version`` and ``ddd --help`` - which a cmake configure step asks for once per
-project and a pre-commit hook once per file - are answered without building a single
-contract. ``names.py`` is what makes that possible: the handful of spellings argparse reads
-while it is still deciding what was asked for, in a module that imports nothing, each of them
-the one definition of its name. ``identity.py`` makes an object
-identity and hands the edit engine the operation that writes one into a description file
-textually, so that ``ddd id --assign`` produces a diff of one line per object rather than a
-reformatted document, and writes a file as ``ddd gui`` does. ``build_info.py``
-is the hand-off from a build to an editor: which project description was configured, and
-under which severity policy, neither of which any ``*.ddd.json`` file records.
+Several rows are a single module that the others report through or are built from.
+``diagnostics.py`` holds the severity policy and the registry of every check, and is what both
+the loader and the analysis report through. ``compare.py`` answers the directional question of
+whether one dictionary may replace another, and is the second consumer of the contract next to
+the backends. ``build_info.py`` is the hand-off from a build to an editor: which project
+description was configured, and under which severity policy, neither of which any
+``*.ddd.json`` file records.
 
-``src/ddd/lsp/`` is a layer of its own rather than a smaller module: nine modules that speak
-the language server protocol over a pipe, locate a json pointer in the bytes of a document
-(``ranges.py``, which ``identity.py`` reuses rather than growing a second scanner), find the
-projects a file belongs to and turn the findings into what an editor underlines. It is a
-second front end over the same loader and analysis, and knows about no output format.
-:doc:`editor_integration` describes what it offers a client.
+``cli.py`` is the only module that parses arguments. It is also where the backends a ``ddd
+generate`` run uses are assembled, and it reaches the layers it assembles through an import
+inside the handler that needs it rather than at the top of the file, so that ``ddd --version``
+and ``ddd --help`` - which a cmake configure step asks for once per project and a pre-commit
+hook once per file - are answered without building a single contract. ``names.py`` is what makes
+that possible: the handful of spellings argparse reads while it is still deciding what was
+asked for, in a module that imports nothing, each of them the one definition of its name. The
+exit codes are among them, and they are not the command line's alone: the web server of ``ddd
+gui`` returns ``EXIT_USAGE`` itself, and says why on the standard error stream, when the host,
+the port or the project it was given cannot be served, and when the installation has no compiled
+pages to send: a source checkout that has not built them gets a message saying how, and no
+server.
+
+The edit layer sits between the core and the two front ends. ``editing.py`` is its engine: it
+changes a description file the way a person would, one value at a time and in the file's own
+layout. What is built on it answers what a front end asks, not how it asks: the plans, which
+say what a change takes and refuse one that cannot be made; the read models of the tabs and the
+graph a project is shown by; the finders of findings and the fixes they carry. ``identity.py``
+makes an object identity and hands the engine the operation that writes one into a description
+file textually, so that ``ddd id --assign`` produces a diff of one line per object rather than
+a reformatted document, and writes a file as ``ddd gui`` does. Nothing in the layer speaks a
+protocol or answers a request; that is what ``lsp`` and ``gui`` add above it. What it shares
+with the rest is below it: ``ranges.py`` locates a json pointer in the bytes of a document, and
+is read by the edit engine, ``identity.py`` and the plans as well, which reuse it rather than
+growing a second scanner; ``paths.py`` is how a path is resolved, and ``deliveries.py`` reads a
+dumped dictionary, which the language server's diagnostics take from it.
+
+``ddd.lsp`` is two halves in one package, and only one of them speaks to an editor.
+``ddd.lsp.server``, ``ddd.lsp.protocol`` and ``ddd.lsp.hover`` speak the language server
+protocol over a pipe, and nothing below the language server imports them. The other five
+modules are its shared half, which the plans and read models of the edit layer and the modules
+of the browser interface import as well. ``ddd.lsp.navigation`` jumps between the places a
+project states the same name; ``ddd.lsp.edits`` applies one declaration's value to the others
+that describe the same object; ``ddd.lsp.units`` changes a unit everywhere a project states it,
+and the vocabulary that lists it; ``ddd.lsp.diagnostics`` arranges a run of the checks as an
+editor draws it; ``ddd.lsp.discovery`` finds the projects a build configured, from what it left
+in the build tree. Moving the shared half below the edit layer would give the table the
+direction it describes and end every pair the ratchet holds. It waits because those modules
+already serve more than one client, and what would justify the move is a further interface that
+makes edits beside the language server and the browser interface; none is planned. What stays is
+the ratchet in ``tests/test_layers.py``, which holds 28 pairs: 20 from the edit layer and 8
+from the browser interface, every one into ``ddd.lsp``. The list only shrinks.
+:doc:`editor_integration` describes what the language server offers a client.
 
 The two contract pages describe the data that travels between the layers: the input file
 formats under :doc:`data contracts <data_contracts>`, and the resolved form under
@@ -105,12 +226,37 @@ The split is enforced by a test
 -------------------------------
 
 A layering that lives only in the documentation rots the first time somebody is in a hurry,
-so DDD asserts it. ``tests/test_backends.py`` parses the layered modules - ``loading.py``,
-``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under ``backends/``,
-``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` - with
-``ast``, collects the
-``ddd.*`` modules each one imports, and fails if the import graph disagrees with the table
-above:
+so DDD asserts it. ``tests/test_layers.py`` holds the layers as data: one row for every module
+under ``src/ddd`` names the layer it belongs to, and one row for every layer names the layers
+it may import. A test reads every import of every module with ``ast`` - at the top of a file or
+deferred into a function, written absolute or relative, ``from ddd import backends`` where
+``backends`` is a module - and fails on one the table does not allow. Only what sits under
+``if TYPE_CHECKING:`` is left out, because nothing runs it. A module that has no row fails the
+test, so whoever adds a module must pick its layer. A module loaded by a name computed at run
+time (``importlib.import_module``, ``__import__``) fails that walk as well, outside
+``plugins.py``. Another test reads the table on this page and fails if a layer is missing,
+added or out of order, if a row names modules other than the ones the data places in that
+layer, or if it names other layers than the ones that layer may import; the words in the last
+two columns are the page's own.
+
+Some modules import against that table today: the plans and read models that reach into
+``ddd.lsp`` for the language server's shared half, and the modules of the browser interface
+that do the same. They are listed in the test, pair by
+pair, as its ratchet, and the list only shrinks. A new pair fails the test, and so does a listed
+pair that the code no longer holds, so the change that mends one deletes its line in the same
+commit. A second list holds the groups of modules that import one another in a circle, deferred
+imports counted, and follows the same rule; it is empty today. ``tests/test_layers.py`` also
+imports ``tests/conftest.py`` in an interpreter of its own and fails if that loads ``ddd.lsp`` or
+``ddd.gui``, which every test of the core would otherwise pay for.
+
+``tests/test_backends.py`` keeps its own import rules, which ``tests/test_layers.py`` now holds
+more strictly, together with the rules that are not about imports. It parses the layered
+modules - ``loading.py``, ``analysis.py``, ``ir.py``, ``diagnostics.py``, everything under
+``backends/``, ``plugins.py``, ``elf.py``, ``addresses.py`` and everything under ``toolbox/`` -
+with ``ast`` and collects the ``ddd.*`` modules each one imports by an absolute name, so it does
+not see a relative import, a ``from ddd import backends`` or a module loaded with ``importlib``,
+nor a module that no rule names. It fails if the import graph disagrees with the table above,
+and it holds these rules besides:
 
 * ``loading.py``, ``analysis.py``, ``ir.py`` and ``diagnostics.py`` import no backend,
 * nothing under ``backends/`` imports ``ddd.loading`` or ``ddd.analysis``,
@@ -307,8 +453,9 @@ the paths that only a coverage run reaches - unreadable files, malformed json, r
 severities, odd float literals - are collected in ``tests/test_edge_cases.py`` rather than
 being scattered through the suite that describes behaviour.
 
-Five suites guard things a type checker cannot. ``tests/test_backends.py`` walks the import
-graph, as described above. ``tests/test_cmake.py`` configures and builds the cmake module -
+Six suites guard things a type checker cannot. ``tests/test_layers.py`` walks the import graph
+against a table of layers, and ``tests/test_backends.py`` holds the rules beside it, as
+described above. ``tests/test_cmake.py`` configures and builds the cmake module -
 over the shipped example, over a collected project naming a plugin, over a hand written one
 and over a project written to exercise the keywords of one call - with the ``cmake`` the
 development requirements install, so that the module is held to
@@ -511,14 +658,16 @@ proves that the artefact a customer is handed can be produced at all.
 ``gui`` builds and tests the browser interface, on three legs: ubuntu with Playwright's own
 Chromium, windows with the same Chromium, and windows with the windows runner's own Edge, driven
 through ``PLAYWRIGHT_CHANNEL=msedge``, which needs no download. Each leg installs the package and
-node, generates the TypeScript types from ``ddd schema``, runs Biome, the type check and Vitest
-with its coverage gate, compiles the pages, and drives them against a real ``ddd gui`` with
-Playwright. On the ubuntu leg of the workflow's own runs it then stamps a development version
-into its checkout, as ``dev-build`` stamps its own, builds the wheel and the sdist with the pages
-it compiled, checks that the wheel carries them the way the release build checks its own, and
-uploads both as ``ddd-tool-<commit>``: what installs a branch without node, under a version that
-says it is a build of that commit and not a release. The release build still compiles the pages
-again, into the wheel it publishes - an artifact expires, and needs a GitHub account to reach.
+node, generates the TypeScript types in ``gui/src/generated`` from the json schema of the server's
+contract (``npm run schemas``, which asks the installed package's ``ddd.gui.contract.api_schema``
+for it), runs Biome, the type check and Vitest with its coverage gate, compiles the pages, and
+drives them against a real ``ddd gui`` with Playwright. On the ubuntu leg of the workflow's own
+runs it then stamps a development version into its checkout, as ``dev-build`` stamps its own,
+builds the wheel and the sdist with the pages it compiled, checks that the wheel carries them the
+way the release build checks its own, and uploads both as ``ddd-tool-<commit>``: what installs a
+branch without node, under a version that says it is a build of that commit and not a release. The
+release build still compiles the pages again, into the wheel it publishes - an artifact expires,
+and needs a GitHub account to reach.
 
 A manual run of the workflow (``workflow_dispatch``) takes a ``repeat`` input, one by default;
 above that it is a hunt, and only these three legs run, each journey repeated that many times
@@ -1122,25 +1271,493 @@ a test refuses the two halves separately.
 The browser interface
 ---------------------
 
-``ddd gui`` serves pages compiled from ``gui/``, a Vite project in TypeScript and React, into
-``src/ddd/gui/static/``. git ignores the compiled pages, and Node.js is needed where they are
-compiled, never where ddd is installed. The release build compiles them before it builds the
-wheel, which then carries them. The ``gui`` job of ci does the same and uploads the wheel as
-``ddd-tool-<commit>``, stamped as a development build of that commit, so every branch ci runs on
-installs without Node.js as well, and
-``dev-build`` does it again for the :ref:`development build <development-builds>` of the last
-commit of a push to ``master`` or to a pull request, which TestPyPI serves to anybody. The image
-behind ``docker compose`` compiles them in a build stage of its own, thrown away with its
-Node.js: the image carries the pages and no Node.js. A source checkout needs Node.js 24 to build
-them, with the package installed so that its types can be generated:
+``ddd gui`` is a web server and a page shipped as one. The server is the package ``ddd.gui``, in
+``src/ddd/gui/``: it holds the open project and answers a json api. The page is the TypeScript and
+React project under ``gui/``, compiled into the pages that server sends. The parts that follow name
+the pieces of both, follow one request from the browser to the disk and back, say what adding a
+route, a plan or a screen takes, and give the rules the page keeps; the parts after them say how
+the pages are built and checked, how the licences of what they bundle are walked, and how the
+projects ``ddd gui`` is measured on are generated.
 
-.. code-block:: text
+The pieces
+~~~~~~~~~~
 
-   cd gui
-   npm ci
-   npm run schemas     # TypeScript types, from ddd schema all
-   npm run build       # the pages, and third-party-licenses.txt beside them
-   npm run watch       # rebuilds on every change; reload the page ddd gui serves
+``ddd.gui`` has a module for each part of the server's work:
+
+* ``server.py``: the web server - the addresses it listens on, the compiled pages, the sign-in at
+  ``/open`` and the checks a request meets before the api sees it - and ``run``, which ``ddd gui``
+  calls to serve until it is interrupted;
+* ``api.py``: ``Api``, which answers each request of the api from the session as a ``Reply``, and
+  ``ROUTES``, the table of every route it answers;
+* ``routes.py``: what a route is (``Route``), what it does besides answering (``Policy``), and how
+  a request's query string is split into one value per key, a key given twice refused
+  (``one_value_each``);
+* ``contract.py``: every body a request to the api carries and every answer the api gives, as
+  pydantic models, and ``api_schema``, the one json schema of them the page's types are generated
+  from;
+* ``queries.py``: the model each route reads its query as, a model for each action of a plan route
+  that takes several;
+* ``session.py``: ``Session``, which holds the open project, its analyses, its edits and the stack
+  of their undos, and runs the two threads ``ddd gui`` starts it with, one analysing the project
+  and one watching its files;
+* ``derived.py``: what the api works out from one revision, once for that revision rather than once
+  for each request;
+* ``depth.py``: how deep json may nest in a request and in an answer, and ``written``, which every
+  answer is written through;
+* ``compare.py``: the Compare tab's answer, made by ``ddd.deliveries.compare_deliveries``, the
+  function ``ddd compare`` calls too.
+
+The page is the folders of ``gui/src``, in the order of the layers ``gui/src/layers.test.ts``
+holds, a file of each importing only from its own folder and the folders before it:
+
+* ``generated``: ``api.ts``, the TypeScript types of every request and answer, which
+  ``npm run schemas`` writes from ``api_schema`` and git ignores;
+* ``api``: what the page sends the server - ``client.ts``, a function for each route the page asks,
+  over ``request``, which sends the token with every request; ``revisions.ts``, which follows the
+  open project's state, and ``asking.ts``, how soon that follow and the root's ask for the session
+  are tried again after a failure, and what the page says meanwhile; the sign-in, ``signIn.ts`` and
+  ``token.ts``; and ``types.ts``, the generated types under the names the page imports;
+* ``lib``: what the page decides, each decision a function the unit tests call, among them what a
+  tab draws of an answer, the edit a preview comes to (``plans.ts``) and the address of each screen
+  (``route.ts``);
+* ``state``: what the page remembers between answers - its own edits (``edits.ts``), the one way it
+  writes an edit or an undo (``writing.ts``), and where a reader dragged each module of the Graph
+  tab's canvas (``positions.ts``);
+* ``ui``: the controls the screens are built from, React Aria's widgets wrapped once among them;
+* ``hooks``: what joins the folders before it to React and to the document, among them the open
+  project's state as it is followed (``useProjectState``), a tab's last good answer (``useKept``)
+  and the wait before what a reader types is asked of the server (``useDebounced``);
+* ``components``: the views, each ``*View`` a picture of its props, the smaller pieces they are
+  drawn from, and the stories beside them;
+* ``screens``: the screens and panels, which ask the server for what they show - all but
+  ``ProjectPage``, which draws the state the root hands it - and draw it with the views and the
+  controls, and ``useOffers``, the plan-and-Apply machinery of a panel of several writes, which
+  the unit's, the type's, the constant's, the section's and the raster's panels share;
+* ``app``: the root, ``App``, which draws the screen the address names inside the page's only error
+  boundary (``ErrorBoundary``), and ``sheets.ts``, which asks again, before the page is drawn, for
+  any stylesheet that failed to load;
+* ``main.tsx``: what makes the query client, signs the page in and draws the root.
+
+Beside the layers, ``gui/src/stories`` holds the fixtures the stories draw from and
+``gui/src/styles`` the stylesheets. Beside ``gui/src``, ``gui/e2e`` holds the journeys and the
+fixtures that serve them a project, ``gui/screenshots`` the spec that photographs every story and
+the reference images it compares them with, ``gui/scripts`` the two scripts ``npm run schemas`` and
+``npm run build`` run (``schemas.mjs``, ``licenses.mjs``), and ``gui/bench`` the page half of the
+benchmark.
+
+A request's life
+~~~~~~~~~~~~~~~~
+
+A request meets ``ddd.gui.server`` first, whose edge is a few rules. ``ddd gui`` listens on
+``127.0.0.1``, or on every interface where ``--host 0.0.0.0`` asks it to answer a container's host
+(``SERVED_ON``). On loopback it also holds ``[::1]`` at the same port, so that a browser opening
+``localhost`` reaches it whichever address it tries first: where the system has no IPv6 loopback it
+serves without that hold, and where the hold cannot otherwise be made it does not start
+(``_held_beside``). It answers a request that names its own host and port, and no other. A request
+a browser marks as sent from a page other than this server's own is refused before it reaches the
+pages or the api, ``GET /open`` aside; a browser arriving at one of the pages from elsewhere is
+shown, in its place, a page telling the reader to open the address ``ddd gui`` printed. Outside
+``/api/``, a ``GET`` is sent a file of the compiled pages, or the page itself, whose router draws
+the screen the path names, and a request of any other method is refused, the sign-in's
+``POST /open`` aside. The page signs itself in: opened at the address ``ddd gui`` printed, or at
+the one-time address it hands the browser it starts, it posts the token or the code that address
+carries to ``POST /open``, keeps the token it is answered, and sends it as
+``Authorization: Bearer`` with every request to the api, which refuses a request without that
+token; a page refused so shows itself signed out. A ``POST`` must come from this server's own page,
+as json, with a body no longer than its route takes: ``EDIT_BODY`` for ``POST /api/edit``,
+``OPEN_BODY`` for ``POST /open`` and ``MAX_BODY`` for any other. The security page,
+:doc:`gui_security`, gives each rule its reason, says what ``ddd gui`` trusts and what it leaves
+open, and holds the :ref:`table of every route <gui-security-routes>`.
+
+Past the edge, every path under ``/api/`` is handed to ``ddd.gui.api.Api.handle`` with its query
+and a ``POST``'s body. Nothing in ``ddd.gui.api`` reads a socket: ``tests/test_gui_api.py`` asks it
+directly, with no server. ``handle`` looks the path and the method up in ``ROUTES``, each row a
+``Route`` of ``ddd.gui.routes`` naming the model its query is read as, the model its body is read
+as, the ``Api`` method that answers it, and its ``Policy``. It refuses the first fault it finds - a
+path the api does not have, ``404``; a method the path does not take, ``405``; a key given twice,
+or a query or a body its model refuses, ``400`` - and only then calls the method, with the query
+and the body as their models read them. The method answers a ``Reply``, a status and a json body:
+an answer written through ``ddd.gui.depth.written``, or a refusal,
+``{"error": ..., "message": ...}``, whose code is one of ``ddd.gui.contract.RefusalCode`` for the
+page to tell apart and whose sentence is the one it shows.
+
+The api answers from the session, ``ddd.gui.session.Session``, which holds the open project. A
+``Revision`` is one analysis of it, numbered and never changed once made, holding among the rest
+the files the analysis read, each with a fingerprint of its bytes, its findings, what it resolved
+the project to, and the navigation index of the project's names. The analysis is the language
+server's own, run one at a time on a thread of the session's, and the edits that land while one
+runs are analysed together by the next; another thread looks at the size and the time of last
+change of each file every second, and asks for an analysis when either has changed
+(``Session.poll``). A route that answers from the project takes its newest revision
+(``Session.current``), and is refused ``no-project`` while none is open and ``analysing`` until its
+first analysis has landed. What a route would otherwise work out again from that revision at every
+request, such as each file's description and the findings grouped by file and sorted in the
+Findings tab's order, ``ddd.gui.derived`` works out once for it.
+
+Everything the session says at one moment - the project open, its newest revision, whether an
+analysis is wanted or under way, why the last one failed if it did, and the edit on top of its undo
+stack - is one ``Snapshot``, numbered by a version that changes whenever any of it does. The page
+follows it a request at a time: ``GET /api/state`` with ``?after=`` the version it last saw is held
+until the version moves past it, ``WAIT_SECONDS`` run out or the page goes away, and asked again
+the moment it is answered (``followStates``, in ``gui/src/api/revisions.ts``, which
+``useProjectState`` runs). Every query of the open project's answers is keyed on the revision the
+state names, so the screen on view asks afresh for each new revision, and a tab or a panel passing
+``placeholderData`` goes on drawing the answer it had while the next one is read.
+
+A change starts as a plan. A screen asks the plan route of its family - ``GET /api/unit-plan``,
+``/api/type-plan``, ``/api/declaration-plan`` and the others - with what the reader chose, and the
+route's method asks the module that plans that family, against the newest revision, for a
+``ddd.plans.Plan``: the operations each file takes, on json pointers. ``Api._answered`` answers it:
+the plan's refusal, as its module made it, save that a ``stale`` one is answered ``analysing``
+where a file the plan read was written by an edit made since the revision's analysis began; a
+refusal where the plan would write under the build tree the project's description is generated in
+(``generated``), or into a file such an edit wrote (``analysing``); and otherwise a ``PlanReply``,
+each file's operations with the fingerprint the analysis read it at and the lines they would
+change, worked out by the edit engine without writing anything (``ddd.project_units.previewed``).
+Every plan route answers so but two, the Files tab's (``GET /api/files-plan``) and a variable's
+settlement (``GET /api/settle``), which answer more beside it. The screen says which files the
+change touches and shows their lines under "Show changes" before the reader applies it.
+
+Apply posts the preview's changes as they are. ``planEdit``, in ``gui/src/lib/plans.ts``, turns the
+preview of a plan, of a settlement or of a fix into the ``Changes`` ``POST /api/edit`` takes - each
+file's operations with the fingerprint the preview carried - under a label for an undo to offer,
+and ``writeEdit``, in ``gui/src/state/writing.ts``, posts them, the page's only path for an edit.
+The session refuses, before a file is touched, a change ``ddd gui`` does not make - a write to a
+file that is not one of the open project's descriptions, a change of which plugins the descriptions
+name, a write under a generated build tree, a file created where the next paragraph does not allow
+one, under a name some system cannot create or of a kind ``ddd gui`` does not create - and
+``ddd.editing.apply_changes`` writes the rest, refusing the edit as ``stale`` where a file no
+longer holds the bytes its fingerprint names. An edit is answered with its number as soon as it is
+written, before its analysis, and goes on top of the undo stack. ``writeEdit`` notes that number
+(``ownEdits``, in ``gui/src/state/edits.ts``), and the page says its findings are updating while an
+analysis is wanted or under way and until the state's revision includes the page's own last edit
+(``updatingOf``, in ``gui/src/lib/updating.ts``). How the engine writes the files, and puts them
+back, is the rest of this part.
+
+The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
+creates its file, one ``set`` of the whole document at the root pointer, and is refused as
+``stale`` if the file exists by the time the edit is made. It is staged and renamed into
+place like any other write, and taken away again if a later file of the same edit fails. The
+session of ``ddd gui`` accepts such a change only beside the open project's description, and
+only when the same edit's change to that description leaves the new file among its
+``includes``; any other is refused as ``invalid`` before anything is written. Where a build
+generates that description - the ``ddd-build.json`` beside it naming it, as ``ddd_generate()``
+leaves one without ``PROJECT`` - it accepts none, nor any change of the description or of
+another file under the build tree it is generated in, each refused as ``generated``: the build
+writes the description again at every configure, and which files belong to the project is
+``ddd_add_component()``'s to say. That tree is the nearest directory at or above the record
+holding a ``CMakeCache.txt``, unless the source tree that cache names lies under it, as an
+in-source build's does, and the description's own directory otherwise. What
+says a description is not generated is its record's ``origin`` key, ``given`` where
+the description was handed to ``ddd_generate()`` as ``PROJECT``, so that a description given
+with an ``OUTPUT_DIRECTORY`` of its own directory, the record written beside it and naming it,
+is not taken for one the build generates. Any other record is the build's, a record without the
+key included, which is every record of a collected description and every one a module wrote
+before the key: a project given with such a record beside it stays refused until the build is
+configured again. The file it creates takes the mode, and where the process may set them the
+owner and group, of the project description beside it, so ``ddd gui`` running in a container
+leaves the developer a file of their own rather than root's.
+
+Every write of the engine, an edit's and an undo's alike, looks at its file once more after
+the stage is written and right before the rename - or the removal, for a file an edit
+created. A file that no longer holds the bytes the write was made from, or that exists
+where the write creates it, was changed by somebody else since the edit read it, and is
+refused as ``stale`` rather than overwritten, taken away or brought back; the files
+already written are put back, each one that still holds what the write left. A save landing
+in the instant between that last look and the rename is still written over, no lock the file
+systems offer closing that moment; and a file another writer creates there in that instant is
+replaced, the rename taking whatever holds the name, where a write that refuses a name already
+taken would close it. ``stale`` says that every one went back - the page tells a person that
+nothing was written - and where one could not, the refusal is ``unwritable`` and its sentence
+names the files it could not put back.
+
+A file this process may not write is refused ``unwritable`` before the first file of an edit,
+or of an undo, is staged, on every system: one with no permission to write it at all - a
+mode of ``0444``, which is what Windows' read-only flag reads as - for root as for anyone, or
+one the system says this process may not write, as it does for a file of another user's or on
+a read-only mount. On Windows that question reads the read-only flag and nothing else,
+``os.access`` leaving a file's permissions unasked: a file they forbid this process, or one on a
+share that keeps no such flag, passes it, and the edit is refused when that file's stage cannot
+replace it, once its retries are spent, with every file renamed before it put back. Windows
+refused the rename of a stage that had taken a read-only file's access, after its second of
+retries, and left that stage beside the file; Linux, where a rename asks the permission of the
+folder and not of the file, wrote the file through and kept it read-only. A stage that is to
+take a file's access is created ``0600``, for its owner alone, and a stage a write refused is
+made writable before it is taken away, Windows not deleting a read-only file.
+
+An edit stages every one of its files before it renames any. The stages are written and
+closed, then synced together - on up to ``SYNC_WORKERS`` threads, a sync waiting for the disk
+and a disk taking many at once, where one after the other cost milliseconds a file - and only
+then renamed, one file after the other, each given its file's access and its file looked at
+once more right before. A sync the file system has none to offer, ``EINVAL`` or ``ENOTSUP``,
+is let by, and any other error refuses the write; one that fails refuses the edit before any
+file is renamed. An undo is written the same way, the file an edit created taken away in its
+turn; only the put-back of a write that is refused - the files already renamed, or the ones an
+undo had put back - writes one file at a time, each stage synced as it is made, as it is rare.
+What an edit is made all at once against is a refusal and not a stop: a server killed while it
+writes - a closed terminal, a ``kill`` - can leave some of the files it had renamed as the edit
+made them, the others as they were, the stages it was writing beside them, and nothing to undo
+once it is started again, and ``Changes`` in ``ddd.gui.contract`` says so. On a journaling
+file system that has a sync to offer, a power cut leaves each file as it was or as the edit
+made it, and not empty.
+
+Undo is the same engine read backwards. ``ddd.editing.apply_changes`` answers a
+:class:`~ddd.editing.Written` per file - the bytes it held before, ``None`` for a file the
+edit created, and the fingerprint of the bytes it left - and ``ddd.editing.restore`` writes
+those back through the same staging and sync, taking away again a file the edit created and,
+when one file of several cannot be written, writing the ones already put back forward to what
+the edit had left them. ``ddd.editing.unchanged`` is what says an edit may still be put back: a
+file whose bytes are no longer the ones it left is somebody else's now, and the whole undo
+is refused as ``stale`` rather than half of it applied, as it is for a file that cannot be read.
+Where a file the edit wrote is gone, or holds other bytes, the disk has moved past that edit, so
+``Session.undo`` takes it off the stack with the refusal - as ``Session.preview_refused`` does
+where the preview meets it first - and the edits under it come within reach. One whose files
+only could not be read, or written - a permission, a handle held without sharing, a full disk -
+stays, for the file to be mended and the undo asked again. The session keeps one stack of
+``Undoable`` entries per open project, numbered as it pushes and capped at ``MAX_UNDO`` - fifty -
+entries, each labelled by the screen that applied it; ``POST /api/edit`` takes that label,
+because only the screen knows that the edit was "the rename of 'rpm' to 'RPM'".
+``GET /api/state`` carries ``Session.undoable``, the top of the stack, so the control
+appears without a request of its own, ``GET /api/undo`` previews it - the lines each file
+would get back, and no operations, since an undo is bytes the server is holding rather than
+an edit the page composes - and ``POST /api/undo`` calls ``Session.undo``. Both name the entry by
+its own number, ``?at=`` and ``at``, and both refuse one that is no longer the top
+(``Session.to_undo``), so that two windows cannot put back each other's changes, nor take one off
+the stack for the other. The stack lives in the running server and nothing of it is written into
+the project.
+
+Adding a route
+~~~~~~~~~~~~~~
+
+A route of the api is a row of ``ROUTES``, and a route the page asks has a function of the page's
+client besides. Adding one takes:
+
+#. its models in ``ddd.gui.contract``: what it answers, and the body of a ``POST`` that takes one,
+   listed in ``_ENDPOINTS``, which ``api_schema`` publishes - ``tests/test_gui_contract.py`` fails
+   on a model of the module the published schema does not reach;
+#. its query, a model of ``ddd.gui.queries`` - ``NoQuery`` where it takes none, and one model over
+   a model for each action where a plan route takes several - listed in ``_ENDPOINTS`` as well, so
+   that the page builds the query with a type of its own
+   (``test_every_query_model_is_published_to_the_page``);
+#. its method on ``Api``, taking the query and the body as their models read them and answering a
+   ``Reply``: its answer written through ``written``, a refusal through ``_error``, and a plan's
+   through ``_answered``;
+#. its row in ``ROUTES``, its ``Policy`` setting ``writes``, ``opens``, ``runs_plugins`` and
+   ``waits`` as the route needs - ``TestTheRouteTable``, in ``tests/test_gui_api.py``, lists every
+   route in its order with its policy, and the routes that take a body;
+#. its row in the security page's :ref:`table of every route <gui-security-routes>`, which
+   ``tests/test_gui_docs.py`` reads against ``ROUTES``, its policy included;
+#. where the page asks it, its function in ``gui/src/api/client.ts``, through ``request`` and typed
+   by what ``npm run schemas`` writes into ``gui/src/generated/api.ts`` from ``api_schema``: once
+   they are written again, ``npm run typecheck`` fails wherever the page and the contract disagree.
+
+The server needs nothing more: ``ddd.gui.server`` hands every path under ``/api/`` to
+``Api.handle`` once the request has passed the edge, its body read up to ``EDIT_BODY`` for an edit
+and up to ``MAX_BODY`` for any other.
+
+Adding a plan
+~~~~~~~~~~~~~
+
+A new plan, and a read model a tab draws from, goes into the edit layer, which speaks no protocol
+and answers no request: a front end asks it, and turns what it answers into a reply of its own. A
+unit's change and a variable's settlement are planned in the language server's shared half instead
+(``ddd.lsp.units``, ``ddd.lsp.edits``), the language server and ``ddd gui`` both asking them. The
+module's row in ``tests/test_layers.py`` puts it among the edit layer's modules, and the ``edit``
+row of the table under *Layers* names it, as another test there requires. A plan is a
+``ddd.plans.Plan``, a ``PlannedEdit`` for each file in the order of their paths, each the edit
+engine's operations on json pointers, a file the plan creates being written whole by a single
+``set`` at the root; or it is refused with a ``PlanRefusalError``, its code one of
+``ddd.plans.PlanRefusalCode`` and its sentence the one the page shows. It is planned against the
+revision's navigation index and the documents of one read cache, which its preview is then made
+from, so that the lines shown are those of the text the plan read. Its route answers it through
+``Api._answered`` as a ``PlanReply``, and a test file of its own, ``tests/test_<module>.py``, holds
+what it plans and what it refuses with no server running. The paragraphs below take the plans and
+the read models there are, family by family.
+
+A change to the project's units - a rename, an addition, a description, a removal, an
+adoption - is planned once, in ``ddd.lsp.units``: the operations ``ddd.editing`` takes, on
+json pointers, file by file, or a refusal naming the file it concerns. The language server
+renders a plan as the text edits of ``F2`` on a unit and of its two quick fixes on
+``unknown-unit``; ``ddd gui`` previews the same plan and posts its changes, unchanged, to
+``POST /api/edit``. Neither client decides on its own what a rename or an adoption does, so
+the two can never disagree about it - as ``ddd.lsp.edits.settle`` already does for a
+variable's keys, one rule the language server's reconcile quick fix and ``ddd gui``'s
+variable panel both read.
+
+That rule includes what the project would say of the declaration once a key is written, as far as
+the declaration and the type it names can say it. A rule between keys - an enumeration wants an
+integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
+list of keys, and the analysis files three more ``schema`` findings from the declaration and its
+type: limits derived from a datatype and a conversion that are not finite on a declaration stating
+none of its own, a shape past the caps by its numbers alone, each constant it names counted as
+one, and, for a declaration naming a string type, anything but one dimension and no display
+format. ``settled_at`` asks all of them, of the
+definition as the key would leave it
+(``ddd.lsp.edits.loading_problem``, over ``ddd.models.definition_problem``, which
+``ddd.declaration_plans`` asks of a declared object too), told what the project's types fix by
+``ddd.lsp.edits.type_conversions``; the analysis takes each rule from the models, so that the
+sentence is one. What needs more of the project - the leaves of a structure, a map's axes, the
+constant a dimension names, a plugin's ``extensions`` - is not asked, and stays a finding of the
+next analysis. A declaration whose answer is a problem is ``Unsettled`` with the reason ``load``. A
+text ``json.loads`` takes and the loader refuses - a key written twice, which an editor's buffer
+may hold - is such an answer as well, in the loader's words, and never an exception. The rule
+also says who states a key a declaration may leave to another - one that ``definition-mismatch``
+leaves out of its comparison wherever one side is silent: ``limits``, the one key
+``ddd.lsp.edits.DEFERRED_KEYS`` holds. Given a value where no declaration states it, the key is
+written on the declarations that produce the variable alone, and no reader is touched, each
+still leaving the key to its producers; where none produces the variable, it is no
+declaration's place to state the key, and ``settle`` answers every declaration ``Unsettled``
+with the reason ``unproduced``, which ``ddd gui`` refuses as ``invalid``
+(``ddd.variables.SETTLE_CODES``), saying that no declaration produces it. Every button
+- a quick fix, and the page's fix of a ``definition-mismatch`` - is built from
+``reconciliations``, so none of them leaves a file unable to load by what is asked: the editor
+leaves such a declaration out of an action that reaches several, as it leaves out one a type
+fixes, and the page drops a fix that cannot reach every declaration. The variable's panel is the
+one client that chooses otherwise: ``GET /api/settle`` settles with ``withholding=False``, its
+reader chose the value, and ``unloadable`` in its reply says which declarations would not load and
+why, in the sentence ``ddd check`` files as ``schema`` once the change is written. The page draws
+each sentence as it comes, above Apply, which stays available: ``unloadableOf``, in
+``gui/src/lib/plans.ts`` and under the page's own tests, says which.
+
+What a key of a variable offers the panel is worked out in ``ddd.variable_keys``: per key,
+and per declaration, whether that declaration's kind has the key at all and whether it
+must state it - ``ddd.models.definition_keys``, plus the storage keys a declaration cannot
+be left without - beside the values in play, one entry per value however its file spells
+it, the components stating it and whether one of them produces the variable. It says which
+field chooses the key and what that field names: the eleven datatypes, the project's
+types, its declared constants, or its axes and measurements, which the navigation index
+records as it reads each declaration's kind. ``GET /api/variable`` answers those beside
+the declarations themselves; ``GET /api/settle`` settles any of the twelve keys of
+``ddd.lsp.edits.PROPAGATED_KEYS`` and is the same endpoint the unit has always used.
+``ddd.value_identity.same_value`` decides when two spellings are one value - a conversion
+through the models and an enum by its name, limits as the numbers they resolve to, compared
+exactly as ``definition-mismatch`` compares them and never as the doubles nearest them,
+everything else its canonical json text, anything the models refuse outright falling back to
+that text - so the panel's values in play, ``definition-mismatch`` and what
+``GET /api/settle`` previews can never disagree about one.
+
+Where a finding leads is answered once, in ``ddd.finding_routes``, from the finding's own check,
+file and pointer, together with the file's own kind and whether it loaded: the variable a
+declaration is about, or the values grid of the object whose producer's ``init`` the finding is
+in; the unit, the constant, the section or the raster named where the finding is filed, or whose
+entry it is in; the type an entry declares; the entry of the project's includes or the whole file
+the finding is about; or the component the finding is filed on - and nothing for a finding with
+nowhere to go, a file that did not load or one of a kind the page has no screen for among them.
+``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit`` and ``GET /api/type`` all carry
+that answer on every finding they list. ``ddd.finding_fixes`` plans
+the fixes a finding carries (``fixes_for``), and two checks have any. A ``missing-id``
+finding's identity is the one fix a finding has nowhere else to offer, from the same walk
+``ddd.identity.unstamped`` gives ``ddd id`` and the language server's own quick fix, written as
+the operations ``POST /api/edit`` takes rather than as a text edit - the operation ``ddd id``
+hands the engine too (``ddd.identity.stamp``). A ``definition-mismatch`` finding carries a
+reconciliation for a key its declaration disagrees on, in the one direction that sides with its
+producer - a reader brought to agree with its producer, or a producer's value given to its
+readers - and none where that direction does not exist, as where the variable has no single
+producer (``reconciliations``, with ``owned=True``), nor one that cannot reach every declaration
+or would change none: the variable's panel settles the key the other way, or to any value.
+``GET /api/fix`` previews every fix of a finding, as ``GET /api/settle`` previews a settlement.
+``ddd.lsp.edits.settle`` itself now compares what a value means rather than its own text,
+the same ``ddd.value_identity.same_value`` the panel's values in play already read - which
+is why ``ddd gui`` no longer narrows a settlement of its own: ``ddd.variables.narrowed`` is
+gone, the rule read from ``ddd.lsp.edits.settle`` alone now.
+
+The types a project declares are read by ``ddd.project_types`` and changed by
+``ddd.type_plans``, the pair ``ddd.project_units`` and ``ddd.lsp.units`` already make for
+units. Neither indexes anything new: ``ddd.lsp.navigation.Index`` records every type's entry
+and the header of each external one, every declaration and member naming one, and every c
+identifier the project has spent, and what a type *says* is read from the document at its
+entry. A rename is the editor's rename - ``rename_sites`` says which strings it rewrites,
+``named_by_a_header`` why an external type is not renamed at all and ``rename_problem`` why
+a name may not be used, so the tab and the editor cannot disagree - planned as edit-engine
+operations rather than the text edits ``rename_edits`` answers, the way the identity fix
+does. ``GET /api/types`` lists them, ``GET /api/type`` answers one with its uses and its
+members, and ``GET /api/type-plan`` previews a change of either kind as ``PlanReply``, which
+the page applies through ``POST /api/edit`` and the undo puts back. A key set is asked of the
+models as the entry would be left, as ``settled_at`` asks of a definition:
+``ddd.models.type_problem`` validates the entry by its ``type`` and, for a scalar type stating no
+limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
+``set_key`` refuses what it refuses, ``invalid``, in the models' words. It is asked of the entry
+as it stands too, and an answer the change leaves as it was refuses nothing: a type the analysis
+refuses already is planned a change leaving that refusal as it was, and one mending it.
+
+``ddd.declaration_plans`` sits beside ``ddd.type_plans`` and ``ddd.project_units``: a
+component may add a declaration of a variable the project already declares or of a new
+object of one of the six kinds, and its three verbs take a file, a name and a scope to
+read one; a file, a scope and a definition to declare one; and a file and a name to
+remove one. A variable another component declares ``local`` is not one it may read:
+``Index.producers`` counts a local among the producers of a name, so ``scopes_for`` asks the
+scope each declaration states instead and answers none, ``declarable`` leaves the name out,
+and ``read_object`` refuses it in any scope, since a declaration beside a local is the
+``local-conflict`` the analysis reports whatever its scope.
+
+``ddd.object_values`` sits beside ``ddd.declaration_plans`` and ``ddd.type_plans``: what
+one object's grid shows - its kind, datatype, unit, conversion, resolved limits, shape,
+values and the breakpoints of the axes it is laid against - and what changing one cell of
+it takes: an edit-engine ``set`` at the element's own pointer where the file already holds
+an array, or of the whole ``init`` where it states one value for every element or none at
+all, written into the file that produces it either way. ``set_cells`` plans the cells
+typed into the grid where more than one of them sets an element: a ``set`` at each one's
+own pointer, in one edit, so that what nobody typed stays as the file writes it, its
+spellings and its layout too - or, where the array is not written yet or is too short for
+one of them, the whole ``init`` with each of them set in it, as for one cell. It refuses
+what ``set_cell`` refuses, in the same order, and a scalar besides, saying it has no cell
+for a value to sit in, where ``set_cell`` sets its one cell; and it names every cell past
+the shape or holding a value its datatype cannot hold, as ``set_values`` names a table's.
+``set_values`` sits beside ``set_cell`` for a whole table pasted at once. The shape is
+checked here too, because
+the page that already checked it is not this function's only caller, and every element
+is weighed by the same ``_acceptable``, a refusal naming up to five that fail - each
+with its own reason, since a block can fail two checks at once - and, beyond that, how
+many more, rather than stopping at the first. It always plans one
+``set`` of the whole ``init`` regardless of what the file held before - one line for a
+curve, whose ``init`` sits on a line of its own, and one line per row for a map, whose
+``init`` is written a row to a line. A shape of more than two dimensions is refused
+rather than drawn a dimension short, a grid being rows of cells and nothing deeper; and
+a name that is not produced by exactly one declaration answers its grid read-only,
+because the values and the owner are the analysis's own
+producer's and ``Index.producers`` need not name that same declaration first.
+
+``ddd.component_table`` reads the rows ``GET /api/component`` answers for a component's
+table, one for each declaration of its interface. One field of a row is put together there:
+the shape text - the declaration's dimensions joined by a multiplication sign, the kind's own
+word for an axis, a curve or a map, or ``scalar`` for a number. Its rule moved there from the
+page's table, and the module is its one home. Every other field is asked of the code that
+already answers it. Each declaration is read as a variable's panel reads one
+(``ddd.variables.declared_at``), and its unit is what it says of ``unit`` there - its own, or
+the one the type it names fixes. Its dimensions are spelled as the Types tab spells a member's
+(``ddd.project_types.dimension_texts``). Whether the type it names holds a number is read from
+the kind the Types tab gives that type (``ddd.project_types.listed_kind``). Whether its grid
+opens is asked of ``ddd.object_values.grids_opening``. The flag says that ``GET /api/values``
+answers with a grid that has a cell to draw: not a refusal, not text, and with a shape or a row. So
+it says no while the project has no dictionary, where ``grid_of`` refuses a name (an init that does
+not fit its shape, a declaration the analysis dropped) and where what it would answer has no cell to
+draw - a text init, or a list for a declaration of no shape, which ``grid_of`` lays out by the same
+rule (``_states``) - and a row with no shape text opens none, a button needing its label. A grid
+holding a whole number at or past 2^53, which the page cannot show exactly, still opens, and says
+why it draws none. A variable produced in more than one place keeps its button; only an edit of it
+is refused. The route reads the file once, as ``GET /api/file`` reads it, and draws the rows from
+the text that read judged (``ddd.ranges.document_of``), or refuses the file, or says why it was not
+read, in that route's words.
+
+Adding a screen
+~~~~~~~~~~~~~~~
+
+A screen is a file of ``gui/src/screens``. Where it asks the server for its answers, it does so
+with TanStack Query's ``useQuery``, through the functions of ``gui/src/api/client.ts``, every query
+of the open project keyed on the revision the state names: with ``placeholderData`` a tab keeps the
+answer it had on screen while the next is read, and with ``useKept`` its last good one where the
+read of a new revision fails. Where it writes an edit or an undo, it does so through ``writeEdit``
+and ``writeUndo``, so that the heading hears of every write. What it decides - what an answer means
+for what is drawn, which control is offered, what typed text asks of the server - belongs in a
+function of ``gui/src/lib``, what it remembers between answers in ``gui/src/state``, and a new call
+to the server in ``gui/src/api``: the three folders the unit tests' coverage gate holds. What it
+draws belongs in a view of ``gui/src/components``. A ``*View`` is a picture of its props, handed
+everything it shows and asking nothing of the server, so that a story, in a ``*.stories.tsx``
+beside the view, can draw each state of one with no server running. A new address is a ``Route`` of
+``gui/src/lib/route.ts``, read off the location by ``parseRoute`` and written by ``hrefOf``, and
+``App``, in ``gui/src/app/App.tsx``, draws the screen it names. The screen's journeys go in
+``gui/e2e/`` and drive it in a browser against a real ``ddd gui``: *Checking the pages*, below,
+says how they are run and what the fixtures that serve them provide.
 
 React Aria Components is the widget library the screens are built from, wrapped once in
 ``gui/src/ui/`` - Button, ComboBox and Table over its own primitives, Chip, Banner and
@@ -1158,6 +1775,83 @@ Playwright's Linux image, since Windows and Linux draw text differently, through
 compose run --rm gui-screenshots`` on a developer's machine or ci's own job of that name.
 ``UPDATE=1 docker compose run --rm gui-screenshots`` writes the references afresh, and they
 are made nowhere else.
+
+The page's rules
+~~~~~~~~~~~~~~~~
+
+No decision of the page's domain is to be made in a ``.tsx`` file of the page or in a hook of
+``gui/src/hooks``, nor anything kept there that a test would want to call. Each such choice is made
+in ``gui/src/lib``, ``gui/src/state`` or ``gui/src/api``, where Vitest runs it in node, with no
+DOM, and the coverage gate holds every line and branch of it; a screen, a view or a hook does no
+more than put what was decided in front of the reader. No unit test runs a ``.tsx`` file. The
+journeys run the compiled pages, every screen's code with them, yet they hold only what they
+assert: a branch they pass through without asserting its outcome is held by nothing, and logic kept
+in a ``.tsx`` file is held only as far as some journey asserts its result. ``gui/vite.config.ts``
+states the rule where it sets the gate, and ``useDebounced`` and ``useLayout`` state it among the
+hooks.
+
+The folders of the page are layered as the Python package is, and ``gui/src/layers.test.ts`` holds
+the layers as data. ``LAYERS`` lists them in the order the pieces above give; a file imports only
+from its own folder and the folders before it, and a file of ``ui`` from no other folder whatever,
+since a control is meant to serve any screen as it is. A file in a folder the list does not hold
+fails the walk, so a new folder takes its place in the list as a new module of ``ddd`` takes its
+row; a test, a story and the stories' fixtures are left out of the walk, and no file of the page
+may import one. The imports that go the wrong way are listed in ``WRONG_WAY`` - today each of them
+a control of ``ui`` reaching into ``lib`` - and the list only shrinks: a pair missing from it fails
+the walk, as does a pair listed that is gone, so an entry leaves the list in the commit that ends
+its import. Import cycles between files are listed in ``LOOPS`` the same way.
+
+Every request a screen sends, the state's long poll aside, goes through TanStack Query and the one
+query client ``gui/src/main.tsx`` sets up: a read as a query, a write as a mutation. The library
+asks a failed query no second time, and neither a query nor a mutation waits for the browser to say
+it is online, the server being on loopback. A query of the open project is keyed on what it asks
+and on the revision it is about, so that each new revision is asked afresh. What the Graph, Units,
+Types, Shared files and Files tabs draw once such a read fails is ``useKept``'s to say, over
+``kept`` and ``shown`` in ``gui/src/lib/kept.ts``: the last good answer to the same question where
+the read of a new revision failed, and none where the server refused the question. The Findings
+tab, which reads its listing a page at a time, keeps the listing it last drew whole by rules of its
+own (``drawnWindow`` and ``keptAfter``, in ``gui/src/lib/findingsWindow.ts``), and the Compare tab
+draws no earlier answer once the read of a new revision fails.
+
+A journey waits for what the reader sees: an assertion on the page, which Playwright asks again
+until it holds or its time runs out, and not the answer the page waits for, whose arrival says
+nothing yet of what the page drew from it. Where what it asserts is a request or an answer itself -
+that the page asked, or what the server answered - it waits for that request or response; where it
+asserts what is left once the page's own waits are over, it waits past the longest of them
+(``PAST_THE_WAITS``, in ``gui/e2e/demo.ts``). ``gui/playwright.config.ts`` sets no retries, so a
+journey that passes only when run again fails.
+
+Every journey that sets a cell of a grid types into it key by key, as a reader types, with
+``pressSequentially`` (``typed``, in ``gui/e2e/values.spec.ts``): a cell handles keys itself, and
+``fill`` puts the whole text in at once, past whatever the field does with a key. A ComboBox, such
+as "Go to a variable", handles keys too, and the journeys type into one key by key in some places
+and fill it in others.
+
+Building the pages
+~~~~~~~~~~~~~~~~~~
+
+``ddd gui`` serves pages compiled from ``gui/``, a Vite project in TypeScript and React, into
+``src/ddd/gui/static/``. git ignores the compiled pages, and Node.js is needed where they are
+compiled, never where ddd is installed. The release build compiles them before it builds the
+wheel, which then carries them. The ``gui`` job of ci does the same and uploads the wheel as
+``ddd-tool-<commit>``, stamped as a development build of that commit, so every branch ci runs on
+installs without Node.js as well, and
+``dev-build`` does it again for the :ref:`development build <development-builds>` of the last
+commit of a push to ``master`` or to a pull request, which TestPyPI serves to anybody. The image
+behind ``docker compose`` compiles them in a build stage of its own, thrown away with its
+Node.js: the image carries the pages and no Node.js. A source checkout needs Node.js 24 to build
+them, with the package installed so that its types can be generated:
+
+.. code-block:: text
+
+   cd gui
+   npm ci
+   npm run schemas     # TypeScript types of the api, from ddd.gui.contract
+   npm run build       # the pages, and third-party-licenses.txt beside them
+   npm run watch       # rebuilds on every change; reload the page ddd gui serves
+
+Checking the pages
+~~~~~~~~~~~~~~~~~~
 
 ``npm run lint`` and ``npm run typecheck`` are the frontend's ruff and mypy, and ``npm test``
 runs Vitest with a 100 % gate over the modules that hold logic - ``src/api``, ``src/lib`` and
@@ -1256,6 +1950,9 @@ overflows that worker's stack on a chain so deep, so the canvas is laid out in r
 state no example and no other generated project reaches. In Chrome on Linux the shortest chain
 laid out in ranks only is 908 components long, and the fixture's is more than twice that.
 
+The licence walk
+~~~~~~~~~~~~~~~~
+
 The build writes the licence of every package the pages bundle into
 ``third-party-licenses.txt``, beside them, and refuses a bundled package whose licence is not
 MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause or 0BSD. It lists every production package of
@@ -1265,6 +1962,9 @@ production package of the lock file the walk did not list - which would ship wit
 and past the licence check - and a package it listed that the lock file does not hold. The
 project screen's canvas is drawn with ``@xyflow/react`` and laid out with ``@dagrejs/dagre``, both
 MIT.
+
+Generated projects and the benchmark
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``.venv/bin/python tools/generate_project.py DIRECTORY --declarations N`` writes a project of
 ``N`` declarations, rounded down to even components and refused under 120, to measure ``ddd
@@ -1364,222 +2064,3 @@ figures either half takes on the sizes and shapes it makes are not kept here, th
 in the largest file, the rename and the open above aside, but in
 ``docs/superpowers/plans/2026-09-30-gui-large-projects.md``'s own *Figures* section, and the
 pull request that carried them.
-
-A change to the project's units - a rename, an addition, a description, a removal, an
-adoption - is planned once, in ``ddd.lsp.units``: the operations ``ddd.editing`` takes, on
-json pointers, file by file, or a refusal naming the file it concerns. The language server
-renders a plan as the text edits of ``F2`` on a unit and of its two quick fixes on
-``unknown-unit``; ``ddd gui`` previews the same plan and posts its changes, unchanged, to
-``POST /api/edit``. Neither client decides on its own what a rename or an adoption does, so
-the two can never disagree about it - as ``ddd.lsp.edits.settle`` already does for a
-variable's keys, one rule the language server's reconcile quick fix and ``ddd gui``'s
-variable panel both read.
-
-That rule includes what the project would say of the declaration once a key is written, as far as
-the declaration and the type it names can say it. A rule between keys - an enumeration wants an
-integer datatype, a string a byte, one dimension and no unit - is held by the models and by no
-list of keys, and the analysis files three more ``schema`` findings from the declaration and its
-type: limits derived from a datatype and a conversion that are not finite on a declaration stating
-none of its own, a shape past the caps by its numbers alone, each constant it names counted as
-one, and, for a declaration naming a string type, anything but one dimension and no display
-format. ``settled_at`` asks all of them, of the
-definition as the key would leave it
-(``ddd.lsp.edits.loading_problem``, over ``ddd.models.definition_problem``, which
-``ddd.declaration_plans`` asks of a declared object too), told what the project's types fix by
-``ddd.lsp.edits.type_conversions``; the analysis takes each rule from the models, so that the
-sentence is one. What needs more of the project - the leaves of a structure, a map's axes, the
-constant a dimension names, a plugin's ``extensions`` - is not asked, and stays a finding of the
-next analysis. A declaration whose answer is a problem is ``Unsettled`` with the reason ``load``. A
-text ``json.loads`` takes and the loader refuses - a key written twice, which an editor's buffer
-may hold - is such an answer as well, in the loader's words, and never an exception. Every button
-- a quick fix, and the page's fix of a ``definition-mismatch`` - is built from
-``reconciliations``, so none of them leaves a file unable to load by what is asked: the editor
-leaves such a declaration out of an action that reaches several, as it leaves out one a type
-fixes, and the page drops a fix that cannot reach every declaration. The variable's panel is the
-one client that chooses otherwise: ``GET /api/settle`` settles with ``withholding=False``, its
-reader chose the value, and ``unloadable`` in its reply says which declarations would not load and
-why, in the sentence ``ddd check`` files as ``schema`` once the change is written. The page draws
-each sentence as it comes, above Apply, which stays available: ``unloadableOf``, in
-``gui/src/lib/units.ts`` and under the page's own tests, says which.
-
-What a key of a variable offers the panel is worked out in ``ddd.variable_keys``: per key,
-and per declaration, whether that declaration's kind has the key at all and whether it
-must state it - ``ddd.models.definition_keys``, plus the storage keys a declaration cannot
-be left without - beside the values in play, one entry per value however its file spells
-it, the components stating it and whether one of them produces the variable. It says which
-field chooses the key and what that field names: the eleven datatypes, the project's
-types, its declared constants, or its axes and measurements, which the navigation index
-records as it reads each declaration's kind. ``GET /api/variable`` answers those beside
-the declarations themselves; ``GET /api/settle`` settles any of the twelve keys of
-``ddd.lsp.edits.PROPAGATED_KEYS`` and is the same endpoint the unit has always used.
-``ddd.value_identity.same_value`` decides when two spellings are one value - a conversion
-through the models and an enum by its name, limits as the numbers they resolve to, compared
-exactly as ``definition-mismatch`` compares them and never as the doubles nearest them,
-everything else its canonical json text, anything the models refuse outright falling back to
-that text - so the panel's values in play, ``definition-mismatch`` and what
-``GET /api/settle`` previews can never disagree about one.
-
-Where a finding leads is answered once, in ``ddd.finding_routes``, from the finding's own
-check, file and pointer, together with the file's own kind and whether it loaded: the
-variable a declaration is about, the unit a check such as ``unknown-unit`` names, the type
-an entry declares, or the component the finding is filed on - and nothing for a finding
-with nowhere to go, a file that did not load or one of a kind the page has no screen for
-among them. ``GET /api/findings``, ``GET /api/variable``, ``GET /api/unit`` and ``GET
-/api/type`` all carry that answer on every finding they list. ``ddd.finding_fixes`` plans
-the one fix a finding has nowhere else to offer: a ``missing-id`` finding's identity, from
-the same walk ``ddd.identity.unstamped`` gives ``ddd id`` and the language server's own
-quick fix, written as the operations ``POST /api/edit`` takes rather than as a text edit - the
-operation ``ddd id`` hands the engine too (``ddd.identity.stamp``);
-``GET /api/fix`` previews it, as ``GET /api/settle`` previews a settlement.
-``ddd.lsp.edits.settle`` itself now compares what a value means rather than its own text,
-the same ``ddd.value_identity.same_value`` the panel's values in play already read - which
-is why ``ddd gui`` no longer narrows a settlement of its own: ``ddd.variables.narrowed`` is
-gone, the rule read from ``ddd.lsp.edits.settle`` alone now.
-
-The types a project declares are read by ``ddd.project_types`` and changed by
-``ddd.type_plans``, the pair ``ddd.project_units`` and ``ddd.lsp.units`` already make for
-units. Neither indexes anything new: ``ddd.lsp.navigation.Index`` records every type's entry
-and the header of each external one, every declaration and member naming one, and every c
-identifier the project has spent, and what a type *says* is read from the document at its
-entry. A rename is the editor's rename - ``rename_sites`` says which strings it rewrites,
-``named_by_a_header`` why an external type is not renamed at all and ``rename_problem`` why
-a name may not be used, so the tab and the editor cannot disagree - planned as edit-engine
-operations rather than the text edits ``rename_edits`` answers, the way the identity fix
-does. ``GET /api/types`` lists them, ``GET /api/type`` answers one with its uses and its
-members, and ``GET /api/type-plan`` previews a change of either kind as ``PlanReply``, which
-the page applies through ``POST /api/edit`` and the undo puts back. A key set is asked of the
-models as the entry would be left, as ``settled_at`` asks of a definition:
-``ddd.models.type_problem`` validates the entry by its ``type`` and, for a scalar type stating no
-limits, holds the limits its datatype and conversion derive finite, as the analysis does, and
-``set_key`` refuses what it refuses, ``invalid``, in the models' words. It is asked of the entry
-as it stands too, and an answer the change leaves as it was refuses nothing: a type the analysis
-refuses already is planned a change leaving that refusal as it was, and one mending it.
-
-``ddd.declaration_plans`` sits beside ``ddd.type_plans`` and ``ddd.project_units``: a
-component may add a declaration of a variable the project already declares or of a new
-object of one of the six kinds, and its three verbs take a file, a name and a scope to
-read one; a file, a scope and a definition to declare one; and a file and a name to
-remove one. A variable another component declares ``local`` is not one it may read:
-``Index.producers`` counts a local among the producers of a name, so ``scopes_for`` asks the
-scope each declaration states instead and answers none, ``declarable`` leaves the name out,
-and ``read_object`` refuses it in any scope, since a declaration beside a local is the
-``local-conflict`` the analysis reports whatever its scope.
-
-``ddd.object_values`` sits beside ``ddd.declaration_plans`` and ``ddd.type_plans``: what
-one object's grid shows - its kind, datatype, unit, conversion, resolved limits, shape,
-values and the breakpoints of the axes it is laid against - and what changing one cell of
-it takes: an edit-engine ``set`` at the element's own pointer where the file already holds
-an array, or of the whole ``init`` where it states one value for every element or none at
-all, written into the file that produces it either way. ``set_cells`` plans the cells
-typed into the grid where more than one of them sets an element: a ``set`` at each one's
-own pointer, in one edit, so that what nobody typed stays as the file writes it, its
-spellings and its layout too - or, where the array is not written yet or is too short for
-one of them, the whole ``init`` with each of them set in it, as for one cell. It refuses
-what ``set_cell`` refuses, in the same order, and a scalar besides, saying it has no cell
-for a value to sit in, where ``set_cell`` sets its one cell; and it names every cell past
-the shape or holding a value its datatype cannot hold, as ``set_values`` names a table's.
-``set_values`` sits beside ``set_cell`` for a whole table pasted at once. The shape is
-checked here too, because
-the page that already checked it is not this function's only caller, and every element
-is weighed by the same ``_acceptable``, a refusal naming up to five that fail - each
-with its own reason, since a block can fail two checks at once - and, beyond that, how
-many more, rather than stopping at the first. It always plans one
-``set`` of the whole ``init`` regardless of what the file held before - one line for a
-curve, whose ``init`` sits on a line of its own, and one line per row for a map, whose
-``init`` is written a row to a line. A shape of more than two dimensions is refused
-rather than drawn a dimension short, a grid being rows of cells and nothing deeper; and
-a name that is not produced by exactly one declaration answers its grid read-only,
-because the values and the owner are the analysis's own
-producer's and ``Index.producers`` need not name that same declaration first.
-
-The edit engine learnt one thing for adoption: a change whose ``fingerprint`` is ``null``
-creates its file, one ``set`` of the whole document at the root pointer, and is refused as
-``stale`` if the file exists by the time the edit is made. It is staged and renamed into
-place like any other write, and taken away again if a later file of the same edit fails. The
-session of ``ddd gui`` accepts such a change only beside the open project's description, and
-only when the same edit's change to that description leaves the new file among its
-``includes``; any other is refused as ``invalid`` before anything is written. Where a build
-generates that description - the ``ddd-build.json`` beside it naming it, as ``ddd_generate()``
-leaves one without ``PROJECT`` - it accepts none, nor any change of the description or of
-another file under the build tree it is generated in, each refused as ``generated``: the build
-writes the description again at every configure, and which files belong to the project is
-``ddd_add_component()``'s to say. That tree is the nearest directory at or above the record
-holding a ``CMakeCache.txt``, unless the source tree that cache names lies under it, as an
-in-source build's does, and the description's own directory otherwise. What
-says a description is not generated is its record's ``origin`` key, ``given`` where
-the description was handed to ``ddd_generate()`` as ``PROJECT``, so that a description given
-with an ``OUTPUT_DIRECTORY`` of its own directory, the record written beside it and naming it,
-is not taken for one the build generates. Any other record is the build's, a record without the
-key included, which is every record of a collected description and every one a module wrote
-before the key: a project given with such a record beside it stays refused until the build is
-configured again. The file it creates takes the mode, and where the process may set them the
-owner and group, of the project description beside it, so ``ddd gui`` running in a container
-leaves the developer a file of their own rather than root's.
-
-Every write of the engine, an edit's and an undo's alike, looks at its file once more after
-the stage is written and right before the rename - or the removal, for a file an edit
-created. A file that no longer holds the bytes the write was made from, or that exists
-where the write creates it, was changed by somebody else since the edit read it, and is
-refused as ``stale`` rather than overwritten, taken away or brought back; the files
-already written are put back, each one that still holds what the write left. A save landing
-in the instant between that last look and the rename is still written over, no lock the file
-systems offer closing that moment; and a file another writer creates there in that instant is
-replaced, the rename taking whatever holds the name, where a write that refuses a name already
-taken would close it. ``stale`` says that every one went back - the page tells a person that
-nothing was written - and where one could not, the refusal is ``unwritable`` and its sentence
-names the files it could not put back.
-
-A file this process may not write is refused ``unwritable`` before the first file of an edit,
-or of an undo, is staged, on every system: one with no permission to write it at all - a
-mode of ``0444``, which is what Windows' read-only flag reads as - for root as for anyone, or
-one the system says this process may not write, as it does for a file of another user's or on
-a read-only mount. On Windows that question reads the read-only flag and nothing else,
-``os.access`` leaving a file's permissions unasked: a file they forbid this process, or one on a
-share that keeps no such flag, passes it, and the edit is refused when that file's stage cannot
-replace it, once its retries are spent, with every file renamed before it put back. Windows
-refused the rename of a stage that had taken a read-only file's access, after its second of
-retries, and left that stage beside the file; Linux, where a rename asks the permission of the
-folder and not of the file, wrote the file through and kept it read-only. A stage that is to
-take a file's access is created ``0600``, for its owner alone, and a stage a write refused is
-made writable before it is taken away, Windows not deleting a read-only file.
-
-An edit stages every one of its files before it renames any. The stages are written and
-closed, then synced together - on up to ``SYNC_WORKERS`` threads, a sync waiting for the disk
-and a disk taking many at once, where one after the other cost milliseconds a file - and only
-then renamed, one file after the other, each given its file's access and its file looked at
-once more right before. A sync the file system has none to offer, ``EINVAL`` or ``ENOTSUP``,
-is let by, and any other error refuses the write; one that fails refuses the edit before any
-file is renamed. An undo is written the same way, the file an edit created taken away in its
-turn; only the put-back of a write that is refused - the files already renamed, or the ones an
-undo had put back - writes one file at a time, each stage synced as it is made, as it is rare.
-What an edit is made all at once against is a refusal and not a stop: a server killed while it
-writes - a closed terminal, a ``kill`` - can leave some of the files it had renamed as the edit
-made them, the others as they were, the stages it was writing beside them, and nothing to undo
-once it is started again, and ``Changes`` in ``ddd.gui.contract`` says so. On a journaling
-file system that has a sync to offer, a power cut leaves each file as it was or as the edit
-made it, and not empty.
-
-Undo is the same engine read backwards. ``ddd.editing.apply_changes`` answers a
-:class:`~ddd.editing.Written` per file - the bytes it held before, ``None`` for a file the
-edit created, and the fingerprint of the bytes it left - and ``ddd.editing.restore`` writes
-those back through the same staging and sync, taking away again a file the edit created and,
-when one file of several cannot be written, writing the ones already put back forward to what
-the edit had left them. ``ddd.editing.unchanged`` is what says an edit may still be put back: a
-file whose bytes are no longer the ones it left is somebody else's now, and the whole undo
-is refused as ``stale`` rather than half of it applied, as it is for a file that cannot be read.
-Where a file the edit wrote is gone, or holds other bytes, the disk has moved past that edit, so
-``Session.undo`` takes it off the stack with the refusal - as ``Session.preview_refused`` does
-where the preview meets it first - and the edits under it come within reach. One whose files
-only could not be read, or written - a permission, a handle held without sharing, a full disk -
-stays, for the file to be mended and the undo asked again. The session keeps one stack of
-``Undoable`` entries per open project, numbered as it pushes and capped at ``MAX_UNDO`` - fifty -
-entries, each labelled by the screen that applied it; ``POST /api/edit`` takes that label,
-because only the screen knows that the edit was "the rename of 'rpm' to 'RPM'".
-``GET /api/state`` carries ``Session.undoable``, the top of the stack, so the control
-appears without a request of its own, ``GET /api/undo`` previews it - the lines each file
-would get back, and no operations, since an undo is bytes the server is holding rather than
-an edit the page composes - and ``POST /api/undo`` calls ``Session.undo``. Both name the entry by
-its own number, ``?at=`` and ``at``, and both refuse one that is no longer the top
-(``Session.to_undo``), so that two windows cannot put back each other's changes, nor take one off
-the stack for the other. The stack lives in the running server and nothing of it is written into
-the project.

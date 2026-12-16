@@ -1,0 +1,166 @@
+import type { ListedFinding } from "../api/types";
+import { declarationKey } from "../lib/filter";
+import { inError } from "../lib/findingsByRow";
+import { Banner } from "../ui/Banner";
+import { Button } from "../ui/Button";
+import { Cell, Column, LongTable, Row, TableBody, TableHeader } from "../ui/Table";
+import { FindingChip } from "./FindingChip";
+
+/** One row of a component's table: what `GET /api/component` answers of a declaration
+ * (`ComponentRow`), with the key the table knows it by and the findings filed on it. Nothing in it
+ * is decided here: `shape` is the Shape column's text as the server put it together, `grid` says
+ * whether that text is a button to the values page, and `unit` is the unit the declaration
+ * means. */
+export interface DeclarationLine {
+  /** The key the row is known by: where the declaration is in its file (`ComponentRow.pointer`). */
+  id: string;
+  /** The declaration's name, or the placeholder the page names one that states none by. */
+  name: string;
+  scope: string | null;
+  kind: string | null;
+  type: string | null;
+  unit: string;
+  shape: string | null;
+  grid: boolean;
+  own: readonly ListedFinding[];
+}
+
+export interface ComponentTableViewProps {
+  /** The component the table is of, for its label. */
+  name: string;
+  /** The rows to draw: those the filter leaves, as many as have been put back. */
+  rows: readonly DeclarationLine[];
+  /** Whether the table has rows still to come (`rowsToCome`, lib/filter.ts). */
+  rowsToCome: boolean;
+  /** The keys of the rows selected: the declaration whose panel is open. */
+  selected: ReadonlySet<string>;
+  /** The page is stopped: the buttons in the cells do nothing. */
+  stopped: boolean;
+  /** A row selected, or the selection cleared: the key of the row. */
+  onSelect: (key: string | undefined) => void;
+  /** The Shape button pressed: the declaration whose values page to open. */
+  onValues: (name: string) => void;
+  /** The Unit button pressed: the declaration whose unit to set. */
+  onUnit: (name: string) => void;
+}
+
+/** A component's table, a picture of its props: a row for each declaration, its scope, name, kind,
+ * type, shape, unit and findings. The Shape cell is a button to the declaration's values page where
+ * its row says a grid opens, and plain text otherwise. */
+export function ComponentTableView({
+  name,
+  rows,
+  rowsToCome,
+  selected,
+  stopped,
+  onSelect,
+  onValues,
+  onUnit,
+}: ComponentTableViewProps) {
+  return (
+    <LongTable
+      aria-label={`Declarations of ${name}`}
+      rowsToCome={rowsToCome}
+      selectionMode="single"
+      selectedKeys={selected}
+      onSelectionChange={(keys) => onSelect(keys === "all" ? undefined : [...keys][0]?.toString())}
+    >
+      <TableHeader>
+        {/* Widths. Scope and Kind are fixed, their words the schema's own ("output",
+            "measurement"): `minWidth` repeats Scope's width, as React Aria floors a column with
+            none of its own at 75px. The other five share the rest - Name and Type 3fr each, Shape
+            2fr, Unit 1fr, Findings 4fr - and a column never goes below its `minWidth`: Name keeps
+            140px and Unit 55px, and a longer cell is cut with an ellipsis, never wrapped. The
+            floors sum to 515px (70 + 140 + 115 + 45 + 40 + 55 + 50): where the box is narrower than
+            that, it scrolls sideways. */}
+        <Column width={70} minWidth={70}>
+          Scope
+        </Column>
+        <Column isRowHeader width="3fr" minWidth={140}>
+          Name
+        </Column>
+        <Column width={115}>Kind</Column>
+        <Column width="3fr" minWidth={45}>
+          Type
+        </Column>
+        <Column width="2fr" minWidth={40}>
+          Shape
+        </Column>
+        <Column width="1fr" minWidth={55}>
+          Unit
+        </Column>
+        <Column width="4fr" minWidth={50}>
+          Findings
+        </Column>
+      </TableHeader>
+      <TableBody
+        items={rows}
+        // The cells' buttons are disabled with `stopped`, which a row does not hold: React Aria
+        // keeps each row it has rendered for its item, and draws it again only when the item
+        // changes or a value named here does.
+        dependencies={[stopped]}
+      >
+        {(row) => (
+          <Row
+            id={declarationKey(row)}
+            className={({ defaultClassName }) =>
+              inError(row.own) ? `${defaultClassName} has-error` : (defaultClassName ?? "")
+            }
+          >
+            <Cell>{row.scope}</Cell>
+            <Cell>{row.name}</Cell>
+            <Cell>{row.kind}</Cell>
+            <Cell>{row.type}</Cell>
+            <Cell>
+              {row.grid ? (
+                <Button
+                  variant="link"
+                  aria-label={`Show the values of ${row.name}`}
+                  isDisabled={stopped}
+                  onPress={() => onValues(row.name)}
+                >
+                  {row.shape}
+                </Button>
+              ) : (
+                row.shape
+              )}
+            </Cell>
+            <Cell>
+              <Button
+                variant="link"
+                aria-label={`Set the unit of ${row.name}`}
+                isDisabled={stopped}
+                onPress={() => onUnit(row.name)}
+              >
+                {row.unit === "" ? <span className="quiet">none</span> : row.unit}
+              </Button>
+            </Cell>
+            <Cell>
+              {row.own.map((finding) => (
+                <FindingChip key={finding.key} severity={finding.severity} check={finding.check} />
+              ))}
+            </Cell>
+          </Row>
+        )}
+      </TableBody>
+    </LongTable>
+  );
+}
+
+/** What a component's page says in place of its table while its file is not read: the words the
+ * server answers with (`ComponentReply.error`), and, where a newer read failed over a kept
+ * answer, the failed read's own. */
+export function ComponentUnreadView({
+  error,
+  readFailed,
+}: {
+  error: string;
+  readFailed: string | null;
+}) {
+  return (
+    <>
+      {readFailed !== null && <Banner tone="error">{readFailed}</Banner>}
+      <Banner tone="error">{error}</Banner>
+    </>
+  );
+}

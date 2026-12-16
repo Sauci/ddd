@@ -8,12 +8,12 @@ import { type CommaMeaning, decimalText, readNumber, spelledNumber, typedComma }
 import { boundRead, wholePast } from "./objectValues";
 import { hrefOf } from "./route";
 import { unsettledNote } from "./typing";
-import { textOf, unitRefusal } from "./units";
+import { ownerOf, textOf, unitRefusal } from "./units";
 
 /** One entry of a `dimensions` value: the text it reads as, and - for a name - the constant it
  * opens. `href` is `null` wherever `constant` is, as `KeyCell`'s own is wherever `from` is - a
- * literal number names nothing to open (spec 5.3) - and for a name no address can carry
- * (`hrefOf`), which is then read as text. */
+ * literal number names nothing to open - and for a name no address can carry (`hrefOf`), which is
+ * then read as text. */
 export interface DimensionEntry {
   text: string;
   constant: string | null;
@@ -34,11 +34,11 @@ export interface KeyCell {
   href: string | null;
   /** The preview writes this key into this declaration. */
   changing: boolean;
-  /** `text` split into one part per entry of a `dimensions` value, a name among them a link of
-   * its own (spec 5.3) - `null` for every other key, and for a `dimensions` cell whose raw text
-   * is not a json array. `VariableKeysTable` draws these in place of `text` when they are given,
-   * since a `dimensions` value joined into one string, the way `text` reads it, has nowhere to
-   * hang a second entry's own link. */
+  /** `text` split into one part per entry of a `dimensions` value, a name among them a link of its
+   * own - `null` for every other key, and for a `dimensions` cell whose raw text is not a json
+   * array. `VariableKeysTable` draws these in place of `text` when they are given, since a
+   * `dimensions` value joined into one string, the way `text` reads it, has nowhere to hang a
+   * second entry's own link. */
   parts: readonly DimensionEntry[] | null;
 }
 
@@ -87,9 +87,8 @@ const NAMED: Record<string, string> = {
   input: "This project's measurements",
 };
 
-/** The columns of the panel's table, in the order it draws them: the producer's declaration
- * first (spec 1.1), then the rest as the answer lists them, which is the order the project
- * lists its components in.
+/** The columns of the panel's table, in the order it draws them: the producer's declaration first,
+ * then the rest as the answer lists them, which is the order the project lists its components in.
  *
  * The one place that order is decided. The header, every row's cells and each key's `carried`
  * are positional and have to line up, so a column keeps the place it has in the answer (`at`)
@@ -193,10 +192,10 @@ function cellOf(
 }
 
 /** `raw`'s own entries, each a literal number's text or a name paired with where it opens - `null`
- * where `raw` is not a json array, which leaves `text` to show it whole (spec 5.3: a dimension is
- * the one key naming a constant that this table draws, `dimensions` on a variable's declaration -
- * `_DIMENSION_KEY`'s other two places, a declaration's `size` and a structure member's own
- * `dimensions`, are neither this table's row). */
+ * where `raw` is not a json array, which leaves `text` to show it whole (a dimension is the one key
+ * naming a constant that this table draws, `dimensions` on a variable's declaration -
+ * `ddd.pointers.DIMENSION_KEY`'s other two places, a declaration's `size` and a structure member's
+ * own `dimensions`, are neither this table's row). */
 function dimensionEntries(raw: string): readonly DimensionEntry[] | null {
   let value: unknown;
   try {
@@ -291,7 +290,7 @@ function boundOf(value: unknown, text: string | undefined): string {
 
 /** The panel's line under the variable's name. */
 export function describeVariable(variable: VariableReply): string {
-  const first = owner(variable.declarations);
+  const first = ownerOf(variable.declarations);
   if (first === undefined) return "";
   const kind = textOf(first.stated.kind) ?? "declaration";
   const datatype = first.type ?? textOf(first.stated.datatype) ?? "no datatype";
@@ -316,11 +315,6 @@ export function describeVariable(variable: VariableReply): string {
   return `${kind} · ${datatype} · ${who} · ${declarations} · ${state}`;
 }
 
-/** Who the variable belongs to: its producer, else the first declaration listed. */
-function owner(declarations: readonly VariableDeclaration[]): VariableDeclaration | undefined {
-  return declarations.find((entry) => entry.role === "produces") ?? declarations[0];
-}
-
 /** What the answer says about one key, or `undefined` for a key it does not carry. */
 export function offerOf(variable: VariableReply, key: string): VariableKeyOffer | undefined {
   return variable.keys.find((offer) => offer.key === key);
@@ -330,7 +324,30 @@ export function offerOf(variable: VariableReply, key: string): VariableKeyOffer 
  * producer's where a declaration produces the variable and the first in the project's own
  * order where none does. */
 export function startingRaw(variable: VariableReply, key: string): string | null {
-  return offerOf(variable, key)?.values[0]?.raw ?? null;
+  return startOf(variable.keys, key);
+}
+
+/** `startingRaw` read off the keys an answer offers: a type's answer offers its keys as a
+ * variable's does, and its chooser starts by the same rule. */
+function startOf(keys: readonly VariableKeyOffer[], key: string): string | null {
+  return keys.find((offer) => offer.key === key)?.values[0]?.raw ?? null;
+}
+
+/** The key a variable's panel shows, `undefined` for none: the reader's own pick, while the table
+ * lists it to settle; none once they let a row go (`picked` is then `null`); and until they pick,
+ * the first row that disagrees - the first the table lists, and what a red arrow on the canvas
+ * opens the panel for, so that a reader settles it from there in one press. A pick the table does
+ * not list to settle - `kind`, which no chooser settles, or a key held over from another
+ * variable - shows none. */
+export function shownKey(
+  variable: VariableReply | undefined,
+  picked: string | null | undefined,
+): string | undefined {
+  if (variable === undefined || picked === null) return undefined;
+  const rows = keyRows(variable, null).filter((row) => row.settleable);
+  return picked === undefined
+    ? rows.find((row) => row.disagrees)?.key
+    : rows.find((row) => row.key === picked)?.key;
 }
 
 /** The json text a key's chooser has settled on: the reader's pick once they have made one, and
@@ -406,7 +423,7 @@ export function labelOfRaw(_variable: VariableReply, key: string, raw: string | 
   return raw === null ? NOTHING : shortValue(key, raw);
 }
 
-/** Every section a key's chooser lists, narrowed to what was typed (spec 5.2). */
+/** Every section a key's chooser lists, narrowed to what was typed. */
 export function chooserSections(
   offer: VariableKeyOffer,
   owner: string,
@@ -610,21 +627,26 @@ export function typeDatatype(keys: readonly VariableKeyOffer[]): string {
   return rangeDatatype([textOf(keys.find((key) => key.key === "datatype")?.values[0]?.raw)]);
 }
 
+/** The one unit a type states, `null` where it states none: what a type's key chooser lists as in
+ * play, so that the unit picker's first section reads as it does for a variable, whose
+ * declarations state theirs. */
+export function typeUnit(keys: readonly VariableKeyOffer[]): string | null {
+  return textOf(keys.find((key) => key.key === "unit")?.values[0]?.raw);
+}
+
 /** A bound as a range's json writes it: in the digits typed, as `jsonNumber` spells a number
- * field's (3:I1) - where it was the shortest spelling of the double the page weighed it as - and a
- * float's as a float (task 1's n2), given a point where it was typed whole: a float64's bound typed
- * `10000000000000000000` was a whole number past 2^53, which a float holds as no other. */
+ * field's, and a float's as a float, given a point where it was typed whole: a float64's bound
+ * typed `10000000000000000000` is a whole number past 2^53, which a float holds as no other. */
 function boundText(json: string, datatype: string): string {
   return datatype.startsWith("float") && !/[.e]/.test(json) ? `${json}.0` : json;
 }
 
-/** What a key's chooser field reads while nothing is being typed into it (decision 15.3), by one
- * rule for the variable's panel and the type's, where each spelled it out for itself in the screen
- * (fix round 1, M8): nothing while no key is selected, or while the two fields make no range
- * (`broken`) - they show what was typed themselves; a range they make, as the range it comes to
- * (`target`); any other key as the value the chooser settled on (`chosen`), a unit refused for its
- * spaces among them, the note under the field saying why. `label` is the panel's own spelling of
- * a key's value. */
+/** What a key's chooser field reads while nothing is being typed into it, by one rule for the
+ * variable's panel and the type's, where each spelled it out for itself in the screen: nothing
+ * while no key is selected, or while the two fields make no range (`broken`) - they show what was
+ * typed themselves; a range they make, as the range it comes to (`target`); any other key as the
+ * value the chooser settled on (`chosen`), a unit refused for its spaces among them, the note under
+ * the field saying why. `label` is the panel's own spelling of a key's value. */
 export function settledLabel(
   selected: string | undefined,
   broken: string | null,
@@ -650,13 +672,83 @@ export function settleNote(
   return null;
 }
 
+/** What a key's chooser comes to (`keySettling`). */
+export interface KeySettling {
+  /** The two fields of a range: as the reader left them, else the range the key starts on, and
+   * two empty fields while no key is shown. */
+  range: { min: string; max: string };
+  /** The json text the chooser has settled on (`settledRaw`), `null` while no key is shown. */
+  chosen: string | null;
+  /** What is wrong with it (`settleNote`), said under the field in place of a plan. */
+  broken: string | null;
+  /** What Apply would write: the range the two fields make for `limits`, and what the chooser
+   * settled on for any other key. `null` while no key is shown or `broken` stands - and for
+   * "state nothing" too, a value in its own right, so whether anything is asked is read off the
+   * key and `broken` (`settleAsk`), never off this. */
+  target: string | null;
+}
+
+/**
+ * What a key's chooser comes to, by one rule for a variable's panel and a type's, from the keys
+ * the answer offers, the key shown, the value the reader picked (a tri-state, as `settledRaw`
+ * reads it) and what they put in the two fields of a range (`edited`), and the datatype a range
+ * is read by.
+ *
+ * A range is written from its two fields, so what Apply writes is read back out of them, never
+ * kept beside them, and the two cannot drift apart. Until the reader touches them they hold the
+ * range the key starts on (`startingRaw`), however the row was opened: two empty fields are a
+ * removal, which a reader asks for, never what a row opens on.
+ */
+export function keySettling(
+  keys: readonly VariableKeyOffer[],
+  selected: string | undefined,
+  chosen: string | null | undefined,
+  edited: { min: string; max: string } | undefined,
+  datatype: string,
+): KeySettling {
+  const starting = selected === undefined ? null : startOf(keys, selected);
+  const range = edited ?? limitsOf(starting);
+  if (selected === undefined) return { range, chosen: null, broken: null, target: null };
+  const settled = settledRaw(chosen, starting);
+  const broken = settleNote(selected, range, datatype, settled);
+  const target =
+    broken !== null
+      ? null
+      : selected === "limits"
+        ? limitsRaw(range.min, range.max, datatype)
+        : settled;
+  return { range, chosen: settled, broken, target };
+}
+
+/** What a key's chooser asks a plan of: the key shown, and what Apply would write to it. Where
+ * there is nothing to ask yet, `settleAsk` answers `null` in its place; once there is, a `target`
+ * of `null` is still a value in its own right, "state nothing". */
+export interface SettleRequest {
+  selected: string;
+  target: string | null;
+}
+
+/**
+ * Whether a key's chooser asks a plan of what it settled on, and of what, by one rule for a
+ * variable's panel and a type's: the key shown and its `target`, else `null` - while no key is
+ * shown, and while `broken` stands, so that a value that is none is never planned, not even as the
+ * removal its `null` target would otherwise ask for. Settling on nothing, with nothing broken, asks
+ * all the same.
+ */
+export function settleAsk(
+  selected: string | undefined,
+  { broken, target }: Pick<KeySettling, "broken" | "target">,
+): SettleRequest | null {
+  return selected === undefined || broken !== null ? null : { selected, target };
+}
+
 /** The json text a range typed into the two fields travels as; `null` while it is not one.
  *
- * A range is two numbers with the maximum at least the minimum (spec 5.2), which is what
- * `Limits` itself allows: a pair the models refuse would be written into every declaration
- * and stop each of those files loading, so it never becomes a value to settle on. `datatype` is
- * what it is read by (`rangeDatatype`). Each bound travels as the text typed (`boundText`),
- * weighed first as the double the page holds of it, which is not what is sent.
+ * A range is two numbers with the maximum at least the minimum, which is what `Limits` itself
+ * allows: a pair the models refuse would be written into every declaration and stop each of those
+ * files loading, so it never becomes a value to settle on. `datatype` is what it is read by
+ * (`rangeDatatype`). Each bound travels as the text typed (`boundText`), weighed first as the
+ * double the page holds of it, which is not what is sent.
  */
 export function limitsRaw(min: string, max: string, datatype = ""): string | null {
   const range = rangeOf(min, max, datatype);

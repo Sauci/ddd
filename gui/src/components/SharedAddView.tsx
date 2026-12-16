@@ -1,4 +1,5 @@
 import type { PlanReply } from "../api/types";
+import { consequence, PLANNING, shownChanges } from "../lib/plans";
 import {
   addTitle,
   kindNamed,
@@ -6,7 +7,6 @@ import {
   SHARED_VOCABULARIES,
   vocabularyOf,
 } from "../lib/shared";
-import { consequence, PLANNING, shownChanges } from "../lib/units";
 import { Button } from "../ui/Button";
 import { ComboBox } from "../ui/ComboBox";
 import { Panel } from "../ui/Panel";
@@ -28,8 +28,7 @@ export interface SharedAddViewProps {
   access: string;
   onAccess: (text: string) => void;
   /** The chooser's own pick or Enter, apart from typing (`onAccess`): a discrete commit, which
-   * `SharedPage.tsx` takes at once rather than waiting out a pause as it does for typing (spec
-   * §6, Ruling T12-3). */
+   * `SharedPage.tsx` takes at once rather than waiting out a pause as it does for typing. */
   onAccessPicked: (text: string) => void;
   /** What the Alignment field holds: the whole number of bytes a section guarantees. */
   alignment: string;
@@ -39,7 +38,7 @@ export interface SharedAddViewProps {
   onEvent: (text: string) => void;
   plan: PlanReply | null;
   /** Whether the plan is asked for and has not come: the form then says `PLANNING` where its
-   * consequence stands, while it says no refusal (`planning`, lib/units.ts). */
+   * consequence stands, while it says no refusal (`planning`, lib/plans.ts). */
   planning?: boolean;
   refusal: string | null;
   changesShown: boolean;
@@ -50,9 +49,9 @@ export interface SharedAddViewProps {
 }
 
 /**
- * The form that declares a new entry of any of the tab's three vocabularies (design §4.3's `add`):
- * the chooser, the fields that vocabulary needs, and a preview applied the way every other change
- * in the interface is (spec 5.2's own closing line).
+ * The form that declares a new entry of any of the tab's three vocabularies (`add`): the chooser,
+ * the fields that vocabulary needs, and a preview applied the way every other change in the
+ * interface is.
  *
  * One form and not one per vocabulary, because the tab has one button and one address shape: the
  * Declare button opens it with the chooser unset, and a route naming an entry nothing declares

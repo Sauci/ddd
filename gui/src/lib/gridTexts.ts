@@ -6,10 +6,10 @@ import { cellText, type TypedCell, wanted } from "./objectValues";
  * has, row by row, as `cellText` reads it of a cell nothing is typed into. */
 type Texts = readonly (readonly string[])[];
 
-/** What a reply shows with nothing typed into it, in either reading, and the widths of its
- * columns: worked out once for as long as the page holds the reply, where the grid used to read
- * every cell of it again on every keystroke - twice, once for the field and once for its column's
- * width - and, past the readings the page keeps (`heldReadings`), read each float anew (15:M8). */
+/** What a reply shows with nothing typed into it, in either reading, and the widths of its columns:
+ * worked out once for as long as the page holds the reply, rather than reading every cell of it
+ * again on every keystroke - twice, once for the field and once for its column's width - and, past
+ * the readings the page keeps (`heldReadings`), reading each float anew. */
 interface Shown {
   texts: Texts;
   /** By how many columns `chars` was counted. */
@@ -86,7 +86,7 @@ export interface GridTexts {
 /**
  * What the grid shows of `reply` in the reading asked for, with `typed` typed into it - worked out
  * from what the reply shows (`shownOf`, once) and from the cells typed into alone: a keystroke
- * costs the cells typed into and the columns they are in, not every cell of the grid (15:M8).
+ * costs the cells typed into and the columns they are in, not every cell of the grid.
  */
 export function gridTexts(
   reply: ValuesReply,

@@ -447,6 +447,17 @@ function(_ddd_absolute_input variable base context)
     set(${variable} "${path}" PARENT_SCOPE)
 endfunction()
 
+# Whether a file is named as a DDD description, *.ddd.json, compared without regard to case as the tool compares a name:
+# X.DDD.JSON is one, as the tool reads it.
+function(_ddd_is_description variable file)
+    string(TOLOWER "${file}" spelled)
+    if(spelled MATCHES "\\.ddd\\.json$")
+        set(${variable} TRUE PARENT_SCOPE)
+    else()
+        set(${variable} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
 # Refuses a description whose top level key is "project". ddd_add_component() registers components and vocabulary files,
 # whose includes nothing follows: a project file registered here is collected into the generation, but only the file
 # itself is a dependency, so an edit to what it includes - or to a plugin it names - builds to "no work to do" over
@@ -485,7 +496,8 @@ function(ddd_add_component target)
 
     foreach(description IN LISTS arg_JSON)
         _ddd_absolute_input(description "${CMAKE_CURRENT_SOURCE_DIR}" "ddd_add_component")
-        if(NOT description MATCHES "\\.ddd\\.json$")
+        _ddd_is_description(is_description "${description}")
+        if(NOT is_description)
             message(FATAL_ERROR "ddd_add_component: \"${description}\" registered on target \"${target}\" is a DDD "
                                 "description and has to be named \"*.ddd.json\".")
         endif()

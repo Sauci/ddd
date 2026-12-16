@@ -65,19 +65,19 @@ export interface Plot {
   /** Where the frame's left edge stands: `BOX.left`, or further right where a reading is too long
    * for that margin. */
   left: number;
-  /** The greatest and the least value a cell holds, each beside the frame at the place of the
-   * point that reads it, the greatest first - what a reader finds in the grid, never the padded
-   * range's own figures, which no cell holds (16:M22). One where every cell reads alike, none where
-   * no cell holds a value. */
+  /** The greatest and the least value a cell holds, each beside the frame at the place of the point
+   * that reads it, the greatest first - what a reader finds in the grid, never the padded range's
+   * own figures, which no cell holds. One where every cell reads alike, none where no cell holds a
+   * value. */
   readings: PlotReading[];
 }
 
 const PAD = 20;
 
 /** The axis whose readings place the values along the bottom, or `undefined` where they sit at
- * their indices: an object laid against no axis, or against one stating fewer breakpoints than
- * the shape has columns, which places none of them - no breakpoint of it could place the columns
- * past its last in order (15:M7). */
+ * their indices: an object laid against no axis, or against one stating fewer breakpoints than the
+ * shape has columns, which places none of them - no breakpoint of it could place the columns past
+ * its last in order. */
 function placing(reply: ValuesReply): GridAxis | undefined {
   const axis = columnAxis(reply);
   return axis === undefined || axis.breakpoints.length < wanted(reply)[1] ? undefined : axis;
@@ -107,7 +107,7 @@ function drawnRows(reply: ValuesReply): number[][] {
 
 /** The least and the greatest of `values`, found in one pass - never by spreading them as the
  * arguments of `Math.min` and `Math.max`, which a place asked for each point of a large grid made
- * quadratic, and which throws past the number of arguments the engine takes (15:M8). `[Infinity,
+ * quadratic, and which throws past the number of arguments the engine takes. `[Infinity,
  * -Infinity]` of none. */
 function extremes(values: readonly number[]): [number, number] {
   let low = Infinity;
@@ -150,8 +150,8 @@ function placed(value: number, from: number, to: number, start: number, length: 
 }
 
 /** What `plotted` drew, by the reply and the reading it drew: a grid is drawn again on every
- * keystroke typed into it, and what it draws changes with neither (15:M8). Held by the reply
- * itself, so that a reply let go takes its plots with it. */
+ * keystroke typed into it, and what it draws changes with neither. Held by the reply itself, so
+ * that a reply let go takes its plots with it. */
 const DRAWN = new WeakMap<ValuesReply, { raw?: Plot; physical?: Plot }>();
 
 /** The plot of `reply` in the reading asked for, worked out once for as long as the page holds the
@@ -193,7 +193,7 @@ function drawn(reply: ValuesReply, physical: boolean): Plot {
   const [low, high] = rangeOf(values);
   const [least, greatest] = extremes(values);
   // The margin that holds the readings: the box's own, or wider where a reading's figure is longer
-  // than it holds, so that none loses a leading digit to the frame's edge (16:M22).
+  // than it holds, so that none loses a leading digit to the frame's edge.
   const longest = values.length === 0 ? 0 : String(rounded(greatest)).length;
   const left = Math.max(
     BOX.left,
@@ -235,7 +235,7 @@ function drawn(reply: ValuesReply, physical: boolean): Plot {
     lines,
     // Where the values sit at their indices, the ticks read them, as over an axis stating no
     // breakpoints: a breakpoint read at an index's place said what the place is not - 100, of
-    // breakpoints 0, 100 and 5000, drawn halfway between 0 and 5000 (fix round 1, M10).
+    // breakpoints 0, 100 and 5000, drawn halfway between 0 and 5000.
     ticks: (axis === undefined
       ? Array.from({ length: wanted(reply)[1] }, (_, index) => String(index))
       : columnHeader(reply, physical)

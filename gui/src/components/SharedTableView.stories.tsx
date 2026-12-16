@@ -39,8 +39,7 @@ function Tab({
       onSelect={setSelected}
       unreadable={unreadable}
       untold={untold}
-      // Task 8 gives this somewhere to open; no story here presses it, so what it does once
-      // pressed is not this task's to show.
+      // No story here presses it, so what it does once pressed is not shown.
       onDeclare={() => undefined}
     />
   );
@@ -73,25 +72,24 @@ export const AFileOfNoTellableKind = () => (
 
 /** sections.ddd.json did not load: TREND_SAMPLES and PRESSURE_CELLS still list, their own file
  * untouched, but neither section can - unlike a constant, a section has no second home to survive
- * in. Fix round 1's own reason to exist: every other "did not load" story here fails a constants
- * file, so a banner sentence hardcoding the word "constants" read correctly in all of them and
- * only this one - a failed *sections* file - could show it naming the wrong vocabulary. */
+ * in. It exists because every other "did not load" story here fails a constants file, so a banner
+ * sentence hardcoding the word "constants" would read correctly in all of them and only this one -
+ * a failed *sections* file - can show it naming the wrong vocabulary. */
 export const ASectionsFileDidNotLoad = () => (
   <Tab reply={PROJECT_SHARED} unreadable={["sections.ddd.json"]} />
 );
 
-/** .fast_ram and .calib beside TREND_SAMPLES and PRESSURE_CELLS: the two vocabularies part 14
- * shipped, in the one table - the story this tab exists for. A section's States cell ("read-write,
- * align 4") is nothing a constant's own ("16") could be mistaken for, so the two kinds read apart
- * even before a reader looks at the Vocabulary column beside them. Two of the three the tab holds
- * now; AllThreeVocabularies below is where the raster joins them. */
+/** .fast_ram and .calib beside TREND_SAMPLES and PRESSURE_CELLS: constants and sections in the one
+ * table. A section's States cell ("read-write, align 4") is nothing a constant's own ("16") could
+ * be mistaken for, so the two kinds read apart even before a reader looks at the Vocabulary column
+ * beside them. Two of the three kinds the tab holds; AllThreeVocabularies below is where the raster
+ * joins them. */
 export const BothVocabularies = () => <Tab reply={SHARED_BOTH_KINDS} />;
 
-/** .fast_ram and .calib beside TREND_SAMPLES and PRESSURE_CELLS, and now 1ms, 10ms and 100ms too:
- * every vocabulary the tab holds, in the one table - the story this part exists for. A raster's
- * States cell ("event 1, 10ms") is nothing either of the other two ("16", "read-write, align 4")
- * could be mistaken for, so a third kind reads apart from the first two exactly as BothVocabularies'
- * own two already do. */
+/** .fast_ram and .calib beside TREND_SAMPLES and PRESSURE_CELLS, and 1ms, 10ms and 100ms too: every
+ * vocabulary the tab holds, in the one table. A raster's States cell ("event 1, 10ms") is nothing
+ * either of the other two ("16", "read-write, align 4") could be mistaken for, so a third kind
+ * reads apart from the first two exactly as BothVocabularies' own two already do. */
 export const AllThreeVocabularies = () => <Tab reply={SHARED_ALL_VOCABULARIES} />;
 
 /** .calib carrying a finding, counted on its own row exactly as TREND_SAMPLES's is in
@@ -107,10 +105,10 @@ export const ARasterFinding = () => <Tab reply={SHARED_RASTER_FINDING} />;
  * "event 1, 10ms" where an entry states a cycle, "event 2" alone where it does not. */
 export const TwoRastersOneWithNoCycle = () => <Tab reply={SHARED_RASTER_CYCLES} />;
 
-/** TREND_SAMPLES alone beside .fast_ram alone: the smallest table that still holds a constant and
- * a section both, nothing else declared of either kind - not even TREND_SAMPLES's own other home,
- * the inline constant PROJECT_SHARED pairs it with. No raster either, which is what keeps it the
- * smallest of the tab's tables now that the tab holds three vocabularies. */
+/** TREND_SAMPLES alone beside .fast_ram alone: the smallest table that still holds a constant and a
+ * section both, nothing else declared of either kind - not even TREND_SAMPLES's own other home, the
+ * inline constant PROJECT_SHARED pairs it with. No raster either, which is what keeps it the
+ * smallest of the tab's tables, which holds three vocabularies. */
 export const OneOfEachKind = () => <Tab reply={SHARED_ONE_OF_EACH} />;
 
 /** A constant and a section both called FOO, the section's row selected. A section's name is a

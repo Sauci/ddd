@@ -28,6 +28,7 @@ const CURVE_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -49,6 +50,7 @@ const BLOCK_A: ValuesReply = {
   maximum_text: null,
   owner: "UserInterface",
   file: "user_interface.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -96,6 +98,7 @@ const MAP_A: ValuesReply = {
   maximum_text: null,
   owner: "Controller",
   file: "controller.ddd.json",
+  read_only: null,
   findings: [],
 };
 
@@ -134,8 +137,8 @@ describe("plotted", () => {
   });
 
   test("the side readings are the least and the greatest value a cell holds, at their own places", () => {
-    // CurveA reads 6.5 to 12: the padded range's own 6.225 and 12.275 are no cell's (16:M22). Each
-    // reading stands level with the point it reads.
+    // CurveA reads 6.5 to 12: the padded range's own 6.225 and 12.275 are no cell's. Each reading
+    // stands level with the point it reads.
     const plot = plotted(CURVE_A, true);
     const ys = plot.lines[0]?.points.map((point) => point.y) ?? [];
     expect(plot.readings.map((reading) => reading.text)).toEqual(["12", "6.5"]);
@@ -217,10 +220,9 @@ describe("plotted", () => {
   });
 
   test("a row with no values gets the same span as the zero row, not Infinity", () => {
-    // A `value_block` of `dimensions: [6]` stated with `"init": []` resolves with `shape=(6,)`
-    // and `rows=[[]]` - measured against a scratch copy of `examples/demo`, not assumed.
-    // `Math.min()`/`Math.max()` of nothing are `Infinity`/`-Infinity`, which is not a range and
-    // is what the side readings would print without the guard.
+    // A `value_block` of `dimensions: [6]` stated with `"init": []` resolves with `shape=(6,)` and
+    // `rows=[[]]`. `Math.min()`/`Math.max()` of nothing are `Infinity`/`-Infinity`, which is not a
+    // range and is what the side readings would print without the guard.
     const empty: ValuesReply = { ...BLOCK_A, shape: [6], rows: [[]] };
     const plot = plotted(empty, true);
     expect([plot.low, plot.high]).toEqual([-1, 1]);
@@ -309,8 +311,8 @@ describe("plotted", () => {
       "4800",
       "8000",
     ]);
-    // Proportional placement (spec §3) is about where a reading sits, not only what it says -
-    // the third tick, like the third point above, is a fifth of the way across.
+    // Proportional placement is about where a reading sits, not only what it says - the third tick,
+    // like the third point above, is a fifth of the way across.
     expect(plot.ticks[2]?.x).toBeCloseTo(BOX.left + inside * 0.2);
   });
 
@@ -328,9 +330,7 @@ describe("plotted", () => {
     expect(plotted(BLOCK_A, true).xLabel).toBe("");
   });
 
-  // The tests below are not in the brief. They close branch-coverage gaps that the brief's own
-  // fixtures leave unreached, per the task's instruction to add a covering test rather than
-  // delete the branch. See the task report for why each one is needed.
+  // The tests below close branch-coverage gaps that the fixtures above leave unreached.
 
   test("a map whose x axis states no breakpoints is indexed by its own width, not its row count", () => {
     // An axis states a `size` and need not state an `init`; one that does not states no
@@ -349,9 +349,9 @@ describe("plotted", () => {
   });
 
   test("an axis stating fewer breakpoints than the shape places its columns by their indices", () => {
-    // 15:M7: the columns are the shape's, and an axis stating three breakpoints for six columns
-    // places none of the three past it; the six are laid out evenly, as over no axis, where the
-    // three past the last breakpoint were piled up at the axis's start.
+    // The columns are the shape's, and an axis stating three breakpoints for six columns places
+    // none of the three past it; the six are laid out evenly, as over no axis, and the three past
+    // the last breakpoint are not piled up at the axis's start.
     const shortAxis: ValuesReply = {
       ...CURVE_A,
       axes: [{ ...AXIS_A, breakpoints: [0, 3200, 6400] }],
@@ -362,9 +362,9 @@ describe("plotted", () => {
     expect(xs[5]).toBeCloseTo(BOX.left + inside);
   });
 
-  test("and its ticks read the indices, as over an axis stating no breakpoints (fix round 1, M10)", () => {
-    // Uneven breakpoints show what reading them under index places did: 100 was drawn halfway
-    // between 0 and 5000, at the second of six evenly spaced places.
+  test("and its ticks read the indices, as over an axis stating no breakpoints", () => {
+    // Uneven breakpoints show what reading them under index places would do: 100 would be drawn
+    // halfway between 0 and 5000, at the second of six evenly spaced places.
     const uneven: ValuesReply = {
       ...CURVE_A,
       conversion: { kind: "identity" },
@@ -437,7 +437,7 @@ function extremesAskedOf(work: () => void): number {
   return asked;
 }
 
-describe("plotted over a large grid (15:M8)", () => {
+describe("plotted over a large grid", () => {
   test.each([
     ["a row of 4,096 over an axis", grid(1, 4096, true)],
     ["a row of 4,096 at its indices", grid(1, 4096, false)],

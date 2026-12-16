@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import type { DeclarableName, DeclarableReply } from "../api/types";
 import {
   chosenName,
+  declarationName,
+  declarationRequest,
   declareSentence,
   definitionOf,
   dimensionNote,
@@ -15,7 +17,9 @@ import {
   NAMES_SHOWN,
   nameList,
   removalSentence,
+  scopeOf,
   scopesOf,
+  scopeWord,
   statedValues,
   stillNeeded,
 } from "./declarations";
@@ -161,8 +165,8 @@ describe("which scopes a name may take", () => {
   });
 });
 
-// Moved out of DeclarePanel.tsx's own effect (the final review's fix wave, Task 11's parked
-// minor): the scope the form keeps as the name it scopes changes.
+// The scope the form keeps as the name it scopes changes: decided here, out of DeclarePanel.tsx's
+// own effect.
 describe("which scope the form keeps as the name changes", () => {
   test("a scope the name still takes is kept as chosen", () => {
     expect(followedScope("local", scopesOf("Pressure", REPLY))).toBe("local");
@@ -178,6 +182,36 @@ describe("which scope the form keeps as the name changes", () => {
 
   test("a name taking no scope at all leaves none", () => {
     expect(followedScope("local", [])).toBe("");
+  });
+});
+
+describe("the word the page shows for a scope", () => {
+  test("each scope a declaration takes is worded by what the component does with it", () => {
+    expect(["output", "input", "local"].map(scopeWord)).toEqual([
+      "produces",
+      "reads",
+      "keeps to itself",
+    ]);
+  });
+
+  test("a scope the roles do not name is spelled as given", () => {
+    expect(scopeWord("mystery")).toBe("mystery");
+  });
+});
+
+describe("the scope the Scope field settles on from its text", () => {
+  const scopes = scopesOf("Pressure", REPLY);
+
+  test("a scope's word, left as shown or typed out in full, is that scope", () => {
+    expect(scopeOf(scopes, "produces")).toBe("output");
+    expect(scopeOf(scopes, "reads")).toBe("input");
+    expect(scopeOf(scopes, "keeps to itself")).toBe("local");
+  });
+
+  test("text that is the word of no scope the name takes stays as it is", () => {
+    expect(scopeOf(scopesOf("ValueC", REPLY), "produces")).toBe("produces");
+    expect(scopeOf(scopes, "read")).toBe("read");
+    expect(scopeOf(scopes, "")).toBe("");
   });
 });
 
@@ -258,6 +292,80 @@ describe("the definition the form has made", () => {
   });
 });
 
+describe("the plan the declare form asks for", () => {
+  const FILE = "/p/components/controller.ddd.json";
+  /** The plan asked for a form saying `typed` and the rest, the verb read off the name as the
+   * panel reads it. */
+  const asked = (
+    typed: string,
+    kind: string,
+    values: Record<string, string>,
+    dimensions: string[] = [],
+  ) =>
+    declarationRequest(
+      FILE,
+      modeOf(typed, REPLY.names),
+      typed,
+      kind,
+      "local",
+      values,
+      dimensions,
+      REPLY,
+    );
+
+  test("a name the project declares is read, in the scope chosen", () => {
+    expect(asked("ValueC", "", {})).toEqual({
+      action: "read",
+      file: FILE,
+      name: "ValueC",
+      scope: "local",
+    });
+  });
+
+  test("a new name is declared once its definition can be written", () => {
+    expect(asked("Pressure", "measurement", { volatile: "false" })).toEqual({
+      action: "declare",
+      file: FILE,
+      scope: "local",
+      definition: '{"name":"Pressure","kind":"measurement","volatile":false}',
+    });
+  });
+
+  test("a value block's rows are written into its definition", () => {
+    expect(asked("Block", "value_block", { volatile: "true" }, ["3", "TREND_SAMPLES"])).toEqual({
+      action: "declare",
+      file: FILE,
+      scope: "local",
+      definition:
+        '{"name":"Block","kind":"value_block","dimensions":[3,"TREND_SAMPLES"],"volatile":true}',
+    });
+  });
+
+  test("nothing is asked while no name is chosen, or a new one's definition cannot be written", () => {
+    expect(asked("", "", {})).toBeNull();
+    expect(asked("Pressure", "", { volatile: "false" })).toBeNull();
+    expect(asked("Pressure", "measurement", {})).toBeNull();
+    expect(asked("Block", "value_block", { volatile: "true" }, ["3", ""])).toBeNull();
+  });
+
+  test("nothing is asked before the file's answer has come", () => {
+    const values = { volatile: "false" };
+    expect(declarationRequest(FILE, "read", "ValueC", "", "local", {}, [], undefined)).toBeNull();
+    expect(
+      declarationRequest(
+        FILE,
+        "declare",
+        "Pressure",
+        "measurement",
+        "local",
+        values,
+        [],
+        undefined,
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("the dimensions a row of fields makes", () => {
   test("a whole number is a number and anything else is a constant's name", () => {
     expect(dimensionsRaw(["4", "CELLS"])).toBe('[4,"CELLS"]');
@@ -280,7 +388,7 @@ describe("the dimensions a row of fields makes", () => {
   });
 
   test("one in another notation is refused, and makes no shape to ask a plan for", () => {
-    // 15:M13: `0x10` was taken for the name of a constant.
+    // `0x10` must not be taken for the name of a constant.
     expect(dimensionsRaw(["4", "0x10"])).toBeNull();
     expect(dimensionNote("0x10")).toBe("'0x10' is not a number in decimal notation");
     expect(dimensionNote("1,000")).toBe(
@@ -340,6 +448,18 @@ describe("the sentence that tells reading from declaring", () => {
   });
 });
 
+describe("the name a declaration goes by in its component's table", () => {
+  test("the name it states", () => {
+    expect(declarationName("ValueA", 0)).toBe("ValueA");
+    expect(declarationName("ValueA", 4)).toBe("ValueA");
+  });
+
+  test("its number among the file's declarations, the first being 1, where it states none", () => {
+    expect(declarationName(null, 0)).toBe("declaration 1");
+    expect(declarationName(null, 2)).toBe("declaration 3");
+  });
+});
+
 describe("what removing a declaration leaves behind", () => {
   const declaredBy = (...entries: [string, string][]) => ({
     name: "ValueA",
@@ -377,9 +497,9 @@ describe("what removing a declaration leaves behind", () => {
     );
   });
 
-  // Not in the brief: with no reader left, its two given tests only ever leave one other
-  // declarer behind ("SensorHub still declares it"), which never exercises the plural verb the
-  // singular form's own ternary implies exists - left uncovered against the 100% branch gate.
+  // With no reader left, the tests above only ever leave one other declarer behind ("SensorHub
+  // still declares it"), which never exercises the plural verb the singular form's own ternary
+  // implies exists - covered here against the 100% branch gate.
   test("with no reader left, more than one declarer keeps the plural verb", () => {
     const variable = declaredBy(
       ["SensorHub", "produces"],
@@ -392,9 +512,9 @@ describe("what removing a declaration leaves behind", () => {
   });
 
   test("while a file did not load, nothing left is said of the files that loaded alone", () => {
-    // 16:I10: Controller saved half-written, SensorHub's ValueA declared nowhere else that loaded.
-    // Controller still read it, in no index: "no other component declares" it was false, and the
-    // removal broke the project once Controller loaded again.
+    // Controller saved half-written, SensorHub's ValueA declared nowhere else that loaded.
+    // Controller still reads it, in no index: "no other component declares" it would be false, and
+    // the removal would break the project once Controller loaded again.
     expect(
       removalSentence(declaredBy(["SensorHub", "produces"]), "SensorHub", ["controller.ddd.json"]),
     ).toBe(

@@ -27,6 +27,8 @@ from conftest import (
 )
 from ddd import analysis
 from ddd.diagnostics import CHECKS, DiagnosticBag, Severity
+from ddd.models import Datatype
+from ddd.models.common import InitProblem
 
 
 def identifiers_added_under(root: Path) -> dict[str, list[str]]:
@@ -1426,6 +1428,35 @@ class TestATruthValueAndANumberAreTwoSpellings:
         assert checks(self.initialised(tree, "float32", 1)) == []
 
 
+class TestTheInitCheckAsksTheOneRule:
+    """2:M5: which way an init value is wrong for its storage is ``init_problem``'s, the rule the
+    values grid asks too; what ``init-invalid`` says of each way is the check's own."""
+
+    def test_a_value_is_refused_the_way_the_rule_names_and_only_then(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: list[tuple[object, Datatype]] = []
+
+        def rule(value: float | int | bool, datatype: Datatype) -> InitProblem | None:
+            asked.append((value, datatype))
+            return InitProblem.FRACTION if value == 7 else None
+
+        monkeypatch.setattr(analysis, "init_problem", rule)
+        _, bag = run_analysis(
+            tree,
+            two_components(
+                a=[declare("local", "X", kind="value_block", dimensions=[2], init=[7, 300])],
+                b=[declare("local", "Y")],
+            ),
+        )
+        assert checks(bag) == ["init-invalid"]
+        assert (
+            "init value 7 is written as a fractional number, but 'X' has the integer datatype "
+            "uint8" in messages(bag)
+        ), messages(bag)
+        assert (300, Datatype.UINT8) in asked
+
+
 class TestTheInitOfAnAxisRises:
     """1:M4. The points an axis's init states rise strictly: ASAP2 describes an axis by rising
     points, and an axis ``[5, 1, 1]`` or ``[40, 30, 20, 10]`` passed ``--strict``."""
@@ -1591,6 +1622,24 @@ class TestTheInitOfAnAxisRises:
             },
         )
         assert checks(bag) == []
+
+    def test_the_point_that_fails_to_rise_is_the_rule_s_and_the_sentence_the_check_s(
+        self, tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Which point first fails to rise is ``first_fall``'s, the rule the values grid of ``ddd
+        gui`` keeps an axis rising by too; what ``init-invalid`` says of it is the check's own."""
+        asked: list[list[object]] = []
+
+        def rule(points: list[object]) -> int | None:
+            asked.append(list(points))
+            return 2 if points[0] == 5 else None
+
+        monkeypatch.setattr(analysis, "first_fall", rule)
+        assert "the points of axis 'Ax' do not rise strictly: [1] is 6 and [2] is 7" in (
+            messages(self.axis(tree, [5, 6, 7]))
+        )
+        assert checks(self.axis(tree, [4, 2, 1])) == []
+        assert asked == [[5, 6, 7], [4, 2, 1]]
 
 
 def _zero_readings() -> list[tuple[float, float, int]]:

@@ -1,5 +1,5 @@
 import type { SessionInfo } from "../api/types";
-import { baseName } from "./units";
+import { baseName } from "./paths";
 
 /** The project the session says is open (`GET /api/session`'s `project`), as the page holds it. */
 type Opened = NonNullable<SessionInfo["project"]>;

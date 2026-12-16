@@ -11,8 +11,9 @@ anything the page's own types would not have sent, and an answer is built as a m
 :func:`ddd.gui.depth.written` - never a hand-assembled ``dict`` - so the shape answered here and the
 shape ``gui/src/generated/api.ts`` declares cannot drift apart, and an answer nested deeper than the
 serializer writes is refused, ``409``, rather than failing to be written. A refusal is the one body
-that is no model: ``{"error": code, "message": text}``, two strings that ``_error`` alone builds,
-which the page reads as its ``ApiError`` and ``gui/src/generated/api.ts`` does not declare.
+that no handler builds as a model: ``{"error": code, "message": text}``, two strings that ``_error``
+alone builds, which :class:`~ddd.gui.contract.Refusal` declares for ``gui/src/generated/api.ts`` and
+the page reads as its ``ApiError``.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 from ddd import __version__
+from ddd.component_table import ComponentTable, component_table
 from ddd.declaration_plans import (
     KINDS,
     PRODUCING_SCOPES,
@@ -58,7 +60,9 @@ from ddd.editing import (
 )
 from ddd.file_plans import (
     CREATABLE,
+    IncludedEntry,
     add_plan,
+    appended_entry,
     create_plan,
     included_entries,
     new_errors,
@@ -83,6 +87,7 @@ from ddd.gui.queries import (
     AdoptUnits,
     CellsPlanQuery,
     CompareQuery,
+    ComponentQuery,
     ConstantPlanQuery,
     ConstantQuery,
     CreateFile,
@@ -138,6 +143,7 @@ from ddd.gui.routes import Policy, Route, one_value_each
 from ddd.gui.session import (
     GENERATED,
     PLUGINS,
+    FileContent,
     Filed,
     NoProjectError,
     NotAnalysedError,
@@ -160,11 +166,11 @@ from ddd.gui.session import (
 )
 from ddd.gui.session import KINDS as DESCRIPTION_KINDS
 from ddd.ir import DataDictionary
-from ddd.loading import fingerprint, resolve_path
+from ddd.loading import description_stem, fingerprint
 from ddd.lsp.edits import settle, type_conversions
-from ddd.lsp.navigation import Index, told_apart
-from ddd.lsp.ranges import Document, read
+from ddd.lsp.navigation import Index
 from ddd.lsp.units import (
+    ADOPTED,
     VocabularyProject,
     add_unit,
     adopt_units,
@@ -182,6 +188,7 @@ from ddd.object_values import (
     set_cells,
     set_values,
 )
+from ddd.paths import resolve_path, told_apart
 from ddd.plans import Plan, PlannedEdit, PlanRefusalError
 from ddd.project_shared import (
     CONSTANTS,
@@ -213,6 +220,7 @@ from ddd.project_units import (
     unit_findings,
     unit_rows,
 )
+from ddd.ranges import Document, document_of, read
 from ddd.shared_plans import add_entry, remove_entry, rename_entry, set_entry
 from ddd.type_plans import REQUIRED, rename_type, set_key
 from ddd.variable_keys import offer_for, offers, unit_refusal
@@ -236,7 +244,7 @@ SLICE_SECONDS: Final = 1.0
 """How long a request for a newer state waits at a time, before it looks whether its client has
 gone: a page that reloads or closes leaves its long poll behind, and the poll then answers at
 once, which gives its connection's slot back within this rather than at the end of
-:data:`WAIT_SECONDS` (12:M3). So a tab reloading never fills ``ddd gui``'s cap on connections."""
+:data:`WAIT_SECONDS`. So a tab reloading never fills ``ddd gui``'s cap on connections."""
 
 
 def _staying() -> bool:
@@ -516,7 +524,7 @@ class Api:
     def _snapshot_after(self, after: int | None) -> Snapshot:
         """What the session says: at once where no ``after`` is given, and otherwise as soon as
         its version is past ``after``, once :attr:`wait_seconds` have passed, or once the
-        request's client has gone (12:M3) - waited for :attr:`slice_seconds` at a time, the
+        request's client has gone - waited for :attr:`slice_seconds` at a time, the
         client asked after each slice but the last, and only while the version has not moved. A
         client gone is answered at once, as a wait that ran out is, and its connection's slot is
         given back as the answer is let go: a page that reloaded or closed holds none for the rest
@@ -667,11 +675,10 @@ class Api:
 
     def _file(self, query: FileQuery, body: None) -> Reply:
         """A description file's own json, refused where it nests deeper than its answer carries
-        (:func:`~ddd.gui.depth.file_too_deep`), naming the file."""
-        content = self.session.read_file(Path(query.path))
-        refused = file_too_deep(content.path, content.data)
-        if refused is not None:
-            return _error(409, UNREADABLE, refused)
+        (:func:`~ddd.gui.depth.file_too_deep`), naming the file (:meth:`_readable`)."""
+        content = self._readable(Path(query.path))
+        if isinstance(content, Reply):
+            return content
         return Reply(
             200,
             written(
@@ -679,6 +686,57 @@ class Api:
                     path=content.path.as_posix(),
                     fingerprint=content.fingerprint,
                     data=content.data,
+                    error=content.error,
+                )
+            ),
+        )
+
+    def _readable(self, path: Path) -> FileContent | Reply:
+        """A description file of the open project as ``GET /api/file`` reads one, parsed by the
+        loader's rule and its reason kept where it cannot be read or does not parse
+        (:meth:`~ddd.gui.session.Session.read_file`), or that route's refusal of it: ``409`` for a
+        file nested deeper than its answer carries (:func:`~ddd.gui.depth.file_too_deep`), naming
+        it. The rest of its refusals are :meth:`handle`'s: ``404`` for a path that is no
+        description file of the project or lies outside the directories served, ``409`` with no
+        project open, and ``409`` ``analysing`` while the open project's first analysis has yet to
+        land. What ``GET /api/component`` reads a component by, so that the two routes refuse a
+        file, and say why it was not read, in one way."""
+        content = self.session.read_file(path)
+        refused = file_too_deep(content.path, content.data)
+        if refused is not None:
+            return _error(409, UNREADABLE, refused)
+        return content
+
+    def _component(self, query: ComponentQuery, body: None) -> Reply:
+        """The rows of a component's table and its name (:mod:`ddd.component_table`), its file
+        read as ``GET /api/file`` reads it and refused, or answered with why it was not read, as
+        that route refuses or answers (:meth:`_readable`). The file is read once: the rows are of
+        the text that read judged (:attr:`~ddd.gui.session.FileContent.text`), and whether each
+        opens a grid is of the newest revision's resolved dictionary, as ``GET /api/values``
+        answers a grid of it. No row where the file was not read, and none where the project's
+        index was not built, its own description not loading, which leaves that description the
+        one file there is to ask for."""
+        content = self._readable(Path(query.file))
+        if isinstance(content, Reply):
+            return content
+        revision = self._opened()
+        built = revision.index
+        table = ComponentTable(name=None, rows=())
+        if built is not None and content.text is not None:
+            # The table reads its file through this cache, which holds the text the verdict
+            # above judged, so that a save since cannot give the rows of another text.
+            cache = {content.path: document_of(content.text)}
+            table = component_table(built, revision.dictionary, content.path, cache)
+        return Reply(
+            200,
+            written(
+                contract.ComponentReply(
+                    revision=revision.number,
+                    path=content.path.as_posix(),
+                    name=table.name,
+                    # The dataclass of `ddd.component_table` is the contract's model field for
+                    # field, as `ddd.variable_keys`' are `GET /api/variable`'s.
+                    declarations=[asdict(row) for row in table.rows],
                     error=content.error,
                 )
             ),
@@ -711,7 +769,7 @@ class Api:
         return self._memoised(revision, ("graph",), lambda: self._graph_of(revision))
 
     def _graph_of(self, revision: Revision) -> Reply:
-        modules = [_module(file) for file in revision.files if file.kind == "component"]
+        modules = [_module(file) for file in revision.files if _is_a_module(file, revision)]
         findings = [(PurePosixPath(f.file.as_posix()), f.diagnostic) for f in revision.findings]
         built = graph_of(revision.dictionary, modules, findings, index=revision.index)
         return Reply(
@@ -890,7 +948,7 @@ class Api:
 
     def _names(self, query: NamesQuery, body: None) -> Reply:
         """The variables of the newest revision whose names hold ``?text=``, whatever its case, as
-        the masthead's go-to asks for them (16:I14): the one the text spells exactly first, then
+        the masthead's go-to asks for them: the one the text spells exactly first, then
         the others by name, at most :data:`NAMES_ANSWERED` of them, each with its kind and the
         component the page opens its panel on (:func:`_named`), and how many hold the text in all.
 
@@ -898,12 +956,14 @@ class Api:
         component may read: nothing is read from disk, and nothing said that ``GET /api/variable``
         and ``GET /api/declarable`` do not say already - a name, its kind, a component declaring
         it. Refused ``unreadable`` where there is no index, naming the files that did not load, or
-        the description where every file read loaded, as :func:`_nothing_loaded` names them."""
+        the description where every file read loaded, as :func:`_nothing_loaded` names them when it
+        refuses a change (:func:`_unloaded_named`)."""
         revision = self._opened()
         built = revision.index
         if built is None:
-            named = _unread(revision) or [revision.project.name]
-            return _did_not_load(named, "no variable of the project can be found")
+            return _did_not_load(
+                _unloaded_named(revision), "no variable of the project can be found"
+            )
         derived = self._derive(revision)
         wanted = query.text.lower()
         exact = [query.text] if query.text in built.declarations else []
@@ -973,6 +1033,7 @@ class Api:
                         for row in rows
                     ],
                     adoptable=adoptable(built, project),
+                    adopts=ADOPTED,
                 )
             ),
         )
@@ -1296,14 +1357,7 @@ class Api:
                     revision=revision.number,
                     project=revision.project.as_posix(),
                     entries=[
-                        {
-                            "index": entry.index,
-                            "entry": entry.entry,
-                            "names": entry.names,
-                            "key": entry.key.as_posix(),
-                            "files": [file.as_posix() for file in entry.files],
-                            "findings": at_entry.get(entry.index, 0),
-                        }
+                        _included(entry, at_entry.get(entry.index, 0))
                         for entry in included_entries(revision.project, cache)
                     ],
                     creatable=CREATABLE,
@@ -1382,6 +1436,8 @@ class Api:
                         for path, found in plan.brings
                     ],
                     kept_by=plan.kept_by,
+                    appended=None if plan.appended is None else _included(plan.appended, 0),
+                    removed=None if plan.removed is None else plan.removed.as_posix(),
                 )
             ),
         )
@@ -1688,6 +1744,7 @@ class Api:
                     unshown=grid.unshown,
                     owner=grid.owner,
                     file=grid.file,
+                    read_only=grid.read_only,
                     findings=_listed(derived, _grid_findings(derived, built, grid), cache),
                 )
             ),
@@ -1816,7 +1873,8 @@ class Api:
 
         The one answer of every plan route but two: the Files tab's, which judges a plan between
         its refusals and its preview, and the variable panel's settlement, which answers more
-        beside it. Written into each route, it was eight copies of one tail (2:I10)."""
+        beside it. Written here once rather than in each route, so that no two of them answer a
+        plan differently."""
         try:
             made = plan()
         except PlanRefusalError as refused:
@@ -1856,7 +1914,7 @@ class Api:
         Computed all the same, it would carry the fingerprint the analysis read that file at, and
         the edit engine would refuse its Apply as stale; and where it points into the file comes
         from an index of bytes no longer on disk. A plan changing only files nobody wrote since is
-        made against ``revision`` at once, never waiting for the analysis (spec §5)."""
+        made against ``revision`` at once, never waiting for the analysis."""
         waiting = self.session.unanalysed(revision)
         derived = self._derive(revision)
         named: list[str] = []
@@ -2011,6 +2069,7 @@ ROUTES: Final[tuple[Route, ...]] = (
     Route("/api/state", "GET", StateQuery, None, Api._state, Policy(waits=True)),
     Route("/api/findings", "GET", FindingsQuery, None, Api._findings),
     Route("/api/file", "GET", FileQuery, None, Api._file),
+    Route("/api/component", "GET", ComponentQuery, None, Api._component),
     Route("/api/dictionary", "GET", NoQuery, None, Api._dictionary),
     Route("/api/graph", "GET", NoQuery, None, Api._graph),
     Route("/api/checks", "GET", NoQuery, None, Api._checks),
@@ -2073,7 +2132,7 @@ def _edit_refusal(refused: EditError) -> Reply:
     """A refusal of the edit engine's as every route answers it: ``409`` for one the page can act
     on (:data:`REFUSALS`), ``500`` for any other. Decided here alone, so that one refusal is
     answered alike whichever route met it - an edit, an undo, or a plan the engine made in
-    memory (2:I10)."""
+    memory."""
     if refused.code in REFUSALS:
         return _error(409, refused.code, str(refused))
     return _error(500, refused.code, str(refused))
@@ -2142,14 +2201,14 @@ def _named(built: Index, derived: Derived, name: str) -> dict[str, str]:
 def _file_names(revision: Revision) -> dict[Path, str]:
     """Each file of ``revision`` as the Findings tab's File column names it: by its name alone, and
     two of one name in different folders by as much of their paths as tells them apart
-    (:func:`~ddd.lsp.navigation.told_apart`) among every file of the revision, as the page names
+    (:func:`~ddd.paths.told_apart`) among every file of the revision, as the page names
     them (``toldApartAll``, ``gui/src/lib/paths.ts``)."""
     paths = [file.path for file in revision.files]
     return dict(zip(paths, told_apart(paths), strict=True))
 
 
 def _holds(filed: Filed, wanted: str, named: Mapping[Path, str], *, exact: bool) -> bool:
-    """Whether a text filter of ``GET /api/findings`` leaves ``filed`` (16:I14): its check, its
+    """Whether a text filter of ``GET /api/findings`` leaves ``filed``: its check, its
     words or its file's name - as the Findings tab's File column draws it, which tells two files of
     one name apart by their paths (``named``, :func:`_file_names`), and names one the revision does
     not list by its own name - holds ``wanted``, the text the reader typed, in lower case as they
@@ -2169,10 +2228,17 @@ def _route(route: FindingRoute | None) -> dict[str, Any] | None:
     return None if route is None else {"kind": route.kind, "name": route.name}
 
 
+def _is_a_module(file: SourceFile, revision: Revision) -> bool:
+    """Whether the Graph draws ``file`` as a module: a component, or a description of the project
+    whose text does not parse (:attr:`~ddd.gui.session.SourceFile.unparsed`), which no reading
+    tells from one - a vocabulary file among them - but the project's own description."""
+    return file.kind == "component" or (file.unparsed and file.path != revision.project)
+
+
 def _module(file: SourceFile) -> Module:
     """A file of the revision, as the graph wants it: named by its component, or by the file's
     own stem when it did not load or names none."""
-    stem = file.path.name.removesuffix(".ddd.json")
+    stem = description_stem(file.path.name)
     return Module(
         PurePosixPath(file.path.as_posix()),
         file.name if file.loaded and file.name else stem,
@@ -2189,7 +2255,7 @@ def _undeclared(revision: Revision, name: str) -> Reply:
     That nothing declares it only while every file loaded, and reads now as it did at that
     analysis: a file saved half-edited, as an editor saves one being typed into, keeps the names
     only it declares out of every index until it parses again, and a page told they are not
-    declared would close their panels for good (spec 5.5) rather than wait for the next save.
+    declared would close their panels for good rather than wait for the next save.
 
     A file the analysis never loaded and a file it loaded that has since changed on disk - or
     gone missing, which reads the same as changed - are two different statements: this answers
@@ -2234,11 +2300,18 @@ def _while_unread(revision: Revision, consequence: str) -> Reply | None:
 def _nothing_loaded(revision: Revision, noun: str) -> Reply:
     """The refusal of a change of the project's ``noun`` - a unit, a type, a constant, a section, a
     raster, an interface - while ``revision`` has no index, the analysis having read too little of
-    the project to say where anything is: ``unreadable``, naming each file that did not load - the
-    project description, where its own read stopped the analysis - or the description itself
-    where every file read loaded, there being no other file to name."""
-    named = _unread(revision) or [revision.project.name]
-    return _did_not_load(named, f"no {noun} of the project can be changed")
+    the project to say where anything is: ``unreadable``, naming the files
+    :func:`_unloaded_named` names."""
+    return _did_not_load(_unloaded_named(revision), f"no {noun} of the project can be changed")
+
+
+def _unloaded_named(revision: Revision) -> list[str]:
+    """The files :func:`_nothing_loaded` and ``GET /api/names`` both name in refusing for want of
+    an index: each file of ``revision`` that did not load - the project description, where its own
+    read stopped the analysis - or the description itself where every file read loaded, there being
+    no other file to name. The two refuse in two sentences and must not name two different
+    files."""
+    return _unread(revision) or [revision.project.name]
 
 
 def _did_not_load(named: Sequence[str], consequence: str) -> Reply:
@@ -2252,7 +2325,7 @@ def _did_not_load(named: Sequence[str], consequence: str) -> Reply:
 def _unread(revision: Revision) -> list[str]:
     """Each file of ``revision`` that did not load, as a refusal names it: by its name, and two of
     one name in different folders by as much of their paths as tells them apart
-    (:func:`~ddd.lsp.navigation.told_apart`), so that a reader sent to repair one is not sent to
+    (:func:`~ddd.paths.told_apart`), so that a reader sent to repair one is not sent to
     whichever came first."""
     return told_apart([file.path for file in revision.files if not file.loaded])
 
@@ -2313,8 +2386,11 @@ def _refusal(revision: Revision, code: str, message: str, name: str | None) -> R
 
     A name only such a file declares is in no index, and a plan saying that no file declares it
     contradicts the panel the reader took the name from. Where every file loaded and none changed,
-    the plan's own sentence stands. ``name`` is ``None`` where the refusal is not about a name the
-    index lacks: a file that declares no interface, or no longer declares a name the index holds."""
+    the plan's own sentence stands. ``name`` is ``None`` where nothing is asked first, a
+    ``not-found`` answered in the plan's own words: a refusal about a file that declares no
+    interface, or no longer declares a name the index holds; a new declaration, a unit's add, an
+    adoption of units; the Files tab's plan; and the values grid (``GET /api/values``) and the
+    three plans that write it, ``value-plan``, ``cells-plan`` and ``values-plan``."""
     if code == "not-found":
         if name is not None:
             said = _undeclared(revision, name)
@@ -2423,7 +2499,7 @@ def _constant_plan_of(
     """The plan ``asked`` names, over the parts its model read.
 
     ``project`` is called by ``add`` alone: it may have to create a constants file, the one verb
-    that needs to know where the project's constants files are (2:I9).
+    that needs to know where the project's constants files are.
     """
     if isinstance(asked, SetConstantKey):
         return set_entry(CONSTANTS, built, asked.name, asked.key, asked.raw, cache)
@@ -2592,9 +2668,9 @@ def _grid_findings(derived: Derived, built: Index, grid: Grid) -> list[Pair]:
     """The findings about the ``init`` of each declaration producing a grid's object, filed at its
     ``definition.init``: asked only of the findings on those declarations' files. Every
     producer's, not the grid's file's alone: a finding at a producing declaration's ``init`` leads
-    to this grid (:data:`ddd.finding_routes.WITHIN_INIT`), and one that several declarations
-    produce, which has no file of its own and can be read and not changed, listed none of them
-    (14:M8)."""
+    to this grid (:func:`ddd.finding_routes.route_of`), and one that several declarations
+    produce, which has no file of its own and can be read and not changed, listed none of
+    them."""
     sites = built.producers.get(grid.name, ())
     places = {(derived.resolve(site.path), f"{site.pointer}.init") for site in sites}
     return [
@@ -2613,6 +2689,8 @@ class _FilesPlanned:
     unjudged: str | None = None
     brings: tuple[Pair, ...] = ()
     kept_by: str | None = None
+    appended: IncludedEntry | None = None
+    removed: Path | None = None
 
 
 def _files_plan_of(
@@ -2637,7 +2715,7 @@ def _files_plan_of(
     if isinstance(asked, CreateFile):
         edits = _creation(revision, asked.kind, asked.name, asked.component, cache)
         refuse(edits, ())
-        return _FilesPlanned(edits)
+        return _FilesPlanned(edits, appended=appended_entry(revision.project, edits))
     if isinstance(asked, AddFile):
         return _addition(revision, asked.path, cache, refuse)
     return _removal(revision, Path(asked.path), cache, refuse)
@@ -2738,13 +2816,15 @@ def _addition(
             f"{DESCRIPTION_KINDS[-1]}",
         )
     refuse(plan.edits, (added,))
+    appended = appended_entry(revision.project, plan.edits)
     if not revision.analysed:
         return _FilesPlanned(
             plan.edits,
             unjudged=f"not every analysis of this project ran to its end, so what adding {entry} "
             "brings cannot be judged",
+            appended=appended,
         )
-    return _FilesPlanned(plan.edits, brings=_judged(revision, plan.includes))
+    return _FilesPlanned(plan.edits, brings=_judged(revision, plan.includes), appended=appended)
 
 
 def _removal(
@@ -2784,6 +2864,7 @@ def _removal(
             unjudged=f"not every analysis of this project ran to its end, so what removing "
             f"{removing} leaves cannot be judged",
             kept_by=plan.kept_by,
+            removed=plan.removed_key,
         )
     errors = _judged(revision, plan.includes)
     if errors:
@@ -2799,7 +2880,7 @@ def _removal(
             f"removing {removing} would leave {len(errors)} errors more than the project has "
             f"now at their places, the first in {where.name}: {first.message}",
         )
-    return _FilesPlanned(plan.edits, kept_by=plan.kept_by)
+    return _FilesPlanned(plan.edits, kept_by=plan.kept_by, removed=plan.removed_key)
 
 
 def _judged(revision: Revision, includes: Sequence[str]) -> tuple[Pair, ...]:
@@ -2853,7 +2934,7 @@ def _declaration_plan_of(
     a query (:func:`~ddd.gui.queries.json_value`): its depth counted before anything parses it,
     by the loader's rule, its numbers finite. Text that is not such json, or not one json object,
     is refused ``invalid``, 409, in the one sentence it always was - the declare panel shows it
-    as its offer's refusal (ruling 5 of the security review's plan)."""
+    as its offer's refusal."""
     if isinstance(asked, ReadDeclaration):
         return read_object(built, file, asked.name, asked.scope, cache)
     if isinstance(asked, RemoveDeclaration):
@@ -2870,11 +2951,25 @@ def _declaration_plan_of(
 def _changing(planned: Sequence[Planned]) -> tuple[Planned, ...]:
     """The files of a plan its edit changes: one the edit leaves as it was, every byte the same, is
     no change, and a plan changing none is answered as one with nothing to change - as a settled
-    key every declaration already states is - for which the page offers nothing (15:M4). An Apply
+    key every declaration already states is - for which the page offers nothing. An Apply
     of it wrote the file as it was, analysed it again and left an undo putting back nothing anybody
     changed. A file's bytes change where its lines do: the edit engine writes every line break as
     the file spells it, so an edit changing no line changes no byte."""
     return tuple(entry for entry in planned if entry.hunks)
+
+
+def _included(entry: IncludedEntry, findings: int) -> contract.IncludedEntryReply:
+    """``entry`` as ``GET /api/files`` lists it, ``findings`` being those filed at the entry itself:
+    one writer for the list and for the row a plan appends to it
+    (:attr:`~ddd.gui.contract.FilesPlanReply.appended`), which has none of its own."""
+    return contract.IncludedEntryReply(
+        index=entry.index,
+        entry=entry.entry,
+        names=entry.names,
+        key=entry.key.as_posix(),
+        files=[file.as_posix() for file in entry.files],
+        findings=findings,
+    )
 
 
 def _planned_changes(
@@ -2911,7 +3006,7 @@ def _planned_changes(
 def _by_name(refused: EditError, files: Sequence[Written]) -> EditError:
     """``refused`` naming each of ``files`` by its own name where it names that file by its path,
     as the engine refuses with: the page shows an undo's refusal as it stands, and every other
-    sentence it shows names a file by its own name (16:M15). A ``stale`` refusal alone - a file
+    sentence it shows names a file by its own name. A ``stale`` refusal alone - a file
     gone, changed on disk, or that can no longer be read - which an undo's preview and its put back
     both answer, so that the one refusal reads alike from either; any other is the engine's own
     sentence, as it stands."""

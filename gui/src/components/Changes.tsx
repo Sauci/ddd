@@ -1,10 +1,10 @@
-import { changedNames, hunkLines, type ShownChange } from "../lib/units";
+import { changedNames, hunkLines, hunkWhere, type ShownChange } from "../lib/plans";
 
 /**
  * The lines each file will get, as Show changes prints them: a variable's panel, a unit's, the
  * adoption's preview and the undo strip alike. A file with no line of its own - one a change
  * creates, or one an undo takes away - is named by what happens to it instead. Two files of one
- * name are told apart by their paths (16:M15).
+ * name are told apart by their paths.
  */
 export function Changes({ changes }: { changes: readonly ShownChange[] }) {
   const names = changedNames(changes);
@@ -14,7 +14,7 @@ export function Changes({ changes }: { changes: readonly ShownChange[] }) {
         change.hunks.map((hunk) => (
           <pre key={`${change.file} ${hunk.line}`} className="hunk">
             <span className="where">
-              {names[at]}, {change.note ?? `line ${hunk.line}`}
+              {names[at]}, {hunkWhere(change, hunk)}
             </span>
             {hunkLines(hunk).map((line) => (
               <span key={line.key} className={line.sign === "-" ? "removed" : "added"}>

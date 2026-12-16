@@ -1126,9 +1126,11 @@ knowing:
   severities, odd float literals - live together in
   [tests/test_edge_cases.py](https://github.com/Sauci/ddd/blob/master/tests/test_edge_cases.py).
 
-Five more suites guard things a type checker cannot:
-[tests/test_backends.py](https://github.com/Sauci/ddd/blob/master/tests/test_backends.py) walks the import graph so the layering
-cannot rot, [tests/test_cmake.py](https://github.com/Sauci/ddd/blob/master/tests/test_cmake.py) configures and builds the cmake module
+Six more suites guard things a type checker cannot:
+[tests/test_layers.py](https://github.com/Sauci/ddd/blob/master/tests/test_layers.py) walks every module's imports against a table of
+layers, with a list of today's violations that only shrinks,
+[tests/test_backends.py](https://github.com/Sauci/ddd/blob/master/tests/test_backends.py) keeps its own import rules and the ones that are not about imports,
+[tests/test_cmake.py](https://github.com/Sauci/ddd/blob/master/tests/test_cmake.py) configures and builds the cmake module
 over the examples with the `cmake` the development requirements install,
 [tests/test_hardening.py](https://github.com/Sauci/ddd/blob/master/tests/test_hardening.py) holds one test per defect that
 once reached a customer-facing artefact or verdict, and
@@ -1144,20 +1146,30 @@ page shows.
 
 | layer | knows about | does not know about |
 | --- | --- | --- |
-| [models/](https://github.com/Sauci/ddd/tree/master/src/ddd/models) | the json file formats, storage sizes, value ranges | c, a2l |
+| [models/](https://github.com/Sauci/ddd/tree/master/src/ddd/models) | the json file formats, storage sizes, value ranges | c, a2l, the loader |
 | [loading.py](https://github.com/Sauci/ddd/blob/master/src/ddd/loading.py) | files, includes, globs | what the data means |
 | [analysis.py](https://github.com/Sauci/ddd/blob/master/src/ddd/analysis.py) | ownership, agreement, references | any output format |
 | [ir.py](https://github.com/Sauci/ddd/blob/master/src/ddd/ir.py) | **the contract**: the resolved dictionary | how it is rendered |
 | [plugins.py](https://github.com/Sauci/ddd/blob/master/src/ddd/plugins.py) | the plugin api: the blocks, the hooks | the loader, the analysis, any backend |
 | [backends/c/](https://github.com/Sauci/ddd/tree/master/src/ddd/backends/c) | `uint16_t`, literals, include guards, templates | a2l, the loader |
 | [backends/a2l/](https://github.com/Sauci/ddd/tree/master/src/ddd/backends/a2l) | `UWORD`, compu methods, record layouts, templates | c, the loader |
+| [toolbox/](https://github.com/Sauci/ddd/tree/master/src/ddd/toolbox) | turning what a project already has into descriptions, once | any output format |
+| [elf.py](https://github.com/Sauci/ddd/blob/master/src/ddd/elf.py) | ELF images and their DWARF | every other `ddd` module |
+| [addresses.py](https://github.com/Sauci/ddd/blob/master/src/ddd/addresses.py) | a build's addresses, and where an image places each symbol | any output format |
+| the edit layer: [editing.py](https://github.com/Sauci/ddd/blob/master/src/ddd/editing.py), the plans, the read models | changing a description file as a person would, in its own layout | how an editor or a browser asks for a change, bar the language server's shared half, which it still imports |
+| [lsp/](https://github.com/Sauci/ddd/tree/master/src/ddd/lsp) | the language server protocol, and what an editor underlines and offers | any output format, the browser interface |
+| [gui/](https://github.com/Sauci/ddd/tree/master/src/ddd/gui) | `ddd gui`: the session, the requests the page makes, the web server | any output format; it still imports the language server's shared half |
+
+The [developer documentation](https://sauci.github.io/ddd/latest/developer_documentation.html#layers)
+holds the whole table, with each layer's modules and the layers it may import.
 
 A backend is anything with a `name` and a `generate(dictionary, output_dir)` method
 ([backends/base.py](https://github.com/Sauci/ddd/blob/master/src/ddd/backends/base.py)); an output format DDD does not ship is a
 [plugin](#plugins)'s backend, which touches nothing inside the tool, and a built-in one is a
 package next to the two existing ones, registered as an artefact of `ddd generate`, as the
-developer documentation describes.  `tests/test_backends.py` enforces the
-layering by walking the import graph, so the split cannot rot silently.
+developer documentation describes.  `tests/test_layers.py` enforces the
+layering by walking every module's imports against a table of layers; the imports that
+break the table today are listed there, and the list only shrinks.
 
 Diagnostics never raise: the loader and the analysis collect as many findings as possible in
 one run.

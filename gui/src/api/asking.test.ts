@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { ApiError, ServerUnreachable } from "../api/client";
 import {
   askAgainIn,
   askingAgain,
@@ -8,6 +7,7 @@ import {
   PROMPT_RETRY_MS,
   RETRY_MS,
 } from "./asking";
+import { ApiError, ServerUnreachable } from "./client";
 
 /** A connection past the most ddd gui answers at once, as `request` reads its answer. */
 const BUSY = "ddd gui is answering as many connections as it takes at once; ask again in a moment";

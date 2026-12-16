@@ -29,12 +29,13 @@ from typing import Final
 from ddd.analysis import analyze
 from ddd.diagnostics import DiagnosticBag
 from ddd.ir import DataDictionary, ResolvedInstance, ResolvedLeaf, ResolvedObject
-from ddd.lsp.navigation import Loaded, told_apart
+from ddd.lsp.navigation import Loaded
 from ddd.models.common import format_number
 from ddd.models.component import Scope
 from ddd.models.conversion import EnumConversion, conversion_range, raw_reading
 from ddd.models.objects import ObjectKind, broadcast, flatten, format_shape
 from ddd.models.types import ExternalType, Member, ScalarType, StructType
+from ddd.paths import told_apart
 from ddd.plugins import PluginError
 
 BARS: Final = "▁▂▃▄▅▆▇█"
@@ -435,7 +436,7 @@ def _unresolved(stopped: Sequence[str]) -> list[str]:
 def _did_not_load(unloaded: Sequence[Path], role: str) -> list[str]:
     """The line under a sentence saying that no ``role`` - a writer, or a reader - is known,
     naming the files that did not load, each told apart from another of its name
-    (:func:`~ddd.lsp.navigation.told_apart`); nothing where every file loaded."""
+    (:func:`~ddd.paths.told_apart`); nothing where every file loaded."""
     if not unloaded:
         return []
     named = ", ".join(_span(file) for file in told_apart(unloaded))

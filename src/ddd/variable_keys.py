@@ -4,7 +4,10 @@ The panel settles one key of a variable at a time, on every declaration of it at
 may offer for a key is the loader's own knowledge - which kinds carry which key, which of them
 have to state it, what is already in play, and what a name may be - so it is worked out here,
 once, and the page draws what it is given. No GUI and no HTTP: :mod:`ddd.gui.api` turns these
-into the shape ``GET /api/variable`` answers, and nothing else reads them.
+into the shape ``GET /api/variable`` answers, and offers a scalar type's keys the same way in
+``GET /api/type``; :mod:`ddd.declaration_plans` asks the same offer of every key a new
+declaration's form shows (:func:`ddd.declaration_plans.form_for`), which
+``GET /api/declarable`` answers.
 
 The values are raw json text throughout, as everywhere else in this interface: what the file
 says, spelled the way it says it, which is what :func:`ddd.lsp.edits.settle` compares and what
@@ -74,7 +77,7 @@ EDITORS: Final = {
 ``conversion`` or a ``dimensions`` that is all - four kinds of conversion, an enumeration's
 enumerators and a list of dimensions are a second loader's worth of form, and an editor writes
 them better than a panel would. The rest are one field wide: a name, a number, a truth value,
-a range, or part 1's unit picker.
+a range, or the unit picker.
 """
 
 
@@ -267,7 +270,7 @@ def _in_play(declared: Sequence[Declared], key: str) -> tuple[InPlay, ...]:
     spelling: dict[str, str] = {}
     produced: set[str] = set()
     for entry in declared:
-        raw = entry.stated.get(key, entry.fixed.get(key))
+        raw = entry.says(key)
         if raw is None:
             continue
         same = same_value(key, raw)

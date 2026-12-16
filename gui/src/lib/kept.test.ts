@@ -103,7 +103,7 @@ describe("shown", () => {
   });
 
   test("never shows the answer from before a refusal once the next read fails, nor while it is asked", () => {
-    // A refusal on one revision, then a server failure on the next (P19c-15): what was kept from
+    // A refusal on one revision, then a server failure on the next: what was kept from
     // before the refusal is gone, and so is the placeholder React Query carries from it - the last
     // answer it had - while the next read is on its way.
     expect(shown(undefined, false, "units", dropped, failed)).toBeUndefined();

@@ -351,7 +351,7 @@ test("a page's heading drawn once its file is read takes the focus then, unless 
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Table" }).click();
   const reading = page.getByText("Reading the file…");
-  let release = await held(page, "/api/file");
+  let release = await held(page, "/api/component");
   try {
     await componentRow(page, "Controller").focus();
     await page.keyboard.press("Enter");
@@ -365,7 +365,7 @@ test("a page's heading drawn once its file is read takes the focus then, unless 
   // heading drawn after leaves the focus where the reader has it.
   await page.goBack();
   const goTo = page.getByRole("combobox", { name: "Go to a variable" });
-  release = await held(page, "/api/file");
+  release = await held(page, "/api/component");
   try {
     await componentRow(page, "SensorHub").focus();
     await page.keyboard.press("Enter");

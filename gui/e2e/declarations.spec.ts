@@ -531,7 +531,7 @@ test("a component file failing to load leaves the server's own error, and nothin
   gui,
 }) => {
   // Registered before the page loads: Controller's file is asked for when its page opens.
-  await failing(page, "/api/file", "http");
+  await failing(page, "/api/component", "http");
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
 
@@ -575,12 +575,12 @@ test("an address naming a file the project does not include says so, and shows n
 test("a component's page says it is reading its file until it is read", async ({ page, gui }) => {
   await page.goto(gui.address);
   // The canvas drawn first: nothing on the way to a component's page asks for its file, and only
-  // that page does (`getFile`), so the first `/api/file` is the page's own - and held, the read
-  // this journey is about.
+  // that page does (`getComponent`), so the first `/api/component` is the page's own - and held,
+  // the read this journey is about.
   const controller = page.getByRole("button", { name: "Controller", exact: true });
   await expect(controller).toBeVisible();
   const reading = page.getByText("Reading the file…", { exact: true });
-  const release = await held(page, "/api/file");
+  const release = await held(page, "/api/component");
   try {
     await controller.click();
     // The line stands alone: nothing of the page is drawn until its file is read.

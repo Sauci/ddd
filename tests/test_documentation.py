@@ -25,7 +25,7 @@ import textwrap
 import tomllib
 import zipfile
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, Literal, NamedTuple
 
 import dev_version
@@ -37,7 +37,7 @@ import verify_symbols
 from packaging.version import Version
 from pydantic import BaseModel, ValidationError
 
-from conftest import DEMO
+from conftest import DEMO, DESCRIPTION_NAMES
 from ddd import __version__
 from ddd import analysis as analysis_module
 from ddd import compare as compare_module
@@ -55,9 +55,10 @@ from ddd.analysis import (
     _Analysis,
     _as_written,
     _init_by_fault,
-    _is_truth_value,
     _named_type,
+    _not_rising,
     _range_held,
+    points_not_rising,
 )
 from ddd.backends.base import MANIFEST_FORMAT
 from ddd.backends.c.backend import example_template_directory
@@ -92,7 +93,7 @@ from ddd.gui.compare import Compared, _own_errors
 from ddd.gui.contract import CompareReply
 from ddd.gui.server import EDIT_BODY
 from ddd.ir import DataDictionary, ResolvedMember
-from ddd.loading import FILE_KINDS
+from ddd.loading import FILE_KINDS, named_as_a_description
 from ddd.lsp import navigation as navigation_module
 from ddd.models import (
     MAX_ELEMENTS,
@@ -2050,6 +2051,12 @@ class TestWhatARenameReaches:
             EDITOR_INTEGRATION,
             (
                 "or one a project it reaches already uses - for another object",
+                "A constant is refused the name of a structure's member too, which the header's "
+                "definition of the constant would replace where the structure declares it; a "
+                "variable, a type or an enum may take one. A scalar type's name is refused to a "
+                "variable, a constant or a type by DDD's own rule, which keeps a project's types "
+                "in one namespace with its variables and its constants - no generated file holds "
+                "it, so c's namespace is not the reason given.",
                 "and one a project it reaches already declares as a section: the format permits "
                 "two",
                 "or one a project it reaches already declares as a raster, is refused",
@@ -8750,6 +8757,39 @@ class TestTheReleaseInstallsWhatItUploads:
         ) in said
 
 
+class TestThePagesSayADescriptionIsNamedInAnyCase:
+    """2:M4, 5:M14. Every reader tells a description by its name without regard to case, by the
+    loader's one rule (:func:`ddd.loading.named_as_a_description`), and three pages say so, each
+    held here: SPEC 3 for every reader, SPEC 7.1 for a file ``ddd_add_component`` registers, and
+    the build integration page for the module and the pre-commit hook."""
+
+    def test_spec_3_says_every_reader_compares_the_suffix_without_regard_to_case(self) -> None:
+        assert (
+            "A description file **must** be named `*.ddd.json` (`file-extension`), compared "
+            "without regard to case wherever a description is told by its name - by the loader, "
+            "the build system integration ([section 7.1](#71-build-system-integration)), the "
+            "pre-commit hook, `ddd gui` and the language server alike - so that it is "
+            "recognisable as a DDD description"
+        ) in flattened(SPEC)
+
+    def test_spec_7_1_says_a_registered_file_is_named_so_in_any_case(self) -> None:
+        assert (
+            "A registered file not named `*.ddd.json`, compared without regard to case as "
+            "everywhere ([section 3](#3-file-formats)), is a configure error"
+        ) in flattened(SPEC)
+
+    def test_the_build_integration_page_says_the_module_and_the_hook_take_any_case(self) -> None:
+        said = flattened(PAGES["docs/build_integration.rst"])
+        assert (
+            "The files must be named ``*.ddd.json``, in any case, as the tool reads a "
+            "description's name,"
+        ) in said
+        assert (
+            "pre-commit passes the staged ``*.ddd.json`` files, whatever the case of their "
+            "names, and the hook stamps an id"
+        ) in said
+
+
 class TestPreCommitHook:
     """The hook definition this repository publishes for projects that use ddd.
 
@@ -8790,6 +8830,22 @@ class TestPreCommitHook:
         assert re.search(pattern, "components/controller.ddd.json")
         assert not re.search(pattern, "src/main.c")
         assert not re.search(pattern, "package.json")
+
+    def test_it_takes_the_case_of_ascii_letters_alone_as_the_tool_does(self) -> None:
+        """A long s is no ``s`` of ``.ddd.json`` to the tool, which lowers a name, nor to the
+        CMake module, and a pattern ignoring case in every script would take it for one: the
+        hook's reads ASCII letters alone."""
+        path = "components/a.ddd.j" + chr(0x17F) + "on"
+        assert not named_as_a_description(PurePosixPath(path).name)
+        assert re.search(self.hook()["files"], path) is None
+
+    @pytest.mark.parametrize("path", DESCRIPTION_NAMES)
+    def test_it_is_offered_each_file_the_tool_reads_as_a_description(self, path: str) -> None:
+        """Whatever the case of its name, and nothing the tool does not read as one: the hook's
+        ``files`` held to :func:`ddd.loading.named_as_a_description` over the table the CMake
+        module's test reads too, so that a staged ``Controller.DDD.JSON`` is stamped."""
+        offered = re.search(self.hook()["files"], path) is not None
+        assert offered is named_as_a_description(PurePosixPath(path).name)
 
     def test_it_installs_this_package(self) -> None:
         """``language: python`` is what makes pre-commit build the hook from this repository.
@@ -10380,7 +10436,7 @@ class TestEveryHomeSaysWhereTheReaderRefuses:
         assert claim in flattened(homes[home] or "")
 
     def test_the_loader_says_it(self) -> None:
-        said = flattened(loading_module._parse_json.__doc__ or "")
+        said = flattened(loading_module.parse_json.__doc__ or "")
         for claim in (
             "is refused where it is written, which a second parse finds (:func:`_first_refusal`), "
             "in the words every reader of :func:`parse_json_text` is given;",
@@ -10423,7 +10479,7 @@ class TestEveryHomeRefusesALoneSurrogate:
         assert (
             "a key spelled twice, ``NaN``, a number no double holds, a lone surrogate - is refused "
             "where it is written"
-        ) in flattened(loading_module._parse_json.__doc__ or "")
+        ) in flattened(loading_module.parse_json.__doc__ or "")
 
     def test_the_reader_says_where_it_places_one(self) -> None:
         refused_key = flattened(loading_module._RefusedKeyError.__doc__ or "")
@@ -10757,7 +10813,7 @@ class TestEveryHomeSaysWhereAndHowTheModelsRefuse:
         assert spoken == []
 
     def test_the_loader_says_where_and_how(self) -> None:
-        reported = flattened(loading_module._report_validation_error.__doc__ or "")
+        reported = flattened(loading_module.report_validation_error.__doc__ or "")
         assert "One ``schema`` finding per place, in DDD's words" in reported
 
     def test_the_question_an_edit_asks_says_it_in_the_loader_s_words(self) -> None:
@@ -12232,7 +12288,7 @@ class TestTheExtensionStartsTheServerForADescription:
         description is the extension's to decide once it runs (``config.ts``)."""
         manifest = json.loads((EXTENSION / "package.json").read_text(encoding="utf-8"))
         assert manifest["activationEvents"] == [
-            "workspaceContains:**/*.ddd.json",
+            "workspaceContains:**/*.[dD][dD][dD].[jJ][sS][oO][nN]",
             "onLanguage:json",
         ]
 
@@ -12249,11 +12305,12 @@ class TestTheServerWatchesWhatItReads:
             SPEC,
             (
                 "The server asks the client to watch every description file and every build record "
-                "of the workspace, `**/*.ddd.json` and `**/ddd-build.json`, once the client has "
-                "said it is initialized, wherever the client announced that it takes such a "
-                "registration while the session runs; a client that did not is asked for nothing, "
-                "and a file changed behind the editor's back is read again at the next open or "
-                "save.",
+                "of the workspace, `**/*.[dD][dD][dD].[jJ][sS][oO][nN]` - every `*.ddd.json` in "
+                "any case, a range of characters for each letter - and `**/ddd-build.json`, once "
+                "the client has said it is initialized, wherever the client announced that it "
+                "takes such a registration while the session runs; a client that did not is asked "
+                "for nothing, and a file changed behind the editor's back is read again at the "
+                "next open or save.",
                 "A description the client reports changed is checked again where its findings are "
                 "on screen or a check ran from it, whatever is open, and while no document is "
                 "open whether they are or not:",
@@ -12638,6 +12695,20 @@ class TestTheGuiRowSaysWhatThePageIsTold:
             "file is: the repetition is listed on its panel and counted on its row at both places "
             "it is filed."
         ) in said
+
+
+class TestTheGuiRowSaysWhatTheGraphDraws:
+    """14:M10. A description of the project whose text does not parse is drawn on the Graph as the
+    component it may be, named by its file and not loaded, and the command page's gui row says so
+    where it says what the project opens on."""
+
+    def test_the_command_page_says_a_description_that_does_not_parse_is_a_module(self) -> None:
+        assert (
+            "The project opens on a graph of its modules - its components, and each description "
+            "of it but its own whose text does not parse, which no reading tells from one, named "
+            "by its file and drawn as not loaded - an arrow per pair coloured by the worst "
+            "disagreement between them,"
+        ) in flattened(COMMAND_LINE_INTERFACE)
 
 
 class TestEveryPageNamesTheProjectOpen:
@@ -15231,7 +15302,7 @@ class TestEveryHomeOfTheInitRulesSaysThem:
         assert "under a negative factor rising counts read as falling values" in axis
         assert "A scalar fills every point with one value, which does not rise once" in axis
         assert "an axis stating no init states no points to weigh" in axis
-        truth = self.said(_is_truth_value.__doc__)
+        truth = self.said(common_module.init_problem.__doc__)
         assert "``1.0`` being a number written as a fraction, which a truth value is not" in truth
         assert "a truth value as json spells one, ``true`` or ``false``" in self.said(
             _as_written.__doc__
@@ -15256,6 +15327,227 @@ class TestEveryHomeOfTheInitRulesSaysThem:
             "The fill compares no point with another, and is told beside a scalar the storage "
             "does not hold: a second mistake, not the first seen again."
         ) in axis
+
+    def test_the_grid_keeps_the_points_of_an_axis_rising(self) -> None:
+        """1:M4 in ``ddd gui``: its values grid refuses a change that would leave the points of an
+        axis not rising where they rose before it, in ``init-invalid``'s sentence, and mends an
+        axis whose points do not rise a cell at a time."""
+        page = self.said(PAGES["docs/command_line_interface.rst"])
+        assert (
+            "An axis whose points rise, each above the one before it - a cell the file does not "
+            "state counting as the zero the startup code makes of it - keeps them rising where its "
+            "storage holds every one of them: a cell typed, the cells typed together or a table "
+            "pasted that would leave them not rising is refused, in the sentence ``init-invalid`` "
+            "reports such points in."
+        ) in page
+        assert (
+            "An axis whose points do not rise, or one holding a point its storage does not hold, "
+            "is mended a cell at a time, whatever each cell leaves."
+        ) in page
+        rule = self.said(common_module.first_fall.__doc__)
+        assert "The rule the points of an axis are held to, weighed raw" in rule
+        assert (
+            "``ddd gui``'s values grid keeps the points of an axis rising by it, refusing in the "
+            "check's own sentence a change that would leave them not rising where they rose "
+            "before it"
+        ) in rule
+        sentence = self.said(points_not_rising.__doc__)
+        assert "the sentence the check files of the points once they are written" in sentence
+        kept = self.said(object_values_module._rising_kept.__doc__)
+        assert "a cell its init does not state being the zero the startup code makes of it" in (
+            kept
+        )
+        assert "refused, they are the finding it would file of them" in kept
+        assert "is mended a cell at a time, whatever each cell leaves" in kept
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert (
+            "Which point first fails to rise is :func:`~ddd.models.common.first_fall`'s, the rule "
+            "``ddd gui``'s values grid keeps the points of an axis rising by"
+        ) in axis
+
+    def test_each_plan_of_the_grid_says_it_keeps_an_axis_rising(self) -> None:
+        """1:M4 in ``ddd gui``, sentence by sentence: the module and each of the values grid's
+        three plans say they refuse a change that would leave an axis's points not rising, and
+        the rule's helpers say what they weigh."""
+        plans = self.said(object_values_module.__doc__)
+        assert "a change leaving the points of an axis that rise not rising" in plans
+        one = self.said(object_values_module.set_cell.__doc__)
+        assert (
+            "Refused where the object is an axis whose points rise and the cell would leave them "
+            "not rising (:func:`_rising_kept`)"
+        ) in one
+        several = self.said(object_values_module.set_cells.__doc__)
+        assert (
+            "then the points of an axis that rise, left not rising by the cells together "
+            "(:func:`_rising_kept`); then a producing declaration"
+        ) in several
+        table = self.said(object_values_module.set_values.__doc__)
+        assert (
+            "A table that would leave the points of an axis that rise not rising is refused "
+            "before that (:func:`_rising_kept`)."
+        ) in table
+        after = self.said(object_values_module._points_after.__doc__)
+        assert (
+            "An axis's points as its ``init`` states them once ``cells`` - each a column and the "
+            "raw count given for it - are set the way :func:`set_cell` and :func:`set_cells` set "
+            "them: each where it stands while the init holds every one of them, and otherwise the "
+            "whole init written out to the shape with the zeros the startup code makes "
+            "(:func:`_filled_out`)."
+        ) in after
+        kept = self.said(object_values_module._rising_kept.__doc__)
+        assert (
+            "Refuse a change that would leave the points of an axis not rising where they rose "
+            "before it, in the sentence ``init-invalid`` files of such points."
+        ) in kept
+        assert "They rose before it where every point the axis has" in kept
+        assert (
+            "is one its storage holds (:func:`~ddd.models.common.init_problem`) and stands above "
+            "the one before it (:func:`~ddd.models.common.first_fall`)."
+        ) in kept
+        assert (
+            "``after`` is the points the init states once the change is made, which the check "
+            "weighs"
+        ) in kept
+        assert (
+            "An axis whose points did not rise - written falling or standing still, filled by a "
+            "scalar, short of points whose zeros do not rise, or holding a point its storage does "
+            "not hold -"
+        ) in kept
+
+    def test_the_rule_and_the_check_s_sentence_say_which_point_they_name(self) -> None:
+        """1:M4, sentence by sentence: the rule says which point it answers, the check's sentence
+        what it says and whose that point is, and the check where its sentence comes from."""
+        rule = self.said(common_module.first_fall.__doc__)
+        assert (
+            "The index of the first of ``points`` that is not above the one before it - below it "
+            "or equal to it - or ``None`` where each is above the one before it: where points "
+            "first fail to rise strictly."
+        ) in rule
+        assert "``ddd check`` reports the points of an axis by it (``init-invalid``)" in rule
+        sentence = self.said(points_not_rising.__doc__)
+        assert (
+            "What ``init-invalid`` says of the points of axis ``name`` where they do not rise "
+            "strictly, naming the first that is not above the one before it, and that one; "
+            "``None`` where each is."
+        ) in sentence
+        assert "Which point that is is :func:`~ddd.models.common.first_fall`'s." in sentence
+        assert (
+            "``ddd gui``'s values grid refuses in this sentence a change that would leave the "
+            "points of an axis not rising where they rose before it"
+        ) in sentence
+        words = self.said(_not_rising.__doc__)
+        assert (
+            "The sentence ``init-invalid`` files of the points of axis ``name`` that do not rise, "
+            "``said`` saying where."
+        ) in words
+        axis = self.said(_Analysis._check_axis_points.__doc__)
+        assert (
+            "and the sentence :func:`points_not_rising`'s, which the grid refuses a change in."
+        ) in axis
+
+
+class TestEveryHomeOfTheOneStorageRuleSaysIt:
+    """2:M5, pinned by claim in each home: one rule answers which way a value is wrong for its
+    storage, ``ddd check`` and the values grid of ``ddd gui`` ask it, and each says what it finds
+    in words of its own."""
+
+    @staticmethod
+    def said(text: str | None) -> str:
+        return flattened(text or "")
+
+    def test_the_rule_says_it_is_the_one_reading_and_whose_the_words_are(self) -> None:
+        rule = self.said(common_module.init_problem.__doc__)
+        assert "The one reading of what a storage holds." in rule
+        assert (
+            "``init-invalid`` refuses the ones it finds wrong, and ``init-outside-limits`` weighs "
+            "only the others"
+        ) in rule
+        assert (
+            "``ddd gui``'s values grid refuses a value it is asked to write by it, so that a value "
+            "the grid writes is one the check reads back. What each of them says of a way is its "
+            "own."
+        ) in rule
+        assert (
+            "The loader's bound of 64 bits on a whole number (:func:`within_64_bits`) is not one "
+            "of the ways"
+        ) in rule
+        ways = self.said(common_module.InitProblem.__doc__)
+        assert "a value is wrong in the first of them that holds of it, and in that one alone" in (
+            ways
+        )
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        assert "which a truth value is not, whatever count it stands for" in source
+        assert "it is wrong about the datatype, not about what the datatype can reach" in source
+
+    def test_the_check_and_the_grid_each_say_they_ask_it(self) -> None:
+        sorting = self.said(_init_by_fault.__doc__)
+        assert (
+            "the rule ``ddd gui``'s values grid refuses a value by too; what is said of each way, "
+            "and how its values are spelled, is the check's own"
+        ) in sorting
+        grid = self.said(object_values_module._acceptable.__doc__)
+        assert (
+            "the rule a value is written by is the rule it is read back by, and only the words "
+            "are this module's"
+        ) in grid
+
+    def test_each_way_a_value_is_wrong_says_what_it_is(self) -> None:
+        """2:M5, sentence by sentence: the rule says what it answers and what every other
+        datatype holds, and each way what it is."""
+        ways = self.said(common_module.InitProblem.__doc__)
+        assert (
+            "A way a value can be wrong for the storage it is written into (:func:`init_problem`)."
+        ) in ways
+        source = flattened(Path(common_module.__file__ or "").read_text(encoding="utf-8"))
+        assert '"""``true`` or ``false`` written for a number.' in source
+        assert (
+            "A number written with a fraction where the storage holds whole counts: ``2.5`` on a "
+            "``uint8``, and ``1.0`` too, which is spelled as a fraction, and either on a "
+            "``boolean``, whose counts are 0 and 1."
+        ) in source
+        assert (
+            "Below the storage's :attr:`~Datatype.raw_min` or above its :attr:`~Datatype.raw_max`."
+        ) in source
+        assert (
+            "Inside a float's range and too small for it, so that what it stores is zero "
+            "(:meth:`Datatype.rounds_to_zero`), which is not the value written."
+        ) in source
+        rule = self.said(common_module.init_problem.__doc__)
+        assert (
+            "Which way ``value`` is wrong for the storage ``datatype`` gives it, or ``None`` where "
+            "that storage holds it as it is written."
+        ) in rule
+        assert (
+            "Every other datatype holds a number of its range, a whole one where it is an "
+            "integer, and one a float stores as itself, not as zero."
+        ) in rule
+        assert (
+            "it holds of every number a description states, before any storage is known, and a "
+            "float holds a whole number past it as the float nearest it, which is how the grid "
+            "writes one."
+        ) in rule
+
+    def test_the_check_and_the_grid_say_whose_the_way_is_and_how_the_grid_words_it(self) -> None:
+        """2:M5, sentence by sentence: the check and the grid each say whose the way is, and the
+        grid how it words each way and what it asks after the rule."""
+        sorting = self.said(_init_by_fault.__doc__)
+        assert "The way is :func:`~ddd.models.common.init_problem`'s, the rule" in sorting
+        grid = self.said(object_values_module._acceptable.__doc__)
+        assert (
+            "Which way a value is wrong for its storage is "
+            ":func:`~ddd.models.common.init_problem`'s, the rule ``ddd.analysis``'s own init "
+            "check sorts an ``init`` by"
+        ) in grid
+        assert (
+            "Asked after the rule, so that a number the datatype cannot hold at all is still "
+            "refused as not fitting."
+        ) in grid
+        words = self.said(object_values_module._refused_for.__doc__)
+        assert (
+            "What :func:`_acceptable` says of ``raw`` wrong for its storage in ``way``: every way "
+            "is one sentence for a ``boolean``, which holds a truth value and nothing else, as "
+            "the check says it."
+        ) in words
 
 
 class TestEveryHomeOfInitOutsideLimitsSaysIt:

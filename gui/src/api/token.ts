@@ -2,8 +2,8 @@
  * since refused it.
  *
  * Kept in `localStorage` for the page's own origin, `http://127.0.0.1:<port>`, port included: no
- * server on another port of 127.0.0.1 is sent it, or can read it. A cookie, which `ddd gui`
- * signed a page in with before, is sent to every port of the address (part 18b's spec, §1). */
+ * server on another port of 127.0.0.1 is sent it, or can read it. A cookie would be sent to every
+ * port of the address, which is why the token is not kept in one. */
 
 /** The key the token is kept under. The origin, port and all, keeps two servers' tokens apart. */
 export const TOKEN_KEY = "ddd-gui-token";

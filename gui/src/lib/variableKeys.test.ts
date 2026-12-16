@@ -10,6 +10,7 @@ import {
   holdOn,
   keyColumns,
   keyRows,
+  keySettling,
   labelOfRaw,
   limitsNote,
   limitsOf,
@@ -17,13 +18,16 @@ import {
   offerOf,
   rangeChars,
   rangeDatatype,
+  settleAsk,
   settledLabel,
   settledRaw,
   settleNote,
   shortValue,
+  shownKey,
   staleHold,
   startingRaw,
   typeDatatype,
+  typeUnit,
   variableDatatype,
   willChangeKey,
 } from "./variableKeys";
@@ -549,8 +553,8 @@ describe("what a key's chooser lists", () => {
   test("each naming editor says what it is naming", () => {
     const titles = (key: string, editor: VariableKeyOffer["editor"], choices: string[]) =>
       chooserSections(offer(key, { editor, choices }), "ValueA", key, "").map((s) => s.title);
-    // Nothing is in play in any of these, so "Declared for ValueA" has nothing to list and is
-    // left out (spec 5.2's "nothing else"): the naming section itself is the first to survive.
+    // Nothing is in play in any of these, so "Declared for ValueA" has nothing to list and is left
+    // out: the naming section itself is the first to survive.
     expect(titles("input", "name", ["ValueE"])[0]).toBe("This project's measurements");
     expect(titles("typename", "typename", ["Speed_t"])[0]).toBe("This project's types");
     expect(titles("datatype", "datatype", ["uint8"])[0]).toBe("Datatypes");
@@ -655,7 +659,7 @@ describe("chooserNote", () => {
   const SIZE = offer("size", { editor: "size", choices: ["CELLS"] });
 
   test("a size in another notation is refused in the sentence every field refuses it with", () => {
-    // 15:M13: `Number` read `0x10` as 16, and the panel offered it as the size typed.
+    // `Number` reads `0x10` as 16, which the panel must not offer as the size typed.
     const sections = chooserSections(SIZE, "ValueA", "size", "0x10");
     expect(sections.some((section) => section.id === "typed")).toBe(false);
     expect(chooserNote(true, "size", "0x10", sections)).toBe(
@@ -713,8 +717,8 @@ describe("the value a chooser starts on", () => {
   test("a key the answer does not carry offers nothing", () => {
     expect(offerOf(variable([offer("unit")]), "nonsense")).toBeUndefined();
     expect(startingRaw(variable([offer("unit")]), "nonsense")).toBeNull();
-    // chooserSections no longer looks a key up itself (Task 6): it now takes the offer
-    // directly, and a caller that finds none from offerOf - covered above - does not call it.
+    // chooserSections does not look a key up itself: it takes the offer directly, and a caller that
+    // finds none from offerOf - covered above - does not call it.
   });
 });
 
@@ -809,8 +813,8 @@ describe("a range typed into two fields", () => {
   });
 
   test.each([
-    // 15:M9: each sentence names the one field it is about, where one sentence spoke of both
-    // fields whichever of them was wrong, even of one holding a comma locale's decimal.
+    // Each sentence names the one field it is about, and does not speak of both fields whichever of
+    // them is wrong, even of one holding a comma locale's decimal.
     { min: "0", max: "", says: "Max is empty" },
     { min: "", max: "100", says: "Min is empty" },
     { min: " ", max: "100", says: "Min is empty" },
@@ -834,12 +838,12 @@ describe("a range typed into two fields", () => {
     // `0,5` says what the comma is, so `1,500` beside it is one and a half, in its own digits.
     expect(limitsRaw("0,5", "1,500")).toBe('{ "min": 0.5, "max": 1.500 }');
     expect(limitsRaw("1,234.5", "1.234.567,5")).toBe('{ "min": 1234.5, "max": 1234567.5 }');
-    // Fix round 1, M1: and `1,234,567` says its commas group thousands, so `1,500` is fifteen
-    // hundred, where the field was refused for a comma that could be either.
+    // And `1,234,567` says its commas group thousands, so `1,500` is fifteen hundred, and the field
+    // is not refused for a comma that could be either.
     expect(limitsRaw("1,500", "1,234,567")).toBe('{ "min": 1500, "max": 1234567 }');
   });
 
-  test("a range travels in the digits typed, as json spells a number (3:I1)", () => {
+  test("a range travels in the digits typed, as json spells a number", () => {
     // Composed from the doubles the two fields are read as, each bound reached the file spelled
     // as its double: `1e3` as 1000, `12.50` as 12.5, `5.` as 5, and a decimal longer than a
     // double's shortest spelling cut to that spelling. Each travels as the text typed, read as
@@ -853,7 +857,7 @@ describe("a range typed into two fields", () => {
   });
 });
 
-describe("a range read by its datatype, as a cell of it reads a number (task 1's n3)", () => {
+describe("a range read by its datatype, as a cell of it reads a number", () => {
   const INEXACT = "where the page cannot hold every whole number exactly";
 
   test("a whole datatype's bound past 2^53 is refused in any spelling, an exponent's too", () => {
@@ -877,7 +881,7 @@ describe("a range read by its datatype, as a cell of it reads a number (task 1's
     expect(limitsNote("0", "10000000000000000000", "float64")).toBeNull();
     expect(limitsNote("0", "1e400", "float64")).toBe("Max: '1e400' is past what a float64 holds");
     expect(limitsNote("1e-400", "1", "float32")).toBe("Min: '1e-400' rounds to zero in float32");
-    // Fix round 1, M2: an exponent past 1e21 in size made the double NaN, said to be past it.
+    // An exponent past 1e21 in size makes the double NaN, which must not be said to be past it.
     expect(limitsNote("1e-1000000000000000000000", "1", "float32")).toBe(
       "Min: '1e-1000000000000000000000' rounds to zero in float32",
     );
@@ -886,9 +890,9 @@ describe("a range read by its datatype, as a cell of it reads a number (task 1's
     );
   });
 
-  test("a float's bound is written as a float (task 1's n2), any other's as typed", () => {
-    // 1e19 was written 10000000000000000000, a whole number past 2^53; an exponent is a float's
-    // spelling already, and a bound typed whole is given its point.
+  test("a float's bound is written as a float, any other's as typed", () => {
+    // An exponent is a float's spelling already, so 1e19 is kept, not written out as
+    // 10000000000000000000, a whole number past 2^53; a bound typed whole is given its point.
     expect(limitsRaw("0", "1e19", "float64")).toBe('{ "min": 0.0, "max": 1e19 }');
     expect(limitsRaw("-50", "90", "float32")).toBe('{ "min": -50.0, "max": 90.0 }');
     expect(limitsRaw("0.5", "1E+21", "float64")).toBe('{ "min": 0.5, "max": 1e+21 }');
@@ -924,6 +928,22 @@ describe("the datatype a range is read by", () => {
       typeDatatype([offer("unit"), offer("datatype", { values: [value('"float64"', [], false)] })]),
     ).toBe("float64");
     expect(typeDatatype([offer("unit")])).toBe("");
+  });
+});
+
+describe("the unit a type states, which its key chooser lists as in play", () => {
+  test("the one its unit key states, whatever else it fixes", () => {
+    const keys = [
+      offer("datatype", { values: [value('"float32"', [], false)] }),
+      offer("unit", { values: [value('"degC"', [], false)] }),
+    ];
+    expect(typeUnit(keys)).toBe("degC");
+  });
+
+  test("none where it states no unit", () => {
+    expect(typeUnit([offer("unit")])).toBeNull();
+    expect(typeUnit([offer("datatype", { values: [value('"float32"', [], false)] })])).toBeNull();
+    expect(typeUnit([])).toBeNull();
   });
 });
 
@@ -976,8 +996,8 @@ describe("a limit a double cannot hold", () => {
   });
 
   test("the 64 bit mask in hexadecimal stays refused, as a number in another notation", () => {
-    // Ruling B3-1: refused past 2^53 once; refused now before it is weighed, as every field
-    // refuses a spelling `Number` read and decimal notation does not.
+    // Refused before it is weighed against 2^53, as every field refuses a spelling `Number` reads
+    // and decimal notation does not.
     expect(limitsNote("0", "0x8000000000000001")).toBe(
       "Max: '0x8000000000000001' is not a number in decimal notation",
     );
@@ -1003,7 +1023,7 @@ describe("a limit a double cannot hold", () => {
   });
 });
 
-describe("settledLabel (fix round 1, M8)", () => {
+describe("settledLabel", () => {
   // What a chooser's field reads while nothing is typed: one rule for the variable's panel and the
   // type's, where each spelled it out for itself, outside the Vitest gate.
   const label = (key: string, raw: string | null) => `${key}=${raw ?? "nothing"}`;
@@ -1038,7 +1058,7 @@ describe("settleNote", () => {
     expect(settleNote("limits", { min: "0", max: "1e19" }, "float64", null)).toBeNull();
   });
 
-  test("a unit with spaces around it, in the Units tab's words (15:M10)", () => {
+  test("a unit with spaces around it, in the Units tab's words", () => {
     expect(settleNote("unit", EMPTY, "", '"V "')).toBe("'V ' has spaces around it");
     expect(settleNote("unit", EMPTY, "", '"V"')).toBeNull();
     expect(settleNote("unit", EMPTY, "", null)).toBeNull();
@@ -1047,5 +1067,173 @@ describe("settleNote", () => {
   test("nothing for any other key, nor for none", () => {
     expect(settleNote("datatype", EMPTY, "", '" uint8"')).toBeNull();
     expect(settleNote(undefined, EMPTY, "", null)).toBeNull();
+  });
+});
+
+describe("the key a variable's panel shows", () => {
+  // Its two declarations are of two kinds, so the `kind` row disagrees too: the first row of all.
+  const UNSETTLED = variable(
+    [
+      offer("datatype", { values: [value('"uint8"', ["SensorHub", "Controller"], true)] }),
+      offer("unit", { disagrees: true, values: [value('"%"', ["SensorHub"], true)] }),
+      offer("limits", { disagrees: true }),
+    ],
+    [{ datatype: '"uint8"' }, { datatype: '"uint8"', kind: '"parameter"' }],
+  );
+
+  test("until the reader picks, the first row that disagrees that a chooser settles", () => {
+    expect(keyRows(UNSETTLED, null)[0]).toMatchObject({ key: "kind", disagrees: true });
+    expect(shownKey(UNSETTLED, undefined)).toBe("unit");
+  });
+
+  test("the reader's pick, while the table lists it to settle", () => {
+    expect(shownKey(UNSETTLED, "datatype")).toBe("datatype");
+    expect(shownKey(UNSETTLED, "limits")).toBe("limits");
+  });
+
+  test("none for a pick the table does not list to settle", () => {
+    expect(shownKey(UNSETTLED, "kind")).toBeUndefined();
+    expect(shownKey(UNSETTLED, "x_axis")).toBeUndefined();
+  });
+
+  test("none once the reader lets a row go, whatever disagrees", () => {
+    expect(shownKey(UNSETTLED, null)).toBeUndefined();
+  });
+
+  test("none where nothing disagrees and nothing was picked", () => {
+    const agreeing = variable(
+      [offer("datatype", { values: [value('"uint8"', ["SensorHub", "Controller"], true)] })],
+      [{ datatype: '"uint8"' }, { datatype: '"uint8"' }],
+    );
+    expect(shownKey(agreeing, undefined)).toBeUndefined();
+  });
+
+  test("none before the variable's answer has come", () => {
+    expect(shownKey(undefined, undefined)).toBeUndefined();
+    expect(shownKey(undefined, "unit")).toBeUndefined();
+  });
+});
+
+describe("what a key's chooser comes to", () => {
+  const STATED = '{ "min": 0, "max": 100 }';
+  const KEYS = [
+    offer("unit", {
+      values: [value('"%"', ["SensorHub"], true), value('"V"', ["Controller"], false)],
+    }),
+    offer("limits", { values: [value(STATED, ["SensorHub", "Controller"], true)] }),
+  ];
+
+  test("nothing while no key is shown", () => {
+    expect(keySettling(KEYS, undefined, undefined, undefined, "uint8")).toEqual({
+      range: { min: "", max: "" },
+      chosen: null,
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("the key's first value, until the reader picks another", () => {
+    expect(keySettling(KEYS, "unit", undefined, undefined, "")).toMatchObject({
+      chosen: '"%"',
+      broken: null,
+      target: '"%"',
+    });
+    expect(keySettling(KEYS, "unit", '"V"', undefined, "")).toMatchObject({
+      chosen: '"V"',
+      broken: null,
+      target: '"V"',
+    });
+  });
+
+  test("a pick of nothing is nothing to write, and nothing wrong", () => {
+    expect(keySettling(KEYS, "unit", null, undefined, "")).toMatchObject({
+      chosen: null,
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("a unit with spaces around it is said under the field, and nothing is written", () => {
+    expect(keySettling(KEYS, "unit", '"V "', undefined, "")).toMatchObject({
+      chosen: '"V "',
+      broken: "'V ' has spaces around it",
+      target: null,
+    });
+  });
+
+  test("a range's two fields start on the range the key states", () => {
+    expect(keySettling(KEYS, "limits", undefined, undefined, "uint8")).toEqual({
+      range: { min: "0", max: "100" },
+      chosen: STATED,
+      broken: null,
+      target: STATED,
+    });
+  });
+
+  test("a range is written as the two fields read, once the reader has touched them", () => {
+    const edited = { min: "5", max: "50" };
+    const settling = keySettling(KEYS, "limits", undefined, edited, "uint8");
+    expect(settling.range).toBe(edited);
+    expect(settling.target).toBe('{ "min": 5, "max": 50 }');
+    const floats = keySettling(KEYS, "limits", undefined, { min: "0", max: "1" }, "float32");
+    expect(floats.target).toBe('{ "min": 0.0, "max": 1.0 }');
+  });
+
+  test("fields that make no range say why, and nothing is written", () => {
+    expect(keySettling(KEYS, "limits", undefined, { min: "0", max: "" }, "uint8")).toMatchObject({
+      broken: "Max is empty",
+      target: null,
+    });
+  });
+
+  test("two empty fields take the key away: nothing to write, and nothing wrong", () => {
+    expect(keySettling(KEYS, "limits", undefined, { min: "", max: "" }, "uint8")).toMatchObject({
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("a key the answer states no value of starts on nothing", () => {
+    expect(keySettling([offer("limits")], "limits", undefined, undefined, "")).toEqual({
+      range: { min: "", max: "" },
+      chosen: null,
+      broken: null,
+      target: null,
+    });
+  });
+
+  test("asks a plan of nothing while no key is shown", () => {
+    expect(settleAsk(undefined, keySettling(KEYS, undefined, undefined, undefined, ""))).toBeNull();
+  });
+
+  test("asks a plan of the key shown and what Apply would write to it", () => {
+    expect(settleAsk("unit", keySettling(KEYS, "unit", '"V"', undefined, ""))).toEqual({
+      selected: "unit",
+      target: '"V"',
+    });
+    const edited = { min: "5", max: "50" };
+    expect(settleAsk("limits", keySettling(KEYS, "limits", undefined, edited, "uint8"))).toEqual({
+      selected: "limits",
+      target: '{ "min": 5, "max": 50 }',
+    });
+  });
+
+  test("settled on nothing, with nothing wrong, asks all the same", () => {
+    expect(settleAsk("unit", keySettling(KEYS, "unit", null, undefined, ""))).toEqual({
+      selected: "unit",
+      target: null,
+    });
+    const emptied = { min: "", max: "" };
+    expect(settleAsk("limits", keySettling(KEYS, "limits", undefined, emptied, "uint8"))).toEqual({
+      selected: "limits",
+      target: null,
+    });
+  });
+
+  test("asks a plan of nothing while what the chooser came to is wrong", () => {
+    const halved = { min: "0", max: "" };
+    const range = keySettling(KEYS, "limits", undefined, halved, "uint8");
+    expect(settleAsk("limits", range)).toBeNull();
+    expect(settleAsk("unit", keySettling(KEYS, "unit", '"V "', undefined, ""))).toBeNull();
   });
 });

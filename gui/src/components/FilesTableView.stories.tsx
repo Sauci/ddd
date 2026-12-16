@@ -41,18 +41,17 @@ export const TheProjectsOwnList = () => <Files />;
 
 /** "sensors/*.ddd.json" beside the project's own five (constructed: the shipped example has no
  * pattern of its own). The pattern's own row carries no file of its own - blank Kind and State -
- * and its two matches are indented beneath it, each by its own path relative to the project
- * (spec §2: "beneath it every file it matched" is a file, not Inlet or Outlet, the components
- * those two files happen to declare - `cellsOf`'s own reason, lib/files.ts). */
+ * and its two matches are indented beneath it, each by its own path relative to the project (what
+ * is beneath it is a file, not Inlet or Outlet, the components those two files happen to declare -
+ * `cellsOf`'s own reason, lib/files.ts). */
 export const APatternWithItsMatchedFiles = () => (
   <Files reply={FILES_WITH_PATTERN} files={FILES_WITH_PATTERN_SOURCES} />
 );
 
-/** missing.ddd.json, naming nothing (constructed): blank Kind, "names no file" under State (spec
- * §2: "shows as such"), and the entry's own single `file-not-found` finding under Findings - a
- * plain path's own word, never `include-empty`'s, which is a pattern's (fixtures.ts says how this
- * was measured) - `rowsOf` gave the row no `SourceFile` to draw a kind from, `cellsOf` the
- * sentence that says so. */
+/** missing.ddd.json, naming nothing (constructed): blank Kind, "names no file" under State, and the
+ * entry's own single `file-not-found` finding under Findings - a plain path's own word, never
+ * `include-empty`'s, which is a pattern's (fixtures.ts says what `ddd check` answers) - `rowsOf`
+ * gave the row no `SourceFile` to draw a kind from, `cellsOf` the sentence that says so. */
 export const AnEntryNamingNothing = () => <Files reply={FILES_WITH_MISSING} />;
 
 /** pump.ddd.json, a literal entry `includes` still names, but its own file missing from those the
@@ -80,8 +79,7 @@ export const ASelectedRow = () => <Files reply={FILES_SHARED_KEY} on={VOCABULARY
  * nothing marked and nothing thrown. */
 export const TheRouteNamesNoRow = () => <Files on={NOTHING_AT_THAT_PATH} />;
 
-/** A long table (part 17's task 9): "components/*.ddd.json" matching 3,000 files, as the "many"
- * shape's own does, give or take, at 100,000 declarations - the pattern's own row, and its
- * 3,000 children scrolling inside the box `.react-aria-Table.long` draws rather than growing the
- * page to fit them. */
+/** A long table: "components/*.ddd.json" matching 3,000 files, as the "many" shape's own does, give
+ * or take, at 100,000 declarations - the pattern's own row, and its 3,000 children scrolling inside
+ * the box `.react-aria-Table.long` draws rather than growing the page to fit them. */
 export const ALongTable = () => <Files reply={FILES_LONG} files={FILES_LONG_SOURCES} />;

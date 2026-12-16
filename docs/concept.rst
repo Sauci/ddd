@@ -634,6 +634,8 @@ and one build in a CMake project.
    instance in a merge request pipeline, runs ``ddd check`` and generates nothing.
 
 
+.. _how-the-tool-is-put-together:
+
 How the tool is put together
 ----------------------------
 
@@ -644,9 +646,14 @@ does not ship.
 
 Everything DDD knows about a project passes through a single artefact, the **data dictionary**.
 The front end - the file formats, the loader that follows the includes and the analysis that
-works out ownership, agreement and references - produces it, and mentions neither c nor a2l
-anywhere. The backends consume it, and never touch a description file, a glob or a check. The
-c backend knows what a ``uint16_t`` is and has never heard of a ``COMPU_METHOD``; the a2l
+works out ownership, agreement and references - produces it, and writes neither c nor a2l. It
+knows enough of both to find in the descriptions what one of them could not hold: the names
+each reserves, such as ``while`` in c and ``VERSION`` in the a2l, and the limits each sets, such
+as the three dimensions of ASAP2 1.6.1 and the range of a 32 bit ``int`` in c. It also works out
+what a description asks of each: which objects the a2l describes and in which ``format``, under
+which preprocessor ``condition`` the c defines one, and which header declares an external type.
+The backends consume the dictionary, and never touch a description file, an include or a check.
+The c backend knows what a ``uint16_t`` is and has never heard of a ``COMPU_METHOD``; the a2l
 backend knows what a ``UWORD`` is and has never heard of an include guard.
 
 The two differ in where their templates come from, and that difference is the fourth principle
@@ -656,7 +663,7 @@ the shape of an a2l file is outside the *project*.
 
 .. uml::
 
-   package "front end - knows no output format" as front_end {
+   package "front end - writes no output format" as front_end {
        component "ddd.models\nthe json file formats,\nstorage sizes, value ranges" as models
        component "ddd.loading\nfiles, includes, globs" as loading
        component "ddd.analysis\nownership, agreement,\nreferences" as analysis

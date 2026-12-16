@@ -3,11 +3,11 @@ Data contracts
 
 DDD is a chain of parts that hand data to one another: the loader reads the description
 files from disk, the analysis resolves and checks what was read, and the backends turn the
-result into c code and into a2l. Those parts share no domain logic at all - the c backend
-has never heard of a2l, the analysis has never heard of either, and none of them reaches
-into the loader. What holds the chain together instead is a small set of *data contracts*:
-the exact descriptions of the json documents that enter and leave the tool, and of the
-resolved data that travels between the front end and the backends.
+result into c code and into a2l. No backend imports the loader, the analysis or the other
+backend, and the analysis writes neither format, though it knows :ref:`what each can hold
+<how-the-tool-is-put-together>`. What holds the chain together instead is a small set of
+*data contracts*: the exact descriptions of the json documents that enter and leave the tool,
+and of the resolved data that travels between the front end and the backends.
 
 Every contract is described exactly once, as a pydantic model in the ``ddd.models`` package,
 and that one description is shared by every producer and every consumer of the data. The

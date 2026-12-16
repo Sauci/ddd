@@ -27353,3 +27353,206 @@ class TestOneDefinitionInTheImage:
             "it is generated rather than written by hand so that it defines no variable twice, and "
             "none for the wrong team."
         ) in flattened(PAGES[GETTING_STARTED])
+
+
+class TestWhatTheFrontEndKnowsOfTheFormats:
+    """1:M2. The front end writes neither c nor a2l, and knows what each can hold and what a
+    description asks of it. The concept page says so once, the data contracts and the developer
+    page lead to it, and no page has the front end know nothing of the two."""
+
+    TITLE: ClassVar[str] = "How the tool is put together"
+    LABEL: ClassVar[str] = "how-the-tool-is-put-together"
+
+    WEIGHING: ClassVar[tuple[str, ...]] = (
+        "reserved-identifier",
+        "a2l-keyword",
+        "name-collision",
+        "a2l-unrepresentable",
+        "init-invalid",
+    )
+    """The checks of the analysis that hold a name or a value against what a format keeps or
+    limits."""
+
+    IGNORANT: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:mentions?|names?|knows?) (?:of )?"
+        r"(?:neither (?:c\b|format\b|of (?:them|the two)\b)|no output format\b"
+        r"|nothing (?:about|of) (?:c|a2l|the a2l|either|the two|both|any output format)\b)"
+        r"|\b(?:models|loader|analysis|front end) (?:is|are|has|have|does|do) "
+        r"(?:never heard of|no idea of|unaware of|free of|not know)\b",
+        flags=re.I,
+    )
+    """That the front end has no idea of the two formats, in the words the pages had for it and in
+    the next ones a writer would reach for."""
+
+    def test_the_concept_page_says_what_it_knows_of_each(self) -> None:
+        page = PAGES["docs/concept.rst"]
+        assert f"\n.. _{self.LABEL}:\n\n{self.TITLE}\n" in page
+        section = titled_section(page, self.TITLE)
+        assert '   package "front end - writes no output format" as front_end {\n' in section
+        said = flattened(section)
+        for claim in (
+            "works out ownership, agreement and references - produces it, and writes neither c nor "
+            "a2l.",
+            "It knows enough of both to find in the descriptions what one of them could not hold: "
+            "the names each reserves, such as ``while`` in c and ``VERSION`` in the a2l, and the "
+            "limits each sets, such as the three dimensions of ASAP2 1.6.1 and the range of a 32 "
+            "bit ``int`` in c.",
+            "It also works out what a description asks of each: which objects the a2l describes "
+            "and in which ``format``, under which preprocessor ``condition`` the c defines one, "
+            "and which header declares an external type.",
+            "The backends consume the dictionary, and never touch a description file, an include "
+            "or a check.",
+        ):
+            assert claim in said, claim
+
+    def test_the_limits_the_pages_name_are_the_analysis_s(self) -> None:
+        """Read off the two pages that state them: how many dimensions, and how wide an int."""
+        least, largest = analysis_module._INT_MIN, analysis_module._INT_MAX
+        assert least == -largest - 1
+        for page, dimensions, width in (
+            (
+                "docs/concept.rst",
+                r"the (\w+) dimensions of ASAP2 1\.6\.1",
+                r"the range of a (\d+) bit ``int`` in c",
+            ),
+            (
+                DEVELOPER,
+                r"the (\w+) dimensions ``MATRIX_DIM`` holds in ASAP2 1\.6\.1",
+                r"the range of a c ``int`` on a (\d+) bit target",
+            ),
+        ):
+            said = flattened(PAGES[page])
+            most = [NUMBER_WORDS[word] for word in re.findall(dimensions, said)]
+            assert most == [analysis_module._A2L_MAX_DIMENSIONS], page
+            assert re.findall(width, said) == [str(largest.bit_length() + 1)], page
+
+    def weighed(
+        self,
+        directory: Path,
+        component: str,
+        names: tuple[str, str],
+        dimensions: int,
+        enumerator: int,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> set[str]:
+        """Which of the checks above ``ddd check`` files for a component of four variables."""
+        last = {"name": "MODE_LAST", "value": enumerator}
+        mode = {"kind": "enum", "name": "Mode_t", "enumerators": [last]}
+        variables = [
+            *(_measurement(name=name) for name in names),
+            _measurement(name="Cells", dimensions=[2] * dimensions),
+            _measurement(name="Mode", datatype="uint32", conversion=mode),
+        ]
+        files = {
+            "p.ddd.json": {"project": {"name": "P", "includes": ["c.ddd.json"]}},
+            "c.ddd.json": interface(component, *(("local", variable) for variable in variables)),
+        }
+        directory.mkdir()
+        printed = check_printed(directory, files, "p.ddd.json", monkeypatch, capsys)
+        filed = {check for line in printed for check in re.findall(r"^\S+: \w+\[([\w-]+)\]", line)}
+        return filed & set(self.WEIGHING)
+
+    def test_the_names_and_the_limits_are_those_the_checks_hold_a_project_to(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``string.h`` is a header of the C library, and would be the component's own."""
+        most = analysis_module._A2L_MAX_DIMENSIONS
+        largest = analysis_module._INT_MAX
+        past = self.weighed(
+            tmp_path / "past",
+            "string",
+            ("while", "VERSION"),
+            most + 1,
+            largest + 1,
+            monkeypatch,
+            capsys,
+        )
+        assert past == set(self.WEIGHING)
+        held = self.weighed(
+            tmp_path / "held", "text", ("whilst", "Version"), most, largest, monkeypatch, capsys
+        )
+        assert held == set()
+
+    def test_the_dictionary_carries_what_a_description_asks_of_each(self) -> None:
+        assert {"condition", "a2l"} <= set(ir_module.ResolvedObject.model_fields)
+        asked = ir_module.ResolvedObject.model_fields["a2l"].annotation
+        assert asked is not None
+        assert {"export", "format"} <= set(asked.model_fields)
+        assert "header" in ResolvedMember.model_fields
+
+    def test_the_other_homes_say_it_shorter_and_lead_there(self) -> None:
+        assert (
+            "No backend imports the loader, the analysis or the other backend, and the analysis "
+            "writes neither format, though it knows :ref:`what each can hold "
+            f"<{self.LABEL}>`. What holds the chain together instead is a small set of *data "
+            "contracts*:"
+        ) in flattened(PAGES["docs/data_contracts.rst"])
+        assert (
+            "It writes neither c nor a2l, but knows what each can hold and what a description "
+            "asks of each - the only thing it hands to the backends is the dictionary."
+        ) in flattened(analysis_module.__doc__ or "")
+        opening = flattened(PAGES[DEVELOPER].split("\nSetting up\n", 1)[0])
+        assert (
+            "What the front end knows of the two formats is on the :ref:`concept page "
+            f"<{self.LABEL}>`."
+        ) in opening
+
+    def test_no_page_has_the_front_end_know_nothing_of_a_format(self) -> None:
+        texts = {**PAGES, "src/ddd/analysis.py": analysis_module.__doc__ or ""}
+        found = {page: self.IGNORANT.search(flattened(text)) for page, text in texts.items()}
+        assert not {page: said.group(0) for page, said in found.items() if said is not None}
+
+    def test_the_layer_table_has_no_part_of_the_front_end_ignorant_of_a_format(self) -> None:
+        """Its last column is what a layer does not know about: how either format is written, for
+        the models and the analysis, and not the formats themselves."""
+        layers = titled_section(PAGES[DEVELOPER], "Layers")
+        rows = {row[0]: row[-1] for row in list_table(layers)}
+        assert rows["layer"] == "does not know about"
+        assert rows["``models``"] == "how anything is rendered, the loader"
+        assert rows["``analysis``"] == "how anything is rendered"
+        for layer in ("models", "diagnostics", "ir", "plugins", "loading", "analysis"):
+            said = set(re.split(r", |; |\. ", rows[f"``{layer}``"]))
+            assert not said & {"c", "a2l", "the a2l", "any output format"}, layer
+
+    def test_the_developer_page_counts_and_names_the_checks_that_weigh_a_format(self) -> None:
+        said = flattened(PAGES[DEVELOPER])
+        note = re.search(
+            r"The rows of ``models`` and ``analysis`` say \"how anything is rendered\" rather than "
+            r".*?which is what the rows are about\.",
+            said,
+        )
+        assert note is not None
+        [word] = re.findall(
+            r"(\w+) of the checks of the analysis weigh a name or a number against what an output "
+            r"format can carry\.",
+            note[0],
+        )
+        assert NUMBER_WORDS[word] == len(self.WEIGHING)
+        assert re.findall(r"``([a-z0-9]+(?:-[a-z0-9]+)+)``", note[0]) == list(self.WEIGHING)
+        for claim in (
+            "``reserved-identifier`` and ``a2l-keyword`` refuse a name the c or the a2l keeps for "
+            "itself, and the models hold which names those are; ``name-collision`` refuses two "
+            "names that would be one in the generated c.",
+            "``a2l-unrepresentable`` and ``init-invalid`` compare with limits, so ``analysis.py`` "
+            "states the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c "
+            "``int`` on a 32 bit target, and says so in the findings it reports.",
+            "What neither layer knows is how a ``MATRIX_DIM`` or an ``int`` is written,",
+        ):
+            assert claim in note[0], claim
+
+    def test_the_developer_page_names_both_files_the_guard_leaves_out(self) -> None:
+        source = (ROOT / "tests" / "test_backends.py").read_text(encoding="utf-8")
+        [left_out] = re.findall(r"if path\.name not in \{([^}]+)\}", source)
+        files = re.findall(r'"(\w+\.py)"', left_out)
+        said = flattened(PAGES[DEVELOPER])
+        assert (
+            "The two documented exceptions are ``src/ddd/models/reserved.py``, which lists the c "
+            "keywords, the names ``<stdint.h>`` claims and the names and headers of the C library, "
+            "and ``src/ddd/models/a2l_keywords.py``, which lists the keywords and enumeration "
+            "values of ASAP2 1.6.1: which names an output keeps for itself is a property of the "
+            "input format, because a project's names reach both outputs. Each is a file of its own "
+            "precisely so that the guard can stay strict about everything else."
+        ) in said
+        assert len(files) == NUMBER_WORDS["two"]
+        assert sorted(files) == ["a2l_keywords.py", "reserved.py"]

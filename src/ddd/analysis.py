@@ -1,8 +1,9 @@
 """Resolving the data objects of a workspace and checking the interfaces for consistency.
 
 This is the front end: it turns what the loader read into a :class:`~ddd.ir.DataDictionary`
-and reports every disagreement on the way. It knows nothing about c or about a2l - the only
-thing it hands to the backends is the dictionary.
+and reports every disagreement on the way. It writes neither c nor a2l, but knows what each can
+hold and what a description asks of each - the only thing it hands to the backends is the
+dictionary.
 """
 
 from __future__ import annotations

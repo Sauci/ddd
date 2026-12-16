@@ -13,7 +13,8 @@ reads the description files, resolves the project and reports every disagreement
 each backend turns the resolved result into files of one output format. The front end imports
 no backend, and a backend imports neither the loader, nor the analysis, nor another backend. So
 the c output can be changed without a thought for the a2l, and a rule about ownership is
-written once, in the analysis, rather than again, slightly differently, in a template.
+written once, in the analysis, rather than again, slightly differently, in a template. What the
+front end knows of the two formats is on the :ref:`concept page <how-the-tool-is-put-together>`.
 
 Setting up
 ----------
@@ -200,7 +201,7 @@ module under ``ddd.lsp``.
      - ``ddd.models``, ``ddd.models.*``
      - ``leaf``, ``models``
      - the json file formats, storage sizes, value ranges
-     - c, a2l, the loader
+     - how anything is rendered, the loader
    * - ``diagnostics``
      - ``ddd.diagnostics``
      - ``leaf``, ``models``
@@ -303,11 +304,15 @@ module under ``ddd.lsp``.
      - ``python -m ddd``
      - everything but the command line
 
-The analysis row says "how anything is rendered" rather than "any output format" for a
-reason: two of the checks are about what an output format can carry, so the module states
-the three dimensions ``MATRIX_DIM`` holds in ASAP2 1.6.1 and the range of a c ``int`` on a
-32 bit target, and says so in the findings it reports. What it does not know is how a
-``MATRIX_DIM`` or an ``int`` is written, which is what the row is about.
+The rows of ``models`` and ``analysis`` say "how anything is rendered" rather than "any output
+format" for a reason: five of the checks of the analysis weigh a name or a number against what
+an output format can carry. ``reserved-identifier`` and ``a2l-keyword`` refuse a name the c or
+the a2l keeps for itself, and the models hold which names those are; ``name-collision`` refuses
+two names that would be one in the generated c. ``a2l-unrepresentable`` and ``init-invalid``
+compare with limits, so ``analysis.py`` states the three dimensions ``MATRIX_DIM`` holds in
+ASAP2 1.6.1 and the range of a c ``int`` on a 32 bit target, and says so in the findings it
+reports. What neither layer knows is how a ``MATRIX_DIM`` or an ``int`` is written, which is
+what the rows are about.
 
 The rows of the two backends are deliberately not symmetric. The a2l backend carries its own
 templates, because ASAP2 is a format ASAM defines and a project has nothing to decide about it;
@@ -428,10 +433,11 @@ and it holds these rules besides:
 
 A second test in the same file reads the text of ``src/ddd/models/`` and fails if a spelling
 that belongs to a single output format - ``uint16_t``, ``UWORD``, ``COMPU_``, ``AXIS_PTS``,
-``stdint`` - has leaked into the input contract. The one documented exception is
+``stdint`` - has leaked into the input contract. The two documented exceptions are
 ``src/ddd/models/reserved.py``, which lists the c keywords, the names ``<stdint.h>`` claims
-and the names and headers of the C library: which identifiers a c compiler takes for itself is
-a property of the input format, because generating c is not optional in DDD. It is a file of
+and the names and headers of the C library, and ``src/ddd/models/a2l_keywords.py``, which lists
+the keywords and enumeration values of ASAP2 1.6.1: which names an output keeps for itself is
+a property of the input format, because a project's names reach both outputs. Each is a file of
 its own precisely so that the guard can stay strict about everything else.
 
 .. note::

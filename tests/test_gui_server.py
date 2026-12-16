@@ -4029,19 +4029,22 @@ def free_port() -> int:
     """A port that nothing holds on 127.0.0.1 or on ``[::1]``, for a test that must name one
     before anything serves on it: picked by the system on the first, bound on the second as well,
     and let go at once. Neither bind sets ``SO_REUSEADDR``, so that a socket that does not set it
-    can be bound there too: a port of ``[::1]`` where a connection has just closed, which the
-    system still picks for 127.0.0.1, refuses such a socket everywhere but on Windows. Where
-    ``[::1]`` refuses a port, another is asked for, up to ten in all."""
+    can be bound there too: on ``[::1]``, a port left as :func:`just_closed_port` leaves one refuses
+    it everywhere but on Windows, and the system still picks that port for 127.0.0.1. Where
+    ``[::1]`` refuses a port, another is asked for, up to ten in all; on a computer with no IPv6
+    loopback there is no ``[::1]`` to ask, and the first pick is handed out."""
     for _ in range(10):
-        with socket.socket() as picked, socket.socket(socket.AF_INET6) as beside:
+        with socket.socket() as picked:
             picked.bind(("127.0.0.1", 0))
             port = int(picked.getsockname()[1])
             try:
-                beside.bind(("::1", port))
+                with socket.socket(socket.AF_INET6) as beside:
+                    beside.bind(("::1", port))
             except OSError as error:
-                refused = error
-            else:
-                return port
+                if error.errno not in (errno.EAFNOSUPPORT, errno.EADDRNOTAVAIL):
+                    refused = error
+                    continue
+            return port
     raise refused
 
 
@@ -4076,8 +4079,8 @@ def holding(port: int, address: str = "::1") -> socket.socket:
 
     On ``[::1]``, the default, where the server would hold the port, it listens, as a program
     serving there does, and sets ``SO_REUSEADDR`` where the server's hold does, everywhere but on
-    Windows: a port where a connection to ``[::1]`` has just closed refuses a bind without it. With
-    the option set on both, Linux refuses the server's hold beside the stranger only because the
+    Windows: a port left as :func:`just_closed_port` leaves one refuses a bind without it. With the
+    option set on both, Linux refuses the server's hold beside the stranger only because the
     stranger listens. On any other address it does neither: nothing here listens beyond loopback,
     and Linux would let the hold in beside a stranger that set the option and did not listen."""
     stranger = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
@@ -4376,12 +4379,13 @@ class TestIPv6Held:
     def test_a_program_listening_where_a_connection_has_just_closed_refuses_the_start_too(
         self, tmp_path, pages
     ) -> None:
-        """The stranger these tests start takes a port of ``[::1]`` where a connection has just
-        closed, as it takes any other, and the server's own hold is refused beside it. The
-        stranger is what refuses it: the port alone would let the hold through."""
+        """The stranger these tests start takes the port that :func:`just_closed_port` leaves as
+        it takes any other, and the server's own hold is refused beside it. The stranger is what
+        refuses it, and not the port: once the stranger is gone, a server starts there."""
         port = just_closed_port()
         with holding(port), pytest.raises(module.IPv6HeldError):
             GuiServer(Api(Session(tmp_path)), pages, port).server_close()
+        GuiServer(Api(Session(tmp_path)), pages, port).server_close()
 
     def test_after_a_program_bound_the_ipv6_wildcard_ddd_gui_refuses_to_start_or_answers_localhost(
         self, tmp_path, pages
@@ -4745,10 +4749,10 @@ class TestIPv6Held:
     def test_a_port_named_for_a_server_is_free_to_sockets_that_reuse_no_address(
         self, tmp_path, pages, monkeypatch
     ) -> None:
-        """The system is made to pick first, for 127.0.0.1, a port where a connection to ``[::1]``
-        has just closed. ``free_port`` hands out another, and so a server given Windows' flags,
-        which make neither of its sockets reuse its address, starts. On Windows itself such a port
-        refuses nothing, and is the one handed out."""
+        """The system is made to pick first, for 127.0.0.1, the port that :func:`just_closed_port`
+        leaves. ``free_port`` hands out another, and so a server given Windows' flags, which make
+        neither of its sockets reuse its address, starts. On Windows itself that port refuses
+        nothing, and is the one handed out."""
         just_closed = just_closed_port()
         picked: list[int] = []
 
@@ -4771,17 +4775,19 @@ class TestIPv6Held:
         """A fixed ``--port`` given again the moment ``ddd gui`` stopped, after a connection to
         either address, named ``localhost`` as a browser names both. Microsoft documents that a
         port whose listening socket was bound with ``SO_EXCLUSIVEADDRUSE`` cannot be bound again
-        while a connection it accepted is still active. Here the server closes first, having
-        answered ``Connection: close`` to a client that reads to its end, so the server's end of
-        that connection waits out ``TIME_WAIT`` on the port itself - measured with ``ss`` on
-        Linux, where ``SO_REUSEADDR``, set on both sockets there, is what lets the port be bound
-        again (ruling B7-10)."""
-        first = GuiServer(Api(Session(tmp_path)), pages)
+        while a connection it accepted is still active, so the server is stopped here only once
+        its end of the connection is closed: it has one slot, given back after that close, and the
+        test takes it. That end closes first, the server having answered ``Connection: close`` to a
+        client that reads the answer to its end, and so it waits out ``TIME_WAIT`` on the port
+        itself - measured with ``ss`` on Linux, where ``SO_REUSEADDR``, set on both sockets there,
+        is what lets the port be bound again."""
+        first = GuiServer(Api(Session(tmp_path)), pages, connections=1)
         asked = f"GET / HTTP/1.1\r\nHost: localhost:{first.port}\r\nConnection: close\r\n\r\n"
         thread = threading.Thread(target=first.serve_forever, args=(SERVER_POLL,), daemon=True)
         thread.start()
         try:
             status, _ = raw_answer(first, asked.encode("ascii"), address=address)
+            assert first.slots.acquire(timeout=10), "the server's end never closed"
         finally:
             first.shutdown()
             first.server_close()

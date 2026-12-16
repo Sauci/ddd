@@ -4561,6 +4561,8 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
         "out of ``.rodata`` into",
         "stops putting the object in",
         "out of read only memory",
+        "leaving read only memory",
+        "out of read-only memory",
         "should** be confirmed",
         "measured with gcc 12.2.0 on ddd's own generated demo",
         "The definitions reach the image whole",
@@ -4579,6 +4581,22 @@ class TestWhereConstVolatileLiesAndWhatAGarbageCollectingLinkDrops:
         text, _ = self.page(name)
         for gone in self.GONE:
             assert gone.lower() not in text
+
+    def test_no_description_an_editor_shows_says_it_either(self) -> None:
+        """What a model says of a key is what an editor shows on it, by the schema, and what the
+        data contracts page prints: the descriptions of every schema are held to the same list, and
+        the one of ``volatile``, which every kind of object carries, says who places the object."""
+        said = {
+            flattened(text).lower()
+            for kind in published_kinds()
+            for text in descriptions_in(published(kind))
+        }
+        for gone in self.GONE:
+            assert not [text for text in said if gone.lower() in text], gone
+        (volatile,) = [
+            text for text in said if text.startswith("whether the c declaration carries")
+        ]
+        assert "where a calibration object lives is the project's to decide" in volatile
 
     @pytest.mark.parametrize("name", [*PLACEMENT, *BRIEF])
     def test_every_page_says_volatile_does_not_move_a_value_to_ram_on_a_toolchain_measured(

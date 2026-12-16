@@ -477,10 +477,10 @@ the cases ``volatile`` is for; what the division is about is which kind the *sof
 
 Whether the software has to notice a write from outside is the other question, and the one
 ``volatile`` answers; where the object lies is not, since ``volatile`` does not move a value
-to RAM on any toolchain measured. ``const`` says who writes the object from inside the software, ``volatile`` says
-whether anything writes it from outside, and the two are independent: a parameter that a tool
-is meant to tune while the ecu runs is ``const volatile``, and a parameter that is only ever
-changed between builds is plain ``const`` and stays in flash.
+to RAM on any toolchain measured. ``const`` says who writes the object from inside the
+software, ``volatile`` says whether anything writes it from outside, and the two are
+independent: a parameter that a tool is meant to tune while the ecu runs is
+``const volatile``, and one that is only ever changed between builds is plain ``const``.
 
 .. list-table::
    :header-rows: 1
@@ -596,9 +596,9 @@ somebody outside the program can change it. Say ``false`` and the compiler is fr
 the initialiser into the code that reads the value wherever it can see it - at ``-O0`` as
 well, since that is the front end substituting a value it knows rather than the optimiser at
 work - so a tool writing a new value through the object's address changes memory the software
-has stopped reading. Say
-``true`` and every read is a load from the address, at the price of the object leaving read
-only memory.
+has stopped reading. Say ``true`` and every read is a load from the address. Neither answer says
+where the object lives: that is the project's to decide, by its ``section`` and by the linker
+script.
 
 .. code-block:: json
 

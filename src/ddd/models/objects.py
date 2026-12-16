@@ -748,10 +748,12 @@ class DataObject(_Frozen):
 
     There is no default because there is no answer DDD could derive - unlike ``limits``, which
     follow from the datatype and the conversion. The two answers have different costs and only
-    the project knows which it is paying: ``true`` keeps a value tunable and, on a typical
-    toolchain, moves a calibration object out of read-only memory; ``false`` keeps it in flash
-    and lets the optimiser cache it. Saying nothing would pick one of them silently, and the
-    one it picked would be wrong roughly as often as not.
+    the project knows which it is paying: ``true`` keeps a value tunable while the software
+    runs, at the price of a load for every read, and ``false`` lets the compiler keep what it
+    has read, or fold the initialiser into the code. Saying nothing would pick one of them
+    silently, and the one it picked would be wrong roughly as often as not. Neither answer
+    places the object: where a calibration object lives is the project's to decide, by its
+    ``section`` and by the linker script.
     """
 
     kind: ObjectKind

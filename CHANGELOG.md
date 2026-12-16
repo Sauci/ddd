@@ -1270,7 +1270,8 @@ A build of DDD from its sources, and a release of it:
 
 * **The example `ddd_globals.c` template keeps a definition through `--gc-sections`, and the pages
   say where `const volatile` lies.**  The pages said that `volatile` takes a `const volatile`
-  calibration object out of `.rodata` and into RAM; it does not, on any toolchain measured.
+  calibration object out of `.rodata` and into RAM, and the description of the key, which an editor
+  shows from the schema, said it of a typical toolchain; it does not, on any toolchain measured.
   Measured in the ELF images the test suite is built on, gcc 14.2.0 for x86_64, i686, aarch64 and
   s390x, arm-none-eabi-gcc 14.2.1 and clang 19.1.7 held every such object in `.rodata`, which is not
   writable, except on powerpc, where the small ones lie in `.sdata` as the plain `const` ones of

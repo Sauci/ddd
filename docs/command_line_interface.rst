@@ -41,7 +41,8 @@ For a job that files findings rather than reads them, nine commands understand
 output is json already, ``lsp``, which speaks json-rpc, ``gui``, which serves pages to a
 browser, ``cmake-dir`` and ``templates-dir``, which print one path, and ``id``, which reports
 the files it skipped and one total rather than findings. In json the diagnostics become part
-of the document the command prints, next to whatever else it has to report:
+of the document the command prints, next to whatever else it has to report - but for two
+commands, named below:
 
 .. code-block:: text
 
@@ -70,11 +71,12 @@ of the document the command prints, next to whatever else it has to report:
      ]
    }
 
-The one exception is ``ddd dump``, whose standard output is itself the payload: there the json
-diagnostics go to standard error, so that both formats leave the dictionary alone. Given
-``-o``, the dictionary goes into that file instead and standard output stays empty; the
-diagnostics stay where they were, and in json they name the file written, with its status,
-under the same ``generated`` key ``generate`` uses:
+The two exceptions are ``ddd dump`` and ``ddd tool from-elf``, whose standard output is itself
+the payload, the dictionary or the declarations: there the json diagnostics go to standard
+error, so that both formats leave the payload alone. Given ``-o``, the payload goes into that
+file instead and standard output stays empty; the diagnostics stay where they were, and in
+json they name the file written, with its status, under the same ``generated`` key
+``generate`` uses:
 
 .. code-block:: text
 

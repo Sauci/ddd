@@ -1022,6 +1022,26 @@ def commands_with(option: str) -> list[str]:
     return sorted(name for name, sub in action.choices.items() if offers(sub))
 
 
+def commands_with_findings_on_stderr() -> list[str]:
+    """The commands whose ``--format`` help says the findings go to stderr, as typed.
+
+    ``dump`` and ``tool from-elf`` print a payload on stdout, and the parser says of each that the
+    findings go to the other stream; every other command that takes the option prints them in
+    the document it prints."""
+    found: list[str] = []
+
+    def walk(parser: argparse.ArgumentParser, path: tuple[str, ...]) -> None:
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub in action.choices.items():
+                    walk(sub, (*path, name))
+            elif "--format" in action.option_strings and "go to stderr" in (action.help or ""):
+                found.append(" ".join(("ddd", *path)))
+
+    walk(_build_parser(), ())
+    return sorted(found)
+
+
 class TestTheCommandPage:
     """The hand-written half of the command reference, held to the parser as the other half is."""
 
@@ -1049,6 +1069,63 @@ class TestTheCommandPage:
         assert counted is not None, "the command page no longer says which commands take it"
         assert NUMBER_WORDS[counted.group(1).lower()] == len(expected)
         assert sorted(re.findall(r"``([a-z-]+)``", counted.group(2))) == expected
+
+    def test_the_exceptions_to_the_diagnostics_in_the_document_are_the_ones_the_parser_names(
+        self,
+    ) -> None:
+        """Two commands send their json diagnostics to stderr, and the page names exactly them."""
+        expected = commands_with_findings_on_stderr()
+        assert expected == ["ddd dump", "ddd tool from-elf"]
+        named = re.search(
+            r"The (\w+) exceptions are ((?:``ddd [a-z -]+``(?:, | and )?)+), whose standard output",
+            flattened(self.COMMAND_PAGE),
+        )
+        assert named is not None, "the command page no longer names the commands it excepts"
+        assert NUMBER_WORDS[named.group(1).lower()] == len(expected)
+        assert sorted(re.findall(r"``(ddd [a-z -]+)``", named.group(2))) == expected
+
+    @pytest.mark.parametrize(
+        ("page", "text", "sentence"),
+        [
+            pytest.param(
+                "the command page",
+                COMMAND_PAGE,
+                "In json the diagnostics become part of the document the command prints, next "
+                "to whatever else it has to report - but for two commands, named below:",
+                id="command-page-opening",
+            ),
+            pytest.param(
+                "the data dictionary page",
+                PAGES["docs/data_dictionary.rst"],
+                "``ddd dump`` is one of two commands whose standard output *is* the payload - "
+                "``ddd tool from-elf``, which prints declarations, is the other - so its "
+                "findings go to standard error",
+                id="data-dictionary",
+            ),
+            pytest.param(
+                "SPEC",
+                SPEC,
+                "and `dump` and `tool from-elf` keep their stdout for their payload, the "
+                "dictionary and the declarations, reporting findings on stderr - with "
+                "`--format json` the findings document goes there too, so stdout carries the "
+                "payload alone in both formats",
+                id="spec",
+            ),
+            pytest.param(
+                "the toolbox page",
+                PAGES["docs/toolbox.rst"],
+                "``--format`` changes the form of the findings, text or json, and not the "
+                "declarations, which are json either way. The findings go to standard error in "
+                "both, so that standard output carries the declarations alone, as ``ddd "
+                "dump``'s carries the dictionary",
+                id="toolbox",
+            ),
+        ],
+    )
+    def test_each_page_that_speaks_of_the_streams_names_both_commands(
+        self, page: str, text: str, sentence: str
+    ) -> None:
+        assert sentence in flattened(text), f"{page} no longer says it"
 
 
 class TestTheGuideToTheValuesGrid:

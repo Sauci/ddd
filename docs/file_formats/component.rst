@@ -207,12 +207,13 @@ rule above appears in one run:
 What the scope does to the generated code
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Checks catch a wrong description; visibility catches wrong code. Every variable of the project
-is defined exactly once, in the definition file, but each component gets a header containing
-only what *it* declared, grouped by scope and annotated with who produces what. Those files
-are the project's own templates rendered - the example ones call them ``ddd_globals.c`` and
-``<Component>.h``, and :doc:`templates </templates>` explains how a project changes that. This
-is ``Controller.h`` from the demo, shortened to the parts that matter:
+Checks catch a wrong description; what a component's header leaves out lets the compiler catch
+one kind of wrong code, the use of a name the component never declared. Every variable of the
+project is defined exactly once, in the definition file, but each component gets a header
+containing only what *it* declared, grouped by scope and annotated with who produces what. Those
+files are the project's own templates rendered - the example ones call them ``ddd_globals.c``
+and ``<Component>.h``, and :doc:`templates </templates>` explains how a project changes that.
+This is ``Controller.h`` from the demo, shortened to the parts that matter:
 
 .. code-block:: c
 
@@ -252,13 +253,13 @@ also ``volatile`` only because every calibration object of the demo states
 
 A source file of ``Controller`` that includes this one header and nothing else cannot name a
 variable that belongs to ``SensorHub`` and was not declared as one of its own inputs, since the
-name is an undeclared identifier there, which the compiler refuses. Reading a foreign
-input is possible by construction, since that is what an input is; *writing* one still
-compiles here, because the declaration is not ``const``: a header that declared an input
-``const`` while the definition is not would leave two declarations of one object that c leaves
-undefined, so a write to a foreign input is a matter for review. The whole picture is on the
-:doc:`generated artefacts </generated_artefacts>` page, and the :ref:`concept page
-<who-can-write-a-variable>` says which line a reviewer looks for.
+name is an undeclared identifier there, which the compiler refuses. Reading a foreign input is
+possible by construction, since that is what an input is; *writing* one still compiles here,
+because the declaration is not ``const``: a header that declared an input ``const`` while the
+definition is not would leave two declarations of one object that c leaves undefined, so a write
+to a foreign input is a matter for review. The whole picture is on the :doc:`generated artefacts
+</generated_artefacts>` page, and the :ref:`concept page <who-can-write-a-variable>` says which
+line a reviewer looks for.
 
 condition
 ---------

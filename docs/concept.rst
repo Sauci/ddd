@@ -201,8 +201,8 @@ project, but it exists so that the single definition file can be compiled with f
 checking, and it says so in its own text rather than leaving the reader to guess.
 
 What a component's header allows its code depends on how the component declared the variable.
-Whatever goes past that declaration is a line in the component's source, which a reviewer can
-find:
+Where the component's own code goes past that declaration, the last column has the line to look
+for:
 
 .. list-table::
    :header-rows: 1
@@ -219,13 +219,17 @@ find:
      - the write, or whatever takes its address
    * - calibration data, in any scope
      - reading
-     - * a cast or pointer without the ``const``
+     - * a cast, pointer or call argument that drops the ``const``
        * an ``extern`` written without it
    * - nothing of that name
      - nothing
-     - * another component's header, included
-       * ``ddd_globals.h``, included
+     - * ``ddd_globals.h`` or another component's header, included in the source or in a header
+         of the project's own
        * an ``extern`` written by hand
+
+An owner can also hand its variable to others: a function of another component that ``SensorHub``
+calls with ``&ValueA`` can write the variable without naming it, and the line to look for is that
+call.
 
 ``BlockA`` belongs to the user interface, and the controller declares nothing of that name: in a
 source that includes ``Controller.h`` alone it is an undeclared identifier. What stops the

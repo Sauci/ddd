@@ -55,8 +55,8 @@ global data.
 DDD occupies a central role in the firmware build process. It is the single place where the
 data of a project is declared, it emits the C code that allocates that data, and it emits
 the ASAM MCD-2 MC description that lets measurement and calibration tools work with that
-data. In addition, it enforces the component interface rules: ownership, scope and
-agreement between the components that share the data.
+data. In addition, it holds the descriptions to the component interface rules: ownership,
+scope and agreement between the components that share the data.
 
 DDD is not tied to any industry. The terms used throughout this document, such as target,
 firmware, measurement and calibration parameter, describe the roles the data plays, not the
@@ -111,12 +111,12 @@ scaling and the other interface properties ([section 4](#4-consistency-checks)).
 
 ### 1.4 Source code generation
 
-In order to enforce the access rules specified for each component, the global data objects
-**shall** be defined and declared by code DDD renders rather than by hand. DDD renders that
-code from templates the project provides ([section 5.1](#51-c-code)), offering them every
-global data object of the project; the example templates emit the definitions as a single
-file, for the reasons given there, and that file is compiled and linked into the firmware
-exactly once.
+So that each global data object has one definition, and each component the declarations its
+description asks for, the global data objects **shall** be defined and declared by code DDD
+renders rather than by hand. DDD renders that code from templates the project provides
+([section 5.1](#51-c-code)), offering them every global data object of the project; the
+example templates emit the definitions as a single file, for the reasons given there, and
+that file is compiled and linked into the firmware exactly once.
 
 DDD **shall** also offer each component's data separately, so that a template renders a
 declaration header per component containing declarations only for the data objects
@@ -2529,10 +2529,11 @@ member comes from a hand written header compiles without the template being edit
 The example templates generate the definitions into one file per project and the
 declarations into one header per component, and the build integration of
 [section 7.1](#71-build-system-integration) expects that arrangement. The asymmetry is
-deliberate: splitting the declarations is what enforces the access rules, because a
-component sees the objects it declared and a reference to any other global is an undeclared
-identifier, whereas splitting the definitions enforces nothing, because after linking there
-are only symbols. Three things argue for the single file instead.
+deliberate: splitting the declarations carries the scopes to the compiler, because in a
+source that includes its own component's header alone a reference to a global the component
+did not declare is an undeclared identifier, whereas splitting the definitions would carry
+nothing, because after linking there are only symbols. Three things argue for the single
+file instead.
 
 Every object has a definition site. The objects of a project partition by owner, so a file
 per owner would cover all of them but the ones no component owns, which arise whenever

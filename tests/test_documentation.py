@@ -8245,7 +8245,8 @@ class TestWhatPublishRunsBeforeItUploads:
         readme = flattened(README)
         page = flattened(PAGES["docs/developer_documentation.rst"])
         claims = {
-            "README, its rule": "The links below point into the version this README describes",
+            "README, its rule": "The links to its pages point into the version this README "
+            "describes",
             "README, in its tree": "in the repository, `latest/`, so that they describe the tree "
             "this README sits in",
             "README, for a release": "in the description PyPI shows for a release, that release's "
@@ -8271,7 +8272,7 @@ class TestWhatPublishRunsBeforeItUploads:
             if claim not in (readme if what.startswith("README") else page)
         ]
         assert not missing, f"no longer said: {missing}"
-        assert "which is what the links below point into" not in readme
+        assert "links below" not in readme, "one of them stands above the sentence"
         said = comments_of(job(PUBLISH_WORKFLOW, "build"))
         assert (
             "every link into the documentation's address - its root included - and "
@@ -27065,7 +27066,7 @@ def list_table(text: str) -> list[list[str]]:
 
 class TestWhoCanWriteAVariable:
     """1:I1. The descriptions name one writer at most for each variable, and a component's header
-    holds the component's own declarations alone. Code that writes an input compiles all the same.
+    holds the component's own declarations alone. Code that writes an input can still compile.
     A table on the concept page says what the header allows for each kind of variable, and which
     line to look for where the code goes past what was declared. No page promises more than that
     table does."""
@@ -27084,13 +27085,14 @@ class TestWhoCanWriteAVariable:
         [
             CALIBRATED,
             "reading",
-            "* a cast or pointer without the ``const`` * an ``extern`` written without it",
+            "* a cast, pointer or call argument that drops the ``const`` "
+            "* an ``extern`` written without it",
         ],
         [
             UNDECLARED,
             "nothing",
-            "* another component's header, included * ``ddd_globals.h``, included "
-            "* an ``extern`` written by hand",
+            "* ``ddd_globals.h`` or another component's header, included in the source or in a "
+            "header of the project's own * an ``extern`` written by hand",
         ],
     ]
 
@@ -27098,11 +27100,15 @@ class TestWhoCanWriteAVariable:
         r"\b(?:nobody|no one|no component|only its \w+) can write\b"
         r"|\b(?:cannot|can not|never) writes? (?:a|any|another|the) variable\b"
         r"|\bno way of naming\b|\bonly path that compiles\b"
-        r"|\baccess rules? (?:is|are) enforced\b",
+        r"|\bmatter of discipline\b|\bcan only reach a variable\b|\bvisibility catches\b"
+        r"|\baccess rules? (?:(?:is|are) enforced|becomes? physical)\b"
+        r"|\benforces? the (?:access|component interface) rules\b"
+        r"|\bout of the shared headers\b",
         flags=re.I,
     )
-    """That the generated c keeps a component off a variable, in the words the pages had for it
-    and in the next ones a writer would reach for."""
+    """That the generated c keeps a component off a variable, in the words the pages and the
+    specification had for it and in the next ones a writer would reach for. ``ddd_globals.h``, the
+    one header of every declaration, has the locals as well."""
 
     def section(self) -> str:
         return titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~")
@@ -27206,6 +27212,12 @@ class TestWhoCanWriteAVariable:
             "The locals of ``UserInterface`` appear in this header and in no other component's, "
             "which is what ``local`` means"
         ) in flattened(PAGES[ARTEFACTS_PAGE])
+        checks = flattened(PAGES["docs/consistency_checks.rst"])
+        assert "and DDD keeps it out of every other component's header accordingly." in checks
+        assert (
+            "DDD keeps it out of every other component's header and out of the interface of the "
+            "project, so ``ComponentA`` may rename or delete it freely."
+        ) in checks
 
     def test_the_section_says_the_compiler_holds_a_part_and_a_review_the_rest(self) -> None:
         assert f"\n.. _who-can-write-a-variable:\n\n{self.TITLE}\n" in PAGES["docs/concept.rst"]
@@ -27216,22 +27228,29 @@ class TestWhoCanWriteAVariable:
         )
         assert (
             "What a component's header allows its code depends on how the component declared the "
-            "variable. Whatever goes past that declaration is a line in the component's source, "
-            "which a reviewer can find:"
+            "variable. Where the component's own code goes past that declaration, the last column "
+            "has the line to look for:"
         ) in said
+        assert (
+            "An owner can also hand its variable to others: a function of another component that "
+            "``SensorHub`` calls with ``&ValueA`` can write the variable without naming it, and "
+            "the line to look for is that call."
+        ) in said
+        assert self.interfaces()["SensorHub"]["ValueA"] == ("output", "measurement")
 
     def test_the_readme_opens_on_what_the_descriptions_and_the_headers_hold(
         self, runs: dict[str, dict[str, list[str]]]
     ) -> None:
-        """One writer at most in the descriptions, and a single definition of every variable in
-        the c. What that leaves for a review to find links the table."""
+        """One writer at most in the descriptions, and one definition of each variable in the c.
+        What that leaves for a review to find links the table. It can still compile, and need not:
+        of two inputs of the demo, the header declares the calibration data ``const``."""
         opens = "Components are often written by different teams"
         [opening] = [part for part in README.split("\n\n") if part.startswith(opens)]
         assert (
             "DDD checks that the descriptions agree, with one writer at most for each variable, "
-            "and then generates the c code: a single definition of every variable, and for each "
-            "component a header with its own declarations alone. A component that writes a "
-            "variable it only consumes still compiles: finding that is for [a review of the code]"
+            "and generates the c code: one definition of each, and a header per component with its "
+            "own declarations alone. Code that writes what its component only consumes can still "
+            "compile: finding it is for [a review of the code]"
             f"({DOCS_URL}latest/concept.html#who-can-write-a-variable)."
         ) in flattened(opening)
         assert CHECKS["multiple-producers"].default_severity is Severity.ERROR
@@ -27241,10 +27260,71 @@ class TestWhoCanWriteAVariable:
             if line.startswith("DDD_RETAIN ")
         ]
         assert sorted(defined) == sorted(self.declared(runs["demo"]["ddd_globals.h"]))
+        interfaces = self.interfaces()
+        for component, variable, declared in (
+            ("Controller", "ValueA", "extern uint8_t ValueA"),
+            ("UserInterface", "AxisA", "extern const uint16_t AxisA[6]"),
+        ):
+            assert interfaces[component][variable][0] == "input"
+            assert self.declared(runs["demo"][f"{component}.h"])[variable] == declared
+
+    def test_the_tutorial_opens_on_it_and_shows_it(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """Of its two components, the sensor hub's header lacks the controller's parameter, and the
+        controller's declares the temperature it only reads without a ``const``."""
+        hub, controller, everything = (
+            self.declared(runs["thermostat"][f"{header}.h"])
+            for header in ("SensorHub", "Controller", "ddd_globals")
+        )
+        assert set(hub) == {"CabinTemperature"}
+        assert set(controller) == set(everything) == {"CabinTemperature", "HeaterOnThreshold"}
+        assert controller["CabinTemperature"] == "extern volatile int16_t CabinTemperature"
+        lines = runs["thermostat"]["Controller.h"]
+        own = lines[lines.index("/* locals - owned exclusively by Controller */") :]
+        assert set(self.declared(own)) == {"HeaterOnThreshold"}
+        said = flattened(PAGES[GETTING_STARTED])
+        for claim in (
+            "checks that all components agree about every shared variable, with one writer at "
+            "most,",
+            "The c code defines each variable once and gives each component a header of its own "
+            "declarations alone. Code that writes a variable its component only consumes can still "
+            "compile: finding it is for :ref:`a review of the code <who-can-write-a-variable>`.",
+            "The scopes reach the code through the two component headers. ``SensorHub.h`` contains "
+            "the variable SensorHub owns and nothing else - SensorHub's sources include this one "
+            "header, so ``HeaterOnThreshold`` is an undeclared name in them:",
+            "The local parameter has a section of its own, in this header and in no other "
+            "component's:",
+            "so a write to a variable owned by somebody else is caught in review, not by the "
+            "compiler.",
+        ):
+            assert claim in said, claim
 
     def test_no_page_has_the_generated_c_keep_a_component_off_a_variable(self) -> None:
-        promised = {page: self.PROMISED.search(flattened(text)) for page, text in PAGES.items()}
-        assert not {page: said.group(0) for page, said in promised.items() if said is not None}
+        """Nor the specification, which wins over the README where the two differ."""
+        read = {**PAGES, "SPEC.md": SPEC}
+        promised = {page: self.PROMISED.findall(flattened(text)) for page, text in read.items()}
+        assert not {page: said for page, said in promised.items() if said}
+
+    def test_the_specification_holds_the_descriptions_and_carries_the_scopes(self) -> None:
+        """Ownership, scope and agreement are checks of the descriptions. Of the generated c it
+        says why the declarations are split by component and the definitions are not."""
+        said = flattened(SPEC)
+        for claim in (
+            "In addition, it holds the descriptions to the component interface rules: ownership, "
+            "scope and agreement between the components that share the data.",
+            "So that each global data object has one definition, and each component the "
+            "declarations its description asks for, the global data objects **shall** be defined "
+            "and declared by code DDD renders rather than by hand.",
+            "The asymmetry is deliberate: splitting the declarations carries the scopes to the "
+            "compiler, because in a source that includes its own component's header alone a "
+            "reference to a global the component did not declare is an undeclared identifier, "
+            "whereas splitting the definitions would carry nothing, because after linking there "
+            "are only symbols. Three things argue for the single file instead.",
+        ):
+            assert claim in said, claim
+        for check in ("multiple-producers", "local-conflict", "definition-mismatch"):
+            assert CHECKS[check].default_severity is Severity.ERROR, check
 
     def test_the_pages_that_show_a_header_agree_and_lead_to_the_table(self) -> None:
         for page, claims in {
@@ -27255,6 +27335,9 @@ class TestWhoCanWriteAVariable:
             "docs/file_formats/component.rst": (
                 "DDD checks the first, and carries the second into the c code by what it puts into "
                 "which generated header.",
+                "Checks catch a wrong description; what a component's header leaves out lets the "
+                "compiler catch one kind of wrong code, the use of a name the component never "
+                "declared.",
                 "that includes this one header and nothing else cannot name a variable that "
                 "belongs to ``SensorHub`` and was not declared as one of its own inputs, since the "
                 "name is an undeclared identifier there, which the compiler refuses.",
@@ -27267,10 +27350,6 @@ class TestWhoCanWriteAVariable:
                 "own header,",
                 "A write to a variable owned by somebody else is a matter for review, and "
                 ":ref:`the concept page <who-can-write-a-variable>` says which line to look for.",
-            ),
-            GETTING_STARTED: (
-                "SensorHub's sources include this one header, so ``HeaterOnThreshold`` is an "
-                "undeclared name in them:",
             ),
         }.items():
             for claim in claims:

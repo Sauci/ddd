@@ -653,9 +653,9 @@ or an a2l file that does not do what the description says - or that does not com
    * - ``local-conflict``
      - error
      - a variable declared ``local`` by one component is also declared by another. ``local`` is
-       a promise that the variable is nobody else's business, and DDD keeps it out of the
-       shared headers accordingly. A reference is a use of it as much as a declaration is, so a
-       curve, map or axis that another component produces and that names it as its ``axis``,
+       a promise that the variable is nobody else's business, and DDD keeps it out of every other
+       component's header accordingly. A reference is a use of it as much as a declaration is, so
+       a curve, map or axis that another component produces and that names it as its ``axis``,
        ``x_axis``, ``y_axis`` or ``input`` is the same conflict, reported at the reference, and
        the object is not dropped. A curve another component only reads, which names the axis of
        the component that produces it, is no conflict, or it could have no reader.
@@ -1234,9 +1234,9 @@ build later. Either a component declares it as ``output``, or the read is stale 
 declaration goes.
 
 **local-conflict.** ``Scratch`` is ``local`` to ``ComponentA``, which is a promise that no
-other component depends on it: DDD keeps it out of the shared headers and out of the interface
-of the project, so ``ComponentA`` may rename or delete it freely. ``ComponentC`` reading it
-breaks that promise. Referring to it breaks the promise just as surely: a curve of
+other component depends on it: DDD keeps it out of every other component's header and out of the
+interface of the project, so ``ComponentA`` may rename or delete it freely. ``ComponentC`` reading
+it breaks that promise. Referring to it breaks the promise just as surely: a curve of
 ``ComponentC`` interpolated over an axis ``ComponentA`` declared ``local`` would reach the a2l
 bound to that private axis, so a reference to another component's ``local`` variable - as an
 ``axis``, an ``x_axis``, a ``y_axis`` or the ``input`` of an axis - is the same finding,

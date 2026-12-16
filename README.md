@@ -7,10 +7,9 @@ DDD manages the **global variables** of a component based embedded software proj
 Components are often written by different teams or companies and talk to each other by
 reading and writing global variables.  DDD makes that interface explicit: every component
 describes the variables it produces and consumes in a small json file. DDD checks that the
-descriptions agree, with one writer at most for each variable, and then generates the c code: a
-single definition of every variable, and for each component a header with its own declarations
-alone. A component that writes a variable it only consumes still compiles: finding that is for
-[a review of the code](https://sauci.github.io/ddd/latest/concept.html#who-can-write-a-variable).
+descriptions agree, with one writer at most for each variable, and generates the c code: one
+definition of each, and a header per component with its own declarations alone. Code that writes
+what its component only consumes can still compile: finding it is for [a review of the code](https://sauci.github.io/ddd/latest/concept.html#who-can-write-a-variable).
 
 [SPEC.md](https://github.com/Sauci/ddd/blob/master/SPEC.md) is the authoritative contract: it
 states the file formats, the checks, the command line and the generated artefacts this
@@ -20,7 +19,7 @@ README summarises and the specification binds, the specification wins.
 The **full documentation is at <https://sauci.github.io/ddd/>** - a guided introduction, the
 reference for every command, every check and every json field, and the reasoning behind the
 design. It is generated from these sources, a directory of the site for each version: the root
-lands on the newest release, and `latest/` follows `master`. The links below point into the
+lands on the newest release, and `latest/` follows `master`. The links to its pages point into the
 version this README describes - in the repository, `latest/`, so that they describe the tree
 this README sits in rather than whatever was true when somebody last wrote it down, and in the
 description PyPI shows for a release, that release's own directory, which its build points them

@@ -4,11 +4,11 @@ Getting started
 DDD manages the **global variables** through which the components of an embedded software
 project talk to each other. Every component describes, in a small json file, the variables it
 produces, the variables it consumes and the variables it keeps to itself; DDD collects those
-descriptions, checks that all components agree about every shared variable, and generates the
-c code that allocates the data as well as the a2l file that measurement and calibration tools
-read. Because the definitions then come from a single place, the access rules stop being a
-matter of discipline: a component can only reach a variable that DDD put into the header
-generated for it.
+descriptions, checks that all components agree about every shared variable, with one writer at
+most, and generates the c code that allocates the data as well as the a2l file that measurement
+and calibration tools read. The c code defines each variable once and gives each component a
+header of its own declarations alone. Code that writes a variable its component only consumes
+can still compile: finding it is for :ref:`a review of the code <who-can-write-a-variable>`.
 
 This page installs the tool and walks through a complete two-component project, from the
 first json file to the generated sources and to the diagnostic you get when the two components
@@ -485,8 +485,8 @@ than written by hand so that it defines no variable twice, and none for the wron
    /** Temperature measured in the cabin [degC] */
    DDD_RETAIN volatile int16_t CabinTemperature = 0;
 
-The two component headers are where the access rules become physical. ``SensorHub.h`` contains
-the variable SensorHub owns and nothing else - SensorHub's sources include this one header, so
+The scopes reach the code through the two component headers. ``SensorHub.h`` contains the
+variable SensorHub owns and nothing else - SensorHub's sources include this one header, so
 ``HeaterOnThreshold`` is an undeclared name in them:
 
 .. code-block:: c
@@ -522,7 +522,8 @@ the variable SensorHub owns and nothing else - SensorHub's sources include this 
 
 ``Controller.h`` describes the same variable from the consuming side, and says in a comment who
 produces it, so that a reader of the code knows where the value comes from without opening the
-description files. The local parameter appears in its own section, and only here:
+description files. The local parameter has a section of its own, in this header and in no other
+component's:
 
 .. code-block:: c
 

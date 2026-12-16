@@ -27556,3 +27556,183 @@ class TestWhatTheFrontEndKnowsOfTheFormats:
         ) in said
         assert len(files) == NUMBER_WORDS["two"]
         assert sorted(files) == ["a2l_keywords.py", "reserved.py"]
+
+
+def file_writes(source: str) -> list[str]:
+    """What in ``source`` can write, create, rename or remove a file: the modules and the
+    functions of DDD's that do, a path's own methods, and an ``open`` in any mode but reading.
+
+    A text has a ``replace`` as well, of two arguments where a path's takes one, and a path's
+    ``touch`` takes none.
+    """
+    writers = {"os", "shutil", "tempfile", "subprocess", "apply_changes", "restore", "assign"}
+    writers |= {"write_text", "write_bytes", "mkdir", "unlink", "rmdir", "rename", "chmod"}
+    writers |= {"symlink_to", "hardlink_to"}
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.alias):
+            found += {node.name, node.name.split(".")[0]} & writers
+        elif isinstance(node, ast.ImportFrom):
+            found += {(node.module or "").split(".")[0]} & writers
+        elif isinstance(node, ast.Attribute):
+            found += {node.attr} & writers
+        elif isinstance(node, ast.Call):
+            method = node.func.attr if isinstance(node.func, ast.Attribute) else None
+            if "open" in (method, getattr(node.func, "id", None)):
+                modes = [each.value for each in node.keywords if each.arg == "mode"]
+                modes += node.args[1 if method is None else 0 :][:1]
+                said = [each.value if isinstance(each, ast.Constant) else None for each in modes]
+                found += [] if set(said) <= {"r", "rb"} else ["open"]
+            elif (method, len(node.args)) in {("replace", 1), ("touch", 0)}:
+                found.append(str(method))
+    return found
+
+
+class TestTheProjectIsItsDescriptionFiles:
+    """1:M1. A principle of the concept page is on the two tools that edit: what they change is the
+    files ``ddd check`` reads, and none behind its author's back. The page says where DDD runs
+    beside a build as well, and which parts stand on the front end beside the backends."""
+
+    TITLE: ClassVar[str] = "The project is its description files"
+    BUILD: ClassVar[str] = "Position in the build process"
+    PARTS: ClassVar[str] = "How the tool is put together"
+
+    def test_the_page_counts_its_principles(self) -> None:
+        """One of the subsections is no principle: it says how far the first one reaches."""
+        page = PAGES["docs/concept.rst"]
+        _, _, rest = page.partition("\nPrinciples\n----------\n")
+        text, _, _ = rest.partition("\nVocabulary\n----------\n")
+        titles = re.findall(r"^(\S.*)\n~+$", text, flags=re.M)
+        principles = [title for title in titles if title != "What is detected, and what is not"]
+        assert len(principles) == len(titles) - 1
+        said = flattened(text)
+        [word] = re.findall(r"(\w+) principles decide everything else in the tool\.", said)
+        assert NUMBER_WORDS[word.lower()] == len(principles)
+        assert principles[-1] == self.TITLE
+        assert '"where does ``ddd gui`` keep my project?" - are answered by one of them.' in said
+        [word] = re.findall(r"that difference is the (\w+) principle in code\.", flattened(page))
+        assert word == "fourth"
+        assert principles[3] == "DDD owns the data, the project owns the presentation"
+
+    def test_the_principle_says_what_the_two_tools_do_with_the_files(self) -> None:
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~"))
+        for claim in (
+            "DDD helps to write the descriptions in two places: in an editor, through the language "
+            "server ``ddd lsp`` (:doc:`editor_integration`), and in a browser, through "
+            "``ddd gui``, which is a preview (:doc:`gui`).",
+            "Neither keeps a project of its own, so there is nothing to import, to export or to "
+            "keep in step.",
+            "Both read what ``ddd check`` reads, and run its checks, with the severities of the "
+            "build where one names the project.",
+            "A change made with either is a change to the description files, in the layout each "
+            "has, so it is reviewed, merged and reverted like one typed by hand.",
+            "No description is written behind its author's back. The language server never writes "
+            "one: an edit goes to the editor, to be saved or undone there as any other.",
+            "``ddd gui`` says which files a change writes, shows the lines on request, and writes "
+            "them when the button of that change is pressed; where one of them was saved from "
+            "elsewhere since the change was planned, it writes none (:ref:`gui-guide-writes`).",
+            "Its undo lasts until it is stopped.",
+        ):
+            assert claim in said, claim
+
+    def test_the_language_server_opens_no_file_for_writing(self) -> None:
+        """The walk finds the writers of the engine and of ``ddd gui``, so it can see one."""
+        page = flattened(PAGES["docs/concept.rst"])
+        assert "The language server never writes one:" in page
+        package = ROOT / "src" / "ddd"
+        for writer in ("editing.py", "backends/base.py", "gui/session.py"):
+            assert file_writes((package / writer).read_text(encoding="utf-8")), writer
+        modules = sorted((package / "lsp").glob("*.py"))
+        assert len(modules) > 1
+        writes = {path.name: file_writes(path.read_text(encoding="utf-8")) for path in modules}
+        assert not {name: found for name, found in writes.items() if found}
+
+    def test_the_walk_tells_a_write_from_a_read(self) -> None:
+        for source in (
+            "path.write_text(text)",
+            "path.replace(target)",
+            "path.touch()",
+            "open(path, 'w')",
+            "open(path, mode)",
+            "path.open('ab')",
+            "path.open(mode='r+')",
+            "import os.path",
+            "from shutil import copyfile",
+            "from ddd.editing import apply_changes",
+            "editing.restore(files)",
+        ):
+            assert file_writes(source), source
+        for source in (
+            "open(path)",
+            "open(descriptor, 'rb', closefd=False)",
+            "path.open(encoding='utf-8')",
+            "text.replace('a', 'b')",
+            "reach.touch(files)",
+            "from ddd.editing import engine_edit",
+        ):
+            assert not file_writes(source), source
+
+    def test_the_section_on_the_build_says_where_else_it_runs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """``from-elf`` prints, and leaves nothing in the directory it runs in."""
+        said = flattened(titled_section(PAGES["docs/concept.rst"], self.BUILD))
+        for claim in (
+            "A build is not the only place DDD runs. ``ddd lsp`` runs behind an editor, and marks "
+            "there, each time a description is opened or saved, what ``ddd check`` would report "
+            "(:doc:`editor_integration`).",
+            "``ddd gui`` serves a project to a browser until it is stopped (:doc:`gui`).",
+            "``ddd tool from-elf`` runs once, for a project whose variables are older than its "
+            "descriptions: it reads them out of a linked image and prints their declarations, for "
+            "the author to complete and paste into a component (:doc:`toolbox`).",
+        ):
+            assert claim in said, claim
+        monkeypatch.chdir(tmp_path)
+        image = ROOT / "examples" / "firmware" / "firmware.elf"
+        assert main(["tool", "from-elf", str(image), "Cal_Gain"]) == EXIT_OK
+        assert '"name": "Cal_Gain"' in capsys.readouterr().out
+        assert not list(tmp_path.iterdir())
+
+    def test_the_parts_beside_the_backends_are_said_and_drawn(self) -> None:
+        section = titled_section(PAGES["docs/concept.rst"], self.PARTS)
+        said = flattened(section)
+        for claim in (
+            "Four more parts stand on the front end, beside the backends. It imports none of them, "
+            "and none of them imports a backend.",
+            "The edit layer adds how a description file is changed: a value at a time, in the "
+            "layout the file has.",
+            "The language server adds the protocol an editor speaks, and which project an open "
+            "file belongs to.",
+            "The browser interface adds the web server, the pages and the undo.",
+            "The toolbox adds what a project had before its descriptions: it reads a linked image, "
+            "and has the front end check the declarations it makes of it.",
+        ):
+            assert claim in said, claim
+        _, _, drawn = section.split(".. uml::\n")
+        parts = re.findall(r'^   component "([\w ]+)\\n.*" as (\w+)$', drawn, flags=re.M)
+        assert [part for part, _ in parts] == [
+            "front end",
+            "edit layer",
+            "toolbox",
+            "language server",
+            "browser interface",
+        ]
+        edges = re.findall(r"^   (\w+) --> (\w+)(?:: (.+))?$", drawn, flags=re.M)
+        assert {end for start, end, _ in edges if start == "front_end"} == {n for _, n in parts[1:]}
+        assert ("lsp", "editor", "hands over the edit") in edges
+        writers = {(start, said) for start, end, said in edges if end == "files"}
+        assert writers == {("editor", "saves"), ("gui", "writes")}
+
+    def test_the_layers_of_those_parts_are_as_the_page_has_them(self) -> None:
+        """The layer table of the developer page, which ``tests/test_layers.py`` holds to every
+        import: the front end may import none of the four, and none of the four a backend."""
+        page = flattened(PAGES["docs/concept.rst"])
+        assert "It imports none of them, and none of them imports a backend." in page
+        rows = list_table(titled_section(PAGES[DEVELOPER], "Layers"))
+        allowed = {row[0].strip("`"): set(re.findall(r"``(\w+)``", row[2])) for row in rows}
+        parts = {"edit", "lsp", "gui", "toolbox"}
+        for layer in ("models", "loading", "analysis"):
+            assert not allowed[layer] & parts, layer
+        for layer in parts:
+            assert {"loading", "analysis"} <= allowed[layer], layer
+            assert not [name for name in allowed[layer] if name.startswith("backend")], layer

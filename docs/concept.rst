@@ -44,11 +44,11 @@ measurement and calibration tools.
 Principles
 ----------
 
-Four principles decide everything else in the tool. They are worth reading before the file
+Five principles decide everything else in the tool. They are worth reading before the file
 formats, because most of the questions that come up later - "why can I not just declare it in
 my own header?", "why does DDD refuse two writers?", "why is the producer's definition the one
-that wins?", "why does DDD not decide what my generated header is called?" - are answered by
-one of them.
+that wins?", "why does DDD not decide what my generated header is called?", "where does ``ddd
+gui`` keep my project?" - are answered by one of them.
 
 Every component declares its data interface explicitly
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -312,6 +312,23 @@ dictionary: the ``A2ML`` that describes the ``IF_DATA`` blocks, a module level `
 them. A project hands the decision to DDD the way the c templates do, as a file of its own:
 ``--a2l-module-fragment`` (``A2L_MODULE_FRAGMENT`` in cmake) names a text file that is pasted,
 unchanged, at the head of the module.
+
+The project is its description files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+DDD helps to write the descriptions in two places: in an editor, through the language server
+``ddd lsp`` (:doc:`editor_integration`), and in a browser, through ``ddd gui``, which is a
+preview (:doc:`gui`). Neither keeps a project of its own, so there is nothing to import, to
+export or to keep in step. Both read what ``ddd check`` reads, and run its checks, with the
+severities of the build where one names the project. A change made with either is a change to
+the description files, in the layout each has, so it is reviewed, merged and reverted like one
+typed by hand.
+
+No description is written behind its author's back. The language server never writes one: an
+edit goes to the editor, to be saved or undone there as any other. ``ddd gui`` says which files
+a change writes, shows the lines on request, and writes them when the button of that change is
+pressed; where one of them was saved from elsewhere since the change was planned, it writes
+none (:ref:`gui-guide-writes`). Its undo lasts until it is stopped.
 
 
 Vocabulary
@@ -633,6 +650,13 @@ and one build in a CMake project.
    runs ``ddd generate a2l`` and renders no c; a project that only wants the verdict, for
    instance in a merge request pipeline, runs ``ddd check`` and generates nothing.
 
+A build is not the only place DDD runs. ``ddd lsp`` runs behind an editor, and marks there,
+each time a description is opened or saved, what ``ddd check`` would report
+(:doc:`editor_integration`). ``ddd gui`` serves a project to a browser until it is stopped
+(:doc:`gui`). ``ddd tool from-elf`` runs once, for a project whose variables are older than its
+descriptions: it reads them out of a linked image and prints their declarations, for the author
+to complete and paste into a component (:doc:`toolbox`).
+
 
 .. _how-the-tool-is-put-together:
 
@@ -708,6 +732,36 @@ list only shrinks: a new one fails, and so does one that has been mended and is 
 list. The suite also fails if a spelling that belongs to a single output format - ``uint16_t``,
 ``UWORD``, ``AXIS_PTS`` - appears anywhere in the file formats. :doc:`developer_documentation`
 describes those guards in detail.
+
+Four more parts stand on the front end, beside the backends. It imports none of them, and none
+of them imports a backend. The edit layer adds how a description file is changed: a value at a
+time, in the layout the file has. The language server adds the protocol an editor speaks, and
+which project an open file belongs to. The browser interface adds the web server, the pages and
+the undo. The toolbox adds what a project had before its descriptions: it reads a linked image,
+and has the front end check the declarations it makes of it.
+
+.. uml::
+
+   folder "description files" as files
+   component "front end\nreads and checks" as front_end
+   component "edit layer\nhow a file is changed,\nin its own layout" as edit
+   component "toolbox\nddd tool from-elf" as toolbox
+   component "language server\nddd lsp" as lsp
+   component "browser interface\nddd gui" as gui
+   artifact "linked image" as image
+   rectangle "editor" as editor
+
+   files --> front_end
+   image --> toolbox
+   front_end --> toolbox
+   front_end --> edit
+   front_end --> lsp
+   front_end --> gui
+   edit --> lsp
+   edit --> gui
+   lsp --> editor: hands over the edit
+   editor --> files: saves
+   gui --> files: writes
 
 One last property of the front end is easier to appreciate here than in a reference page: the
 loader and the analysis never raise on a bad project. They collect as many findings as they

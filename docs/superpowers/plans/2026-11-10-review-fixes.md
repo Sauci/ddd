@@ -2753,8 +2753,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `gui/e2e/values.spec.ts`. The ids the branch wrote for its own findings stand beside those 18 in
   tests and journeys, not among them. Every one goes to branch 16, the branch whose Files list holds
   `tests/*` and `gui/e2e/*`: a docstring or a title a test pins stays until that test is reworded.
-  *(Branch 15's tests name findings of their own as well, 28 ids that no test named before; the 18
-  stand as they stood. It goes to branch 16 with the others.)*
+  *(Branch 15's tests name findings of its own as well, 28 ids that no test named before, and those
+  go to branch 16 with the others; the 18 stand as they stood.)*
 - **Docstrings a test pins** (R471, R476): `RELATIVE_TOLERANCE`'s docstring in
   `models/conversion.py` still cites a decision and a ruling, pinned at
   `tests/test_documentation.py`; a model's docstring is published in `schemas/` and read by the docs

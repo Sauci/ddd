@@ -3808,7 +3808,8 @@ class TestRunning:
         monkeypatch.setattr(Session, "start_polling", lambda self: None)
         monkeypatch.setattr(Session, "stop", lambda self: stopped.append(True))
 
-        def interrupted(self, poll_interval=0.5):
+        # Takes no wait: ``run`` tells the loop none, so the loop's own is what a person gets.
+        def interrupted(self):
             raise KeyboardInterrupt
 
         monkeypatch.setattr(GuiServer, "serve_forever", interrupted)
@@ -4292,13 +4293,21 @@ class TestIPv6Held:
         are closed after it, never under it - and returns then, rather than never: bounded, so
         that a shutdown that hangs fails here instead of in every other test's teardown. Through
         a selector whose wait ends when the test says, as the loop's wait ends when the stop is
-        looked for."""
+        looked for.
+
+        The loop is told no wait here, as ``run`` tells it none, and asks its selector for half a
+        second: the longest an idle server goes without looking for its stop. That is the half
+        second Python documents for ``socketserver``, ``serve_forever(poll_interval=0.5)``, the
+        model that the method's own docstring names. The loop waits once, the stop being asked for
+        before that wait ends."""
         selector = selectors.DefaultSelector
+        waits: list[float | None] = []
         waiting = threading.Event()
         let_go = threading.Event()
 
         class Stalling(selector):
             def select(self, timeout: float | None = None) -> list[Any]:
+                waits.append(timeout)
                 waiting.set()
                 assert let_go.wait(10), "the test never let the wait end"
                 return super().select(0)
@@ -4309,6 +4318,7 @@ class TestIPv6Held:
         assert waiting.wait(10), "the loop never waited"
         stopping = threading.Thread(target=started.shutdown, daemon=True)
         stopping.start()
+        assert started._stop.wait(10), "shutdown never asked for the stop"
         stopping.join(0.5)
         assert stopping.is_alive(), "shutdown returned while the loop was still waiting"
         let_go.set()
@@ -4316,6 +4326,7 @@ class TestIPv6Held:
         assert not stopping.is_alive(), "shutdown did not return"
         serving_thread.join(10)
         assert not serving_thread.is_alive(), "serve_forever did not end"
+        assert waits == [0.5]
 
     def test_the_ipv4_port_is_not_shared_either(self, started) -> None:
         """Windows lets a socket that sets ``SO_REUSEADDR`` bind a port another socket listens

@@ -750,6 +750,7 @@ class TestOpening:
         def run(project_file: Path, *, includes: Sequence[str] | None = None) -> Run:
             answer = real(project_file, includes=includes)
             late.write_bytes(no_utf_8)
+            moved(late.parent)
             return answer
 
         monkeypatch.setattr(module, "run_project", run)

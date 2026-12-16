@@ -1147,8 +1147,8 @@ def commands_with_findings_on_stderr() -> list[str]:
     """The commands whose ``--format`` help says the findings go to stderr, as typed.
 
     ``dump`` and ``tool from-elf`` print a payload on stdout, and the parser says of each that the
-    findings go to the other stream; every other command that takes the option prints them in
-    the document it prints."""
+    findings go to the other stream; every other command that takes the option and has findings
+    prints them in the document it prints."""
     found: list[str] = []
 
     def walk(parser: argparse.ArgumentParser, path: tuple[str, ...]) -> None:
@@ -1161,6 +1161,25 @@ def commands_with_findings_on_stderr() -> list[str]:
 
     walk(_build_parser(), ())
     return sorted(found)
+
+
+def over_an_error(command: str, directory: Path) -> list[str]:
+    """``command`` as it is typed where it has an error to report: of a component with a key no
+    format has, and for the tool of an image that holds no variable of the name it is asked for.
+    ``checks``, which reads no project, has none."""
+    files = {
+        "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json"]}},
+        "a.ddd.json": {"component": {"name": "A", "nothing": 1, "interface": []}},
+    }
+    root = str(write_tree(directory, files) / "p.ddd.json")
+    image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
+    given = {
+        "checks": [],
+        "compare": [root, root],
+        "generate": ["a2l", root, "-o", str(directory / "out")],
+        "tool from-elf": [str(image), "Nothing"],
+    }.get(command, [root])
+    return [*command.split(), *given]
 
 
 class TestTheJsonReportOnThePageOfTheChecks:
@@ -1190,8 +1209,10 @@ PLUGIN = Plugin(
         """The document the page shows, and the paragraph after it."""
         opens = "   $ ddd check project.ddd.json --format json\n"
         assert opens in CONSISTENCY_CHECKS, "the page no longer shows a document of ddd check"
-        part = CONSISTENCY_CHECKS.split(opens, 1)[1].split("\nFinally, the registry itself", 1)[0]
-        shown, said = part.split("\n\n", 1)
+        part = CONSISTENCY_CHECKS.split(opens, 1)[1]
+        closes = "\nFinally, the registry itself"
+        assert closes in part, "the page no longer goes on to the registry after it"
+        shown, said = part.split(closes, 1)[0].split("\n\n", 1)
         return shown, said
 
     @staticmethod
@@ -1291,25 +1312,45 @@ class TestTheCommandPage:
     def test_the_exceptions_to_the_diagnostics_in_the_document_are_the_ones_the_parser_names(
         self,
     ) -> None:
-        """Two commands send their json diagnostics to stderr, and the page names exactly them,
-        where it says which commands take the option and again where it says what each prints."""
+        """Two commands send their json diagnostics to stderr, and the page names exactly them
+        where it says what each prints in their place."""
         expected = commands_with_findings_on_stderr()
         assert expected == ["ddd dump", "ddd tool from-elf"]
-        said = flattened(self.COMMAND_PAGE)
         named = re.search(
             r"The (\w+) exceptions are ((?:``ddd [a-z -]+``(?:, | and )?)+), whose standard output",
-            said,
+            flattened(self.COMMAND_PAGE),
         )
         assert named is not None, "the command page no longer names the commands it excepts"
         assert NUMBER_WORDS[named.group(1).lower()] == len(expected)
         assert sorted(re.findall(r"``(ddd [a-z -]+)``", named.group(2))) == expected
-        opening = re.search(
-            r"Of the (\w+), all but ((?:``ddd [a-z -]+``(?:, | and )?)+) make their diagnostics",
-            said,
+
+    def test_the_opening_says_where_a_run_of_each_of_the_nine_puts_its_diagnostics(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Each is run with an error to report, but ``ddd checks``, which has none to find: the
+        diagnostics are in the json document on stdout, in the one on stderr, or in neither."""
+        homes: dict[str, list[str]] = {}
+        for command in commands_with("--format"):
+            typed = "tool from-elf" if command == "tool" else command
+            main([*over_an_error(typed, tmp_path), "--format", "json"])
+            printed = capsys.readouterr()
+            homes[typed] = [
+                stream
+                for stream, text in (("stdout", printed.out), ("stderr", printed.err))
+                if "diagnostics" in json.loads(text or "{}")
+            ]
+        said = re.search(
+            r"One of the (\w+), ``ddd (\w+)``, has no diagnostics, [^.]+\. The others [^.]+, "
+            r"except ``ddd (\w+)`` and ``ddd ([a-z -]+)``, which write them to standard error\.",
+            flattened(self.COMMAND_PAGE),
         )
-        assert opening is not None, "the command page no longer excepts them where it opens"
-        assert NUMBER_WORDS[opening.group(1)] == len(commands_with("--format"))
-        assert sorted(re.findall(r"``(ddd [a-z -]+)``", opening.group(2))) == expected
+        assert said is not None, "the command page no longer says where the diagnostics are"
+        counted, listed, *excepted = said.groups()
+        assert NUMBER_WORDS[counted] == len(homes)
+        assert homes == {
+            command: [] if command == listed else ["stderr"] if command in excepted else ["stdout"]
+            for command in homes
+        }
 
     def test_a_run_that_reports_a_warning_exits_0_as_the_table_says(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -1339,9 +1380,11 @@ class TestTheCommandPage:
             pytest.param(
                 "the command page",
                 COMMAND_PAGE,
-                "Of the nine, all but ``ddd dump`` and ``ddd tool from-elf`` make their "
-                "diagnostics part of the json document they print, next to whatever else they "
-                "have to report. ``ddd generate`` prints them beside the files it wrote:",
+                "One of the nine, ``ddd checks``, has no diagnostics, since it lists the checks "
+                "and runs none. The others make theirs part of the json document they print, next "
+                "to whatever else they have to report, except ``ddd dump`` and ``ddd tool "
+                "from-elf``, which write them to standard error. ``ddd generate`` prints them "
+                "beside the files it wrote:",
                 id="command-page-opening",
             ),
             pytest.param(
@@ -1772,6 +1815,18 @@ class TestTheDocumentationSite:
         assert '\nhtml_static_path = ["_static"]\n' in conf
         assert '\nhtml_css_files = ["css/custom.css"]\n' in conf
 
+    @pytest.mark.parametrize("page", sorted(page for page in PAGES if page.startswith("docs/")))
+    def test_no_bullet_of_a_page_stands_beside_nothing(self, page: str) -> None:
+        """An item draws such a bullet where it is its mark and no more, and the cell of a table
+        where a second mark is all it holds, ``- -``: with nothing to name, a cell says ``none``.
+        One left empty, a ``-`` with nothing after it, draws no bullet."""
+        shown = r"^( *)(?:\.\. (?:code-block|uml)::|(?! *\.\. ).*::$).*\n(?:\1 +.*\n|\n)+"
+        said = re.sub(shown, "\n", PAGES[page], flags=re.M)
+        table = r"^\.\. list-table::.*\n(?:   .*\n|\n)+"
+        cell = re.compile(r"^(   \* -|     -) *$", flags=re.M)
+        said = re.sub(table, lambda rows: cell.sub(r"\1 empty", rows[0]), said, flags=re.M)
+        assert re.findall(r"^.*\n *(?:[-*+] +)*[-*+] *$", said, flags=re.M) == []
+
     def test_the_acronyms_are_in_the_order_a_reader_looks_them_up_in(self) -> None:
         """The first table is alphabetical, and a term inserted anywhere else is unfindable.
 
@@ -1850,15 +1905,31 @@ class TestTheDocumentationSite:
             "of addresses, a second comment saying so."
         ) in flattened(self.keyword_rows()["PROJECT"])
 
-    def test_the_row_of_json_tells_the_files_read_from_the_ones_written(self) -> None:
-        """An image, a template, a plugin and an a2l module fragment are read and are no json."""
+    def test_the_row_of_json_gives_the_description_files_and_a_few_of_the_others(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """What a run writes of them parses as json, and a run refuses a map that does not. An
+        image, a template, a plugin and an a2l module fragment are read as well, and are none."""
         page = flattened(PAGES["docs/acronyms.rst"])
         assert (
-            "JavaScript Object Notation, the format of the description files, of the address map "
-            "and of the archived dictionary used as a comparison baseline, which DDD reads, and "
-            "of the dictionary and the machine readable diagnostics, which it writes."
+            "JavaScript Object Notation, the format of the description files and of other things "
+            "DDD reads or writes, among them the address map, the dictionary ``ddd dump`` "
+            "archives, the ``ddd-build.json`` of a build and the report of a run given "
+            "``--format json``."
         ) in page
         assert "every file DDD reads" not in page
+        for command in ("dump", "build-info"):
+            written = tmp_path / f"{command}.json"
+            assert main([command, str(DEMO), "-o", str(written)]) == EXIT_OK
+            assert json.loads(written.read_text(encoding="utf-8"))
+        capsys.readouterr()
+        assert main(["check", str(DEMO), "--format", "json"]) == EXIT_OK
+        assert json.loads(capsys.readouterr().out)
+        listed = tmp_path / "addresses.map"
+        listed.write_text("ValueE 0x20001000\n", encoding="utf-8")
+        arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path / "out")]
+        assert main([*arguments, "--address-map", str(listed)]) == EXIT_USAGE
+        assert "is not valid json" in capsys.readouterr().err
 
     def test_the_words_of_the_fragment_each_have_a_row_of_their_own(self) -> None:
         """``A2ML``, ``EPK`` and ``MEMORY_SEGMENT`` are words DDD never writes, so no
@@ -2717,12 +2788,13 @@ class TestWhatARenameIsRefusedForWithNoProject:
     ) -> None:
         """A local is spelled in the file declaring it and nowhere else, all its rename rewrites, so
         no image is left half renamed."""
-        said = flattened(CHANGELOG)
-        assert "a local variable's too" not in said
         assert (
             "every rename but a local variable's is refused, naming the description and why, "
             "since the files it holds would be rewritten for no image, where a local variable is "
-            "spelled in its own file alone, whichever image holds it." in said
+            "spelled in its own file alone, whichever image holds it."
+        ) in flattened(CHANGELOG)
+        assert "a local variable's too" not in piece_of_the_changelog(
+            "* **A rename is refused where the editor could not see what it would change.**"
         )
 
     def test_the_editor_page_wraps_the_sentence_after_the_drift_one_to_its_width(self) -> None:
@@ -4338,7 +4410,7 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Python converts a decimal number of so many digits and no more, and a hexadecimal one
-        of any length."""
+        of any length. The entry, its item and the two homes of the map say so."""
         listed = tmp_path / "addresses.json"
         arguments = ["generate", "a2l", str(DEMO), "-o", str(tmp_path / "out")]
         long = {"decimal": "9" * 5000, "hexadecimal": "0x" + "f" * 5000}
@@ -4353,6 +4425,15 @@ class TestTheEntriesOnRefusalsSayWhatARunAnswers:
         told = "one holding an address written in decimal with more digits than it converts"
         assert told in piece_of_the_changelog(f"* **{lead}")
         assert told in piece_of_the_changelog(f'- "{lead}')
+        assert (
+            "one nested deeper than the reader takes, and a number written in decimal with more "
+            "digits than the interpreter converts (4300 by default): each names the file."
+        ) in flattened(SPEC)
+        assert (
+            "A map nested far deeper than any map is, or holding a number written in decimal with "
+            "more digits than python converts (4300 by default), is refused naming the file as "
+            "well."
+        ) in flattened(PAGES[A2L_PAGE])
 
     def test_a_host_that_is_refused_is_told_what_to_give_and_the_entry_where_ddd_gui_listens(
         self, capsys: pytest.CaptureFixture[str]
@@ -4432,12 +4513,14 @@ class TestTheReleaseNote:
         """20:M12. The toolbox's entry said that every other command runs without importing
         pyelftools, beside the entry for ``ddd generate a2l --image``, which reads its image
         through the same reader. Held to the whole changelog rather than to the topmost section,
-        since the entry stays in the section of the release that carries it."""
-        said = flattened(CHANGELOG)
+        since the entry stays in the section of the release that carries it. The old sentence is
+        looked for in that entry alone: a later one may say it, and truly, of another package."""
         assert (
             "every command but it and `ddd generate` given `--image` runs without importing it"
-        ) in said
-        assert "every other command runs without importing it" not in said
+        ) in flattened(CHANGELOG)
+        assert "every other command runs without importing it" not in piece_of_the_changelog(
+            "* **A toolbox, and its first tool: `ddd tool from-elf`.**"
+        )
 
 
 OPENING_GROUPS = (
@@ -13195,9 +13278,11 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
                 "no answer.",
                 "On any key of a declaration the answer is for the object it declares, and on an "
                 "``axis``, ``x_axis``, ``y_axis`` or ``input`` for the object that key names. A "
-                "dimension that names a constant is the exception, and answers for the constant. "
-                "What the server says of an object is a summary, resolved against the whole "
-                "project rather than read off the file:",
+                "dimension that names a :doc:`declared constant <file_formats/constants>` is the "
+                "exception: there the answer is the constant's value and its description, because "
+                "the number is declared somewhere else, next to the one statement of what is being "
+                "counted. What the server says of an object is a summary, resolved against the "
+                "whole project rather than read off the file:",
             ),
             ("its producer and its consumers",),
         ),
@@ -18846,20 +18931,7 @@ class TestSpecKeepsToItsTerms:
     def test_an_error_fails_the_commands_the_row_of_a_finding_says_it_does(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, code: int
     ) -> None:
-        """Each reports an error here: of a component with a key no format has, and the tool of
-        an image that holds no variable of the name it is asked for."""
-        files = {
-            "p.ddd.json": {"project": {"name": "P", "includes": ["a.ddd.json"]}},
-            "a.ddd.json": {"component": {"name": "A", "nothing": 1, "interface": []}},
-        }
-        root = str(write_tree(tmp_path, files) / "p.ddd.json")
-        image = ROOT / "tests" / "fixtures" / "elf" / "x86_64.elf"
-        given = {
-            "compare": [root, root],
-            "generate": ["a2l", root, "-o", str(tmp_path / "out")],
-            "tool from-elf": [str(image), "Nothing"],
-        }.get(command, [root])
-        assert main([*command.split(), *given]) == code
+        assert main(over_an_error(command, tmp_path)) == code
         printed = capsys.readouterr()
         assert " error[" in printed.out + printed.err
         [row] = re.findall(r"^\| \*\*finding\*\* \| (.+) \|$", SPEC, flags=re.M)

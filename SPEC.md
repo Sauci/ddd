@@ -2908,22 +2908,22 @@ script are refused. A map that is not a JSON object is a usage error and nothing
 is a value that is none of those spellings, under any key, and an address outside
 `0 .. 0xFFFFFFFF` for a symbol the A2L states an address for: the `ECU_ADDRESS` is an unsigned 32
 bit field, and the address **must** fit it. So is a file that is not UTF-8 text, as one Windows
-PowerShell's `>` writes is UTF-16, one nested deeper than the reader takes, and a number of more
-digits than the interpreter converts (4300 by default): each names the file. The address of any
-other symbol is never formatted into anything and is therefore not held to that range: extracting
-every defined symbol of an image - which is what [section 7.1](#71-build-system-integration)
-describes - legitimately yields entries a 32 bit field could not hold, and refusing them would make
-the two-run flow impossible to complete on a 64 bit host. The file **may** begin with a byte order
-mark, as a description file may ([section 3](#3-file-formats)): it is written by a build step, and
-on Windows that is exactly where one comes from. Beyond the spelling of its value, a key the project
-does not know is ignored, and an object the map does not cover keeps address `0x00000000` rather
-than failing the run: a map extracted from a linker output legitimately omits some objects, and
-`SYMBOL_LINK` names what a downstream tool resolves those it cares about by. An object that states a
-condition, of which the map names neither the object nor any member, is the exception: it is left
-out of the A2L, as it is for an image, because a map extracted from a linker output omits the
-objects a condition compiled away. A map that names the structure by its own name, as a symbol
-lister writes it, or some of its members, holds the object, and the members it lacks are
-`address-missing`.
+PowerShell's `>` writes is UTF-16, one nested deeper than the reader takes, and a number written in
+decimal with more digits than the interpreter converts (4300 by default): each names the file. The
+address of any other symbol is never formatted into anything and is therefore not held to that
+range: extracting every defined symbol of an image - which is what
+[section 7.1](#71-build-system-integration) describes - legitimately yields entries a 32 bit field
+could not hold, and refusing them would make the two-run flow impossible to complete on a 64 bit
+host. The file **may** begin with a byte order mark, as a description file may
+([section 3](#3-file-formats)): it is written by a build step, and on Windows that is exactly where
+one comes from. Beyond the spelling of its value, a key the project does not know is ignored, and an
+object the map does not cover keeps address `0x00000000` rather than failing the run: a map
+extracted from a linker output legitimately omits some objects, and `SYMBOL_LINK` names what a
+downstream tool resolves those it cares about by. An object that states a condition, of which the
+map names neither the object nor any member, is the exception: it is left out of the A2L, as it is
+for an image, because a map extracted from a linker output omits the objects a condition compiled
+away. A map that names the structure by its own name, as a symbol lister writes it, or some of its
+members, holds the object, and the members it lacks are `address-missing`.
 
 A map with entries, or an image, that leaves an object of the A2L uncovered is `address-missing`
 ([section 4](#4-consistency-checks)), an object that states a condition among them wherever the

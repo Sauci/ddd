@@ -495,7 +495,7 @@ independent: a parameter that a tool is meant to tune while the ecu runs is
      - writable variable
      - ``MEASUREMENT``
    * - ``parameter``
-     - -
+     - none
      - ``const`` scalar, ``const volatile`` where stated
      - ``CHARACTERISTIC ... VALUE``
    * - ``value_block``

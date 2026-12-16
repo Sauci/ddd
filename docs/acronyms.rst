@@ -98,9 +98,9 @@ Acronyms and abbreviations
        the integer types - ``uint16_t``, from ``<stdint.h>`` - which is what the example
        templates render.
    * - json
-     - JavaScript Object Notation, the format of the description files, of the address map and of
-       the archived dictionary used as a comparison baseline, which DDD reads, and of the
-       dictionary and the machine readable diagnostics, which it writes.
+     - JavaScript Object Notation, the format of the description files and of other things DDD reads
+       or writes, among them the address map, the dictionary ``ddd dump`` archives, the
+       ``ddd-build.json`` of a build and the report of a run given ``--format json``.
    * - LSP
      - Language Server Protocol, the protocol an editor speaks to a language server. ``ddd lsp`` is
        DDD's: the server runs the loader and the analysis that ``ddd check`` runs and reports the

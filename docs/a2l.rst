@@ -641,8 +641,9 @@ of the second address quietly winning, because two addresses for one symbol mean
 merged from two sources or written twice. The file may carry a byte order mark, as every
 other file DDD reads may. It has to be UTF-8 text, and the one thing that is not is what Windows
 PowerShell's ``>`` writes, which is UTF-16: the run refuses it, naming the file, and the remedy
-is to write the map another way. A map nested far deeper than any map is, or holding a number of
-more digits than python converts (4300 by default), is refused naming the file as well.
+is to write the map another way. A map nested far deeper than any map is, or holding a number
+written in decimal with more digits than python converts (4300 by default), is refused naming the
+file as well.
 
 Writing that file is the project's step: DDD ships no extractor and runs no toolchain tool,
 so the map comes from whatever reads the linked image - ``nm``, the map file, the debug

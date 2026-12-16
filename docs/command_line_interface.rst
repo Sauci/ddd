@@ -40,9 +40,11 @@ For a job that files findings rather than reads them, nine commands understand
 ``artefacts``, ``checks`` and ``tool``. That leaves out ``schema`` and ``build-info``, whose
 output is json already, ``lsp``, which speaks json-rpc, ``gui``, which serves pages to a
 browser, ``cmake-dir`` and ``templates-dir``, which print one path, and ``id``, which reports
-the files it skipped and one total rather than findings. Of the nine, all but ``ddd dump`` and
-``ddd tool from-elf`` make their diagnostics part of the json document they print, next to
-whatever else they have to report. ``ddd generate`` prints them beside the files it wrote:
+the files it skipped and one total rather than findings. One of the nine, ``ddd checks``, has no
+diagnostics, since it lists the checks and runs none. The others make theirs part of the json
+document they print, next to whatever else they have to report, except ``ddd dump`` and
+``ddd tool from-elf``, which write them to standard error. ``ddd generate`` prints them beside
+the files it wrote:
 
 .. code-block:: text
 

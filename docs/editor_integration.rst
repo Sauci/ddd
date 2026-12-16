@@ -104,26 +104,25 @@ are on screen under one spelling at a time: published under its resolved path be
 opened, they are withdrawn there once they go out under the spelling it was opened with.
 
 **Hover.** On any key of a declaration the answer is for the object it declares, and on an ``axis``,
-``x_axis``, ``y_axis`` or ``input`` for the object that key names. A dimension that names a constant
-is the exception, and answers for the constant. What the server says of an object is a
-summary, resolved against the whole project rather than read off the file: the shape a curve took
-from its axis, the limits derived from a datatype and a conversion nobody wrote down, who writes it
-and who reads it in every project holding the file, what an enum's numbers are called, the physical
-reading of a scalar ``init`` beside the raw value the file states, and the initial values as a
-sparkline. Those are the *initial* values - DDD describes an interface, and what an engineer
-calibrates lives in the calibration tool. A map is drawn a row at a time against one shared scale,
-and an object whose values are all the same is stated rather than drawn - a row of identical bars
-looks like a reading of the data rather than the absence of one. A component linked into two images
-is in two projects, and a variable it writes is read by the readers of both: the hover names each
-component once, and both components where two write one variable. Where it says that no component
-produces the variable, or that none reads it, it names under that line every file of those projects
-that did not load, since what such a file declares is in no project's answer. Where a plugin stops
-the analysis of a project holding the file, the hover names that project under the line - by its
-image, or by its description where no build record names one - since who writes the variable there,
-and who reads it, is in no answer. A dimension spelled as the name of a
-:doc:`declared constant <file_formats/constants>` hovers as the constant itself - its value and its
-description - because the number is declared somewhere else, next to the one statement of what is
-being counted. A name that names a declared type and no data object - a type's own entry, or a
+``x_axis``, ``y_axis`` or ``input`` for the object that key names. A dimension that names a
+:doc:`declared constant <file_formats/constants>` is the exception: there the answer is the
+constant's value and its description, because the number is declared somewhere else, next to the one
+statement of what is being counted. What the server says of an object is a summary, resolved against
+the whole project rather than read off the file: the shape a curve took from its axis, the limits
+derived from a datatype and a conversion nobody wrote down, who writes it and who reads it in every
+project holding the file, what an enum's numbers are called, the physical reading of a scalar
+``init`` beside the raw value the file states, and the initial values as a sparkline. Those are the
+*initial* values - DDD describes an interface, and what an engineer calibrates lives in the
+calibration tool. A map is drawn a row at a time against one shared scale, and an object whose
+values are all the same is stated rather than drawn - a row of identical bars looks like a reading
+of the data rather than the absence of one. A component linked into two images is in two projects,
+and a variable it writes is read by the readers of both: the hover names each component once, and
+both components where two write one variable. Where it says that no component produces the variable,
+or that none reads it, it names under that line every file of those projects that did not load,
+since what such a file declares is in no project's answer. Where a plugin stops the analysis of a
+project holding the file, the hover names that project under the line - by its image, or by its
+description where no build record names one - since who writes the variable there, and who reads it,
+is in no answer. A name that names a declared type and no data object - a type's own entry, or a
 ``typename`` on a structure member inside a :doc:`types file <file_formats/types>` - hovers as the
 type: a structure and its members, a scalar type's storage and conversion, an external type and the
 header that defines it.

@@ -39,6 +39,24 @@ plugin could import from `ddd` is DDD's own.
 
 ## Unreleased
 
+This release reads linked images, gives `ddd gui` a Files, a Shared files and a Compare tab, and
+carries the answer to a review of the whole tool.  This is what a reader will notice, area by area.
+An image gives the declarations of its variables, and the addresses of the a2l, which then leaves
+out what the build compiled out; a variable it holds otherwise than its description says is named.
+The checks refuse a name that is a keyword of ASAP2, and warn of an initial value outside its
+object's limits and of an axis that states another unit than its input.  A delivery that renamed an
+object a component reads, or added a condition to it, cannot replace its baseline now, where `ddd
+compare` only warned.  A condition no preprocessor takes is refused where it is written, and a call
+the cmake module cannot honour fails the configure.  The a2l states derived limits that reach the
+largest raw value, and takes a project's own text at the head of its `MODULE`; each component's
+header has an include guard of its own.  After an edit of a description, a build under Ninja or make
+compiles the components whose header changed and no others.  `ddd lsp` checks a file under the
+outermost project that includes it, and a rename reaches every project that holds a file it
+rewrites, or is refused.  `ddd gui` writes an edit whole or refuses it, says once what did not load,
+and can be used by keyboard and screen reader.  A plugin's failure says what it raised and where.
+The pages have a guide to `ddd gui` and one to adopting DDD on existing code, and say who can write
+a variable.
+
 What the entries below ask of a user, grouped by who meets it: each item names the entry that asks
 it and says what that entry says, and the entry has the rest.  An entry that says there is nothing
 to migrate asks nothing and is not named.

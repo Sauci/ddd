@@ -2753,8 +2753,8 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   `gui/e2e/values.spec.ts`. The ids the branch wrote for its own findings stand beside those 18 in
   tests and journeys, not among them. Every one goes to branch 16, the branch whose Files list holds
   `tests/*` and `gui/e2e/*`: a docstring or a title a test pins stays until that test is reworded.
-  *(Branch 15's tests and journeys name findings of their own as well, 28 ids that no test named
-  before; the 18 stand as they stood. These go to branch 16 too.)*
+  *(Branch 15's tests name findings of their own as well, 28 ids that no test named before; the 18
+  stand as they stood. It goes to branch 16 with the others.)*
 - **Docstrings a test pins** (R471, R476): `RELATIVE_TOLERANCE`'s docstring in
   `models/conversion.py` still cites a decision and a ruling, pinned at
   `tests/test_documentation.py`; a model's docstring is published in `schemas/` and read by the docs
@@ -2949,10 +2949,12 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   site keeps them. One table still scrolls sideways at 1,366 pixels, by 129; a bulleted list in a
   wrapped cell keeps tighter spacing than a paragraph; and a browser may break an option's name,
   such as `--no-plugins`, after its hyphens. The maintainer's.
-- **A test that saves into a directory the clock has not left** (R514): the test named there makes
-  another file in the directory just before it opens the project, and `moved()`, which the other
-  tests of a pattern's directories call, is not called by it. The mend is one line,
-  `moved(late.parent)` after the write in the test's stand-in for the run. Branch 16's, `tests/*`.
+- **A test that fails where the clock has not ticked** (R514):
+  `TestOpening::test_a_file_saved_under_the_pattern_after_the_run_waits_for_the_next_analysis` of
+  `tests/test_gui_session.py` makes another file in the directory just before it opens the project,
+  and `moved()`, which the other tests of a pattern's directories call, is not called by it. The
+  mend is one line, `moved(late.parent)` after the write in the test's stand-in for the run. Branch
+  16's, `tests/*`.
 - **The progress log's rows** (R480): the row for branch 15, with its pull request and its merge, is
   the first thing branch 16 writes, as D0 wrote row 14 on this branch; row 14's merge cell is open
   while #102 is.
@@ -2960,6 +2962,7 @@ Recorded as each branch lands, so that nothing is lost between a task and the re
   branch's commit messages, pushed before a review or a controller's ruling changed what the commit
   holds, say what an earlier reading held. No sha or wording is listed here, a pushed message cannot
   be changed, and the pull request carries the notes. The controller's, with the pull request.
+
 ## Rulings taken
 
 Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so on.
@@ -5976,9 +5979,9 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   "structured object" (ruling B15-32): changing it would have served no reader. The two words for
   one thing are told together in one place.
 - **R501.** The a2l half of the generated artefacts page became `docs/a2l.rst`, a short a2l section
-  staying behind with a link (ruling B15-33): eleven sections moved with it, the one label among
-  them, `a2l-module-fragment`, all with their anchors, and the changelog lists none but says that a
-  link to one names `a2l.html` where it named `generated_artefacts.html`; an address of the concept
+  staying behind with a link (ruling B15-33): eleven sections and the label `a2l-module-fragment`
+  moved with it and kept their anchors. The changelog lists none of them, and says how a link to one
+  changes: it names `a2l.html` where it named `generated_artefacts.html`. An address of the concept
   page that named the section on access rules is gone with that section. `docs/conf.py` sets
   `autodoc_pydantic_model_show_json = False`, one line beyond the branch's list (ruling B15-34): the
   schema blocks were most of the data contracts page's 2.4 MB, and the page is 0.5 MB without them
@@ -6054,11 +6057,11 @@ Every departure from a task's text, with its reason, numbered `R1`, `R2`, and so
   Critical finding, and what the tasks' reviews and the controller had kept for it, SPEC's row on a
   finding among them, which says which commands an error fails. One fix round, `faae7482`, followed.
   The pages say now that of the nine commands that print json, six carry their diagnostics in the
-  document, two (`dump` and `tool from-elf`) keep them on standard error and one, `checks`, lists
-  the checks and reports none; and the round mended the row of the acronyms page on json, the hover
-  paragraph that said one thing twice, the two homes of the limit on an address map's digits, a
-  test's second mark, the empty bullet of a table cell and two absences that looked in the whole
-  changelog.
+  document, two (`dump` and `tool from-elf`) keep them on standard error and the ninth, `checks`,
+  prints the list of checks and carries no diagnostics at all; and the round mended the row of the
+  acronyms page on json, the hover paragraph that said one thing twice, the two homes of the limit
+  on an address map's digits, a test's second mark, the empty bullet of a table cell and two
+  absences that looked in the whole changelog.
 - **R513.** Two commits of this branch leave a gate red, and stay as they are, as R475 kept branch
   14's; the pull request names both ranges. Task 3's `b8fd5ef0` brought the adoption page's test,
   which compared the line that `ddd templates-dir` prints, forward slashes on every system, with

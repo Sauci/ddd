@@ -486,9 +486,8 @@ than written by hand so that no variable can be defined twice or defined by the 
    DDD_RETAIN volatile int16_t CabinTemperature = 0;
 
 The two component headers are where the access rules become physical. ``SensorHub.h`` contains
-the variable SensorHub owns and nothing else - SensorHub's sources include this one header and
-have no way of naming ``HeaterOnThreshold``, because no declaration of it is on their include
-path:
+the variable SensorHub owns and nothing else - SensorHub's sources include this one header, so
+``HeaterOnThreshold`` is an undeclared name in them:
 
 .. code-block:: c
 

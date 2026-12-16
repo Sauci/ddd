@@ -34,7 +34,7 @@ temperature wrong by a factor of ten. The same drift reaches the calibration eng
 the a2l file that describes the scaling to the measurement and calibration tool is maintained
 by hand somewhere else again.
 
-DDD removes all three by turning the interface into an artefact rather than an agreement.
+DDD answers all three by turning the interface into an artefact rather than an agreement.
 Every component describes the variables it produces and consumes in a small json file, DDD
 checks that all components agree, and then DDD - not the component authors - writes the c code
 that declares and defines those variables, and the a2l file that describes them to the
@@ -142,8 +142,8 @@ Exactly one component owns each variable
 Each declaration carries a scope, and a variable may be declared ``output`` by exactly one
 component. That component is the **producer** of the variable, and two consequences follow.
 
-The first is that a second writer becomes a build error rather than a race nobody notices, and
-that the error names both declarations before anything is compiled. The second is that when
+The first is that a second declared writer is a build error rather than a race nobody notices,
+and that the error names both declarations before anything is compiled. The second is that when
 two components describe the same variable differently, the disagreement has a resolution
 rather than a discussion: **the producer's declaration is the authoritative one.** It is the
 definition that gets generated, and the diagnostic points at the consumer that deviates from
@@ -175,30 +175,56 @@ there is one component, one file and one team answerable for what the value mean
 between two deliveries is a fact somebody needs to be told about even when both deliveries are
 internally consistent.
 
-Access rules are enforced by what is generated
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. _who-can-write-a-variable:
 
-A rule that depends on everybody remembering it is not a rule, so DDD does not ask components
-to respect the declared scopes. It generates the code so that respecting them is the path of
-least resistance and, optionally, the only path that compiles at all.
+Each component gets a header of its own declarations
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A scope says what a component may do with a variable. The generated code carries part of that
+rule to the compiler, and a review of the code has to hold the rest.
 
 Every component gets one header containing the declarations of that component and nothing
 else, and that header is the only one a component is expected to include. There is deliberately
 no project wide header offering everything: ``ddd_globals.h`` declares every object of the
 project, but it exists so that the single definition file can be compiled with full prototype
-checking, and it says so in its own text rather than leaving the reader to guess. A component
-that includes its own header and nothing else cannot name ``BlockA``, which belongs to the
-user interface: the reference fails with an ordinary undeclared identifier error, at the point
-of the mistake, in the component that made it.
+checking, and it says so in its own text rather than leaving the reader to guess.
 
-What stops it from including ``UserInterface.h`` instead is a convention rather than the
+What a component's header allows its code depends on how the component declared the variable.
+Whatever goes past that declaration is a line in the component's source, which a reviewer can
+find:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 22 44
+
+   * - what it declared
+     - its header allows
+     - the line to look for
+   * - a measurement, as ``output`` or ``local``
+     - reading and writing
+     - none: the variable is its own
+   * - a measurement, as ``input``
+     - reading and writing
+     - the write, or whatever takes its address
+   * - calibration data, in any scope
+     - reading
+     - * a cast or pointer without the ``const``
+       * an ``extern`` written without it
+   * - nothing of that name
+     - nothing
+     - * another component's header, included
+       * ``ddd_globals.h``, included
+       * an ``extern`` written by hand
+
+``BlockA`` belongs to the user interface, and the controller declares nothing of that name: in a
+source that includes ``Controller.h`` alone it is an undeclared identifier. What stops the
+controller from including ``UserInterface.h`` as well is a convention rather than the
 compiler. The headers are generated side by side and travel as one include directory - that is
 what the :doc:`cmake integration <build_integration>` hands each component - so ``#include
 "UserInterface.h"`` from the controller's source compiles. What the build does guarantee is
 that the directory holds the headers of this image and no others, so an include that reaches
-across is at least an include of a component the image really links, and it is one line a
-reviewer can see. What the generated code does enforce by itself is below: a component's own
-header declares only what that component declared.
+across is at least an include of a component the image really links. The controller's own
+header has no ``BlockA`` in it:
 
 .. code-block:: c
 
@@ -228,16 +254,15 @@ header declares only what that component declared.
    /** Component local measurement of the controller [%] */
    extern int16_t ValueH;
 
-Visibility alone cannot stop a component from writing to a variable it legitimately reads,
-since a consumer needs the declaration in order to read it at all, and the generated headers
-leave it at that: they declare an input exactly as its producer defines it. A header that
-declared it ``const`` while the definition is not would leave two declarations of one object
-that c leaves undefined, so an optimising compiler could hand the reader a stale value. A write
-to a foreign variable is caught in review.
+An input is declared there exactly as its producer defines it, and calibration data is
+``const`` in every header: an assignment to the first compiles, and one to the second does not.
+A header that declared an input ``const`` while the definition is not would leave two
+declarations of one object that c leaves undefined, so an optimising compiler could hand the
+reader a stale value.
 
-The same principle runs through the rest of the tool. A component local variable is defined in
+The generator carries two more rules in the same way. A component local variable is defined in
 ``ddd_globals.c`` like any other, so that the project still has exactly one definition per
-object, but its declaration appears in the header of its owner and nowhere else. An axis that
+object, but its declaration is in the header of its owner and in no other component's. An axis
 a curve refers to is written to the a2l even when the axis itself was marked as not exported,
 because an ``AXIS_PTS_REF`` without the ``AXIS_PTS`` it points at would not be a valid a2l file
 and the calibration tool would reject the whole thing. In both cases the rule is carried by

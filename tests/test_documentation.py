@@ -27052,3 +27052,226 @@ class TestThePagesSayWhereTheSchemasAre:
         assert f":ref:`{label}`" in said
         assert ".. code-block::" not in said, f"a run is shown under {title} as well"
         assert f"\n.. _{label}:\n\n{home}\n{'-' * len(home)}\n" in self.FORMATS
+
+
+def list_table(text: str) -> list[list[str]]:
+    """The rows of the first list table in ``text``, its header row among them, each as its
+    cells, read across their lines. A blank line ends the options, and the next ends the table."""
+    _, found, body = text.partition("\n.. list-table::\n")
+    assert found, "no list table stands here"
+    rows = re.split(r"^   \* - ", body.split("\n\n", 2)[1], flags=re.M)[1:]
+    return [[flattened(cell).strip() for cell in row.split("\n     - ")] for row in rows]
+
+
+class TestWhoCanWriteAVariable:
+    """1:I1. The descriptions name one writer at most for each variable, and a component's header
+    holds the component's own declarations alone. Code that writes an input compiles all the same.
+    A table on the concept page says what the header allows for each kind of variable, and which
+    line to look for where the code goes past what was declared. No page promises more than that
+    table does."""
+
+    TITLE: ClassVar[str] = "Each component gets a header of its own declarations"
+
+    WRITTEN: ClassVar[str] = "a measurement, as ``output`` or ``local``"
+    READ: ClassVar[str] = "a measurement, as ``input``"
+    CALIBRATED: ClassVar[str] = "calibration data, in any scope"
+    UNDECLARED: ClassVar[str] = "nothing of that name"
+
+    TABLE: ClassVar[list[list[str]]] = [
+        ["what it declared", "its header allows", "the line to look for"],
+        [WRITTEN, "reading and writing", "none: the variable is its own"],
+        [READ, "reading and writing", "the write, or whatever takes its address"],
+        [
+            CALIBRATED,
+            "reading",
+            "* a cast or pointer without the ``const`` * an ``extern`` written without it",
+        ],
+        [
+            UNDECLARED,
+            "nothing",
+            "* another component's header, included * ``ddd_globals.h``, included "
+            "* an ``extern`` written by hand",
+        ],
+    ]
+
+    PROMISED: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:nobody|no one|no component|only its \w+) can write\b"
+        r"|\b(?:cannot|can not|never) writes? (?:a|any|another|the) variable\b"
+        r"|\bno way of naming\b|\bonly path that compiles\b"
+        r"|\baccess rules? (?:is|are) enforced\b",
+        flags=re.I,
+    )
+    """That the generated c keeps a component off a variable, in the words the pages had for it
+    and in the next ones a writer would reach for."""
+
+    def section(self) -> str:
+        return titled_section(PAGES["docs/concept.rst"], self.TITLE, rule="~")
+
+    @staticmethod
+    def declared(header: list[str]) -> dict[str, str]:
+        """Each variable a header declares, with its declaration, the comment after it left out."""
+        lines = [line.split(";")[0] for line in header if line.startswith("extern ")]
+        return {re.sub(r"\[.*", "", line).split()[-1]: line for line in lines}
+
+    @staticmethod
+    def interfaces() -> dict[str, dict[str, tuple[str, str]]]:
+        """What each component of the demo declares: the scope and the kind, by the name."""
+        files = sorted(DEMO.parent.rglob("*.ddd.json"))
+        documents = [json.loads(path.read_text(encoding="utf-8")) for path in files]
+        components = [document["component"] for document in documents if "component" in document]
+        return {
+            component["name"]: {
+                entry["definition"]["name"]: (entry["scope"], entry["definition"]["kind"])
+                for entry in component["interface"]
+            }
+            for component in components
+        }
+
+    def test_the_table_has_the_controller_s_three_cases(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """The demo's controller reads ``ValueA``, has a parameter of its own, and declares nothing
+        named ``BlockA``: its header declares the first without ``const``, the second with it, and
+        does not hold the third name."""
+        assert list_table(self.section()) == self.TABLE
+        header = runs["demo"]["Controller.h"]
+        assert self.declared(header)["ValueA"] == "extern uint8_t ValueA"
+        assert self.declared(header)["ParameterA"] == "extern const uint16_t ParameterA"
+        assert not [line for line in header if "BlockA" in line]
+        assert "BlockA" in self.declared(runs["demo"]["UserInterface.h"])
+        said = flattened(self.section())
+        assert (
+            "``BlockA`` belongs to the user interface, and the controller declares nothing of that "
+            "name: in a source that includes ``Controller.h`` alone it is an undeclared "
+            "identifier. What stops the controller from including ``UserInterface.h`` as well is a "
+            "convention rather than the compiler."
+        ) in said
+        assert "The controller's own header has no ``BlockA`` in it:" in said
+
+    def test_every_header_of_the_demo_allows_what_the_table_says(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """Of each variable of the project, in the header of each component. The headers agree on
+        every declaration, and ``ddd_globals.h`` has them all."""
+        allows = {declared: allowed for declared, allowed, _ in self.TABLE[1:]}
+        everything = self.declared(runs["demo"]["ddd_globals.h"])
+        interfaces = self.interfaces()
+        assert len(interfaces) == 4
+        rows = set()
+        for component, interface in interfaces.items():
+            header = self.declared(runs["demo"][f"{component}.h"])
+            assert header.items() <= everything.items()
+            for variable in everything:
+                scope, kind = interface.get(variable, (None, None))
+                if kind is None:
+                    row = self.UNDECLARED
+                elif kind != "measurement":
+                    row = self.CALIBRATED
+                else:
+                    row = self.READ if scope == "input" else self.WRITTEN
+                if variable not in header:
+                    allowed = "nothing"
+                elif " const " in header[variable]:
+                    allowed = "reading"
+                else:
+                    allowed = "reading and writing"
+                assert allows[row] == allowed, (component, variable)
+                rows.add(row)
+        assert rows == set(allows)
+        assert (
+            "An input is declared there exactly as its producer defines it, and calibration data "
+            "is ``const`` in every header: an assignment to the first compiles, and one to the "
+            "second does not."
+        ) in flattened(self.section())
+
+    def test_a_local_is_in_the_header_of_its_owner_and_in_no_other_component_s(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        interfaces = self.interfaces()
+        for owner, interface in interfaces.items():
+            locals_ = {variable for variable, (scope, _) in interface.items() if scope == "local"}
+            holding = {
+                component
+                for component in interfaces
+                if locals_ & set(self.declared(runs["demo"][f"{component}.h"]))
+            }
+            assert holding == {owner}
+        said = flattened(self.section())
+        assert (
+            "The generator carries two more rules in the same way. A component local variable is "
+            "defined in ``ddd_globals.c`` like any other,"
+        ) in said
+        assert "its declaration is in the header of its owner and in no other component's." in said
+        assert (
+            "The locals of ``UserInterface`` appear in this header and in no other component's, "
+            "which is what ``local`` means"
+        ) in flattened(PAGES[ARTEFACTS_PAGE])
+
+    def test_the_section_says_the_compiler_holds_a_part_and_a_review_the_rest(self) -> None:
+        assert f"\n.. _who-can-write-a-variable:\n\n{self.TITLE}\n" in PAGES["docs/concept.rst"]
+        said = flattened(self.section()).strip()
+        assert said.startswith(
+            "A scope says what a component may do with a variable. The generated code carries part "
+            "of that rule to the compiler, and a review of the code has to hold the rest."
+        )
+        assert (
+            "What a component's header allows its code depends on how the component declared the "
+            "variable. Whatever goes past that declaration is a line in the component's source, "
+            "which a reviewer can find:"
+        ) in said
+
+    def test_the_readme_opens_on_what_the_descriptions_and_the_headers_hold(
+        self, runs: dict[str, dict[str, list[str]]]
+    ) -> None:
+        """One writer at most in the descriptions, and a single definition of every variable in
+        the c. What that leaves for a review to find links the table."""
+        opens = "Components are often written by different teams"
+        [opening] = [part for part in README.split("\n\n") if part.startswith(opens)]
+        assert (
+            "DDD checks that the descriptions agree, with one writer at most for each variable, "
+            "and then generates the c code: a single definition of every variable, and for each "
+            "component a header with its own declarations alone. A component that writes a "
+            "variable it only consumes still compiles: finding that is for [a review of the code]"
+            f"({DOCS_URL}latest/concept.html#who-can-write-a-variable)."
+        ) in flattened(opening)
+        assert CHECKS["multiple-producers"].default_severity is Severity.ERROR
+        defined = [
+            re.sub(r"(?:\[| =|;).*", "", line).split()[-1]
+            for line in runs["demo"]["ddd_globals.c"]
+            if line.startswith("DDD_RETAIN ")
+        ]
+        assert sorted(defined) == sorted(self.declared(runs["demo"]["ddd_globals.h"]))
+
+    def test_no_page_has_the_generated_c_keep_a_component_off_a_variable(self) -> None:
+        promised = {page: self.PROMISED.search(flattened(text)) for page, text in PAGES.items()}
+        assert not {page: said.group(0) for page, said in promised.items() if said is not None}
+
+    def test_the_pages_that_show_a_header_agree_and_lead_to_the_table(self) -> None:
+        for page, claims in {
+            "docs/concept.rst": (
+                "DDD answers all three by turning the interface into an artefact",
+                "a second declared writer is a build error rather than a race nobody notices,",
+            ),
+            "docs/file_formats/component.rst": (
+                "DDD checks the first, and carries the second into the c code by what it puts into "
+                "which generated header.",
+                "that includes this one header and nothing else cannot name a variable that "
+                "belongs to ``SensorHub`` and was not declared as one of its own inputs, since the "
+                "name is an undeclared identifier there, which the compiler refuses.",
+                "and the :ref:`concept page <who-can-write-a-variable>` says which line a reviewer "
+                "looks for.",
+            ),
+            ARTEFACTS_PAGE: (
+                "This is the file a component includes, and it is how the scopes reach its code.",
+                "is that a component does not *see* a variable it never declared: it includes its "
+                "own header,",
+                "A write to a variable owned by somebody else is a matter for review, and "
+                ":ref:`the concept page <who-can-write-a-variable>` says which line to look for.",
+            ),
+            GETTING_STARTED: (
+                "SensorHub's sources include this one header, so ``HeaterOnThreshold`` is an "
+                "undeclared name in them:",
+            ),
+        }.items():
+            for claim in claims:
+                assert claim in flattened(PAGES[page]), claim

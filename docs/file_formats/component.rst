@@ -160,8 +160,8 @@ scope
 -----
 
 The scope is what turns a set of variable descriptions into an interface with rules. It says
-who owns a variable and who may see it, and DDD enforces both - the first through its checks,
-the second through what it puts into which generated header.
+who owns a variable and who may see it. DDD checks the first, and carries the second into the
+c code by what it puts into which generated header.
 
 .. list-table::
    :header-rows: 1
@@ -250,14 +250,15 @@ also ``volatile`` only because every calibration object of the demo states
 ``"volatile": false``; a project whose tool retunes a running ecu states ``true`` and reads
 ``extern const volatile uint16_t ParameterA;`` here instead.
 
-A source file of ``Controller`` includes this one header and nothing else, so it simply has no
-way of naming a variable that belongs to ``SensorHub`` and was not declared as one of its own
-inputs - the access rule is enforced by the compiler rather than by review. Reading a foreign
+A source file of ``Controller`` that includes this one header and nothing else cannot name a
+variable that belongs to ``SensorHub`` and was not declared as one of its own inputs, since the
+name is an undeclared identifier there, which the compiler refuses. Reading a foreign
 input is possible by construction, since that is what an input is; *writing* one still
 compiles here, because the declaration is not ``const``: a header that declared an input
 ``const`` while the definition is not would leave two declarations of one object that c leaves
 undefined, so a write to a foreign input is a matter for review. The whole picture is on the
-:doc:`generated artefacts </generated_artefacts>` page.
+:doc:`generated artefacts </generated_artefacts>` page, and the :ref:`concept page
+<who-can-write-a-variable>` says which line a reviewer looks for.
 
 condition
 ---------

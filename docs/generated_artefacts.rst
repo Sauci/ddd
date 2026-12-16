@@ -105,8 +105,8 @@ Five templates live there, and four of them produce a file:
    * - ``{component}.h.jinja2``
      - One header per component - ``Controller.h``, ``SensorHub.h``, ``UserInterface.h`` and
        ``EventLogger.h`` for the demo - carrying the objects that component declared and
-       nothing else. This is the file a component includes, and it is where the access rules
-       are enforced.
+       nothing else. This is the file a component includes, and it is how the scopes reach
+       its code.
 
 No option renames any of this, and none is needed: a project that wants ``device_globals.c``
 renames ``ddd_globals.c.jinja2``, and the ``#include`` line and the include guard that mention
@@ -269,8 +269,7 @@ Access rules are a visibility problem
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The point of rendering a header per component, rather than one for the whole project, is that
-a component cannot write a variable that belongs to somebody else. That is enforced by not
-letting it *see* the variable in the first place: a component includes its own header, the
+a component does not *see* a variable it never declared: it includes its own header, the
 header declares the objects that component declared, and a reference to any other global is an
 undeclared identifier that the compiler rejects. The header of ``UserInterface`` looks like
 this:
@@ -341,8 +340,8 @@ the ``COMPONENT`` in the middle, which keeps a component called ``types`` from d
 write its own is free to, as :doc:`templates` describes. Every input carries the name of the
 component that produces it as a trailing comment, which is the piece of information a
 developer reading unfamiliar code usually wants next: not only *what* the value is, but *who*
-is responsible for it. The locals of ``UserInterface`` appear in this header and in no other,
-which is exactly what ``local`` means - and it is worth stressing that ``local`` is a
+is responsible for it. The locals of ``UserInterface`` appear in this header and in no other
+component's, which is what ``local`` means - and it is worth stressing that ``local`` is a
 statement about c visibility only. A local object still lives in the shared ``ddd_globals.c``
 and still appears in the a2l, because a calibration engineer has to be able to tune ``CurveB``
 whether or not another component may read it.
@@ -368,7 +367,8 @@ so a consumer sees ``extern int16_t ValueF;`` where ``ddd_globals.c`` defines
 ``int16_t ValueF = -400;``. A header that declared the input ``const`` instead would leave two
 declarations of one object that disagree about their qualifiers, which c leaves undefined, and
 an optimising compiler may then read the variable once where its producer writes it in
-between. A write to a variable owned by somebody else is a matter for review.
+between. A write to a variable owned by somebody else is a matter for review, and
+:ref:`the concept page <who-can-write-a-variable>` says which line to look for.
 
 .. note::
    Migrating from 0.11: ``ddd generate c --const-inputs``, ``CONST_INPUTS`` of

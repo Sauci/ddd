@@ -6,9 +6,11 @@ DDD manages the **global variables** of a component based embedded software proj
 
 Components are often written by different teams or companies and talk to each other by
 reading and writing global variables.  DDD makes that interface explicit: every component
-describes the variables it produces and consumes in a small json file, DDD checks that all
-components agree, and then generates the c code so that nobody can write a variable that
-belongs to somebody else.
+describes the variables it produces and consumes in a small json file. DDD checks that the
+descriptions agree, with one writer at most for each variable, and then generates the c code: a
+single definition of every variable, and for each component a header with its own declarations
+alone. A component that writes a variable it only consumes still compiles: finding that is for
+[a review of the code](https://sauci.github.io/ddd/latest/concept.html#who-can-write-a-variable).
 
 [SPEC.md](https://github.com/Sauci/ddd/blob/master/SPEC.md) is the authoritative contract: it
 states the file formats, the checks, the command line and the generated artefacts this

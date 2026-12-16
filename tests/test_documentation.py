@@ -1753,6 +1753,25 @@ class TestTheDocumentationSite:
             f"docs/conf.py counts {counted.group(1)} models; the pages render {rendered}"
         )
 
+    def test_the_cells_of_a_table_wrap(self) -> None:
+        """The theme keeps each on one line, and a table of sentences is then read by scrolling it
+        sideways. This holds the rule that wraps them, the one that sets their lines apart, and
+        that the site has the stylesheet both are in. How a table looks with them is for a person
+        to see."""
+        sheet = flattened(
+            (ROOT / "docs" / "_static" / "css" / "custom.css").read_text(encoding="utf-8")
+        )
+        assert (
+            ".wy-table-responsive table td, .wy-table-responsive table th { white-space: normal; }"
+        ) in sheet
+        assert (
+            "html.writer-html5 .rst-content table.docutils td > p, "
+            "html.writer-html5 .rst-content table.docutils th > p { line-height: 1.3rem; }"
+        ) in sheet
+        conf = (ROOT / "docs" / "conf.py").read_text(encoding="utf-8")
+        assert '\nhtml_static_path = ["_static"]\n' in conf
+        assert '\nhtml_css_files = ["css/custom.css"]\n' in conf
+
     def test_the_acronyms_are_in_the_order_a_reader_looks_them_up_in(self) -> None:
         """The first table is alphabetical, and a term inserted anywhere else is unfindable.
 

@@ -104,28 +104,29 @@ case spells every path in it differently from the way the loader resolves it. A 
 are on screen under one spelling at a time: published under its resolved path before it was
 opened, they are withdrawn there once they go out under the spelling it was opened with.
 
-**Hover.** A summary of the data object under the cursor, resolved against the whole
-project rather than read off the file: the shape a curve took from its axis, the limits
-derived from a datatype and a conversion nobody wrote down, who writes it and who reads it in
-every project holding the file, what an enum's numbers are called, the physical reading of a
-scalar ``init`` beside the raw value the file states, and the initial values as a sparkline.
-Those are the *initial* values - DDD describes an interface, and what an engineer calibrates
-lives in the calibration tool. A map is drawn a row at a time against one shared scale, and an
-object whose values are all the same is stated rather than drawn - a row of identical bars
-looks like a reading of the data rather than the absence of one. A component linked into two
-images is in two projects, and a variable it writes is read by the readers of both: the hover
-names each component once, and both components where two write one variable. Where it says that
-no component produces the variable, or that none reads it, it names under that line every file of
-those projects that did not load, since what such a file declares is in no project's answer. Where
-a plugin stops the analysis of a project holding the file, the hover names that project under the
-line - by its image, or by its description where no build record names one - since who writes the
-variable there, and who reads it, is in no answer. A dimension spelled as the name of a
-:doc:`declared constant <file_formats/constants>` hovers as the constant itself - its value
-and its description - because the number is declared somewhere else, next to the one
-statement of what is being counted. A name that names a declared type and no data object -
-a type's own entry, or a ``typename`` on a structure member inside a
-:doc:`types file <file_formats/types>` - hovers as the type: a structure and its members, a
-scalar type's storage and conversion, an external type and the header that defines it.
+**Hover.** On any key of a declaration the answer is for the object it declares, and on an ``axis``,
+``x_axis``, ``y_axis`` or ``input`` for the object that key names. It is a summary of the data
+object, resolved against the whole project rather than read off the file: the shape a curve took
+from its axis, the limits derived from a datatype and a conversion nobody wrote down, who writes it
+and who reads it in every project holding the file, what an enum's numbers are called, the physical
+reading of a scalar ``init`` beside the raw value the file states, and the initial values as a
+sparkline. Those are the *initial* values - DDD describes an interface, and what an engineer
+calibrates lives in the calibration tool. A map is drawn a row at a time against one shared scale,
+and an object whose values are all the same is stated rather than drawn - a row of identical bars
+looks like a reading of the data rather than the absence of one. A component linked into two images
+is in two projects, and a variable it writes is read by the readers of both: the hover names each
+component once, and both components where two write one variable. Where it says that no component
+produces the variable, or that none reads it, it names under that line every file of those projects
+that did not load, since what such a file declares is in no project's answer. Where a plugin stops
+the analysis of a project holding the file, the hover names that project under the line - by its
+image, or by its description where no build record names one - since who writes the variable there,
+and who reads it, is in no answer. A dimension spelled as the name of a
+:doc:`declared constant <file_formats/constants>` hovers as the constant itself - its value and its
+description - because the number is declared somewhere else, next to the one statement of what is
+being counted. A name that names a declared type and no data object - a type's own entry, or a
+``typename`` on a structure member inside a :doc:`types file <file_formats/types>` - hovers as the
+type: a structure and its members, a scalar type's storage and conversion, an external type and the
+header that defines it.
 
 The server answers a hover in markdown, and the editor draws it. Over ``CurveA``, the curve of the
 Controller component of ``examples/demo``, the server answers with this, which has what the
@@ -275,8 +276,9 @@ An edit reaching two files or more, a rename's or a quick fix's, is sent marked
 ``needsConfirmation`` to a client that announced both ``documentChanges`` and
 ``changeAnnotationSupport``, so that the client shows it before applying and saving it. The reader
 can then leave a file out of the edit, which applies it in part, by the reader's choice; a client
-that announced only one of the two is sent the edit unmarked, and applies it at once. VS Code shows
-such an edit in a preview first, so that nothing changes without being seen.
+that announced only one of the two is sent the edit unmarked, and applies it at once. VS Code is a
+client that announced both, and shows the edit in a preview first, so that nothing changes without
+being seen.
 
 **Quick fixes.** They change descriptions: the code of the components that read the variable is not
 touched, and the title of each fix reconciling a ``definition-mismatch`` says so, as the one a
@@ -422,19 +424,20 @@ withdrawn, and an open document under it is checked as one outside every folder.
 What the server runs
 --------------------
 
-A project names its :doc:`plugins <plugins>` in its description, and the server runs the
-plugins of every project it reads: the ones the build records name, the ones lying at or
-above an opened file that turn out to include it, and, in the asking, every description file
-it opens at or above that file to find out whether it does: a plugin is imported when its
-project is read, whether or not that project is then analysed. Opening a description file in
-a checked out repository is therefore running the python that repository ships, exactly as
-``ddd check`` on it would - the difference is that nobody typed the command. Open a
-repository in the editor only when you would run its build. The VS Code extension declines a
-workspace that has not been trusted (VS Code's *Restricted Mode*), so the server starts only
-once you have said so; an editor that launches the server itself has to make the same
-decision. Started as ``ddd lsp --no-plugins``, the server runs none of them: no plugin a
-description names is imported, at any read the server makes, and each entry naming one is
-drawn as ``plugin-skipped``, a warning, its checks not run and its blocks not validated.
+A project names its :doc:`plugins <plugins>` in its description, and the server runs the plugins of
+every project it reads: the ones the build records name, the ones lying at or above an opened file
+that turn out to include it, and, in the asking, every description file it opens at or above that
+file to find out whether it does: a plugin is imported when its project is read, whether or not that
+project is then analysed. A description file changing on disk is read in the same way while no file
+is open. Opening a description file in a checked out repository is therefore running the python that
+repository ships, as ``ddd check`` does for the one project it is given - the server does it for
+each project it reads, and nobody typed the command. Open a repository in the editor only when you
+would run its build. The VS Code extension declines a workspace that has not been trusted (VS Code's
+*Restricted Mode*), so the server starts only once you have said so; an editor that launches the
+server itself has to make the same decision. Started as ``ddd lsp --no-plugins``, the server runs
+none of them: no plugin a description names is imported, at any read the server makes, and each
+entry naming one is drawn as ``plugin-skipped``, a warning, its checks not run and its blocks not
+validated.
 
 .. _editor-schema:
 
@@ -462,9 +465,7 @@ and a types file all end in ``*.ddd.json`` and only the content says which is wh
    }
 
 With that binding in place the editor completes and validates the file while it is typed, and
-shows on hover the documentation :doc:`the schema carries <file_formats/index>`. An editor shows
-every hover it is offered, so the schema explains what ``datatype`` *is* while the hover of the
-server, described above, says what this particular object turned out to be. There are two
+shows on hover the documentation :doc:`the schema carries <file_formats/index>`. There are two
 ways to keep the schemas there, and the choice is about *when* they have to exist:
 
 * **Commit them.** An editor cannot bind to a file that is not there, so a colleague who clones
@@ -478,7 +479,9 @@ ways to keep the schemas there, and the choice is about *when* they have to exis
   validation until then.
 
 Every file under ``examples/`` is bound this way, against the ``schemas/`` of this repository,
-so cloning it is enough to see the effect.
+so cloning it is enough to see the effect. VS Code's own json support shows the schema's hover
+beside the server's, so the schema explains what ``datatype`` *is* while the server's, described
+above, says what this particular object turned out to be.
 
 .. _editor-vscode:
 
@@ -522,8 +525,8 @@ is worth the other. Nothing checks at run time that the two match: a mismatch us
 works, but a server older than the extension is the case nobody has tried.
 
 The server is ``ddd lsp``, so DDD has to be installed (``pip install ddd-tool``) where the editor
-can start it: on the ``PATH`` the editor sees, which is not always the terminal's - a virtual
-environment, usually - or at the path ``ddd.executable`` names.
+can start it: the command is looked up on the ``PATH`` the editor sees, and one that only the
+terminal finds, as in a virtual environment, is named by its full path in ``ddd.executable``.
 
 .. _editor-other-editors:
 

@@ -11,10 +11,12 @@ editor sees, or named by the `ddd.executable` setting below.
 
 ## Trust
 
-A description file names the plugins the server runs, so opening a project's files runs them,
-the way `ddd check` on it would. The extension does not start in a workspace VS Code has not been
-told to trust (*Restricted Mode*): trust the workspace when you would run its build, and not
-before.
+A description file names plugins, which are python, and the server imports them as soon as a file
+is opened or changes on disk: those of each description in the file's directory or in one above
+it, up to the workspace folder, even one that leaves the file out, and those of each project that a
+build record of the workspace names. Opening a repository therefore runs the python it ships. The
+extension does not start in a workspace VS Code has not been told to trust (*Restricted Mode*):
+trust the workspace when you would run its build, and not before.
 
 ## Installing it
 
@@ -32,8 +34,9 @@ Every release attaches a `ddd-<version>.vsix` to its
 
 ## More
 
-- [What the server offers](https://sauci.github.io/ddd/latest/editor_integration.html): the findings,
-  the hover, go to definition, rename and the quick fixes, and which project a file belongs to.
+- [What the server offers](https://sauci.github.io/ddd/latest/editor_integration.html):
+  the findings, the hover, go to definition, rename and the quick fixes, and which project a file
+  belongs to.
 - [Building the extension](https://sauci.github.io/ddd/latest/developer_documentation.html#building-the-editor-extension),
   for working on it.
 - [Issues](https://github.com/Sauci/ddd/issues), for what does not work.

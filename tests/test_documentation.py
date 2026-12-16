@@ -2139,9 +2139,18 @@ class TestPackaging:
             ROOT / "docs" / "editor_integration.rst": (
                 "What the server runs",
                 "a plugin is imported when its project is read",
+                "A description file changing on disk is read in the same way while no file is "
+                "open.",
+                "as ``ddd check`` does for the one project it is given - the server does it for "
+                "each project it reads, and nobody typed the command.",
             ),
             ROOT / "editors" / "vscode" / "README.md": (
                 "## Trust",
+                "the server imports them as soon as a file is opened or changes on disk: those "
+                "of each description in the file's directory or in one above it, up to the "
+                "workspace folder, even one that leaves the file out, and those of each project "
+                "that a build record of the workspace names. Opening a repository therefore runs "
+                "the python it ships.",
                 "trust the workspace when you would run its build",
             ),
             ROOT / "docs" / "plugins.rst": ("Naming a plugin runs it",),
@@ -2181,6 +2190,7 @@ class TestWhichDescriptionAnswersForAFile:
                 "A description nearer the file that includes it as well is a sub-project of the "
                 "outer one and is dropped",
                 "A file that is itself a project description is searched for above like any file",
+                "checked as the project it is where no description above includes it",
             ),
         ),
         "docs/faq.rst": (
@@ -12472,6 +12482,8 @@ class TestWhatAHoverSaysOfWhoWritesAndReadsIt:
                 "that project under the line - by its image, or by its description where no build "
                 "record names one - since who writes the variable there, and who reads it, is in "
                 "no answer.",
+                "On any key of a declaration the answer is for the object it declares, and on an "
+                "``axis``, ``x_axis``, ``y_axis`` or ``input`` for the object that key names.",
             ),
             ("its producer and its consumers",),
         ),
@@ -12752,6 +12764,8 @@ class TestTheServerWatchesWhatItReads:
                 "checked again under the records as they now read.",
                 "watches nothing itself: the server asks for the watcher it needs, as it asks any "
                 "other editor that announced it takes such a registration while the session runs.",
+                "server publishes for **every** file of the project rather than only the one on "
+                "screen, because half of a disagreement is always in the other component",
             ),
             (
                 "when the editor reports that a description file it watches changed",
@@ -12857,22 +12871,22 @@ class TestTheExtensionsReadmeIsAPointer:
         ) in said
         assert (
             "The server is ``ddd lsp``, so DDD has to be installed (``pip install ddd-tool``) "
-            "where the editor can start it: on the ``PATH`` the editor sees, which is not always "
-            "the terminal's - a virtual environment, usually - or at the path "
-            "``ddd.executable`` names."
+            "where the editor can start it: the command is looked up on the ``PATH`` the editor "
+            "sees, and one that only the terminal finds, as in a virtual environment, is named "
+            "by its full path in ``ddd.executable``."
         ) in said
 
     def test_the_editor_page_says_the_schema_and_the_server_each_hover(self) -> None:
         assert (
-            "An editor shows every hover it is offered, so the schema explains what "
-            "``datatype`` *is* while the hover of the server, described above, says what this "
-            "particular object turned out to be."
+            "VS Code's own json support shows the schema's hover beside the server's, so the "
+            "schema explains what ``datatype`` *is* while the server's, described above, says "
+            "what this particular object turned out to be."
         ) in flattened(EDITOR_INTEGRATION)
 
     def test_the_editor_page_says_vs_code_previews_an_edit_of_several_files(self) -> None:
         assert (
-            "VS Code shows such an edit in a preview first, so that nothing changes without "
-            "being seen."
+            "VS Code is a client that announced both, and shows the edit in a preview first, so "
+            "that nothing changes without being seen."
         ) in flattened(EDITOR_INTEGRATION)
 
     def test_the_developer_page_says_how_the_extension_is_built_and_what_it_stays(self) -> None:
@@ -12888,7 +12902,9 @@ class TestTheExtensionsReadmeIsAPointer:
             "editor has it"
         ) in section
         assert (
-            "its tests include one that starts the real server through the command the "
+            "Working on the extension takes Node.js 24, since its tests and its package are npm "
+            "scripts of ``editors/vscode`` and 24 is what ci runs them on, and DDD installed, "
+            "because its tests include one that starts the real server through the command the "
             "extension builds, ``ddd lsp`` with the ``-b`` flags its settings produce."
         ) in section
         assert (
@@ -12911,17 +12927,19 @@ class TestTheExtensionsReadmeIsAPointer:
         job = CI_WORKFLOW.split("\n  extension:\n", 1)[1].split("\n  gui:\n", 1)[0]
         node = re.search(r'node-version: "(\d+)"', job)
         assert node is not None
-        assert f"Node.js {node.group(1)} and DDD installed" in flattened(section)
+        assert f"Working on the extension takes Node.js {node.group(1)}," in flattened(section)
 
     def test_the_developer_page_names_the_artifact_ci_uploads(self) -> None:
         job = CI_WORKFLOW.split("\n  extension:\n", 1)[1].split("\n  gui:\n", 1)[0]
         uploaded = re.search(r"upload-artifact@\S+\s+with:\s+name: (\S+)", job)
         assert uploaded is not None
         assert uploaded.group(1) == "ddd-vscode-extension"
+        assert "if: ${{ !(inputs.repeat > 1) }}" in job, "a run repeating the journeys has the job"
         assert (
-            "uploads the ``.vsix`` as the artifact ``ddd-vscode-extension``, so that a change "
-            "can be tried before there is a release. That artifact expires and needs a GitHub "
-            "account to reach, so it is never what anybody is handed"
+            "The ``extension`` job, which a run asked to repeat the journeys leaves out, uploads "
+            "the ``.vsix`` as the artifact ``ddd-vscode-extension``, so that a change can be "
+            "tried before there is a release. That artifact expires and needs a GitHub account "
+            "to reach, so it is never what anybody is handed"
         ) in flattened(PAGES[DEVELOPER])
 
 
@@ -25667,7 +25685,7 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
         added = self.PAGE.partition(".. _editor-other-editors:")[2]
         assert "Where the server's log is" in added, "the sections this holds are gone"
         prose = [
-            block
+            block.rstrip("\n")
             for block in added.split("\n\n")
             if block.strip()
             and not block.startswith((".. ", "   "))

@@ -128,12 +128,11 @@ A description, a template and what the tool writes from them:
   - "The a2l's addresses out of the linked image: `ddd generate a2l --image`": the a2l takes the
     byte order the image states, and a `--byte-order` that contradicts it is refused; `ADDRESS_MAP`
     and `--address-map` stay as they were, for an image without debug information.
-  - "A plugin's settings are what the project states, and its block is dumped as the file spells
-    it": a template or a tool reading the dictionary, an archive or the c templates' `.extensions`
-    reads an aliased field by its alias, `"max-key"` where it read `max_key`, computes a
-    `@computed_field` itself, and reads a `Json[...]` field as json text; a baseline archived before
-    keeps the old spelling, so a plugin's compare hook comparing blocks raw sees each aliased or
-    computed block change once.
+  - "A plugin's block is dumped as the file spells it": a template or a tool reading the dictionary,
+    an archive or the c templates' `.extensions` reads an aliased field by its alias, `"max-key"`
+    where it read `max_key`, computes a `@computed_field` itself, and reads a `Json[...]` field as
+    json text; a baseline archived before keeps the old spelling, so a plugin's compare hook
+    comparing blocks raw sees each aliased or computed block change once.
   - "A run never writes over a file it read": an artefact, a `--dictionary` or a `build-info -o`
     target that was a description, a plugin, the image, the address map, the a2l module fragment or
     a template under `-t` is given another name or directory.
@@ -322,9 +321,9 @@ A script or a client reading what the tool prints:
     a use of the variable whose declaration it guards.
   - "A plugin saved while `ddd gui` runs is told, by `plugin-changed`": a script that counts what
     `ddd checks` lists finds one more; a project that edits a plugin while `ddd gui` is open
-    restarts the server, or relaxes `plugin-changed` with `-W`, `SEVERITY` in cmake or a build
-    record; and a DDD from before declines a build record naming it, so a team on mixed versions
-    that relaxes it upgrades its editors first.
+    restarts the server, or relaxes `plugin-changed` in the build record it reads, by `SEVERITY` in
+    cmake or `-W` of `ddd build-info`; and a DDD from before declines a build record naming it, so a
+    team on mixed versions that relaxes it upgrades its editors first.
   - "A plugin whose file cannot be read is `plugin-invalid` in every command": a project carrying a
     plugin that its build's account cannot read, with a valid bytecode cache beside it, makes the
     file readable.
@@ -388,8 +387,8 @@ A script or a client reading what the tool prints:
     identifier, `schema`, and the location at the `conversion`.
   - "A refusal of the json reader points at what it refuses, and a number of too many digits is
     `schema`": a script that matched the check identifier of the refusal of a whole number of more
-    than 4,300 digits matches `schema`, and one that matched the pointer of a refusal of a key
-    holding a `.` or a bracket matches the object holding it.
+    digits than python's limit allows, 4,300 by default, matches `schema`, and one that matched the
+    pointer of a refusal of a key holding a `.` or a bracket matches the object holding it.
   - "A refusal of the models is said in DDD's words, and placed at what the file has": a script that
     matched a `schema` message's text, or one of the pointers that changed, matches the new; one
     that matched `init-invalid` for an `init` nested more than 64 levels deep matches `schema`,
@@ -429,9 +428,11 @@ A plugin's author:
     in a shape the api does not state, a `Path` message, a `"warning"` severity, a `Location` of
     strings or notes that are no pairs, is made in the shape it states; a name or an identifier
     ending in a newline is spelled without it.
-  - "A plugin's settings are what the project states, and its block is dumped as the file spells
-    it": a hook should not change its settings, a list it appends to being seen by the hooks after
-    it; and a hook reading a block itself reads it by alias.
+  - "A plugin's block is dumped as the file spells it": a hook that reads a block itself reads it by
+    alias.
+  - "A plugin's settings are what the project states": a hook that changes a value inside its
+    settings, a list it appends to, changes a copy of that value, the hooks after it now seeing the
+    change, where each read values of its own.
   - "`--standalone` holds back a plugin's check that needs every component, as it holds back the
     built-in ones": a check registered with `needs_every_component` is not run under `--standalone`,
     and names the `-W` that brings it back where it can.
@@ -599,6 +600,10 @@ A user of `ddd tool from-elf`:
   - "A type's change that the loader would refuse is refused, and a range is written as typed": a
     type changed to a datatype that is none, a maximum below its minimum or a conversion of factor 0
     is corrected before it is written, and a client that scripted one meets the `409` `invalid`.
+  - "Limits that no declaration states are written on the producer": limits typed for a variable
+    that no declaration produces are refused, where the page said there was nothing to change: they
+    are written in the file of a declaration reading it, in an editor, or once a component produces
+    it, and a client that scripted them meets the `409` `invalid`.
   - "A description beside a build record that does not read is refused, and a description added to a
     generated project is offered its line": a description refused beside a record cut short waits
     for a configure of the build, which writes the record, and a description added to a generated
@@ -937,12 +942,12 @@ A build of DDD from its sources, and a release of it:
   rounds to, so a file's 0.10000000149011612 reads 0.1.  FLT_MAX is planned, and read in Raw, as
   its own double, 3.4028234663852886e+38: its shortest spelling, 3.4028235e+38, is a double past
   it, which the server and `ddd check` refuse a `float32`; so a `float32` cell's Raw entry is
-  planned as the float32 it rounds to, and C's `3.4028235e38` plans FLT_MAX's own double.  Physical shows the exact product of
-  the count and the factor for a whole datatype, 255 counts of 0.03 as 7.65, and the shortest
-  decimal for a float, never cut at twelve significant digits.  A number past what a double
-  holds is refused on the page, and so is one that rounds to zero in its float, typed in Physical;
-  in Raw the page refuses one only where its double is zero, so a `float32` cell's `1e-50` is sent
-  and the server refuses it.  No file format changes.
+  planned as the float32 it rounds to, and C's `3.4028235e38` plans FLT_MAX's own double.  Physical
+  shows the exact product of the count and the factor for a whole datatype, 255 counts of 0.03 as
+  7.65, and the shortest decimal for a float, never cut at twelve significant digits.  A number past
+  what a double holds is refused on the page, and so is one that rounds to zero in its float, typed
+  in Physical; in Raw the page refuses one only where its double is zero, so a `float32` cell's
+  `1e-50` is sent and the server refuses it.  No file format changes.
 
 * **A float's values are written as floats, and a boolean's as booleans.**  The grid wrote a
   float's whole value as `3`, which spells an integer, and a boolean's as the count the page
@@ -1211,9 +1216,9 @@ A build of DDD from its sources, and a release of it:
   array index counted; a unit under an identity conversion is held to 237 characters, since the
   method's description repeats it after 18 more. The file is written whole all the same, and the
   finding names which of the limits it passes. Like the keyword check, it skips what the a2l keeps
-  out and holds what the closure over references brings in. It cannot see a run's left-out objects either, so an
-  object only such a run drops is still named, and `-W a2l-unrepresentable=ignore` relaxes it for
-  that run. Migrating costs a rename for the error, which stops
+  out and holds what the closure over references brings in.  It cannot see a run's left-out objects
+  either, so an object only such a run drops is still named, and `-W a2l-unrepresentable=ignore`
+  relaxes it for that run.  Migrating costs a rename for the error, which stops
   `ddd check`, `ddd generate` and a build that passed, and `-W a2l-keyword=ignore` relaxes it for a
   name the target's tool accepts; the warning stops a `--strict` or `STRICT` build, and `-W
   a2l-unrepresentable=ignore` lets it through.  The list of keywords is DDD's own, written without a
@@ -2085,18 +2090,16 @@ A build of DDD from its sources, and a release of it:
   but the correction of a type that was to be written in a state the loader refuses, and a client
   that scripted such a change meets the 409.
 
-* **Limits that no declaration states are written on the producer.**  A reader may leave its limits
-  to whoever states them, which `ddd check` counts as agreement, and the settlement of a variable's
-  panel applied that to every declaration that states none: a range typed into the panel's two
-  fields reached none of them, the panel said there was nothing to change, and a declaration made in
-  `ddd gui` could never be given limits.  The producers take them now, every declaration of a
-  producing scope, on each of two where two produce the variable, and the readers go on leaving them
-  to them; a variable no declaration produces is refused `invalid`, saying that no declaration
-  produces it, since none is the one to state them.  A reader naming a scalar type that fixes no
-  limits is no longer refused in a sentence untrue of that type.  The two bounds of a range are
-  compared as the exact numbers `ddd check` compares, so two maxima past 2^53 that it files as a
-  `definition-mismatch` are two values on the panel, and the finding carries its fix, in the page
-  and in the editor, where a rounding made them one.  Nothing to migrate.
+* **Limits that no declaration states are written on the producer.**  A range typed into the panel
+  of a variable none of whose declarations states limits reached no file: the panel left them to
+  whoever states them, and said there was nothing to change.  The declarations producing the
+  variable take them now, on each of two where two do, and the readers go on leaving them to those,
+  one naming a scalar type that fixes no limits among them.  Two bounds are compared as the exact
+  numbers `ddd check` compares, so two maxima past 2^53 that differ are two values on the panel, and
+  the `definition-mismatch` between them carries its fix, in the page and in the editor.  Migrating
+  costs limits typed for a variable that no declaration produces, which changed nothing and are
+  refused as `invalid` now: they are written in the file of a declaration reading it, in an editor,
+  or once a component produces it.
 
 * **A variable's panel reads a type and what it fixes as `ddd check` does.**  The `typename` row
   said the declarations disagreed wherever one named a type and another stated nothing there, though
@@ -2112,22 +2115,16 @@ A build of DDD from its sources, and a release of it:
   and which wrote a `local-conflict`; a form for a declaration no file holds yet has no component to
   compare, and still lists them all.  Nothing to migrate.
 
-* **`ddd gui` notices a change it missed, and analyses again.**  The poll stamped the files an
-  analysis had read and nothing else, so some changes made no new revision until another file moved,
-  and the page went on showing findings `ddd check` no longer reports: a component saved where a
-  pattern of `includes` matches, a plugin a description names by its path where another plugin's
-  model had ended the read, and a build record written or mended, its severities being the
-  analysis's own.  A revision now names what it watches beside its files: the directory each
-  wildcard of the project's descriptions expands in, and those a `**` walks, though no directory a
-  pattern only passes through; every file a `plugins` list names by its path, loaded or not, and not
-  a plugin named as a module; and every build record the search finds, one that is refused among
-  them.  A record beside a description that cannot be read as one is refused, and watched, so that
-  mending it makes a revision.  Each file's fingerprint is the one of the run the revision's index
-  came from, as that run read it, so that a description saved between the runs of two builds and put
-  back no longer lets a plan pass the `stale` check against bytes it does not describe.  The records
-  that feed an open project are read under the project's own directory too, as the record beside its
-  description is, and the start page's listing keeps the directory `ddd gui` was started in.
-  Nothing to migrate.
+* **`ddd gui` notices a change it missed, and analyses again.**  It watched the files an analysis
+  had read and nothing else, so a component saved where a pattern of `includes` matches, a plugin
+  mended after the model of one had ended the read, or a build record written or mended, left the
+  page on findings `ddd check` no longer reports until another file changed.  It now watches beside
+  them the directories the patterns of the project's `includes` expand in, those a `**` walks among
+  them; every file a `plugins` list names by its path; and every build record its search finds, with
+  the one beside the description, whether or not it can be used.  A plugin named as a module is not
+  watched.  A description saved between the analyses of two builds and put back no longer lets a
+  plan made of the saved bytes pass as current, and the records that name a project by a network
+  path in its own directory feed it.  Nothing to migrate.
 
 * **A description beside a build record that does not read is refused, and a description added to a
   generated project is offered its line.**  A record beside a project description that did not read
@@ -2146,23 +2143,18 @@ A build of DDD from its sources, and a release of it:
   and for one added, the line the offer gives in the `CMakeLists.txt`.
 
 * **A plugin saved while `ddd gui` runs is told, by `plugin-changed`.**  A module is imported once
-  per process, and a plugin named by its path is one module for every later load, so a plugin saved
-  while `ddd gui` runs went on running its old code, with every finding after the edit its, and
-  nothing said so.  `ddd gui` now files `plugin-changed` on the plugin's file when it holds other
-  bytes than the module was run from: an error by default, since every finding after the edit is the
-  old code's, and relaxable, since nothing of the project went unread.  Only `ddd gui` files it,
-  `ddd check` and `ddd compare` import afresh and the language server does not file it; a restart of
-  the server, or the file holding the bytes it was imported from again, ends it, and the same bytes
-  saved again are no change.  A module a plugin imports is not watched and a plugin named as a
-  module is not compared, so an edit of either takes the restart unsaid, as it did.  No plan or edit
-  is refused for it.  The Compare tab counts it among the project's own errors, as it counts any, so
-  its verdict is a refusal while the error stands, where `ddd compare` never files it.  A check
-  identifier is only ever added to, and this is one: `ddd checks` and the check reference list one
-  more, which a script that counts them finds, and `-W plugin-changed=...`, `SEVERITY` in cmake or a
-  build record's `severities` relax it; a DDD from before this one declines a build record that
-  names it, as it declines any check it has not got, so a team on mixed versions that relaxes it
-  upgrades its editors first.  Migrating costs a restart of `ddd gui` after a plugin is edited, or
-  that relaxation.
+  per process, so a plugin saved while `ddd gui` ran went on running its old code, every finding
+  after the edit that code's, and nothing said so.  `ddd gui` now files `plugin-changed`, an error
+  by default, on a plugin named by its path whose file holds other bytes than it was imported from,
+  until the server is restarted or the file holds those bytes again.  No plan or edit is refused for
+  it, but the Compare tab counts it among the project's own errors, so that its verdict is a refusal
+  while it stands as one.  Nothing else files it: `ddd check` and `ddd compare` import every plugin
+  afresh, and the language server does not say it.  A module a plugin imports is not watched, and a
+  plugin named as a module is not compared, so an edit of either takes the restart unsaid.
+  Migrating costs a restart of `ddd gui` after a plugin is edited, or a relaxation in the build
+  record it reads, by `SEVERITY` in cmake or `-W` of `ddd build-info`; a DDD from before this one
+  declines a record naming the check, so a team on mixed versions that relaxes it upgrades its
+  editors first.  `ddd checks` lists one more identifier, which a script that counts them finds.
 
 * **A plugin whose file cannot be read is `plugin-invalid` in every command.**  A `.py` plugin whose
   file the process could not read, but whose bytecode cache was valid, was loaded from the cache by
@@ -2221,20 +2213,17 @@ A build of DDD from its sources, and a release of it:
   table past that size its cell by cell, or its editor.
 
 * **A finding leads to a panel that lists it, shows its place where it leads nowhere, and is counted
-  once.**  A finding with no route to offer shows where it is, `file:line:column` or its pointer,
-  and a file that did not parse shows the line and column the loader stopped at.  Each finding leads
-  to a panel that lists it, and the row counts it: a finding at a producing declaration's init opens
-  the values grid, which lists what is filed at the init of every declaration producing the object,
-  a reader's finding falls through to the variable's panel, a constant, a section or a raster
-  declared twice and a type declared twice are listed and counted at both places, and a missing
-  include leads where the description holding it does.  The lines above the Findings, Table and
-  Compare tables count each finding once, as `ddd check` and `ddd compare` print it, where a
-  disagreement, filed on each file it concerns, was counted at each and a baseline's disagreement
-  was too: a finding a run files twice is counted twice, as `ddd check` prints it, and builds alike
-  count as one.  Migrating costs a client typed from the page's contract the fields it gains:
-  `State` and `GET /api/compare`'s reply say `statements`, the findings counted once, beside the
-  `counts` that stay the rows, and a finding says `line` and `column`, `null` where the loader gave
-  none, which are required; one that reads the json ignores them.
+  once.**  A finding the page has nothing to open for shows where it is, as `file:line:column` or by
+  its pointer, and a file that did not parse shows the line and column the loader stopped at.  Every
+  other leads to what lists it, and is counted on its row: one at the `init` of a producing
+  declaration to the values grid, which lists every producer's, a reader's to the variable's panel;
+  and a constant, a section, a raster or a type declared twice is listed and counted at both places.
+  The lines above the Findings, Table and Compare tables count a finding once, as `ddd check` and
+  `ddd compare` print it, and once for builds that file it alike, where a disagreement was counted
+  on each file it concerns.  Migrating costs a client typed from the page's contract the fields it
+  gains, each required: `statements`, the findings counted once, in `State`, whose `counts` stay the
+  rows, and in the reply of `GET /api/compare`; and `line` and `column` in a finding, `null` where
+  the loader gave none.  One that reads the json ignores them.
 
 * **A read says why a declared name has no grid, and reads a type saved since the analysis.**  `GET
   /api/values` told a variable of a structure type, a dropped object and a curve over a dropped axis
@@ -2449,29 +2438,29 @@ A build of DDD from its sources, and a release of it:
   keeping what was typed there.  A scalar's one cell takes a value so too.  Anything more, pasted
   into a cell or elsewhere in the grid, is a table as before.  Nothing to migrate.
 
-* **A plugin's settings are what the project states, and its block is dumped as the file spells
-  it.**  A plugin's block reached the dictionary as the plain dump of its model, and each hook was
-  handed that dump read back into the model, so a model whose dump does not read back as the block
-  did - a field written by its name where the file spells its alias, a `@computed_field` that a
-  model forbidding extra keys refuses, a validator that does not hand back what it is given - gave a
-  hook settings nobody wrote.  The block is now dumped by alias and for a round trip, keyed as the
-  file keys it, and the settings a hook is handed over a project are validated once, from the block
-  the project states, each hook being given a shallow copy of that instance.  Only `ddd compare
-  --plugin` over an archived dictionary reads a block back, as it always did: a model that cannot
-  validate its own dump fails there as `the settings of plugin ... are invalid`, exit 2, and one
-  whose dump comes back as another value reads a value nobody stated.  Migrating costs a look at
-  what reads a block.  The dictionary, an archive and the `.extensions` the c templates are given
-  key a field with an alias by that alias, `"max-key"` where they said `max_key`, carry no
-  `@computed_field`, and hold a `Json[...]` field as json text rather than as the value it parsed
-  to, so a template or a tool reading such a field reads the alias or computes the value itself; a
-  field marked `exclude=True` was left out before and still is, and the dictionary's own shape is
-  unchanged.  A baseline archived before this keeps the old spelling, so a plugin's compare hook
-  that compares blocks raw sees each aliased or computed block change once, where the comparison of
-  the tool itself reads no block.  A hook that reads a block itself, as
-  `Entry.model_validate(block)` does in the worked example, reads it by alias.  A hook should not
-  change its settings: a field it assigns is its own copy's, but a list it appends to is the
-  instance's, which the hooks after it see, and in `ddd gui` every comparison of the revision while
-  it stands, where each hook used to read the dump back into values of its own.
+* **A plugin's block is dumped as the file spells it.**  A block reached the dictionary as the plain
+  dump of its model, which did not always read back as the block did: a field with an alias was
+  keyed by its own name, and a `@computed_field`, which a model forbidding extra keys refuses, stood
+  beside the rest.  It is now dumped by alias and for a round trip, keyed as the file keys it.
+  Migrating costs a look at what reads a block.  The dictionary, an archive and the `.extensions`
+  the c templates are given key a field with an alias by that alias, `"max-key"` where they said
+  `max_key`, carry no `@computed_field`, and hold a `Json[...]` field as json text, so a template or
+  a tool reading such a field reads the alias, or computes the value itself; and a hook that reads a
+  block itself, as `Entry.model_validate(block)` does in the worked example, reads it by alias.  A
+  baseline archived before keeps the old spelling, so a plugin's compare hook that compares blocks
+  raw sees each aliased or computed block change once, where the tool's own comparison reads no
+  block.
+
+* **A plugin's settings are what the project states.**  A hook was handed the dictionary's dump of
+  the project's block, read back into the model, so a model whose dump does not read back as the
+  block did gave it settings nobody wrote, the default of an aliased field say, or ended the run.
+  They are now validated once, from the block the project states, and each hook is handed a shallow
+  copy.  Only `ddd compare --plugin` over an archived dictionary reads a block back, where a model
+  that cannot validate its own dump ends the run, exit 2, and one whose dump comes back as another
+  value reads that.  Migrating costs a hook that changes a value inside its settings, a list it
+  appends to, a copy of that value: each hook used to read values of its own, and the hooks after
+  it, and every comparison `ddd gui` makes of the revision, now see the change.  A field it assigns
+  is still its own.
 
 * **A plugin's output goes to standard error wherever `ddd` runs its code.**  A hook, and the
   backend a hook returns, already ran with `sys.stdout` bound to `sys.stderr`.  A `print` while a
@@ -2484,32 +2473,22 @@ A build of DDD from its sources, and a release of it:
   Migrating costs a plugin that wrote to standard output there on purpose a file of its own to
   write.
 
-* **A plugin's hand-back is held to what the api says.**  Several shapes a plugin could hand back
-  were taken and went wrong later, or not at all.  A plugin name or a check identifier ending in a
-  newline passed its grammar.  A `check` or `compare` hook that returned its findings, a generator
-  or the coroutine of an `async` hook ran nothing and passed, so that a rule that never applied read
-  as a rule that held.  `bag.add` took a `check` or a `message` that was no string, a location that
-  was no `Location`, a severity such as the string `"warning"` and notes that were no pairs, and the
-  run ended at the report with the findings gathered first lost.  A `BaseException` raised at
-  import, by the package a dotted plugin sits in or by a module `__getattr__`, a plugin path the
-  system refuses to resolve, a NUL in one included, and a backend whose `name` or `generate` raised
-  when read ended a run in a traceback; and an `Exception` no command reports in words ended `ddd`
-  at exit 1, which means findings.  Each is now answered in words.  A name or an identifier ending
-  in a newline is `plugin-invalid`.  A hook that returns anything but `None` fails the run, exit 2,
-  naming the plugin and what came back, and reports with `context.bag.add` in a plain `def`; a
-  finding `add` returned is the one thing a hook may hand back, so `check=lambda context:
-  context.bag.add(...)` keeps working, and a list of the findings `add` returned is refused as well.
-  `bag.add` refuses a `check` or `message` that is no string, a `location`, or a note's, that is no
-  `Location` with a `Path`, a string `pointer` and integer or `None` `line` and `column`, a
-  `severity` that is no `Severity` and notes that are no pairs, with a `TypeError` that is the
-  hook's failure, records nothing, and so fails a `Path` as a message, which the text report printed
-  before.  A `BaseException` raised at import, by the package a dotted plugin sits in or by a module
-  `__getattr__` is `plugin-invalid`, a `KeyboardInterrupt` still interrupts, and a path the system
-  refuses to resolve is `plugin-not-found`.  A backend whose `name` or `generate` raises is a plugin
-  error, each read once.  An `Exception` no command reports ends `ddd` at exit 2 with `ddd:
-  unexpected <Type>`, never at 1.  Migrating costs a plugin author the hooks that returned their
-  findings, or were written `async`, rewritten as plain functions that file them with `bag.add`, and
-  a call that passed a finding in one of those shapes made in the shape the api states.
+* **A plugin's hand-back is held to what the api says.**  A hook that returned its findings, yielded
+  them or was `async` filed none and passed, so that a rule that never applied read as one that
+  held, and a finding of another shape than the api's could end the run at the report, with the
+  findings gathered before it lost.  Each is now answered in words.  A `check` or `compare` hook
+  returns nothing, or the one finding `context.bag.add` handed it; anything else, a list of those
+  among it, fails the run, exit 2, naming the plugin and what came back.  `bag.add` takes strings as
+  its `check` and `message`, a `Location` whose fields hold what they declare, a `Severity`, and
+  notes that are pairs; anything else is the hook's failure, and records nothing.  A name, or a
+  check's identifier, that ends in a newline is `plugin-invalid`, and so is whatever a plugin
+  raises, but an interrupt, as it is imported or its `PLUGIN` is read; a path the system refuses to
+  resolve is `plugin-not-found`; and a backend whose `name` or `generate` raises is the plugin's
+  failure.  An `Exception` no command reports in words ends `ddd` at exit 2, with `ddd: unexpected
+  <Type>`, and never at 1, which means findings.  Migrating costs a plugin's author the hooks that
+  returned their findings, or were `async`, rewritten as plain functions that file them with
+  `bag.add`, and a call that passed a finding in another shape, a `Path` as its message, which the
+  text report printed, or `"warning"` as its severity, made in the shape the api states.
 
 * **A plugin's failure says what it raised and where, and `DDD_TRACEBACK` prints the traceback.**
   The line reporting a failure of a plugin's own code - at its import, at the read of its `PLUGIN`,

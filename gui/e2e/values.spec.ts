@@ -23,7 +23,7 @@ import {
   writeBlockAInit,
   writeUnseen,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { caughtUpAfter, expect, test } from "./fixtures";
 
 /** A declaration's own definition, read back from a file of the copy - the same untyped shape
  * findings.spec.ts's own `valueH` reads a declaration's definition as. */
@@ -1302,7 +1302,9 @@ test("a cell changed is put back", async ({ page, gui }) => {
   await openValues(page, gui.address, "CurveA");
 
   await typed(page.getByRole("textbox", { name: "element 3" }), "7.5");
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
 
   const undo = page.getByRole("button", { name: "Undo element 3 of CurveA" });
   await expect(undo).toBeVisible();
@@ -1340,7 +1342,9 @@ test("three cells typed into a curve are held together, written by one Apply and
   await expect(offer.getByText('"init": [1300, 1400, 1500, 750, 700, 650],')).toBeVisible();
   await expect(page.getByRole("button", { name: /^Apply to/ })).toHaveCount(1);
 
-  await offer.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    offer.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   // 13, 14 and 15 ms, in the file's counts of 0.01 ms.
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "CurveA").init)
@@ -1490,7 +1494,7 @@ test("a value applied from a file that changed on disk is refused, and applied o
   );
   expect(changed).not.toBe(before);
   writeUnseen(gui.directory, CONTROLLER, changed);
-  await apply.click();
+  await caughtUpAfter(page, gui, () => apply.click());
   const refused = page.getByRole("region", { name: "Set the cell" }).getByRole("status");
   const stale =
     "A file changed on disk, so nothing was written. The page now shows the files as they are.";
@@ -1753,7 +1757,9 @@ test("a pasted table is put back", async ({ page, gui }) => {
   await openValues(page, gui.address, "CurveA");
 
   await paste(page, "13\t9.5\t8.5\t8\t7.5\t7");
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
 
   const undo = page.getByRole("button", { name: "Undo the values of CurveA" });
   await expect(undo).toBeVisible();
@@ -2056,7 +2062,9 @@ test("a scalar's value is typed key by key, written at its own init, and put bac
   await page.getByRole("button", { name: "Show changes" }).click();
   await expect(page.getByText('"init": 4000,')).toBeVisible();
 
-  await page.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect.poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA").init).toBe(4000);
   // Only the one line: the rest of the declaration is as the file states it.
   expect(definitionOf(gui.directory, CONTROLLER, "ParameterA").description).toBe(
@@ -2399,7 +2407,9 @@ test("a declaration's description is read in its panel, written, put back, and t
   ).toBeVisible();
   await describing.getByRole("button", { name: "Show changes" }).click();
   await expect(describing.getByText('"description": "Engine speed gain",')).toBeVisible();
-  await describing.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    describing.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA").description)
     .toBe("Engine speed gain");
@@ -2414,7 +2424,9 @@ test("a declaration's description is read in its panel, written, put back, and t
       "Takes the description of ParameterA out of Controller. Changes 1 file: controller.ddd.json",
     ),
   ).toBeVisible();
-  await describing.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    describing.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA"))
     .not.toHaveProperty("description");
@@ -2423,7 +2435,9 @@ test("a declaration's description is read in its panel, written, put back, and t
   const strip = page.getByRole("region", { name: "Undo" });
   for (let step = 0; step < 2; step += 1) {
     await page.getByRole("button", { name: "Undo the description of ParameterA" }).click();
-    await strip.getByRole("button", { name: "Put back 1 file" }).click();
+    await caughtUpAfter(page, gui, () =>
+      strip.getByRole("button", { name: "Put back 1 file" }).click(),
+    );
     if (step === 0) {
       // The first undo puts the emptied field back to the text it had after the first edit.
       await expect(field).toHaveValue("Engine speed gain");
@@ -2584,7 +2598,9 @@ test("a description typed before a key is settled is applied after it", async ({
   await panel.getByRole("row", { name: /limits/ }).click();
   await panel.getByLabel("Min").fill("400");
   const settling = panel.getByRole("region", { name: "Settle the key" });
-  await settling.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    settling.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect
     .poll(() => definitionOf(gui.directory, CONTROLLER, "ParameterA").limits.min)
     .toBe(400);

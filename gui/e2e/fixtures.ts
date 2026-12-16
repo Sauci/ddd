@@ -3,7 +3,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { test as base, expect, type TestInfo } from "@playwright/test";
+import { test as base, expect, type Page, type TestInfo } from "@playwright/test";
+import { twoFrames } from "./demo";
 
 const EXAMPLES = fileURLToPath(new URL("../../examples/", import.meta.url));
 const GENERATE_PROJECT = fileURLToPath(new URL("../../tools/generate_project.py", import.meta.url));
@@ -211,8 +212,8 @@ interface StartOptions {
  * timeout, its teardown then waiting on the start another (P19c-16). */
 const ADDRESS_WAIT_MS = 20_000;
 
-/** How long its first analysis may take to land once the address is printed (`analysed`), well
- * past the generated projects' few seconds, for the same reason. */
+/** How long an analysis may take to land (`analysed`): the first once the address is printed, and
+ * the one a change asks for. Well past the generated projects' few seconds, for the same reason. */
 const ANALYSIS_WAIT_MS = 30_000;
 
 /** `ddd gui` over `directory`, already prepared, naming `project` on the command line or opening
@@ -246,7 +247,11 @@ async function start(
   };
   try {
     const address = await served(child);
-    if (project.length > 0) await analysed(address);
+    // A journey changing a file "from outside" means a file the server has read. The address is
+    // printed before the first analysis lands, and a file written in that moment is read by that
+    // analysis or by the one after, as it happens: two drifts of one journey can be split between
+    // them, its arrow then naming one disagreement where the journey made two.
+    if (project.length > 0) await analysed(address, "its first analysis");
     return { address, directory, stop };
   } catch (error) {
     await stop();
@@ -282,25 +287,32 @@ async function started(
   await serving(directory, named ? [join(directory, example.project)] : [], use);
 }
 
+/** What a wait for an analysis reads of the state the page follows, `/api/state`. */
+interface Followed {
+  version: number;
+  revision: number;
+  analysing: boolean;
+}
+
 /**
- * Resolves once `ddd gui` has analysed the project it was named, which is what a journey changing
- * a file "from outside" means: a file the server has read. It prints its address before its first
- * analysis lands, and a file written in that moment is read by the first analysis or by the one
- * after, as it happens - the two drifts of one journey were once split between them, its arrow
- * then naming one disagreement where the journey made two. Asked of the state the page itself
- * follows, signed in with the address's own token, and never of anything a journey reads.
+ * Whether `state` holds a later revision than `past`, with no analysis under way.
  *
- * Past every analysis opening makes: on examples/demo, two - its sub-project's own
- * event_logger.ddd.json has no stamp before the first reads it, and the revision the first
- * publishes asks for the second (`_finished`, session.py). The server's first poll used to ask
- * for it instead, and the state saying so came 952 to 1036 ms after this resolved, asked as this
- * asks, in 20 starts on the Linux development PC - about a second into the journey. A press made
- * then, on Apply or Show changes, went down on the button and came up off it - above it, once
- * "Updating the findings…" had moved it down a line, or where it had been, withdrawn while its
- * plan was asked for again for the new revision - and was lost, the journey waiting out its
- * timeout for what the press never asked for.
+ * Past every analysis, and not the one revision alone: a file with no stamp before an analysis
+ * reads it has the revision published asking for another (`_finished`, session.py), which lands a
+ * moment later. Opening examples/demo makes two so, for its sub-project's own
+ * event_logger.ddd.json.
  */
-async function analysed(address: string): Promise<void> {
+function landed(state: Followed, past: number): boolean {
+  return state.revision > past && !state.analysing;
+}
+
+/**
+ * Resolves with the number of the server's newest revision once that is past `past` and no
+ * analysis is under way (`landed`); a server that never gets there fails the journey, saying that
+ * `awaited` had not finished. Asked of the state the page itself follows, signed in with the
+ * address's own token, and never of anything a journey reads.
+ */
+async function analysed(address: string, awaited: string, past = 0): Promise<number> {
   // The token the printed address carries, sent as the page sends it. Nothing sets a cookie
   // any more (part 18b).
   const token = new URL(address).searchParams.get("token");
@@ -312,7 +324,7 @@ async function analysed(address: string): Promise<void> {
   for (;;) {
     const asked = new URL(after === null ? "/api/state" : `/api/state?after=${after}`, address);
     const signal = AbortSignal.timeout(Math.max(deadline - Date.now(), 0));
-    let state: { version: number; revision: number; analysing: boolean };
+    let state: Followed;
     try {
       const response = await fetch(asked, { headers, signal });
       // Refused - signed out, or no project open - it would be refused again at every ask, and
@@ -322,17 +334,66 @@ async function analysed(address: string): Promise<void> {
           `ddd gui answered ${response.status} to ${asked.pathname}: ${await response.text()}`,
         );
       }
-      state = (await response.json()) as typeof state;
+      state = (await response.json()) as Followed;
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "TimeoutError")) throw error;
       throw new Error(
-        `ddd gui at ${new URL(address).origin} had not finished its first analysis ` +
-          `${ANALYSIS_WAIT_MS / 1000} s after printing its address`,
+        `ddd gui at ${new URL(address).origin} had not finished ${awaited} ` +
+          `within ${ANALYSIS_WAIT_MS / 1000} s`,
       );
     }
-    if (state.revision > 0 && !state.analysing) return;
+    if (landed(state, past)) return state.revision;
     after = state.version;
   }
+}
+
+/**
+ * Makes `change`, a change to the files of the project `gui` serves, and resolves with what it
+ * answers once the server has read it: a later revision has landed and no analysis is under way.
+ *
+ * For a journey that makes its change before it opens the page, and then presses what a revision
+ * takes away. The server looks at its files once a second, so it sees a change up to a second
+ * after it is made, and the revision that reads it lands in the midst of a journey that opened its
+ * page at once. The page then asks again for what hangs on a revision, and withdraws, disables or
+ * moves meanwhile what it offers: a press that is down on an Apply as it goes comes up on nothing,
+ * and applies nothing.
+ *
+ * Not for a change the server does not look at, which no revision follows and which would have this
+ * wait until it gave up: bytes written under a file's old stamp (`writeUnseen`), or a file that no
+ * description names, such as a baseline. And not enough once the page is open, which draws a
+ * revision a moment after the server has it (`caughtUpAfter`).
+ */
+export async function changedAndAnalysed<T>(gui: Gui, change: () => T | Promise<T>): Promise<T> {
+  // Finished first: a revision still on its way may have read the files before the change.
+  const before = await analysed(gui.address, "the analysis under way");
+  const answer = await change();
+  await analysed(gui.address, "the analysis of a change", before);
+  return answer;
+}
+
+/**
+ * Does `act` while `page` is open, and resolves with what it answers once the page has drawn the
+ * revision that follows: a later one than the server had before, with no analysis under way.
+ *
+ * For a journey that presses next what a revision takes away (`changedAndAnalysed`): after a save
+ * from outside, an Apply of the page's own, or one refused as stale, for which the server reads
+ * the files again. What a tab lists need not say that the page is there. Most lists are asked for
+ * again as soon as a write is answered, and the server answers from the newest revision it has: a
+ * row can show what an analysis read while the page still holds the revision before it.
+ */
+export async function caughtUpAfter<T>(
+  page: Page,
+  gui: Gui,
+  act: () => T | Promise<T>,
+): Promise<T> {
+  const before = await analysed(gui.address, "the analysis under way");
+  const read = page.waitForResponse(
+    async (response) =>
+      new URL(response.url()).pathname === "/api/state" && landed(await response.json(), before),
+  );
+  const [answer] = await Promise.all([act(), read]);
+  await twoFrames(page);
+  return answer;
 }
 
 /**

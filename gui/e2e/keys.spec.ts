@@ -16,7 +16,7 @@ import {
   SENSOR_HUB,
   USER_INTERFACE,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { caughtUpAfter, changedAndAnalysed, expect, type Gui, test } from "./fixtures";
 
 /** What the panel says while a chooser's text is not the value settled on. */
 const UNSETTLED = "Press Enter to take what you typed, or pick it from the list.";
@@ -103,15 +103,7 @@ test("a conversion drifted from outside is carried back from the producer", asyn
 }) => {
   // The demo's two declarations of ValueA state one conversion; drifting Controller's factor
   // makes the row disagree, and the row a reader settles is the producer's own value.
-  driftFactor(gui.directory, CONTROLLER, "ValueA", 0.25);
-  // The server checks the disk for a change once a second (Session.poll_interval); the row
-  // below already disagrees, since the panel reads it live from disk regardless, but a plan's
-  // own fingerprint only carries the drifted bytes once the server has reanalysed - the same
-  // hazard project-units.spec.ts's "an apply made from a panel that is out of date" names. The
-  // panel says when it has: the disagreement is then among its findings, which it lists from the
-  // revision it holds, and every plan it asks for after carries that revision's fingerprints,
-  // so the Apply below lands on one it can act on - whether that analysis landed before the page
-  // opened or after.
+  await changedAndAnalysed(gui, () => driftFactor(gui.directory, CONTROLLER, "ValueA", 0.25));
   const panel = await openPanel(page, gui.address, "ValueA");
   await expect(
     panel.getByRole("listitem").filter({ hasText: "definition-mismatch" }),
@@ -153,10 +145,7 @@ test("a limits row the panel opens by itself settles on the producer's range", a
   // Drifting Controller's greatest limit makes `limits` the one row that disagrees, so the
   // panel opens on it with nothing pressed but the variable's row - the path the component
   // table and the canvas both take, where no chooser is asked for by name.
-  driftMax(gui.directory, CONTROLLER, "ValueA", 50);
-  // As in the conversion journey: an Apply carries the fingerprint the analysis read the file
-  // at, so wait until the panel lists the disagreement the drift brought - the revision it holds
-  // has read the drifted bytes then - before pressing it.
+  await changedAndAnalysed(gui, () => driftMax(gui.directory, CONTROLLER, "ValueA", 50));
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("rowheader", { name: "ValueA" }).click();
@@ -224,7 +213,7 @@ test("a change refused as stale can be applied again once the analysis has caugh
   // for as long as putting the stamp back took, and a poll landing then re-analysed the project
   // and left nothing stale to refuse - on a slow CI runner, never here.
   driftMaxUnseen(gui.directory, CONTROLLER, "ValueA", 999);
-  await apply.click();
+  await caughtUpAfter(page, gui, () => apply.click());
   const refused = panel.getByText("A file changed on disk");
   await expect(refused).toBeVisible();
 
@@ -264,15 +253,14 @@ for (const late of [false, true]) {
     // Controller's own reading of ValueA drifted to rpm: its unit is the one key that disagrees,
     // and the panel, opened from the variable's row rather than from its unit, opens on it by
     // itself, settling on SensorHub's % - a plan that writes Controller alone.
-    const before = drift(gui.directory);
+    const before = await changedAndAnalysed(gui, () => drift(gui.directory));
     await page.goto(gui.address);
     await page.getByRole("button", { name: "Controller", exact: true }).click();
     await page.getByRole("row", { name: "ValueA", exact: true }).click();
     const panel = page.getByRole("complementary", { name: "ValueA" });
     const unit = panel.getByRole("combobox", { name: "Unit of ValueA" });
     await expect(unit).toHaveValue("%");
-    // The drift's own analysis has landed once the panel lists the disagreement it finds: the
-    // plan is asked again of that revision, and made over the drifted bytes.
+    // The disagreement the drift makes, which the panel lists until an analysis finds it gone.
     const disagreement = panel.getByText("is declared differently by component 'Controller'");
     await expect(disagreement).toBeVisible();
     const settle = panel.getByRole("region", { name: "Settle the key" });
@@ -452,9 +440,11 @@ const datatypeOf = (directory: string, file: string): unknown => valueA(director
 
 /** Controller's ValueA drifted to a wider datatype and another unit, so that two keys disagree
  * and the datatype is the first: the panel opens by itself on it. */
-async function openOnDatatype(page: Page, gui: { address: string; directory: string }) {
-  driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16");
-  driftIn(gui.directory, CONTROLLER, "ValueA", "rpm");
+async function openOnDatatype(page: Page, gui: Gui): Promise<Locator> {
+  await changedAndAnalysed(gui, () => {
+    driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16");
+    driftIn(gui.directory, CONTROLLER, "ValueA", "rpm");
+  });
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("rowheader", { name: "ValueA" }).click();
@@ -478,7 +468,9 @@ test("a datatype picked on one row is not carried to the unit row the panel move
   const settle = panel.getByRole("region", { name: "Settle the key" });
   await settle.getByRole("button", { name: "Show changes" }).click();
   await expect(panel.locator(".hunk .added")).toContainText('"datatype": "uint16"');
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   // The datatype settled, the panel moves by itself to the unit, the one row still disagreeing:
   // it starts on the producer's unit, not on the datatype that was picked for the last row, and
   // what it would write is the producer's unit over Controller's.
@@ -500,7 +492,9 @@ test("a datatype undone comes back on the producer's value, not on the pick that
   await datatype.clear();
   await datatype.pressSequentially("uint16");
   await datatype.press("Enter");
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect(panel.getByRole("combobox", { name: "Unit of ValueA" })).toHaveValue("%");
   await expect.poll(() => datatypeOf(gui.directory, SENSOR_HUB)).toBe("uint16");
   await page.getByRole("button", { name: "Undo the datatype of ValueA" }).click();
@@ -518,7 +512,9 @@ test("a datatype settled, then widened from outside, comes back on the producer'
   page,
   gui,
 }) => {
-  driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16");
+  await changedAndAnalysed(gui, () =>
+    driftDatatypeIn(gui.directory, CONTROLLER, "ValueA", "uint16"),
+  );
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("rowheader", { name: "ValueA" }).click();

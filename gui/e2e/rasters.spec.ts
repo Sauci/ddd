@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUMP } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 /** Pump's own `raster` - the component's default, stated once in `component` itself
  * (examples/vocabulary/pump.ddd.json:6) - moved from `"10ms"`, a raster the project declares, to
@@ -34,7 +34,7 @@ test("a finding nobody could act on becomes a raster declared in two clicks", as
   page,
   vocabularyGui,
 }) => {
-  breakPumpDefault(vocabularyGui.directory);
+  await changedAndAnalysed(vocabularyGui, () => breakPumpDefault(vocabularyGui.directory));
 
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Findings" }).click();

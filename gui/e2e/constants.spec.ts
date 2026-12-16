@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPanel, PUMP } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 /** PressureTrend's own `dimensions` in a copy of examples/vocabulary's pump.ddd.json, broken so
  * it names a constant the project does not declare - `TREND_SLOTS` rather than the
@@ -20,7 +20,7 @@ test("a finding nobody could act on becomes a constant declared in two clicks", 
   page,
   vocabularyGui,
 }) => {
-  breakPressureTrend(vocabularyGui.directory);
+  await changedAndAnalysed(vocabularyGui, () => breakPressureTrend(vocabularyGui.directory));
 
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Findings" }).click();

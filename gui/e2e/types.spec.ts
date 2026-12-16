@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { driftIn, failing, held, PUMP, SERVER_FAILED, writeUnseen } from "./demo";
-import { expect, test } from "./fixtures";
+import { caughtUpAfter, expect, test } from "./fixtures";
 
 const MONITORING = "monitoring.ddd.json";
 const SENSING = "sensing.ddd.json";
@@ -91,7 +91,9 @@ test("a type's unit settled from its panel is written, then undone", async ({
   await expect(panel.getByText("Changes 1 file: types.ddd.json")).toBeVisible();
   await panel.getByRole("button", { name: "Show changes" }).click();
   await expect(panel.getByText('+ "unit": "K",')).toBeVisible();
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, structuresGui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect.poll(() => readFileSync(typesFile, "utf8")).toContain('"unit": "K"');
 
   const undo = page.getByRole("button", { name: "Undo the unit of Temperature_t" });
@@ -604,7 +606,7 @@ test("an apply made from a type's panel that is out of date is refused, and goes
   const changed = original.replace("agrees to see it", "agrees to log it");
   if (changed === original) throw new Error(`Temperature_t is described otherwise in ${path}`);
   writeUnseen(structuresGui.directory, TYPES, changed);
-  await apply.click();
+  await caughtUpAfter(page, structuresGui, () => apply.click());
   const refused = panel.getByRole("status").filter({ hasText: "A file changed on disk" });
   await expect(refused).toHaveText(STALE);
   // Nothing was written: the type's entry is as the outside change left it.

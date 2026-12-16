@@ -235,6 +235,12 @@ test("the row a Remove takes out goes before the tab's next list of entries answ
   await expect.poll(() => listed).not.toBeNull();
   expect(listed).not.toContain(UNITS);
 
+  // The page has the revision that reads the removal once its heading says what was written and no
+  // longer that the findings are updating: the strip asks its preview again at a revision, and
+  // withdraws its Put back meanwhile.
+  await expect(page.locator(".updating-status")).toHaveText(
+    `Wrote 1 file for '${UNITS}' removed from the includes: project.ddd.json.`,
+  );
   await page.getByRole("button", { name: `Undo '${UNITS}' removed from the includes` }).click();
   await page
     .getByRole("region", { name: "Undo" })

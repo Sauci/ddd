@@ -14,7 +14,7 @@ import {
   unstamp,
   writeUnseen,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 /** ValueE's own `"unit"` in a file, read back from disk - its own declaration's and no other, so
  * a stray `"unit": "Hz"` elsewhere in the same file (AxisA's, in user_interface.ddd.json) cannot
@@ -213,7 +213,7 @@ test("a disagreement is settled from the finding that reports it", async ({ page
   // Hz - the only demo variable with one producer and two consumers, so drifting one reader's
   // unit shows a fix that reaches one file, and drifting both shows the same button reaching
   // two: the settlement follows the variable, not the finding that happened to report it.
-  driftIn(gui.directory, USER_INTERFACE, "ValueE", "kHz");
+  await changedAndAnalysed(gui, () => driftIn(gui.directory, USER_INTERFACE, "ValueE", "kHz"));
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
 
@@ -270,7 +270,7 @@ test("an unknown unit leads to its unit", async ({ page, vocabularyGui }) => {
 test("a missing id is fixed", async ({ page, gui }) => {
   // ValueH is local to Controller - units.spec.ts's own reason for picking it too - so stripping
   // its id reports `missing-id` with nothing else in play, and the fix touches one file alone.
-  unstamp(gui.directory, CONTROLLER, "ValueH");
+  await changedAndAnalysed(gui, () => unstamp(gui.directory, CONTROLLER, "ValueH"));
   expect(valueH(gui.directory).id).toBeUndefined();
 
   await page.goto(gui.address);
@@ -327,9 +327,11 @@ test("a finding that leads nowhere says its pointer where the file has no line t
   // A boolean that is not one: the file parses, fails `schema`, and so did not load - nowhere
   // for a route to lead, and the loader gave a place inside the document, not a line.
   const file = join(gui.directory, USER_INTERFACE);
-  writeFileSync(
-    file,
-    readFileSync(file, "utf8").replace('"volatile": true', '"volatile": "maybe"'),
+  await changedAndAnalysed(gui, () =>
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace('"volatile": true', '"volatile": "maybe"'),
+    ),
   );
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings" }).click();
@@ -378,7 +380,7 @@ test("a finding whose declaration moved up in its file keeps its panel, on the f
 }) => {
   // UserInterface's own reading of ValueC drifted from SensorHub's: a definition-mismatch on
   // UserInterface's third declaration, whose fix sets its unit back.
-  driftIn(gui.directory, USER_INTERFACE, "ValueC", "K");
+  await changedAndAnalysed(gui, () => driftIn(gui.directory, USER_INTERFACE, "ValueC", "K"));
   const file = join(gui.directory, USER_INTERFACE);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings", exact: true }).click();
@@ -423,7 +425,7 @@ test("a fix applied while its file changed on disk is refused, and nothing is wr
 }) => {
   // ValueH's id taken away, as "a missing id is fixed" takes it: a fix that writes into
   // Controller alone.
-  unstamp(gui.directory, CONTROLLER, "ValueH");
+  await changedAndAnalysed(gui, () => unstamp(gui.directory, CONTROLLER, "ValueH"));
   const file = join(gui.directory, CONTROLLER);
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings", exact: true }).click();
@@ -547,7 +549,7 @@ test("a fix the server fails on shows its refusal in the panel over the fix aske
 }) => {
   // ValueH's id taken away, as "a missing id is fixed" takes it: a fix that writes into
   // Controller alone.
-  unstamp(gui.directory, CONTROLLER, "ValueH");
+  await changedAndAnalysed(gui, () => unstamp(gui.directory, CONTROLLER, "ValueH"));
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings", exact: true }).click();
   await page.getByRole("row", { name: "missing-id" }).click();
@@ -592,7 +594,7 @@ test("a fix whose finding's fixes the server fails on when asked again, once its
   page,
   gui,
 }) => {
-  unstamp(gui.directory, CONTROLLER, "ValueH");
+  await changedAndAnalysed(gui, () => unstamp(gui.directory, CONTROLLER, "ValueH"));
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Findings", exact: true }).click();
   await page.getByRole("row", { name: "missing-id" }).click();

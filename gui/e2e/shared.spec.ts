@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { failing, held, PUMP, SERVER_FAILED, writeUnseen } from "./demo";
-import { expect, type Gui, test } from "./fixtures";
+import { caughtUpAfter, expect, type Gui, test } from "./fixtures";
 
 /** Each vocabulary's file in a copy of examples/vocabulary: its name, which is also the key its
  * list of entries sits under, and the key each entry is named by. */
@@ -191,7 +191,9 @@ test("a raster's event, cycle and description are each saved from its panel, and
   expect(plans.filter((url) => url.includes("0x5"))).toEqual([]);
   await eventField.fill("5");
   await expect(event.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
-  await event.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    event.getByRole("button", { name: "Save" }).click(),
+  );
   await expect.poll(() => entryOf(directory, "rasters", "100ms")).toEqual({ ...before, event: 5 });
   await expect(event.getByText("Changes 1 file")).toHaveCount(0);
 
@@ -200,7 +202,9 @@ test("a raster's event, cycle and description are each saved from its panel, and
   await expect(cycleField).toHaveValue("100ms");
   await cycleField.fill("50ms");
   await expect(cycle.getByText("Changes 1 file: rasters.ddd.json")).toBeVisible();
-  await cycle.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    cycle.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "rasters", "100ms"))
     .toEqual({ ...before, event: 5, cycle: "50ms" });
@@ -518,7 +522,9 @@ test("a constant's value and description are each saved from its panel", async (
   await expect(value.getByRole("button", { name: "Save" })).toHaveCount(0);
   await valueField.fill("32");
   await expect(value.getByText("Changes 1 file: constants.ddd.json")).toBeVisible();
-  await value.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    value.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "constants", "TREND_SAMPLES"))
     .toEqual({ ...before, value: 32 });
@@ -643,7 +649,7 @@ test("a save made from a constant's panel that is out of date is refused, nothin
     throw new Error(`TREND_SAMPLES no longer reads as this journey expects in ${path}`);
   }
   writeUnseen(vocabularyGui.directory, FILES.constants.file, changed);
-  await save.click();
+  await caughtUpAfter(page, vocabularyGui, () => save.click());
   const refused = value.getByRole("status");
   await expect(refused).toHaveText(STALE);
   // Nothing was written: the file is as the change from outside left it.
@@ -719,7 +725,9 @@ test("a section's access, alignment and description are each saved from its pane
   await accessField.press("ArrowDown");
   await page.getByRole("option", { name: "read-write", exact: true }).click();
   await expect(access.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
-  await access.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    access.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "sections", ".calib"))
     .toEqual({ ...before, access: "read-write" });
@@ -738,7 +746,9 @@ test("a section's access, alignment and description are each saved from its pane
   expect(plans.filter((url) => url.includes("0x8"))).toEqual([]);
   await alignmentField.fill("8");
   await expect(alignment.getByText("Changes 1 file: sections.ddd.json")).toBeVisible();
-  await alignment.getByRole("button", { name: "Save" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    alignment.getByRole("button", { name: "Save" }).click(),
+  );
   await expect
     .poll(() => entryOf(directory, "sections", ".calib"))
     .toEqual({ ...before, access: "read-write", alignment: 8 });
@@ -777,7 +787,9 @@ test("a section renamed onto another section's name is refused, and a section no
   await form.getByRole("combobox", { name: "Access" }).press("ArrowDown");
   await page.getByRole("option", { name: "read-write", exact: true }).click();
   await form.getByRole("textbox", { name: "Alignment" }).fill("4");
-  await form.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, vocabularyGui, () =>
+    form.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
 
   const fresh = page.getByRole("complementary", { name: ".spare" });
   await expect(
@@ -1061,7 +1073,7 @@ test("the add form's apply that is out of date is refused, nothing is written, a
     throw new Error(`TREND_SAMPLES no longer reads as this journey expects in ${path}`);
   }
   writeUnseen(vocabularyGui.directory, FILES.constants.file, changed);
-  await apply.click();
+  await caughtUpAfter(page, vocabularyGui, () => apply.click());
 
   // Refused, in the form, and held there until the next edit of the form.
   const refused = form.getByRole("status");

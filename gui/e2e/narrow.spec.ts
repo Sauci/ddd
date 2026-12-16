@@ -16,7 +16,7 @@ import {
   wheeled,
   wheelFromFocus,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 // The page in a narrow window (16:M9), whether the window shares its screen, is a phone's, or is
 // magnified. Nothing reaches past the window's edge to scroll the page sideways - the masthead
@@ -34,7 +34,7 @@ function sideways(page: Page): Promise<number> {
 
 for (const width of [375, 320]) {
   test(`no page scrolls sideways in a window ${width}px wide`, async ({ page, gui }) => {
-    drift(gui.directory);
+    await changedAndAnalysed(gui, () => drift(gui.directory));
     await page.setViewportSize({ width, height: 812 });
     const heading = (name: string) => page.getByRole("heading", { name, level: 1 });
 

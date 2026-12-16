@@ -17,7 +17,7 @@ import {
   withUnitOfValueA,
   writeUnseen,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { caughtUpAfter, expect, test } from "./fixtures";
 
 const COMPONENTS = ["Controller", "SensorHub", "UserInterface", "EventLogger"];
 
@@ -56,7 +56,9 @@ test("a unit set from the panel is written as one value in every file declaring 
   await expect(
     page.getByText("Changes 2 files: controller.ddd.json, sensor_hub.ddd.json"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Apply to 2 files" }).click();
+  await caughtUpAfter(page, gui, () =>
+    page.getByRole("button", { name: "Apply to 2 files" }).click(),
+  );
   for (const [index, file] of files.entries()) {
     const expected = withUnitOfValueA(before[index] as Buffer, "rpm");
     await expect.poll(() => readFileSync(file).equals(expected)).toBe(true);

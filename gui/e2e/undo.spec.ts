@@ -14,7 +14,7 @@ import {
   SERVER_FAILED,
   UNITS,
 } from "./demo";
-import { expect, type Gui, test } from "./fixtures";
+import { caughtUpAfter, changedAndAnalysed, expect, type Gui, test } from "./fixtures";
 
 /** The strip the Undo button opens. */
 function strip(page: Page) {
@@ -24,16 +24,15 @@ function strip(page: Page) {
 test("a unit settled from a panel is put back exactly as the file was", async ({ page, gui }) => {
   // `drift` answers the file as it was before it drifted - which is what settling gives it
   // back, and so what the undo has to take away again.
-  const agreed = drift(gui.directory);
+  const agreed = await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
-  // The analysis notices a file changed on disk on its own cadence, a moment after it happens;
-  // waiting for the disagreement here is what keeps the settle preview clicked below from being
-  // computed against the read from before the drift.
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
-  await panel.getByRole("button", { name: "Apply to 1 file" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 1 file" }).click(),
+  );
   await expect.poll(() => readFileSync(join(gui.directory, CONTROLLER)).equals(agreed)).toBe(true);
 
   const undo = page.getByRole("button", { name: "Undo the unit of ValueA" });
@@ -59,7 +58,9 @@ test("Put back pressed from the keyboard leaves the focus on the page's heading"
 }) => {
   const panel = await openPanel(page, gui.address, "ValueA");
   await chooseUnit(page, "rpm");
-  await panel.getByRole("button", { name: "Apply to 2 files" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Apply to 2 files" }).click(),
+  );
   const undo = page.getByRole("button", { name: "Undo the unit of ValueA" });
   await undo.click();
   // Put back, and the Undo control beside it, are disabled while the files are put back, and the
@@ -80,7 +81,9 @@ test("an adopted vocabulary is taken away again, file and include", async ({ pag
   await page.goto(gui.address);
   await page.getByRole("link", { name: "Units" }).click();
   const banner = page.getByRole("status").filter({ hasText: "This project has no units file" });
-  await banner.getByRole("button", { name: "Adopt 5 units" }).click();
+  await caughtUpAfter(page, gui, () =>
+    banner.getByRole("button", { name: "Adopt 5 units" }).click(),
+  );
   await expect.poll(() => existsSync(adopted)).toBe(true);
 
   const undo = page.getByRole("button", { name: "Undo the vocabulary adopted" });
@@ -110,10 +113,8 @@ test("an undo of an edit whose file was changed by hand is refused, and the edit
   page,
   gui,
 }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
-  // As above: wait for the drift to be noticed before settling, or the preview settled here can
-  // still be the one read before it.
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
@@ -160,9 +161,13 @@ test("an edit whose file was saved from outside leaves the stack, and the strip 
   await expect(undo).toBeVisible();
   await expect(page.locator(".updating-status")).toHaveText(/^Wrote 2 files for the vocabulary/);
 
-  // Saved from outside, a file the second edit wrote is somebody else's now.
+  // Saved from outside, a file the second edit wrote is somebody else's now. The page has caught
+  // up with the save before the strip is opened: its revision, landing later, would have the strip
+  // ask for the first edit's preview again, and withdraw its Put back meanwhile.
   const description = join(gui.directory, "demo.ddd.json");
-  writeFileSync(description, `${readFileSync(description, "utf8")}\n`);
+  await caughtUpAfter(page, gui, () =>
+    writeFileSync(description, `${readFileSync(description, "utf8")}\n`),
+  );
   await undo.click();
   // The edit before it is the one to undo now, offered whole in the strip still open, under the
   // sentence that says why the other went - asked once the state names the next, so that it is
@@ -565,9 +570,8 @@ test("an edit whose Put back meets a file it cannot read is offered again until 
 });
 
 test("the control stands beside a component's name too", async ({ page, gui }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
-  // As above: wait for the drift to be noticed before settling.
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
@@ -589,7 +593,7 @@ test("the control stands beside a component's name too", async ({ page, gui }) =
  * one asked before that analysis lands is asked again when it does: a journey that holds or
  * fails the preview waits for the heading to stop saying the findings are updating first. */
 async function settledAndAnalysed(page: Page, gui: Gui): Promise<void> {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();

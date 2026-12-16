@@ -10,13 +10,13 @@ import {
   SENSOR_HUB,
   scrolledIntoView,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 test("a disagreement written from outside is resolved from the component page", async ({
   page,
   gui,
 }) => {
-  const before = drift(gui.directory);
+  const before = await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -48,7 +48,7 @@ test("a unit typed and confirmed with Enter is the unit chosen, listed or not", 
   page,
   gui,
 }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await page.getByRole("button", { name: "Controller", exact: true }).click();
   await page.getByRole("button", { name: "Set the unit of ValueA" }).click();
@@ -538,7 +538,7 @@ test("a variable no longer declared closes its panel, and the page says so", asy
 });
 
 test("the same disagreement is resolved from its arrow on the canvas", async ({ page, gui }) => {
-  const before = drift(gui.directory);
+  const before = await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.goto(gui.address);
   await page.locator(".flow-label.error").click();
   const panel = page.getByRole("complementary", { name: "ValueA" });
@@ -599,7 +599,7 @@ test("Close puts the focus back on the arrow a panel was opened from, through th
 
 test("no page reports a violation of its content security policy", async ({ page, gui }) => {
   // A disagreement, so that an arrow opens a panel and the panel has changes to show.
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   await page.addInitScript(() => {
     const seen: string[] = [];
     Object.assign(window, { violations: seen });

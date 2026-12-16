@@ -1,8 +1,17 @@
 import { readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { CONTROLLER, failing, held, restamp, SERVER_FAILED, writeUnseen } from "./demo";
-import { expect, test } from "./fixtures";
+import {
+  CONTROLLER,
+  crowd,
+  drift,
+  failing,
+  held,
+  restamp,
+  SERVER_FAILED,
+  writeUnseen,
+} from "./demo";
+import { caughtUpAfter, changedAndAnalysed, expect, type Gui, test } from "./fixtures";
 
 /** A route the page never asks on its own (no caller in gui/src), so that only the asks below
  * are counted - and one the server answers: refused 401 here, since `fetch` below sends no
@@ -262,6 +271,65 @@ test("a file written unseen keeps its stamp and its directory's, and holds the n
     directoryBefore.size,
   ]);
   expect(readFileSync(path, "utf8")).toBe(changed);
+});
+
+/** The state `gui`'s server answers at once, as the page asks for it when it opens. */
+async function stateOf(
+  gui: Gui,
+): Promise<{ revision: number; analysing: boolean; counts: { error: number } }> {
+  const token = new URL(gui.address).searchParams.get("token");
+  const headers = { authorization: `Bearer ${token}` };
+  return (await fetch(new URL("/api/state", gui.address), { headers })).json();
+}
+
+test("a change made and analysed has been read by the server by the time the journey goes on", async ({
+  gui,
+}) => {
+  const read = readFileSync(join(gui.directory, CONTROLLER));
+  const before = await stateOf(gui);
+  const answer = await changedAndAnalysed(gui, () => drift(gui.directory));
+  // Asked once, and nothing waited for: the drift's own disagreement is among the errors already.
+  const after = await stateOf(gui);
+  expect(after.revision).toBeGreaterThan(before.revision);
+  expect(after.counts.error).toBeGreaterThan(before.counts.error);
+  // What the change answers is the journey's, here the file as it was before.
+  expect(answer.equals(read)).toBe(true);
+});
+
+test("a change that adds a file is waited for through both of the analyses it takes", async ({
+  copiedGui,
+}) => {
+  // A file no analysis has read: the revision that finds it under `components/*.ddd.json` is
+  // published asking for another (`_finished`, session.py), and a page opened between the two
+  // would have the second land under it. Over a component of thousands of declarations the second
+  // takes long enough for a state asked for meanwhile to say that it is under way.
+  const gui = await copiedGui("demo", (directory) => crowd(directory, 4000));
+  const before = await stateOf(gui);
+  await changedAndAnalysed(gui, () =>
+    writeFileSync(
+      join(gui.directory, "components", "spare.ddd.json"),
+      JSON.stringify({ component: { name: "Spare", interface: [] } }),
+    ),
+  );
+  expect(await stateOf(gui)).toMatchObject({ revision: before.revision + 2, analysing: false });
+});
+
+test("a page waited for has drawn the revision by the time the journey goes on, and not the server alone", async ({
+  page,
+  gui,
+}) => {
+  await page.goto(gui.address);
+  await expect(page.getByRole("button", { name: "Controller", exact: true })).toBeVisible();
+  // Saved half-written, the file does not load: the page names it under its masthead, the name
+  // leading to why, as soon as the state it follows does.
+  const path = join(gui.directory, CONTROLLER);
+  const bytes = readFileSync(path);
+  await caughtUpAfter(page, gui, () =>
+    writeFileSync(path, bytes.subarray(0, Math.floor(bytes.length / 2))),
+  );
+  // Looked at once, and nothing waited for.
+  const named = page.getByRole("status").getByRole("link", { name: "controller.ddd.json" });
+  expect(await named.count()).toBe(1);
 });
 
 test("a string that is not a pathname is refused, rather than holding or failing nothing", async ({

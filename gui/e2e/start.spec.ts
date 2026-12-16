@@ -11,7 +11,7 @@ import {
   SERVER_FAILED,
   scrolledIntoView,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 // The start page's own states - no project found, a build record this DDD cannot read, the
 // list loading, failing or naming images, a project that does not load, a project opening - and
@@ -649,7 +649,7 @@ test("the start page goes to the project open, its undo kept, never opening it a
 }) => {
   // ValueB read in another unit than its producer states, so that settling it is an edit to undo;
   // its analysis landed before anything is planned.
-  drift(gui.directory, "ValueB", "mV");
+  await changedAndAnalysed(gui, () => drift(gui.directory, "ValueB", "mV"));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -1413,8 +1413,10 @@ test("a stopped server disables every control that writes, the component table's
   gui,
 }) => {
   // Both flow from SensorHub to Controller in the demo, and Controller reads each in another unit.
-  drift(gui.directory, "ValueA", "rpm");
-  drift(gui.directory, "ValueB", "mV");
+  await changedAndAnalysed(gui, () => {
+    drift(gui.directory, "ValueA", "rpm");
+    drift(gui.directory, "ValueB", "mV");
+  });
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();
   await page.getByRole("button", { name: "Controller", exact: true }).click();
@@ -1560,7 +1562,7 @@ test("a variable just declared shows its panel saying the findings are updating,
 });
 
 test("the changes a plan makes are shown, and hidden again", async ({ page, gui }) => {
-  drift(gui.directory);
+  await changedAndAnalysed(gui, () => drift(gui.directory));
   const drifted = readFileSync(join(gui.directory, CONTROLLER));
   await page.goto(gui.address);
   await expect(page.getByLabel("SensorHub to Controller: 2 variables, error")).toBeVisible();

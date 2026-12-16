@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { CONTROLLER, drift, driftDatatypeIn, dump, openPanel, SENSOR_HUB, unstamp } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 // What the page draws for keyboard use and a readable canvas (16:I11, 16:I12, 16:M14, 16:M19,
 // decision 16.3): the arrows' and the focus ring's contrast, measured from computed styles, the
@@ -297,7 +297,7 @@ for (const forced of [false, true]) {
     page,
     gui,
   }) => {
-    drift(gui.directory);
+    await changedAndAnalysed(gui, () => drift(gui.directory));
     await page.emulateMedia({ forcedColors: forced ? "active" : "none" });
     await page.goto(gui.address);
     // A component's declarations, and the keys of the variable a row of them opened.
@@ -492,8 +492,10 @@ for (const width of [1280, 375]) {
     // A baseline of the copy as it is served, then two drifts: findings for the Findings tab, and
     // a changed interface for Compare's table (compare.spec.ts).
     dump(gui.directory, "demo.ddd.json", "baseline.json");
-    drift(gui.directory);
-    driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint16");
+    await changedAndAnalysed(gui, () => {
+      drift(gui.directory);
+      driftDatatypeIn(gui.directory, SENSOR_HUB, "ValueA", "uint16");
+    });
     await filedAs(page, "/api/findings", widest);
     await filedAs(page, "/api/compare", widest);
     await page.setViewportSize({ width, height: 720 });

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PUMP } from "./demo";
-import { expect, test } from "./fixtures";
+import { changedAndAnalysed, expect, test } from "./fixtures";
 
 /** PumpSpeed's own `section` in a copy of examples/vocabulary's pump.ddd.json, moved to a
  * section no file of the project declares - `.fast_buffer` rather than the `.fast_ram` the file
@@ -29,7 +29,7 @@ test("a finding nobody could act on becomes a section declared in two clicks", a
   page,
   vocabularyGui,
 }) => {
-  misplacePumpSpeed(vocabularyGui.directory);
+  await changedAndAnalysed(vocabularyGui, () => misplacePumpSpeed(vocabularyGui.directory));
 
   await page.goto(vocabularyGui.address);
   await page.getByRole("link", { name: "Findings" }).click();

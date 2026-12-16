@@ -13,7 +13,7 @@ import {
   SENSOR_HUB,
   SERVER_FAILED,
 } from "./demo";
-import { expect, test } from "./fixtures";
+import { caughtUpAfter, changedAndAnalysed, expect, test } from "./fixtures";
 
 /** One variable's definition in a file of the copy, read back from disk - the same shape
  * keys.spec.ts's own `valueA()` reads, generalised to whichever name a journey just wrote. */
@@ -324,7 +324,9 @@ test("a declaration is removed and put back", async ({ page, gui }) => {
   await expect(
     panel.getByText("Removes ValueB from Controller; UserInterface still reads it."),
   ).toBeVisible();
-  await panel.getByRole("button", { name: "Remove from Controller" }).click();
+  await caughtUpAfter(page, gui, () =>
+    panel.getByRole("button", { name: "Remove from Controller" }).click(),
+  );
 
   // The row leaving Controller's own table is the page's proof the write landed: the table is
   // drawn from the `file` query, which the removal's mutation only invalidates once the edit has
@@ -506,7 +508,9 @@ test("a removal while a file did not load says no other file that loaded declare
   // reads ValueA, which SensorHub alone declares among the files that loaded.
   const file = join(gui.directory, CONTROLLER);
   const before = readFileSync(file);
-  writeFileSync(file, before.subarray(0, Math.floor(before.length / 2)));
+  await changedAndAnalysed(gui, () =>
+    writeFileSync(file, before.subarray(0, Math.floor(before.length / 2))),
+  );
   const panel = await openPanel(page, gui.address, "ValueA", "SensorHub");
   const removing = panel.getByRole("region", { name: "Remove the declaration" });
   await expect(

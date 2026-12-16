@@ -744,14 +744,21 @@ test("an arrow's tooltip is not drawn while its arrow is panned out of the canva
   await page.mouse.up();
   await arrow.focus();
   await expect(arrow).toBeFocused();
-  const label = await page.locator(".flow-label.error").boundingBox();
-  const outside =
-    label !== null &&
-    (label.x > canvas.x + canvas.width ||
-      label.y > canvas.y + canvas.height ||
-      label.x + label.width < canvas.x ||
-      label.y + label.height < canvas.y);
-  expect(outside).toBe(true);
+  // The browser scrolls the canvas to bring what takes the focus into view, and React Flow puts
+  // that scroll back as the next frame is drawn: until then the label stands inside the canvas,
+  // where no reader sees it.
+  await expect
+    .poll(async () => {
+      const label = await page.locator(".flow-label.error").boundingBox();
+      return (
+        label !== null &&
+        (label.x > canvas.x + canvas.width ||
+          label.y > canvas.y + canvas.height ||
+          label.x + label.width < canvas.x ||
+          label.y + label.height < canvas.y)
+      );
+    })
+    .toBe(true);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 

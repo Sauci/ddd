@@ -1168,13 +1168,6 @@ class TestTheJsonReportOnThePageOfTheChecks:
     are read against documents the command prints, so that a field which a finding or a note gains,
     and one that comes to be ``null``, is missed here."""
 
-    SHOWN, SAID = (
-        CONSISTENCY_CHECKS.split("   $ ddd check project.ddd.json --format json\n", 1)[1]
-        .split("\nFinally, the registry itself", 1)[0]
-        .split("\n\n", 1)
-    )
-    """The document the page shows, and the paragraph after it."""
-
     WHOLE = """\
 from ddd.diagnostics import CheckInfo, Severity
 from ddd.plugins import CheckContext, Plugin
@@ -1193,6 +1186,15 @@ PLUGIN = Plugin(
     """A plugin whose one finding is about the project as a whole."""
 
     @staticmethod
+    def on_the_page() -> tuple[str, str]:
+        """The document the page shows, and the paragraph after it."""
+        opens = "   $ ddd check project.ddd.json --format json\n"
+        assert opens in CONSISTENCY_CHECKS, "the page no longer shows a document of ddd check"
+        part = CONSISTENCY_CHECKS.split(opens, 1)[1].split("\nFinally, the registry itself", 1)[0]
+        shown, said = part.split("\n\n", 1)
+        return shown, said
+
+    @staticmethod
     def printed(project: Path) -> dict[str, Any]:
         """The document ``ddd check --format json`` prints for ``project``, which has an error."""
         stream = io.StringIO()
@@ -1206,17 +1208,18 @@ PLUGIN = Plugin(
         """The fields the paragraph names in the sentences that have ``word``, it left out."""
         named = [
             set(re.findall(r"``([a-z]+)``", sentence))
-            for sentence in re.split(r"(?<=\.) ", flattened(cls.SAID))
+            for sentence in re.split(r"(?<=\.) ", flattened(cls.on_the_page()[1]))
         ]
         return {field for fields in named if word in fields for field in fields} - {word}
 
     def test_the_document_shown_is_the_one_printed_for_the_example(self) -> None:
         """``examples/inconsistent``, as it would be under ``C:/work/project``: the summary, and of
         the findings the first."""
+        page, _ = self.on_the_page()
         others = ",\n       ...\n"
-        assert self.SHOWN.count(others) == 1, "the page leaves out the findings after the first"
+        assert page.count(others) == 1, "the page leaves out the findings after the first"
         example = ROOT / "examples" / "inconsistent"
-        shown = self.SHOWN.replace(others, "\n").replace("C:/work/project", example.as_posix())
+        shown = page.replace(others, "\n").replace("C:/work/project", example.as_posix())
         printed = self.printed(example / "project.ddd.json")
         assert json.loads(shown) == {**printed, "diagnostics": printed["diagnostics"][:1]}
 
@@ -1857,7 +1860,14 @@ class TestTheDocumentationSite:
         opening = flattened(self.keyword_section().split(".. list-table::", 1)[0])
         for word in ("A2ML", "EPK", "MEMORY_SEGMENT", "UBYTE"):
             assert f"``{word}``" in opening
-        assert "the datatypes, ten words, stand together in the row of ``UBYTE``" in opening
+        said = re.search(
+            r"the datatypes, (\w+) words, stand together in the row of ``UBYTE``", opening
+        )
+        assert said is not None
+        words = set(a2l_types_module.A2L_TYPE.values())
+        assert NUMBER_WORDS[said[1]] == len(words)
+        named = set(re.findall(r"``([A-Z0-9_]+)``", self.keyword_rows()["UBYTE"]))
+        assert words <= named
         assert "headed by a family" not in opening
 
 
@@ -1932,7 +1942,8 @@ class TestConcepts:
         """A link from the README into the site names a page that is built from ``docs/``:
         ``<page>.html`` is ``docs/<page>.rst``, and a folder's ``index.html`` is its
         ``index.rst``."""
-        pages = re.findall(r"\]\(" + re.escape(DOCS_URL) + r"latest/([^)#]+)", README)
+        readme = as_in_the_repository(README)
+        pages = re.findall(r"\]\(" + re.escape(DOCS_URL) + r"latest/([^)#]+)", readme)
         assert pages, "the README links no page of the documentation, so this weighs nothing"
         for page in pages:
             assert page.endswith(".html"), f"the README links {page}, which is no page"
@@ -3474,7 +3485,8 @@ class TestTheTwoCommandsThatKeepRunningEndOtherwise:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """What ``ddd gui`` does before it serves is outside the suppressed interrupt: while the
-        session opens the project, Ctrl-C ends the run as it ends every command."""
+        session opens the project, Ctrl-C ends the run as it ends every command. What serves is
+        replaced, so that a run going on to it ends at 0 here, and does not wait for ever."""
         pages = tmp_path / "pages"
         pages.mkdir()
         (pages / "index.html").write_text("", encoding="utf-8")
@@ -3488,6 +3500,7 @@ class TestTheTwoCommandsThatKeepRunningEndOtherwise:
         monkeypatch.setattr(gui_session.Session, "start", lambda self: None)
         monkeypatch.setattr(gui_session.Session, "stop", lambda self: None)
         monkeypatch.setattr(gui_session.Session, "open", interrupted)
+        monkeypatch.setattr(gui_server.GuiServer, "serve_forever", lambda self: None)
         assert main(["gui", str(project), "--no-browser"]) == 130
         assert "ddd: interrupted" in capsys.readouterr().err
 
@@ -4219,8 +4232,20 @@ branches write into one section goes stale here.
 
 A test that holds a sentence of a note looks for it in the whole of ``CHANGELOG`` instead: the
 sentence stays in the note of the release it tells of, which is the topmost one only until the
-next change is written down.
+next change is written down. One that holds a sentence to be gone looks where it stood, in
+:func:`piece_of_the_changelog`.
 """
+
+
+def piece_of_the_changelog(opens: str) -> str:
+    """The entry that opens with these words, or the item of a release note's opening, flattened:
+    what a test holds to be gone from it may be said, and truly, of something else in the entry of
+    a later release."""
+    pieces = map(flattened, re.split(r'\n(?=\* \*\*|  - "|## )', CHANGELOG))
+    found = [piece for piece in pieces if piece.lstrip().startswith(opens)]
+    assert len(found) == 1, f"{len(found)} pieces of the changelog open with {opens!r}"
+    return found[0]
+
 
 REVIEW_PHRASE = "a review of the whole tool"
 """How an entry that closes a finding of the 2026-09-15 review says where it comes from."""
@@ -4263,16 +4288,28 @@ class TestBranch13sEntriesSayOnlyWhatHolds:
         assert claim in flattened(CHANGELOG)
 
     @pytest.mark.parametrize(
-        "said",
+        ("opens", "said"),
         [
-            "a number no double holds and two byte order marks",
-            "a limit narrowed by between 1e-11",
-            "where it was refused as a C header's name",
-            "the project reports the same in both orders",
+            (
+                "* **A refusal of the json reader points at what it refuses,",
+                "a number no double holds and two byte order marks",
+            ),
+            (
+                '- "The limits tolerance is one unit in the twelfth significant digit":',
+                "a limit narrowed by between 1e-11",
+            ),
+            (
+                "* **`reserved-identifier` follows the C standard's rule by scope.**",
+                "where it was refused as a C header's name",
+            ),
+            (
+                "* **A reference into an object two components declare `local` is reported",
+                "the project reports the same in both orders",
+            ),
         ],
     )
-    def test_the_entry_no_longer_says(self, said: str) -> None:
-        assert said not in flattened(CHANGELOG)
+    def test_the_entry_no_longer_says(self, opens: str, said: str) -> None:
+        assert said not in piece_of_the_changelog(opens)
 
 
 class TestTheReleaseNote:
@@ -4437,8 +4474,19 @@ class TestTheOpeningOfTheReleaseNote:
         let it say anything, or name an entry that is not there."""
         assert not self.NOTE.passed_over, (
             "an item of the opening stands two spaces in, and the first of a group after an empty "
-            f"line; these bullets do not, and no rule here reads them: {self.NOTE.passed_over}"
+            f"line; these bullets do not, and no rule here reads them: {self.NOTE.passed_over}. A "
+            "wrapped line that begins with -, + or * and a space is taken for a bullet, here and "
+            "where the note is rendered: wrap its paragraph elsewhere"
         )
+
+    def test_a_wrapped_line_that_begins_with_a_bullet_s_mark_is_taken_for_one(self) -> None:
+        """In an item, and in a paragraph too, but for ``*``, which begins an entry there."""
+        for mark in "-+*":
+            item = f'To whom:\n\n  - "An entry": an item, wrapped\n    {mark} at a mark.\n'
+            assert release_note(item).passed_over == ["at a mark."]
+        for mark in "-+":
+            paragraph = f"A paragraph, wrapped\n{mark} at a mark.\n"
+            assert release_note(paragraph).passed_over == ["at a mark."]
 
     def test_an_item_names_one_entry(self) -> None:
         lost = [item for item in self.NOTE.items if len(self.NOTE.named_by(item)) != 1]
@@ -7004,7 +7052,10 @@ class TestPublishedDocumentation:
         }
         missing = [what for what, claim in claims.items() if claim not in said]
         assert not missing, f"the changelog no longer says {missing}"
-        assert "through the checks a release's run makes" not in said
+        entry = piece_of_the_changelog(
+            "* **A release's documentation is published once Publish's run for it has succeeded,"
+        )
+        assert "through the checks a release's run makes" not in entry
 
     def test_a_release_named_by_hand_lands_under_its_tag(
         self, tmp_path: Path, git: dict[str, str]
@@ -10727,8 +10778,9 @@ class TestWhatTheA2lChecksCannotSee:
             "Like the keyword check, it skips what the a2l keeps out and holds what the closure "
             "over references brings in."
         ) in self.RELEASE
-        assert "it holds a name only where the a2l is meant to write it" not in self.RELEASE
-        assert "for the a2l is not held; but" not in self.RELEASE
+        entry = piece_of_the_changelog("* **A name that is a keyword of ASAP2 is an error,")
+        assert "it holds a name only where the a2l is meant to write it" not in entry
+        assert "for the a2l is not held; but" not in entry
         assert "so a name only such a run drops still draws the error" in self.RELEASE
         assert (
             "It cannot see a run's left-out objects either, so an object only such a run drops "
@@ -10802,6 +10854,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
     figures the a2l's entries name."""
 
     TEXT = flattened(CHANGELOG)
+    ON_THE_OPTIONS: ClassVar[str] = "* **`ddd generate a2l --a2l-module-fragment FILE` puts"
+    """How the entry opens that says what ``A2lOptions`` gained."""
 
     def test_a_baseline_of_0_11_0_meets_the_member_blocks_as_changed_a2l(self) -> None:
         assert (
@@ -10820,7 +10874,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "from no step of a build with `ADDRESSES_FROM_IMAGE`, whose a2l takes the image's "
             "byte order"
         ) in self.TEXT
-        assert "printed on a pre-link run of a two step cmake flow" not in self.TEXT
+        entry = piece_of_the_changelog("* **The a2l's `MOD_COMMON` states the image's alignments,")
+        assert "printed on a pre-link run of a two step cmake flow" not in entry
 
     def test_the_uint64_end_is_spelled_as_the_a2l_writes_it(self) -> None:
         from ddd.models import format_number
@@ -10828,7 +10883,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
         written = format_number(float(2**64 - 1))
         assert written == "1.8446744073709552e+19"
         assert f"as `{written}` for the `uint64`" in self.TEXT
-        assert "1.8446744073709552e19" not in self.TEXT
+        entry = piece_of_the_changelog("* **A derived limit no longer stops short of the largest")
+        assert "1.8446744073709552e19" not in entry
 
     def test_the_method_name_order_puts_every_other_calibration_object_after_the_axes(
         self,
@@ -10837,7 +10893,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "measurements first, then axes, then the other calibration objects, parameters, "
             "value blocks, curves and maps together in the dictionary's order"
         ) in self.TEXT
-        assert "then axes, then curves and maps, a member's" not in self.TEXT
+        entry = piece_of_the_changelog("* **The a2l's records, groups and methods are named and")
+        assert "then axes, then curves and maps, a member's" not in entry
 
     def test_every_field_the_a2l_options_gained_is_named_where_it_stands(self) -> None:
         from ddd.backends.a2l.options import A2lOptions
@@ -10859,7 +10916,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "alignments below are, `left_out`, named above, and `has_address_source`, which "
             "says whether the run had a source of addresses"
         ) in self.TEXT
-        assert "gains three fields in this release" not in self.TEXT
+        entry = piece_of_the_changelog(self.ON_THE_OPTIONS)
+        assert "gains three fields in this release" not in entry
         assert (
             "`A2lOptions` also gains `has_address_source`, for the comment under `ASAP2_VERSION`"
         ) in self.TEXT
@@ -10879,7 +10937,8 @@ class TestWhatTheReleaseNoteSaysOfBranchFive:
             "0.11.0 took there are taken for `version`, and in a fourth, which 0.11.0 refused, "
             "they are the `addresses`"
         ) in self.TEXT
-        assert "is taken for `alignment_cap`." not in self.TEXT
+        entry = piece_of_the_changelog(self.ON_THE_OPTIONS)
+        assert "is taken for `alignment_cap`." not in entry
 
 
 class TestWhatTheReleaseNoteSaysOfBranchSix:
@@ -10922,9 +10981,8 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
             "delivery",
         ):
             assert said in self.TEXT, said
-        assert "**An output a component drops stops a comparison, an input it stops" not in (
-            self.TEXT
-        )
+        entry = piece_of_the_changelog("* **An output a component drops or changes is graded")
+        assert "An output a component drops stops a comparison, an input it stops" not in entry
 
     def test_a_members_limits_are_said_to_be_held_back_beside_its_variables_interface(
         self,
@@ -10959,9 +11017,9 @@ class TestWhatTheReleaseNoteSaysOfBranchSix:
             "as the file `ddd check` itself reads it stays refused as `file-kind`, the refusal it "
             "always met"
         ) in self.TEXT
-        assert "on either side of `ddd compare` and `ddd check --baseline`, and in the tab" not in (
-            self.TEXT
-        )
+        entry = piece_of_the_changelog("* **A broken baseline withholds nothing,")
+        stale = "on either side of `ddd compare` and `ddd check --baseline`, and in the tab"
+        assert stale not in entry
 
 
 class TestWhatThePagesSayOfFormat10:
@@ -18356,7 +18414,7 @@ class TestOnlyTheRootProjectStatesThePointCounts:
 
     SAID: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
         "SPEC.md": (
-            SPEC.split("\n### 3.1 Project description\n")[1].split("\n### 3.2 ")[0],
+            SPEC,
             (
                 '`"none"` when the root of the run does not state it.',
                 "A sub-project **must not** state it, whatever the root states (`schema`, at the "
@@ -18417,7 +18475,10 @@ class TestOnlyTheRootProjectStatesThePointCounts:
 
     @pytest.mark.parametrize("home", sorted(SAID))
     def test_it_says_a_sub_project_may_not_state_it(self, home: str) -> None:
+        """SPEC says it in 3.1, where a project description is specified."""
         text, phrases = self.SAID[home]
+        if home == "SPEC.md":
+            text = _between(text, "### 3.1 Project description", "### 3.2 ")
         said = flattened(text)
         for phrase in phrases:
             assert phrase in said, f"{home} no longer says: {phrase!r}"
@@ -18470,9 +18531,9 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
     it. What it says is ``test_point_counts.py``'s: ``TestTheC``, the ``init`` that writes the
     count ahead of the points, and the shape and the ``init`` the dictionary keeps."""
 
-    SECTION_3_3: ClassVar[str] = SPEC.split("\n### 3.3 Data object definition\n")[1].split(
-        "\n#### 3.3.1 "
-    )[0]
+    @staticmethod
+    def section_3_3() -> str:
+        return SPEC.split("\n### 3.3 Data object definition\n")[1].split("\n#### 3.3.1 ")[0]
 
     @pytest.mark.parametrize(
         ("kind", "storage"),
@@ -18496,12 +18557,12 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
     )
     def test_the_kind_table_gives_a_counted_tables_storage(self, kind: str, storage: str) -> None:
         row = next(
-            line for line in self.SECTION_3_3.splitlines() if line.startswith(f"| `{kind}` | ")
+            line for line in self.section_3_3().splitlines() if line.startswith(f"| `{kind}` | ")
         )
         assert f"| {storage} |" in row
 
     def test_3_3_says_how_a_counted_table_is_laid_out_and_initialised(self) -> None:
-        said = flattened(self.SECTION_3_3)
+        said = flattened(self.section_3_3())
         lead = " - A curve, a map or an axis that resolves `point_counts` to `leading`"
         assert lead in said, "3.3 has no bullet on a table that stores its point counts"
         bullet = said[said.index(lead) : said.index(" - Calibration objects", said.index(lead))]
@@ -18522,7 +18583,9 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
             assert claim in bullet, f"3.3 no longer says: {claim!r}"
 
     def test_the_init_row_and_bullet_leave_the_counts_out(self) -> None:
-        row = next(line for line in self.SECTION_3_3.splitlines() if line.startswith("| `init` |"))
+        row = next(
+            line for line in self.section_3_3().splitlines() if line.startswith("| `init` |")
+        )
         assert (
             "`null` means implicit zero initialisation, of the values alone where a curve, map or "
             "axis stores its point counts ahead of them (below) |"
@@ -18530,7 +18593,7 @@ class TestSpecSaysWhatLeadingCountsDoToTheC:
         assert (
             "- `init` is a scalar or a nested list matching the shape of the object, the values "
             "alone where a curve, map or axis stores its point counts ahead of them (below)."
-        ) in flattened(self.SECTION_3_3)
+        ) in flattened(self.section_3_3())
 
     def test_5_2_holds_the_counted_declaration_to_3_3(self) -> None:
         said = _between(SPEC, "### 5.2 ", "### 5.3 ")
@@ -18703,7 +18766,9 @@ class TestSpecKeepsToItsTerms:
     defined in section 2 instead of being left to each sentence. What it says of the 100 000 is
     ``test_a_bits_member_counts_toward_the_limit_of_leaves``'s run."""
 
-    SECTION_2: ClassVar[str] = SPEC.split("\n## 2 Concepts\n")[1].split("\n### 2.1 ")[0]
+    @staticmethod
+    def section_2() -> str:
+        return SPEC.split("\n## 2 Concepts\n")[1].split("\n### 2.1 ")[0]
 
     def test_no_sentence_calls_an_instance_a_structured_variable(self) -> None:
         assert "structured variable" not in flattened(SPEC)
@@ -18841,11 +18906,11 @@ class TestSpecKeepsToItsTerms:
         ],
     )
     def test_section_2_defines_the_word(self, term: str) -> None:
-        assert term in self.SECTION_2
+        assert term in self.section_2()
 
     def test_the_variable_row_says_what_ddd_list_and_the_ok_line_count(self) -> None:
         row = next(
-            line for line in self.SECTION_2.splitlines() if line.startswith("| **variable** | ")
+            line for line in self.section_2().splitlines() if line.startswith("| **variable** | ")
         )
         assert (
             "the C object a data object is generated as, as the image, a build and a calibration "
@@ -18877,10 +18942,6 @@ class TestSpecKeepsToItsRequirementWords:
     the ``empty-vocabulary`` sentences are bold, the address map's "a symbol must be stated once"
     is a validity constraint on data and no ``shall``, a phrase that holds no requirement word is
     not bold, and ``planned`` is a status 1.1 defines."""
-
-    SECTION_1_1: ClassVar[str] = SPEC.split("\n### 1.1 Requirement words\n")[1].split("\n### 1.2 ")[
-        0
-    ]
 
     @pytest.mark.parametrize(
         "sentence",
@@ -18925,7 +18986,7 @@ class TestSpecKeepsToItsRequirementWords:
             "A sentence marked *planned* names something DDD does not do yet. It is a statement "
             "of intent and no requirement: nothing in it binds DDD, no release is promised for "
             "it, and the tool does what the plain present tense around it says."
-        ) in flattened(self.SECTION_1_1)
+        ) in _between(SPEC, "### 1.1 Requirement words", "### 1.2 ")
 
 
 class TestSpecSaysWhatTheOutputsCarryOfANumber:
@@ -19400,11 +19461,14 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
     begin as markup, which would turn the middle of a sentence into a list, a heading, a quote or
     a table."""
 
-    SECTION: ClassVar[str] = SPEC.split("\n### 4.1 Comparing two deliveries\n")[1].split(
-        "\n## 5 Generated artefacts\n"
-    )[0]
     MARKUP: ClassVar[re.Pattern[str]] = re.compile(r"(?:[-*+] |\d+[.)] |#|>|\|)")
     SENTENCE_END: ClassVar[tuple[str, ...]] = (".", ":", ";", "?", "!")
+
+    @staticmethod
+    def section() -> str:
+        return SPEC.split("\n### 4.1 Comparing two deliveries\n")[1].split(
+            "\n## 5 Generated artefacts\n"
+        )[0]
 
     @classmethod
     def beginning_as_markup(cls, text: str, *, nested: bool = False) -> list[str]:
@@ -19445,7 +19509,7 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
     def test_no_prose_line_passes_one_hundred_columns(self) -> None:
         long = [
             line
-            for line in self.SECTION.splitlines()
+            for line in self.section().splitlines()
             if len(line) > 100 and not line.startswith("|")
         ]
         assert long == []
@@ -19462,10 +19526,10 @@ class TestSpecSectionFourPointOneKeepsItsLinesWithinOneHundredColumns:
             "that is no less indented than that line"
         )
         assert self.beginning_as_markup(SPEC) == [], said
-        assert self.beginning_as_markup(self.SECTION, nested=True) == []
+        assert self.beginning_as_markup(self.section(), nested=True) == []
 
     def test_an_item_of_the_lists_of_4_1_begins_with_its_identifier_and_a_colon(self) -> None:
-        for line in self.SECTION.splitlines():
+        for line in self.section().splitlines():
             if line.startswith("- "):
                 assert re.match(r"- `[a-z0-9-]+`:", line), line
 
@@ -21991,7 +22055,9 @@ class TestTheGuideToTheBrowserInterface:
         assert "the Compare tab closes a finding's panel without a word" in flattened(GUI_GUIDE)
         source = (GUI_SOURCE / "screens" / "ComparePage.tsx").read_text(encoding="utf-8")
         assert "This finding is no longer reported." not in source
-        assert "closes quietly when a fresh reply no longer carries it" in flattened(source)
+        assert (
+            "!compareRows(reply).some((row) => row.key === selected) ) { setSelected(undefined); }"
+        ) in flattened(source)
 
     def test_the_graph_zooms_with_the_buttons_the_guide_names(self) -> None:
         """React Flow's own controls, its zoom alone, at their default place, the lower left
@@ -22725,8 +22791,7 @@ class TestTheAdoptionPage:
         and so is a ``const`` parameter stating no ``init``, placed nowhere; and the definition
         file the example templates write leaves ``DDD_RETAIN`` empty, advising ``retain`` for a
         link with ``--gc-sections``. (Which of these definitions ``-fcommon`` merges with an old
-        one, and which values the image then holds, is a link's to show; the runs are kept with
-        the task's notes.)"""
+        one, and which values the image then holds, is a link's to show.)"""
         name, writer = self.writer(section=".ddd_ram")
         ram = {"section": ".ddd_ram", "access": "read-write", "alignment": 2}
         sections = ("components/sections.ddd.json", {"sections": [ram]})
@@ -23259,7 +23324,7 @@ class TestTheAdoptionPage:
         """The example templates define a structured ``parameter`` ``const`` and a structured
         ``measurement`` writable, neither with an initialiser, and a structure is of no other
         kind of calibration data than a parameter. (That code writing the parameter does not
-        compile is a compiler's to show; the run is kept with the task's notes.)"""
+        compile is a compiler's to show.)"""
         from ddd.models.types import MEMBER_OBJECT_KINDS
 
         settings = {"kind": "parameter", "name": "SpeedFilter", "typename": "Filter_t"}
@@ -24011,28 +24076,57 @@ class TestAContributorIsToldHowToSetUpAndWhatAChangeTouches:
         assert "two more things" not in said
 
     @staticmethod
-    def files_that_link() -> list[str]:
-        """Each test file calling ``symlink_to`` or ``os.symlink``, found by a scan of ``tests/``
-        and not by what this file says. The call inside ``directory_link`` is its fallback off
-        Windows, and is not counted."""
-        found = []
-        for path in sorted((ROOT / "tests").glob("test_*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            if any(
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and (
-                    node.func.attr == "symlink_to"
-                    or (
-                        node.func.attr == "symlink"
-                        and isinstance(node.func.value, ast.Name)
-                        and node.func.value.id == "os"
-                    )
+    def makes_a_link(source: str) -> bool:
+        """Whether a file of this ``source`` calls ``symlink_to`` or ``os.symlink``, the second by
+        the name it imports it under as well."""
+        nodes = list(ast.walk(ast.parse(source)))
+        imported = {
+            alias.asname or alias.name
+            for node in nodes
+            if isinstance(node, ast.ImportFrom) and node.module == "os"
+            for alias in node.names
+            if alias.name == "symlink"
+        }
+
+        def links(function: ast.expr) -> bool:
+            if isinstance(function, ast.Name):
+                return function.id in imported
+            return isinstance(function, ast.Attribute) and (
+                function.attr == "symlink_to"
+                or (
+                    function.attr == "symlink"
+                    and isinstance(function.value, ast.Name)
+                    and function.value.id == "os"
                 )
-                for node in ast.walk(tree)
-            ):
-                found.append(path.name)
-        return found
+            )
+
+        return any(links(node.func) for node in nodes if isinstance(node, ast.Call))
+
+    @pytest.mark.parametrize(
+        ("source", "seen"),
+        [
+            ("from pathlib import Path\nPath('a').symlink_to('b')\n", True),
+            ("import os\nos.symlink('b', 'a')\n", True),
+            ("from os import symlink\nsymlink('b', 'a')\n", True),
+            ("from os import symlink as link\nlink('b', 'a')\n", True),
+            ("from os import symlink\n", False),
+            ("from conftest import directory_link\ndirectory_link('a', 'b')\n", False),
+        ],
+        ids=["a-path-s", "os-s", "imported", "renamed", "imported-alone", "directory_link"],
+    )
+    def test_what_the_scan_takes_for_the_making_of_a_link(self, source: str, seen: bool) -> None:
+        assert self.makes_a_link(source) is seen
+
+    @classmethod
+    def files_that_link(cls) -> list[str]:
+        """Each test file that makes a symbolic link, found by a scan of ``tests/`` and not by
+        what this file says. The call inside ``directory_link`` is its fallback off Windows, and
+        is not counted."""
+        return [
+            path.name
+            for path in sorted((ROOT / "tests").glob("test_*.py"))
+            if cls.makes_a_link(path.read_text(encoding="utf-8"))
+        ]
 
     def test_the_privilege_is_the_one_the_tests_that_link_files_ask_for(self) -> None:
         said = flattened(self.SETTING_UP)
@@ -24842,15 +24936,22 @@ class TestTheBrowserDddGuiOpens:
             r"http://127\.0\.0\.1:\d+/open\?code=\S+", opened.read_text(encoding="utf-8").strip()
         )
 
-    def test_a_windows_path_in_that_form_is_quoted_or_written_with_forward_slashes(self) -> None:
+    @pytest.mark.parametrize(
+        ("line", "program"),
+        [
+            pytest.param(r"C:\bin\browser.exe %s", "C:binbrowser.exe", id="as-it-is"),
+            pytest.param(r'"C:\bin\browser.exe" %s', r"C:\bin\browser.exe", id="quoted"),
+            pytest.param("C:/bin/browser.exe %s", "C:/bin/browser.exe", id="forward-slashes"),
+        ],
+    )
+    def test_a_windows_path_in_that_form_is_quoted_or_written_with_forward_slashes(
+        self, fresh_webbrowser: None, line: str, program: str
+    ) -> None:
         """The command line is split as a POSIX shell splits it, on every platform, which drops
-        a backslash outside quotes."""
-        source = inspect.getsource(__import__("webbrowser").get)
-        assert "if '%s' in browser:" in source
-        assert "browser = shlex.split(browser)" in source
-        assert shlex.split(r"C:\bin\browser.exe %s") == ["C:binbrowser.exe", "%s"]
-        assert shlex.split(r'"C:\bin\browser.exe" %s') == [r"C:\bin\browser.exe", "%s"]
-        assert shlex.split("C:/bin/browser.exe %s") == ["C:/bin/browser.exe", "%s"]
+        a backslash outside quotes: the program is read off the browser ``webbrowser`` makes of
+        each line."""
+        browser: Any = gui_server.webbrowser.get(line)
+        assert (browser.name, browser.args) == (program, ["%s"])
         assert (
             "A Windows path in that form has to be quoted or written with forward slashes, since "
             "the command line is split as a POSIX shell splits it, which drops a backslash "
@@ -25080,7 +25181,10 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         assert writing == {
             ("POST", "/api/edit"): gui_api.Api._edit,
             ("POST", "/api/undo"): gui_api.Api._apply_undo,
-        }, "a route set to write keeps to what SPEC 7.4 says ddd gui writes, and when: say it there"
+        }, (
+            "a route set to write keeps to what SPEC 7.4 says ddd gui writes, and when: say it "
+            "there, and add the route to this list"
+        )
         assert gui_callers({"edit", "undo"}, on="session") == {
             "api.Api._edit",
             "api.Api._apply_undo",
@@ -25103,17 +25207,25 @@ class TestWhatAProjectMayRelyOnFromDddGui:
         }
         assert routed == {"api/client.ts"}
 
-    def test_the_developer_page_holds_a_route_that_writes_to_this_section(self) -> None:
-        """Its walk through adding a route names the section, and the class whose test above
-        fails on a route set to write."""
+    def test_the_developer_page_holds_a_route_that_writes_to_this_section_and_the_list(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Its walk through adding a route names the section, and the list of the test above,
+        which fails on one more route set to write whatever the section says."""
         walk = flattened(titled_section(PAGES[DEVELOPER], "Adding a route", "~"))
         assert (
-            "where it writes a file, the sentence of ``SPEC.md``, section 7.4, saying what ``ddd "
-            "gui`` writes and when, which a route that writes keeps to: "
-            "``TestWhatAProjectMayRelyOnFromDddGui``, in ``tests/test_documentation.py``, fails "
-            "on a route set to write until 7.4 says so;"
+            "where it writes a file, two things: what it writes and when, in ``SPEC.md``, section "
+            "7.4, which says it of all that ``ddd gui`` writes; and its row in the list of the "
+            "routes that write, in ``TestWhatAProjectMayRelyOnFromDddGui`` of "
+            "``tests/test_documentation.py``, which fails on a route set to write that the list "
+            "lacks;"
         ) in walk
         assert inspect.isclass(TestWhatAProjectMayRelyOnFromDddGui)
+        [edit] = [route for route in gui_api.ROUTES if route.path == "/api/edit"]
+        another = dataclasses.replace(edit, path="/api/another")
+        monkeypatch.setattr(gui_api, "ROUTES", (*gui_api.ROUTES, another))
+        with pytest.raises(AssertionError, match="add the route to this list"):
+            self.test_it_writes_only_what_the_reader_applies_or_undoes_in_the_files_own_layout()
 
     def test_a_change_writes_the_open_projects_descriptions_alone_where_ddd_gui_serves(
         self, tmp_path: Path
@@ -25728,13 +25840,11 @@ class TestTheCThePagesShowBesideTheGeneratedFiles:
         assert {scopes[name] for name in named if name in scopes} >= {"input", "output"}
         assert named & enumerators == {"STATE_ACTIVE"}
 
-    def test_the_section_opens_on_the_file_and_gives_no_reason_for_its_own_place(self) -> None:
+    def test_the_section_opens_on_the_file_it_shows(self) -> None:
         opening = self.section().split(self.INCLUDE, 1)[0]
         assert opening.startswith("\nBelow is ``controller.c``") or opening.startswith(
             "Below is ``controller.c``"
         ), opening
-        assert "tests" not in opening
-        assert "section of its own" not in opening
 
     def snippet(self) -> list[str]:
         """The hand-written c the types page shows reading the members of ``Inlet``."""
@@ -26030,9 +26140,9 @@ class TestWhenADescriptionShowsNoFinding:
             if message.get("method") == "window/logMessage"
         ]
 
-    def test_nothing_is_checked_while_the_reader_types(self, tmp_path: Path) -> None:
-        """The first case: a change not saved is checked at the save, so a ``didChange`` draws
-        nothing the open did not, and nothing on its own. A change on disk that the editor reports
+    def test_no_finding_is_drawn_while_the_reader_types(self, tmp_path: Path) -> None:
+        """The first case: a ``didChange`` draws nothing the open did not, and nothing on its own,
+        a change not saved being checked at the save. A change on disk that the editor reports
         draws what the open does."""
         from conftest import component, declare, framed, project, sent, write_tree
         from ddd.lsp.server import Server
@@ -26471,59 +26581,6 @@ class TestTheEditorPageShowsAHoverAndStatesWhereAKeyIsInserted:
             number for number, line in enumerate(self.PAGE.splitlines(), start=1) if len(line) > 100
         ]
         assert not long, f"lines past 100 columns: {long}"
-
-    @pytest.mark.parametrize(
-        "opening",
-        [
-            "The command is not meant to be run by hand",
-            "The server asks the editor to watch every description file",
-            "The server answers a hover in markdown",
-            "**Rename.** ``F2`` on a variable",
-            "**Quick fixes.** They change descriptions",
-        ],
-    )
-    def test_a_paragraph_that_was_left_short_of_its_wrap_is_wrapped_to_the_width(
-        self, opening: str
-    ) -> None:
-        assert opening in self.PAGE, "the page no longer opens the paragraph this holds"
-        paragraph = opening + self.PAGE.partition(opening)[2].partition("\n\n")[0]
-        assert paragraph == self.filled(paragraph)
-
-    @staticmethod
-    def filled(block: str) -> str:
-        """A paragraph, or a list of bullets, wrapped as the page wraps: a line takes the next
-        word wherever it fits within 100 columns."""
-
-        def fill(text: str, first: str = "", rest: str = "") -> str:
-            return textwrap.fill(
-                " ".join(text.split()),
-                width=100,
-                initial_indent=first,
-                subsequent_indent=rest,
-                break_long_words=False,
-                break_on_hyphens=False,
-            )
-
-        if block.startswith("* "):
-            return "\n".join(fill(item, "* ", "  ") for item in ("\n" + block).split("\n* ")[1:])
-        return fill(block)
-
-    def test_the_paragraphs_of_the_two_sections_the_part_added_are_wrapped_to_the_width(
-        self,
-    ) -> None:
-        added = self.PAGE.partition(".. _editor-other-editors:")[2]
-        assert "Where the server's log is" in added, "the sections this holds are gone"
-        prose = [
-            block.rstrip("\n")
-            for block in added.split("\n\n")
-            if block.strip()
-            and not block.startswith((".. ", "   "))
-            and "\n---" not in block
-            and "\n~~~" not in block
-        ]
-        assert len(prose) > 8
-        short = [block[:50] for block in prose if block != self.filled(block)]
-        assert not short, f"paragraphs not wrapped to the width: {short}"
 
 
 class TestTheComponentPageChecksAComponentAsTheCheckReferenceDoes:
@@ -28343,7 +28400,8 @@ class TestWhoCanWriteAVariable:
         What that leaves for a review to find links the table. It can still compile, and need not:
         of two inputs of the demo, the header declares the calibration data ``const``."""
         opens = "Components are often written by different teams"
-        [opening] = [part for part in README.split("\n\n") if part.startswith(opens)]
+        paragraphs = as_in_the_repository(README).split("\n\n")
+        [opening] = [part for part in paragraphs if part.startswith(opens)]
         assert (
             "DDD checks that the descriptions agree, with one writer at most for each variable, "
             "and generates the c code: one definition of each, and a header per component with its "

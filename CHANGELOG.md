@@ -266,6 +266,9 @@ A script or a client reading what the tool prints:
     says so": a script that read the count of diagnostics from `--format json`, expecting none, now
     finds `byte-order-defaulted`, which `-W byte-order-defaulted=ignore` silences, as does stating
     the byte order.
+  - "A finding of the json report may have no place, and a note has no `check` and no `severity`": a
+    script that reads the `location` of every finding meets `null` at `byte-order-defaulted`, and
+    looks whether there is one.
   - "A position independent image, an unreadable map and two debug options say what they are": a
     build that counts its findings sees `image-load-relative`, which `-W image-load-relative=ignore`
     silences; and a map that is not UTF-8, one nested deeper than the interpreter reads and one
@@ -1721,7 +1724,93 @@ A build of DDD from its sources, and a release of it:
   nothing of ddd itself, and says what answers without it.  The getting started page also named
   `pydantic` and `jinja2` as the only runtime dependencies, and so as the only two an offline
   install has to reach; `pyelftools` has been a third since the toolbox, and the page now says so.
-  Nothing to migrate.
+  Its line for a delivered wheel said "no network", where pip fetches those three from an index
+  unless they are installed or offered to it as files; the page now has the two commands for a
+  machine that reaches no index.  Nothing to migrate.
+
+* **The pages say who can write a variable.**  The README promised that only the component a
+  variable belongs to can write it, the tutorial that a component can only reach what its own header
+  declares, and the specification that the generated code enforces the access rules.  Less holds.
+  The checks refuse a second writer in the descriptions, the c has one definition of each variable,
+  and a component's header declares what that component declared and nothing else.  But an input is
+  declared as its producer defines it: a write to it compiles, unless it is calibration data, which
+  is `const`, and `--const-inputs`, which had the compiler refuse one, is gone.  And a source may
+  include `ddd_globals.h`, or the header of some other component, and so use a variable that its own
+  component has not declared.  Finding such a line is for a review of the code, and the
+  [concept page](https://sauci.github.io/ddd/latest/concept.html#who-can-write-a-variable) says
+  which ones to look for; a link to that section's old address opens the page at its top.  Nothing
+  to migrate.
+
+* **A guide to `ddd gui`, and a security page that opens with what to do.**  `docs/gui.rst` goes
+  through the browser interface in the words its screens use: starting it, finding one's way, a tour
+  by task, what it writes and when, an editor and a build working beside it, what it cannot do, and
+  each screen in detail.  The command line page, which described it in the command's row, points
+  there.  The security page opens with the steps that are the reader's, each linked to its reason.
+  Section 7.4 of the specification says what a project may rely on from `ddd gui`; its screens, its
+  api and its options stay a preview.  Nothing to migrate.
+
+* **A page for a project that has code already, and a section for a build without CMake.**
+  `docs/adopting.rst` gives an order of work, and says what becomes of the old definitions, of the
+  `extern` lines and of an a2l kept by hand, how the components move one at a time, when the first
+  baseline is taken, and what DDD cannot state.  *Without CMake*, on the build page, gives the
+  commands a build of another kind runs, in their order, and a GNU makefile that the test suite
+  runs.  Nothing to migrate.
+
+* **The README is a short one, and what it held is on the pages.**  It says what DDD is for, how to
+  install it and what to run first, and a table leads to the page for each question.  What it told
+  of the formats, the checks, the comparison, the commands, the generated files and the cmake
+  functions is on the documentation's pages.  Nothing to migrate: a link to a section that is gone
+  opens the README at its top, and the table leads on.
+
+* **The a2l file has a page of its own.**  `docs/a2l.rst` says which record each object becomes, how
+  conversions, arrays, curves and maps are written, where the addresses come from, and what the file
+  leaves to the project; the page on the generated artefacts keeps the c, and what holds of every
+  file a run writes.  The sections that moved keep their anchors, so a link to one says `a2l.html`
+  where it said `generated_artefacts.html`.  The table of the a2l's keywords, on the page of the
+  acronyms, now has a place for every word the generated file holds.  Nothing to migrate: the old
+  link opens the old page at its top, which leads on, as its last section, `a2l`, does.
+
+* **The reference pages leave the json schemas to `ddd schema` and to `schemas/`.**  The pages on
+  the data contracts and on the data dictionary showed the schema of each model, with that of every
+  model nested in it.  They list each model's fields, as they did; `ddd schema` prints the schemas,
+  and `schemas/` holds what it prints.  What is refused in the json of a description, and how the
+  schemas are published, is told on the page of the file formats.  Nothing to migrate.
+
+* **The templates page opens with getting started, and the developer page with setting up.**  Why
+  the templates are the project's, and why they are jinja2, is told at the end of the one; ci, the
+  publishing and the steps of a release at the end of the other.  The reference pages state a rule
+  first, and leave to this file what an earlier release did.  None of this changed a section's
+  address.  Nothing to migrate.
+
+* **The editor page has a configuration for Neovim, Helix and Emacs, and the extension's README
+  points to that page.**  With it, each of the three starts `ddd lsp` for a description, and sends
+  it the files named `*.ddd.json` alone.  The page also says what to look at when a description
+  shows no finding, and where the server's log is.  The README of the extension for VS Code keeps
+  what it needs, how it is installed, and its two settings, `ddd.executable` and
+  `ddd.buildDirectories`.  It says whose plugins the server imports when a file is opened or changes
+  on disk: those of each description in the file's directory or in one above it, up to the workspace
+  folder, and those of each project that a build record of the workspace names.  Nothing to migrate.
+
+* **The index of the site says where each reader begins.**  It has a line for describing a
+  component, for wiring DDD into a build, for adopting it on existing code, for reading the a2l, for
+  comparing deliveries, for editing in an editor or in the browser, for extending DDD and for
+  changing it, each with the pages in the order to read them.  The faq says what to do after an
+  upgrade, step by step, and `examples/README.md` what each example shows.  Nothing to migrate.
+
+* **A finding of the json report may have no place, and a note has no `check` and no `severity`.**
+  The specification gave every finding of `--format json` a `location` of `path`, `pointer`, `line`
+  and `column`, and its `notes` the same shape, and now says what a run prints.  A note holds a
+  `message` and a `location`; a `location` is `null` for a finding or a note that has no place; and
+  `pointer`, `line` and `column` are `null` where they are not known.  0.11.0 printed the same,
+  except that each finding of DDD's own had a place: `byte-order-defaulted`, new in this release,
+  has none.  Migrating costs a script that reads the `location` of every finding a look at whether
+  there is one.
+
+* **The plugin api is part of the public interface.**  The head of this file lists it beside the
+  check identifiers, the commands and the json formats: what a plugin imports from `ddd`, what its
+  hooks are handed, and what it gives back.  A release that changes any of that says here what the
+  migration costs, which 0.11.0 did not promise.  Every other name a plugin could import is DDD's
+  own.  Nothing to migrate.
 
 * **A file is checked under the outermost project that includes it, as `ddd check` checks it.**  The
   server stopped at the first directory above a file that held a description including it, so a

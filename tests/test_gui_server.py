@@ -4025,22 +4025,68 @@ class TestTheHostsServedOn:
 
 
 def free_port() -> int:
-    """A port of 127.0.0.1 that nothing holds, picked by the system and let go at once: for a
-    test that must name a port before anything serves on it."""
-    with socket.socket() as picked:
-        picked.bind(("127.0.0.1", 0))
-        return int(picked.getsockname()[1])
+    """A port that nothing holds on 127.0.0.1 or on ``[::1]``, for a test that must name one
+    before anything serves on it: picked by the system on the first, bound on the second as well,
+    and let go at once. Neither bind sets ``SO_REUSEADDR``, so that a socket that does not set it
+    can be bound there too: a port of ``[::1]`` where a connection has just closed, which the
+    system still picks for 127.0.0.1, refuses such a socket everywhere but on Windows. Where
+    ``[::1]`` refuses a port, another is asked for, up to ten in all."""
+    for _ in range(10):
+        with socket.socket() as picked, socket.socket(socket.AF_INET6) as beside:
+            picked.bind(("127.0.0.1", 0))
+            port = int(picked.getsockname()[1])
+            try:
+                beside.bind(("::1", port))
+            except OSError as error:
+                refused = error
+            else:
+                return port
+    raise refused
+
+
+def just_closed_port() -> int:
+    """A port of ``[::1]`` where a connection has just closed, the side that listened there first,
+    as ``ddd gui`` closes one it answered ``Connection: close``. Nothing else holds the port, on
+    ``[::1]`` or on 127.0.0.1. Each side has seen the other close, so what is left is the
+    ``TIME_WAIT`` of the side that listened: for a minute, Linux refuses the port of ``[::1]`` to a
+    socket unless both that side and the socket set ``SO_REUSEADDR``. Windows refuses it to none,
+    and the option, which means another thing there, is not set."""
+    port = free_port()
+    with socket.socket(socket.AF_INET6) as listening:
+        if sys.platform != "win32":
+            listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listening.bind(("::1", port))
+        listening.listen()
+        with socket.create_connection(("::1", port), timeout=10) as client:
+            accepted, _ = listening.accept()
+            with accepted:
+                accepted.settimeout(10)
+                accepted.shutdown(socket.SHUT_WR)
+                assert client.recv(1) == b""
+                client.close()
+                assert accepted.recv(1) == b""
+    return port
 
 
 def holding(port: int, address: str = "::1") -> socket.socket:
-    """A stranger's socket bound at ``port`` on ``address`` - by default ``[::1]``, where the
-    server would hold it - and never listened on: another program holding it. It sets
-    ``IPV6_V6ONLY`` and nothing else, so that on ``[::]`` it takes no IPv4 port from the
-    server's own. The caller closes it."""
+    """A stranger's socket at ``port`` on ``address``: another program holding it. It sets
+    ``IPV6_V6ONLY``, so that on ``[::]`` it takes no IPv4 port from the server's own. The caller
+    closes it.
+
+    On ``[::1]``, the default, where the server would hold the port, it listens, as a program
+    serving there does, and sets ``SO_REUSEADDR`` where the server's hold does, everywhere but on
+    Windows: a port where a connection to ``[::1]`` has just closed refuses a bind without it. With
+    the option set on both, Linux refuses the server's hold beside the stranger only because the
+    stranger listens. On any other address it does neither: nothing here listens beyond loopback,
+    and Linux would let the hold in beside a stranger that set the option and did not listen."""
     stranger = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
     try:
         stranger.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        if address == "::1" and sys.platform != "win32":
+            stranger.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         stranger.bind((address, port))
+        if address == "::1":
+            stranger.listen()
     except OSError:
         stranger.close()
         raise
@@ -4281,7 +4327,8 @@ class TestIPv6Held:
                 stranger.bind(("127.0.0.1", started.port))
 
     def test_the_hold_ends_with_the_server(self, tmp_path, pages) -> None:
-        """``[::1]`` free again once the server is closed."""
+        """``[::1]`` is free again once the server is closed: another program listens there, which a
+        hold left open would refuse."""
         server = GuiServer(Api(Session(tmp_path)), pages)
         try:
             assert server.held is not None
@@ -4303,10 +4350,10 @@ class TestIPv6Held:
 
     def test_a_program_already_on_ipv6_loopback_refuses_the_start(self, tmp_path, pages) -> None:
         """The order ``test_ipv6_loopback_is_listened_on_and_no_other_program_can_bind_it`` does
-        not take: a program bound on ``[::1]`` before the server starts on that port, where it
-        could listen and take the connections to ``localhost``. The server's own ``[::1]`` is
-        refused beside it, on Linux and, bound exclusively, on Windows. The refusal names the
-        port on IPv6, the same sentence whatever socket refused the hold."""
+        not take: a program listening on ``[::1]`` before the server starts on that port, where a
+        browser opening ``localhost`` may reach it. The server's own ``[::1]`` is refused beside
+        it, on Linux and, bound exclusively, on Windows. The refusal names the port on IPv6, the
+        same sentence whatever socket refused the hold."""
         port = free_port()
         with holding(port), pytest.raises(module.IPv6HeldError) as refused:
             GuiServer(Api(Session(tmp_path)), pages, port)
@@ -4314,6 +4361,16 @@ class TestIPv6Held:
             f"another program holds port {port} on IPv6, where a browser opening "
             f"localhost:{port} may reach it"
         )
+
+    def test_a_program_listening_where_a_connection_has_just_closed_refuses_the_start_too(
+        self, tmp_path, pages
+    ) -> None:
+        """The stranger these tests start takes a port of ``[::1]`` where a connection has just
+        closed, as it takes any other, and the server's own hold is refused beside it. The
+        stranger is what refuses it: the port alone would let the hold through."""
+        port = just_closed_port()
+        with holding(port), pytest.raises(module.IPv6HeldError):
+            GuiServer(Api(Session(tmp_path)), pages, port).server_close()
 
     def test_after_a_program_bound_the_ipv6_wildcard_ddd_gui_refuses_to_start_or_answers_localhost(
         self, tmp_path, pages
@@ -4406,8 +4463,8 @@ class TestIPv6Held:
         assert captured.err == ""
 
     def test_port_zero_gives_up_after_its_tries(self, pages, monkeypatch, capsys) -> None:
-        """Every pick held, by a stranger bound where the server would hold it before the server
-        looks: refused after ``PORT_TRIES`` picks, naming the last."""
+        """Every pick held, by a stranger listening where the server would hold it before the
+        server looks: refused after ``PORT_TRIES`` picks, naming the last."""
         held_beside = module._held_beside
         asked: list[int] = []
         strangers: dict[int, socket.socket] = {}
@@ -4613,7 +4670,9 @@ class TestIPv6Held:
         it, then its bind, then its listen - with both of a system's flags, ``_EXCLUSIVE`` and
         ``GuiServer.allow_reuse_address``, set as Windows sets them or as every other system
         does, as ``windows`` says. Through a socket that notes each, and sets each but Windows'
-        own exclusive option, whose value Linux refuses."""
+        own exclusive option, whose value Linux refuses. At a port from :func:`free_port`, since
+        neither socket sets ``SO_REUSEADDR`` where the flags are Windows'."""
+        port = free_port()
         given: dict[str, list[tuple[Any, ...]]] = {}
 
         class Noting(socket.socket):
@@ -4638,7 +4697,7 @@ class TestIPv6Held:
         monkeypatch.setattr(module, "_EXCLUSIVE", windows)
         monkeypatch.setattr(GuiServer, "allow_reuse_address", not windows)
         monkeypatch.setattr(socket, "socket", Noting)
-        GuiServer(Api(Session(tmp_path)), pages).server_close()
+        GuiServer(Api(Session(tmp_path)), pages, port).server_close()
         return given
 
     def test_windows_binds_both_sockets_exclusively_and_listens_on_both(
@@ -4671,6 +4730,30 @@ class TestIPv6Held:
             "127.0.0.1": [reusing, ("bind",), listened],
             "::1": [v6only, reusing, ("bind",), listened],
         }
+
+    def test_a_port_named_for_a_server_is_free_to_sockets_that_reuse_no_address(
+        self, tmp_path, pages, monkeypatch
+    ) -> None:
+        """The system is made to pick first, for 127.0.0.1, a port where a connection to ``[::1]``
+        has just closed. ``free_port`` hands out another, and so a server given Windows' flags,
+        which make neither of its sockets reuse its address, starts. On Windows itself such a port
+        refuses nothing, and is the one handed out."""
+        just_closed = just_closed_port()
+        picked: list[int] = []
+
+        class FirstPicked(socket.socket):
+            def bind(self, address: Any) -> None:
+                if address == ("127.0.0.1", 0) and not picked:
+                    picked.append(just_closed)
+                    address = ("127.0.0.1", just_closed)
+                super().bind(address)
+
+        monkeypatch.setattr(socket, "socket", FirstPicked)
+        assert (free_port() == just_closed) is (sys.platform == "win32")
+        assert picked == [just_closed]
+        picked.clear()
+        assert list(self.given(tmp_path, pages, monkeypatch, windows=True)) == ["127.0.0.1", "::1"]
+        assert picked == [just_closed]
 
     @pytest.mark.parametrize("address", ["127.0.0.1", "::1"], ids=["ipv4", "ipv6"])
     def test_a_port_served_on_is_served_on_again_at_once(self, tmp_path, pages, address) -> None:
